@@ -5,42 +5,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func jvmArrayFindReturnsFirstMatchAndStopsInvokingPredicate() throws {
-        let library = try ownStdlibLibrary()
-        let source = """
-        enum class Channel { BLOG, VIDEO, PODCAST }
-        fun main() {
-            var calls = 0
-            println(Channel.values().find { calls += 1; it == Channel.VIDEO })
-            println(calls)
-            println(Channel.values().find { false })
-            println(emptyArray<Channel>().find { error("Called on an empty array") })
-            println(arrayOf<String?>(null, "next").find { it != null })
-        }
-        """
-        try assertJVMOutput(source, expected: "VIDEO\n2\nnull\nnull\nnext\n", moduleName: "M22", inputName: "Main.kt", classpath: [library.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func arrayOfArraysFlattenLinksAgainstOwnStdlib() throws {
-        try runRuntimeParity("""
-        fun main() {
-            println(arrayOf(arrayOf(1, 2), arrayOf(3)).flatten())
-            println(arrayOf(arrayOf(1), arrayOf(2, 3), arrayOf(4, 5, 6)).flatten())
-            println(arrayOf(arrayOf("a", "b"), arrayOf("c")).flatten())
-            println(arrayOf<Array<Int>>().flatten())
-            println(arrayOf(arrayOf<Int>(), arrayOf(1)).flatten())
-            println(arrayOf(arrayOf(1, 2), arrayOf<Int>(), arrayOf(3)).flatten())
-        }
-        """, expected: "[1, 2, 3]\n[1, 2, 3, 4, 5, 6]\n[a, b, c]\n[]\n[1]\n[1, 2, 3]\n", mode: .jvmJar)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func precompiledArrayIteratorUsesOwnStdlib() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in

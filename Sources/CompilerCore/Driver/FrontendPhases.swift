@@ -163,6 +163,19 @@ public final class LoadSourcesPhase: CompilerPhase {
         into ctx: CompilationContext,
         resourcePath: String? = Bundle.module.resourcePath
     ) throws {
+        // Guard the injection entry point, not just its ordinary caller: focused tests
+        // can invoke source injection directly. Loaded artifact snapshots and
+        // ordinary stdlib-free compilations do not require source injection.
+        if ctx.options.includeStdlib && ctx.stdlibSemaSnapshot == nil
+            && ProcessInfo.processInfo.environment["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] == "1"
+        {
+            ctx.diagnostics.error(
+                "KSWIFTK-SOURCE-0104",
+                "KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 forbids bundled stdlib source injection without a loaded stdlib Sema snapshot.",
+                range: nil
+            )
+            throw CompilerPipelineError.loadError
+        }
         do {
             let sources = try BundledStdlib.collectBundledStdlibSources(
                 resourcePath: resourcePath,

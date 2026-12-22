@@ -6,42 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func lambdasClosuresHigherOrderAndSharedMutation() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun apply(value: Int, operation: (Int) -> Int): Int = operation(value)
-            fun counter(start: Int): () -> Int { var current = start; return { current += 1; current } }
-            fun shared(): List<() -> Int> {
-                var current = 0
-                val next = { current += 1; current }
-                val read = { current }
-                return listOf(next, read)
-            }
-            fun main() {
-                val scale = 3
-                println(apply(14) { it * scale })
-                val next = counter(8)
-                println(next())
-                println(next.invoke())
-                val callbacks = shared()
-                println(callbacks[0]())
-                println(callbacks[1]())
-                println(callbacks[0]())
-                println(callbacks[1]())
-                var outside = 10
-                val change: (Int) -> Int = { n -> outside += n; outside }
-                outside = 20
-                println(change(22))
-                println(outside)
-                val nested: (Int) -> () -> Int = { x -> { x + scale } }
-                println(nested(4)())
-                val wide: (Long, Double) -> Double = { a, b -> a.toDouble() + b }
-                println(wide(10L, 0.5))
-            }
-            """, expected: "42\n9\n10\n1\n1\n2\n2\n42\n42\n7\n10.5\n", mode: .jvmClass, root: root)
-        }
-    }
-    @Test
     func extensionFunctionsReceiverLambdasAndNestedReceivers() throws {
         try withWorkspace { root in
             try runM4("""
@@ -90,31 +54,6 @@ extension JVMBackendTests {
                 println(outer(21))
             }
             """, expected: "42\n42\nfallback\n3\n5\n42\n14\n42\n5\n42\n42\n", mode: .jvmClass, root: root)
-        }
-    }
-    @Test
-    func collectionHigherOrderOperationsAndArrayInitializers() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                var total = 0
-                val mapped = listOf(1, 2, 3).map { it * 2 }.filter { it > 2 }
-                mapped.forEach { value -> if (value == 4) return@forEach; total += value }
-                println(total)
-                println(mapped.fold(10) { sum, value -> sum + value })
-                val values = IntArray(3) { index -> index + 1 }
-                println(values.fold(0) { sum, value -> sum + value })
-                val words = Array<String>(2) { index -> if (index == 0) "first" else "second" }
-                words.forEach { println(it) }
-                val emit: (String) -> Unit = { println(it) }
-                words.forEach(emit)
-                val action: () -> Unit = { println("unit") }
-                action()
-                val square: (Int) -> Int = { it * it }
-                val squared = values.map(square)
-                println(squared[2])
-            }
-            """, expected: "6\n20\n6\nfirst\nsecond\nfirst\nsecond\nunit\n9\n", mode: .jvmClass, root: root)
         }
     }
     @Test

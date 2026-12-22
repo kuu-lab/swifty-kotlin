@@ -901,7 +901,7 @@ add/add コンフリクト）。本文（§1–11、§9 の棚卸し表を除く
   2. **bundled stdlib source vs residual stdlib source**: 両方とも `SourceOrigin.isBundledStdlib` で収集される `BundledDeclarationIndex` の対象。同 key が衝突した場合は bundled source（`__bundled_*.kt`）を優先し、residual source は宣言面のフォールバックとする。
   3. **user source vs bundled stdlib source**: ユーザー入力が bundled source と同名・同 arity・同 receiver owner の拡張を定義した場合、ユーザー定義を優先する。合成スタブ登録前の `symbols.lookup(fqName:)` と `shouldSkipRegistration` の `receiverOwnerFQName` 解決により実現する。
   4. **user source vs synthetic stub**: ユーザー入力が synthetic stub と同じ member を定義した場合、ユーザー定義を優先する。各 `registerSyntheticXxx` は `symbols.lookup(fqName:)` が `nil` の場合のみ登録する。
-  - **runtime-backed 互換ブリッジの例外**: `List`/`Iterable`/`Sequence` 等の一部 HOF・検索・sort・端末変換は、Kotlin 化 source があっても `kk_*` ABI 経由で呼ばれる移行期橋渡しとして合成スタブを残す。これらは `BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap` にホワイトリスト化し、`warnSyntheticOverlaps` では警告しない。`joinTo`/`joinToString` の transform overload も、arity では default overload と区別できないため function-typed パラメータ検出で false-positive を抑制する。
+  - **合成スタブと bundled Kotlin source の重複**: bundled Kotlin の宣言が登録されている場合は通常の重複判定で合成スタブを抑制する。`joinTo`/`joinToString` の transform overload など、arity だけで判別できない場合は署名も考慮する。`CPointer.get` の lexical extension scope は演算子解決の優先順位を維持するための別の規則である。
 - **インクリメンタルキャッシュへの影響**: `IncrementalCompilationCache.computeCurrentFingerprints` に
   bundled/residual stdlib の virtual path + content hash を含める案、`IncrementalBuildConfiguration` へ
   stdlib source manifest hash・opt-out フラグを追加する案、stdlib fingerprint 変更時は当面
@@ -946,8 +946,9 @@ Swift に残ってよいのは (1) 言語コアの組込宣言（Any/Nothing/プ
    `RuntimeABISpec` registers the nonthrowing bridge and its
    derived specVersion changes. `__kk_*` count increases by one; `ordinal`
    reuses `kk_unbox_int`. Generic/implicit/safe reads and an overridden
-   `toString()` are covered by `generic_enum_name_ordinal.kt` and the
-   source/artifact O0/O2 backend regression.
+   `toString()` are covered by the `generic_enum_base_properties` case in
+   `Scripts/diff_cases/classes_delegation.kt` and the source/artifact O0/O2
+   backend regression.
    KUU-2067 adds one private metadata bridge, `__kk_enum_set_class`, to
    recover a classifier from the existing `java.lang.Class` handle forms.
    Enum boxing records classifier IDs as metadata so the immutable Class

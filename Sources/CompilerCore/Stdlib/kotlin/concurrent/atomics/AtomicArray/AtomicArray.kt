@@ -34,9 +34,9 @@ public class AtomicArray<T> private constructor() {
         return __kkAtomicRefArrayLoadAt(index)
     }
 
-    public fun storeAt(index: Int, value: T): Unit {
+    public fun storeAt(index: Int, newValue: T): Unit {
         checkIndex(index)
-        __kkAtomicRefArrayStoreAt(index, value)
+        __kkAtomicRefArrayStoreAt(index, newValue)
     }
 
     public val size: Int

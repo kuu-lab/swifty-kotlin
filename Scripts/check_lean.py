@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = REPO_ROOT / "Scripts" / "lean_checks.tsv"
@@ -199,7 +200,7 @@ def generate_oracles(
     if not formal_files:
         return {}
     lean_env = {**base_env, "LEAN": lean_bin}
-    if skip_build:
+    if skip_build and base_env.get("LEAN_CHECK_SKIP_ENUM_GEN") != "1":
         subprocess.run(
             ["bash", "Scripts/build_lean.sh", "--generate-enum-codes"],
             cwd=repo_root,
@@ -372,6 +373,7 @@ def main(argv: list[str] | None = None) -> int:
                 work_dir=Path(tmp),
                 skip_build=skip_build,
                 base_env=env,
+                selected_imports_only=True,
             )
         for group in groups:
             label = f"{group.module or 'all'} ({len(group.filters)} checks)"
@@ -383,16 +385,18 @@ def main(argv: list[str] | None = None) -> int:
                 run_env[var] = str(oracle_paths[fname])
             if per_module and group.module:
                 run_env["SWIFT_TEST_PRODUCT"] = group.module
+            started = time.monotonic()
             proc = subprocess.run(
                 ["bash", "Scripts/swift_test.sh", *args, "--filter", "|".join(group.filters)],
                 cwd=repo_root,
                 env=run_env,
                 check=False,
             )
+            elapsed = time.monotonic() - started
             if proc.returncode == 0:
-                print(f"check_lean: PASS {label}", file=sys.stderr)
+                print(f"check_lean: PASS {label} elapsed={elapsed:.2f}s", file=sys.stderr)
             else:
-                print(f"check_lean: FAIL {label}", file=sys.stderr)
+                print(f"check_lean: FAIL {label} elapsed={elapsed:.2f}s", file=sys.stderr)
                 return proc.returncode
     return 0
 

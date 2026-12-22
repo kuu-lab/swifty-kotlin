@@ -100,50 +100,6 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
     }
 
     @Test
-    func testNamedArgumentCallKeepsMultipleContextParameters() throws {
-        let source = """
-        import kotlin.ExperimentalContextParameters
-
-        @OptIn(ExperimentalContextParameters::class)
-        context(a: String, b: Int)
-        fun f(x: Int = 0) = "$a$b$x"
-
-        @OptIn(ExperimentalContextParameters::class)
-        fun main() {
-            with("S") { with(4) { println(f(x = 2)) } }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "NamedArgumentMultipleContextParameters",
-            expected: "S42\n"
-        )
-    }
-
-    @Test
-    func testReorderedNamedArgumentsKeepMultipleContextParameters() throws {
-        let source = """
-        import kotlin.ExperimentalContextParameters
-
-        @OptIn(ExperimentalContextParameters::class)
-        context(string: String, strings: List<String>)
-        fun test(x: Any, y: Int = 0): List<Any> = listOf(string, strings, x, y)
-
-        @OptIn(ExperimentalContextParameters::class)
-        fun main() {
-            with("c1") { with(listOf("c2")) { println(test(y = 1, x = listOf(1))) } }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ReorderedNamedArgumentsMultipleContextParameters",
-            expected: "[c1, [c2], [1], 1]\n"
-        )
-    }
-
-    @Test
     func testExplicitContextArgumentSelectsContextOnlyOverload() throws {
         let source = """
         import kotlin.ExperimentalContextParameters
@@ -207,36 +163,6 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
     }
 
     @Test
-    func testGenericMemberContextParametersUseSubstitutedClassTypeArguments() throws {
-        let source = """
-        import kotlin.ExperimentalContextParameters
-
-        class Box<E>(val x: E)
-
-        @OptIn(ExperimentalContextParameters::class)
-        class A<X, Y : Number> {
-            context(box: Box<X>, y: Y)
-            fun foo(): String = box.x.toString() + y.toString()
-        }
-
-        @OptIn(ExperimentalContextParameters::class)
-        fun main() {
-            with(Box("OK")) {
-                with(56) {
-                    println(A<String, Int>().foo())
-                }
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenericMemberContextParameters",
-            expected: "OK56\n"
-        )
-    }
-
-    @Test
     func testContextualUnboundPropertyReferenceGetUsesInvocationContext() throws {
         let source = """
         import kotlin.ExperimentalContextParameters
@@ -260,41 +186,6 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
             source,
             moduleName: "ContextualUnboundPropertyReferenceGet",
             expected: "aK\n"
-        )
-    }
-
-    @Test
-    func testTailPositionLabeledReturnPropagatesValue() throws {
-        let source = """
-        fun main() {
-            val r = run { return@run 9 }
-            println(r)
-            println(run { return@run 9 })
-            println(run(foo@{ return@foo 7 }))
-            println(run { return@run "tail" })
-            println(run<Int?> { return@run null })
-            println(run { return@run 2147483648L })
-            println("x".let { return@let 4 })
-            println(with(0) { return@with "w" })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "TailLabeledReturnValue",
-            expected:
-                """
-                9
-                9
-                7
-                tail
-                null
-                2147483648
-                4
-                w
-                """
-                + "\n",
-            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -358,36 +249,6 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
             source,
             moduleName: "NamedContextFunctionParameter",
             expected: "3\n"
-        )
-    }
-
-    @Test
-    func testCrossinlineWrapperCapturesContextParameter() throws {
-        let source = """
-        import kotlin.ExperimentalContextParameters
-
-        @OptIn(ExperimentalContextParameters::class)
-        context(s: String)
-        fun foo() = s
-
-        fun bar(f: () -> String) = f()
-
-        inline fun baz(crossinline f: () -> String) = bar { f() }
-
-        @OptIn(ExperimentalContextParameters::class)
-        context(_: String)
-        fun qux() = baz { foo() }
-
-        @OptIn(ExperimentalContextParameters::class)
-        fun main() {
-            println(context("OK") { qux() })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "CrossinlineContextParameterCapture",
-            expected: "OK\n"
         )
     }
 

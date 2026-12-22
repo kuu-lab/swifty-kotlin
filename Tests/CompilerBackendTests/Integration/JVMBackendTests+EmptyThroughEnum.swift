@@ -6,31 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func companionWithoutBodyEmitsDefaultAndNamedSingletons() throws {
-        try runRuntimeParity("""
-        data class Schedule(val count: Int) {
-            companion object
-        }
-
-        class Room {
-            companion object Factory
-            fun number(): Int = 42
-        }
-
-        fun Schedule.Companion.empty(): Schedule = Schedule(0)
-        fun Room.Factory.create(): Room = Room()
-
-        fun main() {
-            println(Schedule.empty().count)
-            println(Room.create().number())
-        }
-        """, expected: "0\n42\n", mode: .jvmClass)
-        
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func enumComparisonOperatorsEmitEnumCompareTo() throws {
         try withWorkspace { root in
             let source = """
@@ -83,23 +58,6 @@ extension JVMBackendTests {
             #expect(execution.stdout == "WARNING\n2\n")
             #expect(execution.stderr.isEmpty)
         }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func jvmEnumEntriesFindReturnsFirstMatchAndStopsInvokingPredicate() throws {
-        let library = try ownStdlibLibrary()
-        let source = """
-        enum class Channel { BLOG, VIDEO, PODCAST }
-        fun main() {
-            var calls = 0
-            println(Channel.entries.find { calls += 1; it == Channel.VIDEO })
-            println(calls)
-            println(Channel.entries.find { false })
-        }
-        """
-        try assertJVMOutput(source, expected: "VIDEO\n2\nnull\n", moduleName: "M22", inputName: "Main.kt", classpath: [library.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
     }
 }
 #endif

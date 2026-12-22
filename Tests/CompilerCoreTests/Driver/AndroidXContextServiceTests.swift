@@ -1,0 +1,150 @@
+import Testing
+@testable import CompilerCore
+
+@Suite("AndroidX Context service")
+struct AndroidXContextServiceTests {
+    private let contextType = "Landroid/content/Context;"
+    private let classType = "Ljava/lang/Class;"
+    private let objectType = "Ljava/lang/Object;"
+
+    private var entryDescriptor: String {
+        "(\(contextType))\(objectType)"
+    }
+
+    private var compatDescriptor: String {
+        "(\(contextType)\(classType))\(objectType)"
+    }
+
+    private func method(
+        owner: String,
+        name: String = "getSystemService",
+        descriptor: String,
+        isStatic: Bool,
+        isProtected: Bool = false,
+        isPackagePrivate: Bool = false
+    ) -> JVMForeignMethod {
+        JVMForeignMethod(
+            owner: owner,
+            name: name,
+            descriptor: descriptor,
+            parameters: [],
+            result: .unit,
+            isStatic: isStatic,
+            isInterface: false,
+            isAbstract: false,
+            isProtected: isProtected,
+            isPackagePrivate: isPackagePrivate
+        )
+    }
+
+    private func classInfo(
+        owner: String,
+        methods: [JVMForeignMethod],
+        facade: Bool? = nil
+    ) -> JVMClassInfo {
+        JVMClassInfo(
+            name: owner,
+            flags: 0,
+            superclass: nil,
+            interfaces: [],
+            methods: methods,
+            genericSignature: nil,
+            isKotlinFileFacade: facade
+        )
+    }
+
+    private func canonicalInputs(
+        entryStatic: Bool = true,
+        includeEntry: Bool = true,
+        facadeStatus: Bool? = true,
+        compatMethods: [JVMForeignMethod]? = nil
+    ) -> (facade: JVMClassInfo, compat: JVMClassInfo) {
+        let facadeOwner = JVMAndroidXContextService.facade
+        var facadeMethods: [JVMForeignMethod] = [
+            method(owner: facadeOwner, name: "unrelated", descriptor: "()V", isStatic: true)
+        ]
+        if includeEntry {
+            facadeMethods.append(method(owner: facadeOwner, descriptor: entryDescriptor, isStatic: entryStatic))
+        }
+        let compatOwner = JVMAndroidXContextService.compat
+        return (
+            facade: classInfo(owner: facadeOwner, methods: facadeMethods, facade: facadeStatus),
+            compat: classInfo(
+                owner: compatOwner,
+                methods: compatMethods ?? [method(owner: compatOwner, descriptor: compatDescriptor, isStatic: true)]
+            )
+        )
+    }
+
+    private func indexWith(
+        facade: JVMClassInfo?,
+        contextPresent: Bool = true,
+        compat: JVMClassInfo?
+    ) -> JVMClasspathIndex {
+        let index = JVMClasspathIndex()
+        if let facade { index.classes[facade.name] = facade }
+        if contextPresent {
+            index.classes["android/content/Context"] = classInfo(owner: "android/content/Context", methods: [])
+        }
+        if let compat { index.classes[compat.name] = compat }
+        return index
+    }
+
+    @Test("Facade entry identity preserves owner, name, descriptor, and static ABI")
+    func entryIdentity() {
+        #expect(JVMAndroidXContextService.isEntry(
+            owner: JVMAndroidXContextService.facade,
+            name: "getSystemService",
+            descriptor: entryDescriptor
+        ))
+        #expect(!JVMAndroidXContextService.isEntry(
+            owner: "androidx/core/content/OtherKt",
+            name: "getSystemService",
+            descriptor: entryDescriptor
+        ))
+        #expect(!JVMAndroidXContextService.isEntry(
+            owner: JVMAndroidXContextService.facade,
+            name: "getSystemService",
+            descriptor: compatDescriptor
+        ))
+
+        let owner = JVMAndroidXContextService.facade
+        #expect(JVMAndroidXContextService.isEntry(method(
+            owner: owner, descriptor: entryDescriptor, isStatic: true
+        )))
+        #expect(!JVMAndroidXContextService.isEntry(method(
+            owner: owner, descriptor: entryDescriptor, isStatic: false
+        )))
+    }
+
+    @Test("Context overlay injection uses the Lean classpath decision and preserves the residual source")
+    func overlayInjection() throws {
+        let inputs = canonicalInputs()
+        let index = indexWith(facade: inputs.facade, compat: inputs.compat)
+        let context = CompilationContext(
+            options: CompilerOptions(
+                moduleName: "ContextService",
+                inputs: ["main.kt"],
+                outputPath: "/tmp/context-service.jar",
+                emit: .jvmJar,
+                target: .hostDefault(),
+                includeStdlib: false
+            ),
+            sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(),
+            interner: StringInterner()
+        )
+        index.injectContextService(into: context)
+        let file = try #require(index.contextServiceFile)
+        #expect(context.sourceManager.path(of: file) == "<kswiftk-jvm-import>/androidx-context-service.kt")
+        #expect(context.sourceManager.origin(of: file) == .residualStdlib)
+        let source = String(decoding: context.sourceManager.contents(of: file), as: UTF8.self)
+        #expect(source.contains("package androidx.core.content"))
+        #expect(source.contains("inline fun <reified T : Any> android.content.Context.getSystemService(): T? = null"))
+
+        let missingContext = indexWith(facade: inputs.facade, contextPresent: false, compat: inputs.compat)
+        missingContext.injectContextService(into: context)
+        #expect(missingContext.contextServiceFile == nil)
+    }
+
+}

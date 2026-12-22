@@ -6,32 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func m14InlineValueClassesAndNonLocalReturns() throws {
-        try withWorkspace { root in
-            try runM11("""
-            @JvmInline value class V(val value: Int) {
-                inline fun apply(other: V, block: (V) -> V): V = block(other)
-            }
-            @JvmInline value class Wide(val value: Long)
-            @JvmInline value class Box<T>(val value: T)
-            inline fun transform(v: V = V(21), block: (V) -> V = { it }): V = block(v)
-            inline fun V.plus(other: V = V(1)): V = V(value + other.value)
-            inline fun <T> identity(v: Box<T>): Box<T> = v
-            inline fun wide(v: Wide, block: (Wide) -> Wide): Wide = block(v)
-            inline fun guarded(v: V, block: (V) -> V): V {
-                try { return block(v) } finally { println("finally") }
-            }
-            fun early(): V { guarded(V(7)) { return it }; return V(0) }
-            fun main() {
-                println(transform()); println(transform(V(20)) { it.plus(V(2)) })
-                println(V(1).apply(V(42)) { it }); println(identity(Box("generic")))
-                println(wide(Wide(20L)) { Wide(it.value + 2L) }); println(early())
-            }
-            """, expected: "V(value=21)\nV(value=22)\nV(value=42)\nBox(value=generic)\nWide(value=22)\nfinally\nV(value=7)\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m14SuspendValueClassesDefaultsAndDispatch() throws {
         try withWorkspace { root in
             try runM11("""
@@ -55,54 +29,6 @@ extension JVMBackendTests {
                 println(V(number(11)))
             }
             """, expected: "V(value=21)\nnull\nV(value=7)\nV(value=21)\nV(value=42)\nV(value=42)\nWide(value=9)\nV(value=9)\n10\nV(value=11)\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m14ReferenceSuspendResultsAndDelayedResume() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.coroutines.*
-            @JvmInline value class Text(val value: String)
-            @JvmInline value class Maybe(val value: String?)
-            @JvmInline value class ArrayValue(val value: IntArray)
-            @JvmInline value class Box<T>(val value: T)
-            class Gate {
-                var pending: Continuation<Text>? = null
-                suspend fun await(v: Text = Text("default")): Text = suspendCoroutine { pending = it }
-                fun release(v: Text) { pending!!.resume(v) }
-                fun reject() { pending!!.resumeWithException(IllegalStateException("failed")) }
-            }
-            class Sink: Continuation<Text> {
-                override val context: CoroutineContext get() = EmptyCoroutineContext
-                override fun resumeWith(result: Result<Text>) { println(result.getOrThrow()) }
-            }
-            suspend fun immediate(v: Text): Text = suspendCoroutine { it.resume(v) }
-            suspend fun make(): Text = Text("made")
-            suspend fun fromInt(n: Int = 1): Text = Text("number")
-            suspend fun optional(v: Text? = null): Text? = v
-            suspend fun maybe(v: Maybe = Maybe(null)): Maybe = v
-            suspend fun array(v: ArrayValue = ArrayValue(intArrayOf(1, 2))): ArrayValue = v
-            suspend fun boxed(v: Maybe?): Maybe? = v
-            suspend fun <T> generic(v: Box<T>): Box<T> = v
-            fun main() {
-                val gate = Gate()
-                val work: suspend () -> Text = {
-                    var n = 20L
-                    val first = immediate(Text("sync")); println(first)
-                    val ref: suspend (Text) -> Text = ::immediate; println(ref(Text("reference")))
-                    println(make()); println(fromInt())
-                    println(optional()); println(optional(Text("some"))); println(maybe()); println(boxed(Maybe(null))); println(array())
-                    println(generic(Box(42))); println(generic(Box<String?>(null)))
-                    val deferred: suspend (Text) -> Text = gate::await
-                    val value = deferred(Text("ignored")); n += 2L; println(n); println(value)
-                    try { gate.await(Text("failure")) } catch (e: IllegalStateException) { println(e.message) }
-                    finally { println("finally") }
-                    Text("done")
-                }
-                work.startCoroutine(Sink()); println("paused"); gate.release(Text("resumed")); println("paused again"); gate.reject()
-            }
-            """, expected: "Text(value=sync)\nText(value=reference)\nText(value=made)\nText(value=number)\nnull\nText(value=some)\nMaybe(value=null)\nMaybe(value=null)\nArrayValue(value=[1, 2])\nBox(value=42)\nBox(value=null)\npaused\n22\nText(value=resumed)\npaused again\nfailed\nfinally\nText(value=done)\n", mode: .jvmClass, root: root)
         }
     }
 

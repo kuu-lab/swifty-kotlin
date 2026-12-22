@@ -29,7 +29,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Repository checks
-        run: python3 Scripts/check_action_pins.py
+        run: |
+          if [[ -e Scripts/lean_checks || -L Scripts/lean_checks ]]; then
+            echo "::error::Scripts/lean_checks must not be recreated. Register Lean regression checks in Scripts/lean_checks.tsv instead."
+            exit 1
+          fi
+          python3 Scripts/check_action_pins.py
       - name: Setup Swift
         uses: ./.github/actions/setup-swift
         with:
@@ -81,7 +86,13 @@ jobs:
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
       - name: Free disk space before running tests
         run: rm -rf -- "$SWIFT_CAS_PATH"
+      - name: Verify stdlib-free compiler guard
+        timeout-minutes: 2
+        run: bash Scripts/check_stdlib_free_ci.sh
       - name: Run Lean FFI regression checks
+        env:
+          KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
+          LEAN_CHECK_SKIP_ENUM_GEN: "1"
         run: LEAN_CHECK_SCOPE=ffi bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
       - name: Reproduce hints
         if: always()
@@ -92,6 +103,7 @@ jobs:
           With Swift 6.3 and the Lean toolchain pinned in Sources/LeanParser:
 
           ```bash
+          [[ ! -e Scripts/lean_checks && ! -L Scripts/lean_checks ]] || exit 1
           python3 Scripts/check_action_pins.py
           bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
           bash Scripts/build_lean.sh --generate-enum-codes
@@ -107,6 +119,8 @@ jobs:
           export KSWIFTK_CI_TEST_SOURCES_JSON="$sources"
           flags=(-Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency)
           bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" "${flags[@]}"
-          LEAN_CHECK_SCOPE=ffi bash Scripts/check_lean.sh --skip-build "${flags[@]}"
+          bash Scripts/check_stdlib_free_ci.sh
+          KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 LEAN_CHECK_SKIP_ENUM_GEN=1 LEAN_CHECK_SCOPE=ffi \
+            bash Scripts/check_lean.sh --skip-build "${flags[@]}"
           ```
           REPRO

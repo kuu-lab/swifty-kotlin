@@ -450,6 +450,13 @@ extension CallLowerer {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
+        if sequenceConstrainOnceCompatibilityCallee(
+            memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
+            sourceArgumentCount: arguments.count, sema: sema, interner: interner
+        ) != nil {
+            arguments.insert(loweredReceiverID, at: 0)
+            return
+        }
         if Self.unresolvedCollectionMemberNames.contains(calleeText) {
             arguments.insert(loweredReceiverID, at: 0)
             return
@@ -1567,13 +1574,29 @@ extension CallLowerer {
         let receiverType = receiver.type(in: sema) ?? sema.types.anyType
         let linkName: String?
         if let chosenCallee {
-            guard let selectedLink = sema.symbols.externalLinkName(for: chosenCallee),
-                  selectedLink == "kk_any_member_to_string"
-                      || selectedLink == "kk_any_member_hashCode"
-                      || selectedLink == "kk_any_member_equals",
-                  hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
+            guard hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
             else { return false }
-            linkName = selectedLink
+            let knownNames = KnownCompilerNames(interner: interner)
+            if let member = sema.symbols.symbol(chosenCallee),
+               member.kind == .function,
+               member.flags.contains(.abstractType),
+               member.fqName == knownNames.kotlinReflectKClassFQName + [knownNames.equals],
+               sema.bundledIndex.contains(ownerFQName: knownNames.kotlinReflectKClassFQName,
+                                          name: knownNames.equals, arity: 1),
+               isKClassReceiverType(receiverType, sema: sema, interner: interner)
+            {
+                // The bundled KClass declaration is abstract; its identity
+                // implementation is the same tagged runtime route as Any.
+                // A direct call to the abstract artifact stub returns false.
+                linkName = "kk_any_member_equals"
+            } else {
+                guard let selectedLink = sema.symbols.externalLinkName(for: chosenCallee),
+                      selectedLink == "kk_any_member_to_string"
+                          || selectedLink == "kk_any_member_hashCode"
+                          || selectedLink == "kk_any_member_equals"
+                else { return false }
+                linkName = selectedLink
+            }
         } else {
             linkName = unresolvedAnyMemberLinkName(
                 memberName: calleeName,
@@ -1723,14 +1746,17 @@ extension CallLowerer {
             return nil
         }
 
+        if calleeName == knownNames.chunked,
+           let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        {
+            return nil
+        }
+
         let callee: String
         let canThrow: Bool
         switch (calleeName, argumentCount) {
         case (knownNames.chunked, 2):
-            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-               !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                return nil
-            }
             callee = "__kk_list_chunked"
             canThrow = true
         case (knownNames.chunked, 4):
@@ -1748,13 +1774,14 @@ extension CallLowerer {
             callee = "__kk_list_windowed_transform"
             canThrow = true
         case (knownNames.zip, 2):
+            guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
             callee = "__kk_list_zip"
             canThrow = false
         case (knownNames.zip, 4):
             callee = "__kk_list_zip_transform"
             canThrow = true
         case (knownNames.zipWithNext, 1):
-            guard !usesKotlinZipWithNextPairOverload(chosenCallee, sema: sema) else { return nil }
+            guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
             callee = "__kk_list_zipWithNext"
             canThrow = false
         case (knownNames.zipWithNext, 3):

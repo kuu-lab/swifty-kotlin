@@ -7,239 +7,6 @@ import Testing
 
 @Suite
 struct CodegenBackendCollectionMutationAndAdvancedTests {
-    @Test
-    func testCodegenCollectionConstructorsCopySourceElements() throws {
-        let source = """
-        fun main() {
-            val source: Collection<Int> = listOf(1, 2)
-            val copiedList = ArrayList(source)
-            copiedList.add(3)
-            println(source.size)
-            println(copiedList.size)
-            println(copiedList.contains(3))
-            println(source.contains(3))
-
-            val duplicated: Collection<Int> = listOf(1, 2, 2)
-            val hashCopy = HashSet(duplicated)
-            hashCopy.add(4)
-            println(hashCopy.size)
-            println(hashCopy.contains(1))
-            println(duplicated.size)
-
-            val sourceSet: Set<Int> = setOf(2, 1)
-            val linkedCopy = LinkedHashSet(sourceSet)
-            linkedCopy.add(5)
-            println(linkedCopy.contains(2))
-            println(sourceSet.contains(5))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "CollectionConstructorCopyRuntime", expected: "2\n3\ntrue\nfalse\n3\ntrue\n3\ntrue\nfalse\n")
-    }
-
-    @Test
-    func testCodegenCollectionCopiesProduceIndependentMutableAndSetViews() throws {
-        let source = """
-        fun main() {
-            val sourceList = listOf(1, 2, 2)
-            val copiedList = sourceList.toMutableList()
-            copiedList.add(3)
-            println(sourceList)
-            println(copiedList)
-
-            val copiedSet = sourceList.toSet()
-            println(copiedSet)
-            println(copiedSet.contains(2))
-
-            val sourceMap = mapOf("a" to 1)
-            val copiedMap = sourceMap.toMutableMap()
-            copiedMap["b"] = 2
-            println(sourceMap)
-            println(copiedMap)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "CollectionCopiesRuntime", expected: "[1, 2, 2]\n[1, 2, 2, 3]\n[1, 2]\ntrue\n{a=1}\n{a=1, b=2}\n")
-    }
-
-    @Test
-    func testCodegenListToMapKeepsLastValueForDuplicateKeys() throws {
-        let source = """
-        fun main() {
-            val map = listOf(1 to "one", 2 to "two", 1 to "uno").toMap()
-            println(map.size)
-            println(map[1])
-            println(map[2])
-            println(map.containsKey(3))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListToMapRuntime", expected: "2\nuno\ntwo\nfalse\n")
-    }
-
-    @Test
-    func testCodegenListKSP429SurfaceUsesBundledImplementations() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3)
-            println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
-            println(values.toSet())
-            println(values.toHashSet())
-            println(values.toMutableList())
-            println(values.toMutableSet())
-            println((null as List<Int>?).orEmpty())
-
-            val (one, two, three, four, five) = listOf(10, 20, 30, 40, 50)
-            println("$one,$two,$three,$four,$five")
-            println(values.indices)
-            println(values.lastIndex)
-            println(values.isEmpty())
-            println(values.isNotEmpty())
-
-            val buffer = StringBuilder()
-            values.joinTo(buffer, separator = "|", prefix = "<", postfix = ">")
-            println(buffer.toString())
-            println(values.joinToString())
-            println(values.joinToString(" | "))
-            println(values.joinToString(prefix = "<", postfix = ">"))
-            println(values.joinToString(separator = ":", prefix = "[", postfix = "]"))
-            println(values.joinToString("/") { (it * 2).toString() })
-
-            val nullableValues: List<Int>? = values
-            println(nullableValues?.joinToString(","))
-            println(nullableValues?.joinToString(prefix = "<", postfix = ">"))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ListKSP429SurfaceRuntime",
-            expected: "{a=3, b=2}\n[1, 2, 3]\n[1, 2, 3]\n[1, 2, 3]\n[1, 2, 3]\n[]\n10,20,30,40,50\n0..2\n2\nfalse\ntrue\n<1|2|3>\n1, 2, 3\n1 | 2 | 3\n<1, 2, 3>\n[1:2:3]\n2/4/6\n1,2,3\n<1, 2, 3>\n"
-        )
-    }
-
-    @Test
-    func testCodegenListUnionUsesRuntimeSetOperation() throws {
-        let source = """
-        fun main() {
-            val values: List<Int> = listOf(1, 2, 2, 3)
-            val other: List<Int> = listOf(3, 4, 2, 5)
-            val unioned = values.union(other)
-            println(unioned.size)
-            println(unioned.contains(1))
-            println(unioned.contains(4))
-            println(unioned.contains(9))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListUnionRuntime", expected: "5\ntrue\ntrue\nfalse\n")
-    }
-
-    @Test
-    func testCodegenCollectionAndIterableToMutableListReturnIndependentCopies() throws {
-        let source = """
-        fun main() {
-            val sourceCollection: Collection<Int> = listOf(1, 2, 3)
-            val collectionCopy = sourceCollection.toMutableList()
-            collectionCopy.add(4)
-            println(sourceCollection)
-            println(collectionCopy)
-
-            val sourceIterable: Iterable<Int> = setOf(3, 1, 2)
-            val iterableCopy = sourceIterable.toMutableList()
-            iterableCopy.add(9)
-            println(sourceIterable)
-            println(iterableCopy)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "CollectionIterableToMutableListRuntime", expected: "[1, 2, 3]\n[1, 2, 3, 4]\n[3, 1, 2]\n[3, 1, 2, 9]\n")
-    }
-
-    @Test
-    func testCodegenCollectionToListCopiesListAndSetReceivers() throws {
-        let source = """
-        fun main() {
-            val sourceList = listOf(1, 2, 3)
-            val copiedList = sourceList.toList()
-            println(copiedList)
-
-            val sourceSet = setOf(3, 1, 3, 2)
-            val copiedSetList = sourceSet.toList()
-            println(copiedSetList)
-            println(copiedSetList.contains(2))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "CollectionToListRuntime", expected: "[1, 2, 3]\n[3, 1, 2]\ntrue\n")
-    }
-
-    @Test
-    func testCodegenCollectionToTypedArrayCopiesListAndSetReceivers() throws {
-        let source = """
-        fun main() {
-            val sourceCollection: Collection<Int> = listOf(1, 2, 3)
-            val copiedArray = sourceCollection.toTypedArray()
-            println(copiedArray.toList())
-            copiedArray[0] = 9
-            println(sourceCollection)
-            println(copiedArray.toList())
-
-            val sourceSet: Collection<Int> = setOf(3, 1, 3, 2)
-            val setArray = sourceSet.toTypedArray()
-            println(setArray.toList())
-            println(setArray.size)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "CollectionToTypedArrayRuntime", expected: "[1, 2, 3]\n[1, 2, 3]\n[9, 2, 3]\n[3, 1, 2]\n3\n")
-    }
-
-    @Test
-    func testCodegenIterableToMutableSetDeduplicatesAndReturnsIndependentCopy() throws {
-        let source = """
-        fun main() {
-            val sourceIterable: Iterable<Int> = listOf(3, 1, 2, 1)
-            val mutableSet = sourceIterable.toMutableSet()
-            mutableSet.add(9)
-            println(sourceIterable)
-            println(mutableSet)
-            println(mutableSet.contains(1))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "IterableToMutableSetRuntime", expected: "[3, 1, 2, 1]\n[3, 1, 2, 9]\ntrue\n")
-    }
-
-    @Test
-    func testCodegenSequenceJoinToStringUsesRuntimeDefaultsAndNamedArguments() throws {
-        let source = """
-        fun main() {
-            println(sequenceOf(1, 2, 3).joinToString(", "))
-            println(sequenceOf("a", "b", "c").joinToString("-"))
-            println(listOf<String>().asSequence().joinToString(prefix = "<", postfix = ">"))
-            println(sequenceOf(1, 2, 3).joinToString(separator = ":", prefix = "[", postfix = "]"))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceJoinToStringRuntime", expected: "1, 2, 3\na-b-c\n<>\n[1:2:3]\n")
-    }
-
-    @Test
-    func testCodegenListMapNotNullAndFilterNotNullUseRuntimeHOFs() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 0, 2)
-            val numbers = values.mapNotNull { it }
-            println(numbers)
-
-            val nullable = listOf("a", null, "b", null)
-            println(nullable.filterNotNull())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMapNotNullAndFilterNotNullRuntime", expected: "[1, 0, 2]\n[a, b]\n")
-    }
 
     @Test
     func testCodegenListMaxByReturnsSelectedElementAndThrowsOnEmpty() throws {
@@ -257,18 +24,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         """
 
         try assertKotlinOutput(source, moduleName: "ListMaxByRuntime", expected: "1\nempty\n")
-    }
-
-    @Test
-    func testCodegenListFilterNotUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3, 4)
-            println(values.filterNot { it % 2 == 0 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListFilterNotRuntime", expected: "[1, 3]\n")
     }
 
     @Test
@@ -371,31 +126,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenMutableListFillUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val list = mutableListOf(1, 2, 3)
-            list.fill(9)
-            println(list)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MutableListFillRuntime", expected: "[9, 9, 9]\n")
-    }
-    @Test
-    func testCodegenListElementAtOrNullUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val list = listOf(10, 20, 30)
-            println(list.elementAtOrNull(1) ?: -1)
-            println(list.elementAtOrNull(5) ?: -1)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListElementAtOrNullRuntime", expected: "20\n-1\n")
-    }
-
-    @Test
     func testCodegenListAggregatesAvoidLegacyFallbacks() throws {
         let source = """
         fun main() {
@@ -443,29 +173,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenListAverageUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val list = listOf(2, 4, 6)
-            println(list.average())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListAverageRuntime", expected: "4.0\n")
-    }
-
-    @Test
-    func testCodegenListAverageSupportsDoubleElements() throws {
-        let source = """
-        fun main() {
-            println(listOf(1.0, 2.5, 3.5).average())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListAverageDoubleRuntime", expected: "2.3333333333333335\n")
-    }
-
-    @Test
     func testCodegenListAsReversedIsLiveForMutableLists() throws {
         let source = """
         fun main() {
@@ -498,32 +205,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         """
 
         try assertKotlinOutput(source, moduleName: "MutableListRemoveAtOutOfBounds", expected: "caught\n")
-    }
-
-    @Test
-    func testCodegenListMinOrNullReturnsSmallestElementAndNullOnEmpty() throws {
-        let source = """
-        fun main() {
-            println(listOf(5, 2, 3).minOrNull())
-            println(emptyList<Int>().minOrNull() == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinOrNullRuntime", expected: "2\ntrue\n")
-    }
-
-    @Test
-    func testCodegenListMinByOrNullReturnsSmallestSelectedElementAndNullOnEmpty() throws {
-        let source = """
-        fun main() {
-            val values = listOf(5, 2, 3)
-            println(values.minByOrNull { it % 3 })
-            val empty = emptyList<Int>()
-            println(empty.minByOrNull { it % 3 } == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinByOrNullRuntime", expected: "3\ntrue\n")
     }
 
     @Test
@@ -708,22 +389,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
             moduleName: "ListPartitionOnEachWithIndexRuntime",
             expected: "([2, 4], [1, 3])\n0\n1\n1\n2\n2\n3\n3\n4\n"
         )
-    }
-
-    @Test
-    func testCodegenListIndexedHelpersUseRuntimeHOFs() throws {
-        let source = """
-        fun main() {
-            val values = listOf("a", "bb")
-            values.forEachIndexed { index, value ->
-                println(index * 10 + value.length)
-            }
-            println(values.mapIndexed { index, value -> index + value.length })
-            println(listOf(10, 20, 30, 40).filterIndexed { index, value -> index + value > 21 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListIndexedHelpersRuntime", expected: "1\n12\n[1, 3]\n[30, 40]\n")
     }
 
     @Test
@@ -942,20 +607,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         try assertKotlinOutput(source, moduleName: "ListMaxWithRuntime", expected: "4\nempty\n")
     }
 
-    @Test
-    func testCodegenListToTypeArrayUsesTypedArrayRuntime() throws {
-        let source = """
-        fun main() {
-            val array = listOf(3, 1, 2).toTypedArray()
-            println(array.size)
-            println(array[0])
-            println(array[2])
-            println(array.toList())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListToTypeArrayRuntime", expected: "3\n3\n2\n[3, 1, 2]\n")
-    }
 }
 
 #endif

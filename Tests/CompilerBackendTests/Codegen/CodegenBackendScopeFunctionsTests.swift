@@ -8,49 +8,6 @@ import Testing
 struct CodegenBackendScopeFunctionsTests {
 
     @Test
-    func testCodegenCompilesScopeFunctions() throws {
-        let source = """
-        class Builder {
-            var x: Int = 0
-            var y: Int = 0
-        }
-
-        fun main() {
-            println("Hello".let { it.length })
-            println("Hello".run { length })
-            val built = Builder().apply {
-                x = 10
-                y = 20
-            }
-            println(built.x + built.y)
-            println("Hello".also { println(it.length) }.length)
-            println(with("Hello") { length })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ScopeFunctions", expected: "5\n5\n30\n5\n5\n5\n")
-    }
-
-    @Test
-    func testReceiverScopeFunctionBodyPassesImplicitReceiver() throws {
-        let source = """
-        class Box {
-            var value: Int = 0
-        }
-
-        fun main() {
-            val box = Box().apply {
-                value = 42
-            }
-            println(box.value)
-            println("Hello".run { length })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ScopeFunctionReceiverRegression", expected: "42\n5\n")
-    }
-
-    @Test
     func testCodegenCompilesStringBuilderAppendVarargInReceiverLambda() throws {
         let source = """
         fun buildGreeting(action: StringBuilder.() -> Unit): String {

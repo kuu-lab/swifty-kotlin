@@ -38,7 +38,18 @@ extension DataFlowSemaPhase {
             symbols: symbols
         )
         let companionSymbol: SymbolID
-        if let predeclaredSymbol = bindings.declSymbol(for: companionDeclID) {
+        if sourceManager.origin(of: sourceFileID) == .bundledStdlib,
+           ownerFQName == KnownCompilerNames(interner: interner).kotlinNativeConcurrentWorkerFQName,
+           companionName == interner.intern("Companion"),
+           let workerCompanion = symbols.companionObjectSymbol(for: ownerSymbol),
+           let anchor = symbols.symbol(workerCompanion),
+           anchor.kind == .object,
+           anchor.fqName == companionFQName,
+           anchor.flags.contains(.synthetic) {
+            companionSymbol = workerCompanion
+            symbols.removeFlags(.synthetic, for: companionSymbol)
+            symbols.setDeclSite(companionObject.range, for: companionSymbol)
+        } else if let predeclaredSymbol = bindings.declSymbol(for: companionDeclID) {
             companionSymbol = predeclaredSymbol
         } else if let reusableSymbol = reusableSyntheticUuidSourceCompanionSymbol(
             fqName: companionFQName,

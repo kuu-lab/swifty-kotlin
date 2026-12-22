@@ -1,6 +1,29 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
+    /// Shared name and receiver classification for the receiver-only
+    /// Sequence compatibility ABI. Resolved source declarations retain
+    /// their normal member-call binding.
+    func sequenceConstrainOnceCompatibilityCallee(
+        memberName: InternedString,
+        receiverExpr: ExprID,
+        receiverType: TypeID,
+        sourceArgumentCount: Int,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        guard sourceArgumentCount == 0,
+              memberName == interner.intern("constrainOnce")
+        else { return nil }
+        let nonNullType = sema.types.makeNonNullable(receiverType)
+        let iterableFallback = (sema.bindings.isCollectionExpr(receiverExpr)
+            || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
+            && !isConcreteCollectionLikeType(nonNullType, sema: sema, interner: interner)
+        guard isSequenceLikeType(nonNullType, sema: sema, interner: interner) || iterableFallback
+        else { return nil }
+        return interner.intern("kk_sequence_constrainOnce")
+    }
+
     func runtimeBackedULongProgressionMemberCallee(
         memberName: InternedString,
         receiverType: TypeID,
@@ -604,7 +627,7 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_filter")
             case toListName:
                 return interner.intern("kk_sequence_to_list")
-            case interner.intern("constrainOnce"):
+            case interner.intern("constrainOnce") where hofArity == 0:
                 return interner.intern("kk_sequence_constrainOnce")
             case flatMapName:
                 return interner.intern("kk_sequence_flatMap")

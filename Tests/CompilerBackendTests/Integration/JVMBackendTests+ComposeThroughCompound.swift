@@ -19,22 +19,6 @@ extension JVMBackendTests {
             #expect(result.stdout == "ok\n")
         }
     }
-
-    @Test
-    func repositoryDequeIsAvailableToJVMSource() throws {
-        let library = try ownStdlibLibrary()
-        let source = """
-            fun main() {
-                val queue = ArrayDeque<String>()
-                queue.addLast("right")
-                queue.addFirst("left")
-                val list: MutableList<String> = queue
-                println(queue.removeFirst())
-                println(list.removeAt(0))
-            }
-            """
-        try assertJVMOutput(source, expected: "left\nright\n", moduleName: "M22", inputName: "Deque.kt", classpath: [library.path], mainClass: "DequeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-    }
 }
 
 extension JVMBackendTests {
@@ -76,28 +60,5 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func compoundAssignmentUsesNearestPropertyReceiverAndOuterOperatorReceiver() throws {
-        try assertJVM("""
-        class Bucket(var value: Int = 0)
-        open class Base(val items: Bucket)
-
-        class Outer : Base(Bucket()) {
-            operator fun Bucket.plusAssign(amount: Int) { value += amount }
-
-            inner class Inner : Base(Bucket()) {
-                fun update() { items += 1 }
-            }
-        }
-
-        fun main() {
-            val outer = Outer()
-            val inner = outer.Inner()
-            inner.update()
-            println(outer.items.value)
-            println(inner.items.value)
-        }
-        """, "0\n1\n")
-    }
 }
 #endif

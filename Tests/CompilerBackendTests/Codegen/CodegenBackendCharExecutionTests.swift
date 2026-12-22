@@ -9,25 +9,26 @@ import Testing
 struct CodegenBackendCharExecutionTests {
 
     @Test
-    func testNullableCharCodeUnboxesTheReceiverAndBoxesTheIntResult() throws {
+    func testCharCodePropertyAndSameNamedExtensionRemainDistinct() throws {
         try assertKotlinOutput(
             """
-            fun code(value: Char?): Int? = value?.code
+            fun Char.code(): Int = this.code + 10
+            fun Char.implicitCode(): Int = code
+
             fun main() {
-                val value: Char? = 'a'
-                val erased: Any? = value?.code
-                println(erased is Int)
-                println(erased)
-                println(code('\\u0000'))
-                println(code('\\uD83D'))
-                println(code('\\uDE00'))
-                println(code('\\uFFFF'))
-                println(code(null))
-                println(value?.code == 97)
+                val present: Char? = 'b'
+                val absent: Char? = null
+                println('a'.code)
+                println('a'.code())
+                println('a'.implicitCode())
+                println(present?.code)
+                println(present?.code())
+                println(absent?.code)
+                println(absent?.code())
             }
             """,
-            moduleName: "NullableCharCode",
-            expected: "true\n97\n0\n55357\n56832\n65535\nnull\ntrue\n"
+            moduleName: "CharCodePropertyAndExtension",
+            expected: "97\n107\n97\n98\n108\nnull\nnull\n"
         )
     }
 

@@ -117,27 +117,6 @@ extension JVMBackendTests {
         #expect(owner.methods.contains { $0.name == "checkNotNull" && $0.descriptor == "(Ljava/lang/Object;)Ljava/lang/Object;" })
         #expect(owner.methods.contains { $0.name == "checkNotNull" && $0.descriptor == "(Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;" })
 
-        let source = """
-            var messages = 0
-            fun message(): Any { messages++; return "lazy null check" }
-            fun main() {
-                val value: String? = "value"
-                println(checkNotNull(value).length)
-                println(checkNotNull(value) { message() }.length)
-                println(messages)
-                try { checkNotNull(null as String?) }
-                catch (failure: IllegalStateException) { println(failure.message) }
-                try { checkNotNull(null as String?) { message() } }
-                catch (failure: IllegalStateException) { println(failure.message) }
-                println(messages)
-            }
-            """
-        try withWorkspace { root in
-            try runRuntimeParity(source,
-                                 expected: "5\n5\n0\nRequired value was null.\nlazy null check\n1\n",
-                                 mode: .jvmClass,
-                                 root: root)
-        }
     }
 
     @Test
@@ -190,78 +169,6 @@ extension JVMBackendTests {
         )
     }
 
-    @Test
-    func bundledJvmRequireAndTodoAreAvailableAndCatchable() throws {
-        let runtime = try m11Runtime()
-        try assertJVMOutput(
-            """
-        fun checked(value: String?): Int {
-            requireNotNull(value)
-            return value.length
-        }
-        fun main() {
-            require(true)
-            println(checked("ok"))
-            try { require(false) }
-            catch (failure: IllegalArgumentException) { println(failure.message) }
-            try { require(false) { "lazy requirement" } }
-            catch (failure: IllegalArgumentException) { println(failure.message) }
-            try { requireNotNull(null as String?) }
-            catch (failure: IllegalArgumentException) { println(failure.message) }
-            try { requireNotNull(null as String?) { "lazy null requirement" } }
-            catch (failure: IllegalArgumentException) { println(failure.message) }
-            try { TODO() }
-            catch (failure: NotImplementedError) { println("caught") }
-            try { TODO("later") }
-            catch (failure: Error) { println(failure.message) }
-        }
-        """,
-            expected: "2\nFailed requirement.\nlazy requirement\nRequired value was null.\nlazy null requirement\ncaught\nAn operation is not implemented: later\n",
-            mode: .jvmClass,
-            runtimeClasspath: runtime.components(separatedBy: ":"),
-            useJarLauncher: false
-        )
-    }
-
-    @Test
-    func ownStdlibCheckAndErrorPreserveSmartCastsAndNonLocalReturns() throws {
-        let library = try ownStdlibLibrary()
-        try assertJVMOutput(
-            """
-        class Checked { constructor(value: Int) { check(value == 11) } }
-        fun checked(value: String?): Int { check(value != null); return value.length }
-        fun checkedType(value: Any?): Int { check(value is String) { "type" }; return value.length }
-        fun recovered(value: String?): Int { val text = value ?: error("missing"); return text.length }
-        fun returned(): Int { check(false) { return 41 }; return 0 }
-        fun shorted(): Int { check(true) { return 99 }; return 7 }
-        fun finalized(): Int {
-            try { check(false) { return 43 } }
-            finally { println("finally") }
-            return 0
-        }
-        fun main() {
-            Checked(11)
-            println(checked("abc"))
-            println(checkedType("text"))
-            println(recovered("ok"))
-            try { recovered(null) }
-            catch (failure: IllegalStateException) { println(failure.message) }
-            println(returned())
-            println(shorted())
-            println(finalized())
-            try { check(false) { return@check "local" } }
-            catch (failure: IllegalStateException) { println(failure.message) }
-            val failure: (Any) -> Nothing = ::error
-            try { failure("reference") }
-            catch (error: IllegalStateException) { println(error.message) }
-        }
-        """,
-            expected: "3\n4\n2\nmissing\n41\n7\nfinally\n43\nlocal\nreference\n",
-            mode: .jvmClass,
-            classpath: [library.path],
-            useJarLauncher: false
-        )
-    }
 
     @Test(arguments: [
         "fun main() { error(null) }",

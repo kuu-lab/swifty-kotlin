@@ -16,21 +16,120 @@ struct CompileExpectationTests {
         #expect(!defaultOptions.includeStdlib)
         #expect(defaultOptions.stdlibLibraryPath == nil)
 
-        let cachedOptions = makeContextFromSource(source, allowDefaultStdlibLibrary: true).options
-        #expect(cachedOptions.includeStdlib || cachedOptions.stdlibLibraryPath != nil)
+        let permittedOptions = makeContextFromSource(source, allowDefaultStdlibLibrary: true).options
+        #expect(!permittedOptions.includeStdlib)
+        #expect(permittedOptions.stdlibLibraryPath == nil)
 
-        let disabledOptions = makeContextFromSource(
+        let sourceOptions = makeContextFromSource(source, includeStdlib: true).options
+        #expect(sourceOptions.includeStdlib)
+        #expect(sourceOptions.stdlibLibraryPath == nil)
+
+        let automaticOptions = makeContextFromSource(
             source,
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: true
+        ).options
+        #expect(automaticOptions.includeStdlib || automaticOptions.stdlibLibraryPath != nil)
+    }
+
+    @Test func explicitArtifactPathLoadsWithoutBundledStdlibSources() throws {
+        let artifact = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("kklib")
+        try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: artifact) }
+        try FileManager.default.createDirectory(
+            at: artifact.appendingPathComponent("inline-kir"), withIntermediateDirectories: true
+        )
+        // Sema needs a valid artifact manifest, but does not link object bytes.
+        try Data().write(to: artifact.appendingPathComponent("stdlib.o"))
+        let target = defaultTargetTriple()
+        let manifest: [String: Any] = [
+            "formatVersion": 2,
+            "moduleName": "FixtureStdlib",
+            "libraryKind": "stdlib",
+            "stdlibManifestHash": BundledStdlib.manifestHash(),
+            "kotlinLanguageVersion": "2.4.20",
+            "target": "\(target.arch)-\(target.vendor)-\(target.os)",
+            "compilerVersion": CompilerBuildInfo.version,
+            "metadata": "metadata.bin",
+            "inlineKIRDir": "inline-kir",
+            "objects": ["stdlib.o"],
+        ]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: artifact.appendingPathComponent("manifest.json"))
+        let record = MetadataRecord(
+            kind: .function, mangledName: "_fixture_answer", fqName: "fixture.importedAnswer",
+            arity: 0, typeSignature: "F0<I>"
+        )
+        try MetadataEncoder().serializeCompactIndexed([record]).write(to: artifact.appendingPathComponent("metadata.bin"))
+
+        let context = try semaContext(
+            from: "import fixture.importedAnswer\nfun answer(): Int = importedAnswer()",
+            stdlibLibraryPath: artifact.path,
+            allowDefaultStdlibLibrary: true
+        )
+        #expect(context.options.stdlibLibraryPath == artifact.path)
+        #expect(!context.options.includeStdlib)
+        #expect(context.stdlibSemaSnapshot == nil)
+        #expect(context.sourceManager.fileCount == 1)
+        #expect(context.symbol("fixture.importedAnswer") != nil)
+        #expect(context.errorDiagnostics.isEmpty)
+    }
+
+    @Test func snapshotReuseDoesNotOptInToStdlib() {
+        let context = makeCompilationContext(
+            inputs: ["/virtual/input.kt"],
+            allowDefaultStdlibLibrary: true,
+            reuseBundledStdlib: true
+        )
+        #expect(!context.options.includeStdlib)
+        #expect(context.options.stdlibLibraryPath == nil)
+        #expect(context.stdlibSemaSnapshot == nil)
+        #expect(context.sourceManager.fileCount == 0)
+    }
+
+    @Test func defaultArtifactPermissionDoesNotOptInThroughCompileExpectations() throws {
+        let source = "fun answer(): Int = 42"
+        let contexts = try [
+            semaContext(from: source, allowDefaultStdlibLibrary: true),
+            semaContext(from: [source], allowDefaultStdlibLibrary: true),
+            kirContext(from: source, allowDefaultStdlibLibrary: true),
+            kirContext(from: [source], allowDefaultStdlibLibrary: true),
+            loweringContext(from: source, allowDefaultStdlibLibrary: true),
+            loweringContext(from: [source], allowDefaultStdlibLibrary: true),
+        ]
+        for context in contexts {
+            #expect(!context.options.includeStdlib)
+            #expect(context.options.stdlibLibraryPath == nil)
+            #expect(context.stdlibSemaSnapshot == nil)
+        }
+    }
+
+    @Test func multiSourceContextsRequireExplicitStdlibOptIn() {
+        let sources = ["fun answer(): Int = 42", "fun useAnswer(): Int = answer()"]
+
+        let defaults = makeContextFromSources(sources).options
+        #expect(!defaults.includeStdlib)
+        #expect(defaults.stdlibLibraryPath == nil)
+
+        let source = makeContextFromSources(sources, includeStdlib: true).options
+        #expect(source.includeStdlib)
+        #expect(source.stdlibLibraryPath == nil)
+
+        let automatic = makeContextFromSources(
+            sources,
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: true
+        ).options
+        #expect(automatic.includeStdlib || automatic.stdlibLibraryPath != nil)
+
+        let disabled = makeContextFromSources(
+            sources,
             includeStdlib: false,
             allowDefaultStdlibLibrary: true
         ).options
-        #expect(!disabledOptions.includeStdlib)
-        #expect(disabledOptions.stdlibLibraryPath == nil)
-
-        let artifact = "/virtual/stdlib.kklib"
-        let artifactOptions = makeCompilationContext(inputs: [], stdlibLibraryPath: artifact).options
-        #expect(artifactOptions.stdlibLibraryPath == artifact)
-        #expect(!artifactOptions.includeStdlib)
+        #expect(!disabled.includeStdlib)
+        #expect(disabled.stdlibLibraryPath == nil)
     }
 
     @Test func semaContextReturnsCompiledContextForCleanSource() throws {

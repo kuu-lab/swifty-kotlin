@@ -2,6 +2,37 @@
 // DIFF_SKIP_NATIVE: This suite checks both JVM library implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+private fun caseIterableSignedSum() {
+    val byteSum: Int = listOf(127.toByte(), 1.toByte()).sum()
+    val shortSum: Int = listOf(32767.toShort(), 1.toShort()).sum()
+    val intSum: Int = listOf(Int.MAX_VALUE, 1).sum()
+    val longSum: Long = listOf(Long.MAX_VALUE, 1L).sum()
+    val floatSum: Float = listOf(1.25f, 2.75f).sum()
+    val doubleSum: Double = listOf(1.25, 2.75).sum()
+    val widened: Iterable<Int> = 1..5
+    check(byteSum == 128 && shortSum == 32768)
+    check(intSum == Int.MIN_VALUE && longSum == Long.MIN_VALUE)
+    check(floatSum == 4.0f && doubleSum == 4.0)
+    check(widened.sum() == 15)
+    println(byteSum)
+    println(shortSum)
+    println(intSum)
+    println(longSum)
+    println(floatSum)
+    println(doubleSum)
+    println(widened.sum())
+    check(emptyList<Byte>().sum() == 0)
+    check(emptyList<Short>().sum() == 0)
+    check(emptyList<Int>().sum() == 0)
+    check(emptyList<Long>().sum() == 0L)
+    check(emptyList<Float>().sum() == 0.0f)
+    check(emptyList<Double>().sum() == 0.0)
+    println("empty sums are zero")
+    check(listOf(Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY).sum().isNaN())
+    check(listOf(Double.NaN, 1.0).sum().isNaN())
+    println("non-finite sums propagate")
+}
+
 private fun caseGroupingAggregate() {
     val grouping = listOf("apple", "banana", "avocado", "blueberry", "cherry")
         .groupingBy { it.substring(0, 1) }
@@ -54,6 +85,39 @@ private fun caseGroupingAggregateToConcreteMaps() {
     }
     check(hashedResult.toString() == "{a=12, z=5, b=15, c=6}")
     println(hashedResult)
+}
+
+private fun caseIterableNumericAverage() {
+    val ascending: IntRange = 1..5
+    val descending: IntProgression = 5 downTo 1
+    val stepped = 2..10 step 3
+    val empty: IntRange = 4..1
+    val emptyDescending: IntProgression = 1 downTo 4
+    val asIterable: Iterable<Int> = descending
+    val high = (Int.MAX_VALUE - 2)..Int.MAX_VALUE
+    val low = Int.MIN_VALUE..(Int.MIN_VALUE + 2)
+    val longRange = 3L..5L
+    val values = listOf(
+        ascending.average(),
+        descending.average(),
+        stepped.average(),
+        asIterable.average(),
+        high.average(),
+        low.average(),
+        longRange.average(),
+        listOf(1.toByte(), 3.toByte()).average(),
+        listOf(2.toShort(), 6.toShort()).average(),
+        listOf(2L, 8L).average(),
+        listOf(1.5f, 2.5f).average(),
+        listOf(1.25, 2.75).average()
+    )
+    check(values == listOf(3.0, 3.0, 5.0, 3.0, 2147483646.0, -2147483647.0, 4.0, 2.0, 4.0, 5.0, 2.0, 2.0))
+    for (value in values) println(value)
+    check(empty.average().isNaN())
+    check(emptyDescending.average().isNaN())
+    check(emptyList<Int>().average().isNaN())
+    check(emptyList<Double>().average().isNaN())
+    println("empty averages are NaN")
 }
 
 private fun reduceUntilStop(values: List<String>): String {
@@ -147,6 +211,35 @@ fun containsSouth(rooms: Iterable<Room>): Boolean {
     return false
 }
 
+private val resultsArrayFirstOrNullPredicatePreservesShortCircuitAndNullability = mutableListOf<String>()
+private fun observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(value: Any?) {
+    val text = value.toString()
+    resultsArrayFirstOrNullPredicatePreservesShortCircuitAndNullability.add(text)
+    println(text)
+}
+
+private fun arrayShortCircuitAccepted(values: Array<out String>): String {
+    values.firstOrNull { if (it == "hit") return "non-local"; false }
+    return "none"
+}
+private fun caseArrayFirstOrNullPredicatePreservesShortCircuitAndNullability() {
+    val values: Array<out String?> = arrayOf(null, "hit", "last")
+    var calls = 0
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(values.firstOrNull { calls++; it == null })
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(calls)
+    calls = 0
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(values.firstOrNull { calls++; it == "hit" })
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(calls)
+    calls = 0
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(values.firstOrNull { calls++; false })
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(calls)
+    calls = 0
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(emptyArray<String>().firstOrNull { calls++; true })
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(calls)
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(arrayShortCircuitAccepted(arrayOf("skip", "hit", "last")))
+    observeArrayFirstOrNullPredicatePreservesShortCircuitAndNullability(arrayShortCircuitAccepted(arrayOf("skip")))
+}
+
 private fun caseIterableFirstOrNullStopsAtFirstMatch() {
     val south = Room.entries.firstOrNull { it.name == "SOUTH" }
     val west = Room.entries.firstOrNull { it.name == "WEST" }
@@ -220,19 +313,121 @@ private fun caseIntArraySliceArrayBoundaries() {
     check(observeBoundary(values, 0..3, "past-end") == "end")
 }
 
+private fun <T> renderArrayWithIndexEntries(entries: Iterable<IndexedValue<T>>): String {
+    val result = StringBuilder()
+    for ((index, value) in entries) result.append("$index:$value ")
+    return result.toString().trimEnd()
+}
+
+private fun <T> checkArrayWithIndexResult(actual: T, expected: T) {
+    check(actual == expected)
+    println(actual)
+}
+
+private fun <T> printArrayWithIndexDirect(array: Array<out T>, expected: List<String>) {
+    var count = 0
+    for ((index, value) in array.withIndex()) {
+        checkArrayWithIndexResult("$index:$value", expected[count])
+        count++
+    }
+    check(count == expected.size)
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseArrayWithIndex() {
+    val objects = arrayOf<String?>(null, "before")
+    printArrayWithIndexDirect(objects, listOf("0:null", "1:before"))
+    val indexedObjects: Iterable<IndexedValue<String?>> = objects.withIndex()
+    objects[1] = "after"
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(indexedObjects), "0:null 1:after")
+
+    val ints = intArrayOf(10, 20, 30)
+    var directCount = 0
+    val directExpected = listOf(10, 21, 32)
+    for ((index, value) in ints.withIndex()) {
+        checkArrayWithIndexResult(index + value, directExpected[directCount])
+        directCount++
+    }
+    check(directCount == directExpected.size)
+    val indexedInts: Iterable<IndexedValue<Int>> = ints.withIndex()
+    val cursor = indexedInts.iterator()
+    checkArrayWithIndexResult(cursor.hasNext(), true)
+    ints[0] = 9
+    val first = cursor.next()
+    checkArrayWithIndexResult("${first.index}:${first.value}", "0:9")
+    ints[1] = 8
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(indexedInts), "0:9 1:8 2:30")
+    val second = cursor.next()
+    checkArrayWithIndexResult("${second.index}:${second.value}", "1:8")
+
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(byteArrayOf(-128, 127).withIndex()), "0:-128 1:127")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(shortArrayOf(-32768, 32767).withIndex()), "0:-32768 1:32767")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(longArrayOf(2147483648L, -1L).withIndex()), "0:2147483648 1:-1")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(floatArrayOf(1.5f, -2.0f).withIndex()), "0:1.5 1:-2.0")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(doubleArrayOf(2.5, -3.0).withIndex()), "0:2.5 1:-3.0")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(booleanArrayOf(true, false).withIndex()), "0:true 1:false")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(charArrayOf('a', 'z').withIndex()), "0:a 1:z")
+
+    var uintCount = 0
+    val uintExpected = listOf("0:4294967295", "1:1")
+    for ((index, value) in uintArrayOf(4294967295u, 1u).withIndex()) {
+        checkArrayWithIndexResult("$index:$value", uintExpected[uintCount])
+        uintCount++
+    }
+    check(uintCount == uintExpected.size)
+    var ulongCount = 0
+    for ((index, value) in ulongArrayOf(18446744073709551615uL).withIndex()) {
+        checkArrayWithIndexResult("$index:$value", "0:18446744073709551615")
+        ulongCount++
+    }
+    check(ulongCount == 1)
+    val uints = uintArrayOf(1u, 2u)
+    val indexedUInts: Iterable<IndexedValue<UInt>> = uints.withIndex()
+    uints[0] = 4294967295u
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(indexedUInts), "0:4294967295 1:2")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(ulongArrayOf(18446744073709551615uL, 3uL).withIndex()), "0:18446744073709551615 1:3")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(ubyteArrayOf(255u, 4u).withIndex()), "0:255 1:4")
+    checkArrayWithIndexResult(renderArrayWithIndexEntries(ushortArrayOf(65535u, 5u).withIndex()), "0:65535 1:5")
+
+    for ((index, value) in intArrayOf().withIndex()) error("unexpected $index:$value")
+    checkArrayWithIndexResult(emptyArray<String>().withIndex().iterator().hasNext(), false)
+    checkArrayWithIndexResult(uintArrayOf().withIndex().iterator().hasNext(), false)
+    val empty = intArrayOf().withIndex().iterator()
+    checkArrayWithIndexResult(empty.hasNext(), false)
+    try {
+        empty.next()
+        error("unexpected element")
+    } catch (e: NoSuchElementException) {
+        println("exhausted")
+    }
+}
+
 fun main() {
     println("[grouping_aggregate]")
     caseGroupingAggregate()
     println("[grouping_aggregate_to_concrete_maps]")
     caseGroupingAggregateToConcreteMaps()
+    println("[iterable_numeric_average]")
+    caseIterableNumericAverage()
     println("[grouping_reduce_to]")
     caseGroupingReduceTo()
     println("[array_extrema]")
     caseArrayExtrema()
+    println("[array_first_or_null_predicate_preserves_short_circuit_and_nullability]")
+    resultsArrayFirstOrNullPredicatePreservesShortCircuitAndNullability.clear()
+    caseArrayFirstOrNullPredicatePreservesShortCircuitAndNullability()
+    check(resultsArrayFirstOrNullPredicatePreservesShortCircuitAndNullability == listOf(
+        "null", "1", "hit", "2", "null",
+        "3", "null", "0", "non-local", "none"
+    ))
     println("[iterable_first_or_null_stops_at_first_match]")
     caseIterableFirstOrNullStopsAtFirstMatch()
+    println("[iterable_signed_sum]")
+    caseIterableSignedSum()
     println("[hash_map_factory_order_after_growth]")
     caseHashMapFactoryOrderAfterGrowth()
     println("[int_array_slice_array_boundaries]")
     caseIntArraySliceArrayBoundaries()
+    println("[array_with_index]")
+    caseArrayWithIndex()
 }

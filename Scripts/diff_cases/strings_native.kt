@@ -1,8 +1,54 @@
+import java.io.StringWriter
+
 // Execution coverage for the string APIs checked by the RF-FIXTURE-022 Sema
 // fixtures but not covered by stdlib_string_ops.kt / string_edge_cases.kt /
 // string_indent.kt: affix removal, substringAfter family, blankness checks,
 // first / firstOrNull on strings, equals / equalsIgnoreCase, and the
 // replaceFirst / replaceRange family.
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.text.Appendable
+
+private fun case_negative_zero_double_member_render() {
+    println((-0.0).toString())
+    val z: Double = -0.0
+    println(z.toString())
+}
+
+private fun case_negative_zero_float_member_render() {
+    println((-0.0f).toString())
+    val z: Float = -0.0f
+    println(z.toString())
+}
+
+private fun case_tagged_any_sentinel_equality() {
+    val minusZero: Double = -0.0
+    val minLong: Long = Long.MIN_VALUE
+    val topBit: ULong = 1UL shl 63
+    val erasedDouble: Any = minusZero
+    val erasedLong: Any = minLong
+    val erasedULong: Any = topBit
+    println(minusZero.equals(minusZero))
+    println(erasedDouble.equals(minusZero))
+    println(erasedDouble.equals(0.0))
+    println(minLong.equals(minLong))
+    println(erasedLong.equals(minLong))
+    println(erasedLong.equals(null))
+    println(topBit.equals(topBit))
+    println(erasedULong.equals(topBit))
+    println(erasedULong.equals(null))
+    println(minusZero.hashCode())
+    println(minLong.hashCode())
+    println(topBit.hashCode())
+}
+
+fun migrationAnyNegZeroDouble(): Double = -0.0
+fun migrationAnyNegZeroFloat(): Float = -0.0f
+private fun case_negative_zero_return_value() {
+    println(migrationAnyNegZeroDouble())
+    println(migrationAnyNegZeroFloat())
+}
+
 private fun case_compiles_char_compare_to() {
     println('Z'.compareTo('A'))
     println('A'.compareTo('Z'))
@@ -41,6 +87,17 @@ private fun case_char_progression_for_each_descending() {
     ('e' downTo 'a').forEach { c -> println(c.code) }
 }
 
+private fun caseCodegenCharDirectionalityNames() {
+    println('A'.directionality)
+    println('\u05D0'.directionality)
+    println('5'.directionality)
+    println(' '.directionality)
+}
+
+private fun caseCodegenCharDirectionalityArabic() {
+    println('\u0627'.directionality)
+}
+
 private fun case_char_is_java_identifier_part_typical_values() {
     println('A'.isJavaIdentifierPart())
     println('5'.isJavaIdentifierPart())
@@ -66,12 +123,24 @@ private fun case_char_predicate_helpers_match_expected_output() {
     println('A'.isLetter())
     println('1'.isDigit())
     println(' '.isWhitespace())
+    println('\t'.isWhitespace())
     println('7'.isLetterOrDigit())
+    println('!'.isLetterOrDigit())
+    println('A'.isUpperCase())
+    println('a'.isLowerCase())
+    println('\u2160'.isUpperCase())
+    println('\u2170'.isLowerCase())
+    println('A'.isDefined())
+    println('\u0378'.isDefined())
+    println('\uD800'.isDefined())
 }
 
 private fun case_char_is_identifier_ignorable_matches_expected_output() {
-    println('\u00AD'.isIdentifierIgnorable())
-    println('A'.isIdentifierIgnorable())
+    val characters = charArrayOf(
+        '\u0000', '\u0008', '\t', '\r', '\u000E', '\u001B', '\u001C',
+        '~', '\u007F', '\u009F', '\u00A0', '\u00AD', '\u200C', '\uD800', '\uFEFF', 'A'
+    )
+    for (ch in characters) println(ch.isIdentifierIgnorable())
 }
 
 private fun case_char_is_surrogate_matches_expected_output() {
@@ -86,8 +155,29 @@ private fun case_char_is_title_case_matches_expected_output() {
 }
 
 private fun case_char_case_conversion_helpers_handle_unicode_mappings() {
-    println('ß'.uppercase())
-    println('ǆ'.titlecase())
+    println('a'.uppercaseChar())
+    println('A'.lowercaseChar())
+    println('\u00DF'.uppercaseChar())
+    println('\u01C6'.titlecaseChar())
+    println('a'.uppercase())
+    println('\u00DF'.uppercase())
+    println('\u01C6'.titlecase())
+    println('7'.digitToInt())
+    println('f'.digitToInt(16))
+    println('z'.digitToIntOrNull())
+    println('g'.digitToIntOrNull(16))
+    println(7.digitToChar())
+    println(10.digitToChar(16))
+    try {
+        '!'.digitToInt()
+    } catch (e: IllegalArgumentException) {
+        println("invalid-digit")
+    }
+    try {
+        1.digitToChar(1)
+    } catch (e: IllegalArgumentException) {
+        println("invalid-radix")
+    }
     println('İ'.lowercase())
 }
 
@@ -273,6 +363,21 @@ private fun case_string_affixes_replace() {
     println("hello".replaceRange(0..2, "HE"))
 }
 
+private fun Regex(seed: Int): String = "user:$seed"
+
+private fun caseBuiltinConstructorRuntimeCalleeSelectionsExecute() {
+    println(IntArray(2).size)
+    println(Regex("a").matches("a"))
+    println(Regex("a", RegexOption.IGNORE_CASE).matches("A"))
+    println(Regex("a", setOf(RegexOption.IGNORE_CASE)).matches("A"))
+
+    val sequence: CharSequence = "sequence"
+    println(StringBuilder("string").append("!").toString())
+    println(StringBuilder(sequence).append("!").toString())
+    println(StringBuilder(2).append("capacity").toString())
+    println(Regex(7))
+}
+
 private fun case_string_builder_get_chars_native() {
     val text = StringBuilder("A\uD83D\uDE00B")
     val buffer = charArrayOf('_', '_', '_', '_')
@@ -377,6 +482,91 @@ private fun case_string_char_to_hashset() {
     println("aba".toHashSet())
 }
 
+@Suppress("KSWIFTK-SEMA-DEPRECATED")
+private fun caseKotlinTextSubSequenceEdgeCases() {
+    // normal subSequence (delegates to substring)
+    println("hello world".subSequence(6, 11))
+    println("hello world".subSequence(0, 5))
+
+    // empty result (start == end)
+    println("hello".subSequence(2, 2))
+
+    // single char
+    println("hello".subSequence(1, 2))
+
+    // whole string
+    println("hi".subSequence(0, 2))
+
+    // subSequence on empty string, start=0 end=0 OK
+    println("".subSequence(0, 0))
+
+    // out-of-range start: negative
+    try {
+        println("hello".subSequence(-1, 2))
+    } catch (e: Throwable) {
+        println("oob-subSequence-neg")
+    }
+
+    // out-of-range end beyond length
+    try {
+        println("hello".subSequence(0, 99))
+    } catch (e: Throwable) {
+        println("oob-subSequence-end")
+    }
+
+    // start > end
+    try {
+        println("hello".subSequence(3, 1))
+    } catch (e: Throwable) {
+        println("oob-subSequence-startgtend")
+    }
+}
+
+fun edgeTextChunkedRender(value: CharSequence, size: Int): List<String> {
+    return value.chunkedSequence(size).toList()
+}
+
+fun edgeTextChunkedRenderTransform(value: CharSequence, size: Int): List<String> {
+    return value.chunkedSequence(size) { chunk -> "" + chunk + "!" }.toList()
+}
+
+private fun caseKotlinTextChunkedSequenceEdgeCases() {
+    println("abcdef".chunkedSequence(2).toList())
+
+    val text: CharSequence = "abcde"
+    val chunks: kotlin.sequences.Sequence<String> = text.chunkedSequence(2)
+    println(chunks.toList())
+
+    println("".chunkedSequence(3).toList())
+    println("abc".chunkedSequence(10).toList())
+}
+
+fun edgeTextWindowedRender(value: CharSequence, size: Int, step: Int, partial: Boolean): List<String> {
+    return value.windowedSequence(size, step, partial).toList()
+}
+
+private fun caseKotlinTextWindowedSequenceEdgeCases() {
+    println(edgeTextWindowedRender("abcdef", 3, 2, false))
+    println(edgeTextWindowedRender("abcdef", 3, 2, true))
+    println(edgeTextWindowedRender("ab", 5, 1, false))
+    println(edgeTextWindowedRender("ab", 5, 1, true))
+    println("hello".windowedSequence(2, 1, false).toList())
+}
+
+fun edgeTextWindowedLengths(value: CharSequence): List<Int> {
+    return value.windowedSequence(3, 2, true) { it.length }.toList()
+}
+
+fun edgeTextWindowedTagged(value: String): List<String> {
+    return value.windowedSequence(size = 2, step = 1, partialWindows = false) { window -> "" + window + "!" }.toList()
+}
+
+private fun caseKotlinTextWindowedSequenceTransformEdgeCases() {
+    println(edgeTextWindowedLengths("abcdef"))
+    println("ab".windowedSequence(5, 1, true) { it.length }.toList())
+    println(edgeTextWindowedTagged("hello"))
+}
+
 private fun case_string_chunked_windowed_transform() {
     println("abcdefg".chunked(3) { it.length })
     println("abcde".windowed(3, 2, true) { it.length })
@@ -452,6 +642,49 @@ private fun case_string_decode_to_string() {
     } catch (e: Throwable) {
         println("bounds")
     }
+}
+
+private fun case_match_group_index() {
+    val r = Regex("(\\w+)-(\\w+)")
+    val m = r.find("hello-world")
+    println(m?.groups?.get(0)?.value)
+    println(m?.groups?.get(1)?.value)
+    println(m?.groups?.get(2)?.value)
+}
+
+private fun case_match_group_named() {
+    val r = Regex("(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})")
+    val m = r.find("2025-06-09")
+    println(m?.groups?.get("year")?.value)
+    println(m?.groups?.get("month")?.value)
+    println(m?.groups?.get("day")?.value)
+    try {
+        println(m?.groups?.get("missing"))
+    } catch (e: IllegalArgumentException) {
+        println("invalid-name")
+    }
+}
+
+private fun case_match_group_size() {
+    val r = Regex("(\\w+)-(\\w+)-(\\w+)")
+    val m = r.find("a-b-c")
+    println(m?.groups?.size)
+    val r2 = Regex("\\w+")
+    val m2 = r2.find("hello")
+    println(m2?.groups?.size)
+}
+
+private fun case_match_group_regex_constructor() {
+    val r = Regex("\\w+")
+    println(r.containsMatchIn("hello world"))
+    println(r.matches("hello"))
+}
+
+private fun case_match_group_value_range() {
+    val group = MatchGroup("capture", 2..5)
+    println(group.value)
+    println(group.range.first)
+    println(group.range.last)
 }
 
 private fun case_string_encode_charset() {
@@ -674,6 +907,34 @@ private fun case_string_intern() {
     println("already".intern() == "already")
 }
 
+private class FixedLength : CharSequence {
+    override val length: Int get() = 7
+    override fun get(index: Int): Char = 'x'
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+}
+
+private fun String.length(): Int = 42
+private fun stringLength(value: String): Int = value.length
+private fun sequenceLength(value: CharSequence): Int = value.length
+private fun nullableLength(value: String?): Int? = value?.length
+
+private fun caseLengthPropertyPreservesReceiverDispatch() {
+    val text = "a😀"
+    println(stringLength(text))
+    println(sequenceLength(text))
+    println(sequenceLength(FixedLength()))
+    println(nullableLength(text))
+    println(nullableLength(null))
+    println(text.length())
+}
+
+private fun caseCodegenRuntimeBuiltStringCastToCharSequence() {
+    val concatenated = "he" + "llo"
+    println((concatenated as CharSequence) === concatenated)
+    println((concatenated as? CharSequence) != null)
+    println((42 as? CharSequence) == null)
+}
+
 private fun case_string_lastindexofany() {
     val text: CharSequence = "Kotlin"
     println(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false))
@@ -738,6 +999,7 @@ private fun case_string_replace_first_char_char_sequence() {
     println("".replaceFirstChar { it.lowercase() })
     println("x".replaceFirstChar { "YY" })
     println("aBc".replaceFirstChar { it.lowercaseChar() })
+    println("aBc".replaceFirstChar { it.uppercaseChar() })
 }
 
 private fun case_string_replace_first_range() {
@@ -982,6 +1244,111 @@ private fun case_string_tobytearray() {
     println(long.size)
 }
 
+private fun case_string_to_list_receivers() {
+    // String literal receiver
+    println("hello".toList())
+
+    // empty string yields an empty list
+    println("".toList())
+
+    // CharSequence receiver resolves to the same conversion
+    val cs: CharSequence = "abc"
+    println(cs.toList())
+}
+
+private fun caseKuu1259NumericUnaryMemberCalls() {
+    println("[kuu1259_numeric_unary_member_calls]")
+    val b: Byte = (-128).toByte()
+    println(b.unaryPlus())
+    println(b.unaryMinus())
+    val nb: Byte? = b
+    println(nb?.unaryPlus())
+    println(nb?.unaryMinus())
+    val zb: Byte? = null
+    println(zb?.unaryPlus())
+    println(zb?.unaryMinus())
+    val s: Short = (-32768).toShort()
+    println(s.unaryPlus())
+    println(s.unaryMinus())
+    val ns: Short? = s
+    println(ns?.unaryPlus())
+    println(ns?.unaryMinus())
+    val zs: Short? = null
+    println(zs?.unaryPlus())
+    println(zs?.unaryMinus())
+    val i: Int = Int.MIN_VALUE
+    println(i.unaryPlus())
+    println(i.unaryMinus())
+    val ni: Int? = i
+    println(ni?.unaryPlus())
+    println(ni?.unaryMinus())
+    val zi: Int? = null
+    println(zi?.unaryPlus())
+    println(zi?.unaryMinus())
+    val l: Long = Long.MIN_VALUE
+    println(l.unaryPlus())
+    println(l.unaryMinus())
+    val nl: Long? = l
+    println(nl?.unaryPlus())
+    println(nl?.unaryMinus())
+    val zl: Long? = null
+    println(zl?.unaryPlus())
+    println(zl?.unaryMinus())
+    val f: Float = 5.5f
+    println(f.unaryPlus())
+    println(f.unaryMinus())
+    val nf: Float? = f
+    println(nf?.unaryPlus())
+    println(nf?.unaryMinus())
+    val zf: Float? = null
+    println(zf?.unaryPlus())
+    println(zf?.unaryMinus())
+    val d: Double = 5.5
+    println(d.unaryPlus())
+    println(d.unaryMinus())
+    val nd: Double? = d
+    println(nd?.unaryPlus())
+    println(nd?.unaryMinus())
+    val zd: Double? = null
+    println(zd?.unaryPlus())
+    println(zd?.unaryMinus())
+    println(5.unaryPlus())
+    println(5.unaryMinus())
+    println(5.5.unaryMinus())
+    println(0.0.unaryMinus().toRawBits() == (-0.0).toRawBits())
+    println(0.0f.unaryMinus().toRawBits() == (-0.0f).toRawBits())
+    println((-0.0).unaryMinus().toRawBits() == 0.0.toRawBits())
+    println((-0.0f).unaryPlus().toRawBits() == (-0.0f).toRawBits())
+    println(Double.POSITIVE_INFINITY.unaryMinus() == Double.NEGATIVE_INFINITY)
+    println(Float.NaN.unaryMinus().isNaN())
+}
+
+fun probeKuu1277NarrowRotation(b: Byte, s: Short, ub: UByte, us: UShort, count: Int) {
+    println(b.rotateLeft(count))
+    println(b.rotateRight(count))
+    println(s.rotateLeft(count))
+    println(s.rotateRight(count))
+    println(ub.rotateLeft(count))
+    println(ub.rotateRight(count))
+    println(us.rotateLeft(count))
+    println(us.rotateRight(count))
+}
+private fun caseKuu1277NarrowRotations() {
+    println("[kuu1277_narrow_rotations]")
+    probeKuu1277NarrowRotation((-128).toByte(), (-32768).toShort(), 128.toUByte(), 32768.toUShort(), 1)
+    probeKuu1277NarrowRotation((-127).toByte(), (-32767).toShort(), 129.toUByte(), 32769.toUShort(), -1)
+    probeKuu1277NarrowRotation(1.toByte(), 1.toShort(), 1.toUByte(), 1.toUShort(), 17)
+    probeKuu1277NarrowRotation((-1).toByte(), (-1).toShort(), 255.toUByte(), 65535.toUShort(), Int.MAX_VALUE)
+    probeKuu1277NarrowRotation(1.toByte(), 1.toShort(), 1.toUByte(), 1.toUShort(), Int.MIN_VALUE)
+}
+
+private fun case_string_to_list_list_operations() {
+    val chars = "hi".toList()
+    println(chars.size)
+    println(chars.first())
+    println(chars.last())
+}
+
 private fun case_string_tobytearray_charset() {
     // No-arg toByteArray (UTF-8 default)
     val utf8Bytes = "abc".toByteArray()
@@ -1011,6 +1378,7 @@ private fun case_string_tobytearray_charset() {
     val utf8NonASCII = "é".toByteArray(Charsets.UTF_8)
     println(utf8NonASCII.contentToString())
     println(utf8NonASCII[0])
+    println(utf8NonASCII[0].toInt())
 
     val latin1NonASCII = "é".toByteArray(Charsets.ISO_8859_1)
     println(latin1NonASCII.contentToString())
@@ -1159,6 +1527,76 @@ private fun case_string_replace_first_kotlin_char_folding() {
     println("${surrogate[0].code},${surrogate[1].code},${surrogate[2].code},${surrogate[3].code}")
 }
 
+class MigrationNumberMoney0(private val cents: Int) : Number() {
+    override fun toDouble(): Double = cents / 100.0
+    override fun toFloat(): Float = (cents / 100.0).toFloat()
+    override fun toLong(): Long = (cents / 100).toLong()
+    override fun toInt(): Int = cents / 100
+    override fun toShort(): Short = (cents / 100).toShort()
+    override fun toByte(): Byte = (cents / 100).toByte()
+}
+
+fun migrationNumberDescribe(n: Number): Double = n.toDouble()
+
+private fun case_number_coexist() {
+    val n: Number = 42
+    println(n.toInt())
+
+    val m: Number = MigrationNumberMoney0(750)
+    println(migrationNumberDescribe(m))
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_number_primitive_char() {
+    val n: Number = 65
+    println(n.toChar())
+    val d: Number = 65.9
+    println(d.toChar())
+    val l: Number = 66L
+    println(l.toChar())
+    val f: Number = 67.5f
+    println(f.toChar())
+    val b: Number = (-1).toByte()
+    println(b.toChar().code)
+    val s: Number = (-1).toShort()
+    println(s.toChar().code)
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+fun <T : Number> migrationNumberFirstChar(a: T, b: T): Char = if (a.toInt() >= b.toInt()) a.toChar() else b.toChar()
+
+private fun case_number_generic_char() {
+    println(migrationNumberFirstChar(66, 65))
+}
+
+class MigrationNumberMoney3(private val cents: Int) : Number() {
+    override fun toDouble(): Double = cents / 100.0
+    override fun toFloat(): Float = (cents / 100.0).toFloat()
+    override fun toLong(): Long = (cents / 100).toLong()
+    override fun toInt(): Int = cents / 100
+    override fun toShort(): Short = (cents / 100).toShort()
+    override fun toByte(): Byte = (cents / 100).toByte()
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_number_subclass_default_char() {
+    val n: Number = 66
+    println(n.toChar())
+    val m: Number = MigrationNumberMoney3(6700)
+    println(m.toChar())
+}
+
+fun <T : Number?> migrationNullableNumberConvert(value: T): Int? = value?.toInt()
+fun <T : Number?> migrationNullableNumberConvertAfterNullCheck(value: T): Int? =
+    if (value == null) null else value.toInt()
+
+private fun case_number_nullable_generic() {
+    println(migrationNullableNumberConvert<Int?>(null))
+    println(migrationNullableNumberConvert<Int?>(42))
+    println(migrationNullableNumberConvertAfterNullCheck<Int?>(null))
+    println(migrationNullableNumberConvertAfterNullCheck<Int?>(42))
+}
+
 private fun case_string_decimal_parsing_byte() {
     println("42".toByte())
     println("-42".toByte())
@@ -1187,6 +1625,96 @@ private fun case_string_decimal_parsing_short() {
     try { "40000".toShort() } catch (e: Throwable) { println("overflow") }
     try { "abc".toShort() } catch (e: Throwable) { println("invalid") }
     try { " 1000 ".toShort() } catch (e: Throwable) { println("whitespace") }
+}
+
+private fun case_numeric_boundary_conversion_truncation() {
+    println(200.toByte())
+    println(255.toByte())
+    println(256.toByte())
+    println(1000.toByte())
+    println(40000.toShort())
+    println(70000.toShort())
+    println(65536.toShort())
+    println(4294967296L.toInt())
+    println(4294967297L.toInt())
+    println(Long.MAX_VALUE.toInt())
+    println(Long.MIN_VALUE.toInt())
+    println((-1).toLong())
+    println(Int.MIN_VALUE.toLong())
+    val b: Byte = -1
+    println(b.toInt())
+    val s: Short = -1
+    println(s.toInt())
+}
+
+private fun case_numeric_boundary_char_numeric_conversions_preserve_code_unit_semantics() {
+    val high = '\uD800'
+    val max = '\uFFFF'
+    println(high.toByte())
+    println(high.toShort())
+    println(high.toInt())
+    println(high.toLong())
+    println(max.code)
+    println(max.code.toUInt())
+    println(max.code.toULong())
+}
+
+private fun case_numeric_boundary_float_to_int() {
+    println(Double.NaN.toInt())
+    println(Double.POSITIVE_INFINITY.toInt())
+    println(Double.NEGATIVE_INFINITY.toInt())
+    println(1e20.toInt())
+    println((-1e20).toInt())
+    println(3.99.toInt())
+    println((-3.99).toInt())
+    println(Double.NaN.toLong())
+    println(Double.POSITIVE_INFINITY.toLong())
+    println(Double.NEGATIVE_INFINITY.toLong())
+    println(1e30.toLong())
+    println((-1e30).toLong())
+    println(Float.NaN.toInt())
+    println(Float.POSITIVE_INFINITY.toInt())
+    println(1e20f.toInt())
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_numeric_boundary_float_double_bundled_conversions() {
+    println(Double.NaN.toInt())
+    println(Double.POSITIVE_INFINITY.toLong())
+    println((-0.5).toInt())
+    println(Float.NaN.toInt())
+    println(Float.POSITIVE_INFINITY.toLong())
+    println(3.99f.toDouble())
+    println(65536.0.toChar().code)
+    println(65536.0f.toChar().code)
+}
+
+private fun case_numeric_boundary_int_source_backed_conversions() {
+    val value: Int = 16777217
+    println(value.toDouble() == 16777217.0)
+    println(value.toChar().code)
+    println((-1).toUInt())
+    println(Int.MIN_VALUE.toShort())
+    val nullable: Int? = value
+    println(nullable?.toDouble())
+    println(nullable?.toChar()?.code)
+}
+
+@Suppress("DEPRECATION", "DEPRECATION_ERROR")
+private fun case_numeric_boundary_byte_short_suppressed_to_char() {
+    println(65.toByte().toChar())
+    println(66.toShort().toChar())
+}
+
+private fun case_numeric_boundary_char_arithmetic_basics() {
+    println('A'.code)
+    println('0'.code)
+    println('Z' + 1)
+    println('B' - 1)
+    println('Z' - 'A')
+    println('9' - '0')
+    println(65.toChar())
+    println(65.toChar().code)
 }
 
 private fun case_string_decimal_parsing_long() {
@@ -1436,7 +1964,1673 @@ private fun caseStringBuilderCodePointMethodsUseUTF16() {
     println(builder.codePointCount(1, 2))
 }
 
+private fun caseEdgeSubstringAfterLastEdgeCases() {
+    // String delimiter — keep the segment after the last delimiter.
+    println("path/to/file.txt".substringAfterLast("/"))
+    println("a.b.c".substringAfterLast("."))
+    // Char delimiter overload.
+    println("path/to/file.txt".substringAfterLast('/'))
+    println("a.b.c".substringAfterLast('.'))
+    // No delimiter present — default missingDelimiterValue is the receiver.
+    println("nodelimiter".substringAfterLast("."))
+    println("nodelimiter".substringAfterLast('.'))
+    // No delimiter present — explicit fallback wins.
+    println("nodelimiter".substringAfterLast(".", "<none>"))
+    println("nodelimiter".substringAfterLast('.', "<none>"))
+    // Multi-scalar delimiter: start = lastIndex + delimiter.length.
+    println("a::b::c".substringAfterLast("::"))
+    // Unicode receiver/delimiter resolve on scalar boundaries.
+    println("こんにちは。世界".substringAfterLast("。"))
+}
+
+private fun caseEdgeSubstringAfterEdgeCases() {
+    // String delimiter — keep the segment after the first delimiter.
+    println("path/to/file.txt".substringAfter("/"))
+    println("a.b.c".substringAfter("."))
+    // Char delimiter overload.
+    println("path/to/file.txt".substringAfter('/'))
+    println("a.b.c".substringAfter('.'))
+    // No delimiter present — default missingDelimiterValue is the receiver.
+    println("nodelimiter".substringAfter("."))
+    println("nodelimiter".substringAfter('.'))
+    // No delimiter present — explicit fallback wins.
+    println("nodelimiter".substringAfter(".", "<none>"))
+    println("nodelimiter".substringAfter('.', "<none>"))
+    // Multi-scalar delimiter: slice resumes past the whole first match.
+    println("a::b::c".substringAfter("::"))
+    // Unicode receiver/delimiter resolve on scalar boundaries.
+    println("こんにちは。世界".substringAfter("。"))
+}
+
+private fun caseEdgeStringContentEqualsEdgeCases() {
+    val a: String? = "hello"
+    val b: String? = "hello"
+    val c: String? = "HELLO"
+    val d: String? = null
+    val e: String? = null
+
+    // Basic contentEquals
+    println(a.contentEquals(b))
+    println(a.contentEquals(c))
+    println(a.contentEquals(d))
+    println(d.contentEquals(e))
+
+    // contentEquals with ignoreCase
+    println(a.contentEquals(c, true))
+    println(a.contentEquals(c, false))
+    println(d.contentEquals(e, true))
+}
+
+private fun caseEdgeNumberFormatExceptionCatch() {
+    try {
+        val n = "xyz".toInt()
+        println("unexpected: $n")
+    } catch (e: NumberFormatException) {
+        println("NumberFormatException")
+        println("caught-nfe")
+    }
+
+    try {
+        val n = "abc".toLong()
+        println("unexpected: $n")
+    } catch (e: NumberFormatException) {
+        println("NumberFormatException")
+        println("caught-nfe-long")
+    }
+
+    try {
+        val n = "bad".toDouble()
+        println("unexpected: $n")
+    } catch (e: NumberFormatException) {
+        println("NumberFormatException")
+        println("caught-nfe-double")
+    }
+
+    try {
+        val n = "xyz".toInt()
+        println("unexpected: $n")
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("caught-iae")
+    }
+}
+
+private fun caseEdgeStringHOFFilter() {
+    println("hello".filter { it == 'l' })
+    println("hello".filter { it == 'z' })
+    println("aaa".filter { it == 'a' })
+    println("".filter { it == 'a' })
+    println("hello".filterNot { it == 'l' })
+    println("".filterNot { it == 'a' })
+    println("abcde".filterIndexed { i, c -> i % 2 == 0 })
+    println("".filterIndexed { i, c -> true })
+}
+
+private fun caseEdgeStringHOFMap() {
+    println("abc".map { it })
+    println("".map { it })
+    println("abc".mapIndexed { i, c -> i })
+    println("abc".mapNotNull { if (it != 'b') it else null })
+    println("xyz".mapNotNull { if (it == 'a') it else null })
+    println("".mapNotNull { it })
+}
+
+private fun caseEdgeStringHOFAggregates() {
+    println("abc".all { it != 'z' })
+    println("abc".all { it == 'a' })
+    println("".all { it == 'a' })
+    println("abc".any { it == 'b' })
+    println("abc".any { it == 'z' })
+    println("".any { it == 'a' })
+    println("abc".none { it == '0' })
+    println("abc".none { it == 'b' })
+    println("".none { it == 'a' })
+    println("hello".count { it == 'l' })
+    println("hello".count { it == 'z' })
+    println("".count { it == 'a' })
+}
+
+private fun caseEdgeStringHOFFindFindLast() {
+    println("hello".find { it == 'l' })
+    println("hello".find { it == 'z' })
+    println("".find { it == 'a' })
+    println("hello".findLast { it == 'l' })
+    println("hello".findLast { it == 'z' })
+    println("".findLast { it == 'a' })
+}
+
+private fun caseEdgeStringHOFFirstLastSingle() {
+    println("abc".first())
+    println("abc".last())
+    println("a".single())
+    println("abc".first { it > 'a' })
+    println("abc".last { it < 'c' })
+    println("abc".single { it == 'b' })
+}
+
+private fun caseEdgeStringHOFNullable() {
+    println("abc".firstOrNull())
+    println("".firstOrNull())
+    println("abc".lastOrNull())
+    println("".lastOrNull())
+    println("a".singleOrNull())
+    println("".singleOrNull())
+    println("ab".singleOrNull())
+    println("abc".singleOrNull())
+    println("abc".firstOrNull { it == 'b' })
+    println("abc".firstOrNull { it == 'z' })
+    println("abc".lastOrNull { it < 'c' })
+    println("abc".lastOrNull { it == 'z' })
+    println("abc".singleOrNull { it == 'b' })
+    println("abc".singleOrNull { it > 'a' })
+    println("abc".getOrNull(1))
+    println("abc".getOrNull(-1))
+    println("abc".getOrNull(3))
+    println("hello🌟".lastOrNull())
+}
+
+private fun caseEdgeStringHOFPartition() {
+    val p1 = "hello".partition { it == 'l' }
+    println(p1.first)
+    println(p1.second)
+    val p2 = "".partition { it == 'a' }
+    println(p2.first)
+    println(p2.second)
+    val p3 = "aaa".partition { it == 'a' }
+    println(p3.first)
+    println(p3.second)
+    val p4 = "bbb".partition { it == 'a' }
+    println(p4.first)
+    println(p4.second)
+}
+
+private fun caseEdgeStringHOFReduce() {
+    println("abc".reduce { acc, c -> if (acc == 'b') acc else c })
+    println("x".reduce { acc, c -> acc })
+    println("abc".reduce { acc, c -> acc })
+}
+
+private fun caseEdgeStringHOFTakeDropWhile() {
+    println("abcde".takeWhile { it != 'c' })
+    println("".takeWhile { it != 'c' })
+    println("abcde".takeWhile { it != 'z' })
+    println("".dropWhile { it == 'a' })
+    println("aaabbc".dropWhile { it == 'a' })
+    println("abcde".dropWhile { it == 'z' })
+    println("aaaaa".dropWhile { it == 'a' })
+}
+
+private fun caseEdgeStringPureKotlinAccessors() {
+    val s = "hello"
+    println(s.first())
+    println(s.last())
+    println(s.getOrNull(-1))
+    println(s.getOrNull(0))
+    println(s.getOrNull(4))
+    println(s.getOrNull(5))
+
+    val singleChar = "x"
+    println(singleChar.single())
+    println(singleChar.singleOrNull())
+    println(s.singleOrNull())
+
+    try {
+        "".first()
+    } catch (e: NoSuchElementException) {
+        println("NoSuchElementException")
+        println("empty-first-caught")
+    }
+
+    try {
+        "".last()
+    } catch (e: NoSuchElementException) {
+        println("NoSuchElementException")
+        println("empty-last-caught")
+    }
+
+    try {
+        "abc".single()
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("multi-single-caught")
+    }
+
+    val t: String? = "True"
+    val f: String? = "False"
+    val n: String? = null
+    println(t.toBoolean())
+    println(f.toBoolean())
+    println(n.toBoolean())
+    println("true".toBooleanStrict())
+    println("false".toBooleanStrict())
+    println("invalid".toBooleanStrictOrNull())
+
+    try {
+        "not-bool".toBooleanStrict()
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("strict-bool-caught")
+    }
+}
+
+private fun caseEdgeStringPureKotlinNumberParsing() {
+    println("42".toInt())
+    println("invalid".toIntOrNull())
+    println("123456789012".toLong())
+    println("bad".toLongOrNull())
+    println("100".toShort())
+    println("32767".toShort())
+    println("7fff".toShort(16))
+    println("bad".toShortOrNull())
+    println("40000".toShortOrNull())
+    println("120".toByte())
+    println("7f".toByte(16))
+    println("bad".toByteOrNull())
+    println("200".toByteOrNull())
+    println("255".toUByte())
+    println("ff".toUByte(16))
+    println("bad".toUByteOrNull())
+    println("256".toUByteOrNull())
+    println("65535".toUShort())
+    println("ffff".toUShort(16))
+    println("bad".toUShortOrNull())
+    println("65536".toUShortOrNull())
+    println("4000000000".toUInt())
+    println("bad".toUIntOrNull())
+    println("10000000000000000000".toULong())
+    println("bad".toULongOrNull())
+
+    try {
+        "128".toByte()
+    } catch (e: NumberFormatException) {
+        println("NumberFormatException")
+        println("byte-out-of-range-caught")
+    }
+
+    try {
+        "32768".toShort()
+    } catch (e: NumberFormatException) {
+        println("NumberFormatException")
+        println("short-out-of-range-caught")
+    }
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+fun encodeRange(source: ByteArray): String = Base64.Default.encode(source, 1, 4)
+
+@OptIn(ExperimentalEncodingApi::class)
+fun encodeToByteArrayRange(source: ByteArray): ByteArray =
+    Base64.Default.encodeToByteArray(source, 1, 4)
+
+@OptIn(ExperimentalEncodingApi::class)
+fun encodeIntoByteArrayRange(source: ByteArray): String {
+    val destination = ByteArray(8)
+    val count = Base64.Default.encodeIntoByteArray(source, destination, 2, 1, 4)
+    return count.toString() + ":" + destination.decodeToString(2, 2 + count)
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+fun encodeToAppendableRange(source: ByteArray, destination: Appendable): Appendable =
+    Base64.Default.encodeToAppendable(source, destination, 1, 4)
+
+@OptIn(ExperimentalEncodingApi::class)
+fun decodeByteArrayRange(source: ByteArray): ByteArray = Base64.Default.decode(source, 1, 5)
+
+@OptIn(ExperimentalEncodingApi::class)
+fun decodeIntoByteArrayRange(source: ByteArray): String {
+    val destination = ByteArray(6)
+    val count = Base64.Default.decodeIntoByteArray(source, destination, 2, 1, 5)
+    return count.toString() + ":" + destination.decodeToString(2, 2 + count)
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+fun decodeCharSequenceRange(source: CharSequence): ByteArray = Base64.Default.decode(source, 1, 5)
+
+@OptIn(ExperimentalEncodingApi::class)
+fun decodeIntoCharSequenceRange(source: CharSequence): String {
+    val destination = ByteArray(6)
+    val count = Base64.Default.decodeIntoByteArray(source, destination, 2, 1, 5)
+    return count.toString() + ":" + destination.decodeToString(2, 2 + count)
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+private fun caseEdgeBase64RangeAndDestinationAPIs() {
+    val source = "xfoob".encodeToByteArray()
+    val encodedText = "xZm9vyy"
+    println(encodeRange(source))
+    println(encodeToByteArrayRange(source).decodeToString())
+    println(encodeIntoByteArrayRange(source))
+    println(encodeToAppendableRange(source, StringBuilder("prefix:")).toString())
+    println(decodeByteArrayRange(encodedText.encodeToByteArray()).decodeToString())
+    println(decodeIntoByteArrayRange(encodedText.encodeToByteArray()))
+    println(decodeCharSequenceRange(encodedText).decodeToString())
+    println(decodeIntoCharSequenceRange(encodedText))
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseEdgeEncodingEdgeCases() {
+    val original = "こんにちは"
+    val encoded = original.encodeToByteArray()
+    println(encoded.decodeToString())
+
+    val ascii = "ABC".encodeToByteArray()
+    println(String(ascii, Charsets.US_ASCII))
+
+    val hex = 255.toHexString()
+    println(hex)
+    println(hex.hexToInt())
+    println("ffff".hexToShort())
+    println("ff".hexToUByte().toInt())
+    println("ffff".hexToUShort().toInt())
+    println("ff".toUByteOrNull(16)?.toInt() ?: -1)
+    println("100".toUByteOrNull(16)?.toInt() ?: -1)
+    println("ffff".toUShortOrNull(16)?.toInt() ?: -1)
+    println("10000".toUShortOrNull(16)?.toInt() ?: -1)
+    println("ffffffff".toUIntOrNull(16)?.toLong() ?: -1L)
+    println("100000000".toUIntOrNull(16)?.toLong() ?: -1L)
+    println("ffffffffffffffff".toULongOrNull(16) ?: 0uL)
+    println("10000000000000000".toULongOrNull(16) ?: 1uL)
+    println("ffffffff".hexToUInt())
+    println("ffffffffffffffff".hexToULong())
+    val ubytes = "00ff".hexToUByteArray()
+    println(ubytes.size)
+    println(ubytes[1])
+    try {
+        println("gg".hexToInt())
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("caught")
+    }
+}
+
+private fun caseEdgeDecodeToStringRangeEdgeCases() {
+    val bytes = "abcdef".encodeToByteArray()
+    println(bytes.decodeToString(1, 4))
+    println(bytes.decodeToString(0, 6, true))
+
+    val malformed = byteArrayOf((-61).toByte(), 40.toByte())
+    println(malformed.decodeToString(0, 2, false).length > 0)
+    try {
+        println(malformed.decodeToString(0, 2, true))
+    } catch (e: Exception) {
+        println("${e::class.simpleName}")
+        println("caught: ${e.message}")
+        println(e is kotlin.text.CharacterCodingException)
+    }
+}
+
+fun firstFromSequence(value: CharSequence): String {
+    return value.firstNotNullOf<String> { ch -> if (ch == 'b') "bee" else null }
+}
+
+private fun caseEdgeKotlinTextFirstNotNullOfEdgeCases() {
+    println(firstFromSequence("abc"))
+    println("kotlin".firstNotNullOf<String> { ch -> if (ch == 't') "tea" else null })
+    try {
+        println("abc".firstNotNullOf<String> { ch -> null })
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("missing")
+    }
+}
+
+fun EdgeKotlinTextFirstNotNullOfOrNullEdgeCasesfirstFromSequence(value: CharSequence): String? {
+    return value.firstNotNullOfOrNull<String> { ch -> if (ch == 'b') "bee" else null }
+}
+
+private fun caseEdgeKotlinTextFirstNotNullOfOrNullEdgeCases() {
+    println(EdgeKotlinTextFirstNotNullOfOrNullEdgeCasesfirstFromSequence("abc"))
+    println("kotlin".firstNotNullOfOrNull<String> { ch -> if (ch == 't') "tea" else null })
+    println("abc".firstNotNullOfOrNull<String> { ch -> null } ?: "missing")
+}
+
+fun reduceFromSequence(value: CharSequence): Char {
+    return value.reduceRightIndexed { index, ch, acc -> if (index == 1) ch else acc }
+}
+
+private fun caseEdgeKotlinTextReduceRightIndexedEdgeCases() {
+    println(reduceFromSequence("abc"))
+    println("abcd".reduceRightIndexed { index, ch, acc -> if (index == 0) ch else acc })
+    try {
+        println("".reduceRightIndexed { index, ch, acc -> if (index == 0) ch else acc })
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("empty")
+    }
+}
+
+fun EdgeKotlinTextReduceRightIndexedOrNullEdgeCasesreduceFromSequence(value: CharSequence): Char? {
+    return value.reduceRightIndexedOrNull { index, ch, acc -> if (index == 1) ch else acc }
+}
+
+private fun caseEdgeKotlinTextReduceRightIndexedOrNullEdgeCases() {
+    println(EdgeKotlinTextReduceRightIndexedOrNullEdgeCasesreduceFromSequence("abc") ?: 'x')
+    println("abcd".reduceRightIndexedOrNull { index, ch, acc -> if (index == 0) ch else acc } ?: 'x')
+    println("".reduceRightIndexedOrNull { index, ch, acc -> if (index == 0) ch else acc } ?: 'x')
+}
+
+fun EdgeKotlinTextReduceRightOrNullEdgeCasesreduceFromSequence(value: CharSequence): Char? {
+    return value.reduceRightOrNull { ch, acc -> if (ch == 'b') ch else acc }
+}
+
+private fun caseEdgeKotlinTextReduceRightOrNullEdgeCases() {
+    println(EdgeKotlinTextReduceRightOrNullEdgeCasesreduceFromSequence("abc") ?: 'x')
+    println("abcd".reduceRightOrNull { ch, acc -> if (ch == 'a') ch else acc } ?: 'x')
+    println("".reduceRightOrNull { ch, acc -> if (ch == 'a') ch else acc } ?: 'x')
+}
+
+fun EdgeKotlinTextSumByEdgeCasessumFromSequence(value: CharSequence): Int {
+    return value.sumBy { if (it == 'a') 10 else 1 }
+}
+
+private fun caseEdgeKotlinTextSumByEdgeCases() {
+    println(EdgeKotlinTextSumByEdgeCasessumFromSequence("aba"))
+    println("bbb".sumBy { ch -> if (ch == 'b') 3 else 0 })
+    println("".sumBy { 1 })
+}
+
+fun EdgeKotlinTextSumByDoubleEdgeCasessumFromSequence(value: CharSequence): Double {
+    return value.sumByDouble { if (it == 'a') 1.5 else 0.25 }
+}
+
+private fun caseEdgeKotlinTextSumByDoubleEdgeCases() {
+    println(EdgeKotlinTextSumByDoubleEdgeCasessumFromSequence("aba"))
+    println("bbb".sumByDouble { ch -> if (ch == 'b') 2.0 else 0.0 })
+    println("".sumByDouble { 1.0 })
+}
+
+fun pairCount(value: CharSequence): Int {
+    return value.zipWithNext().size
+}
+
+fun labels(value: CharSequence): List<String> {
+    return value.zipWithNext { a, b -> "" + a + b }
+}
+
+private fun caseEdgeKotlinTextCharSequenceZipWithNextEdgeCases() {
+    val cs: CharSequence = "abcd"
+    val pairs = cs.zipWithNext()
+    println(pairs.size)
+
+    val transformed = cs.zipWithNext { a, b -> "" + a + b }
+    println(transformed.size)
+    println(transformed[0])
+    println(transformed[2])
+
+    println(pairCount("xy"))
+    println(labels("xy")[0])
+}
+
+fun merge(a: String, b: CharSequence): List<String> {
+    return a.zip(b) { x, y -> "" + x + y }
+}
+
+private fun caseEdgeKotlinTextCharSequenceZipEdgeCases() {
+    // String.zip: basic count
+    println("abc".zip("xyz").size)
+
+    // Truncation at shorter string
+    println("ab".zip("xyz").size)
+    println("xyz".zip("ab").size)
+
+    // Empty source returns empty list
+    println("".zip("xyz").size)
+
+    // Transform variant
+    val joined = "abc".zip("XYZ") { a, b -> "" + a + b }
+    println(joined.size)
+    println(joined[0])
+    println(joined[2])
+
+    // CharSequence receiver
+    val cs: CharSequence = "hello"
+    println(cs.zip("hi").size)
+    val csJoined = cs.zip("HI") { a, b -> "" + a + b }
+    println(csJoined[0])
+    println(csJoined[1])
+
+    // Via helper function
+    println(merge("abc", "123")[1])
+}
+
+private fun caseEdgeKotlinTextReplaceRangeEdgeCases() {
+    // normal replace range
+    println("abcde".replaceRange(1..3, "XY"))
+
+    // replace empty range (insertion)
+    println("abcde".replaceRange(2..1, "Z"))
+
+    // replace whole string
+    println("abc".replaceRange(0..2, "XYZ"))
+
+    // out-of-range start: should throw
+    try {
+        println("abc".replaceRange(5..5, "X"))
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("oob-replaceRange-start")
+    }
+
+    // out-of-range end: should throw
+    try {
+        println("abc".replaceRange(0..10, "X"))
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("oob-replaceRange-end")
+    }
+}
+
+fun marker(value: String) {
+    println(value.replace("\n", "/"))
+}
+
+private fun caseEdgeKotlinTextReplaceIndentByMarginEdgeCases() {
+    marker("\n    |alpha\n    |  beta\n    gamma\n".replaceIndentByMargin("> ", "|"))
+    marker("\n    |alpha\n    |\n    |beta\n".replaceIndentByMargin("--", "|"))
+    marker("  >left\n    >right".replaceIndentByMargin("--", ">"))
+    marker("|alpha\n|beta".replaceIndentByMargin())
+    marker("|alpha\n|beta".replaceIndentByMargin(">>"))
+    marker("plain\n  |mark".replaceIndentByMargin("++", "|"))
+    try {
+        marker("|line".replaceIndentByMargin(">", "   "))
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println(e.message)
+    }
+}
+
+fun trimPrefix(value: CharSequence): String {
+    return value.removePrefix("foo").toString()
+}
+
+fun trimAround(value: CharSequence): String {
+    return value.removeSurrounding("foo").toString()
+}
+
+private fun caseEdgeKotlinTextRemovePrefixSuffixCharSequenceEdgeCases() {
+    val cs: CharSequence = "foofoobarfoo"
+
+    // CharSequence receiver: removePrefix
+    println(cs.removePrefix("foo"))
+
+    // CharSequence receiver: removeSuffix
+    println(cs.removeSuffix("foo"))
+
+    // CharSequence receiver: removeSurrounding(delimiter)
+    println(cs.removeSurrounding("foo"))
+
+    // CharSequence receiver: removeSurrounding(prefix, suffix)
+    println(cs.removeSurrounding("foo", "foo"))
+
+    // String argument passed to a CharSequence parameter
+    println(trimPrefix("foofoobar"))
+
+    // String argument passed to a CharSequence parameter
+    println(trimAround("foofoobarfoo"))
+}
+
+fun String.findDelimiter(delimiter: String): Int = indexOf(delimiter)
+
+private fun caseEdgeKotlinTextStringSearchDefaultArgumentsAndImplicitReceiver() {
+    println("hello".findDelimiter("ll"))
+    println("hello".lastIndexOf('l'))
+    println("hello".lastIndexOf('l', 2))
+    println("hello".lastIndexOf('x'))
+}
+
+fun findInParam(s: String): Int {
+    return s.indexOfFirst { it == 'l' }
+}
+
+private fun caseEdgeKotlinTextIndexOfFirstPredicateEdgeCases() {
+    // first matching char found
+    println("hello".indexOfFirst { it == 'l' })
+
+    // no match returns -1
+    println("hello".indexOfFirst { it == 'z' })
+
+    // first char matches: returns 0
+    println("abc".indexOfFirst { it == 'a' })
+
+    // last char matches: returns length - 1
+    println("abc".indexOfFirst { it == 'c' })
+
+    // empty string: returns -1
+    println("".indexOfFirst { it == 'x' })
+
+    // via function parameter (CharSequence receiver)
+    println(findInParam("hello world"))
+}
+
+fun firstAny(value: CharSequence, chars: CharArray, start: Int, ignore: Boolean): Int {
+    return value.indexOfAny(chars, start, ignore)
+}
+
+private fun caseEdgeKotlinTextIndexOfAnyCharsEdgeCases() {
+    println(firstAny("Kotlin", charArrayOf('t', 'x'), 0, false))
+    println(firstAny("Kotlin", charArrayOf('k'), 0, true))
+    println(firstAny("abc", charArrayOf('x'), 0, false))
+    println(firstAny("abc", charArrayOf('a'), 5, false))
+    println("abc".indexOfAny(charArrayOf('B'), 0, true))
+}
+
+fun firstAny(value: CharSequence, strings: Collection<String>, start: Int, ignore: Boolean): Int {
+    return value.indexOfAny(strings, start, ignore)
+}
+
+private fun caseEdgeKotlinTextIndexOfAnyStringsEdgeCases() {
+    println(firstAny("Kotlin", listOf("lin", "zz"), 0, false))
+    println(firstAny("Kotlin", listOf("ko"), 0, true))
+    println("abc".indexOfAny(listOf("x", "bc"), 0, false))
+    println("abc".indexOfAny(listOf(""), 2, false))
+    println("abc".indexOfAny(listOf("a"), 5, false))
+}
+
+fun lastAny(value: CharSequence, chars: CharArray, start: Int, ignore: Boolean): Int {
+    return value.lastIndexOfAny(chars, start, ignore)
+}
+
+private fun caseEdgeKotlinTextLastIndexOfAnyCharsEdgeCases() {
+    println(lastAny("Kotlin", charArrayOf('t', 'o'), 5, false))
+    println(lastAny("Kotlin", charArrayOf('k'), 5, true))
+    println("abca".lastIndexOfAny(charArrayOf('a'), 2, false))
+    println("abc".lastIndexOfAny(charArrayOf('x'), 2, false))
+    println("abc".lastIndexOfAny(charArrayOf('C'), 2, true))
+    println("abc".lastIndexOfAny(charArrayOf('a'), -1, false))
+}
+
+fun lastAny(value: CharSequence, strings: Collection<String>, start: Int, ignore: Boolean): Int {
+    return value.lastIndexOfAny(strings, start, ignore)
+}
+
+private fun caseEdgeKotlinTextLastIndexOfAnyStringsEdgeCases() {
+    println(lastAny("Kotlin", listOf("ot", "li"), 5, false))
+    println(lastAny("Kotlin", listOf("KO"), 5, true))
+    println("abc".lastIndexOfAny(listOf("x", "bc"), 2, false))
+    println("abc".lastIndexOfAny(listOf(""), 5, false))
+    println("abc".lastIndexOfAny(listOf(""), 2, false))
+    println("abc".lastIndexOfAny(listOf("a"), -1, false))
+    println("abc".lastIndexOfAny(listOf("C"), 2, true))
+}
+
+fun findAny(value: CharSequence, strings: Collection<String>, start: Int, ignore: Boolean): Pair<Int, String>? {
+    return value.findAnyOf(strings, start, ignore)
+}
+
+fun EdgeKotlinTextFindAnyOfStringsEdgeCasesrender(match: Pair<Int, String>?): String {
+    if (match == null) return "null"
+    return match.first.toString() + ":" + match.second
+}
+
+private fun caseEdgeKotlinTextFindAnyOfStringsEdgeCases() {
+    println(EdgeKotlinTextFindAnyOfStringsEdgeCasesrender(findAny("Kotlin", listOf("lin", "ot"), 0, false)))
+    println(EdgeKotlinTextFindAnyOfStringsEdgeCasesrender(findAny("Kotlin", listOf("KO"), 0, true)))
+    println(EdgeKotlinTextFindAnyOfStringsEdgeCasesrender("abc".findAnyOf(listOf("x", "bc"), 0, false)))
+    println(EdgeKotlinTextFindAnyOfStringsEdgeCasesrender("abc".findAnyOf(listOf(""), 5, false)))
+    println(EdgeKotlinTextFindAnyOfStringsEdgeCasesrender("abc".findAnyOf(listOf("a"), 5, false)))
+    println(EdgeKotlinTextFindAnyOfStringsEdgeCasesrender("abc".findAnyOf(listOf("bc", "b"), 0, false)))
+    println(EdgeKotlinTextFindAnyOfStringsEdgeCasesrender("abc".findAnyOf(listOf("a"), -1, false)))
+}
+
+fun findLastAny(value: CharSequence, strings: Collection<String>, start: Int, ignore: Boolean): Pair<Int, String>? {
+    return value.findLastAnyOf(strings, start, ignore)
+}
+
+fun EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender(match: Pair<Int, String>?): String {
+    if (match == null) return "null"
+    return match.first.toString() + ":" + match.second
+}
+
+private fun caseEdgeKotlinTextFindLastAnyOfStringsEdgeCases() {
+    println(EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender(findLastAny("Kotlin", listOf("ot", "li"), 5, false)))
+    println(EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender(findLastAny("Kotlin", listOf("KO"), 5, true)))
+    println(EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender("abc".findLastAnyOf(listOf("x", "bc"), 2, false)))
+    println(EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender("abc".findLastAnyOf(listOf(""), 5, false)))
+    println(EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender("abc".findLastAnyOf(listOf(""), 2, false)))
+    println(EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender("abc".findLastAnyOf(listOf("a"), -1, false)))
+    println(EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender("abc".findLastAnyOf(listOf("C"), 2, true)))
+    println(EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender("abc".findLastAnyOf(listOf("bc", "b"), 2, false)))
+    println(EdgeKotlinTextFindLastAnyOfStringsEdgeCasesrender("abc".findLastAnyOf(listOf("a"), 5, false)))
+}
+
+private fun caseEdgeKotlinTextSubstringEdgeCases() {
+    // normal substring
+    println("hello world".substring(6))
+    println("hello world".substring(0, 5))
+
+    // empty result (start == end)
+    println("hello".substring(2, 2))
+
+    // single char
+    println("hello".substring(1, 2))
+
+    // whole string
+    println("hi".substring(0, 2))
+
+    // substring on empty string, start=0 end=0 OK
+    println("".substring(0, 0))
+
+    // out-of-range start: negative
+    try {
+        println("hello".substring(-1))
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("oob-substring-neg")
+    }
+
+    // out-of-range end beyond length
+    try {
+        println("hello".substring(0, 99))
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("oob-substring-end")
+    }
+
+    // start > end
+    try {
+        println("hello".substring(3, 1))
+    } catch (e: Throwable) {
+        println("${e::class.simpleName}")
+        println("oob-substring-startgtend")
+    }
+}
+
+private fun caseEdgeKotlinTextIndexOfEdgeCases() {
+    // indexOf: found
+    println("hello world".indexOf("world"))
+
+    // indexOf: not found
+    println("hello".indexOf("xyz"))
+
+    // indexOf: empty string target (always returns 0)
+    println("hello".indexOf(""))
+
+    // indexOf: empty source
+    println("".indexOf("x"))
+
+    // indexOf with startIndex
+    println("abcabc".indexOf("a", 1))
+
+    // indexOf with startIndex at end
+    println("abc".indexOf("c", 3))
+
+    // lastIndexOf: found
+    println("abcabc".lastIndexOf("a"))
+
+    // lastIndexOf: not found
+    println("hello".lastIndexOf("x"))
+
+    // lastIndexOf: empty target with default startIndex (returns lastIndex,
+    // i.e. length - 1, matching kotlinc's default `startIndex = lastIndex`)
+    println("hello".lastIndexOf(""))
+
+    // lastIndexOf on empty source
+    println("".lastIndexOf("x"))
+}
+
+private fun caseEdgeKotlinTextIndexOfIgnoreCaseEdgeCases() {
+    println("Hello".indexOf("hello", 0, true))
+    println("Hello".lastIndexOf("LO", 4, true))
+    println("Hello".indexOf("xyz", 0, true))
+}
+
+private fun caseEdgeKotlinTextTrimEdgeCases() {
+    // trim on empty string
+    println("".trim())
+
+    // trim all whitespace
+    println("   ".trim())
+
+    // trim leading only
+    println("  hello".trim())
+
+    // trim trailing only
+    println("hello  ".trim())
+
+    // trim both ends
+    println("  hello  ".trim())
+
+    // trimStart
+    println("  hello  ".trimStart())
+
+    // trimEnd
+    println("  hello  ".trimEnd())
+
+    // single char string, is whitespace
+    println(" ".trim())
+
+    // single char string, not whitespace
+    println("a".trim())
+}
+
+private fun caseEdgeKotlinTextPadEdgeCases() {
+    // padStart: already at desired length (no-op)
+    println("hello".padStart(5))
+
+    // padStart: shorter than desired length
+    println("hi".padStart(5))
+
+    // padStart: target length < string length (no-op)
+    println("hello".padStart(3))
+
+    // padStart with custom pad char
+    println("hi".padStart(5, '0'))
+
+    // padEnd: shorter than desired length
+    println("hi".padEnd(5))
+
+    // padEnd: already long enough
+    println("hello".padEnd(3))
+
+    // padEnd with custom char
+    println("hi".padEnd(5, '*'))
+
+    // padStart on empty string
+    println("".padStart(3, 'x'))
+
+    // padEnd on empty string
+    println("".padEnd(3))
+}
+
+private fun caseEdgeKotlinTextTakeDropEdgeCases() {
+    // take: normal
+    println("hello".take(3))
+
+    // take: n == length
+    println("hello".take(5))
+
+    // take: n > length (returns full string)
+    println("hello".take(100))
+
+    // take: n == 0 (empty)
+    println("hello".take(0))
+
+    // drop: normal
+    println("hello".drop(2))
+
+    // drop: n == length (empty)
+    println("hello".drop(5))
+
+    // drop: n > length (empty)
+    println("hello".drop(100))
+
+    // drop: n == 0 (full string)
+    println("hello".drop(0))
+
+    // takeLast: normal
+    println("hello".takeLast(3))
+
+    // takeLast: n == length
+    println("hello".takeLast(5))
+
+    // takeLast: n > length (full string)
+    println("hello".takeLast(100))
+
+    // takeLast: n == 0 (empty)
+    println("hello".takeLast(0))
+
+    // dropLast: normal
+    println("hello".dropLast(2))
+
+    // dropLast: n == length (empty)
+    println("hello".dropLast(5))
+
+    // dropLast: n > length (empty)
+    println("hello".dropLast(100))
+
+    // dropLast: n == 0 (full string)
+    println("hello".dropLast(0))
+}
+
+private fun caseEdgeKotlinTextTakeNegativeThrows() {
+    try {
+        println("hello".take(-1))
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("iae-take")
+    }
+}
+
+private fun caseEdgeKotlinTextDropNegativeThrows() {
+    try {
+        println("hello".drop(-1))
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("iae-drop")
+    }
+}
+
+private fun caseEdgeKotlinTextTakeLastNegativeThrows() {
+    try {
+        println("hello".takeLast(-1))
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("iae-takeLast")
+    }
+}
+
+private fun caseEdgeKotlinTextDropLastNegativeThrows() {
+    try {
+        println("hello".dropLast(-1))
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("iae-dropLast")
+    }
+}
+
+private fun caseEdgeKotlinTextSplitEdgeCases() {
+    // empty string with single-char delimiter
+    println("".split(","))
+
+    // no delimiter in string
+    println("hello".split(","))
+
+    // single-char delimiter
+    println("a,b,c".split(","))
+
+    // multi-char delimiter
+    println("aXXbXXc".split("XX"))
+
+    // delimiter at start and end (trailing empty parts)
+    println(",a,b,".split(","))
+
+    // consecutive delimiters
+    println("a,,b".split(","))
+
+    // entire string is delimiter
+    println(",".split(","))
+
+    // empty delimiter matches at every UTF-16 boundary
+    println("abc".split(""))
+    println("abc".split("", limit = 2))
+    println("abc".split("", ignoreCase = true))
+}
+
+private fun caseEdgeKotlinTextSplitToSeqEdgeCases() {
+    // empty string
+    println("".splitToSequence(",").toList())
+
+    // no delimiter present
+    println("hello".splitToSequence(",").toList())
+
+    // normal split
+    println("a,b,c".splitToSequence(",").toList())
+
+    // empty delimiter matches at every UTF-16 boundary
+    println("abc".splitToSequence("").toList())
+}
+
+private fun caseEdgeStringBuilderDeleteRangeEdgeCases() {
+    println(StringBuilder("abcdef").deleteRange(1, 4).toString())
+
+    val sb = StringBuilder("012345")
+    sb.deleteRange(2, 5)
+    println(sb.toString())
+
+    val implicit = with(StringBuilder("abcdef")) {
+        deleteRange(0, 2)
+        toString()
+    }
+    println(implicit)
+}
+
+private fun caseEdgeStringBuilderInsertEdgeCases() {
+    println(StringBuilder("ac").insert(1, "b").toString())
+
+    val sb = StringBuilder("bd")
+    sb.insert(0, "a")
+    sb.insert(2, "c")
+    println(sb.toString())
+
+    val implicit = with(StringBuilder("xz")) {
+        insert(1, "y")
+        toString()
+    }
+    println(implicit)
+}
+
+private fun caseEdgeStringBuilderInsertRangeEdgeCases() {
+    println(StringBuilder("ab").insertRange(1, "WXYZ", 1, 3).toString())
+
+    val sb = StringBuilder("01")
+    sb.insertRange(2, "abcd", 0, 2)
+    println(sb.toString())
+
+    val implicit = with(StringBuilder("rust")) {
+        insertRange(0, "SWIFT", 1, 4)
+        toString()
+    }
+    println(implicit)
+
+    // KUU-641: insertRange must accept any CharSequence, not only String.
+    val dst = StringBuilder("abc")
+    val src = StringBuilder("XYZ")
+    dst.insertRange(1, src, 0, 2)
+    println(dst.toString())
+}
+
+private fun caseEdgeStringBuilderReverseSurrogatePairs() {
+    val paired = StringBuilder("a\uD800\uDC00b")
+    paired.reverse()
+    println(paired[0] == 'b')
+    println(paired[1] == '\uD800')
+    println(paired[2] == '\uDC00')
+    println(paired[3] == 'a')
+
+    val unpaired = StringBuilder("\uDC00\uD800")
+    unpaired.reverse()
+    println(unpaired[0] == '\uD800')
+    println(unpaired[1] == '\uDC00')
+
+    println(StringBuilder("abc").reverse().toString())
+    println(StringBuilder("x").reverse().toString())
+    println(StringBuilder("").reverse().toString().length)
+}
+
+private fun caseEdgeStringBuilderSetRangeEdgeCases() {
+    println(StringBuilder("abcd").setRange(1, 3, "XYZ").toString())
+
+    val sb = StringBuilder("012345")
+    sb.setRange(2, 5, "AB")
+    println(sb.toString())
+
+    val implicit = with(StringBuilder("rust")) {
+        setRange(0, 2, "SW")
+        toString()
+    }
+    println(implicit)
+}
+
+private fun caseEdgeStringBuilderTypedAppendOverloads() {
+    val sb = StringBuilder()
+    sb.append("hello")
+    sb.append(' ')
+    sb.append(true)
+    sb.append(' ')
+    sb.append(42)
+    sb.append(' ')
+    sb.append(100L)
+    println(sb.toString())
+
+    val sb2 = StringBuilder()
+    sb2.append(3.14)
+    println(sb2.toString())
+
+    val sb3 = StringBuilder()
+    val nullStr: String? = null
+    sb3.append(nullStr)
+    println(sb3.toString())
+}
+
+private fun caseEdgeStringBuilderInsertOOB() {
+    try {
+        StringBuilder("hello").insert(99, "x")
+        println("insert: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IndexOutOfBoundsException")
+        println("insert: caught")
+    }
+
+    try {
+        StringBuilder("hello").insert(99, 'x')
+        println("insertChar: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IndexOutOfBoundsException")
+        println("insertChar: caught")
+    }
+
+    try {
+        StringBuilder("hello").insert(99, true)
+        println("insertBoolean: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IndexOutOfBoundsException")
+        println("insertBoolean: caught")
+    }
+
+    try {
+        StringBuilder("hello").insert(99, 3.14f)
+        println("insertFloat: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IndexOutOfBoundsException")
+        println("insertFloat: caught")
+    }
+
+    try {
+        StringBuilder("hello").insert(99, 2.718)
+        println("insertDouble: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IndexOutOfBoundsException")
+        println("insertDouble: caught")
+    }
+}
+
+private fun caseEdgeStringBuilderCapacityConstructor() {
+    val sb = StringBuilder(16)
+    sb.append("hello")
+    println(sb.toString())
+
+    println(StringBuilder(8).append("world").toString())
+
+    val implicit = with(StringBuilder(4)) {
+        append("cap")
+        toString()
+    }
+    println(implicit)
+}
+
+private fun caseEdgeStringBuilderIsCharSequenceAndAppendable() {
+    val sb = StringBuilder("hello")
+    println(sb is CharSequence)
+    println(sb is Appendable)
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+private fun caseEdgeBase64PaddingAndAlphabets() {
+    val bytes = "foo".encodeToByteArray()
+    val encoded = Base64.Default.encode(bytes)
+    println(encoded)
+    println(Base64.Default.decode(encoded).decodeToString())
+    println(Base64.UrlSafe.encode("\u083e".encodeToByteArray()))
+    println(Base64.Mime.decode("Zm9v\r\nYmFy").decodeToString())
+    println(Base64.Pem.decode("Zm9v\r\nYmFy").decodeToString())
+    val encodedBytes = Base64.Default.encodeToByteArray(bytes)
+    println(Base64.Default.encode(Base64.Default.decode(encodedBytes)))
+    println(Base64.UrlSafe.encode(Base64.UrlSafe.decode(Base64.UrlSafe.encodeToByteArray("\u083e".encodeToByteArray()))))
+    println(Base64.Default.encode(Base64.Mime.decode("Zm9v\r\nYmFy".encodeToByteArray())))
+    val foob = "foob".encodeToByteArray()
+    println(Base64.UrlSafe.encode(foob))
+    val defaultNoPad = Base64.Default.withPadding(Base64.PaddingOption.ABSENT)
+    println(defaultNoPad.encode(foob))
+    println(Base64.Default.encode(defaultNoPad.decode("Zm9vYg")))
+    val urlSafeNoPad = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
+    println(urlSafeNoPad.encode("\u083e!".encodeToByteArray()))
+    println(Base64.Default.encode(urlSafeNoPad.decode("4KC-IQ==")))
+    val mimeNoPad = Base64.Mime.withPadding(Base64.PaddingOption.ABSENT)
+    println(mimeNoPad.encode(foob))
+}
+
+private fun caseEdgeStringBuilderCapacityReservation() {
+    println(StringBuilder(100).capacity())
+    val sb = StringBuilder()
+    sb.ensureCapacity(200)
+    println(sb.capacity())
+    sb.append("a😀b")
+    sb.ensureCapacity(1)
+    println(sb.capacity())
+    println(sb.toString())
+    sb.trimToSize()
+    println(sb.capacity())
+    sb.clear()
+    println(sb.capacity())
+    sb.trimToSize()
+    println(sb.capacity())
+}
+
+private fun caseEdgeStringSignedIntRadix() {
+    println("-80000000".toInt(16))
+    println("+7FFFFFFF".toIntOrNull(16))
+    println("80000000".toIntOrNull(16))
+    println("-80000001".toIntOrNull(16))
+    println("٢Ｆ".toIntOrNull(16))
+    println("𝟙".toIntOrNull())
+    println("²".toIntOrNull())
+    println("7\uD800".toIntOrNull())
+    println("00".toIntOrNull(2))
+    println("z".toIntOrNull(36))
+    println("2".toIntOrNull(2))
+    println("-".toIntOrNull())
+    println("+".toIntOrNull())
+    println("".toIntOrNull())
+    println(" 1".toIntOrNull())
+    println("−1".toIntOrNull())
+    println("-0".toIntOrNull())
+    println("-2147483648".toInt())
+    println("2147483648".toIntOrNull())
+    println(("٠".repeat(2048) + "١").toIntOrNull())
+    try { "".toIntOrNull(1) } catch (e: IllegalArgumentException) { println("IllegalArgumentException: ${e.message}") }
+    try { "1".toInt(37) } catch (e: IllegalArgumentException) { println("IllegalArgumentException: ${e.message}") }
+    try { "bad!".toInt() } catch (e: NumberFormatException) { println("NumberFormatException: ${e.message}") }
+    try { "bad!".toInt(16) } catch (e: NumberFormatException) { println("NumberFormatException: ${e.message}") }
+}
+
+private fun caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit() {
+    println("abc".split(Regex("x*"), 3))
+    println("a1b".split(Regex("\\d*"), 5))
+    println("abc".split(Regex(""), 3))
+    println("axbxc".split(Regex("x*"), 4))
+    println("".split(Regex("x*"), 3))
+    println("abc".split(Regex("x*"), 2))
+    println("a,b,c".split(Regex(","), 2))
+    println("abc".split(Regex("b"), 1))
+
+    try {
+        "ab".split(Regex("b"), -1)
+        println("no-throw")
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println(e.message)
+    }
+    try {
+        println(Regex("b").splitToSequence("ab", -1).toList())
+        println("no-throw2")
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println(e.message)
+    }
+}
+
+private fun caseEdgeRegexReplaceTransformEdgeCases() {
+    var calls = 0
+    println(Regex("a").replace("bbb") { calls++; "X" })
+    println(Regex("a").replace("") { calls++; "X" })
+    println(calls)
+    println(Regex("").replace("ab") { "|" })
+    println(Regex("").replace("") { "|" })
+    println(Regex("a").replace("banana") { "" })
+    println(Regex("(a)").replace("aba") { "\$1\\literal" })
+
+    var index = 0
+    println(Regex("a").replace("aaa") { index++; it.value + index })
+    println(index)
+    try {
+        Regex("a").replace("aaa") { throw IllegalStateException("transform failed") }
+        println("no-throw")
+    } catch (e: IllegalStateException) {
+        println("IllegalStateException")
+        println(e.message)
+    }
+}
+
+private fun caseEdgeRegexKuu770UsesKotlinCompatibleSignatures() {
+    val regex = Regex("b")
+    val matches: Sequence<MatchResult> = regex.findAll("abcb")
+    println(matches.map { it.range.first }.toList())
+    println(regex.findAll("abcb", 2).map { it.range.first }.toList())
+    println(regex.find("abcb", 2)?.range)
+    println(regex.matchAt("abcb", 1)?.value)
+    println(regex.matchesAt("abcb", 1))
+    println(regex.replace("abcb") { it.value as CharSequence })
+}
+
+private fun caseEdgeCompilesRegexRuntimeEdgeCases() {
+    val named = Regex("(?<year>\\d{4})-(?<month>\\d{2})")
+    val match = named.find("2025-04")
+    println(match?.groups?.get("year")?.value)
+    println(match?.groups?.get("month")?.value)
+
+    try {
+        Regex("(")
+        println("unexpected-regex")
+    } catch (_: IllegalArgumentException) {
+        // JVM PatternSyntaxException is an IllegalArgumentException subtype.
+        println("IllegalArgumentException")
+        println("invalid-pattern")
+    }
+
+    println(Regex("a").toString())
+    println(Regex("a").pattern)
+
+    val empty = Regex("")
+    println(empty.findAll("ab").count())
+    println(empty.replace("ab", "-"))
+
+    val namedReplace = Regex("(?<year>\\d{4})-(?<month>\\d{2})")
+    println(namedReplace.replace("2024-05", "$2/$1"))
+    println(namedReplace.replace("2024-05", "\${month}/\${year}"))
+}
+
+private fun caseEdgeRegexReplacementTemplateThrowsForInvalidGroupReferences() {
+    try {
+        Regex("a").replace("a", "\$1")
+        println("unexpected-replace-index")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IndexOutOfBoundsException")
+        println("replace-index")
+    }
+
+    try {
+        Regex("a").replace("a", "\$x")
+        println("unexpected-replace-dollar")
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("replace-dollar")
+    }
+
+    try {
+        Regex("a").replace("a", "\$")
+        println("unexpected-replace-missing")
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("replace-missing")
+    }
+
+    try {
+        Regex("a").replaceFirst("a", "\$1")
+        println("unexpected-first-index")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IndexOutOfBoundsException")
+        println("first-index")
+    }
+
+    try {
+        Regex("(?<value>a)").replaceFirst("a", "\${missing}")
+        println("unexpected-first-name")
+    } catch (e: IllegalArgumentException) {
+        println("IllegalArgumentException")
+        println("first-name")
+    }
+}
+
+private fun caseEdgeKotlinTextToMutableListEdgeCases() {
+    // empty string -> empty mutable list
+    println("".toMutableList())
+
+    // single char
+    println("a".toMutableList())
+
+    // multiple chars
+    println("abc".toMutableList())
+
+    // result is mutable: add grows the list, removeAt shrinks it
+    val chars = "abc".toMutableList()
+    chars.add('d')
+    println(chars.size)
+    chars.removeAt(3)
+    println(chars)
+    chars.removeAt(0)
+    println(chars)
+    println(chars.size)
+
+    // each call returns an independent copy
+    val a = "xy".toMutableList()
+    val b = "xy".toMutableList()
+    a.add('z')
+    println(a.size)
+    println(b.size)
+    println(b)
+}
+
+private fun caseEdgeKotlinTextToCollectionEdgeCases() {
+    val list = mutableListOf<Char>('x')
+    val returnedList: MutableList<Char> = "ab".toCollection(list)
+    println(returnedList)
+    println(list)
+    println(returnedList.size)
+
+    val cs: CharSequence = "cda"
+    val set = mutableSetOf<Char>('c')
+    val returnedSet: MutableSet<Char> = cs.toCollection(set)
+    println(returnedSet)
+    println(returnedSet.size)
+
+    val empty = mutableListOf<Char>('q')
+    println("".toCollection(empty))
+}
+
+private fun caseEdgeKotlinTextToSortedSetEdgeCases() {
+    // Basic: sorted ascending and deduplicated ('l' appears twice).
+    val h = "hello".toSortedSet()
+    println(h)
+    println(h.size)
+
+    // Reverse-ordered input is sorted into ascending order.
+    println("cba".toSortedSet())
+
+    // The result honours the Set surface (membership queries).
+    println(h.contains('l'))
+    println(h.contains('z'))
+
+    // Ordering follows the natural Char (UTF-16 code unit) order, so
+    // digits precede letters.
+    println("b3a1".toSortedSet())
+
+    // CharSequence receiver resolves to the same extension.
+    val cs: CharSequence = "banana"
+    val b: Set<Char> = cs.toSortedSet()
+    println(b)
+    println(b.size)
+
+    // Empty input yields an empty set.
+    val e = "".toSortedSet()
+    println(e)
+    println(e.size)
+}
+
+private fun caseEdgeKotlinTextCaseConversionEdgeCases() {
+    // lowercase
+    println("Hello World".lowercase())
+    println("".lowercase())
+    println("123".lowercase())
+
+    // uppercase
+    println("Hello World".uppercase())
+    println("".uppercase())
+
+    // lowercase on already-lower
+    println("hello".lowercase())
+
+    // uppercase on already-upper
+    println("HELLO".uppercase())
+
+    // mixed with digits and symbols
+    println("Abc123!".lowercase())
+    println("Abc123!".uppercase())
+}
+
+private fun caseEdgeKotlinTextUppercaseUnicodeScalars() {
+    println("aZ|é|𐐨|𐓘|ß|ﬃ|ıi|İ|ςσ".uppercase())
+    val text = "\uD800a𐐨\uDC00z\u0000\uE800\uE000ß".uppercase()
+    var i = 0
+    while (i < text.length) {
+        if (i > 0) print(",")
+        print(text[i].code)
+        i++
+    }
+    println()
+}
+
+private fun caseEdgeKotlinTextCaseInsensitiveOrderEdgeCases() {
+    println(String.CASE_INSENSITIVE_ORDER.compare("alpha", "ALPHA"))
+    println(String.CASE_INSENSITIVE_ORDER.compare("apple", "banana") < 0)
+    println(String.CASE_INSENSITIVE_ORDER.compare("Zoo", "apple") > 0)
+    println(listOf("b", "A", "c", "a").sortedWith(String.CASE_INSENSITIVE_ORDER))
+}
+
+private fun caseEdgeKotlinTextCaseInsensitiveOrderIsReferentiallyStable() {
+    val a = String.CASE_INSENSITIVE_ORDER
+    val b = String.CASE_INSENSITIVE_ORDER
+    println(a === b)
+}
+
+private fun caseEdgeKotlinTextReplaceEdgeCases() {
+    // replace in empty string
+    println("".replace("a", "b"))
+
+    // replace non-existing substring (no-op)
+    println("hello".replace("x", "y"))
+
+    // replace all occurrences: "aababab" has 3 "ab" → "aXXX"
+    println("aababab".replace("ab", "X"))
+
+    // replace with empty new value (deletion)
+    println("hello".replace("l", ""))
+
+    // replace with empty old value inserts the replacement at the boundary
+    println("".replace("", "x"))
+
+    // replaceFirst: only first occurrence changed
+    println("aabaa".replaceFirst("a", "Z"))
+
+    // replaceFirst: substring not found (no-op)
+    println("hello".replaceFirst("x", "y"))
+
+    // replaceFirst: empty string, no-op
+    println("".replaceFirst("a", "b"))
+}
+
+private fun caseEdgeKotlinTextRemovePrefixSuffixEdgeCases() {
+    // removePrefix: present
+    println("foobar".removePrefix("foo"))
+
+    // removePrefix: not present (no-op)
+    println("hello".removePrefix("world"))
+
+    // removePrefix: empty prefix (no-op)
+    println("hello".removePrefix(""))
+
+    // removePrefix: entire string is prefix
+    println("hello".removePrefix("hello"))
+
+    // removeSuffix: present
+    println("foobar".removeSuffix("bar"))
+
+    // removeSuffix: not present (no-op)
+    println("hello".removeSuffix("world"))
+
+    // removeSuffix: empty suffix (no-op)
+    println("hello".removeSuffix(""))
+
+    // removeSuffix: entire string is suffix
+    println("hello".removeSuffix("hello"))
+
+    // on empty string
+    println("".removePrefix("x"))
+    println("".removeSuffix("x"))
+}
+
+private fun caseEdgeKotlinTextSplitVarargs() {
+    val source: CharSequence = "a,b;c:d"
+    val stringDelimiters = arrayOf(",", ";", ":")
+    val charDelimiters = charArrayOf(',', ';', ':')
+    println(source.split(",", ";", ":"))
+    println(source.split(',', ';', ':'))
+    println(source.splitToSequence(",", ";", ":").toList())
+    println(source.split(*stringDelimiters))
+    println(source.split(*charDelimiters))
+    println(source.splitToSequence(*stringDelimiters).toList())
+    println(source.splitToSequence(*charDelimiters).toList())
+}
+
+private fun caseEdgeKotlinTextChunkedEdgeCases() {
+    // normal chunked
+    println("abcdef".chunked(2))
+
+    // chunk size larger than string (returns one chunk)
+    println("abc".chunked(10))
+
+    // chunk size equals string length
+    println("abc".chunked(3))
+
+    // chunked on empty string
+    println("".chunked(3))
+
+    // chunk size of 1
+    println("abc".chunked(1))
+
+    // windowed: default (step=1)
+    println("abcde".windowed(3))
+
+    // windowed: step=2
+    println("abcde".windowed(3, 2))
+
+    // windowed: size > string (empty result)
+    println("ab".windowed(5))
+
+    // windowed on empty string
+    println("".windowed(2))
+
+    // windowed with partialWindows=true
+    println("abcd".windowed(3, 2, partialWindows = true))
+}
+
+private fun caseEdgeKotlinTextChunkedSequenceTransformEdgeCases() {
+    val lengths: kotlin.sequences.Sequence<Int> =
+        "abcdef".chunkedSequence(2) { _: CharSequence -> 2 }
+    println(lengths.toList())
+
+    val text: CharSequence = "abcde"
+    println(text.chunkedSequence(2) { _: CharSequence -> "chunk" }.toList())
+
+    println("".chunkedSequence(3) { _: CharSequence -> 1 }.toList())
+    println("abc".chunkedSequence(10) { _: CharSequence -> "single" }.toList())
+}
+
+private fun caseEdgeKotlinTextLinesEdgeCases() {
+    // empty string
+    println("".lines())
+
+    // single line (no newline)
+    println("hello".lines())
+
+    // trailing newline — runtime includes trailing empty element
+    println("hello\n".lines())
+
+    // CRLF line endings
+    println("a\r\nb\r\nc".lines())
+
+    // mixed LF and CR line endings
+    println("a\nb\rc".lines())
+
+    // only newlines
+    println("\n\n".lines())
+
+    // single newline
+    println("\n".lines())
+
+    // Windows CRLF only
+    println("\r\n".lines())
+}
+
+private fun caseEdgeStringBuilderAppendRangeEdgeCases() {
+    println(StringBuilder("hello").appendRange("WORLD", 1, 4).toString())
+
+    val sb = StringBuilder("01")
+    sb.appendRange("abcd", 0, 2)
+    println(sb.toString())
+
+    val implicit = with(StringBuilder("rust")) {
+        appendRange("SWIFT", 1, 4)
+        toString()
+    }
+    println(implicit)
+}
+
+private fun caseEdgeStringBuilderDeleteAtEdgeCases() {
+    println(StringBuilder("abc").deleteAt(1).toString())
+
+    val sb = StringBuilder("xy")
+    sb.deleteAt(0)
+    println(sb.toString())
+
+    val implicit = with(StringBuilder("rust")) {
+        deleteAt(1)
+        toString()
+    }
+    println(implicit)
+}
+
+// End-to-end coverage of source-level dispatch, independent of KIR callee names.
+private fun parseDecimal(text: String): Double = text.toDouble()
+private fun parseDecimalOrNull(text: String): Double? = text.toDoubleOrNull()
+private fun matchesPattern(text: String, pattern: Regex): Boolean = text.matches(pattern)
+
+private fun caseStringDispatch() {
+    println(parseDecimal("-1.25"))
+    try {
+        println(parseDecimal("invalid"))
+    } catch (_: NumberFormatException) {
+        println("NumberFormatException")
+    }
+    println(parseDecimalOrNull("2.5"))
+    println(parseDecimalOrNull("invalid"))
+    val pattern = Regex("[a-z]+")
+    println(matchesPattern("abc", pattern))
+    println(matchesPattern("abc1", pattern))
+}
+
 fun main() {
+    println("[string_dispatch]")
+    caseStringDispatch()
     println("[string_builder_code_point_methods_use_utf16]")
     caseStringBuilderCodePointMethodsUseUTF16()
     println("[inherited_and_any_erased_class_to_string_use_overrides]")
@@ -1455,16 +3649,205 @@ fun main() {
     caseNullableClassConcatenationPrintsNullForActualNull()
     println("[class_concatenation_and_interpolation_call_overridden_to_string]")
     caseClassConcatenationAndInterpolationCallOverriddenToString()
+    println("[edge_substring_after_last_edge_cases]")
+    caseEdgeSubstringAfterLastEdgeCases()
+    println("[edge_substring_after_edge_cases]")
+    caseEdgeSubstringAfterEdgeCases()
+    println("[edge_string_content_equals_edge_cases]")
+    caseEdgeStringContentEqualsEdgeCases()
+    println("[edge_number_format_exception_catch]")
+    caseEdgeNumberFormatExceptionCatch()
+    println("[edge_string_hoffilter]")
+    caseEdgeStringHOFFilter()
+    println("[edge_string_hofmap]")
+    caseEdgeStringHOFMap()
+    println("[edge_string_hofaggregates]")
+    caseEdgeStringHOFAggregates()
+    println("[edge_string_hoffind_find_last]")
+    caseEdgeStringHOFFindFindLast()
+    println("[edge_string_hoffirst_last_single]")
+    caseEdgeStringHOFFirstLastSingle()
+    println("[edge_string_hofnullable]")
+    caseEdgeStringHOFNullable()
+    println("[edge_string_hofpartition]")
+    caseEdgeStringHOFPartition()
+    println("[edge_string_hofreduce]")
+    caseEdgeStringHOFReduce()
+    println("[edge_string_hoftake_drop_while]")
+    caseEdgeStringHOFTakeDropWhile()
+    println("[edge_string_pure_kotlin_accessors]")
+    caseEdgeStringPureKotlinAccessors()
+    println("[edge_string_pure_kotlin_number_parsing]")
+    caseEdgeStringPureKotlinNumberParsing()
+    println("[edge_base64_range_and_destination_apis]")
+    caseEdgeBase64RangeAndDestinationAPIs()
+    println("[edge_encoding_edge_cases]")
+    caseEdgeEncodingEdgeCases()
+    println("[edge_decode_to_string_range_edge_cases]")
+    caseEdgeDecodeToStringRangeEdgeCases()
+    println("[edge_kotlin_text_first_not_null_of_edge_cases]")
+    caseEdgeKotlinTextFirstNotNullOfEdgeCases()
+    println("[edge_kotlin_text_first_not_null_of_or_null_edge_cases]")
+    caseEdgeKotlinTextFirstNotNullOfOrNullEdgeCases()
+    println("[edge_kotlin_text_reduce_right_indexed_edge_cases]")
+    caseEdgeKotlinTextReduceRightIndexedEdgeCases()
+    println("[edge_kotlin_text_reduce_right_indexed_or_null_edge_cases]")
+    caseEdgeKotlinTextReduceRightIndexedOrNullEdgeCases()
+    println("[edge_kotlin_text_reduce_right_or_null_edge_cases]")
+    caseEdgeKotlinTextReduceRightOrNullEdgeCases()
+    println("[edge_kotlin_text_sum_by_edge_cases]")
+    caseEdgeKotlinTextSumByEdgeCases()
+    println("[edge_kotlin_text_sum_by_double_edge_cases]")
+    caseEdgeKotlinTextSumByDoubleEdgeCases()
+    println("[edge_kotlin_text_char_sequence_zip_with_next_edge_cases]")
+    caseEdgeKotlinTextCharSequenceZipWithNextEdgeCases()
+    println("[edge_kotlin_text_char_sequence_zip_edge_cases]")
+    caseEdgeKotlinTextCharSequenceZipEdgeCases()
+    println("[edge_kotlin_text_replace_range_edge_cases]")
+    caseEdgeKotlinTextReplaceRangeEdgeCases()
+    println("[edge_kotlin_text_replace_indent_by_margin_edge_cases]")
+    caseEdgeKotlinTextReplaceIndentByMarginEdgeCases()
+    println("[edge_kotlin_text_remove_prefix_suffix_char_sequence_edge_cases]")
+    caseEdgeKotlinTextRemovePrefixSuffixCharSequenceEdgeCases()
+    println("[edge_kotlin_text_string_search_default_arguments_and_implicit_receiver]")
+    caseEdgeKotlinTextStringSearchDefaultArgumentsAndImplicitReceiver()
+    println("[edge_kotlin_text_index_of_first_predicate_edge_cases]")
+    caseEdgeKotlinTextIndexOfFirstPredicateEdgeCases()
+    println("[edge_kotlin_text_index_of_any_chars_edge_cases]")
+    caseEdgeKotlinTextIndexOfAnyCharsEdgeCases()
+    println("[edge_kotlin_text_index_of_any_strings_edge_cases]")
+    caseEdgeKotlinTextIndexOfAnyStringsEdgeCases()
+    println("[edge_kotlin_text_last_index_of_any_chars_edge_cases]")
+    caseEdgeKotlinTextLastIndexOfAnyCharsEdgeCases()
+    println("[edge_kotlin_text_last_index_of_any_strings_edge_cases]")
+    caseEdgeKotlinTextLastIndexOfAnyStringsEdgeCases()
+    println("[edge_kotlin_text_find_any_of_strings_edge_cases]")
+    caseEdgeKotlinTextFindAnyOfStringsEdgeCases()
+    println("[edge_kotlin_text_find_last_any_of_strings_edge_cases]")
+    caseEdgeKotlinTextFindLastAnyOfStringsEdgeCases()
+    println("[edge_kotlin_text_substring_edge_cases]")
+    caseEdgeKotlinTextSubstringEdgeCases()
+    println("[edge_kotlin_text_index_of_edge_cases]")
+    caseEdgeKotlinTextIndexOfEdgeCases()
+    println("[edge_kotlin_text_index_of_ignore_case_edge_cases]")
+    caseEdgeKotlinTextIndexOfIgnoreCaseEdgeCases()
+    println("[edge_kotlin_text_trim_edge_cases]")
+    caseEdgeKotlinTextTrimEdgeCases()
+    println("[edge_kotlin_text_pad_edge_cases]")
+    caseEdgeKotlinTextPadEdgeCases()
+    println("[edge_kotlin_text_take_drop_edge_cases]")
+    caseEdgeKotlinTextTakeDropEdgeCases()
+    println("[edge_kotlin_text_take_negative_throws]")
+    caseEdgeKotlinTextTakeNegativeThrows()
+    println("[edge_kotlin_text_drop_negative_throws]")
+    caseEdgeKotlinTextDropNegativeThrows()
+    println("[edge_kotlin_text_take_last_negative_throws]")
+    caseEdgeKotlinTextTakeLastNegativeThrows()
+    println("[edge_kotlin_text_drop_last_negative_throws]")
+    caseEdgeKotlinTextDropLastNegativeThrows()
+    println("[edge_kotlin_text_split_edge_cases]")
+    caseEdgeKotlinTextSplitEdgeCases()
+    println("[edge_kotlin_text_split_to_seq_edge_cases]")
+    caseEdgeKotlinTextSplitToSeqEdgeCases()
+    println("[edge_string_builder_delete_range_edge_cases]")
+    caseEdgeStringBuilderDeleteRangeEdgeCases()
+    println("[edge_string_builder_insert_edge_cases]")
+    caseEdgeStringBuilderInsertEdgeCases()
+    println("[edge_string_builder_insert_range_edge_cases]")
+    caseEdgeStringBuilderInsertRangeEdgeCases()
+    println("[edge_string_builder_reverse_surrogate_pairs]")
+    caseEdgeStringBuilderReverseSurrogatePairs()
+    println("[edge_string_builder_set_range_edge_cases]")
+    caseEdgeStringBuilderSetRangeEdgeCases()
+    println("[edge_string_builder_typed_append_overloads]")
+    caseEdgeStringBuilderTypedAppendOverloads()
+    println("[edge_string_builder_insert_oob]")
+    caseEdgeStringBuilderInsertOOB()
+    println("[edge_string_builder_capacity_constructor]")
+    caseEdgeStringBuilderCapacityConstructor()
+    println("[edge_string_builder_is_char_sequence_and_appendable]")
+    caseEdgeStringBuilderIsCharSequenceAndAppendable()
+    println("[edge_base64_padding_and_alphabets]")
+    caseEdgeBase64PaddingAndAlphabets()
+    println("[edge_string_builder_capacity_reservation]")
+    caseEdgeStringBuilderCapacityReservation()
+    println("[edge_string_signed_int_radix]")
+    caseEdgeStringSignedIntRadix()
+    println("[edge_regex_split_with_limit_zero_width_and_negative_limit]")
+    caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit()
+    println("[edge_regex_replace_transform_edge_cases]")
+    caseEdgeRegexReplaceTransformEdgeCases()
+    println("[edge_regex_kuu770_uses_kotlin_compatible_signatures]")
+    caseEdgeRegexKuu770UsesKotlinCompatibleSignatures()
+    println("[edge_compiles_regex_runtime_edge_cases]")
+    caseEdgeCompilesRegexRuntimeEdgeCases()
+    println("[edge_regex_replacement_template_throws_for_invalid_group_references]")
+    caseEdgeRegexReplacementTemplateThrowsForInvalidGroupReferences()
+    println("[edge_kotlin_text_to_mutable_list_edge_cases]")
+    caseEdgeKotlinTextToMutableListEdgeCases()
+    println("[edge_kotlin_text_to_collection_edge_cases]")
+    caseEdgeKotlinTextToCollectionEdgeCases()
+    println("[edge_kotlin_text_to_sorted_set_edge_cases]")
+    caseEdgeKotlinTextToSortedSetEdgeCases()
+    println("[edge_kotlin_text_case_conversion_edge_cases]")
+    caseEdgeKotlinTextCaseConversionEdgeCases()
+    println("[edge_kotlin_text_uppercase_unicode_scalars]")
+    caseEdgeKotlinTextUppercaseUnicodeScalars()
+    println("[edge_kotlin_text_case_insensitive_order_edge_cases]")
+    caseEdgeKotlinTextCaseInsensitiveOrderEdgeCases()
+    println("[edge_kotlin_text_case_insensitive_order_is_referentially_stable]")
+    caseEdgeKotlinTextCaseInsensitiveOrderIsReferentiallyStable()
+    println("[edge_kotlin_text_replace_edge_cases]")
+    caseEdgeKotlinTextReplaceEdgeCases()
+    println("[edge_kotlin_text_remove_prefix_suffix_edge_cases]")
+    caseEdgeKotlinTextRemovePrefixSuffixEdgeCases()
+    println("[edge_kotlin_text_split_varargs]")
+    caseEdgeKotlinTextSplitVarargs()
+    println("[edge_kotlin_text_chunked_edge_cases]")
+    caseEdgeKotlinTextChunkedEdgeCases()
+    println("[edge_kotlin_text_chunked_sequence_transform_edge_cases]")
+    caseEdgeKotlinTextChunkedSequenceTransformEdgeCases()
+    println("[edge_kotlin_text_lines_edge_cases]")
+    caseEdgeKotlinTextLinesEdgeCases()
+    println("[edge_string_builder_append_range_edge_cases]")
+    caseEdgeStringBuilderAppendRangeEdgeCases()
+    println("[edge_string_builder_delete_at_edge_cases]")
+    caseEdgeStringBuilderDeleteAtEdgeCases()
+
     println("[string_replace_remove_ranges]")
     case_string_replace_remove_ranges()
     println("[string_replace_ignore_case]")
     case_string_replace_ignore_case()
     println("[string_replace_first_kotlin_char_folding]")
     case_string_replace_first_kotlin_char_folding()
+    println("[number_coexist]")
+    case_number_coexist()
+    println("[number_primitive_char]")
+    case_number_primitive_char()
+    println("[number_generic_char]")
+    case_number_generic_char()
+    println("[number_subclass_default_char]")
+    case_number_subclass_default_char()
+    println("[number_nullable_generic]")
+    case_number_nullable_generic()
     println("[string_decimal_parsing_byte]")
     case_string_decimal_parsing_byte()
     println("[string_decimal_parsing_short]")
     case_string_decimal_parsing_short()
+    println("[numeric_boundary_conversion_truncation]")
+    case_numeric_boundary_conversion_truncation()
+    println("[numeric_boundary_char_numeric_conversions_preserve_code_unit_semantics]")
+    case_numeric_boundary_char_numeric_conversions_preserve_code_unit_semantics()
+    println("[numeric_boundary_float_to_int]")
+    case_numeric_boundary_float_to_int()
+    println("[numeric_boundary_float_double_bundled_conversions]")
+    case_numeric_boundary_float_double_bundled_conversions()
+    println("[numeric_boundary_int_source_backed_conversions]")
+    case_numeric_boundary_int_source_backed_conversions()
+    println("[numeric_boundary_byte_short_suppressed_to_char]")
+    case_numeric_boundary_byte_short_suppressed_to_char()
+    println("[numeric_boundary_char_arithmetic_basics]")
+    case_numeric_boundary_char_arithmetic_basics()
     println("[string_decimal_parsing_long]")
     case_string_decimal_parsing_long()
     println("[string_decimal_parsing_unsigned]")
@@ -1485,16 +3868,36 @@ fun main() {
     case_string_affixes_replace()
     println("[string_builder_get_chars_native]")
     case_string_builder_get_chars_native()
+    println("[builtin_constructor_runtime_callee_selections_execute]")
+    caseBuiltinConstructorRuntimeCalleeSelectionsExecute()
     println("[string_builder_ksp311]")
     case_string_builder_ksp311()
     println("[string_char_to_hashset]")
     case_string_char_to_hashset()
+    println("[KotlinTextSubSequenceEdgeCases]")
+    caseKotlinTextSubSequenceEdgeCases()
+    println("[KotlinTextChunkedSequenceEdgeCases]")
+    caseKotlinTextChunkedSequenceEdgeCases()
+    println("[KotlinTextWindowedSequenceEdgeCases]")
+    caseKotlinTextWindowedSequenceEdgeCases()
+    println("[KotlinTextWindowedSequenceTransformEdgeCases]")
+    caseKotlinTextWindowedSequenceTransformEdgeCases()
     println("[string_chunked_windowed_transform]")
     case_string_chunked_windowed_transform()
     println("[string_collection_conversions]")
     case_string_collection_conversions()
     println("[string_decode_to_string]")
     case_string_decode_to_string()
+    println("[match_group_index]")
+    case_match_group_index()
+    println("[match_group_named]")
+    case_match_group_named()
+    println("[match_group_size]")
+    case_match_group_size()
+    println("[match_group_regex_constructor]")
+    case_match_group_regex_constructor()
+    println("[match_group_value_range]")
+    case_match_group_value_range()
     println("[string_encode_charset]")
     case_string_encode_charset()
     println("[string_encoding]")
@@ -1519,6 +3922,10 @@ fun main() {
     case_string_intern()
     println("[string_lastindexofany]")
     case_string_lastindexofany()
+    println("[length_property_preserves_receiver_dispatch]")
+    caseLengthPropertyPreservesReceiverDispatch()
+    println("[codegen_runtime_built_string_cast_to_char_sequence]")
+    caseCodegenRuntimeBuiltStringCastToCharSequence()
     println("[string_linesequence_lazy]")
     case_string_linesequence_lazy()
     println("[string_materialization]")
@@ -1527,6 +3934,7 @@ fun main() {
     case_string_replace_first_char_char_sequence()
     println("[string_replace_first_range]")
     case_string_replace_first_range()
+    caseBigDecimalIntegerNarrowing()
     println("[string_sequence_bool]")
     case_string_sequence_bool()
     println("[string_single_predicate_early_exit]")
@@ -1537,6 +3945,10 @@ fun main() {
     case_string_substring_slice_range()
     println("[string_tobytearray]")
     case_string_tobytearray()
+    println("[string_to_list_receivers]")
+    case_string_to_list_receivers()
+    println("[string_to_list_list_operations]")
+    case_string_to_list_list_operations()
     println("[string_tobytearray_charset]")
     case_string_tobytearray_charset()
     println("[string_trimstart_trimend_predicate]")
@@ -1565,6 +3977,10 @@ fun main() {
     case_char_progression_for_each_descending()
     println("[char_is_java_identifier_part_typical_values]")
     case_char_is_java_identifier_part_typical_values()
+    println("[codegen_char_directionality_names]")
+    caseCodegenCharDirectionalityNames()
+    println("[codegen_char_directionality_arabic]")
+    caseCodegenCharDirectionalityArabic()
     println("[char_is_java_identifier_part_digit_allowed_but_start_forbids]")
     case_char_is_java_identifier_part_digit_allowed_but_start_forbids()
     println("[for_loop_char_range_explicit_char_type]")
@@ -1601,6 +4017,9 @@ fun main() {
     case_string_capitalize_handles_edge_cases()
     println("[string_pure_kotlin_encoding_and_string_builder_operations]")
     case_string_pure_kotlin_encoding_and_string_builder_operations()
+    caseStringBuilderEditingOperations()
+    caseStringBuilderRuntimeInterfaces()
+    caseStringBuilderSurrogatesAndBounds()
     println("[string_index_of_last_uses_runtime_helper]")
     case_string_index_of_last_uses_runtime_helper()
     println("[string_remove_prefix_suffix_surrounding]")
@@ -1613,4 +4032,134 @@ fun main() {
     case_string_slice_empty_range()
     println("[string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units]")
     case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units()
+    println("[negative_zero_double_member_render]")
+    case_negative_zero_double_member_render()
+    println("[negative_zero_float_member_render]")
+    case_negative_zero_float_member_render()
+    caseKuu1259NumericUnaryMemberCalls()
+    caseKuu1277NarrowRotations()
+    println("[tagged_any_sentinel_equality]")
+    case_tagged_any_sentinel_equality()
+    println("[negative_zero_return_value]")
+    case_negative_zero_return_value()
+}
+
+private fun printConcrete(decimal: java.math.BigDecimal) {
+    println(decimal.toInt())
+    println(decimal.toShort())
+    println(decimal.toByte())
+}
+
+private fun printErased(value: Number) {
+    println(value.toInt())
+    println(value.toShort())
+    println(value.toByte())
+}
+
+private fun caseBigDecimalIntegerNarrowing() {
+    println("[bigdecimal_narrowing]")
+    for (text in listOf(
+        "127.999", "128.25", "-128.25", "-129.999",
+        "32767.99", "32768.01", "-32768.01", "-32769.99",
+        "2147483647.5", "2147483648.5", "-2147483648.5", "-2147483649.5",
+        "18446744073709551745.999", "-18446744073709551745.999",
+        "1.23E+19", "-9.876E+123", "4.56E-18", "-0.01"
+    )) {
+        println(text)
+        val decimal = java.math.BigDecimal(text)
+        printConcrete(decimal)
+        printErased(decimal)
+    }
+}
+
+private fun caseStringBuilderEditingOperations() {
+    println("[string_builder_editing_operations]")
+    val sb = StringBuilder("hello")
+    sb.append(' ').append(42).append(true).append(null as String?)
+    println(sb)
+    println(sb.indexOf("l"))
+    println(sb.indexOf("l", 3))
+    println(sb.lastIndexOf("l"))
+    println(sb.lastIndexOf("l", 2))
+    println(sb.indexOf(""))
+    println(sb.lastIndexOf(""))
+    println(sb.indexOf("zz"))
+    println(sb.substring(1, 4))
+    println(sb.substring(6))
+    sb.insert(0, "[").insert(sb.length, ']').insert(1, 99).insert(1, null as String?)
+    println(sb)
+    sb.setLength(5)
+    println(sb)
+    sb.setLength(7)
+    println(sb.toString().map { it.code })
+    println(StringBuilder("hello").delete(1, 3))
+    println(StringBuilder("hello").delete(3, 99))
+    println(StringBuilder("hello").deleteCharAt(0))
+    println(StringBuilder("hello").replace(1, 3, "EEEE"))
+    println(StringBuilder("hello").replace(1, 4, ""))
+    val s = StringBuilder("hello")
+    s[0] = 'J'
+    s.setCharAt(4, 'y')
+    println(s)
+    println(StringBuilder("0123").insert(2, charArrayOf('a', 'b')))
+    println(StringBuilder("0123").insertRange(1, charArrayOf('a', 'b', 'c'), 1, 3))
+    println(StringBuilder("0123").insertRange(4, "wxyz", 2, 4))
+    println(StringBuilder().append(charArrayOf('p', 'q', 'r')).append(charArrayOf('s', 't', 'u'), 1, 2))
+    val chars = CharArray(6) { '.' }
+    StringBuilder("wxyz").toCharArray(chars, 1, 1, 3)
+    println(chars.concatToString())
+    val self = StringBuilder("ab")
+    self.append(self)
+    println(self)
+}
+
+data class Holder(val name: String, val sb: StringBuilder)
+
+fun describe(cs: CharSequence): String = "len=${cs.length} first=${cs[0]} sub=${cs.subSequence(1, 3)}"
+
+fun appendVia(a: Appendable) {
+    a.append("x")
+    a.append('y')
+    a.append("abcdef", 1, 3)
+}
+
+private fun caseStringBuilderRuntimeInterfaces() {
+    println("[string_builder_runtime_interfaces]")
+    val sb = StringBuilder("hi")
+    appendVia(sb)
+    println(sb)
+    println("<$sb>")
+    println(describe(sb))
+    println(sb is CharSequence)
+    println((sb as Any) is Appendable)
+    println(StringBuilder("abc").compareTo(StringBuilder("abd")))
+    println(StringBuilder("abc") < StringBuilder("abcd"))
+    println(Holder("n", StringBuilder("v")))
+    println(listOf(StringBuilder("a"), StringBuilder("b")))
+    println("abc".contentEquals(StringBuilder("abc")))
+    println("xabcx".contains(StringBuilder("abc")))
+    println(buildString { append("bs"); append(1); appendLine(); append("end") })
+    println(buildString(4) { repeat(10) { append(it) } })
+    println(String(charArrayOf('c', 'h')))
+    val sw = StringWriter()
+    sw.write("sw1")
+    sw.append('!')
+    println(sw.toString())
+    println(sw.getBuffer())
+}
+
+private fun caseStringBuilderSurrogatesAndBounds() {
+    println("[string_builder_surrogates_and_bounds]")
+    val surr = StringBuilder()
+    surr.appendCodePoint(0x1F600)
+    surr.append('\uD800')
+    println(surr.length)
+    println(surr.toString().map { it.code })
+    println(surr.reverse().toString().map { it.code })
+    println(surr.substring(1).map { it.code })
+    try { StringBuilder("ab")[5] } catch (e: IndexOutOfBoundsException) { println("get ${e.message}") }
+    try { StringBuilder("ab").insert(5, "x") } catch (e: IndexOutOfBoundsException) { println("ins ${e.message}") }
+    try { StringBuilder("ab").substring(1, 5) } catch (e: IndexOutOfBoundsException) { println("sub ${e.message}") }
+    try { StringBuilder("ab").setLength(-1) } catch (e: IndexOutOfBoundsException) { println("len ${e.message}") }
+    try { StringBuilder("ab").toCharArray(CharArray(1), 0, 0, 2) } catch (e: IndexOutOfBoundsException) { println("tca ${e.message}") }
 }

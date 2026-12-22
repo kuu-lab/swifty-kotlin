@@ -24,7 +24,7 @@ struct DelegatedObjectMemberPropertyReferenceTests {
             }
             object O { var member: String by Delegate }
             fun main() { O::member.set("") }
-            """, allowDefaultStdlibLibrary: true)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         _ = try #require(ctx.sema)

@@ -22,7 +22,9 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A scheduled run and a manual retry on the same ref share this group.
+  # Let the active verification finish; keep one active run per ref.
+  cancel-in-progress: false
 
 jobs:
   lean-proofs:
@@ -223,7 +225,7 @@ jobs:
         run: |
           bash Scripts/shard_swift_tests.sh \
             --mode dynamic --list-filter '^Compiler(Core(Frontend|Sema|KIRLowering)?|ProcessSupport)Tests\.' \
-            --list-exclude '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/|^CompilerCoreTests\.(FrontendParallelBenchmarkTests|GoldenDiagnosticsGoldenTests|GoldenHarnessInventoryTests|GoldenLexerGoldenTests|GoldenParserGoldenTests|GoldenSemaGoldenTests|SmokeTests)/' \
+            --list-exclude '^CompilerCoreFrontendTests\.(ParserDeclarationHeaderTests|ParserCallExpressionTests|ParserControlFlowBoundaryTests|ParserPropertyDeclarationTests|ParserFileStructureTests|ParserBalancedRecoveryTests|ParserTypeArgumentBoundaryTests)/|^CompilerCoreTests\.(FrontendParallelBenchmarkTests|GoldenDiagnosticsGoldenTests|GoldenHarnessInventoryTests|GoldenLexerGoldenTests|GoldenParserGoldenTests|GoldenSemaGoldenTests|SmokeTests)/' \
             --target-prefix CompilerCoreTests \
             --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
             -- $SWIFT_XSWIFTC_FLAGS
@@ -266,7 +268,7 @@ jobs:
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=2 bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\.SmokeTests/' $SWIFT_XSWIFTC_FLAGS"
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --no-parallel --filter '^CompilerCoreTests\\.FrontendParallelBenchmarkTests/' $SWIFT_XSWIFTC_FLAGS"
             fi
-            echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=2 bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^Compiler(Core(Frontend|Sema|KIRLowering)?|ProcessSupport)Tests\\.' --list-exclude '^CompilerCoreFrontendTests\\.TypeArgumentsLeanParityTests/|^CompilerCoreTests\\.(FrontendParallelBenchmarkTests|GoldenDiagnosticsGoldenTests|GoldenHarnessInventoryTests|GoldenLexerGoldenTests|GoldenParserGoldenTests|GoldenSemaGoldenTests|SmokeTests)/' --target-prefix CompilerCoreTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"
+            echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=2 bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^Compiler(Core(Frontend|Sema|KIRLowering)?|ProcessSupport)Tests\\.' --list-exclude '^CompilerCoreFrontendTests\\.(ParserDeclarationHeaderTests|ParserCallExpressionTests|ParserControlFlowBoundaryTests|ParserPropertyDeclarationTests|ParserFileStructureTests|ParserBalancedRecoveryTests|ParserTypeArgumentBoundaryTests)/|^CompilerCoreTests\\.(FrontendParallelBenchmarkTests|GoldenDiagnosticsGoldenTests|GoldenHarnessInventoryTests|GoldenLexerGoldenTests|GoldenParserGoldenTests|GoldenSemaGoldenTests|SmokeTests)/' --target-prefix CompilerCoreTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"
             if [[ "${{ matrix.shard_index }}" == "0" ]]; then
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --no-parallel --filter '^CompilerCoreTests\\.GoldenHarnessInventoryTests/' $SWIFT_XSWIFTC_FLAGS"
             fi
@@ -362,10 +364,13 @@ jobs:
           java-version: "21"
       - name: Install Kotlin for JVM interoperability tests
         uses: ./.github/actions/setup-kotlinc
+      # JVMBackendTests is one very large suite, so static suite-level sharding
+      # leaves all its methods on one runner. Discover and partition exact IDs.
       - name: Run CompilerBackendTests shard with strict concurrency warnings
         run: |
           bash Scripts/shard_swift_tests.sh \
-            --mode static --tests-dir Tests/CompilerBackendTests --target-prefix CompilerBackendTests \
+            --mode dynamic --require-matches --continue-on-failure \
+            --list-filter '^CompilerBackendTests\.' --target-prefix CompilerBackendTests \
             --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
             -- $SWIFT_XSWIFTC_FLAGS
       - name: Run RuntimeTests (serialized, chunked) with strict concurrency warnings
@@ -391,7 +396,7 @@ jobs:
             echo '```bash'
             echo "worker_count=\"\$(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN)\""
             echo 'KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 bash Scripts/build_swift_tests.sh -j "$worker_count" $SWIFT_XSWIFTC_FLAGS'
-            echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/CompilerBackendTests --target-prefix CompilerBackendTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"
+            echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/shard_swift_tests.sh --mode dynamic --require-matches --continue-on-failure --list-filter '^CompilerBackendTests\\.' --target-prefix CompilerBackendTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"
             if [[ "${{ matrix.shard_index }}" == "0" ]]; then
               echo 'SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS="$worker_count" bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests -- --no-parallel $SWIFT_XSWIFTC_FLAGS'
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\\.' $SWIFT_XSWIFTC_FLAGS"
@@ -433,12 +438,15 @@ jobs:
           SWIFT_BUILD_JOBS: "4"
           SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
         run: swift build -c release --product kswiftc -j "$SWIFT_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
-      - name: Build packaged stdlib artifacts
+      - name: Build packaged Native stdlib
         run: |
           release_bin_dir="$(swift build -c release --show-bin-path)"
           mkdir -p "$release_bin_dir/wasm-stdlib"
           "$release_bin_dir/kswiftc" --stdlib-only --emit library \
             -o "$release_bin_dir/KSwiftKStdlib.kklib"
+      - name: Build packaged Wasm stdlib
+        run: |
+          release_bin_dir="$(swift build -c release --show-bin-path)"
           "$release_bin_dir/kswiftc" --target wasm32-wasi --stdlib-only --emit library \
             -o "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib"
           test -f "$release_bin_dir/KSwiftKStdlib.kklib/manifest.json"

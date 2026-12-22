@@ -6,6 +6,45 @@ import Testing
 @Suite(.serialized)
 struct AtomicIntArraySourceMigrationTests {
     @Test
+    func testCanonicalStoreAtUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.storeAt as legacyStoreAt
+
+            fun write(array: AtomicIntArray) { array.storeAt(newValue = 7, index = 0) }
+            fun legacyWrite(array: AtomicIntArray) { array.legacyStoreAt(value = 7, index = 0) }
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicIntArray")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == ctx.interner.intern(name),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        let member = try chosenCallee("storeAt")
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.unitType)
+        let alias = try chosenCallee("legacyStoreAt")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("storeAt")])
+    }
+
+    @Test
     func testConstructorsAreSourceBackedAndUseTheExpectedVisibility() throws {
         let ctx = try semaContext(from: """
         @file:OptIn(kotlin.ExperimentalStdlibApi::class)
@@ -196,6 +235,47 @@ struct AtomicLongArrayCanonicalSourceMigrationTests {
 
 @Suite(.serialized)
 struct AtomicLongArraySourceMigrationTests {
+    @Test
+    func testCanonicalLoadAtUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicLongArray
+            import kotlin.concurrent.atomics.loadAt as legacyLoadAt
+
+            fun read(array: AtomicLongArray): Long = array.loadAt(index = 0)
+            fun legacyRead(array: AtomicLongArray): Long = array.legacyLoadAt(index = 0)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicLongArray")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == ctx.interner.intern(name),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        let member = try chosenCallee("loadAt")
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.longType)
+
+        let alias = try chosenCallee("legacyLoadAt")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("loadAt")])
+    }
+
     @Test
     func testConstructorsAreSourceBackedAndUseTheExpectedVisibility() throws {
         let ctx = try semaContext(from: """
@@ -427,6 +507,43 @@ struct AtomicScalarApiSurfaceTests {
     }
 
     @Test
+    func canonicalIntArrayExchangeAtUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.exchangeAt as legacyExchangeAt
+
+            fun exchange(array: AtomicIntArray): Int = array.exchangeAt(newValue = 7, index = 0)
+            fun legacyExchange(array: AtomicIntArray): Int = array.legacyExchangeAt(newValue = 7, index = 0)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicIntArray")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == ctx.interner.intern(name),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+        let member = try chosenCallee("exchangeAt")
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.intType)
+        let alias = try chosenCallee("legacyExchangeAt")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("exchangeAt")])
+    }
+
+    @Test
     func canonicalAtomicsApiSurfaceResolves() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
@@ -462,7 +579,7 @@ struct AtomicScalarApiSurfaceTests {
             val ra = atomicArrayOfNulls<String>(1)
             val rb = AtomicArray(arrayOf("a"))
             val rc = AtomicArray(2) { "i$it" }
-            ra.storeAt(0, "x"); println(ra.loadAt(0) + ra.size + rb.size + rc.size)
+            ra.storeAt(newValue = "x", index = 0); println(ra.loadAt(0) + ra.size + rb.size + rc.size)
             println(ra.exchangeAt(0, "z")); println(ra.compareAndSetAt(0, "z", "w"))
             println(ra.compareAndExchangeAt(0, "w", "v"))
             ra.updateAt(0) { it }; println(ra.updateAndFetchAt(0) { it }); println(ra.fetchAndUpdateAt(0) { it })
@@ -471,6 +588,52 @@ struct AtomicScalarApiSurfaceTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func canonicalIntArrayCompareAtUsesMembersAndKeepsExplicitAliases() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.compareAndExchangeAt as legacyCAX
+            import kotlin.concurrent.atomics.compareAndSetAt as legacyCAS
+
+            fun cax(a: AtomicIntArray): Int = a.compareAndExchangeAt(newValue = 7, expectedValue = 0, index = 0)
+            fun cas(a: AtomicIntArray): Boolean = a.compareAndSetAt(newValue = 7, expectedValue = 0, index = 0)
+            fun legacyCax(a: AtomicIntArray): Int = a.legacyCAX(update = 7, expectedValue = 0, index = 0)
+            fun legacyCas(a: AtomicIntArray): Boolean = a.legacyCAS(update = 7, expectedValue = 0, index = 0)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupAll(
+            fqName: package + [ctx.interner.intern("AtomicIntArray")]
+        ).first { sema.symbols.symbol($0)?.kind == .class })
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == ctx.interner.intern(name),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+        for (name, alias, result) in [
+            ("compareAndExchangeAt", "legacyCAX", sema.types.intType),
+            ("compareAndSetAt", "legacyCAS", sema.types.booleanType),
+        ] {
+            let member = try chosenCallee(name)
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(sema.symbols.functionSignature(for: member)?.returnType == result)
+            let legacy = try chosenCallee(alias)
+            #expect(legacy != member)
+            #expect(sema.symbols.symbol(legacy)?.fqName == package + [ctx.interner.intern(name)])
+        }
     }
 
     // KUU-4412: java.util.concurrent.atomic.AtomicReference is a Java class,

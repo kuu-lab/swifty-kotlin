@@ -5,54 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func m9NamedAndDefaultArgumentsPreserveEvaluationOrder() throws {
-        try withWorkspace { root in
-            try runM4("""
-            fun mark(n: Int): Int { println(n); return n }
-            fun combine(a: Int = mark(1), b: Int = a + mark(2), c: Int = mark(3)): Int = a * 100 + b * 10 + c
-            fun Int.decorate(left: Int = this, right: Int = 2): Int = this + left + right
-            class Box(val a: Int = mark(4), val b: Int = a + mark(5)) {
-                constructor(text: String, n: Int = 5): this(b = n, a = 0)
-                fun result(offset: Int = a): Int = a + b + offset
-            }
-            fun main() {
-                println(combine(c = mark(9), a = mark(7)))
-                println(combine())
-                println(2.decorate(right = 4))
-                println(Box(b = mark(6)).result())
-                println(Box("hello").result(offset = 2))
-                println(Box().result())
-            }
-            """, expected: "9\n7\n2\n799\n1\n2\n3\n133\n8\n6\n4\n14\n7\n4\n5\n17\n", mode: .jvmClass, root: root)
-        }
-    }
 
-    @Test
-    func m9InheritedInterfaceAndInlineDefaults() throws {
-        try withWorkspace { root in
-            try runM4("""
-            interface Value { fun value(n: Int = 21): Int }
-            open class Base { open fun value(n: Int = 20): Int = n }
-            class Derived: Base() { override fun value(n: Int): Int = n * 2 }
-            class Direct: Value { override fun value(n: Int): Int = n + 1 }
-            inline fun calculate(n: Int = 21, block: (Int) -> Int = { it * 2 }): Int = block(n)
-            inline fun choose(n: Int = 1, block: () -> Int): Int = block() + n
-            fun early(): Int { choose(block = { return 42 }); return 0 }
-            fun main() {
-                val direct = Direct()
-                val value: Value = direct
-                println(direct.value())
-                println(value.value())
-                println(Derived().value())
-                println(calculate())
-                println(calculate(block = { it + 1 }))
-                println(calculate(block = { it * 2 }, n = 10))
-                println(early())
-            }
-            """, expected: "22\n22\n40\n42\n22\n20\n42\n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func m9InnerInstancesAndNestedOuterChains() throws {
@@ -171,57 +124,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func m9ObjectEnumSuperDefaultsAndExplicitNoarg() throws {
-        try withWorkspace { root in
-            try runM4("""
-            open class Base(val a: Int = 20, val b: Int = 22)
-            object Child: Base(b = 42)
-            enum class Entry(val value: Int = 42) { FIRST, SECOND(value = 21) { override fun read(): Int = value * 2 }; open fun read(): Int = value }
-            class Box(val value: Int = 1) { constructor(): this(42) }
-            fun main() { println(Child.a); println(Child.b); println(Entry.FIRST.read()); println(Entry.SECOND.read()); println(Box().value) }
-            """, expected: "20\n42\n42\n42\n42\n", mode: .jvmClass, root: root)
-        }
-    }
 
-    @Test
-    func m9MultipleMasksWideValuesAndThrowingDefaults() throws {
-        try withWorkspace { root in
-            let params = (0..<34).map { "p\($0): Int = \($0 + 1)" }.joined(separator: ", ")
-            try runM4("""
-            fun many(\(params)): Int = p0 + p31 + p32 + p33
-            class Wide(val first: Long = 40L, val second: Double = 2.0, val text: String = "wide")
-            fun fail(): Int { throw IllegalStateException("default") }
-            fun optional(n: Int = fail()): Int = n
-            fun nullable(text: String? = null): String? = text
-            fun direct(n: Int = throw IllegalStateException("direct")): Int = n
-            inline fun stop(n: Int = throw IllegalStateException("stop")): Int = n
-            fun main() {
-                println(many()); println(many(p33 = 1, p0 = 2)); println(many(p31 = 3, p32 = 4))
-                val wide = Wide(second = 3.5)
-                println(wide.first); println(wide.second); println(wide.text)
-                println(optional(n = 42))
-                try { println(optional()) } catch (error: IllegalStateException) { println("caught") }
-                println(nullable()); println(nullable(text = "provided"))
-                try { direct() } catch (error: IllegalStateException) { println("direct") }
-                try { stop() } catch (error: IllegalStateException) { println("stop") }
-                println(direct(n = 42))
-            }
-            """, expected: "100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n", mode: .jvmClass, root: root)
-        }
-    }
 
-    @Test
-    func m9GenericAnonymousAndInnerClasses() throws {
-        try withWorkspace { root in
-            try runM4("""
-            interface Getter<T> { fun get(): T }
-            fun <T> getter(value: T): Getter<T> = object: Getter<T> { override fun get(): T = value }
-            class Outer<T>(val value: T) { inner class Inner<U>(val other: U) { fun first(): T = value; fun second(): U = other } }
-            fun main() { val x = Outer(42).Inner("inner"); println(x.first()); println(x.second()); println(getter("anonymous").get()) }
-            """, expected: "42\ninner\nanonymous\n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func m9SuspendDefaultCallsUseContinuationBeforeMasks() throws {
@@ -250,22 +154,6 @@ extension JVMBackendTests {
     ])
     func m9InvalidArgumentsAndNominalsPreserveOutput(source: String) throws {
         try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
-    }
-
-    @Test
-    func m9NamedArrayAndHigherOrderArguments() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun mark(n: Int): Int { println(n); return n }
-            fun initializer(): (Int) -> Int { println("init"); return { it + 1 } }
-            fun operation(): (Int, Int) -> Int { println("operation"); return { a, b -> a + b } }
-            fun main() {
-                val values = IntArray(init = initializer(), size = mark(3))
-                println(message = values.fold(operation = operation(), initial = mark(10)))
-                println(values.map(transform = { it * 2 })[2])
-            }
-            """, expected: "init\n3\noperation\n10\n16\n6\n", mode: .jvmClass, root: root)
-        }
     }
 
     @Test

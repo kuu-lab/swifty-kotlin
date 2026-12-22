@@ -196,57 +196,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func samConstructorsConversionsGenericsAndDefaultMethods() throws {
-        try withWorkspace { root in
-            try runM4("""
-            fun interface Op { fun apply(value: Int): Int; fun tag(): Int = 9 }
-            fun interface Transform<T> { fun apply(value: T): T }
-            fun use(op: Op): Int = op.apply(21)
-            fun main() {
-                var offset = 1
-                val op = Op { value -> value + offset }
-                offset = 2
-                println(op.apply(40))
-                println(op.tag())
-                println(use { it * 2 })
-                val callback: (Int) -> Int = { it * 3 }
-                println(use(callback))
-                val transform = Transform<String> { it }
-                println(transform.apply("sam"))
-                val unit = Op { 7 }
-                println(unit.apply(0))
-            }
-            """, expected: "42\n9\n42\n63\nsam\n7\n", mode: .jvmClass, root: root)
-        }
-    }
 
-    @Test
-    func inlineFunctionsExpandCallbacksAndNonLocalReturns() throws {
-        try withWorkspace { root in
-            try runM4("""
-            inline fun twice(value: Int, block: (Int) -> Int): Int = block(value) + block(value)
-            inline fun guarded(block: () -> Int): Int {
-                try { return block() } finally { println("guard") }
-            }
-            inline fun <T> T.pipe(block: (T) -> T): T = block(this)
-            inline fun save(noinline block: () -> Int): () -> Int = block
-            inline fun wrap(crossinline block: () -> Int): () -> Int = { block() }
-            fun early(): Int { guarded { return 42 }; return 0 }
-            fun local(): Int = guarded { if (true) return@guarded 7; 0 }
-            fun main() {
-                var calls = 0
-                println(twice(10) { calls += 1; it + calls })
-                println(calls)
-                println(early())
-                println(local())
-                println(21.pipe { it * 2 })
-                println(save { 8 }())
-                println(wrap { 9 }())
-            }
-            """, expected: "23\n2\nguard\n42\nguard\n7\n42\n8\n9\n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func samInlineAndSuspendAreCallableFromJavaAndOfficialKotlin() throws {

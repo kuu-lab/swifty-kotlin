@@ -96,7 +96,7 @@ extension BuildKIRRegressionTests {
         let callees = extractCallees(from: body, interner: ctx.interner)
 
         #expect(callees.contains("minus"), "Expected Map.minus(key) to lower to bundled source minus, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.mapMinus)), "Map.minus(key) must not use legacy kk_map_minus, got: \(callees)")
+        #expect(!callees.contains("kk_map_minus"), "Map.minus(key) must not use legacy kk_map_minus, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opSub)), "Map.minus(key) must not fall back to generic subtraction, got: \(callees)")
     }
 
@@ -117,7 +117,7 @@ extension BuildKIRRegressionTests {
         let sourceMinusCalls = callees.filter { $0 == "minus" }
 
         #expect(sourceMinusCalls.count >= 2, "Expected Sequence and Array Map.minus calls to remain source-backed, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.mapMinus)), "Map.minus(Sequence/Array) must not use legacy kk_map_minus, got: \(callees)")
+        #expect(!callees.contains("kk_map_minus"), "Map.minus(Sequence/Array) must not use legacy kk_map_minus, got: \(callees)")
     }
 }
 
@@ -271,7 +271,7 @@ extension BuildKIRRegressionTests {
             for (value in 0.0..1.0) sum += value
             println(sum)
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
@@ -314,7 +314,7 @@ extension BuildKIRRegressionTests {
         let ctx = try loweringContext(from: """
         class IntBounds(override val start: Int, override val endInclusive: Int) : ClosedRange<Int>
         fun make(): ClosedRange<Int> = IntBounds(1, 4)
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -331,7 +331,7 @@ extension BuildKIRRegressionTests {
             R(1, 5), G(6, 9), B(10, 14);
         }
         fun make(): ClosedRange<Int> = Color.R
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)

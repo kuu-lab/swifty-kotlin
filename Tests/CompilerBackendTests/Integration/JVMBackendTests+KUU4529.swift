@@ -6,48 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func kuu4529ElvisNewlineTakeIfAndAnnotatedCatch() throws {
-        let source = #"""
-        fun parse(input: String): String =
-            input.takeIf { it.isNotEmpty() }
-                ?: "empty"
-
-        fun parseOrThrow(input: String): String = try {
-            input.takeIf { it.isNotEmpty() }
-                ?: error("empty")
-        } catch (@Suppress("UNUSED_PARAMETER") failure: IllegalStateException) {
-            "caught"
-        }
-
-        fun main() {
-            println(parse("x"))
-            println(parse(""))
-            println(parseOrThrow("y"))
-            println(parseOrThrow(""))
-        }
-        """#
-        try withWorkspace { root in
-            try runM11(source, expected: "x\nempty\ny\ncaught\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func kuu4529ListSliceIntRange() throws {
-        let source = #"""
-        fun middle(items: List<String>): List<String> = items.slice(1..1)
-        fun head(items: List<Int>): List<Int> = items.slice(0 until 2)
-        fun main() {
-            println(middle(listOf("a", "b", "c")))
-            println(head(listOf(1, 2, 3, 4)))
-            println(listOf(1, 2, 3).slice(2..2))
-        }
-        """#
-        try withWorkspace { root in
-            try runM11(source, expected: "[b]\n[1, 2]\n[3]\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func kuu4529PathFactoriesAndQueries() throws {
         let source = #"""
         import java.nio.file.Path

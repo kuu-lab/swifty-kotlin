@@ -4,6 +4,8 @@ import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.*
+
 
 private fun case_boxed_long_to_u_long_preserves_unsigned_equality() {
     val zero: Any = 0L
@@ -34,6 +36,33 @@ private fun case_number_typed_primitive_dispatches_all_conversions() {
     println(d.toInt())
     println(d.toShort())
     println(d.toByte())
+}
+
+private fun caseIntegralMaxOfByteThreeArg() {
+    val a: Byte = 3
+    val b: Byte = 7
+    val c: Byte = 5
+    println(maxOf(a, b, c))
+}
+
+private fun caseIntegralMinMaxOfIntTwoArg() {
+    val a = 8
+    val b = 4
+    println(maxOf(a, b))
+    println(minOf(a, b))
+}
+
+private fun caseIntegralMaxOfLongTwoArg() {
+    println(maxOf(3L, 7L))
+    val a = 100L
+    val b = 400L
+    println(maxOf(a, b))
+}
+
+private fun caseIntegralMinOfByteTwoArg() {
+    val a: Byte = 3
+    val b: Byte = 7
+    println(minOf(a, b))
 }
 
 private fun case_is_check_distinguishes_int_and_long_through_any() {
@@ -83,6 +112,29 @@ fun caseIntegerOverflowAndFormatting(): String {
     val overflow = Int.MAX_VALUE + 1
     val values = listOf(overflow, -7, 12)
     return values.joinToString("|") { "%+d".format(it) }
+}
+
+private fun case_unsigned_scalar_narrowing_conversions() {
+    println(UInt.MAX_VALUE.toByte())
+    println(UInt.MAX_VALUE.toShort())
+    println(ULong.MAX_VALUE.toByte())
+    println(ULong.MAX_VALUE.toShort())
+    println(UByte.MAX_VALUE.toByte())
+    println(UByte.MAX_VALUE.toShort())
+    println(UShort.MAX_VALUE.toByte())
+    println(UShort.MAX_VALUE.toShort())
+}
+
+private fun case_signed_unsigned_scalar_reinterpretation() {
+    val n: Long = -1L
+    println(n.toUInt())
+    println(n.toUInt() == 4294967295u)
+    println((-1).toUInt())
+    println((-1).toLong().toUInt())
+    println((n and 0xffffffffL).toInt().toUInt())
+    println(4294967295u.toInt())
+    println(2147483648u.toInt())
+    println(4294967296uL.toInt())
 }
 
 fun caseUnsignedNarrowingRegression(): String {
@@ -1507,6 +1559,17 @@ private fun case_string_toboolean() {
     }
 }
 
+private class TrimResult(val value: String)
+
+private fun caseStringVarargTrimReturnTypes() {
+    val start = "0x".trimStart('0')
+    val both = "[x]".trim('[', ']')
+    val end = "x0".trimEnd('0')
+    println(TrimResult(start).value)
+    println(TrimResult(both).value)
+    println(TrimResult(end).value)
+}
+
 private fun case_string_trimstart_trimend() {
     println("  hello  ".trimStart())
     println("  hello  ".trimEnd())
@@ -1577,6 +1640,20 @@ private fun printLongShifts(value: Long, amount: Int) {
     println(value shl amount)
     println(value shr amount)
     println(value ushr amount)
+}
+
+private fun caseCodegenCompilesMinOfLongEdgeCases() {
+    println(minOf(3L, 7L))
+    println(minOf(-10L, -3L))
+    println(minOf(0L, 0L))
+    println(minOf(Long.MIN_VALUE, Long.MAX_VALUE))
+}
+
+private fun minLong(a: Long, b: Long): Long = minOf(a, b)
+
+private fun caseCodegenMinOfLongReturnsCorrectType() {
+    val result: Long = minLong(100L, 200L)
+    println(result)
 }
 
 private fun case_shift_amount_masking() {
@@ -1708,6 +1785,180 @@ fun case_codegen_unsigned_tostring_radix() {
     }
 }
 
+private fun caseEdgeCompilesMathEdgeCases() {
+    println(sqrt(16.0))
+    println(sqrt(-1.0).isNaN())
+
+    println(abs(-42))
+    println(abs(Double.NEGATIVE_INFINITY).isInfinite())
+
+    println(round(2.4))
+    println(round(-2.4))
+
+    println(ceil(2.1))
+    println(floor(-2.1))
+
+    println(ceil(Double.NaN).isNaN())
+    println(floor(Double.POSITIVE_INFINITY).isInfinite())
+
+    // DEBT-DIFF-006 regression: keep List<Double> iteration in the
+    // same test method so SwiftPM does not grow the generated
+    // Swift Testing discovery expression with another entry.
+    val values = listOf(3.2, 3.7, -2.3)
+    for (value in values) {
+        println(round(value))
+        println(value.roundToInt())
+    }
+}
+
+private fun caseEdgeMathFloatPureKotlinOverloads() {
+    println(sqrt(4.0f))
+    println(ceil(2.3f))
+    println(floor(2.7f))
+    println(round(2.7f))
+    println(truncate(2.7f))
+    println(sin(0.0f))
+    println(cos(0.0f))
+    println(tan(0.0f))
+    println(exp(0.0f))
+    println(ln(1.0f))
+    println(log10(100.0f))
+    println(log2(8.0f))
+    println(hypot(3.0f, 4.0f))
+    println(2.0f.pow(3.0f))
+    println(2.0f.pow(3))
+    println(7.0f.IEEErem(3.0f))
+    println(sinh(0.0f))
+    println(cosh(0.0f))
+    println(tanh(0.0f))
+    println(cbrt(27.0f))
+}
+
+private fun caseEdgeCompilesMathPowIntSpecialCases() {
+    println((0.0).pow(-1) == Double.POSITIVE_INFINITY)
+    println((0.0f).pow(-1) == Float.POSITIVE_INFINITY)
+
+    println((-0.0).pow(-1) == Double.NEGATIVE_INFINITY)
+    println((-0.0f).pow(-1) == Float.NEGATIVE_INFINITY)
+
+    val positiveZero = Double.POSITIVE_INFINITY.pow(-1)
+    println(positiveZero == 0.0)
+    println(1.0 / positiveZero == Double.POSITIVE_INFINITY)
+
+    val positiveZeroF = Float.POSITIVE_INFINITY.pow(-1)
+    println(positiveZeroF == 0.0f)
+    println(1.0f / positiveZeroF == Float.POSITIVE_INFINITY)
+}
+
+private fun caseEdgeCompilesNaNRelationalOperators() {
+    val doubleNaN = Double.NaN
+    println(doubleNaN < 1.0)
+    println(1.0 < doubleNaN)
+    println(doubleNaN > 1.0)
+    println(1.0 > doubleNaN)
+    println(doubleNaN <= 1.0)
+    println(doubleNaN >= 1.0)
+    println(doubleNaN == doubleNaN)
+    println(doubleNaN != doubleNaN)
+
+    val floatNaN = Float.NaN
+    println(floatNaN < 1.0f)
+    println(1.0f < floatNaN)
+    println(floatNaN > 1.0f)
+    println(1.0f > floatNaN)
+    println(floatNaN <= 1.0f)
+    println(floatNaN >= 1.0f)
+    println(floatNaN == floatNaN)
+    println(floatNaN != floatNaN)
+}
+
+private fun caseEdgeCompilesMinOfFloatEdgeCases() {
+    println(minOf(3.5f, 1.2f))
+    println(minOf(-0.5f, 0.5f))
+    println(minOf(2.0f, 2.0f))
+}
+
+private fun caseEdgeCompilesMinOfFloat3Args() {
+    println(minOf(3.5f, 1.2f, 2.8f))
+    println(minOf(-0.5f, 0.5f, -1.0f))
+    println(minOf(2.0f, 2.0f, 2.0f))
+}
+
+private fun caseEdgeCompilesMinOfFloatNaNAndSignedZero() {
+    println(minOf(1.0f, Float.NaN))
+    println(minOf(Float.NaN, 1.0f))
+    println(minOf(0.0f, -0.0f))
+    println(minOf(-0.0f, 0.0f))
+}
+
+private fun caseEdgeCompilesMinOfDoubleNaNAndSignedZero() {
+    println(minOf(1.0, Double.NaN))
+    println(minOf(Double.NaN, 1.0))
+    println(minOf(0.0, -0.0))
+    println(minOf(-0.0, 0.0))
+}
+
+private fun caseEdgeCompilesMaxOfFloatEdgeCases() {
+    println(maxOf(3.5f, 1.2f))
+    println(maxOf(-0.5f, 0.5f))
+    println(maxOf(2.0f, 2.0f))
+}
+
+private fun caseEdgeCompilesMaxOfFloat3Args() {
+    println(maxOf(1.5f, 3.5f, 2.0f))
+    println(maxOf(-1.0f, -2.0f, -0.5f))
+    println(maxOf(4.0f, 4.0f, 4.0f))
+}
+
+private fun caseEdgeCompilesMaxOfFloatingPointNaNAndSignedZero() {
+    println(maxOf(1.0f, Float.NaN))
+    println(maxOf(Float.NaN, 1.0f))
+    println(maxOf(0.0f, -0.0f))
+    println(maxOf(-0.0f, 0.0f))
+    println(maxOf(1.0, Double.NaN))
+    println(maxOf(Double.NaN, 1.0))
+    println(maxOf(0.0, -0.0))
+    println(maxOf(-0.0, 0.0))
+}
+
+private fun casePrimitiveComparisonMinOfIntVararg() {
+    println(minOf(5, 2, 8, 1))
+    val a = 7
+    val b = 4
+    val c = 11
+    val d = 2
+    println(minOf(a, b, c, d, -9))
+}
+
+private fun casePrimitiveComparisonMinMaxOfDoubleThreeArg() {
+    val a: Double = 1.5
+    val b: Double = 7.25
+    val c: Double = 3.5
+    println(maxOf(a, b, c))
+    println(minOf(a, b, c))
+}
+
+private fun casePrimitiveComparisonMaxOfShortThreeArg() {
+    val a: Short = 1
+    val b: Short = 7
+    val c: Short = 3
+    println(maxOf(a, b, c))
+}
+
+private fun casePrimitiveComparisonMinOfFloatThreeArg() {
+    val a: Float = 1.5f
+    val b: Float = 7.25f
+    val c: Float = 3.5f
+    println(minOf(a, b, c))
+}
+
+private fun casePrimitiveComparisonMinMaxOfDoubleTwoArg() {
+    val a: Double = 1.5
+    val b: Double = 7.25
+    println(maxOf(a, b))
+    println(minOf(a, b))
+}
+
 private fun <T : Double> squareGenericDouble(value: T) = value * value
 
 private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
@@ -1719,6 +1970,40 @@ private fun caseGenericDoubleUpperBoundArithmetic() {
 }
 
 fun main() {
+    println("[edge_compiles_math_edge_cases]")
+    caseEdgeCompilesMathEdgeCases()
+    println("[edge_math_float_pure_kotlin_overloads]")
+    caseEdgeMathFloatPureKotlinOverloads()
+    println("[edge_compiles_math_pow_int_special_cases]")
+    caseEdgeCompilesMathPowIntSpecialCases()
+    println("[edge_compiles_na_nrelational_operators]")
+    caseEdgeCompilesNaNRelationalOperators()
+    println("[edge_compiles_min_of_float_edge_cases]")
+    caseEdgeCompilesMinOfFloatEdgeCases()
+    println("[edge_compiles_min_of_float3_args]")
+    caseEdgeCompilesMinOfFloat3Args()
+    println("[edge_compiles_min_of_float_na_nand_signed_zero]")
+    caseEdgeCompilesMinOfFloatNaNAndSignedZero()
+    println("[edge_compiles_min_of_double_na_nand_signed_zero]")
+    caseEdgeCompilesMinOfDoubleNaNAndSignedZero()
+    println("[edge_compiles_max_of_float_edge_cases]")
+    caseEdgeCompilesMaxOfFloatEdgeCases()
+    println("[edge_compiles_max_of_float3_args]")
+    caseEdgeCompilesMaxOfFloat3Args()
+    println("[edge_compiles_max_of_floating_point_na_nand_signed_zero]")
+    caseEdgeCompilesMaxOfFloatingPointNaNAndSignedZero()
+
+    println("[primitive_comparison_min_of_int_vararg]")
+    casePrimitiveComparisonMinOfIntVararg()
+    println("[primitive_comparison_min_max_of_double_three_arg]")
+    casePrimitiveComparisonMinMaxOfDoubleThreeArg()
+    println("[primitive_comparison_max_of_short_three_arg]")
+    casePrimitiveComparisonMaxOfShortThreeArg()
+    println("[primitive_comparison_min_of_float_three_arg]")
+    casePrimitiveComparisonMinOfFloatThreeArg()
+    println("[primitive_comparison_min_max_of_double_two_arg]")
+    casePrimitiveComparisonMinMaxOfDoubleTwoArg()
+
     caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")
     case_java_util_locale_calendar_timezone()
@@ -1729,9 +2014,21 @@ fun main() {
     case_codegen_unsigned_tostring_radix()
     println("[utf8_string_round_trip] ${caseUtf8StringRoundTrip()}")
     println("[integer_overflow_format] ${caseIntegerOverflowAndFormatting()}")
+    println("[unsigned_scalar_narrowing_conversions]")
+    case_unsigned_scalar_narrowing_conversions()
+    println("[signed_unsigned_scalar_reinterpretation]")
+    case_signed_unsigned_scalar_reinterpretation()
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
 
+    println("[integral_max_of_byte_three_arg]")
+    caseIntegralMaxOfByteThreeArg()
+    println("[integral_min_max_of_int_two_arg]")
+    caseIntegralMinMaxOfIntTwoArg()
+    println("[integral_max_of_long_two_arg]")
+    caseIntegralMaxOfLongTwoArg()
+    println("[integral_min_of_byte_two_arg]")
+    caseIntegralMinOfByteTwoArg()
     println("[string_api_contract_negative_pad]")
     case_string_api_contract_negative_pad()
     println("[string_builder]")
@@ -1855,6 +2152,8 @@ fun main() {
     case_string_toboolean()
     println("[string_trimstart_trimend]")
     case_string_trimstart_trimend()
+    println("[string_vararg_trim_return_types]")
+    caseStringVarargTrimReturnTypes()
     println("[string_utf16_normalization]")
     case_string_utf16_normalization()
     println("[string_zip]")
@@ -1869,6 +2168,10 @@ fun main() {
     case_is_check_distinguishes_int_and_long_through_any()
     println("[when_is_branch_distinguishes_int_and_long_through_any]")
     case_when_is_branch_distinguishes_int_and_long_through_any()
+    println("[codegen_compiles_min_of_long_edge_cases]")
+    caseCodegenCompilesMinOfLongEdgeCases()
+    println("[codegen_min_of_long_returns_correct_type]")
+    caseCodegenMinOfLongReturnsCorrectType()
     println("[safe_cast_returns_null_for_mismatched_numeric_type]")
     case_safe_cast_returns_null_for_mismatched_numeric_type()
     println("[cast_throws_class_cast_exception_for_mismatched_numeric_type]")

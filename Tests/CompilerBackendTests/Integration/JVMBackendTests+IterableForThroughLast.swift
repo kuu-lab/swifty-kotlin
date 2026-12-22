@@ -2,30 +2,6 @@
 @testable import CompilerCore
 import Foundation
 import Testing
-
-extension JVMBackendTests {
-    @Test
-    func iterableForEachIndexedPreservesOrderAndReturns() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun firstPresent(entries: Iterable<Pair<String, String?>>): Int {
-                entries.forEachIndexed { index, (key, value) ->
-                    println("$index:$key")
-                    if (value == null) return@forEachIndexed
-                    return index
-                }
-                return -1
-            }
-
-            fun main() {
-                println(firstPresent(emptyList()))
-                println(firstPresent(listOf("empty" to null, "hit" to "yes", "skipped" to "no")))
-            }
-            """, expected: "-1\n0:empty\n1:hit\n1\n", mode: .jvmClass, root: root)
-        }
-    }
-}
-
 extension JVMBackendTests {
     @Test
     func precompiledIterableIntersectKeepsReceiverOrder() throws {
@@ -47,54 +23,6 @@ extension JVMBackendTests {
             #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(result.stdout == "[5, null, 2]\n[2, 5, null]\n[]\n")
         }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func iterableLastPredicatePreservesInlineAndFailureContracts() throws {
-        let source = """
-        fun nonLocalReturnFromLastPredicate(): Int {
-            listOf(0, 2).last { value ->
-                if (value == 2) return 42
-                false
-            }
-            return -1
-        }
-
-        fun expectNoMatch(values: List<Int>) {
-            try {
-                values.last { it > 10 }
-                println("unexpected")
-            } catch (e: NoSuchElementException) {
-                println(e.message)
-            }
-        }
-
-        fun main() {
-            println(listOf(1, 2, 2, 3, 1).last { it > 1 })
-            println(listOf(0, 2).last { 10 / it > 1 })
-            val iterable: Iterable<Int> = listOf(0, 2)
-            try {
-                iterable.last { 10 / it > 1 }
-                println("unexpected")
-            } catch (e: ArithmeticException) {
-                println("Iterable forward")
-            }
-            println(nonLocalReturnFromLastPredicate())
-            try {
-                println(listOf(1, 2, 2, 3, 1).last { it > 10 })
-            } catch (e: NoSuchElementException) {
-                println(e.message)
-            }
-            expectNoMatch(emptyList())
-            expectNoMatch(listOf(1))
-        }
-        """
-        let expected = "3\n2\nIterable forward\n42\nList contains no element matching the predicate.\nList contains no element matching the predicate.\nList contains no element matching the predicate.\n"
-
-        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
-        
     }
 }
 #endif

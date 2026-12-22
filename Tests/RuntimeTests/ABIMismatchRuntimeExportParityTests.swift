@@ -170,7 +170,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.listSortedDescendingSpec,
             RuntimeABISpec.listSortedWithSpec,
             RuntimeABISpec.listSortedPrimitiveSpec,
-            RuntimeABISpec.listSortedDescendingPrimitiveSpec,
             RuntimeABISpec.listSortedBySpec,
             RuntimeABISpec.listSortedByDescendingSpec,
             RuntimeABISpec.listSortedByPrimitiveSpec,
@@ -179,23 +178,6 @@ struct ABIMismatchRuntimeExportParityTests {
             // KSP-445: Sequence reduce-indexed compatibility specs.
             RuntimeABISpec.sequenceReduceIndexedSpec,
             RuntimeABISpec.sequenceReduceIndexedOrNullSpec,
-            // KSP-430: Map higher-order functions are now source-backed in
-            // bundled MapHOF.kt. RF-LOWER-CALL-012 removed the Lowering-side
-            // rewrites and KSP-703 removed the Sema-side synthetic stub
-            // registrations that used to reference these names — no
-            // `@_cdecl` and no compiler-side reference remain for any of
-            // them — but the `RuntimeABISpec` entries themselves stay
-            // allowed here pending a decision on pruning the spec.
-            // (`mapNotNull`/`filterNot` had no shim or reference at all and
-            // were pruned outright.)
-            RuntimeABISpec.mapNoneSpec,
-            RuntimeABISpec.mapFilterSpec,
-            RuntimeABISpec.mapFilterValuesSpec,
-            RuntimeABISpec.mapForEachSpec,
-            RuntimeABISpec.mapMapKeysToSpec,
-            RuntimeABISpec.mapMapValuesToSpec,
-            RuntimeABISpec.mapMaxByOrNullSpec,
-            RuntimeABISpec.mapMinusSpec,
         ]
         return Set(try canonicalSpecs.map { try $0.requireRegistration().name })
     }

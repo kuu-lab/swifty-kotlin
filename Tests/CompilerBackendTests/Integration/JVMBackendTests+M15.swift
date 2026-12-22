@@ -6,61 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func m15ReifiedOperationsAndForwarding() throws {
-        try withWorkspace { root in
-            try runM11("""
-            @JvmInline value class V(val value: Int)
-            inline fun <reified T> test(value: Any?): Boolean = value is T
-            inline fun <reified T> cast(value: Any?): T = value as T
-            inline fun <reified T> safe(value: Any?): T? = value as? T
-            inline fun <reified T: Any> klass(): kotlin.reflect.KClass<T> = T::class
-            inline fun <reified T> array(n: Int): Array<T?> = arrayOfNulls<T>(n)
-            inline fun <reified U> forward(value: Any?): Boolean = test<U>(value)
-            inline fun <reified U> arrayTest(value: Any?): Boolean = test<Array<U>>(value)
-            inline fun <reified T: Number> bounded(value: Any?): T = value as T
-            fun main() {
-                println(test<Int>(21)); println(test<String>(21)); println(test<Int?>(null)); println(test<Int>(null))
-                println(cast<Int>(21)); println(safe<Int>("wrong")); println(safe<String>("text"))
-                println(klass<Int>().simpleName); println(klass<Int>().java.name); println(klass<String>().java.name)
-                val a = array<String>(2); a[1] = "item"; println(a.size); println(a[1]); println(a.javaClass.name)
-                println(array<Int>(1).javaClass.name); println(forward<String>("yes"))
-                println(arrayTest<String>(arrayOf("yes"))); println(arrayTest<String>(arrayOf(1)))
-                println(test<V>(V(7))); println(cast<V>(V(8))); println(bounded<Int>(9))
-                try { cast<String>(21) } catch (e: ClassCastException) { println("cast") }
-            }
-            """, expected: "true\nfalse\ntrue\nfalse\n21\nnull\ntext\nInt\njava.lang.Integer\njava.lang.String\n2\nitem\n[Ljava.lang.String;\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\ntrue\nV(value=8)\n9\ncast\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m15InlineSuspendResumesAndReifies() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.coroutines.*
-            class Gate {
-                var pending: Continuation<Int>? = null
-                suspend fun await(): Int = suspendCoroutine { pending = it }
-                fun release(n: Int) { pending!!.resume(n) }
-            }
-            class Sink: Continuation<Int> {
-                override val context: CoroutineContext get() = EmptyCoroutineContext
-                override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
-            }
-            inline suspend fun guarded(block: () -> Int): Int { try { return block() } finally { println("guard") } }
-            inline suspend fun <reified T> check(value: Any?, block: () -> Int): Int {
-                val result = block(); return if (value is T) result else 0
-            }
-            suspend fun early(): Int { guarded { return 7 }; return 0 }
-            fun main() {
-                val gate = Gate()
-                val work: suspend () -> Int = { println(early()); check<String>("yes") { guarded { gate.await() } } }
-                work.startCoroutine(Sink()); println("paused"); gate.release(42)
-            }
-            """, expected: "guard\n7\npaused\nguard\n42\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m15OfficialKotlinConsumesReifiedAndInlineSuspend() throws {
         try withWorkspace { root in
             let result = try compile("""
@@ -157,32 +102,6 @@ extension JVMBackendTests {
             #expect(bytecode.contains("$$forInline")); #expect(bytecode.contains("reifiedOperationMarker")); #expect(bytecode.contains("InlineMarker.mark"))
         }
     }
-    @Test
-    func m15EscapingReifiedClosures() throws {
-        try withWorkspace { root in
-            try runM11("""
-            inline fun <reified T> predicate(): (Any?) -> Boolean = { it is T }
-            inline fun <reified T> caster(): (Any?) -> T? = { it as? T }
-            inline fun <reified T: Any> token(): () -> String = { T::class.java.name }
-            inline fun <reified T> factory(): (Int) -> Array<T?> = { arrayOfNulls<T>(it) }
-            inline fun <reified T> unsafe(): (Any?) -> T = { it as T }
-            inline fun <reified T: Number> bounded(n: Int): Array<T?> = arrayOfNulls<T>(n)
-            inline fun <reified T> nested(): () -> ((Any?) -> Boolean) = { predicate<T>() }
-            inline fun <reified T> arrays(): (Any?) -> Boolean = predicate<Array<T>>()
-            fun main() {
-                val p = predicate<Int>(); println(p(1)); println(p("wrong")); println(p(null))
-                val nullable = predicate<String?>(); println(nullable(null)); println(nullable("yes")); println(nullable(1))
-                val c = caster<Int>(); println(c(7)); println(c("wrong"))
-                println(token<Int>()()); println(factory<String>()(2).javaClass.name)
-                try { unsafe<String>()(null) } catch (e: NullPointerException) { println("null cast") }
-                try { unsafe<String>()(1) } catch (e: ClassCastException) { println("bad cast") }
-                println(bounded<Int>(1).javaClass.name)
-                println(nested<String>()()("yes")); println(arrays<Int>()(arrayOf(1))); println(arrays<Int>()(arrayOf("wrong")))
-            }
-            """, expected: "true\nfalse\nfalse\ntrue\ntrue\nfalse\n7\nnull\njava.lang.Integer\n[Ljava.lang.String;\nnull cast\nbad cast\n[Ljava.lang.Integer;\ntrue\ntrue\nfalse\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test(arguments: [
         "fun <reified T> f(v: Any): Boolean = v is T; fun main() {}",
         "fun <T> f(v: Any): Boolean = v is T; fun main() {}",

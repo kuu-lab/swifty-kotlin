@@ -21,16 +21,6 @@ struct CodegenBackendGenericNonNullCastTests {
         )
     }
 
-    @Test
-    func definitelyNonNullIntersectionCast() throws {
-        let source = try diffCaseSource("definitely_nonnull_type_parameter_cast.kt", file: #filePath)
-        try assertKotlinOutput(
-            source,
-            moduleName: "DefinitelyNonNullTypeParameterCast",
-            expected: "42\nOK\nNPE\nOK\nevaluations:1\nNPE\nevaluations:1\n"
-        )
-    }
-
     @Test(arguments: [0, 2])
     func publicAsWithGenericBox(optimizationLevel: Int) throws {
         let source = try diffCaseSource("as_with_generic.kt", file: #filePath)

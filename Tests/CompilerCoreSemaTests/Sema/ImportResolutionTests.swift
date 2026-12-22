@@ -25,7 +25,7 @@ struct DefaultImportClassifierPriorityTests {
             return f.apply(3)
         }
         fun main() { println(probe()) }
-        """, expecting: [.error(atLeast: true)], emit: .executable, allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(atLeast: true)], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(
             ctx.diagnostics.hasError,
             "expected kotlin.Function to win over java.util.function.*: \(ctx.diagnostics.diagnostics)"
@@ -48,7 +48,7 @@ struct DefaultImportClassifierPriorityTests {
             return d.poll()
         }
         fun main() { println(probe()) }
-        """, emit: .executable, allowDefaultStdlibLibrary: true)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "expected java.util.ArrayDeque to win over the default import: \(errors)")
     }
@@ -63,7 +63,7 @@ struct DefaultImportClassifierPriorityTests {
             return f.apply(3)
         }
         fun main() { println(probe()) }
-        """, emit: .executable, allowDefaultStdlibLibrary: true)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -386,7 +386,7 @@ struct UserExtensionStdlibPriorityTests {
     @Test
     func userExtensionShadowsBundledStdlibExtension() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [userExtension], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [userExtension], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
@@ -402,7 +402,7 @@ struct UserExtensionStdlibPriorityTests {
     @Test
     func bundledStdlibExtensionStillResolvesWithoutUserDeclaration() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [bundledOnly], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [bundledOnly], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
@@ -421,7 +421,7 @@ struct UserExtensionStdlibPriorityTests {
     @Test
     func inapplicableUserExtensionDoesNotShadowBundledStdlibExtension() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [inapplicableUserExtension], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [inapplicableUserExtension], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
@@ -440,7 +440,7 @@ struct UserExtensionStdlibPriorityTests {
     @Test
     func userPartitionExtensionKeepsPairResultType() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [userPartitionExtension], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [userPartitionExtension], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 

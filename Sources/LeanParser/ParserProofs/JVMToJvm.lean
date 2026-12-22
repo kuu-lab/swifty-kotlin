@@ -291,30 +291,30 @@ theorem visibility_and_package_rules :
     includeWith (facts 0x0004 false false "x/C" "m" "()V") false = true ∧
     includeWith (facts 0x0000 false false "x/C" "m" "()V") false = true ∧
     includeWith (facts 0x0002 false false "x/C" "m" "()V") false = false ∧
-    includeWith (facts 0x0000 true false "x/C" "<init>" "()V") false = true := by native_decide
+    includeWith (facts 0x0000 true false "x/C" "<init>" "()V") false = true := by decide +kernel
 
 theorem synthetic_bridge_and_metadata_rules :
     includeWith (facts 0x1001 false false "x/C" "m" "()V") false = false ∧
     includeWith (facts 0x1001 true false "x/C" "m" "()V") false = true ∧
     includeWith (facts 0x1041 false false "x/C" "m" "()V") false = true ∧
     isKotlinMetadataSynthetic (facts 0x1001 true false "x/C" "m" "()V") = true ∧
-    isKotlinMetadataSynthetic (facts 0x1041 true false "x/C" "m" "()V") = false := by native_decide
+    isKotlinMetadataSynthetic (facts 0x1041 true false "x/C" "m" "()V") = false := by decide +kernel
 
 theorem default_constructor_and_value_adapter_exceptions :
     isDefaultArgumentMethod (facts 0x1009 true false "x/C" "m$default" "()V") = true ∧
     isSyntheticConstructor (facts 0x1001 true false "x/C" "<init>" "(Lkotlin/jvm/internal/DefaultConstructorMarker;)V") = true ∧
     isValueAdapter (facts 0x1009 true false "x/C" "box-impl" "()V") = true ∧
-    isKotlinMetadataSynthetic (facts 0x1009 true false "x/C" "m$default" "()V") = false := by native_decide
+    isKotlinMetadataSynthetic (facts 0x1009 true false "x/C" "m$default" "()V") = false := by decide +kernel
 
 theorem reified_helper_exceptions :
     isReifiedContextService (facts 0x1009 true false "androidx/core/content/ContextKt" "getSystemService" "(Landroid/content/Context;)Ljava/lang/Object;") = true ∧
     isReifiedActivityViewModel (facts 0x1009 true false "androidx/activity/ActivityViewModelLazyKt" "viewModels" "(Landroidx/activity/ComponentActivity;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;") = true ∧
-    isReifiedHiltViewModel (facts 0x1009 true false "androidx/hilt/navigation/compose/HiltViewModelKt" "hiltViewModel" "(Landroidx/lifecycle/ViewModelStoreOwner;Landroidx/compose/runtime/Composer;II)Landroidx/lifecycle/ViewModel;") = true := by native_decide
+    isReifiedHiltViewModel (facts 0x1009 true false "androidx/hilt/navigation/compose/HiltViewModelKt" "hiltViewModel" "(Landroidx/lifecycle/ViewModelStoreOwner;Landroidx/compose/runtime/Composer;II)Landroidx/lifecycle/ViewModel;") = true := by decide +kernel
 
 theorem metro_access_rules :
     isMetroAccessorWith (facts 0x1009 false true "x/C" "access$get" "()V") false = true ∧
     includeWith (facts 0x0002 false true "x/C" "<init>" "()V") true = true ∧
-    includeWith (facts 0x0001 false false "x/C" "<clinit>" "()V") false = false := by native_decide
+    includeWith (facts 0x0001 false false "x/C" "<clinit>" "()V") false = false := by decide +kernel
 
 end ParserProofs.JVMClassfileAccess
 end

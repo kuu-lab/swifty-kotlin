@@ -19,15 +19,16 @@ extension CallTypeChecker {
         guard (1...3).contains(scalarArgIndices.count) else {
             return nil
         }
-        func labeledScalar(_ name: String) -> Int? {
+        let knownNames = request.knownNames
+        func labeledScalar(_ name: InternedString) -> Int? {
             scalarArgIndices.first { index in
                 guard let label = args[index].label else { return false }
-                return interner.resolve(label) == name
+                return label == name
             }
         }
-        var sizeArgIndex = labeledScalar("size")
-        var stepArgIndex = labeledScalar("step")
-        var partialArgIndex = labeledScalar("partialWindows")
+        var sizeArgIndex = labeledScalar(knownNames.size)
+        var stepArgIndex = labeledScalar(knownNames.step)
+        var partialArgIndex = labeledScalar(interner.intern("partialWindows"))
         var assigned = Set<Int>()
         if let sizeArgIndex { assigned.insert(sizeArgIndex) }
         if let stepArgIndex { assigned.insert(stepArgIndex) }

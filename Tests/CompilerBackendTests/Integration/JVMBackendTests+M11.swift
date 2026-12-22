@@ -33,74 +33,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m11LocalClassAndDataClassDeclarations() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                class Local(val v: Int)
-                data class D(val x: Int)
-                println(Local(3).v); println(D(1))
-            }
-            """, expected: "3\nD(x=1)\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m11ValueClassesBoxingDispatchAndDefaults() throws {
-        try withWorkspace { root in
-            try runM11("""
-            var creations = 0
-            interface Measure { fun add(other: Meter): Meter }
-            @JvmInline value class Meter(val value: Int): Measure {
-                init { creations += 1 }
-                override fun add(other: Meter): Meter = Meter(value + other.value)
-                fun step(n: Int = 1): Meter = Meter(value + n)
-            }
-            class Box(val meter: Meter)
-            fun twice(m: Meter = Meter(5)): Meter = Meter(m.value * 2)
-            fun identity(m: Meter?): Meter? = m
-            fun <T> same(value: T): T = value
-            fun main() {
-                val m = Meter(20)
-                val boxed: Any = m
-                println(creations); println(boxed); println(creations)
-                val list = listOf(m); println(list[0].value); println(same(m).value)
-                println(twice(m)); println(twice()); println(m.step()); println(m.step(3))
-                val target: Measure = m
-                println(target.add(Meter(2))); println(Box(m).meter.value)
-                println(identity(null)); println(identity(m)); println(m == Meter(20)); println(m.hashCode())
-                val capture = { m.value }; println(capture())
-                val holder = object { fun read(): Int = m.value }; println(holder.read())
-            }
-            """, expected: "1\nMeter(value=20)\n1\n20\n20\nMeter(value=40)\nMeter(value=10)\nMeter(value=21)\nMeter(value=23)\nMeter(value=22)\n20\nnull\nMeter(value=20)\ntrue\n20\n20\n20\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m11ReferenceAndWideValueClasses() throws {
-        try withWorkspace { root in
-            try runM11("""
-            @JvmInline value class Text(val value: String)
-            @JvmInline value class OptionalText(val value: String?)
-            @JvmInline value class Wide(val value: Long)
-            @JvmInline value class Real(val value: Double)
-            fun text(v: Text?): Text? = v
-            fun optional(v: OptionalText?): OptionalText? = v
-            fun wide(v: Wide): Wide = Wide(v.value + 1L)
-            fun real(v: Real): Real = v
-            fun main() {
-                println(text(null)); println(text(Text("hello")))
-                println(optional(null)); println(optional(OptionalText(null)))
-                println(wide(Wide(9000000000L))); println(real(Real(2.5)))
-                val nan = Real(0.0 / 0.0)
-                println(nan == Real(0.0 / 0.0)); println(Real(0.0) == Real(-0.0))
-                println(Text::class.isValue); println(Wide::class.simpleName)
-            }
-            """, expected: "null\nText(value=hello)\nnull\nOptionalText(value=null)\nWide(value=9000000001)\nReal(value=2.5)\ntrue\nfalse\ntrue\nWide\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m11AliasesAndCallableReflection() throws {
         try withWorkspace { root in
             try runM11("""
@@ -126,39 +58,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m11CallableReferenceCallArraySpreadPreservesEvaluationOrder() throws {
-        try withWorkspace { root in
-            try runM11("""
-            var evaluationOrder = ""
-            fun zero(): Int = 0
-            fun add(a: Int, b: Int): Int = a + b
-            fun combine(a: Int, b: Int, c: Int, d: Int): Int = a * 1000 + b * 100 + c * 10 + d
-            fun markValue(label: String, value: Any?): Any? {
-                evaluationOrder = evaluationOrder + label
-                return value
-            }
-            fun markArray(label: String, values: Array<Any?>): Array<Any?> {
-                evaluationOrder = evaluationOrder + label
-                return values
-            }
-            fun main() {
-                println(::zero.call(*emptyArray<Any?>()))
-                println(::add.call(4, 5))
-                val parameters: Array<Any?> = arrayOf(2, 3)
-                println(::add.call(*parameters))
-                evaluationOrder = ""
-                println(::combine.call(
-                    markValue("1", 1),
-                    *markArray("2", arrayOf(2)),
-                    *markArray("3", arrayOf(3, 4))
-                ))
-                println(evaluationOrder)
-            }
-            """, expected: "0\n9\n5\n1234\n123\n", mode: .jvmJar, root: root)
-        }
-    }
-
-    @Test
     func m11MapEntryDestructuringIteration() throws {
         try withWorkspace { root in
             try runM11("""
@@ -168,36 +67,6 @@ extension JVMBackendTests {
                 println()
             }
             """, expected: "b2 a1 \n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m11AnnotationConstantsAndReflection() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.reflect.KClass
-            import kotlin.reflect.full.findAnnotation
-            import kotlin.reflect.full.memberProperties
-            @Retention(AnnotationRetention.RUNTIME)
-            @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.VALUE_PARAMETER)
-            annotation class Label(val text: String, val count: Int = 2 * 3)
-            enum class Kind { ONE, TWO }
-            annotation class Details(val label: Label, val kind: Kind, val numbers: IntArray, val type: KClass<*>, val types: Array<KClass<*>>)
-            @Label("box", 42)
-            @Details(Label("nested"), Kind.TWO, [1, 2, 3], Box::class, [Int::class, Box::class])
-            class Box(@field:Label("field") @get:Label("getter") var value: Int)
-            @Label("function") fun tagged(@Label("parameter") n: Int): Int = n
-            fun main() {
-                println(Box::class.annotations.size)
-                val label = Box::class.findAnnotation<Label>()!!
-                println(label.text); println(label.count)
-                val details = Box::class.findAnnotation<Details>()!!
-                println(details.label.text); println(details.kind); println(details.numbers[1]); println(details.type.simpleName); println(details.types[0].simpleName)
-                println(Box::class.memberProperties.size)
-                println(::tagged.annotations.size)
-                println(Box::class.java.getAnnotation(Label::class.java)!!.text)
-            }
-            """, expected: "2\nbox\n42\nnested\nTWO\n2\nBox\nInt\n1\n1\nbox\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -221,29 +90,6 @@ extension JVMBackendTests {
                 val base: Base = Impl(); println(base.echo(Token(7))); println(Token(1).many())
             }
             """, expected: "Cold\nToken(n=3)\nToken(n=4)\n<init>\nToken(n=5)\nToken(n=6)\n9\nnamed\nToken(n=7)\nToken(n=32)\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m11PropertyAnnotationsAndVarargs() throws {
-        try withWorkspace { root in
-            try runM11("""
-            import kotlin.reflect.full.findAnnotation
-            @Target(AnnotationTarget.PROPERTY) annotation class PropertyTag(val name: String)
-            annotation class Tags(vararg val names: String = ["default"])
-            @Tags class DefaultMarked
-            object Constants { init { println("UNEXPECTED INIT") }; const val NUMBER = 42 }
-            @PropertyTag("top") val top = 1
-            class Box { @PropertyTag("member") var value = 2 }
-            @Tags(names = ["one", "two"]) class Marked
-            fun main() {
-                println(::top.findAnnotation<PropertyTag>()!!.name)
-                println(Box::value.findAnnotation<PropertyTag>()!!.name)
-                val tags = Marked::class.findAnnotation<Tags>()!!
-                println(tags.names.size); println(tags.names[0]); println(tags.names[1])
-                println(DefaultMarked::class.findAnnotation<Tags>()!!.names[0]); println(Constants.NUMBER)
-            }
-            """, expected: "top\nmember\n2\none\ntwo\ndefault\n42\n", mode: .jvmClass, root: root)
         }
     }
 

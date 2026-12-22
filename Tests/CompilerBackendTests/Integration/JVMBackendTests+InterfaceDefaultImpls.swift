@@ -111,27 +111,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func twoInterfaceParentsWithDistinctDefaultsDispatch() throws {
-        try assertJVMOutput(
-            """
-        interface Left { fun l() = "L" }
-        interface Right { fun r() = "R" }
-        interface Base { fun base() = "base" }
-        interface L2 : Base
-        interface R2 : Base
-        open class Both : Left, Right
-        class Diamond : L2, R2
-        fun main() {
-            val both = Both()
-            println(both.l())
-            println(both.r())
-            println(Diamond().base())
-        }
-        """,
-            expected: "L\nR\nbase\n"
-        )
-    }
 
     @Test
     func kuu4572PlatformMappedCollectionDefaultsUseJDKInterfaces() throws {

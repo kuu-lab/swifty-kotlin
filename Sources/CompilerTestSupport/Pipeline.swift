@@ -20,6 +20,9 @@ func defaultTargetTriple() -> TargetTriple {
     TargetTriple.hostDefault()
 }
 
+/// Shared test contexts are stdlib-free by default. An explicit library path
+/// selects that artifact; allowing the process default only affects tests
+/// that also opt in with `includeStdlib: true`.
 func makeCompilationContext(
     inputs: [String],
     moduleName: String = "TestModule",
@@ -28,7 +31,7 @@ func makeCompilationContext(
     searchPaths: [String] = [],
     irFlags: [String] = [],
     frontendFlags: [String] = [],
-    includeStdlib: Bool? = nil,
+    includeStdlib: Bool = false,
     interner: StringInterner? = nil,
     diagnostics: DiagnosticEngine? = nil,
     stdlibOnly: Bool = false,
@@ -49,7 +52,7 @@ func makeCompilationContext(
         target: defaultTargetTriple(),
         frontendFlags: frontendFlags,
         irFlags: irFlags,
-        includeStdlib: includeStdlib ?? (stdlibLibraryPath != nil || allowDefaultStdlibLibrary),
+        includeStdlib: includeStdlib,
         stdlibOnly: stdlibOnly,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
@@ -93,7 +96,7 @@ func makeContextFromSource(
     moduleName: String = "TestModule",
     frontendFlags: [String] = [],
     emit: EmitMode = .kirDump,
-    includeStdlib: Bool? = nil,
+    includeStdlib: Bool = false,
     allowDefaultStdlibLibrary: Bool = false
 ) -> CompilationContext {
     let fakePath = FileManager.default.temporaryDirectory
@@ -113,7 +116,7 @@ func makeContextFromSource(
 func makeContextFromSources(
     _ sources: [String],
     moduleName: String = "TestModule",
-    includeStdlib: Bool? = nil,
+    includeStdlib: Bool = false,
     allowDefaultStdlibLibrary: Bool = false
 ) -> CompilationContext {
     let tempDir = FileManager.default.temporaryDirectory

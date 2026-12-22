@@ -937,23 +937,10 @@ final class JVMClasspathIndex {
                 if let primitive = Self.primitiveArrays.first(where: { $0.value == element }) { return "kotlin." + primitive.key }
                 return "kotlin.Array<" + kotlinType(element) + ">"
             }
-            switch name {
-            case "java/lang/String": return "kotlin.String"
-            case "java/lang/Object": return "kotlin.Any"
-            case "kotlin/coroutines/Continuation": return "kotlin.coroutines.Continuation<*>"
-            // Erased Java Class references are wildcard Class<*> in Kotlin; this keeps
-            // generic Class<T> extensions usable on Java classpath receivers (KUU-4524).
-            case "java/lang/Class": return "java.lang.Class<*>"
-            default:
-                // Mirror kotlinc's JDK->Kotlin mapped types so foreign
-                // signatures render as the Kotlin declarations users expect
-                // (and so lazy classpath entries don't need java.* stubs for
-                // types the Kotlin standard library already covers).
-                if let mapped = Self.jdkToKotlinTypeNames[name] { return mapped }
-                base = Self.dottedTypeName(name)
-                if let arity = classes[name]?.classTypeParameterNames.count, arity > 0 {
-                    return base + "<" + Array(repeating: "*", count: arity).joined(separator: ", ") + ">"
-                }
+            if let mapped = Self.classMap.referenceTypes[name] { return mapped }
+            base = Self.dottedTypeName(name)
+            if let arity = classes[name]?.classTypeParameterNames.count, arity > 0 {
+                return base + "<" + Array(repeating: "*", count: arity).joined(separator: ", ") + ">"
             }
             // Classfiles do not retain Kotlin nullability without metadata. Use
             // non-null source declarations as the current platform-type approximation.
@@ -961,38 +948,15 @@ final class JVMClasspathIndex {
         }
     }
     private func mappedJavaException(_ name: String) -> String? {
-        guard name.hasPrefix("java/lang/"),
-              Self.exceptionNames.contains(String(name.dropFirst("java/lang/".count))) else { return nil }
-        return Self.jdkToKotlinTypeNames[name]
+        Self.classMap.mappedExceptions[name]
     }
 
-    /// Supertype positions keep the erased JDK name: Kotlin mapped types
-    /// declare property-style members that Java method stubs cannot satisfy,
-    /// so `extends`/`implements` clauses must name the interface the
-    /// classfile actually declares. Only `java.lang.Object`/`String` still
-    /// collapse to their Kotlin aliases, and `Enum`/`Record` cannot be
-    /// extended directly.
     func kotlinSupertypeName(_ name: String) -> String? {
-        switch name {
-        case "java/lang/Object": return "kotlin.Any"
-        case "java/lang/String": return "kotlin.String"
-        case "java/lang/Enum", "java/lang/Record": return nil
-        default:
-            // Kotlin typealiases for the Java exception family share one
-            // throwable hierarchy, including imported Java subclasses.
-            if let mapped = mappedJavaException(name) {
-                return mapped
-            }
-            // Covered classes get no stub, so an erased `java.*` supertype
-            // would not resolve. When the JDK->Kotlin mapped-type table names
-            // a provided Kotlin counterpart (kotlin.Number, kotlin.text
-            // .Appendable, ...), emit that instead; generic arguments are
-            // appended by `supertypeReference`.
-            if activeCoveredNames.contains(name),
-               let mapped = Self.jdkToKotlinTypeNames[name] {
-                return mapped.split(separator: "<").first.map(String.init) ?? mapped
-            }
-            return Self.dottedTypeName(name)
+        switch Self.classMap.supertypes[name] {
+        case .blocked: return nil
+        case let .fixed(kotlin): return kotlin
+        case let .whenCovered(kotlin) where activeCoveredNames.contains(name): return kotlin
+        case .whenCovered, nil: return Self.dottedTypeName(name)
         }
     }
     /// Binary names use `$` for nested classes; Kotlin source spells them
@@ -1182,37 +1146,20 @@ final class JVMClasspathIndex {
     }
 
     private func javaSignatureClassBase(_ binary: String) -> String {
-        switch binary {
-        case "java/lang/Object": return "kotlin.Any"
-        case "java/lang/String": return "kotlin.String"
-        case "java/lang/Comparable": return "kotlin.Comparable"
-        default:
-            if let mapped = Self.jdkToKotlinTypeNames[binary] {
-                return String(mapped.split(separator: "<").first.map(String.init) ?? mapped)
-            }
-            return Self.dottedTypeName(binary)
-        }
+        Self.classMap.signatureBases[binary] ?? Self.dottedTypeName(binary)
     }
 
     private func javaSignatureClassIsMapped(_ binary: String) -> Bool {
-        switch binary {
-        case "java/lang/Object", "java/lang/String", "java/lang/Comparable": return true
-        default: return Self.jdkToKotlinTypeNames[binary] != nil
-        }
+        Self.classMap.signatureBases[binary] != nil
     }
 
     private func javaSignatureType(_ scalars: [Character], _ index: inout Int) -> (source: String, referencedClasses: Set<String>)? {
         guard index < scalars.count else { return nil }
+        if let primitive = Self.classMap.primitiveTypes[String(scalars[index])] {
+            index += 1
+            return (primitive, [])
+        }
         switch scalars[index] {
-        case "B": index += 1; return ("kotlin.Byte", [])
-        case "C": index += 1; return ("kotlin.Char", [])
-        case "D": index += 1; return ("kotlin.Double", [])
-        case "F": index += 1; return ("kotlin.Float", [])
-        case "I": index += 1; return ("kotlin.Int", [])
-        case "J": index += 1; return ("kotlin.Long", [])
-        case "S": index += 1; return ("kotlin.Short", [])
-        case "Z": index += 1; return ("kotlin.Boolean", [])
-        case "V": index += 1; return ("kotlin.Unit", [])
         case "T":
             index += 1
             let start = index
@@ -1224,17 +1171,7 @@ final class JVMClasspathIndex {
         case "[":
             index += 1
             guard let element = javaSignatureType(scalars, &index) else { return nil }
-            let primitiveArrays = [
-                "kotlin.Byte": "kotlin.ByteArray",
-                "kotlin.Char": "kotlin.CharArray",
-                "kotlin.Double": "kotlin.DoubleArray",
-                "kotlin.Float": "kotlin.FloatArray",
-                "kotlin.Int": "kotlin.IntArray",
-                "kotlin.Long": "kotlin.LongArray",
-                "kotlin.Short": "kotlin.ShortArray",
-                "kotlin.Boolean": "kotlin.BooleanArray",
-            ]
-            if let array = primitiveArrays[element.source] { return (array, element.referencedClasses) }
+            if let array = Self.classMap.primitiveArraysOfKotlinTypes[element.source] { return (array, element.referencedClasses) }
             return ("kotlin.Array<\(element.source)>", element.referencedClasses)
         case "L":
             guard let reference = javaSignatureReferenceType(scalars, &index) else { return nil }
@@ -1471,12 +1408,12 @@ final class JVMClasspathIndex {
         case .string, .int, .long, .float, .double, .boolean, .byte, .short, .char:
             return kotlinType(type)
         case let .reference(name, _, _):
-            if name == "java/lang/Class" { return "kotlin.reflect.KClass<*>" }
+            if let annotation = Self.classMap.annotationTypes[name] { return annotation }
             if name.hasPrefix("[") {
                 guard let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 else { return nil }
                 if element.isNumeric || element == .boolean { return kotlinType(type) }
                 guard let elementName = element.referenceName else { return nil }
-                let elementType = elementName == "java/lang/Class" ? "kotlin.reflect.KClass<*>" : kotlinType(element)
+                let elementType = Self.classMap.annotationTypes[elementName] ?? kotlinType(element)
                 return "kotlin.Array<" + elementType + ">"
             }
             return kotlinType(type)
@@ -1499,7 +1436,7 @@ final class JVMClasspathIndex {
         else { return nil }
         if element.isNumeric || element == .boolean { return kotlinType(element) }
         guard let elementName = element.referenceName else { return nil }
-        return elementName == "java/lang/Class" ? "kotlin.reflect.KClass<*>" : kotlinType(element)
+        return Self.classMap.annotationTypes[elementName] ?? kotlinType(element)
     }
 
     private func annotationClassDeclaration(_ info: JVMClassInfo, short: String, visibility: String = "", indentation: String = "") -> String {
@@ -1678,22 +1615,12 @@ final class JVMClasspathIndex {
     private func kotlinClassLiteralType(_ descriptor: String) -> String? {
         if descriptor.hasPrefix("L"), descriptor.hasSuffix(";") {
             let name = String(descriptor.dropFirst().dropLast())
-            if name == "java/lang/Class" { return "kotlin.reflect.KClass" }
-            let rendered = kotlinType(.reference(name, nullable: false))
+            let rendered = Self.classMap.annotationTypes[name] ?? kotlinType(.reference(name, nullable: false))
             return rendered.split(separator: "<", maxSplits: 1).first.map(String.init) ?? rendered
         }
         if descriptor.hasPrefix("[") { return kotlinType(.reference(descriptor, nullable: false)) }
-        switch descriptor {
-        case "B": return "kotlin.Byte"
-        case "C": return "kotlin.Char"
-        case "D": return "kotlin.Double"
-        case "F": return "kotlin.Float"
-        case "I": return "kotlin.Int"
-        case "J": return "kotlin.Long"
-        case "S": return "kotlin.Short"
-        case "Z": return "kotlin.Boolean"
-        default: return nil
-        }
+        guard let row = Self.classMap.descriptors[descriptor], !row.tags.contains(.void) else { return nil }
+        return row[.primitive]
     }
 
     private func kotlinFloatLiteral(_ value: Float) -> String {
@@ -2742,47 +2669,8 @@ final class JVMClasspathIndex {
         "java.lang", "kotlin.jvm",
     ]
 
-    /// JDK binary names that Kotlin maps onto standard-library declarations,
-    /// matching kotlinc's mapped types (java.util.List <-> kotlin.collections.List
-    /// etc.). Generic targets use star projections because classfiles carry no
-    /// type arguments. Only types whose Kotlin counterpart is provided by the
-    /// frontend's stdlib catalog belong here.
-    private static let jdkToKotlinTypeNames: [String: String] = [
-        "java/lang/CharSequence": "kotlin.CharSequence",
-        "java/lang/Comparable": "kotlin.Comparable<*>",
-        "java/lang/Cloneable": "kotlin.Cloneable",
-        "java/lang/Throwable": "kotlin.Throwable",
-        "java/lang/Exception": "kotlin.Exception",
-        "java/lang/RuntimeException": "kotlin.RuntimeException",
-        "java/lang/Error": "kotlin.Error",
-        "java/lang/AssertionError": "kotlin.AssertionError",
-        "java/lang/Integer": "kotlin.Int",
-        "java/lang/Long": "kotlin.Long",
-        "java/lang/Double": "kotlin.Double",
-        "java/lang/Float": "kotlin.Float",
-        "java/lang/Boolean": "kotlin.Boolean",
-        "java/lang/Byte": "kotlin.Byte",
-        "java/lang/Short": "kotlin.Short",
-        "java/lang/Character": "kotlin.Char",
-        "java/lang/Number": "kotlin.Number",
-        "java/lang/StringBuilder": "kotlin.text.StringBuilder",
-        "java/lang/Appendable": "kotlin.text.Appendable",
-        "java/lang/Deprecated": "kotlin.Deprecated",
-        "java/lang/Enum": "kotlin.Enum<*>",
-        "java/lang/Iterable": "kotlin.collections.Iterable<*>",
-        "java/util/Iterator": "kotlin.collections.Iterator<*>",
-        "java/util/Collection": "kotlin.collections.Collection<*>",
-        "java/util/List": "kotlin.collections.List<*>",
-        "java/util/Set": "kotlin.collections.Set<*>",
-        "java/util/Map": "kotlin.collections.Map<*, *>",
-        "java/util/ListIterator": "kotlin.collections.ListIterator<*>",
-        "java/util/Map$Entry": "kotlin.collections.Map.Entry<*, *>",
-        // SequencedCollection.reversed() covariantly returns List while its
-        // own signature erases to SequencedCollection; mapping the erased
-        // name to Collection keeps the stub override return-compatible.
-        "java/util/SequencedCollection": "kotlin.collections.Collection<*>",
-        "java/util/SequencedSet": "kotlin.collections.Set<*>",
-    ]
+    private static let classMap = LeanJVMJavaToKotlinClassMap.shared
+    private static let jdkToKotlinTypeNames = classMap.mappedTypes
 
     /// java.* classpath entries that the frontend already provides through
     /// synthetic HeaderHelpers declarations rather than bundled sources, so

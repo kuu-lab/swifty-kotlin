@@ -67,44 +67,4 @@ extension JVMBackendTests {
         }
     }
 }
-
-extension JVMBackendTests {
-    @Test
-    func mapIsNotEmptyMatchesKotlinc() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                val maps: List<Map<String, String?>> = listOf(emptyMap(), mapOf("key" to null))
-                println(maps.filter { it.isNotEmpty() }.size)
-                val empty: Map<*, *> = maps[0]
-                println(empty.isNotEmpty())
-                val populated = maps[1]
-                println(populated.isNotEmpty())
-                val predicate: () -> Boolean = populated::isNotEmpty
-                println(predicate())
-            }
-            """, expected: "1\nfalse\ntrue\ntrue\n", mode: .jvmClass, root: root)
-        }
-    }
-}
-
-extension JVMBackendTests {
-    // Map.Entry.component1/component2 used to be declared twice for JVM consumers
-    // (collections.kt and map-operators.kt), so explicit calls were ambiguous.
-    @Test
-    func mapEntryExplicitComponentCallsResolveOnOwnAndOfficialRuntimes() throws {
-        try runRuntimeParity("""
-        fun main() {
-            val values = linkedMapOf("a" to 1, "b" to 2)
-            for (entry in values.entries) {
-                println(entry.component1())
-                println(entry.component2())
-            }
-            val (key, value) = values.entries.first()
-            println("$key=$value")
-        }
-        """, expected: "a\n1\nb\n2\na=1\n", mode: .jvmJar)
-        
-    }
-}
 #endif

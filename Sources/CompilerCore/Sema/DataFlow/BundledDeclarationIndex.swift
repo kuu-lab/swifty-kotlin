@@ -198,9 +198,6 @@ package struct BundledDeclarationIndex: Sendable {
                 interner: interner
             )
             else { continue }
-            guard !Self.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner) else {
-                continue
-            }
             guard !Self.isSyntheticAliasForSourceBackedMember(symbol, symbols: symbols) else {
                 continue
             }
@@ -233,15 +230,6 @@ package struct BundledDeclarationIndex: Sendable {
                 continue
             }
             if Self.isSyntheticJoinToTransformOverload(symbol.id, key: key, symbols: symbols, types: types, interner: interner) {
-                continue
-            }
-            if Self.isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
-                symbol,
-                key: key,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            ) {
                 continue
             }
             if Self.isSyntheticCInteropPointerOperatorOverlap(
@@ -459,7 +447,7 @@ package struct BundledDeclarationIndex: Sendable {
         let cinteropPackage = [interner.intern("kotlinx"), interner.intern("cinterop")]
         let cPointerFQName = cinteropPackage + [interner.intern("CPointer")]
         guard key.ownerFQName == cPointerFQName,
-              ["plus", "get", "set"].contains(interner.resolve(key.name)),
+              ["plus", "set"].contains(interner.resolve(key.name)),
               let signature = symbols.functionSignature(for: symbol.id),
               let receiverType = signature.receiverType,
               receiverOwnerFQName(
@@ -610,75 +598,13 @@ package struct BundledDeclarationIndex: Sendable {
         return parameterSymbol.fqName == collectionFQName
     }
 
-    private static func isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
-        _ symbol: SemanticSymbol,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let openEndRangeFQName = ["kotlin", "ranges", "OpenEndRange"].map { interner.intern($0) }
-        guard symbol.kind == .function,
-              key.ownerFQName == openEndRangeFQName,
-              interner.resolve(key.name) == "contains",
-              key.arity == 1,
-              let signature = symbols.functionSignature(for: symbol.id),
-              signature.classTypeParameterCount == 1,
-              let receiverType = signature.receiverType,
-              receiverOwnerFQName(
-                  for: receiverType,
-                  symbols: symbols,
-                  types: types,
-                  interner: interner
-              ) == openEndRangeFQName
-        else {
-            return false
-        }
-
-        return symbols.lookupByShortName(key.name).contains { candidateID in
-            guard let candidate = symbols.symbol(candidateID),
-                  candidate.kind == .function,
-                  symbols.isSourceBackedSymbol(candidate.id),
-                  candidate.name == key.name,
-                  let candidateKey = memberKey(
-                      for: candidate,
-                      symbolID: candidate.id,
-                      symbols: symbols,
-                      types: types,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return candidateKey.ownerFQName == openEndRangeFQName
-                && candidateKey.arity == key.arity
-        }
-    }
-
-    static func isRuntimeBackedSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        let ownerFQName = key.ownerFQName.map { interner.resolve($0) }
-        if ownerFQName == ["kotlin", "comparisons"] {
-            return isRuntimeBackedComparisonsSyntheticRetainedOverlap(key, interner: interner)
-        }
-        if ownerFQName == ["kotlinx", "cinterop", "CPointer"] {
-            return interner.resolve(key.name) == "get" && key.arity == 1
-        }
-        return false
-    }
-
-    private static func isRuntimeBackedComparisonsSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        switch interner.resolve(key.name) {
-        case "compareBy":
-            return key.arity == 1 || key.arity == 2 || key.arity == 3
-        default:
-            return false
-        }
+    /// Array-indexed access probes real members before lexical extensions.
+    /// Keep CPointer.get overloads in their package so the specialized Byte
+    /// extension and user-scoped operator can compete before a generic bridge.
+    static func keepsCPointerGetInExtensionScope(_ key: BundledMemberKey, interner: StringInterner) -> Bool {
+        key.arity == 1
+            && interner.resolve(key.name) == "get"
+            && key.ownerFQName.map(interner.resolve) == ["kotlinx", "cinterop", "CPointer"]
     }
 
     private static func buildKeys(
@@ -1525,9 +1451,6 @@ enum BundledSyntheticStubRegistration {
             interner: interner
         )
         let key = BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: arity)
-        if BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner) {
-            return false
-        }
         guard bundledIndex.contains(key) else {
             return false
         }

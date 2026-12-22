@@ -21,6 +21,18 @@ import Testing
 /// function references.
 @Suite
 struct PropertyCallableReferenceDefaultTypeTests {
+    @Test func concretePropertyReferenceNamesUseExactKotlinSpelling() {
+        let interner = StringInterner()
+        let knownNames = KnownCompilerNames(interner: interner)
+        for spelling in ["KProperty0", "KMutableProperty0", "KProperty1", "KMutableProperty1"] {
+            let kelvinSpelling = "K" + spelling.dropFirst()
+            #expect(spelling == kelvinSpelling) // Swift normalizes the Kelvin sign.
+            #expect(interner.intern(spelling) != interner.intern(kelvinSpelling))
+            #expect(knownNames.isConcreteKPropertyReferenceName(interner.intern(spelling)))
+            #expect(!knownNames.isConcreteKPropertyReferenceName(interner.intern(kelvinSpelling)))
+        }
+    }
+
     @Test func nullableExtensionPropertyReferences() throws {
         let ctx = try semaContext(from: """
         class A
@@ -184,7 +196,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         class ConcreteBox(val value: String)
         fun nonGenericBoundReference(): String = ConcreteBox("OK")::value.get()
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -222,7 +234,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         import kotlin.reflect.KProperty1
         class Box<T>(val value: T)
         fun main() { \(declaration) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0468"
         })

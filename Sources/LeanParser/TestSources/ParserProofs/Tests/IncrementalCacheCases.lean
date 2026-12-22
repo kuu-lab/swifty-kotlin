@@ -1,3 +1,4 @@
+import ParserProofs.Contracts.IncrementalBuildKeyProofs
 import ParserProofs.IncrementalCache
 
 section
@@ -92,5 +93,28 @@ private def cyclicFiles : Array DGFile :=
 #eval dgAffectedPositions cyclicFiles 2 1 [0] #[0, 1] == [0, 1]
 
 end ParserProofs.Tests.DependencyRecompilation
+
+end
+
+section
+
+/-! ## IncrementalBuildKey -/
+
+namespace ParserProofs.Tests.IncrementalBuildKey
+
+open ParserProofs.Runtime.IncrementalBuildKey
+
+private def ascii (s : String) : List UInt8 := s.toUTF8.data.toList
+
+-- Four NUL-terminated field records from the original ordering guard.
+-- Only records with marker 1 participate, ordered by their byte payload.
+#guard (run ⟨⟨#[1, 122, 0, 2, 97, 0, 1, 98, 0, 1, 97, 0]⟩, 4, 0, false, false, false⟩).words ==
+  #[0, 3, 0, 3, 2, 0]
+
+example :
+    (selectedFlags [ascii "time-phases", ascii "opt-in=A", ascii "jobs=4",
+      ascii "jobs", [], ascii "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
+
+end ParserProofs.Tests.IncrementalBuildKey
 
 end

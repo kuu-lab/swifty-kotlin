@@ -1,10 +1,95 @@
+import VarargCallableReferenceHost.foo
+import kotlin.reflect.KCallable
+import kotlin.reflect.KMutableProperty
+import kotlin.reflect.KMutableProperty1
+import kotlin.reflect.KProperty
+import kotlin.reflect.KProperty1
+import kotlin.reflect.full.*
 import kotlin.reflect.full.primaryConstructor
+import kotlin.coroutines.*
 import kotlin.reflect.typeOf
+import kotlin.reflect.KType
 
 private fun combine(value: Int, offset: Int): Int = value + offset
 
 private fun combine(value: String, suffix: String): String = value + suffix
 
+fun typedAdapterIdentity(value: Int): Int = value
+fun typedAdapterDefault(value: Int = 42): Int = value
+fun launchTypedAdapter(block: suspend () -> Int) {
+    block.startCoroutine(object: Continuation<Int> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+    })
+}
+private fun caseDirectlyTypedSuspendAdapters() {
+    println("[typed_suspend_reference_adapters]")
+    val direct: suspend (Int) -> Int = ::typedAdapterIdentity
+    val omitted: suspend () -> Int = ::typedAdapterDefault
+    val unit: (Int) -> Unit = ::typedAdapterIdentity
+    println(direct is kotlin.reflect.KFunction<*>)
+    println(omitted is kotlin.reflect.KFunction<*>)
+    println(unit is kotlin.reflect.KFunction<*>)
+    launchTypedAdapter { direct(7) }
+    launchTypedAdapter(omitted)
+}
+
+interface InheritedCallableApi<T> { fun number(input: T, suffix: String = "!"): String }
+open class InheritedCallableIntBase { fun number(input: Int, suffix: String): String = "$input$suffix" }
+class InheritedCallableIntLeaf: InheritedCallableIntBase(), InheritedCallableApi<Int>
+private fun caseInheritedCallableDefaults() {
+    println("[inherited_callable_defaults]")
+    val bound: (Int) -> String = InheritedCallableIntLeaf()::number
+    val unbound: (InheritedCallableIntLeaf, Int) -> String = InheritedCallableIntLeaf::number
+    println(bound(9))
+    println(unbound(InheritedCallableIntLeaf(), 10))
+}
+
+fun suspendArgumentIdentity(value: Int): Int = value
+suspend fun applySuspendArgument(block: suspend (Int) -> Int): Int = block(7)
+
+private fun caseNonSuspendReferenceToSuspendParameter() {
+    println("[non_suspend_reference_to_suspend_parameter]")
+    val task: suspend () -> Int = { applySuspendArgument(::suspendArgumentIdentity) }
+    task.startCoroutine(object: Continuation<Int> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+    })
+}
+
+
+private fun <T> upcastTypedConstructorReference(value: T): T = value
+class TypedConstructorReferenceBox<T>(val x: T)
+private fun caseTypedConstructorReferences() {
+    println("[typed_constructor_references]")
+    val g: (Int) -> TypedConstructorReferenceBox<Int> = ::TypedConstructorReferenceBox
+    println(g(5).x)
+    val p: (Int, String) -> Pair<Int, String> = ::Pair
+    println(p(1, "a").second)
+    val t: (Int, Int, Int) -> Triple<Int, Int, Int> = ::Triple
+    println(t(1, 2, 3).third)
+    val e: (String) -> IllegalStateException = ::IllegalStateException
+    println(e("m").message)
+    val ia: (Int) -> IntArray = ::IntArray
+    val values = ia(2)
+    println(values.size)
+    println(values[0])
+    values[1] = 7
+    println(values[1])
+    val erased: Any = values
+    println(erased is IntArray)
+    println(erased is LongArray)
+    try {
+        ia(-1)
+    } catch (e: NegativeArraySizeException) {
+        println("negative size")
+    }
+    val bytes = upcastTypedConstructorReference<(Int) -> ByteArray>(::ByteArray)(2)
+    println(bytes.size)
+    println(bytes[0])
+    val erasedBytes: Any = bytes
+    println(erasedBytes is ByteArray)
+}
 private fun compareForSam(a: Int, b: Int): Int = a - b
 
 private fun labelForSam(value: Int): String = "v=$value"
@@ -67,6 +152,243 @@ private fun caseConstructorReflectionToStringRendersJvmSignature() {
     println(C::df)
 }
 
+private class MutablePropertyOwner(val c1: Int, var c2: String)
+
+// KUU-1972: function values adapt to SAM parameters through ordinary member resolution.
+fun interface callableBatch1_Action { fun run(n: Int): Int }
+interface callableBatch1_S { fun callableBatch1_choose(block: callableBatch1_Action): Int }
+class callableBatch1_Service : callableBatch1_S {
+    override fun callableBatch1_choose(block: callableBatch1_Action): Int = block.run(7)
+}
+fun callableBatch1_choose(block: (Int) -> Int): String = "outer"
+fun callableBatch1_S.callableBatch1_read(action: (Int) -> Int): Int = callableBatch1_choose(action)
+fun callableBatch1_explicit(s: callableBatch1_S, action: (Int) -> Int): Int = s.callableBatch1_choose(action)
+fun callableBatch1_use(block: callableBatch1_Action): Int = block.run(3)
+fun callableBatch1_makeAction(offset: Int): (Int) -> Int = { n -> n + offset }
+fun interface callableBatch1_WideAction { fun run(n: Int): Any }
+fun callableBatch1_wide(block: callableBatch1_WideAction): Any = block.run(4)
+fun interface callableBatch1_TextAction { fun run(callableBatch1_text: String): String }
+fun callableBatch1_text(block: callableBatch1_TextAction): String = block.run("SAM")
+fun interface callableBatch1_GenericAction<T> { fun run(value: T): T }
+fun <T> callableBatch1_generic(block: callableBatch1_GenericAction<T>, value: T): T = block.run(value)
+fun callableBatch1_doubleInt(value: Int): Int = value * 2
+private fun case_migrated_function_values_adapt_to_sam_member_parameters() {
+    val s: callableBatch1_S = callableBatch1_Service()
+    val offset = 5
+    val action: (Int) -> Int = { n -> n + offset }
+    println(s.callableBatch1_read(action))
+    println(callableBatch1_explicit(s, action))
+    println(callableBatch1_use(action))
+    println(callableBatch1_use(block = action))
+    println(callableBatch1_use(callableBatch1_makeAction(9)))
+    println(s.callableBatch1_choose { n -> n * 2 })
+    println(callableBatch1_wide(action))
+    val general: (Any) -> Int = { n -> (n as Int) + offset }
+    println(callableBatch1_use(general))
+    val suffix = "!"
+    val textAction: (String) -> String = { value -> value + suffix }
+    println(callableBatch1_text(textAction))
+    val throwing: (Int) -> Int = { n -> throw IllegalStateException("sam") }
+    try {
+        callableBatch1_use(throwing)
+    } catch (e: IllegalStateException) {
+        println("caught")
+    }
+    println(callableBatch1_generic(::callableBatch1_doubleInt, 7))
+    println(callableBatch1_generic(action, 7))
+}
+
+// WITH_STDLIB
+
+fun interface callableBatch2_KRunnable {
+    fun invoke()
+}
+
+fun callableBatch2_isNull(r: callableBatch2_KRunnable?): Boolean {
+    if (r == null) return true
+    r.invoke()
+    return false
+}
+
+fun callableBatch2_nullableFun(fromNull: Boolean): (() -> Unit)? =
+    if (fromNull) null else {{}}
+
+fun callableBatch2_box(): String {
+    if (!callableBatch2_isNull(callableBatch2_nullableFun(true))) return "Fail 1"
+    if (callableBatch2_isNull(callableBatch2_nullableFun(false))) return "Fail 2"
+    if (!callableBatch2_isNull(null)) return "Fail 3"
+    if (callableBatch2_isNull {}) return "Fail 4"
+    return "OK"
+}
+
+fun callableBatch2_take(r: callableBatch2_KRunnable?): Boolean {
+    r?.invoke()
+    return r != null
+}
+
+fun callableBatch2_minimum(): Boolean {
+    val absent: (() -> Unit)? = null
+    if (callableBatch2_take(absent)) return false
+    val callback: (() -> Unit)? = {}
+    return callableBatch2_take(callback)
+}
+
+fun callableBatch2_control(): Boolean {
+    val callback: () -> Unit = {}
+    return callableBatch2_take(callback) && !callableBatch2_take(null) && callableBatch2_take {}
+}
+
+private fun case_migrated_nullable_function_values_adapt_to_nullable_sam() {
+    println(if (callableBatch2_box() == "OK" && callableBatch2_minimum() && callableBatch2_control()) "OK" else "FAIL")
+}
+
+// KUU-2242 / KUU-3425: A receiver SAM lambda exposes its extension receiver as `this`.
+fun interface callableBatch3_ReceiverFun { fun String.run(): String }
+
+val callableBatch3_receiverFun = callableBatch3_ReceiverFun { this }
+fun callableBatch3_capturedReceiverFun(suffix: String): callableBatch3_ReceiverFun = callableBatch3_ReceiverFun { this + suffix }
+
+fun callableBatch3_box(): String = with(callableBatch3_receiverFun) { "OK".run() }
+fun callableBatch3_capturedBox(): String = with(callableBatch3_capturedReceiverFun("!")) { "OK".run() }
+
+private fun case_migrated_receiver_sam_lambda_retains_extension_receiver() {
+    println(callableBatch3_box())
+    println(callableBatch3_capturedBox())
+}
+
+class callableBatch4_Person(val name: String, var age: Int, var label: String)
+
+private fun case_migrated_property_reference_accessor_dispatch() {
+    val person = callableBatch4_Person("A", 1, "L")
+    println(person.name)
+    val boundName: kotlin.reflect.KProperty0<String> = person::name
+    println(boundName.name)
+    println(boundName.get())
+    println(boundName.invoke())
+    val boundNameAsProperty: KProperty<String> = boundName
+    println(boundNameAsProperty.name)
+    val nullableName: kotlin.reflect.KProperty0<String>? = boundName
+    println(nullableName?.name)
+
+    val boundAge: kotlin.reflect.KMutableProperty0<Int> = person::age
+    println(boundAge.name)
+    println(boundAge.get())
+    println(boundAge.invoke())
+    val boundAgeAsProperty0: kotlin.reflect.KProperty0<Int> = boundAge
+    println(boundAgeAsProperty0.get())
+    boundAge.set(2)
+    println(person.age)
+
+    val boundLabel: kotlin.reflect.KMutableProperty0<String> = person::label
+    println(boundLabel.name)
+    println(boundLabel.get())
+    println(boundLabel.invoke())
+    boundLabel.set("M")
+    println(person.label)
+
+    val unboundName: KProperty1<callableBatch4_Person, String> = callableBatch4_Person::name
+    println(unboundName.name)
+    println(unboundName.get(person))
+    println(unboundName.invoke(person))
+    val unboundNameAsProperty: KProperty<String> = unboundName
+    println(unboundNameAsProperty.name)
+
+    val unboundAge: KMutableProperty1<callableBatch4_Person, Int> = callableBatch4_Person::age
+    println(unboundAge.name)
+    println(unboundAge.get(person))
+    println(unboundAge.invoke(person))
+    val unboundAgeAsProperty1: KProperty1<callableBatch4_Person, Int> = unboundAge
+    println(unboundAgeAsProperty1.get(person))
+    unboundAge.set(person, 3)
+    println(person.age)
+
+    val unboundLabel: KMutableProperty1<callableBatch4_Person, String> = callableBatch4_Person::label
+    println(unboundLabel.name)
+    println(unboundLabel.get(person))
+    println(unboundLabel.invoke(person))
+    unboundLabel.set(person, "N")
+    println(person.label)
+}
+
+class callableBatch5_Sample(val v: Int) {
+    val doubled: Int get() = v * 2
+}
+class callableBatch5_Counter(var w: Int)
+object callableBatch5_Config { val level: Int = 42 }
+
+val callableBatch5_topLevelConst: Int = 7
+var callableBatch5_topLevelVar: Int = 9
+
+private fun case_migrated_property_reference_in_function_position() {
+    val unbound: (callableBatch5_Sample) -> Int = callableBatch5_Sample::v
+    println(unbound(callableBatch5_Sample(1)))
+
+    println(listOf(callableBatch5_Sample(1), callableBatch5_Sample(2)).map(callableBatch5_Sample::v))
+
+    val sample = callableBatch5_Sample(3)
+    val bound: () -> Int = sample::v
+    println(bound())
+
+    val customGetter: (callableBatch5_Sample) -> Int = callableBatch5_Sample::doubled
+    println(customGetter(callableBatch5_Sample(4)))
+
+    val mutableMember: (callableBatch5_Counter) -> Int = callableBatch5_Counter::w
+    println(mutableMember(callableBatch5_Counter(5)))
+
+    val singleton: () -> Int = callableBatch5_Config::level
+    println(singleton())
+
+    val topConst: () -> Int = ::callableBatch5_topLevelConst
+    println(topConst())
+
+    val topVar: () -> Int = ::callableBatch5_topLevelVar
+    println(topVar())
+}
+
+class callableBatch6_Sample(val v: Int)
+
+fun interface callableBatch6_IntFromSample {
+    fun apply(sample: callableBatch6_Sample): Int
+}
+
+fun interface callableBatch6_IntSupplier {
+    fun get(): Int
+}
+
+fun callableBatch6_useSam(f: callableBatch6_IntFromSample): Int = f.apply(callableBatch6_Sample(11))
+
+fun callableBatch6_useSupplier(f: callableBatch6_IntSupplier): Int = f.get()
+
+fun callableBatch6_readV(sample: callableBatch6_Sample): Int = sample.v
+
+private fun case_migrated_property_reference_sam_conversion_dispatch() {
+    println(callableBatch6_useSam(callableBatch6_Sample::v))
+    println(callableBatch6_useSam(::callableBatch6_readV))
+    println(callableBatch6_useSam { sample -> sample.v })
+    println(callableBatch6_useSupplier(callableBatch6_Sample(3)::v))
+}
+
+private fun caseMemberMutableProperty() {
+    println("[member_mutable_property]")
+    val p = MutablePropertyOwner::class.memberProperties.first { it.name == "c2" }
+    println(p is KMutableProperty<*>)
+    println(p is KMutableProperty1<*, *>)
+    println(p is KProperty1<*, *>)
+    println(p is KProperty<*>)
+    val v = MutablePropertyOwner::class.memberProperties.first { it.name == "c1" }
+    println(v is KMutableProperty<*>)
+    println(v is KMutableProperty1<*, *>)
+    println(v is KProperty1<*, *>)
+    println(v is KProperty<*>)
+    val d = MutablePropertyOwner::class.declaredMemberProperties.first { it.name == "c2" }
+    println(d is KMutableProperty<*>)
+    println(d is KMutableProperty1<*, *>)
+    println((p as? KMutableProperty<*>) != null)
+    println((v as? KMutableProperty<*>) == null)
+    println(MutablePropertyOwner::c2 is KMutableProperty1<*, *>)
+    println(MutablePropertyOwner::c1 !is KMutableProperty<*>)
+}
+
 private class CapturedTokenBox<T>
 private inline fun <reified U> matchesCapturedStringArgument(): Boolean =
     typeOf<U>().arguments.single().type == typeOf<String>()
@@ -74,16 +396,305 @@ private fun <T> invokeCapturedTokenLambda(block: () -> T): T = block()
 private inline fun <reified T> throughCapturedTokenLambda(): Boolean =
     invokeCapturedTokenLambda { matchesCapturedStringArgument<CapturedTokenBox<T>>() }
 
+inline fun <reified T> kuu4022Type() = typeOf<T>()
+inline fun <reified R> kuu4022ForwardedType() = kuu4022Type<R>()
+inline fun <reified T> kuu4022ListType() = typeOf<List<T>>()
+
+private fun caseKuu4022ReifiedTypeEquality() {
+    println("[kuu4022_reified_type_equality]")
+    println(kuu4022Type<String>() == kuu4022Type<String>())
+    println(kuu4022Type<List<String>>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<List<String>>() == kuu4022Type<List<Int>>())
+    println(kuu4022Type<List<String>>() == typeOf<List<String>>())
+    println(kuu4022Type<List<String>>() == typeOf<List<Int>>())
+    println(kuu4022Type<List<String>?>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<Map<String, Int>>() == kuu4022Type<Map<String, String>>())
+    println(kuu4022Type<List<List<String>>>() == kuu4022Type<List<List<Int>>>())
+    println(kuu4022Type<List<*>>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<List<out String>>() == kuu4022Type<List<String>>())
+    println(kuu4022Type<List<String>>().hashCode() == typeOf<List<String>>().hashCode())
+    println(kuu4022ForwardedType<List<String>>() == kuu4022Type<List<String>>())
+    println(kuu4022ListType<String>() == typeOf<List<String>>())
+    println(kuu4022ListType<String>() == typeOf<List<Int>>())
+    println(kuu4022Type<String>() == kuu4022Type<Int>())
+}
+
+inline fun <reified T> kuu4022CapturedType(): () -> KType = { typeOf<T>() }
+inline fun <reified T> kuu4022CapturedArray(n: Int): () -> Array<T?> = { arrayOfNulls<T>(n) }
+
+private fun caseKuu4022ReifiedTypeCapture() {
+    println("[kuu4022_reified_type_capture]")
+    println(kuu4022CapturedType<List<String>>()() == typeOf<List<String>>())
+    println(kuu4022CapturedType<List<String>>()() == typeOf<List<Int>>())
+    println(kuu4022CapturedType<List<Int>?>()().isMarkedNullable)
+    println(kuu4022CapturedArray<String>(3)().size)
+}
+
 private fun caseReifiedTokenThroughLambda() {
     println("[reified_token_through_lambda] ${throughCapturedTokenLambda<String>()}:${throughCapturedTokenLambda<Int>()}")
 }
 
+private inline fun crossinlineReferenceBody(crossinline lambda: () -> String) =
+    object { fun foo() = lambda.invoke() }.foo()
+private class BoundCrossinlineHolder {
+    val prop = crossinlineReferenceBody(::bar)
+    fun bar() = "OK"
+}
+private fun caseBoundCrossinlineReference() {
+    println("[bound_crossinline_reference]")
+    println(BoundCrossinlineHolder().prop)
+}
+
+private fun useAdaptedArrayFactory(factory: (Int, Int) -> Array<Int>): Array<Int> = factory(11, 22)
+private fun combineAdaptedDefaults(first: Int = 3, second: Int = 4): Int = first * 10 + second
+private fun collectAdaptedIntArray(vararg values: Int) {}
+private fun isAdaptedReferenceReflective(value: Any): Boolean = value is KCallable<*>
+
+open class VirtualVarargReferenceWords { open fun take(vararg values: String): String = "base:" + values.size }
+class VirtualVarargReferenceDerivedWords : VirtualVarargReferenceWords() { override fun take(vararg values: String): String = "derived:" + values.size }
+
+private fun case_migrated_virtual_vararg_callable_reference() {
+    val receiver: VirtualVarargReferenceWords = VirtualVarargReferenceDerivedWords()
+    val scalar: (String) -> String = receiver::take
+    println(scalar("x"))
+}
+
+// BUG-048: a callable reference used in SAM-conversion position
+// (`Comparator<Int>(::samCallableRefCompare)`) must be lowered to an object implementing
+// the functional interface, exactly like the equivalent lambda literal.
+// It used to be lowered as a bare callable value, so interface dispatch on
+// the result crashed at runtime with a vtable/itable lookup failure.
+fun samCallableRefCompare(a: Int, b: Int): Int = a - b
+
+fun samCallableRefLabel(value: Int): String = "v=$value"
+
+fun interface SamCallableRefStringify {
+    fun render(value: Int): String
+}
+
+class SamCallableRefHolder(val bias: Int) {
+    fun cmp(a: Int, b: Int): Int = (a - b) + bias
+}
+
+private fun case_migrated_sam_explicit_callable_reference_comparator() {
+    val fromRef = Comparator<Int>(::samCallableRefCompare)
+    println(fromRef.compare(3, 5))
+
+    val fromLambda = Comparator<Int> { a, b -> samCallableRefCompare(a, b) }
+    println(fromLambda.compare(3, 5))
+
+    val bound = Comparator<Int>(SamCallableRefHolder(100)::cmp)
+    println(bound.compare(3, 5))
+
+    println(SamCallableRefStringify(::samCallableRefLabel).render(42))
+
+    val list = mutableListOf(5, 1, 3)
+    list.sortWith(Comparator<Int>(::samCallableRefCompare))
+    println(list)
+    println(listOf(4, 2, 9).sortedWith(fromRef))
+}
+
+
+// KUU-2164: an explicit SAM constructor accepts a variable of function type,
+// not only a lambda literal or callable reference.
+fun interface SamFunctionValueStringify {
+    fun render(value: Int): String
+}
+
+private fun case_migrated_sam_explicit_function_value_comparator() {
+    val f: (Int) -> String = { "v=$it" }
+    println(SamFunctionValueStringify(f).render(42))
+
+    val cmp: (Int, Int) -> Int = { a, b -> a - b }
+    val comparator = Comparator<Int>(cmp)
+    println(comparator.compare(3, 5))
+    println(listOf(4, 2, 9).sortedWith(comparator))
+}
+
+private fun caseVarargAndDefaultReferenceAdaptation() {
+    println("[vararg_and_default_reference_adaptation]")
+    val factory: (Int, Int) -> Array<Int> = ::arrayOf
+    val values = useAdaptedArrayFactory(factory)
+    println(values[0])
+    println(values[1])
+
+    val noArguments: () -> Int = ::combineAdaptedDefaults
+    val oneArgument: (Int) -> Int = ::combineAdaptedDefaults
+    val packed: (IntArray) -> Unit = ::collectAdaptedIntArray
+    println(noArguments())
+    println(oneArgument(8))
+    println(isAdaptedReferenceReflective(factory))
+    println(isAdaptedReferenceReflective(noArguments))
+    println(isAdaptedReferenceReflective(packed))
+}
+
+fun foldCharArrayWithStringPlusReference() = charArrayOf('O', 'K').fold("", String::plus)
+private fun caseStringPlusCallableArrayFold() {
+    println("[string_plus_callable_array_fold]")
+    println(foldCharArrayWithStringPlusReference())
+}
+
+class InlineInnerReferenceOwner {
+    inner class C(val m: String) {
+        fun test(): String {
+            m.invokeCapturedInnerConstructor(::C)
+            return m
+        }
+    }
+}
+
+inline fun String.invokeCapturedInnerConstructor(g: (String) -> InlineInnerReferenceOwner.C): InlineInnerReferenceOwner.C = g(this)
+
+private fun caseInlineInnerConstructorReference() {
+    println("[inline_inner_constructor_reference]")
+    println(InlineInnerReferenceOwner().C("OK").test())
+}
+
+fun defaultedJoinReference(x: String, y: Char = 'K'): String = x + y
+fun <T, U> callAdaptedGenericReference(f: (T) -> U, x: T): U = f(x)
+private fun caseDefaultedCallableReferenceThroughGeneric() {
+    println("[defaulted_callable_reference_through_generic]")
+    println(callAdaptedGenericReference(::defaultedJoinReference, "O"))
+}
+
+fun invokeVarargReferenceWithO(fn: (String) -> String): String = fn("O")
+object VarargCallableReferenceHost { fun foo(vararg x: String): String = x[0] + "K" }
+private fun caseImportedObjectVarargReference() {
+    println("[imported_object_vararg_reference]")
+    println(invokeVarargReferenceWithO(::foo))
+}
+
+// KUU-4137: package-qualified `kotlin.X::member` receivers hit the same
+// intrinsic/member paths as the bare `X::member` forms -- `kotlin.Int::plus`
+// parses as a memberCall qualifier chain, not a nameRef, so the primitive
+// operator reference path must accept the qualified shape too.
+val plusRef: (Int, Int) -> Int = kotlin.Int::plus
+val timesRef: (Int, Int) -> Int = kotlin.Int::times
+val andRef: (Boolean, Boolean) -> Boolean = kotlin.Boolean::and
+val orRef = kotlin.Boolean::or
+val xorRef = kotlin.Boolean::xor
+val notRef: (Boolean) -> Boolean = kotlin.Boolean::not
+
+private fun kuu4137Box(): String {
+    if (plusRef(2, 3) != 5) return "Fail plus"
+    if (timesRef(2, 3) != 6) return "Fail times"
+    if (!andRef(true, true)) return "Fail and"
+    if (andRef(true, false)) return "Fail and false"
+    if (!orRef(false, true)) return "Fail or"
+    if (xorRef(true, true)) return "Fail xor"
+    if (!xorRef(true, false)) return "Fail xor true"
+    if (!notRef(false)) return "Fail not"
+    if (kotlin.Boolean::and.name != "and") return "Fail and.name"
+    return "OK"
+}
+
+private fun caseKUU4137QualifiedPrimitiveCallableReference() {
+    println(kuu4137Box())
+    println(kotlin.Boolean::or.name)
+    println(listOf(1, 2, 3).fold(0, kotlin.Int::plus))
+    println(listOf(true, false).fold(true, kotlin.Boolean::and))
+    println(listOf(2L, 3L).fold(1L, kotlin.Long::times))
+}
+
+// KUU-4092: unbound `Boolean::and` / `::or` / `::xor` are intrinsic members
+// (upstream: `infix fun` members of kotlin.Boolean) with no backing decl, so
+// they resolve through the primitive-operator reference path like
+// `Boolean::not`. The unique `(Boolean, Boolean) -> Boolean` signature
+// resolves without an expected type and KCallable.name reflects the member.
+val bundledAndRef: (Boolean, Boolean) -> Boolean = Boolean::and
+val bundledOrRef = Boolean::or
+val bundledXorRef = Boolean::xor
+
+private fun kuu4092Box(): String {
+    if (!bundledAndRef(true, true)) return "Fail andRef"
+    if (bundledAndRef(true, false)) return "Fail andRef false"
+    if (!bundledOrRef(false, true)) return "Fail orRef"
+    if (bundledXorRef(true, true)) return "Fail xorRef"
+    if (!bundledXorRef(true, false)) return "Fail xorRef true"
+    if (Boolean::and.name != "and") return "Fail and.name"
+    if (Boolean::or.name != "or") return "Fail or.name"
+    if (Boolean::xor.name != "xor") return "Fail xor.name"
+    if ((Boolean::and).let { it(true, false) }) return "Fail let and"
+    if (!(Boolean::or).let { it(false, true) }) return "Fail let or"
+    if ((Boolean::xor).let { it(true, true) }) return "Fail let xor"
+    return "OK"
+}
+
+private fun caseKUU4092BooleanBitwiseReference() {
+    println(kuu4092Box())
+    println(Boolean::and.name)
+    println(Boolean::or.name)
+    println(Boolean::xor.name)
+    println(bundledAndRef(true, false))
+    println(bundledOrRef(false, true))
+    println(bundledXorRef(true, true))
+    println(listOf(true, false).fold(true, Boolean::and))
+    println(listOf(false, true).fold(false, Boolean::or))
+    println(listOf(true, true).fold(false, Boolean::xor))
+}
+
+val invert: (Boolean) -> Boolean = Boolean::not
+val flip: (Boolean) -> Boolean = Boolean::flipExtension
+
+fun Boolean.flipExtension(): Boolean = !this
+
+private fun kuu2341Box(): String {
+    if ((Boolean::not).let { it(true) } != false) return "Fail 1"
+    if ((Boolean::not).let { it(false) } != true) return "Fail 2"
+    return if (!invert(true) && invert(false)) "OK" else "FAIL"
+}
+
+private fun caseKUU2341BooleanNotReference() {
+    println(kuu2341Box())
+    println(flip(true))
+    println(flip(false))
+    println(true.not())
+    println(!true)
+}
+
 fun main() {
+    println("[kuu_4092_boolean_bitwise_reference]")
+    caseKUU4092BooleanBitwiseReference()
+    println("[kuu_2341_boolean_not_reference]")
+    caseKUU2341BooleanNotReference()
+    println("[kuu_4137_qualified_primitive_callable_reference]")
+    caseKUU4137QualifiedPrimitiveCallableReference()
+    caseBoundCrossinlineReference()
+    caseVarargAndDefaultReferenceAdaptation()
+    println("[migrated_virtual_vararg_callable_reference]")
+    case_migrated_virtual_vararg_callable_reference()
+    println("[migrated_sam_explicit_callable_reference_comparator]")
+    case_migrated_sam_explicit_callable_reference_comparator()
+    println("[migrated_sam_explicit_function_value_comparator]")
+    case_migrated_sam_explicit_function_value_comparator()
+    caseStringPlusCallableArrayFold()
+    caseInlineInnerConstructorReference()
+    caseDefaultedCallableReferenceThroughGeneric()
+    caseImportedObjectVarargReference()
     println("[constructor_reflection_to_string_renders_jvm_signature]")
     caseConstructorReflectionToStringRendersJvmSignature()
+    println("[migrated_function_values_adapt_to_sam_member_parameters]")
+    case_migrated_function_values_adapt_to_sam_member_parameters()
+    println("[migrated_nullable_function_values_adapt_to_nullable_sam]")
+    case_migrated_nullable_function_values_adapt_to_nullable_sam()
+    println("[migrated_receiver_sam_lambda_retains_extension_receiver]")
+    case_migrated_receiver_sam_lambda_retains_extension_receiver()
+    println("[migrated_property_reference_accessor_dispatch]")
+    case_migrated_property_reference_accessor_dispatch()
+    println("[migrated_property_reference_in_function_position]")
+    case_migrated_property_reference_in_function_position()
+    println("[migrated_property_reference_sam_conversion_dispatch]")
+    case_migrated_property_reference_sam_conversion_dispatch()
+    caseMemberMutableProperty()
     println("[overloaded_callable_reference] ${caseOverloadedCallableReference()}")
+    caseDirectlyTypedSuspendAdapters()
+    caseInheritedCallableDefaults()
+    caseNonSuspendReferenceToSuspendParameter()
+    caseTypedConstructorReferences()
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")
     println("[callable_reference_sam_conversion] ${caseCallableReferenceSamConversion()}")
     caseReifiedTokenThroughLambda()
+    caseKuu4022ReifiedTypeEquality()
+    caseKuu4022ReifiedTypeCapture()
 }

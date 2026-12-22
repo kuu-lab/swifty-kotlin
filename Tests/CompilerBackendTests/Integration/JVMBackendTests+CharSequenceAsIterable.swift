@@ -6,17 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func charSequenceAsIterableMatchesRuntimeParity() throws {
-        let source = try diffCaseSource("stdlib_kotlin_text_CharSequence_as.kt")
-        let expected = [
-            "false", "false", "[a, b]", "[a, b]", "[a, b]", "[a, b]", "true", "[]", "[]", "[x, y]", "[x, y]",
-        ].joined(separator: "\n") + "\n"
-
-        try runRuntimeParity(source, expected: expected, mode: .jvmJar)
-        
-    }
-
-    @Test
     func collectionContainsDoesNotLoadRangeOnlyDeclarations() throws {
         let source = "fun main() { println(\"ab\".contains(\"a\")) }"
         let path = "Probe.kt"

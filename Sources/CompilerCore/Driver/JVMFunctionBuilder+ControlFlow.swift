@@ -339,7 +339,8 @@ extension JVMFunctionBuilder {
         case let .binary(op, from, to, _) where [BinaryOp.rangeTo, .rangeUntil, .downTo].contains(op) && program.sema.bindings.isRangeExpr(iterable):
             (op, from, to)
         case let .memberCall(receiver, callee, _, args, _)
-            where context.interner.resolve(callee) == "until" && args.count == 1 &&
+            where callee == context.interner.intern("until") && args.count == 1 &&
+                !program.hasSourceRangeOperator(iterable) &&
                 (try? program.expressionType(iterable).referenceName) == "kotlin/ranges/IntRange":
             (.rangeUntil, receiver, args[0].expr)
         default:

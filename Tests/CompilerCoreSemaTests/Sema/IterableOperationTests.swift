@@ -29,6 +29,39 @@ struct IterableRangeNullableContainsTests {
         }
     }
 
+    @Test func openEndRangeContainsMemberAndCrossWidthExtensionDoNotOverlap() throws {
+        let ctx = try semaContext(from: """
+        fun exact(range: OpenEndRange<Int>, value: Int): Boolean = value in range
+        fun crossWidth(range: OpenEndRange<Int>, value: Long): Boolean = range.contains(value)
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0102"
+                && $0.message.contains("'kotlin.ranges.OpenEndRange'")
+                && $0.message.contains("'contains'")
+        })
+        let sema = try #require(ctx.sema)
+        let memberFQName = ["kotlin", "ranges", "OpenEndRange", "contains"].map(ctx.interner.intern)
+        let members = sema.symbols.lookupAll(fqName: memberFQName)
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        #expect(members.count == 1)
+        let member = try #require(members.first)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(!sema.symbols.isSyntheticStubSymbol(member))
+        #expect(sema.symbols.externalLinkName(for: member) == "__kk_range_contains")
+
+        let callees = sema.bindings.callBindings
+            .filter { expression, _ in isUserSourceExpr(expression, in: ctx) }
+            .map { $0.value.chosenCallee }
+        #expect(callees.count == 2)
+        #expect(callees.contains(member))
+        let extensionCallee = try #require(callees.first { $0 != member })
+        let extensionInfo = try #require(sema.symbols.symbol(extensionCallee))
+        let extensionSignature = try #require(sema.symbols.functionSignature(for: extensionCallee))
+        #expect(extensionInfo.fqName == ["kotlin", "ranges", "contains"].map(ctx.interner.intern))
+        #expect(sema.symbols.isSourceBackedSymbol(extensionCallee))
+        #expect(extensionSignature.parameterTypes == [sema.types.longType])
+    }
+
     @Test func nullableCallsAndOperatorsBindToSourceExtensions() throws {
         let ctx = try semaContext(from: """
         fun check(range: IntRange, value: Int?): Boolean = range.contains(value)
@@ -338,7 +371,7 @@ struct IterableFlattenNestedVarianceInferenceTests {
             println(listOf(setOf(1)).flatten())
             println(listOf(1..3, 4..5).flatten())
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

@@ -377,6 +377,10 @@ enum InlineErasedLambdaABI {
             primitiveUnboxCallees.insert(callee)
         }
         if let types = ctx.sema?.types {
+            if primitive == .double {
+                // Keep recognizing this export in previously generated inline KIR.
+                primitiveUnboxCallees.insert(ctx.interner.intern("kk_unbox_double_nonnull"))
+            }
             let nonNullType = types.make(.primitive(primitive, .nonNull))
             for preferStaticPrimitive in [false, true] {
                 if let callee = unboxTable.unboxCallee(
