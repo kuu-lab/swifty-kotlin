@@ -865,6 +865,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableExtrema.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-extrema.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionAggregates.kt",
       "virtualPath": "<kswiftk-jvm>/collection-aggregates.kt",
       "excludeFromStdlibBuild": true,
