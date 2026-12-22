@@ -12,18 +12,6 @@ public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
     return count
 }
 
-public fun Iterable<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException()
-
-public fun Iterable<Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException()
-
-public fun <T : Comparable<T>> Iterable<T>.max(): T = maxOrNull() ?: throw NoSuchElementException()
-
-public fun Iterable<Double>.min(): Double = minOrNull() ?: throw NoSuchElementException()
-
-public fun Iterable<Float>.min(): Float = minOrNull() ?: throw NoSuchElementException()
-
-public fun <T : Comparable<T>> Iterable<T>.min(): T = minOrNull() ?: throw NoSuchElementException()
-
 public fun <T, R : Comparable<R>> Iterable<T>.maxOf(selector: (T) -> R): R {
     val iterator = iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()

@@ -1011,6 +1011,21 @@ fun case_iterable_scalar_extrema() {
     println(empty.minOrNull()); println(empty.maxOrNull())
 }
 
+fun case_iterable_throwing_extrema() {
+    val words: Iterable<String> = listOf("x", "abc", "z")
+    val floats: Iterable<Float> = listOf(-0.0f, 0.0f)
+    val doubles: Iterable<Double> = listOf(-3.5, 1.0, 4.5)
+    println(words.max())
+    println(words.min())
+    println(floats.max())
+    println(floats.min())
+    println(doubles.max())
+    println(doubles.min())
+    val empty: Iterable<Double> = listOf()
+    try { empty.min(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-min") }
+    try { empty.max(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-max") }
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1117,4 +1132,6 @@ fun main() {
     case_unsigned_iterable_sums()
     println("[iterable_scalar_extrema]")
     case_iterable_scalar_extrema()
+    println("[iterable_throwing_extrema]")
+    case_iterable_throwing_extrema()
 }
