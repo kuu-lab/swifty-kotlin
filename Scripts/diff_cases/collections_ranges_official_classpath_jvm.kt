@@ -44,6 +44,20 @@ private fun caseDelegatedGetOrDefaultUsesOverriddenGet() {
 }
 
 
+private fun emptyCompanionLongRange(): LongRange = LongRange.EMPTY
+private fun emptyCompanionCharRange(): CharRange = CharRange.Companion.EMPTY
+private fun caseEmptyRangeCompanions() {
+    println(emptyCompanionLongRange().isEmpty())
+    println(emptyCompanionCharRange().isEmpty())
+    println(emptyCompanionLongRange() === LongRange.Companion.EMPTY)
+    println(emptyCompanionCharRange() === CharRange.EMPTY)
+    println(emptyCompanionLongRange().first)
+    println(emptyCompanionLongRange().last)
+    println(emptyCompanionCharRange().first.code)
+    println(emptyCompanionCharRange().last.code)
+    println(IntRange.EMPTY.isEmpty())
+}
+
 private val rowsMapPropertyDelegationUsesBundledAccessors = mutableListOf<String>()
 private fun <T> observeMapPropertyDelegationUsesBundledAccessors(value: T) {
     val text = value.toString()
@@ -301,6 +315,8 @@ fun main() {
     println("[map_factories_and_conversions]")
     caseMapFactoriesAndConversions()
     check(rowsMapFactoriesAndConversions == listOf("{b=3, a=1}", "{b=3, a=1}", "{b=3, a=1, c=4}", "{}", "{only=7}", "{b=3, a=1}", "{a=1, b=3}", "{a=1, b=3}"))
+    println("[empty_range_companions]")
+    caseEmptyRangeCompanions()
     println("[m22_sorted_collection_range_methods]")
     rowsSortedRangeDirect.clear()
     caseM22SortedCollectionRangeMethods()
