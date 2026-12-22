@@ -1190,6 +1190,14 @@ class ArrayReceiverProbeBox(val size: Int) {
     fun arrayReceiverProbeBareSize(): Int = size
 }
 
+private fun readonlyVarargArrayPredicates(vararg values: String) {
+    println(values.firstOrNull { it.startsWith("pre") })
+    println(values.last { it.startsWith("pre") })
+    println(values.lastOrNull { it == "missing" })
+    println(values.none { it == "missing" })
+    println(values.count { it.startsWith("pre") })
+}
+
 private fun case_migrated_primitive_array_bare_and_explicit_size() {
     val chars = charArrayOf('a', 'b', 'c', 'd')
     val ints = intArrayOf(2, 4, 6)
@@ -3287,6 +3295,8 @@ fun main() {
     caseCodegenArrayAsIterableAndSumOfOverloads()
     println("[migrated_primitive_array_bare_and_explicit_size]")
     case_migrated_primitive_array_bare_and_explicit_size()
+    println("[readonly_vararg_array_predicates]")
+    readonlyVarargArrayPredicates("present", "other", "prefix")
     println("[migrated_array_sum_of_double_selector_representations]")
     case_migrated_array_sum_of_double_selector_representations()
     println("[migrated_list_to_typed_array]")

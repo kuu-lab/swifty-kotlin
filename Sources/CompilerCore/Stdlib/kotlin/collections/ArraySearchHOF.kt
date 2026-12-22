@@ -155,7 +155,7 @@ public fun <T> Array<T>.firstOrNull(): T? {
     return this[0]
 }
 
-public fun <T> Array<T>.firstOrNull(predicate: (T) -> Boolean): T? {
+public fun <T> Array<out T>.firstOrNull(predicate: (T) -> Boolean): T? {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -171,7 +171,7 @@ public fun <T> Array<T>.last(): T {
     return this[this.size - 1]
 }
 
-public fun <T> Array<T>.last(predicate: (T) -> Boolean): T {
+public fun <T> Array<out T>.last(predicate: (T) -> Boolean): T {
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -186,7 +186,7 @@ public fun <T> Array<T>.lastOrNull(): T? {
     return this[this.size - 1]
 }
 
-public fun <T> Array<T>.lastOrNull(predicate: (T) -> Boolean): T? {
+public fun <T> Array<out T>.lastOrNull(predicate: (T) -> Boolean): T? {
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -244,7 +244,7 @@ public fun <T> Array<T>.all(predicate: (T) -> Boolean): Boolean {
 
 public fun <T> Array<T>.none(): Boolean = this.size == 0
 
-public fun <T> Array<T>.none(predicate: (T) -> Boolean): Boolean {
+public fun <T> Array<out T>.none(predicate: (T) -> Boolean): Boolean {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -256,7 +256,7 @@ public fun <T> Array<T>.none(predicate: (T) -> Boolean): Boolean {
 
 public fun <T> Array<T>.count(): Int = this.size
 
-public fun <T> Array<T>.count(predicate: (T) -> Boolean): Int {
+public fun <T> Array<out T>.count(predicate: (T) -> Boolean): Int {
     var count = 0
     var i = 0
     val sz = this.size
