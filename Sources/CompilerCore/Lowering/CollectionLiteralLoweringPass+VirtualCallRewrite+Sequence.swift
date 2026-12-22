@@ -203,30 +203,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
 
-        if callee == lookup.shuffledName,
-           arguments.isEmpty || arguments.count == 1,
-           state.contains(.sequence, receiver)
-        {
-            let kkName = arguments.isEmpty
-                ? lookup.kkSequenceShuffledName
-                : lookup.kkSequenceShuffledRandomName
-            loweredBody.append(.call(callee: kkName, arguments: [receiver] + arguments, result: result, canThrow: false))
-            state.tagResult(.sequence, result)
-            return true
-        }
-
-        if callee == lookup.constrainOnceName, arguments.isEmpty, state.contains(.sequence, receiver) {
-            loweredBody.append(.call(callee: lookup.kkSequenceConstrainOnceName, arguments: [receiver], result: result, canThrow: false))
-            state.tagResult(.sequence, result)
-            return true
-        }
-
-        if callee == lookup.flattenName, arguments.isEmpty, state.contains(.sequence, receiver) {
-            loweredBody.append(.call(callee: lookup.kkSequenceFlattenName, arguments: [receiver], result: result, canThrow: false))
-            state.tagResult(.sequence, result)
-            return true
-        }
-
         let sequencePlusMinusCallees = SequencePlusMinusRuntimeCallees(
             plus: lookup.kkSequencePlusName,
             minus: lookup.kkSequenceMinusName,
