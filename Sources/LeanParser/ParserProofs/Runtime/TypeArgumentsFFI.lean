@@ -8,6 +8,23 @@ import ParserProofs.TypeRefArgumentSteps
 
 set_option warningAsError true
 
+namespace ParserProofs.Runtime.TypeRefArgumentPlan
+
+structure Input where
+  phase : UInt8
+  kind : UInt8
+
+structure Result where
+  action : TypeRefArgumentSteps.Action
+
+-- @describe scalar ParserProofs.Runtime.TypeRefArgumentPlan.run
+def run (input : Input) : Result :=
+  ⟨match TypeRefArgumentSteps.phaseFromCode input.phase with
+   | none => .reject
+   | some phase => TypeRefArgumentSteps.decide phase (TypeArguments.FFI.decodeKind input.kind)⟩
+
+end ParserProofs.Runtime.TypeRefArgumentPlan
+
 namespace TypeArguments.FFI
 
 def scanAccessorModifiers (input : Input) (index : Nat) (visibility : Bool) : Nat → Nat × Bool
@@ -169,10 +186,6 @@ def propertyAccessorFrom (context count start : USize) (allowsBodyless : UInt8) 
     return (← runGenuineDeclarationAt context input index workLimit.toNat) != .notDeclaration
   let accepts ← isPropertyAccessorStart input declarationAt start.toNat (allowsBodyless != 0)
   return if accepts then 1 else 0
-
-@[export kswiftk_lean_type_ref_argument_step]
-def typeRefArgumentStepFrom (phase kind : UInt8) : UInt8 :=
-  ParserProofs.TypeRefArgumentSteps.decideCode phase kind
 
 def applyDeclarationEffect (context : USize) : DeclarationEffect → IO Unit
   | .budget index => reportBudget context index.toUSize
