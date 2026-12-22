@@ -775,31 +775,6 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.collect:
-            guard args.count == 1 else { return nil }
-            let expectsLambdaTypeConstraint = switch ast.arena.expr(args[0].expr) {
-            case .callableRef:
-                false
-            default:
-                true
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType],
-                returnType: sema.types.unitType,
-                isSuspend: true,
-                nullability: .nonNull
-            )))
-            if expectsLambdaTypeConstraint {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            } else {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            }
-
-            let resultType = sema.types.unitType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
         default:
             return nil
         }

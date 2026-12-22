@@ -759,42 +759,15 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: resultType)
                     return resultType
                 }
-                if acceptsArity,
-                   request.calleeName == knownNames.collect
-                {
-                    let expectsLambdaTypeConstraint = switch request.ast.arena.expr(request.args[0].expr) {
-                    case .callableRef:
-                        false
-                    default:
-                        true
-                    }
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [flowElementType],
-                        returnType: request.sema.types.unitType,
-                        isSuspend: request.calleeName == knownNames.collect,
-                        nullability: .nonNull
-                    )))
-                    if expectsLambdaTypeConstraint {
-                        _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                    } else {
-                        _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals)
-                    }
-                }
-
                 if acceptsArity {
                     if request.calleeName == knownNames.take {
                         request.sema.bindings.markFlowExpr(request.id)
                         request.sema.bindings.bindFlowElementType(flowElementType, forExpr: request.id)
                     }
-                    let resultType: TypeID
-                    if request.calleeName == knownNames.collect {
-                        resultType = request.sema.types.unitType
-                    } else {
-                        let resultElement = request.sema.bindings.flowElementType(forExpr: request.id) ?? flowElementType
-                        resultType = driver.helpers.makeFlowType(
-                            elementType: resultElement, sema: request.sema, interner: request.interner
-                        ) ?? request.sema.types.anyType
-                    }
+                    let resultElement = request.sema.bindings.flowElementType(forExpr: request.id) ?? flowElementType
+                    let resultType = driver.helpers.makeFlowType(
+                        elementType: resultElement, sema: request.sema, interner: request.interner
+                    ) ?? request.sema.types.anyType
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType

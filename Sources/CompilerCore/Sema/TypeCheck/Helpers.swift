@@ -751,9 +751,6 @@ struct TypeCheckHelpers {
         case knownNames.emit:
             guard argumentCount == 1 else { return nil }
             return sema.types.unitType
-        case interner.intern("collect"):
-            guard argumentCount >= 1 else { return nil }
-            return sema.types.unitType
         case interner.intern("take"),
              interner.intern("transform"), interner.intern("takeWhile"), interner.intern("dropWhile"),
              interner.intern("buffer"), interner.intern("conflate"), interner.intern("flowOn"),
