@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 @Suite
-struct BundledPredeclareLeanMigrationTests {
+struct BundledPredeclarationTests {
 
     @Test
     func bundledHeaderCollectionPredeclaresSiblingAndInternsPartialBasenameCandidate() throws {
