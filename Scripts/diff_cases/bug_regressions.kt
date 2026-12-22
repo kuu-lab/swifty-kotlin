@@ -1,4 +1,6 @@
 import java.util.Random as JavaRandom
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.random.Random
 import kotlin.random.asJavaRandom
 import kotlin.random.asKotlinRandom
@@ -2110,6 +2112,28 @@ private fun caseMigratedComparableCharLocalEscapeAnalysis() {
     println(copyTarget)
 }
 
+data class Token(val value: String)
+
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+private fun caseAtomicScalarReferenceAndIntOperations() {
+    val initial = Token("a")
+    val updated = Token("b")
+    val ref = AtomicReference(initial)
+    println(ref.load().value)
+    println(ref.compareAndSet(Token("x"), updated))
+    println(ref.compareAndSet(initial, updated))
+    println(ref.exchange(Token("c")).value)
+    println(ref.load().value)
+
+    val count = AtomicInt(1)
+    println(count.load())
+    println(count.addAndFetch(4))
+    println(count.fetchAndAdd(3))
+    println(count.compareAndExchange(8, 10))
+    println(count.compareAndExchange(9, 10))
+    println(count.load())
+}
+
 private fun casePrimitiveCompareTo() {
     // Int — direct member call
     println(10.compareTo(20))
@@ -2606,6 +2630,8 @@ fun main() {
     caseMixedFloatingPointCompareToSafeCall()
     println("[primitive_compare_to]")
     casePrimitiveCompareTo()
+    println("[atomic_scalar_reference_and_int_operations]")
+    caseAtomicScalarReferenceAndIntOperations()
     println("[migrated_char_compare_to_normalizes_utf16_boundaries]")
     caseMigratedCharCompareToNormalizesUTF16Boundaries()
     println("[migrated_char_compare_to_distinguishes_generic_dispatch]")
