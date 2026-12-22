@@ -419,6 +419,13 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
+      "path": "kotlin/text/TextMapping.kt",
+      "virtualPath": "<kswiftk-jvm>/text-mapping.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/TextHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-inline.kt",
       "excludeFromStdlibBuild": true

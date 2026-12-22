@@ -1,9 +1,5 @@
 @file:kotlin.jvm.JvmName("StringsKt")
 package kotlin.text
-inline fun <R> CharSequence.map(transform: (Char) -> R): List<R> { val result = mutableListOf<R>(); for (c in this) result.add(transform(c)); return result }
-inline fun <R> CharSequence.mapIndexed(transform: (Int, Char) -> R): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { result.add(transform(i, c)); i++ }; return result }
-inline fun <R: Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> { val result = mutableListOf<R>(); for (c in this) { val item = transform(c); if (item != null) result.add(item) }; return result }
-inline fun <R: Any> CharSequence.mapIndexedNotNull(transform: (Int, Char) -> R?): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { val item = transform(i, c); if (item != null) result.add(item); i++ }; return result }
 inline fun <R> CharSequence.flatMap(transform: (Char) -> Iterable<R>): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { for (item in transform(c)) result.add(item); i++ }; return result }
 inline fun <R> CharSequence.flatMapIndexed(transform: (Int, Char) -> Iterable<R>): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { for (item in transform(i, c)) result.add(item); i++ }; return result }
 inline fun String.filter(predicate: (Char) -> Boolean): String { val result = StringBuilder(); val size = this.length; var i = 0; while (i < size) { val c = this[i]; if (predicate(c)) result.append(c); i++ }; return result.toString() }

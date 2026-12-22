@@ -89,6 +89,35 @@ private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
     println("".reduceRightOrNull { _, _ -> 'x' })
 }
 
+private class MappingInput : CharSequence {
+    var lengthReads = 0
+        private set
+
+    override val length: Int
+        get() {
+            lengthReads++
+            return 1
+        }
+
+    override fun get(index: Int): Char = 'x'
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = "x"
+}
+
+private fun caseCharSequenceMappingWithoutReflect() {
+    val text: CharSequence = StringBuilder("a😀")
+    val bound: ((Int, Char) -> String?) -> List<String> = text::mapIndexedNotNull
+    val unbound: (CharSequence, (Char) -> String) -> List<String> = CharSequence::map
+    println(bound { i, c -> if (c == '\uD83D') null else i.toString() })
+    println(unbound(text) { c -> if (c == '\uDE00') "low" else "other" })
+    println(text.mapIndexed { index, c -> if (c == 'a') index else -index })
+    println(text.mapNotNull { c -> if (c == 'a') "first" else null })
+    println("".mapNotNull { c -> c })
+    val sized = MappingInput()
+    val unsized = MappingInput()
+    println(sized.map { sized.lengthReads })
+    println(unsized.mapNotNull { unsized.lengthReads })
+}
+
 fun main() {
     println("[text_callable_references_without_reflect]")
     caseTextCallableReferencesWithoutReflect()
@@ -96,4 +125,6 @@ fun main() {
     casePrivateExtensionReferencesWithoutReflect()
     println("[char_sequence_folds_and_reductions_without_reflect]")
     caseCharSequenceFoldsAndReductionsWithoutReflect()
+    println("[char_sequence_mapping_without_reflect]")
+    caseCharSequenceMappingWithoutReflect()
 }
