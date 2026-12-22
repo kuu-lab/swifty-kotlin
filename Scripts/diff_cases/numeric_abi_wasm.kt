@@ -86,6 +86,24 @@ private fun printNeighbors(bits: Long) {
     println(value.nextDown().toRawBits())
 }
 
+private fun intInv(value: Int): Int = value.inv()
+private fun longInv(value: Long): Long = value.inv()
+private fun uintInv(value: UInt): Long = value.inv().toLong()
+private fun ulongHighInv(value: ULong): Boolean = value.inv() > 9223372036854775807UL
+
+private fun caseBitwiseComplementABI() {
+    println("[bitwise_complement_abi]")
+    println(intInv(0))
+    println(intInv(-1))
+    println(intInv(-2147483647 - 1))
+    println(longInv(4294967296L))
+    println(longInv(-9223372036854775807L - 1L))
+    println(uintInv(0u))
+    println(uintInv(2147483648u))
+    println(ulongHighInv(0UL))
+    println(ulongHighInv(18446744073709551615UL))
+}
+
 private fun caseDoubleAdjacentValues() {
     println("[double_adjacent_values]")
     for (bits in longArrayOf(
@@ -117,6 +135,7 @@ fun main() {
     caseFloatSignalingNaNPayload()
     caseDoubleAdjacentValues()
     caseDoubleSignalingNaNPayload()
+    caseBitwiseComplementABI()
     caseFloatBitABI()
     caseIntShiftABI()
     caseLongShiftABI()

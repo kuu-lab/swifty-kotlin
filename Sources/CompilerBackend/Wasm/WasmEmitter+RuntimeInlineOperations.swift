@@ -9,6 +9,7 @@ extension WasmRuntimeHelpers {
         "kk_abort_unreachable",
         "kk_lateinit_is_initialized",
         "kk_lateinit_get_or_throw",
+        "kk_op_inv",
     ]
 
     private static func boxUnboxClassification(for name: String) -> LeanWasmBoxUnboxClassification {
@@ -131,6 +132,9 @@ extension WasmRuntimeHelpers {
             code.elseBranch()
             code.localGet(emission.scratchLocal)
             code.end()
+        case "kk_op_inv":
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Xor)
         default:
             code.i64Const(0)
         }
