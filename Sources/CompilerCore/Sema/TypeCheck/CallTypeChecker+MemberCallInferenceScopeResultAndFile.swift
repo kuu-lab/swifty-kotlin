@@ -206,45 +206,8 @@ extension CallTypeChecker {
                let resultElementType = extractResultElementType(receiverType, sema: request.sema, interner: request.interner)
             {
                 let throwableType = driver.helpers.throwableType(sema: request.sema, interner: request.interner) ?? request.sema.types.anyType
-                let nonNullReceiverType = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
 
                 switch calleeStr {
-                case "onSuccess" where request.args.count == 1:
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [resultElementType],
-                        returnType: request.sema.types.unitType
-                    )))
-                    _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                    if let onSuccessSymbol = lookupResultMember("onSuccess", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: onSuccessSymbol,
-                            substitutedTypeArguments: [resultElementType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(nonNullReceiverType) : nonNullReceiverType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
-                case "onFailure" where request.args.count == 1:
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [throwableType],
-                        returnType: request.sema.types.unitType
-                    )))
-                    _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                    if let onFailureSymbol = lookupResultMember("onFailure", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: onFailureSymbol,
-                            substitutedTypeArguments: [resultElementType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(nonNullReceiverType) : nonNullReceiverType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
                 case "getOrElse" where request.args.count == 1:
                     // Kotlin's getOrElse is `<R, T : R>`: the fallback may
                     // return any supertype of the Result element, so the

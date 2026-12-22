@@ -704,6 +704,7 @@ extension CallTypeChecker {
             request.sema.bindings.bindIdentifier(request.id, symbol: chosen)
         }
         markRegexReplaceLambdaIfNeeded(chosenCallee: chosen, args: request.args, ctx: request.ctx)
+        markResultObserverCallback(chosen, resolved: resolved, request: request)
         driver.helpers.checkDeprecation(
             for: chosen,
             sema: request.sema,
@@ -929,5 +930,36 @@ extension CallTypeChecker {
         request.sema.bindings.bindExprType(request.id, type: finalType)
         return finalType
     }
+    /// Result's inline observers return the unchanged receiver and take one
+    /// inline Unit callback. The selected declaration, rather than the source
+    /// spelling of the call or lambda, determines the closure-bearing argument.
+    private func markResultObserverCallback(
+        _ chosen: SymbolID,
+        resolved: ResolvedCall,
+        request: MemberCallInferenceRequest
+    ) {
+        let sema = request.sema
+        guard let declaration = sema.symbols.symbol(chosen),
+              declaration.flags.contains(.inlineFunction),
+              declaration.fqName.dropLast().elementsEqual(request.knownNames.kotlinResultFQName),
+              sema.symbols.isSourceBackedSymbol(chosen),
+              let signature = sema.symbols.functionSignature(for: chosen),
+              signature.receiverType == signature.returnType,
+              signature.parameterTypes.count == 1,
+              signature.valueParameterAllowsNonLocalReturn.first == true,
+              case let .functionType(callback) = sema.types.kind(of: signature.parameterTypes[0]),
+              callback.params.count == 1,
+              callback.returnType == sema.types.unitType,
+              let argumentIndex = resolved.parameterMapping.first(where: { $0.value == 0 })?.key,
+              request.args.indices.contains(argumentIndex)
+        else { return }
+        let file = sema.symbols.sourceFileID(for: chosen) ?? declaration.declSite?.start.file
+        let bundledSource = file.flatMap {
+            request.ctx.visibilityChecker.sourceManager?.origin(of: $0)?.isBundledStdlib
+        } == true
+        guard bundledSource || sema.symbols.isImportedStdlibSymbol(chosen) else { return }
+        sema.bindings.markCollectionHOFLambdaExpr(request.args[argumentIndex].expr)
+    }
+
 }
 // swiftlint:enable cyclomatic_complexity file_length function_body_length

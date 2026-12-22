@@ -2056,8 +2056,6 @@ package struct KnownCompilerNames {
             "retryWhen",
         ].map { interner.intern($0) })
         resultMemberNames = Set([
-            "onSuccess",
-            "onFailure",
             "getOrElse",
             "getOrDefault",
             "map",
