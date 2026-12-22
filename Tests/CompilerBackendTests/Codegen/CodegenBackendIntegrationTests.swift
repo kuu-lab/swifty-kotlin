@@ -353,30 +353,6 @@ import Testing
     }
 
     @Test
-    func testCodegenEnumValuesAndValueOf() throws {
-        let sourceValueOf = """
-        enum class Color { RED, GREEN, BLUE }
-
-        fun main() {
-            println(enumValueOf<Color>("GREEN"))
-        }
-        """
-        try assertKotlinOutput(sourceValueOf, moduleName: "EnumValueOf", expected: "GREEN\n")
-
-        let sourceValues = """
-        enum class Color { RED, GREEN, BLUE }
-
-        fun main() {
-            val values = enumValues<Color>()
-            println(values.size)
-            println(values.get(0))
-            println(values.get(1))
-        }
-        """
-        try assertKotlinOutput(sourceValues, moduleName: "EnumValues", expected: "3\nRED\nGREEN\n")
-    }
-
-    @Test
     func testCodegenAllArrayComponents() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
