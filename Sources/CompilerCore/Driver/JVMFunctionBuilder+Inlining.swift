@@ -31,8 +31,9 @@ extension JVMFunctionBuilder {
         let savedScopes = scopes, savedThis = thisValue, savedReceiver = extensionValue, savedContexts = contextualReceivers
         let savedArguments = inlineArguments, savedReturns = inlineReturns, savedLambda = lambdaID
         let method = program.methods[binding.chosenCallee]
+        let importedMember = program.textLibraryMethods[binding.chosenCallee]?.method.isStatic == false
         let dispatch: JVMValue?
-        if method != nil {
+        if method != nil || importedMember {
             dispatch = try (receiver != nil || receiverValue != nil) && declaration.receiverType == nil
                 ? receiverValue ?? requireValue(receiver!)
                 : instance(id)

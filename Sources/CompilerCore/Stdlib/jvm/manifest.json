@@ -497,6 +497,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "declarations/ArrayIsEmptyInline.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-array-is-empty-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
       "path": "declarations/SequenceHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-inline.kt",
       "excludeFromStdlibBuild": true

@@ -414,6 +414,36 @@ extension JVMProgramBuilder {
                 }, path: path)
             }
         }
+
+        // Trust the resolved annotation on catalog-supplied direct class
+        // members, rather than inferring inlining from the owner or filename.
+        // Existing special ABI mappings take precedence.
+        for file in ast.files where context.jvmStdlibDeclarationFiles.contains(file.fileID) {
+            for id in file.topLevelDecls {
+                guard case let .classDecl(declaration) = ast.arena.decl(id),
+                      let owner = sema.bindings.declSymbol(for: id)
+                else { continue }
+                for memberID in declaration.memberFunctions {
+                    guard case let .funDecl(function) = ast.arena.decl(memberID),
+                          function.isInline, function.receiverType == nil,
+                          let symbol = sema.bindings.declSymbol(for: memberID),
+                          inlineDeclarations[symbol] == nil, textLibraryMethods[symbol] == nil,
+                          methods[symbol] == nil, references[symbol] == nil,
+                          sema.symbols.annotations(for: symbol).contains(where: {
+                              $0.annotationFQName == KnownCompilerAnnotation.inlineOnly.qualifiedName
+                          })
+                    else { continue }
+                    if case .unit = function.body { continue }
+                    // Retain metadata for callable references, but emit the
+                    // body for calls rather than invoking the foreign method.
+                    try method(
+                        symbol, owner: className(owner), name: context.interner.resolve(function.name),
+                        declarations: function.valueParams
+                    )
+                    inlineDeclarations[symbol] = function
+                }
+            }
+        }
     }
 }
 
