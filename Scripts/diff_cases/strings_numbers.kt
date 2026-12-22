@@ -2205,6 +2205,38 @@ private fun case_floating_width_members_preserve_ieee_values() {
     reportSafe(-0.0f, -0.0)
 }
 
+private var primitiveSafeCallArgumentCount: Int = 0
+private fun nextPrimitiveSafeCallArgument(): Int { primitiveSafeCallArgumentCount += 1; return primitiveSafeCallArgumentCount }
+private fun Long.safeCallMarker(x: Int): String = "${this}:${x}"
+private fun ULong.safeCallMarker(x: Int): String = "${this}:${x}"
+private fun Double.safeCallMarker(x: Int): String = "${this.toRawBits()}:${x}"
+private fun safePlainLong(v: Long): String? = v?.safeCallMarker(nextPrimitiveSafeCallArgument())
+private fun safePlainULong(v: ULong): String? = v?.safeCallMarker(nextPrimitiveSafeCallArgument())
+private fun safePlainDouble(v: Double): String? = v?.safeCallMarker(nextPrimitiveSafeCallArgument())
+private fun safeNullableLong(v: Long?): String? = v?.safeCallMarker(nextPrimitiveSafeCallArgument())
+private fun safeNullableULong(v: ULong?): String? = v?.safeCallMarker(nextPrimitiveSafeCallArgument())
+private fun safeNullableDouble(v: Double?): String? = v?.safeCallMarker(nextPrimitiveSafeCallArgument())
+private fun safePlainNarrow(v: Double): Float? = v?.toFloat()
+private fun safeNullableNarrow(v: Double?): Float? = v?.toFloat()
+private fun case_proven_primitive_safe_receiver_preserves_sentinel_values() {
+    primitiveSafeCallArgumentCount = 0
+    val signed = Long.MIN_VALUE
+    val unsigned = 9223372036854775808uL
+    println(safePlainLong(signed))
+    println(safePlainULong(unsigned))
+    println(safePlainDouble(-0.0))
+    println(safeNullableLong(signed))
+    println(safeNullableULong(unsigned))
+    println(safeNullableDouble(-0.0))
+    println(safeNullableLong(null))
+    println(safeNullableULong(null))
+    println(safeNullableDouble(null))
+    println(safePlainNarrow(-0.0)?.toRawBits())
+    println(safeNullableNarrow(-0.0)?.toRawBits())
+    println(safeNullableNarrow(null))
+    println(primitiveSafeCallArgumentCount)
+}
+
 private fun case_floating_mod_uses_kotlin_extension_declarations() {
     val f = -7.0f
     val d = -7.0
@@ -2472,6 +2504,8 @@ fun main() {
     case_floating_integral_members_truncate_and_saturate()
     println("[floating_width_members_preserve_ieee_values]")
     case_floating_width_members_preserve_ieee_values()
+    println("[proven_primitive_safe_receiver_preserves_sentinel_values]")
+    case_proven_primitive_safe_receiver_preserves_sentinel_values()
     println("[char_plus_string_uses_declared_operator]")
     case_char_plus_string_uses_declared_operator()
     println("[declared_primitive_arithmetic_uses_promoted_operands]")

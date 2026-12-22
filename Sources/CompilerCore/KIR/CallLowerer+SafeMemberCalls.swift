@@ -836,17 +836,32 @@ extension CallLowerer {
             nil
         }
 
-        // Emit null-check BEFORE lowering arguments so that
-        // receiver?.f(sideEffect()) does not evaluate sideEffect()
-        // when receiver is null.
-        let callLabel = driver.ctx.makeLoopLabel()
+        // Proven non-null raw primitives can occupy the same bit pattern as
+        // the nullable sentinel. A safe call on one of them is redundant.
+        // Keep the check for values whose semantic or lowered type is boxed
+        // and for every genuinely nullable receiver.
+        let hasProvenRawNonNullReceiver: Bool = if arena.exprType(loweredReceiverID) == safeReceiverType {
+            switch sema.types.kind(of: safeReceiverType) {
+            case .primitive(.long, .nonNull),
+                 .primitive(.ulong, .nonNull),
+                 .primitive(.double, .nonNull): true
+            default: false
+            }
+        } else {
+            false
+        }
+        let callLabel = hasProvenRawNonNullReceiver ? nil : driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
-        let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
-        instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
-        instructions.append(.constValue(result: nullExpr, value: .null))
-        instructions.append(.copy(from: nullExpr, to: result))
-        instructions.append(.jump(endLabel))
-        instructions.append(.label(callLabel))
+        if let callLabel {
+            // Check before lowering arguments so a null receiver never
+            // evaluates the argument expressions.
+            let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
+            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
+            instructions.append(.constValue(result: nullExpr, value: .null))
+            instructions.append(.copy(from: nullExpr, to: result))
+            instructions.append(.jump(endLabel))
+            instructions.append(.label(callLabel))
+        }
 
         if let invokeResult = tryLowerNominalPropertyInvocation(
             exprID, receiverExpr: receiverExpr, args: args, precomputedReceiver: loweredReceiverID,
