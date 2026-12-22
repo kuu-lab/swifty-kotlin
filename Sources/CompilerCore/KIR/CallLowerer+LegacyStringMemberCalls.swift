@@ -60,6 +60,16 @@ extension CallLowerer {
             let toRegexName = interner.intern("toRegex")
             let isCharSequenceTextHelper = calleeName == ifBlankName
                 || calleeName == ifEmptyName
+            let hasSourceBackedExtension = selectedCallee.map {
+                sema.symbols.isSourceBackedSymbol($0)
+                    && !sema.symbols.isSyntheticStubSymbol($0)
+                    && sema.symbols.functionSignature(for: $0)?.receiverType != nil
+            } ?? false
+            // The source extension may return something other than String,
+            // or be a same-named user extension with its own behavior.
+            if isCharSequenceTextHelper, hasSourceBackedExtension {
+                return nil
+            }
             let usesStringFlatABI = sema.types.isSubtype(nonNullReceiverType, sema.types.stringType)
             let isCharSequenceReceiver: Bool = {
                 guard let charSequenceSymbol = sema.symbols.lookup(fqName: [
@@ -100,11 +110,6 @@ extension CallLowerer {
             if usesStringFlatABI {
                 // Lower real Kotlin extensions through their selected symbol.
                 // Only the no-stdlib/unbound route needs these raw Regex bridges.
-                let hasSourceBackedExtension = selectedCallee.map {
-                    sema.symbols.isSourceBackedSymbol($0)
-                        && !sema.symbols.isSyntheticStubSymbol($0)
-                        && sema.symbols.functionSignature(for: $0)?.receiverType != nil
-                } ?? false
                 if calleeName == toRegexName, !hasSourceBackedExtension {
                     let argType = sema.bindings.exprTypes[args[0].expr]
                     let isSetArg: Bool = {

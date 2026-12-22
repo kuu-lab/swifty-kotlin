@@ -1908,7 +1908,34 @@ private fun caseGenericDoubleUpperBoundArithmetic() {
     println(scaleGenericDouble(2.0))
 }
 
+private fun caseGenericStringEmptyBlankExtensions() {
+    var calls = 0
+    val empty = ""
+    val nonempty = "ok"
+    val absent: String? = null
+    val present: String? = ""
+    val space: CharSequence = " "
+    val occupied: CharSequence = "word"
+    val fromEmpty: Any = empty.ifEmpty { calls++; 41 }
+    val fromNonempty: Any = nonempty.ifEmpty { calls++; 42 }
+    val fromPresent: Any? = present?.ifEmpty { calls++; 43 }
+    val fromAbsent: Any? = absent?.ifEmpty { calls++; 44 }
+    val fromSpace: Any = space.ifBlank { calls++; 45 }
+    val fromOccupied: Any = occupied.ifBlank { calls++; 46 }
+    println(fromEmpty)
+    println(fromNonempty)
+    println(fromPresent)
+    println(fromAbsent)
+    println(fromSpace)
+    println(fromOccupied)
+    println(fromNonempty is String)
+    println(fromOccupied is String)
+    println(calls)
+}
+
 fun main() {
+    println("[generic_string_empty_blank_extensions]")
+    caseGenericStringEmptyBlankExtensions()
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
     println("[edge_math_float_pure_kotlin_overloads]")
