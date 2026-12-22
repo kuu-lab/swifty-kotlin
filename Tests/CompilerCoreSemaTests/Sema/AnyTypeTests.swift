@@ -586,7 +586,7 @@ struct AnyReceiverArrayExtensionOverloadTests {
         fun check(array1: Array<String>, array2: Any): Int =
             array1.getLength() + array2.getLength()
         """
-        let ctx = try semaContext(from: source, includeStdlib: false)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
