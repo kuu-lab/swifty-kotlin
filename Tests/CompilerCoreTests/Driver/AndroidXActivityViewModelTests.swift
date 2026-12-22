@@ -1,8 +1,8 @@
 import Testing
 @testable import CompilerCore
 
-@Suite("AndroidX activity viewModels Lean migration")
-struct AndroidXActivityViewModelLeanMigrationTests {
+@Suite("AndroidX activity viewModels")
+struct AndroidXActivityViewModelTests {
     private let activityType = "Landroidx/activity/ComponentActivity;"
     private let functionType = "Lkotlin/jvm/functions/Function0;"
     private let lazyType = "Lkotlin/Lazy;"
