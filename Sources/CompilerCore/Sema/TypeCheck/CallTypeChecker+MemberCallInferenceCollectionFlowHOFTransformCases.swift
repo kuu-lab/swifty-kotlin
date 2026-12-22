@@ -3,7 +3,7 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
-        case knownNames.mapMember, knownNames.filterKeys, knownNames.filterValues, knownNames.mapNotNull,
+        case knownNames.mapMember, knownNames.filterKeys, knownNames.filterValues,
              knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull, knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
@@ -211,7 +211,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 case knownNames.forEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
                 case knownNames.mapMember, knownNames.mapKeys, knownNames.mapValues,
-                     knownNames.mapNotNull, knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull: sema.types.nullableAnyType
+                     knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull: sema.types.nullableAnyType
                 default: sema.types.anyType
                 }
                 let lambdaParameterTypes: [TypeID] = switch calleeName {
@@ -244,7 +244,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
 
                 switch calleeName {
-                case knownNames.mapMember, knownNames.mapNotNull:
+                case knownNames.mapMember:
                     let bodyType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
                         sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
                     } else if case .callableRef = ast.arena.expr(args[0].expr),
@@ -258,9 +258,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         sema.types.anyType
                     }
-                    let resultElementType = calleeName == knownNames.mapNotNull
-                        ? sema.types.makeNonNullable(bodyType)
-                        : bodyType
+                    let resultElementType = bodyType
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(
                             symbols: sema.symbols,
@@ -287,8 +285,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                        !isSequenceReceiver,
                        !isArrayReceiver,
                        !isMapReceiver,
-                       !(calleeName == knownNames.mapMember && isSetReceiver),
-                       !(calleeName == knownNames.mapNotNull && isSetReceiver)
+                       !(calleeName == knownNames.mapMember && isSetReceiver)
                     {
                         didBindIterableSource = bindBundledIterableSourceFunction(
                             typeArguments: [collectionElementType, resultElementType]

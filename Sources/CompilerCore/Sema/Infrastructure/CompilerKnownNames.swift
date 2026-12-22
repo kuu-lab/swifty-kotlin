@@ -1668,7 +1668,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         collectionHOFNames = Set([
             "map",
-            "mapNotNull",
             "forEach",
             "flatMap",
             "flatMapIndexed",
@@ -1751,7 +1750,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
             "map",
-            "mapNotNull",
             "mapKeys",
             "mapValues",
             "mapTo",

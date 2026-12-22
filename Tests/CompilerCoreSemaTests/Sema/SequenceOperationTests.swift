@@ -141,6 +141,30 @@ struct SequenceExtensionReceiverInferenceTests {
     fun accept(path: Path) {}
     """
 
+    @Test(arguments: ["transform", "{ item -> transform(item) }"])
+    func sequenceMapNotNullRequiresAnActualDeclaration(_ argument: String) throws {
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, transform: (Int) -> Int?) {
+                values.mapNotNull(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "mapNotNull")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceMapNotNullResolvesNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.mapNotNull(transform: (Int) -> Int?): Int =
+            transform(0) ?: 1
+
+        fun probe(values: Sequence<Int>, transform: (Int) -> Int?): Int =
+            values.mapNotNull(transform)
+        """, includeStdlib: false)
+    }
+
     @Test
     func infersElementFromExtensionReceiver() throws {
         let statements = [
