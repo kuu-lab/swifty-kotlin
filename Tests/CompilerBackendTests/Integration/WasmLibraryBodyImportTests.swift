@@ -117,6 +117,44 @@ struct WasmLibraryBodyImportTests {
     }
 
     @Test
+    func materializesAddressOnlySAMMethodFromWasmLibrary() throws {
+        let libraryPath = try compileWasmLibrary(
+            moduleName: "AddressOnlyLib",
+            source: """
+                package sample
+
+                fun interface Adjustment {
+                    fun apply(value: Int): Int
+                }
+
+                fun makeAdjustment(offset: Int): Adjustment =
+                    Adjustment { value -> value + offset }
+                """
+        )
+        defer { try? FileManager.default.removeItem(atPath: libraryPath) }
+
+        let wasm = try compileWasmConsumer(
+            moduleName: "AddressOnlyConsumer",
+            source: """
+                import sample.makeAdjustment
+
+                fun main() {
+                    val first = makeAdjustment(2)
+                    val second = makeAdjustment(5)
+                    if (first.apply(40) != 42) null!!
+                    if (second.apply(37) != 42) null!!
+                    if (first.apply(10) != 12) null!!
+                }
+                """,
+            libraryPath: libraryPath
+        )
+        let runner = WasmCodegenTests()
+        if let run = try runner.runUnderNode(Array(wasm)) {
+            #expect(run.status == 0, Comment(rawValue: run.stderr))
+        }
+    }
+
+    @Test
     func initTransitiveClosureDoesNotShipVirtualMemberBodies() throws {
         let libraryPath = try compileWasmLibrary(
             moduleName: "VirtualLib",

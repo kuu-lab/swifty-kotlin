@@ -267,12 +267,30 @@ extension DataFlowSemaPhase {
             return state.pendingInlineSymbolsByName[calleeName] ?? []
         }
 
+        // Only add dependencies for raw Wasm dispatch table entries. Other
+        // serialized address consumers (notably reflection registration) do
+        // not establish a virtual dispatch edge and keep their existing
+        // backend behavior.
+        let registerVtableMethod = materializeInitBodiesForWasm
+            ? interner.intern("kk_object_register_vtable_method") : nil
+        let registerItableMethod = materializeInitBodiesForWasm
+            ? interner.intern("kk_object_register_itable_method") : nil
         var scannedSymbols: Set<SymbolID> = []
-        var bodiesToScan: [[KIRInstruction]] = module.arena.declarations.compactMap { decl in
+        var bodiesToScan: [(body: [KIRInstruction], fromArchive: Bool)] = module.arena.declarations.compactMap { decl in
             guard case let .function(function) = decl else { return nil }
-            return function.body
+            return (function.body, false)
         }
-        while let body = bodiesToScan.popLast() {
+        while let (body, fromArchive) = bodiesToScan.popLast() {
+            var dispatchAddresses: Set<KIRExprID> = []
+            if fromArchive, let registerVtableMethod, let registerItableMethod {
+                for case let .call(_, callee, arguments, _, _, _, _, _) in body {
+                    if callee == registerVtableMethod, arguments.count == 3 {
+                        dispatchAddresses.insert(arguments[2])
+                    } else if callee == registerItableMethod, arguments.count == 4 {
+                        dispatchAddresses.insert(arguments[3])
+                    }
+                }
+            }
             for instruction in body {
                 // `.virtualCall` also reaches kklib member bodies (`getValue`
                 // on Lazy, enum `values` adapters) — without scanning it the
@@ -286,6 +304,11 @@ extension DataFlowSemaPhase {
                 case let .call(s, n, _, _, _, _, _, _): callSite = (s, n)
                 case let .virtualCall(s, n, _, _, _, _, _, _): callSite = (s, n)
                 case let .constValue(_, .symbolRef(s)): callSite = (s, nil)
+                case let .constValue(result, .externSymbolAddress(name)) where dispatchAddresses.contains(result):
+                    // A deserialized address names the producer's exact
+                    // function, even when no public metadata symbol exists.
+                    let linkName = interner.resolve(name)
+                    callSite = (initSymbolsByLinkName[linkName] ?? linkNameDrivenShellSymbol(linkName), nil)
                 default: callSite = nil
                 }
                 guard let (callSymbol, calleeName) = callSite else { continue }
@@ -314,7 +337,8 @@ extension DataFlowSemaPhase {
                         }
                     }
                     if let function {
-                        bodiesToScan.append(function.body)
+                        // resolveOne reads only imported inline or Wasm body records.
+                        bodiesToScan.append((function.body, true))
                     }
                 }
             }
