@@ -856,7 +856,8 @@ extension CallTypeChecker {
         if request.ctx.isBuilderLambdaScope, let activeBuilderKind = request.ctx.builderKind {
             let name = request.calleeStr
             let isBuilderMember: Bool = switch activeBuilderKind {
-            case .buildList, .buildSet: name == "add" && request.args.count == 1
+            case .buildList: false
+            case .buildSet: name == "add" && request.args.count == 1
             case .buildMap: name == "put" && request.args.count == 2
             }
             if isBuilderMember {

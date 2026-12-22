@@ -80,6 +80,7 @@ struct CollectionBuilderExpectedTypeTests {
         "fun values(): Map<String,Int> = buildMap<String,Int> {}",
         "fun values(): Map<String,Int> = buildMap { val key = \"key\"; put(key, 1) }",
         "fun values(): List<String> = buildList { mutableListOf<Int>().apply { add(1) } }",
+        "fun values(): List<Int> = buildList { val inserted: Boolean = this.add(1); if (inserted) add(2) }",
         "fun values(): Set<String> = buildSet<String> { mutableListOf<Int>().apply { add(1) } }",
     ])
     func fixedTypesSurviveEmptyOrUnrelatedMutationScan(source: String) throws {
