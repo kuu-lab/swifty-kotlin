@@ -1545,7 +1545,6 @@ package struct KnownCompilerNames {
             "firstNotNullOfOrNull",
             "sortedDescending",
             "sortedByDescending",
-            "sortedWith",
             "joinToString",
             "toMutableList",
             "sum",
@@ -1561,6 +1560,7 @@ package struct KnownCompilerNames {
         collectionSpecificMembers = Set([
             "firstOrNull",
             "lastOrNull",
+            "sortedWith",
         ].map { interner.intern($0) })
         mutableListOnlyMembers = Set([
             "sortBy",
