@@ -1,3 +1,5 @@
+import kotlin.reflect.KClassifier
+import kotlin.reflect.KTypeParameter
 import kotlin.reflect.*
 import kotlin.reflect.full.memberExtensionFunctions
 import kotlin.reflect.KClass
@@ -265,7 +267,103 @@ private fun caseKClassExplicitEquality() {
     println(a.equals("String"))
 }
 
+open class GenericBase<T>
+class GenericChild<U : Number> : GenericBase<U>()
+
+class Enclosing() {
+    class Nested
+    inner class Inner
+
+    fun methodOwner() {
+        class LocalInMethod
+        val localClass = LocalInMethod::class.java
+        println(localClass.getEnclosingClass() == Enclosing::class.java)
+        println(localClass.getEnclosingMethod()?.getName())
+        println(localClass.getEnclosingConstructor() == null)
+        println(localClass.getDeclaringClass() == null)
+    }
+
+    constructor(marker: Boolean) : this() {
+        class LocalInConstructor
+        val localClass = LocalInConstructor::class.java
+        println(localClass.getEnclosingClass() == Enclosing::class.java)
+        println(localClass.getEnclosingConstructor() != null)
+        println(localClass.getEnclosingMethod() == null)
+        println(localClass.getDeclaringClass() == null)
+    }
+}
+
+private fun caseMigratedEnclosingReflection() {
+    println(Enclosing.Nested::class.java.getEnclosingClass() == Enclosing::class.java)
+    println(Enclosing.Nested::class.java.getDeclaringClass() == Enclosing::class.java)
+    println(Enclosing.Inner::class.java.getEnclosingClass() == Enclosing::class.java)
+    Enclosing().methodOwner()
+    Enclosing(true)
+
+    val declaredParameter = GenericChild::class.typeParameters.single()
+    val supertypeClassifier = GenericChild::class.supertypes.single().arguments.single().type?.classifier
+    println(supertypeClassifier is KTypeParameter)
+    if (supertypeClassifier is KTypeParameter) {
+        check(supertypeClassifier.upperBounds.single().classifier == Number::class)
+        check(declaredParameter.upperBounds.single().classifier == Number::class)
+        println(supertypeClassifier.name)
+        println(supertypeClassifier.variance)
+        println(supertypeClassifier.isReified)
+        println(declaredParameter == supertypeClassifier)
+    }
+}
+
+open class ClassifierBase
+class ClassifierChild : ClassifierBase()
+
+inline fun <reified T> checkedCast(value: Any): T = value as T
+
+fun checkClassifier(classifier: KClassifier?) {
+    val erased: Any = classifier!!
+    println(classifier is KClass<*>)
+    println(erased is KClass<*>)
+    println((classifier as KClass<*>).qualifiedName)
+    println((classifier as KClass<Any>).qualifiedName)
+    println((erased as? KClass<Any>)?.qualifiedName)
+    println(checkedCast<KClass<Any>>(erased).qualifiedName)
+}
+
+private fun caseMigratedClassifierCastControls() {
+    checkClassifier(Number::class.supertypes[1].classifier)
+    checkClassifier(Number::class.supertypes[0].classifier)
+    checkClassifier(typeOf<String>().classifier)
+    checkClassifier(ClassifierChild::class.supertypes[0].classifier)
+    checkClassifier(String::class)
+
+    val absent: Any? = null
+    println(absent is KClass<*>)
+    println(absent as? KClass<Any>)
+    println(absent as KClass<Any>?)
+    val wrong: Any = "wrong"
+    println(wrong is KClass<*>)
+    println(wrong as? KClass<Any>)
+    try {
+        wrong as KClass<Any>
+        println("unexpected")
+    } catch (e: ClassCastException) {
+        println("ClassCastException")
+    }
+    val type: Any = typeOf<String>()
+    println(type is KClass<*>)
+    try {
+        type as KClass<*>
+        println("unexpected")
+    } catch (e: ClassCastException) {
+        println("ClassCastException")
+    }
+}
+
 fun main() {
+    println("[migrated_enclosing_reflection]")
+    caseMigratedEnclosingReflection()
+    println("[migrated_classifier_cast_controls]")
+    caseMigratedClassifierCastControls()
+
     println("[kclass_explicit_equality]")
     caseKClassExplicitEquality()
     caseCallByToTypedArray()
