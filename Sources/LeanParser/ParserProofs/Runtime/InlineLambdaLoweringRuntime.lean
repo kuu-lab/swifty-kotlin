@@ -1,5 +1,15 @@
 import ParserProofs.InlineLambdaLowering
 
+namespace ParserProofs.Runtime.InlineLambdaCapturePlan
+
+open ParserProofs
+
+-- @describe word ParserProofs.Runtime.InlineLambdaCapturePlan.run
+def run (input : InlineLambdaCapturePlanInput) : InlineLambdaCapturePlanResult :=
+  inlineLambdaCapturePlan input
+
+end ParserProofs.Runtime.InlineLambdaCapturePlan
+
 namespace ParserProofs.Runtime.InlineLambdaResolution
 
 structure Input where
@@ -47,7 +57,7 @@ private def decodeProducers (words : Array UInt64) : Option (List ParserProofs.I
   if cursor != words.size then return none
   return some producers.toList
 
--- @describe word
+-- @describe word ParserProofs.Runtime.InlineLambdaResolution.run
 def run (input : Input) : Result := Id.run do
   if input.words.isEmpty then return ⟨false, false, 0, false, 0⟩
   let functionCount := (wordAt input.words 0).toNat
