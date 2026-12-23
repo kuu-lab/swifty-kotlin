@@ -108,6 +108,7 @@ extension CallTypeChecker {
         if let calleeName,
            calleeName == knownNames.maxOf || calleeName == knownNames.minOf,
            args.count == 2 || args.count == 3,
+           !args.contains(where: \.isSpread),
            !args.contains(where: { isLambdaOrCallableRefArg($0.expr, ast: ast) })
         {
             let firstArgType = driver.inferExpr(

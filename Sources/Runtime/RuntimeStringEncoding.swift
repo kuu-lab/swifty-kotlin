@@ -130,7 +130,6 @@ func runtimeCharsetEncodedBytes(_ source: String, tag: CharsetTag) -> [Int] {
     }
 }
 
-@_cdecl("__kk_string_toByteArray_charset")
 public func __kk_string_toByteArray_charset(_ strRaw: Int, _ charsetTag: Int) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     guard let tag = CharsetTag(rawValue: charsetTag) else {

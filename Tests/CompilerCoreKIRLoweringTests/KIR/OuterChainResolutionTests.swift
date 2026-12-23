@@ -24,6 +24,58 @@ struct OuterChainResolutionTests {
     }
 
     @Test
+    func lexicalValueUsedOnlyByInnerClassLoadsThroughItsOuterCaptureSlot() throws {
+        let context = try kirContext(from: """
+        fun captureThroughInnerOnly(): String {
+            var holder: Any? = null
+            var result = ""
+            for (innerOnlyValue in arrayOf("1", "2", "3")) {
+                val unrelatedValue = "not captured"
+                class CaptureOwner {
+                    inner class CaptureReader {
+                        fun readCapturedOnlyInInner(): String = innerOnlyValue
+                    }
+                }
+                if (holder == null) holder = CaptureOwner()
+                result += (holder as CaptureOwner).CaptureReader().readCapturedOnlyInInner()
+            }
+            return result
+        }
+        """, includeStdlib: true)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let symbols = sema.symbols.allSymbols()
+        func symbol(named name: String) throws -> SymbolID {
+            let internedName = context.interner.intern(name)
+            return try #require(symbols.first { $0.name == internedName }).id
+        }
+        let owner = try symbol(named: "CaptureOwner")
+        let inner = try symbol(named: "CaptureReader")
+        let captured = try symbol(named: "innerOnlyValue")
+        let unrelated = try symbol(named: "unrelatedValue")
+        let ownerLayout = try #require(sema.symbols.nominalLayout(for: owner))
+        let innerLayout = try #require(sema.symbols.nominalLayout(for: inner))
+        let captureOffset = try #require(ownerLayout.fieldOffsets[captured])
+        let outerField = try #require(sema.symbols.outerInstanceFieldSymbol(for: inner))
+        let outerOffset = try #require(innerLayout.fieldOffsets[outerField])
+        #expect(sema.bindings.objectLiteralCaptureSymbols(for: owner).contains(captured))
+        #expect(!sema.bindings.objectLiteralCaptureSymbols(for: owner).contains(unrelated))
+        #expect(ownerLayout.fieldOffsets[unrelated] == nil)
+        #expect(innerLayout.fieldOffsets[captured] == nil)
+        let function = try findKIRFunction(named: "readCapturedOnlyInInner", in: module, interner: context.interner)
+        let reads = kirCalls(to: .arrayGetInbounds, in: function.body, interner: context.interner)
+        try #require(reads.count == 2)
+        #expect(reads[0].arguments.count == 2)
+        #expect(reads[1].arguments.count == 2)
+        let outerArgument = try #require(reads[0].arguments.last)
+        let captureArgument = try #require(reads[1].arguments.last)
+        #expect(module.arena.expr(outerArgument) == .intLiteral(Int64(outerOffset)))
+        #expect(reads[0].result == reads[1].arguments.first)
+        #expect(module.arena.expr(captureArgument) == .intLiteral(Int64(captureOffset)))
+    }
+
+    @Test
     func captureUsesFirstExactReceiverBeforeSubtypeAndIgnoresOrdinaryLocal() throws {
         let context = try semaContext(from: """
         open class Owner {}

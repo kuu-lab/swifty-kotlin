@@ -12,9 +12,9 @@ expr e@9:21 call callee=e@9:21#1 args=[_:e@9:37] type=kotlin.concurrent.atomics.
 expr e@9:5 localDecl fromArray mutable=0 type=_ init=e@9:21 type=Unit ref=__local_1.fromArray[kind=local;type=kotlin.concurrent.atomics.AtomicLongArray;origin=fixture]
 expr e@10:12 name(fromSize) type=kotlin.concurrent.atomics.AtomicLongArray ref=__local_0.fromSize[kind=local;type=kotlin.concurrent.atomics.AtomicLongArray;origin=fixture]
 expr e@10:28 int(0) type=Int
-expr e@10:12#1 memberCall recv=e@10:12 callee=loadAt args=[_:e@10:28] type=Long call=kotlin.concurrent.atomics.loadAt[kind=fun;recv=kotlin.concurrent.atomics.AtomicLongArray;params=Int;ret=Long;names=[index]]
+expr e@10:12#1 memberCall recv=e@10:12 callee=loadAt args=[_:e@10:28] type=Long call=kotlin.concurrent.atomics.AtomicLongArray.loadAt[kind=fun;recv=kotlin.concurrent.atomics.AtomicLongArray;params=Int;ret=Long;names=[index]]
 expr e@10:33 name(fromArray) type=kotlin.concurrent.atomics.AtomicLongArray ref=__local_1.fromArray[kind=local;type=kotlin.concurrent.atomics.AtomicLongArray;origin=fixture]
 expr e@10:50 int(1) type=Int
-expr e@10:33#1 memberCall recv=e@10:33 callee=loadAt args=[_:e@10:50] type=Long call=kotlin.concurrent.atomics.loadAt[kind=fun;recv=kotlin.concurrent.atomics.AtomicLongArray;params=Int;ret=Long;names=[index]]
+expr e@10:33#1 memberCall recv=e@10:33 callee=loadAt args=[_:e@10:50] type=Long call=kotlin.concurrent.atomics.AtomicLongArray.loadAt[kind=fun;recv=kotlin.concurrent.atomics.AtomicLongArray;params=Int;ret=Long;names=[index]]
 expr e@10:12#2 binary(add) lhs=e@10:12#1 rhs=e@10:33#1 type=Long
 expr e@10:5 return value=e@10:12#2 type=Nothing

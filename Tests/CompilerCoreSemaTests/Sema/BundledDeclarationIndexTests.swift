@@ -62,6 +62,35 @@ struct BundledDeclarationIndexTests {
     }
 
     @Test
+    func sourceExtensionQueryRejectsOtherMatchingDeclarationForms() throws {
+        let (ast, ctx) = try buildBundledAST("""
+            package demo
+
+            interface Receiver {
+                fun member()
+                fun shared()
+            }
+            class Owner {
+                fun Receiver.memberExtension() {}
+            }
+            val Receiver.extensionProperty: Int get() = 0
+            fun Receiver.shared() {}
+            fun Receiver.extensionFunction(value: Int) {}
+            """)
+        let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
+        let owner = intern(["demo", "Receiver"], ctx.interner)
+
+        #expect(index.contains(owner: owner, name: ctx.interner.intern("member"), arity: 0))
+        #expect(index.contains(owner: owner, name: ctx.interner.intern("extensionProperty"), arity: 0))
+        #expect(index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern("shared"), arity: 0))
+        #expect(index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern("extensionFunction"), arity: 1))
+        #expect(!index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern("extensionFunction"), arity: 0))
+        for name in ["member", "memberExtension", "extensionProperty"] {
+            #expect(!index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern(name), arity: 0))
+        }
+    }
+
+    @Test
     func symbolTableBuildUsesInterfaceReceiverFQName() throws {
         let sourceManager = SourceManager()
         let fileID = sourceManager.addFile(path: "__bundled_interface.kt", contents: Data("".utf8), origin: .bundledStdlib)
@@ -679,30 +708,33 @@ struct BundledDeclarationIndexTests {
     }
 
     @Test
-    func comparisonsCompareByRetainsAllThreeBundledArities() {
-        let interner = StringInterner()
-        let ownerFQName = intern(["kotlin", "comparisons"], interner)
-        let compareByName = interner.intern("compareBy")
+    func comparisonsCompareByUsesBundledDeclarationsWithoutSyntheticOverlaps() throws {
+        let ctx = try semaContext(from: """
+            import kotlin.comparisons.compareBy
 
+            data class Row(val first: Int, val second: Int, val third: Int)
+            val one: Comparator<Row> = compareBy { it.first }
+            val two: Comparator<Row> = compareBy({ it.first }, { it.second })
+            val three: Comparator<Row> = compareBy({ it.first }, { it.second }, { it.third })
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        #expect(!ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("compareBy")
+        })
+        let sema = try #require(ctx.sema)
+        let owner = intern(["kotlin", "comparisons"], ctx.interner)
+        let name = ctx.interner.intern("compareBy")
         for arity in [1, 2, 3] {
-            let key = BundledMemberKey(ownerFQName: ownerFQName, name: compareByName, arity: arity)
-            #expect(
-                BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner),
-                "compareBy(arity \(arity)) is bundled in Comparators.kt and must be a retained overload"
-            )
+            let declarations = matchingFunctions(owner: owner, name: name, arity: arity, sema: sema)
+            #expect(declarations.contains {
+                sema.symbols.isSourceBackedSymbol($0)
+                    && sema.symbols.symbol($0)?.flags.contains(.synthetic) == false
+            })
+            #expect(!declarations.contains {
+                sema.symbols.symbol($0)?.flags.contains(.synthetic) == true
+                    && sema.symbols.symbol($0)?.flags.contains(.importedLibrary) == false
+            })
         }
-
-        for arity in [0, 4] {
-            let key = BundledMemberKey(ownerFQName: ownerFQName, name: compareByName, arity: arity)
-            #expect(
-                !BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner),
-                "compareBy(arity \(arity)) has no bundled overload and must not be marked retained"
-            )
-        }
-
-        let unrelatedName = interner.intern("compareValues")
-        let unrelatedKey = BundledMemberKey(ownerFQName: ownerFQName, name: unrelatedName, arity: 2)
-        #expect(!BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(unrelatedKey, interner: interner))
     }
 
     @Test

@@ -1027,17 +1027,14 @@ extension ExprTypeChecker {
             ast: ast,
             sema: sema
         ))
-        // Nested inner-class member bodies resolve outer receivers through the
-        // rewritten `memberOuterReceiverTypes` (see above), so the capture
-        // candidate set must include those receiver value symbols as well as the
-        // original tower symbols; otherwise a receiver referenced only from a
-        // nested inner class would be dropped (KUU-4605).
+        // Inner members reach captured lexical values through this local
+        // class's outer link, including when no outer member uses the value.
+        // Include rewritten receiver values used by nested members as well
+        // (KUU-3597, KUU-4605).
         capturedSymbols.formUnion(collectNestedInnerClassCaptures(
             classDecl.nestedClasses,
-            outerReceiverSymbols: Set(
-                ctx.outerReceiverTypes.compactMap(\.symbol)
-                    + memberOuterReceiverTypes.compactMap(\.symbol)
-                    + ctx.implicitReceiverStack.map(\.symbol)
+            memberCaptureSymbols: captureOuterSymbols.union(
+                memberOuterReceiverTypes.compactMap(\.symbol)
             ),
             superConstructorCaptureSymbols: captureOuterSymbols,
             ast: ast,
@@ -1158,7 +1155,7 @@ extension ExprTypeChecker {
 
     private func collectNestedInnerClassCaptures(
         _ nestedClassDeclIDs: [DeclID],
-        outerReceiverSymbols: Set<SymbolID>,
+        memberCaptureSymbols: Set<SymbolID>,
         superConstructorCaptureSymbols: Set<SymbolID>,
         ast: ASTModule,
         sema: SemaModule
@@ -1182,7 +1179,7 @@ extension ExprTypeChecker {
                     inBody: function.body,
                     ast: ast,
                     sema: sema,
-                    outerSymbols: outerReceiverSymbols,
+                    outerSymbols: memberCaptureSymbols,
                     skipNestedClosures: false
                 ))
             }
@@ -1192,7 +1189,7 @@ extension ExprTypeChecker {
                 extraBodies: nestedClass.initBlocks + nestedClass.secondaryConstructors.map(\.body),
                 extraExprRoots: nestedClass.primaryConstructorParams.compactMap(\.defaultValue)
                     + nestedClass.secondaryConstructors.flatMap { $0.valueParams.compactMap(\.defaultValue) },
-                captureOuterSymbols: outerReceiverSymbols,
+                captureOuterSymbols: memberCaptureSymbols,
                 ast: ast,
                 sema: sema
             ))

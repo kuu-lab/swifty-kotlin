@@ -26,6 +26,18 @@ output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
 
+Existing `repositoryStdlibRuntimeRegression` and `officialKotlinRuntimeRegression`
+fixtures can opt into `// DIFF_JVM_RUNTIME_PARITY: m22-own-class`. The candidate
+compiles as module `M22` from `hello.kt`, with the repository runtime JAR as its
+only explicit classpath. Stock Kotlin compiles the same source into a consumer
+JAR with official Kotlin's compile classpath. Both artifacts execute on the
+repository runtime only, using the original package-qualified `HelloKt` entry
+point. Preserve each existing adjacent `.out` byte-for-byte as the fixed oracle;
+never generate a replacement. The `m22-own-stock-only` mode is reserved for an
+existing external-only fixture such as `sequenceIteratorConsumption` and must
+not compile or launch a new candidate. Neither mode permits compiler option or
+classpath overrides, runtime fallback, or `XFAIL`.
+
 Suites migrated from Swift's `runRuntimeParity` can opt in with
 `// DIFF_JVM_RUNTIME_PARITY: class` (or `jar` for former jar-mode tests),
 alongside the usual JVM and native-skip markers. Use one default-package
@@ -34,6 +46,18 @@ dependencies. Both compilers' artifacts run against both official
 and self-hosted stdlib, with zero exit status, empty stderr and exact stdout
 parity required. Keep fixed case contracts as Kotlin assertions and do not use
 `XFAIL` for this mode. Ordinary JVM suites keep their existing runner path.
+
+Use `// DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference` only for
+former class tests that require the repository runtime and cannot satisfy
+four-way parity. Use it once in the first eight lines with the JVM and
+native-skip markers and one default-package `main`. The candidate compiles
+with the repository JAR as its only explicit classpath (Java 8, module
+`JVMTest`, source `hello.kt`) and runs with only that JAR and its own
+classes. Stock `kotlinc` compiles and runs with official stdlib and reflect.
+Both launches require `-Xverify:all`, zero status, empty stderr and identical
+stdout. Keep fixed results as Kotlin assertions. This does not test either
+cross-runtime pairing; do not use it to downgrade four-way tests. Extra
+compiler or JVM options, classpath overrides and `XFAIL` are not allowed.
 
 
 For former Swift class tests that compile with no explicit candidate classpath
@@ -58,6 +82,25 @@ the no-reflect callable-reference rendering contract; stock compilation
 uses the same stdlib-only classpath without context-parameter flags.
 
 
+For former `runM10` class-directory tests, use
+`// DIFF_JVM_RUNTIME_PARITY: official-class-with-embedded-reference`.
+KSwiftK emits `JVMTest` class files for Java 8 without an explicit classpath.
+Stock `kotlinc` builds an executable JAR with `-include-runtime`; the candidate
+runs with only the Kotlin classes extracted from that JAR, never the JAR
+itself or its reference user classes. The stock artifact runs via
+`java -jar`. The opt-in profile requires both launches to succeed with
+identical stdout and no program stderr; external flags and classpaths
+aren't permitted. It does not build or load the self-hosted stdlib.
+
+For former M22 class tests that compile without an explicit classpath and
+launch the same artifact with both runtimes, use
+`// DIFF_JVM_RUNTIME_PARITY: m22-blank-class-dual-runtime`. The candidate
+compiles `main.kt` once as `M22` (Java 8). Both launches use `MainKt` and take
+only the unmodified classes plus their respective runtime classpath. A
+stock `kotlinc` build of the same source provides the stdout reference on the
+official runtime. Keep any original fixed expectations as Kotlin checks.
+No option or classpath overrides and no `XFAIL` are allowed.
+
 ## Standalone exceptions
 
 Keep a case standalone only when combining it would change the execution
@@ -68,15 +111,34 @@ contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
 - `collections_class_runtime_parity_jvm.kt` and
-  `collections_jar_runtime_parity_jvm.kt` are strict JVM-only suites with
-  different emission modes. They compare official and self-hosted runtimes.
+  `collections_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
+  coverage with official and self-hosted runtimes. Inlined grouping
+  operations and entry-to-pair output live in `collections_jvm.kt`;
+  the strict suites still cover concrete grouping destinations, collection
+  runtime overloads, backed views, and boxed and unboxed iterator entry points. The JAR lane
+  also covers stdlib calls (including deferred coroutine creation and one-shot
+  resume) whose original JAR/runtime pairing must not become class emission.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
+- `suspend_entry_official_runtime_jvm.kt` groups JVM suspend-main cases
+  compiled without an explicit candidate classpath and launched with official
+  Kotlin jars. Neither a regular main nor the owned or embedded-reference
+  runtime profile preserves this launcher contract.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
+- `coroutines_flow_builder_inference.kt` is the exact shared source for Sema
+  builder inference and a distinct producer/consumer library test that splits
+  its top-level declarations from its main; retain this standalone source so
+  the import aliases and module boundary remain isolated.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
+- `annotation_instances.kt` retains `package annotationmethods` because
+  annotation rendering includes those fully qualified names.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
+
+- `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
+  adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
+  would change the candidate scope for other ordinary bulk-operation cases.

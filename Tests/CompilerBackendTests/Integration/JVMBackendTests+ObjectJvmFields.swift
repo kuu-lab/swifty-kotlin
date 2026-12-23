@@ -409,23 +409,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func interfaceCompanionJvmFieldPropertyReferencesReadOwnerFields() throws {
-        let source = """
-        interface ITest {
-            companion object {
-                @JvmField val x: Int = 3
-            }
-        }
-        fun main() {
-            val reference = ITest.Companion::x
-            println(reference.get())
-        }
-        """
-
-        let runtime = try m11Runtime()
-        try assertJVMOutput(source, expected: "3\n", runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
-    }
 
     @Test
     func importedAccessorlessJvmFieldsBindToPhysicalFields() throws {

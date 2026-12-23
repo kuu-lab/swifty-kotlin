@@ -6,7 +6,11 @@ import Testing
 
 extension JVMBackendTests {
     func jvmTool(_ name: String, _ arguments: [String], root: URL) throws -> CommandResult {
-        try CommandRunner.run(executable: CommandRunner.resolveExecutable(name, fallback: "/usr/bin/" + name), arguments: arguments, currentDirectoryPath: root.path, timeout: 60)
+        let executable = CommandRunner.resolveExecutable(name, fallback: "/usr/bin/" + name)
+        let launchArguments = name == "java"
+            ? JVMTestLaunchOptions.arguments(executable: executable, arguments: arguments)
+            : arguments
+        return try CommandRunner.run(executable: executable, arguments: launchArguments, currentDirectoryPath: root.path, timeout: 60)
     }
     func javaFixture(_ root: URL) throws -> URL {
         let sources = [

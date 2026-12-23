@@ -3,85 +3,52 @@ import Testing
 
 @Suite
 struct DeflateHuffmanTests {
-    private struct LegacyTable {
-        let counts: [Int]
-        let symbols: [Int]
-        let maxLength: Int
-        let prefixLength: Int
-        let prefixes: [Int]
+    private static func checkCanonicalTable(_ lengths: [Int]) throws {
+        if let invalid = lengths.first(where: { !(0 ... 15).contains($0) }) {
+            #expect(throws: KlibFormatError.corruptDeflateStream("invalid code length \(invalid)")) {
+                try Inflater.HuffmanTable(codeLengths: lengths)
+            }
+            return
+        }
 
-        init(_ lengths: [Int]) throws {
-            var counts = [Int](repeating: 0, count: 16)
-            var maxLength = 0
-            for length in lengths {
-                guard (0 ... 15).contains(length) else {
-                    throw KlibFormatError.corruptDeflateStream("invalid code length \(length)")
+        let table = try Inflater.HuffmanTable(codeLengths: lengths)
+        let ordered = lengths.indices.filter { lengths[$0] != 0 }.sorted {
+            (lengths[$0], $0) < (lengths[$1], $1)
+        }
+        let longest = lengths.max() ?? 0
+        let depth = min(longest, 8)
+        #expect(table.counts == (0 ... 15).map { width in lengths.filter { $0 == width }.count })
+        #expect(table.symbols == ordered + Array(repeating: 0, count: lengths.count - ordered.count))
+        #expect(table.maxLength == longest)
+        #expect(table.prefixLength == depth)
+
+        // A canonical code of width w fills 2^(depth - w) contiguous leaves
+        // of the prefix tree. In (width, symbol) order these intervals have no
+        // gaps; DEFLATE reads the first bit at the least-significant wire index.
+        let capacity = 1 << depth
+        var end = 0
+        var intervals: [(end: Int, packed: Int)] = []
+        for symbol in ordered where lengths[symbol] <= depth {
+            let width = lengths[symbol]
+            end += 1 << (depth - width)
+            intervals.append((end, (symbol << 4) | width))
+        }
+        let expected: [Int]
+        if depth == 0 || end > capacity {
+            expected = []
+        } else {
+            expected = (0 ..< capacity).map { slot in
+                let leaf = (0 ..< depth).reduce(0) { result, bit in
+                    result + ((slot >> bit) & 1) * (1 << (depth - 1 - bit))
                 }
-                counts[length] += 1
-                maxLength = max(maxLength, length)
+                return intervals.first { leaf < $0.end }?.packed ?? 0
             }
-            self.counts = counts
-            self.maxLength = maxLength
-            var offsets = [Int](repeating: 0, count: 16)
-            for length in 2 ..< 16 {
-                offsets[length] = offsets[length - 1] + counts[length - 1]
-            }
-            var symbols = [Int](repeating: 0, count: lengths.count)
-            for (symbol, length) in lengths.enumerated() where length != 0 {
-                symbols[offsets[length]] = symbol
-                offsets[length] += 1
-            }
-            self.symbols = symbols
-            prefixLength = min(maxLength, 8)
-            prefixes = Self.makePrefixes(counts: counts, symbols: symbols, length: prefixLength)
         }
-
-        private static func makePrefixes(counts: [Int], symbols: [Int], length: Int) -> [Int] {
-            guard length > 0 else { return [] }
-            var prefixes = [Int](repeating: 0, count: 1 << length)
-            var first = 0
-            var offset = 0
-            for width in 1 ... length {
-                let count = counts[width]
-                guard first + count <= 1 << width else { return [] }
-                for index in 0 ..< count {
-                    var code = first + index
-                    var slot = 0
-                    for _ in 0 ..< width {
-                        slot = (slot << 1) | (code & 1)
-                        code >>= 1
-                    }
-                    while slot < prefixes.count {
-                        prefixes[slot] = (symbols[offset + index] << 4) | width
-                        slot += 1 << width
-                    }
-                }
-                first = (first + count) << 1
-                offset += count
-            }
-            return prefixes
-        }
-    }
-
-    private static func compare(_ lengths: [Int]) {
-        let legacy = Result { try LegacyTable(lengths) }
-        let migrated = Result { try Inflater.HuffmanTable(codeLengths: lengths) }
-        switch (legacy, migrated) {
-        case (.success(let expected), .success(let actual)):
-            #expect(actual.counts == expected.counts, "lengths: \(lengths)")
-            #expect(actual.symbols == expected.symbols, "lengths: \(lengths)")
-            #expect(actual.maxLength == expected.maxLength, "lengths: \(lengths)")
-            #expect(actual.prefixLength == expected.prefixLength, "lengths: \(lengths)")
-            #expect(actual.prefixes == expected.prefixes, "lengths: \(lengths)")
-        case (.failure(let expected), .failure(let actual)):
-            #expect(actual as? KlibFormatError == expected as? KlibFormatError, "lengths: \(lengths)")
-        default:
-            Issue.record("different table construction results for lengths: \(lengths)")
-        }
+        #expect(table.prefixes == expected, "lengths: \(lengths)")
     }
 
     @Test
-    func tableMatchesLegacySwift() {
+    func tableMatchesCanonicalCodeSpecification() throws {
         let fixedLiteral = Array(repeating: 8, count: 144) + Array(repeating: 9, count: 112)
             + Array(repeating: 7, count: 24) + Array(repeating: 8, count: 8)
         let fixedDistance = Array(repeating: 5, count: 30)
@@ -91,14 +58,14 @@ struct DeflateHuffmanTests {
             fixedLiteral, fixedDistance, firstOverflowBeyondPrefix, completeThroughDepth15,
             [0, 15], [0, -1, 16], [0, 16, -1], [Int.min, Int.max], [Int.max, Int.min],
         ] {
-            Self.compare(lengths)
+            try Self.checkCanonicalTable(lengths)
         }
         var inputs = [[Int]()]
         for _ in 0 ..< 4 {
-            for lengths in inputs { Self.compare(lengths) }
+            for lengths in inputs { try Self.checkCanonicalTable(lengths) }
             inputs = inputs.flatMap { lengths in (0 ... 4).map { lengths + [$0] } }
         }
-        for lengths in inputs { Self.compare(lengths) }
+        for lengths in inputs { try Self.checkCanonicalTable(lengths) }
 
         var random = UInt64(4876)
         for size in 1 ... 288 {
@@ -106,7 +73,7 @@ struct DeflateHuffmanTests {
                 random = random &* 6_364_136_223_846_793_005 &+ 1
                 return Int((random >> 32) & 15)
             }
-            Self.compare(lengths)
+            try Self.checkCanonicalTable(lengths)
         }
     }
 

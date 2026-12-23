@@ -49,7 +49,7 @@ final class DataFlowSemaPhase: CompilerPhase {
 
         // Build the bundled declaration index from AST before synthetic registration,
         // but keep bundled SymbolTable header collection after synthetic type foundations.
-        var bundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
+        let sourceBundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
             BundledDeclarationIndex.build(
                 ast: ast,
                 symbols: symbols,
@@ -59,6 +59,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 includeUserSources: ctx.options.emit.isJVM && ctx.options.stdlibOnly
             )
         }
+        var bundledIndex = sourceBundledIndex
         let sema = SemaModule(
             symbols: symbols, types: types,
             bindings: bindings, diagnostics: ctx.diagnostics,
@@ -166,7 +167,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
 
         if ctx.options.emit.isJVM && ctx.options.stdlibOnly {
@@ -207,6 +209,8 @@ final class DataFlowSemaPhase: CompilerPhase {
                     types: types,
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
+                    importedStdlibTopLevelFunctionExtension: importDeferredWork.containsStdlibTopLevelFunctionExtension,
+                    nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
                 )
@@ -239,7 +243,8 @@ final class DataFlowSemaPhase: CompilerPhase {
                 initializeSourceBackedCloseableTypes(
                     symbols: symbols,
                     types: types,
-                    interner: ctx.interner
+                    interner: ctx.interner,
+                    jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
                 )
             }
         }
@@ -283,6 +288,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 files: filesToCollect, bundledIndex: bundledIndex
             )
         }
+        registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerGetFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
@@ -297,19 +303,13 @@ final class DataFlowSemaPhase: CompilerPhase {
                 .validate(type: underlying)
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
+        registerMissingCInteropNativeNullPointerFallback(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,
             bundledIndex: bundledIndex
-        )
-        // KSP-1332: the source declaration spells this as List<KTypeProjection>,
-        // while the compiler's residual List model represents covariant uses
-        // with an explicit out projection. Reapply that existing KType contract
-        // after source collection has claimed the old synthetic anchor.
-        patchKTypeArgumentsType(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner
         )
         patchKTypeParameterUpperBoundsType(
             symbols: symbols,
@@ -319,7 +319,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]
@@ -363,6 +364,37 @@ final class DataFlowSemaPhase: CompilerPhase {
             runBodyAnalysis(ast: ast, symbols: symbols, types: types, bindings: bindings, ctx: ctx)
         }
         ctx.storeSema(sema)
+    }
+
+    private func registerBuiltinArraySizeProperties(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let names = KnownCompilerNames(interner: interner)
+        let arrays = [
+            names.kotlinArrayFQName,
+            names.kotlinBooleanArrayFQName, names.kotlinByteArrayFQName, names.kotlinCharArrayFQName,
+            names.kotlinDoubleArrayFQName, names.kotlinFloatArrayFQName, names.kotlinIntArrayFQName,
+            names.kotlinLongArrayFQName, names.kotlinShortArrayFQName, names.kotlinUByteArrayFQName,
+            names.kotlinUShortArrayFQName, names.kotlinUIntArrayFQName, names.kotlinULongArrayFQName,
+        ]
+        for fqName in arrays {
+            guard let owner = symbols.lookupNominal(fqName: fqName) else { continue }
+            let propertyFQName = fqName + [names.size]
+            guard !symbols.lookupAll(fqName: propertyFQName).contains(where: { symbol in
+                symbols.parentSymbol(for: symbol) == owner && symbols.symbol(symbol)?.kind == .property
+            }) else { continue }
+
+            // Array length is a built-in read-only property, even without a
+            // stdlib artifact. A same-named extension function is not its getter.
+            let property = symbols.define(
+                kind: .property, name: names.size, fqName: propertyFQName,
+                declSite: nil, visibility: .public, flags: [.synthetic]
+            )
+            guard symbols.symbol(property)?.kind == .property else { continue }
+            symbols.setParentSymbol(owner, for: property)
+            symbols.setExternalLinkName("__kk_array_size", for: property)
+            symbols.setPropertyType(types.intType, for: property)
+        }
     }
 
     private func registerJvmSerializableSupertypes(
@@ -515,7 +547,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
 
         var importedStdlibKeys: Set<BundledMemberKey> = []
-        var retainedOverlaps: [BundledMemberKey: Bool] = [:]
+        var cPointerExtensionScope: [BundledMemberKey: Bool] = [:]
         // Imports can claim existing symbols out of definition order. Keep
         // allSymbols' original order so lazy placeholder creation has the
         // same effect on subsequent parent fixups.
@@ -530,8 +562,8 @@ final class DataFlowSemaPhase: CompilerPhase {
             // STDLIB-SHARED-012: Source-backed extension functions imported from a
             // stdlib artifact must be attached to their receiver nominal type so
             // collection/sequence member-call fallback resolution (which keys off
-            // parentSymbol == owner) can find them. Skip retained runtime-bridge
-            // overlaps so synthetic ABI stubs keep routing through kk_* entries.
+            // parentSymbol == owner) can find them. CPointer.get remains in
+            // lexical extension scope to preserve operator precedence.
             //
             // Member extensions (`fun T.m(...)` declared inside a nominal type)
             // must keep their declaring owner as parent: re-parenting them to
@@ -552,12 +584,11 @@ final class DataFlowSemaPhase: CompilerPhase {
             }
             guard nominalSymbol(for: Array(symbol.fqName.dropLast())) == nil else { continue }
             let retained: Bool
-            if let cached = retainedOverlaps[key] {
+            if let cached = cPointerExtensionScope[key] {
                 retained = cached
             } else {
-                retained = BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner)
-                    || BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner)
-                retainedOverlaps[key] = retained
+                retained = BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner)
+                cPointerExtensionScope[key] = retained
             }
             guard !retained else { continue }
             symbols.setParentSymbol(receiverSymbol, for: symbol.id)

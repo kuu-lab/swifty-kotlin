@@ -30,47 +30,6 @@ private func runWithStdin(_ source: String, moduleName: String, shellInvocation:
 struct CodegenBackendIOHelpersTests {
 
     @Test
-    func testCodegenBuildListProducesCorrectly() throws {
-        let source = """
-        fun main() {
-            val list = buildList {
-                add(1)
-                add(2)
-            }
-            println(list.size)
-            println(list.get(0))
-            println(list.get(1))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "BuildListRuntime", expected: "2\n1\n2\n")
-    }
-
-    @Test
-    func testCodegenBuildStringCapacityProducesCorrectly() throws {
-        let source = """
-        fun main() {
-            val positional = buildString(16) {
-                append("hello")
-                append(" world")
-            }
-            val named = buildString(capacity = 4) {
-                append("cap")
-            }
-            println(positional)
-            println(named)
-            try {
-                println(buildString(-1) { append("bad") })
-            } catch (e: Throwable) {
-                println("caught")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "BuildStringCapacityRuntime", expected: "hello world\ncap\ncaught\n")
-    }
-
-    @Test
     func testCodegenBuildStringAppendTypedValuesProducesCorrectly() throws {
         let source = """
         fun main() {
@@ -117,90 +76,6 @@ struct CodegenBackendIOHelpersTests {
         """
 
         try assertKotlinOutput(source, moduleName: "BuildStringBuilderRuntime", expected: "hello\nworld!\ncaught\n")
-    }
-
-    @Test
-    func testCodegenPrintlnNoArgUsesRuntimeNewlineHelper() throws {
-        let source = """
-        fun main() {
-            println()
-            println("after")
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNoArgRuntime", expected: "\nafter\n")
-    }
-
-    @Test
-    func testCodegenPrintlnNullableClassNullReceiverPrintsNull() throws {
-        let source = """
-        class Foo(val x: Int) {
-            override fun toString(): String = "Foo(" + x + ")"
-        }
-        fun main() {
-            val f: Foo? = null
-            println(f)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNullableClassNullRuntime", expected: "null\n")
-    }
-
-    @Test
-    func testCodegenPrintlnNullableClassNonNullReceiverCallsToString() throws {
-        let source = """
-        class Foo(val x: Int) {
-            override fun toString(): String = "Foo(" + x + ")"
-        }
-        fun main() {
-            val f: Foo? = Foo(42)
-            println(f)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNullableClassNonNullRuntime", expected: "Foo(42)\n")
-    }
-
-    @Test
-    func testCodegenPrintlnNullableDataClassNullReceiverPrintsNull() throws {
-        let source = """
-        data class Point(val x: Int, val y: Int)
-        fun main() {
-            val p: Point? = null
-            println(p)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNullableDataClassNullRuntime", expected: "null\n")
-    }
-
-    @Test
-    func testCodegenPrintlnNullableDataClassNonNullReceiverUsesGeneratedToString() throws {
-        let source = """
-        data class Point(val x: Int, val y: Int)
-        fun main() {
-            val p: Point? = Point(1, 2)
-            println(p)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNullableDataClassNonNullRuntime", expected: "Point(x=1, y=2)\n")
-    }
-
-    @Test
-    func testCodegenRequireLazyMessageUsesCapturedValue() throws {
-        let source = """
-        fun main() {
-            val suffix = "value"
-            try {
-                require(false) { suffix }
-            } catch (e: Throwable) {
-                println(e)
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "RequireLazyRuntime", expected: "java.lang.IllegalArgumentException: value\n")
     }
 
     @Test
