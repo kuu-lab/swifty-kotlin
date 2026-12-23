@@ -1256,6 +1256,20 @@ private fun case_list_filter_is_instance() {
     println(values.filterIsInstance<Int>())
 }
 
+private fun caseReifiedFilterDestinationUsesDeclaredTypeArguments() {
+    val mixed: Iterable<Any?> = listOf("a", 7, null, "b")
+    val destination = mutableListOf("start")
+    println(mixed.filterIsInstanceTo(destination = destination) === destination)
+    println(destination)
+    val indexed = mixed.asSequence()
+    val destination2 = mutableListOf<Int>()
+    println(indexed.filterIsInstanceTo(destination = destination2) === destination2)
+    println(destination2)
+    val destination3 = mutableListOf<Any>()
+    println(mixed.filterIsInstanceTo<String, MutableList<Any>>(destination = destination3) === destination3)
+    println(destination3)
+}
+
 private fun caseCodegenCollectionPlusHandlesListAndMapVariants() {
     val values = listOf(1, 2)
     println(values + 3)
@@ -6235,6 +6249,8 @@ fun main() {
     case_list_indexed_foreach_map_filter()
     println("[list_filter_is_instance]")
     case_list_filter_is_instance()
+    println("[filter_destination_uses_declared_reified_type]")
+    caseReifiedFilterDestinationUsesDeclaredTypeArguments()
     println("[list_fold_right]")
     case_list_fold_right()
     println("[codegen_collection_plus_handles_list_and_map_variants]")
