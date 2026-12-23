@@ -1881,8 +1881,6 @@ package struct KnownCompilerNames {
         primitiveArraySourceMemberNames = Set([
             "mapNotNull",
             "flatMap",
-            "find",
-            "findLast",
             "first",
             "firstOrNull",
             "last",
@@ -2091,7 +2089,6 @@ package struct KnownCompilerNames {
         builtinFlowMemberNames = Set([
             "map",
             "filter",
-            "take",
             "collect",
             "collectLatest",
             "toList",
