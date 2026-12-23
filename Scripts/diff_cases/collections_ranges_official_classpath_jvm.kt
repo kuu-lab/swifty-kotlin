@@ -2,6 +2,31 @@
 // DIFF_SKIP_NATIVE: Preserve the explicit official Kotlin classpath contract.
 // DIFF_JVM_RUNTIME_PARITY: official-class-with-classpath
 
+private var genericClampComparisonCount = 0
+private class GenericClampRank(val rank: Int) : Comparable<GenericClampRank> {
+    override fun compareTo(other: GenericClampRank): Int {
+        genericClampComparisonCount++
+        return rank.compareTo(other.rank)
+    }
+}
+private fun <T : Comparable<T>> clampGeneric(value: T, minimum: T): T =
+    value.coerceAtLeast(minimumValue = minimum)
+private fun GenericClampRank.coerceAtLeast(label: String): String = "$label:$rank"
+private fun caseGenericCoerceAtLeast() {
+    val low = GenericClampRank(-5)
+    val minimum = GenericClampRank(3)
+    val equal = GenericClampRank(3)
+    val high = GenericClampRank(9)
+    println(clampGeneric(low, minimum) === minimum)
+    println(clampGeneric(equal, minimum) === equal)
+    println(clampGeneric(high, minimum) === high)
+    println(genericClampComparisonCount)
+    println(clampGeneric("a", "b"))
+    println(clampGeneric("z", "b"))
+    println(high.coerceAtLeast(label = "lexical"))
+    println(2.coerceAtLeast(3))
+}
+
 private val rowsClosedFloatingPointRangesSupportContains = mutableListOf<String>()
 private fun <T> observeClosedFloatingPointRangesSupportContains(value: T) {
     val text = value.toString()
@@ -360,6 +385,8 @@ fun main() {
     println("[map_higher_order_functions_use_bundled_stdlib]")
     caseMapHigherOrderFunctionsUseBundledStdlib()
     check(rowsMapHigherOrderFunctionsUseBundledStdlib == listOf("missing-default", "0", "1", "insert-default", "5", "5", "{a=5}", "{A=1}", "{a=10}", "{a=1}", "{a=1}"))
+    println("[generic_coerce_at_least]")
+    caseGenericCoerceAtLeast()
     println("[map_for_each_supports_entry_destructuring]")
     caseMapForEachSupportsEntryDestructuring()
     check(rowsMapForEachSupportsEntryDestructuring == listOf("view:3", "click:1", "view=3", "click=1", "[view]=3", "[click]=1"))
