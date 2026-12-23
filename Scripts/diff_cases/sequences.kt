@@ -89,6 +89,20 @@ private fun caseSequenceBuilderYieldAllLazy() {
     println(edgeSequenceBuilderYieldAllLazyCounter <= 1)
 }
 
+private fun caseSequenceBuilderYieldAndIterableYieldAll() {
+    val seq = sequence {
+        yield(1)
+        yieldAll(listOf(2, 3, 4))
+        yield(5)
+    }
+    println(seq.toList())
+    val chars = sequence {
+        yield('a')
+        this.yield('b')
+    }
+    println(chars.toList())
+}
+
 private fun caseGenerateSequenceChar() {
     println(generateSequence('A') { null }.toList())
     println(generateSequence('A') { if (it == 'A') 'B' else null }.toList())
@@ -221,6 +235,14 @@ private fun caseForInGenericObjectExpressionSequenceExecution() {
     }
 }
 
+private class SequenceToMapProbeKey(val value: Int, val trace: MutableList<String>) {
+    override fun hashCode(): Int {
+        trace.add("key:$value")
+        return value
+    }
+    override fun equals(other: Any?): Boolean = other is SequenceToMapProbeKey && value == other.value
+}
+
 private fun caseSequenceToMapOneShotRuntime() {
     var pairEvaluations = 0
     val destination = mutableMapOf<Int, Int>()
@@ -239,6 +261,53 @@ private fun caseSequenceToMapOneShotRuntime() {
     } catch (error: IllegalStateException) {
         println("one-shot")
     }
+
+    val trace = mutableListOf<String>()
+    val observed = mutableListOf<Boolean>()
+    val values = sequenceOf(1, 2, 1).map {
+        observed.add(if (it == 2) trace.contains("key:1") else trace.contains("key:2"))
+        Pair(SequenceToMapProbeKey(it, trace), if (observed.size == 3) 9 else it)
+    }
+    val map = values.toMap()
+    val visible = mutableListOf<Pair<Int, Int>>()
+    for (entry in map.entries) visible.add(Pair(entry.key.value, entry.value))
+    println(observed)
+    println(visible)
+}
+
+private fun sequenceProbeSource(label: String, items: Int, trace: MutableList<String>): Sequence<Int> =
+    object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            trace.add("iterator:$label")
+            return object : Iterator<Int> {
+                var seen = 0
+                override fun hasNext(): Boolean {
+                    trace.add("hasNext:$label:$seen")
+                    return seen < items
+                }
+                override fun next(): Int {
+                    trace.add("next:$label:$seen")
+                    if (seen >= items) throw NoSuchElementException()
+                    return ++seen
+                }
+            }
+        }
+    }
+
+private fun traceIfEmptyProbes(items: Int) {
+    val trace = mutableListOf<String>()
+    val it = sequenceProbeSource("source", items, trace).ifEmpty {
+        trace.add("default")
+        sequenceProbeSource("fallback", 2, trace)
+    }.iterator()
+    println(trace)
+    println(it.hasNext())
+    println(it.hasNext())
+    println(it.next())
+    println(it.next())
+    println(it.hasNext())
+    println(it.hasNext())
+    println(trace)
 }
 
 private fun caseEmptySequenceTerminals() {
@@ -247,6 +316,9 @@ private fun caseEmptySequenceTerminals() {
     println(empty.count())
     println(empty.toList())
     println(empty.firstOrNull())
+
+    traceIfEmptyProbes(2)
+    traceIfEmptyProbes(0)
 }
 
 private fun caseSequenceFirstRuntime() {
@@ -416,6 +488,17 @@ fun caseSequenceShortCircuit(): String {
     return "$first|${visited.joinToString(",")}"
 }
 
+private class SequenceLastIndexKey(val id: Int, val onCompare: ((Int) -> Unit)? = null) {
+    override fun equals(other: Any?): Boolean {
+        if (other !is SequenceLastIndexKey) return false
+        val callback = onCompare ?: return false
+        callback(other.id)
+        return id == other.id
+    }
+
+    override fun hashCode(): Int = id
+}
+
 private fun caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne() {
     val ints = sequenceOf(1, 2, 3, 2)
     println(ints.lastIndexOf(2))
@@ -424,6 +507,24 @@ private fun caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne()
     val words = sequenceOf("alpha", "beta", "alpha")
     println(words.lastIndexOf("alpha"))
     println(words.lastIndexOf("gamma"))
+
+    val comparisons = mutableListOf<Int>()
+    val keys = sequenceOf(SequenceLastIndexKey(3), SequenceLastIndexKey(5), SequenceLastIndexKey(4), SequenceLastIndexKey(3))
+    println(keys.lastIndexOf(element = SequenceLastIndexKey(3) { comparisons.add(it) }))
+    println(comparisons)
+    println(sequenceOf<Int?>(null, 1, null).lastIndexOf(null))
+
+    val throwing = sequenceOf(SequenceLastIndexKey(1), SequenceLastIndexKey(2)).map {
+        if (it.id == 2) throw IllegalArgumentException("upstream")
+        it
+    }
+    comparisons.clear()
+    try {
+        println(throwing.lastIndexOf(SequenceLastIndexKey(1) { comparisons.add(it) }))
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    println(comparisons)
 }
 
 private fun caseMigratedSequenceLastOrNullReturnsLastElementOrNull() {
@@ -483,6 +584,31 @@ private fun caseEdgeSequencePartition() {
     println(odds)
     println(emptyYes.size)
     println(emptyNo.size)
+
+    val events = mutableListOf<String>()
+    val nullable = sequenceOf<Int?>(1, null, 2).map {
+        events.add("read:$it")
+        it
+    }
+    val (present, missing) = nullable.partition(predicate = {
+        events.add("test:$it")
+        it != null
+    })
+    println(present)
+    println(missing)
+    println(events)
+
+    val laterFailure = sequenceOf(1, 2).map {
+        if (it == 2) throw IllegalArgumentException("later iterator failure")
+        it
+    }
+    try {
+        println(laterFailure.partition { throw IllegalStateException("first predicate failure") })
+    } catch (failure: IllegalStateException) {
+        println(failure.message)
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
 }
 
 private fun caseEdgeSequenceNoneOverloads() {
@@ -528,11 +654,60 @@ private fun caseEdgeSequenceSumOfSelectorException() {
         println("IllegalStateException")
         println(seenBeforeException)
     }
+
+    val trace = mutableListOf<String>()
+    val doubles: (Int) -> Double = { value ->
+        trace.add("double:$value")
+        value * 0.5
+    }
+    val values = sequenceOf(1, 2, 3).map { value ->
+        trace.add("read:$value")
+        value
+    }
+    println(values.sumOf(selector = doubles))
+    println(trace)
+
+    val integers: (Int) -> Int = { throw IllegalStateException("selector first") }
+    try {
+        val throwing = sequenceOf(1, 2).map { value ->
+            if (value == 2) throw IllegalStateException("iterator later")
+            value
+        }
+        println(throwing.sumOf(selector = integers))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMinus() {
     println((sequenceOf(1, 2, 3, 2) - 2).toList())
     println(sequenceOf(1, 2, 3).minus(99).toList())
+
+    var otherReads = 0
+    var sourceReads = 0
+    var exclude = 2
+    val source = sequenceOf(1, 2, 3).map {
+        sourceReads += 1
+        it
+    }
+    val other = sequenceOf(0).map {
+        otherReads += 1
+        exclude
+    }
+    val retained = source.minus(other)
+    println("$sourceReads/$otherReads")
+    println(retained.toList())
+    println("$sourceReads/$otherReads")
+    exclude = 3
+    println(retained.toList())
+    println("$sourceReads/$otherReads")
+    val singlePass = sequenceOf(1, 2, 3).minus(sequenceOf(2).constrainOnce())
+    println(singlePass.toList())
+    try {
+        println(singlePass.toList())
+    } catch (_: IllegalStateException) {
+        println("right-hand sequence already consumed")
+    }
 }
 
 private fun caseEdgeSourceSeqTerminalHof() {
@@ -645,6 +820,37 @@ private fun caseEdgeSequenceMaxRuntime() {
 private fun caseEdgeSequenceMaxOfOrNull() {
     println(sequenceOf(3, 1, 4, 2).maxOfOrNull { -it })
     println(emptySequence<Int>().maxOfOrNull { it } == null)
+
+    val events = mutableListOf<String>()
+    val doubles: (Int) -> Double = {
+        events.add("key:$it")
+        it.toDouble() * 0.5
+    }
+    val values = sequenceOf(2, 1, 3).map {
+        events.add("read:$it")
+        it
+    }
+    println(values.maxOf(selector = doubles))
+    println(events)
+
+    val floatIdentity: (Float) -> Float = { it }
+    val doubleIdentity: (Double) -> Double = { it }
+    println(sequenceOf(1.0f, Float.NaN, 2.0f).maxOf(selector = floatIdentity).isNaN())
+    println(sequenceOf(1.0, Double.NaN, 2.0).maxOfOrNull(selector = doubleIdentity)?.isNaN())
+    println(1.0f / sequenceOf(-0.0f, 0.0f).maxOfOrNull(selector = floatIdentity)!!)
+    println(1.0 / sequenceOf(-0.0, 0.0).maxOf(selector = doubleIdentity))
+    println(emptySequence<Float>().maxOfOrNull(selector = floatIdentity))
+    println(emptySequence<Double>().maxOfOrNull(selector = doubleIdentity))
+    try {
+        val fail: (Int) -> Float = { throw IllegalStateException("selector first") }
+        val throwing = sequenceOf(1, 2).map {
+            if (it == 2) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.maxOf(selector = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMinOrNull() {
@@ -655,11 +861,66 @@ private fun caseEdgeSequenceMinOrNull() {
 private fun caseEdgeSequenceMaxByOrNullRuntime() {
     println(sequenceOf(3, 1, 4, 2).maxByOrNull { -it })
     println(emptySequence<Int>().maxByOrNull { it } == null)
+
+    val calls = mutableListOf<String>()
+    val key: (Int) -> Int = { value ->
+        calls.add("key:$value")
+        value % 10
+    }
+    println(sequenceOf(42).maxBy(selector = key))
+    println(sequenceOf(42).minBy(selector = key))
+    println(sequenceOf(42).maxByOrNull(selector = key))
+    println(sequenceOf(42).minByOrNull(selector = key))
+    println(calls)
+    val values = sequenceOf(12, 19, 29, 32).map {
+        calls.add("read:$it")
+        it
+    }
+    println(values.maxByOrNull(selector = key))
+    println(calls)
+
+    val fail: (Int) -> Int = { throw IllegalStateException("selector first") }
+    try {
+        val throwing = sequenceOf(1, 2, 3).map {
+            if (it == 3) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.minBy(selector = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMinWithOrNull() {
     println(sequenceOf(5, 2, 3).minWithOrNull(reverseOrder<Int>()))
     println(emptySequence<Int>().minWithOrNull(reverseOrder<Int>()) == null)
+
+    val trace = mutableListOf<String>()
+    val key = Comparator<Int> { left, right ->
+        trace.add("compare:$left:$right")
+        (left % 10).compareTo(right % 10)
+    }
+    val values = sequenceOf(12, 19, 29, 32).map {
+        trace.add("read:$it")
+        it
+    }
+    println(values.maxWith(comparator = key))
+    println(trace)
+    println(sequenceOf(12, 19, 29, 32).minWith(comparator = key))
+    println(sequenceOf(12, 19, 29, 32).maxWithOrNull(comparator = key))
+    println(sequenceOf(12, 19, 29, 32).minWithOrNull(comparator = key))
+    println(emptySequence<Int>().maxWithOrNull(comparator = key))
+
+    val fail = Comparator<Int> { _, _ -> throw IllegalStateException("comparator first") }
+    try {
+        val throwing = sequenceOf(1, 2, 3).map {
+            if (it == 3) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.minWithOrNull(comparator = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMinWith() {
@@ -672,9 +933,36 @@ private fun caseEdgeSequenceMinWith() {
     }
 }
 
+private class SequenceExtremaKey(
+    val key: Int,
+    val label: String,
+    val trace: MutableList<String>
+) : Comparable<SequenceExtremaKey> {
+    override fun compareTo(other: SequenceExtremaKey): Int {
+        trace.add("compare:$label:${other.label}")
+        return key.compareTo(other.key)
+    }
+}
+
 private fun caseEdgeSequenceMaxOrNull() {
     println(sequenceOf(3, 1, 4, 2).maxOrNull())
     println(emptySequence<Int>().maxOrNull() == null)
+
+    val trace = mutableListOf<String>()
+    val first = SequenceExtremaKey(2, "first", trace)
+    val second = SequenceExtremaKey(1, "second", trace)
+    val tied = SequenceExtremaKey(2, "tied", trace)
+    val values = sequenceOf(first, second, tied).map {
+        trace.add("read:${it.label}")
+        it
+    }
+    println(values.maxOrNull()?.label)
+    println(trace)
+    trace.clear()
+    println(values.minOrNull()?.label)
+    println(trace)
+    println(emptySequence<SequenceExtremaKey>().maxOrNull() == null)
+    println(emptySequence<SequenceExtremaKey>().minOrNull() == null)
 }
 
 private fun caseEdgeSequenceMinByOrNull() {
@@ -738,6 +1026,37 @@ private fun caseEdgeSequenceMinOf() {
         println("${t::class.simpleName}")
         println("caught")
     }
+
+    val events = mutableListOf<String>()
+    val doubles: (Int) -> Double = {
+        events.add("key:$it")
+        it.toDouble() * 0.5
+    }
+    val values = sequenceOf(2, 1, 3).map {
+        events.add("read:$it")
+        it
+    }
+    println(values.minOf(selector = doubles))
+    println(events)
+
+    val floatIdentity: (Float) -> Float = { it }
+    val doubleIdentity: (Double) -> Double = { it }
+    println(sequenceOf(1.0f, Float.NaN, 2.0f).minOf(selector = floatIdentity).isNaN())
+    println(sequenceOf(1.0, Double.NaN, 2.0).minOfOrNull(selector = doubleIdentity)?.isNaN())
+    println(1.0f / sequenceOf(0.0f, -0.0f).minOfOrNull(selector = floatIdentity)!!)
+    println(1.0 / sequenceOf(0.0, -0.0).minOf(selector = doubleIdentity))
+    println(emptySequence<Float>().minOfOrNull(selector = floatIdentity))
+    println(emptySequence<Double>().minOfOrNull(selector = doubleIdentity))
+    try {
+        val fail: (Int) -> Float = { throw IllegalStateException("selector first") }
+        val throwing = sequenceOf(1, 2).map {
+            if (it == 2) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.minOf(selector = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMin() {
@@ -760,6 +1079,32 @@ private fun caseEdgeSequenceMaxOfRuntime() {
         println("${e::class.simpleName}")
         println("empty")
     }
+
+    val trace = mutableListOf<String>()
+    val key: (Int) -> String = {
+        trace.add("key:$it")
+        it.toString()
+    }
+    val values = sequenceOf(2, 19, 29, 3).map {
+        trace.add("read:$it")
+        it
+    }
+    println(values.maxOf(selector = key))
+    println(trace)
+    println(sequenceOf(2, 19, 29, 3).minOf(selector = key))
+    println(sequenceOf(2, 19, 29, 3).maxOfOrNull(selector = key))
+    println(sequenceOf(2, 19, 29, 3).minOfOrNull(selector = key))
+    println(emptySequence<Int>().maxOfOrNull(selector = key))
+    try {
+        val fail: (Int) -> String = { throw IllegalStateException("selector first") }
+        val throwing = sequenceOf(1, 2).map {
+            if (it == 2) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.minOf(selector = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
 }
 
 private fun caseEdgeSequenceMinBy() {
@@ -781,6 +1126,37 @@ private fun caseEdgeSequenceMaxWith() {
     } catch (t: Throwable) {
         println("${t::class.simpleName}")
         println("caught")
+    }
+
+    val trace = mutableListOf<String>()
+    val compare = Comparator<String> { left, right ->
+        trace.add("cmp:$left:$right")
+        left.length.compareTo(right.length)
+    }
+    val convert: (Int) -> String = { value ->
+        trace.add("key:$value")
+        value.toString()
+    }
+    val values = sequenceOf(2, 19, 29, 3).map {
+        trace.add("read:$it")
+        it
+    }
+    println(values.maxOfWith(comparator = compare, selector = convert))
+    println(trace)
+    println(sequenceOf(2, 19, 29, 3).minOfWith(comparator = compare, selector = convert))
+    println(sequenceOf(2, 19, 29, 3).maxOfWithOrNull(comparator = compare, selector = convert))
+    println(sequenceOf(2, 19, 29, 3).minOfWithOrNull(comparator = compare, selector = convert))
+    println(emptySequence<Int>().maxOfWithOrNull(comparator = compare, selector = convert))
+
+    val fail: (Int) -> String = { throw IllegalStateException("selector first") }
+    try {
+        val throwing = sequenceOf(1, 2).map {
+            if (it == 2) throw IllegalStateException("iterator later")
+            it
+        }
+        println(throwing.minOfWith(comparator = compare, selector = fail))
+    } catch (error: IllegalStateException) {
+        println(error.message)
     }
 }
 
@@ -844,12 +1220,66 @@ private fun caseEdgeSequenceChunkedTransformEdgeCases() {
     println(labels.toList())
 }
 
+private fun caseArtifactSequenceChunkedTransformCaptures() {
+    val s = sequenceOf(1, 2, 3, 4, 5)
+    println(s.chunked(2) { it.sum() }.toList())
+    println(s.chunked(2).toList())
+    println(listOf(1, 2, 3, 4, 5).chunked(2) { it.sum() })
+
+    val bonus = 100
+    println(s.chunked(2) { it.sum() + bonus }.toList())
+    val prefix = "chunk:"
+    println(s.chunked(2) { prefix + it.joinToString("+") }.toList())
+    println(s.chunked(2) { it.toList() }.toList())
+    println(emptySequence<Int>().chunked(2) { it.sum() }.toList())
+
+    // The callback escapes into both the sequence and its iterator.
+    var calls = 0
+    val chunks = s.chunked(2) {
+        calls = calls + 1
+        it.sum()
+    }
+    println(calls)
+    println(chunks.take(1).toList())
+    println(calls)
+    println(chunks.toList())
+    println(calls)
+
+    try {
+        s.chunked(2) { throw IllegalStateException("transform") }.toList()
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    try {
+        s.chunked(0) { it.sum() }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
 private fun caseEdgeSequenceOrEmptyEdgeCases() {
     val missing: Sequence<Int>? = null
     val present: Sequence<Int>? = sequenceOf(1, 2, 3)
 
     println(missing.orEmpty().toList())
     println(present.orEmpty().toList())
+}
+
+private fun caseSeededRandomSharedShuffleAndRangeState() {
+    val r1 = Random(7)
+    val r2 = Random(7)
+
+    val list1 = listOf(1, 2, 3, 4, 5).shuffled(r1)
+    val list2 = listOf(1, 2, 3, 4, 5).shuffled(r2)
+    println(list1 == list2)
+
+    val seq1 = sequenceOf(1, 2, 3, 4, 5).shuffled(r1).toList()
+    val seq2 = sequenceOf(1, 2, 3, 4, 5).shuffled(r2).toList()
+    println(seq1 == seq2)
+
+    val range1 = (1..100).random(r1)
+    val range2 = (1..100).random(r2)
+    println(range1 == range2)
 }
 
 private fun caseEdgeSequenceShuffledEdgeCases() {
@@ -1381,6 +1811,29 @@ private fun case_sequence_reduce_indexed_or_null() {
         sequenceOf(42)
             .reduceIndexedOrNull { index, acc, value -> acc + index * value }
     )
+}
+
+private class IterableSequenceIteratorTracker : Iterable<Int> {
+    var opens = 0
+    var value = 1
+
+    override fun iterator(): Iterator<Int> {
+        opens += 1
+        return listOf(value).iterator()
+    }
+}
+
+private fun wrapTrackedIterableAsSequence(values: Iterable<Int>): Sequence<Int> = values.asSequence()
+
+private fun caseIterableAsSequenceDefersIteratorOpening() {
+    val tracker = IterableSequenceIteratorTracker()
+    val sequence = wrapTrackedIterableAsSequence(tracker)
+    println(tracker.opens)
+    tracker.value = 2
+    println(sequence.first())
+    tracker.value = 3
+    println(sequence.first())
+    println(tracker.opens)
 }
 
 private fun caseSequenceAsSequenceLowering() {
@@ -2052,10 +2505,14 @@ fun main() {
     caseEdgeSequenceChunkedEdgeCases()
     println("[edge_sequence_chunked_transform_edge_cases]")
     caseEdgeSequenceChunkedTransformEdgeCases()
+    println("[artifact_sequence_chunked_transform_captures]")
+    caseArtifactSequenceChunkedTransformCaptures()
     println("[edge_sequence_or_empty_edge_cases]")
     caseEdgeSequenceOrEmptyEdgeCases()
     println("[edge_sequence_shuffled_edge_cases]")
     caseEdgeSequenceShuffledEdgeCases()
+    println("[seeded_random_shared_shuffle_and_range_state]")
+    caseSeededRandomSharedShuffleAndRangeState()
     println("[edge_sequence_require_no_nulls_edge_cases]")
     caseEdgeSequenceRequireNoNullsEdgeCases()
     println("[edge_sequence_reversed_edge_cases]")
@@ -2140,6 +2597,8 @@ fun main() {
     caseGenerateSequenceFilterIsInstance()
     println("[SequenceBuilderYieldAllLazy]")
     caseSequenceBuilderYieldAllLazy()
+    println("[sequence_builder_yield_and_iterable_yield_all]")
+    caseSequenceBuilderYieldAndIterableYieldAll()
     println("[sequence_lazy]")
     case_sequence_lazy()
     println("[migrated_sequence_join_to_dispatches_to_user_appendable]")
@@ -2152,6 +2611,8 @@ fun main() {
     case_sequence_reduce_indexed_or_null()
     println("[sequence_as_sequence_lowering]")
     caseSequenceAsSequenceLowering()
+    println("[iterable_as_sequence_defers_iterator_opening]")
+    caseIterableAsSequenceDefersIteratorOpening()
     println("[sequence_take_drop_runtime_plan]")
     caseSequenceTakeDropRuntimePlan()
     println("[lazy_predicate_pull_counts]")
@@ -2210,6 +2671,8 @@ fun main() {
     case_sequence_yieldall_range()
     println("[sequence_flatmap_callbacks]")
     case_sequence_flatmap_callbacks()
+    println("[sequence_predicate_index_traversal]")
+    caseSequencePredicateIndexTraversal()
     println("[edge_sequence_terminal_ops]")
     caseEdgeSequenceTerminalOps()
     println("[edge_sequence_first_variants_unbounded]")
@@ -2227,6 +2690,46 @@ private fun case_sequence_flatmap_callbacks() {
     fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
         sequenceOf(1, 2).flatMap(transform).toList()
     println(collect { listOf(it * 2) })
+}
+
+private fun caseSequencePredicateIndexTraversal() {
+    val events = mutableListOf<String>()
+    val source = sequenceOf(1, 2, 3, 4).map {
+        events.add("read:$it")
+        it
+    }
+    println(source.indexOfFirst(predicate = {
+        events.add("test:$it")
+        it == 2
+    }))
+    println(events)
+    events.clear()
+    println(source.indexOfLast(predicate = {
+        events.add("test:$it")
+        it % 2 == 0
+    }))
+    println(events)
+
+    val laterFailure = sequenceOf(1, 2).map {
+        if (it == 2) throw IllegalArgumentException("later iterator failure")
+        it
+    }
+    try {
+        println(laterFailure.indexOfFirst { it == 1 })
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    try {
+        println(laterFailure.indexOfLast { throw IllegalStateException("first predicate failure") })
+    } catch (failure: IllegalStateException) {
+        println(failure.message)
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    println(sequenceOf<Int?>(1, null, null).indexOfFirst { it == null })
+    println(sequenceOf<Int?>(1, null, null).indexOfLast { it == null })
+    println(emptySequence<Int>().indexOfFirst { true })
+    println(emptySequence<Int>().indexOfLast { true })
 }
 
 private fun caseEdgeSequenceTerminalOps() {
