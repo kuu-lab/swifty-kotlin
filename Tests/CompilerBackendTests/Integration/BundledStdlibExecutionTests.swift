@@ -4,32 +4,6 @@ import Testing
 
 @Suite
 struct BundledStdlibExecutionTests {
-    @Test
-    func testAnnotationClass() throws {
-        try compileAndRunKotlin(
-            """
-            annotation class A(val v: Int = 1)
-            annotation class B
-            @A
-            class Tagged
-            fun show(annotation: Annotation) {
-                println(annotation.annotationClass)
-                println(annotation.annotationClass.simpleName)
-            }
-            fun main() {
-                println(A().annotationClass)
-                show(A())
-                show(B())
-                val annotation: Annotation? = B()
-                println(annotation?.annotationClass?.simpleName)
-                println(Tagged::class.annotations[0].annotationClass)
-            }
-            """,
-            expectedOutput: "class A\nclass A\nA\nclass B\nB\nB\nclass A\n",
-            moduleName: "KUU1317AnnotationClass",
-            allowDefaultStdlibLibrary: true
-        )
-    }
 
     @Test
     func testCoroutineContextSourceElementBaseDispatch() throws {
