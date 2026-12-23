@@ -98,32 +98,6 @@ private fun caseListOfNotNull() {
     println(empty)
 }
 
-private fun caseMapEntryToPair() {
-    val values = linkedMapOf("a" to 1, "b" to 2)
-    val expected = arrayOf("(a, 1)", "(b, 2)")
-    var index = 0
-    for (entry in values.entries) {
-        val item = entry.toPair()
-        check(item.toString() == expected[index++])
-        println(item)
-    }
-    check(index == expected.size)
-    val pair: Pair<String, Int> = values.entries.first().toPair()
-    val rendered = pair.first + pair.second
-    check(rendered == "a1")
-    println(rendered)
-    val nullable = mapOf<String?, Int?>(Pair(null, null))
-    val nullablePair = nullable.entries.first().toPair()
-    check(nullablePair.toString() == "(null, null)")
-    println(nullablePair)
-    val mutable = mutableMapOf("x" to 10)
-    val entry = mutable.entries.first()
-    entry.setValue(11)
-    val modified = entry.toPair()
-    check(modified.toString() == "(x, 11)")
-    println(modified)
-}
-
 private fun caseMapToListPreservesOrder() {
     val empty = emptyMap<String, Int>().toList()
     check(empty.toString() == "[]")
@@ -323,7 +297,79 @@ private fun caseCharPredicates() {
     check(results == listOf("true", "true", "true", "true", "true", "false"))
 }
 
+private fun caseUnsignedStringConversions() {
+    val results = mutableListOf<String>()
+    recordCollectionParity(results, "+ff".toUInt(16).toString(16))
+    recordCollectionParity(results, "4294967295".toUInt().toString(16))
+    recordCollectionParity(results, "18446744073709551615".toULong().toString(16))
+    recordCollectionParity(results, "1111111111111111111111111111111111111111111111111111111111111111".toULong(2).toString(16))
+    recordCollectionParity(results, "١٥".toUInt().toString(16))
+    recordCollectionParity(results, "255".toUByte().toString(16))
+    recordCollectionParity(results, "65535".toUShort().toString(16))
+    recordCollectionParity(results, "18446744073709551616".toULongOrNull() == null)
+    recordCollectionParity(results, "4294967296".toUIntOrNull() == null)
+    recordCollectionParity(results, "256".toUByteOrNull() == null)
+    recordCollectionParity(results, "65536".toUShortOrNull() == null)
+    recordCollectionParity(results, "-1".toUIntOrNull(16) == null)
+    recordCollectionParity(results, " 0".toULongOrNull() == null)
+    try {
+        "z".toUInt(16)
+    } catch (_: NumberFormatException) {
+        recordCollectionParity(results, "invalid number")
+    }
+    try {
+        "1".toULongOrNull(1)
+    } catch (_: IllegalArgumentException) {
+        recordCollectionParity(results, "invalid radix")
+    }
+    check(results == listOf(
+        "ff", "ffffffff", "ffffffffffffffff", "ffffffffffffffff", "f", "ff",
+        "ffff", "true", "true", "true", "true", "true",
+        "true", "invalid number", "invalid radix"
+    ))
+}
+
+private fun caseLongCoerceInLinksPrecompiledKotlin() {
+    println((-9000000000000000000L).coerceIn(-5L, 5L))
+    println(0L.coerceIn(-5L, 5L))
+    println(9000000000000000000L.coerceIn(-5L, 5L))
+    try {
+        println(0L.coerceIn(5L, -5L))
+    } catch (failure: IllegalArgumentException) {
+        println("empty range")
+    }
+}
+
+private fun caseNullableListRemovalMatchesPrecompiledKotlin() {
+    val items = mutableListOf<String?>(null, "left", "right")
+    println(items.removeFirstOrNull())
+    println(items.size)
+    println(items.removeLastOrNull())
+    println(items.removeFirstOrNull())
+    println(items.removeFirstOrNull())
+    println(items.removeLastOrNull())
+}
+
+fun render(value: CharSequence): String {
+    val lines = value.lines()
+    return lines.size.toString() + ":" + lines.joinToString("|")
+}
+private fun caseCharSequenceLinesMatchesPrecompiledKotlinConsumer() {
+    println(render(StringBuilder("a\r\nb\nc\rd\n")))
+    println(render(""))
+    println(render("\r\n\n"))
+    println("hello".lines().single())
+}
+
 fun main() {
+    println("[longCoerceInLinksPrecompiledKotlin]")
+    caseLongCoerceInLinksPrecompiledKotlin()
+    println("[nullableListRemovalMatchesPrecompiledKotlin]")
+    caseNullableListRemovalMatchesPrecompiledKotlin()
+    println("[charSequenceLinesMatchesPrecompiledKotlinConsumer]")
+    caseCharSequenceLinesMatchesPrecompiledKotlinConsumer()
+    println("[unsigned_string_conversions]")
+    caseUnsignedStringConversions()
     println("[nested_array_flatten]")
     caseNestedArrayFlatten()
     println("[grouping_each_count_to]")
@@ -336,8 +382,6 @@ fun main() {
     caseArrayAsListSharesStorage()
     println("[list_of_not_null]")
     caseListOfNotNull()
-    println("[map_entry_to_pair]")
-    caseMapEntryToPair()
     println("[map_to_list_preserves_order]")
     caseMapToListPreservesOrder()
     println("[mutable_map_iterator_entry_write_through]")

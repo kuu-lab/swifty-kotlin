@@ -14,10 +14,13 @@ enum JVMBuiltins {
             strings.append(name); return strings.count - 1
         }
         func qualified(_ name: String, kind: Int = 0) -> Int {
-            let parts = name.split(separator: "/").map(String.init)
+            var parts = name.split(separator: "/").map(String.init)
+            let classifier = kind == 0 ? parts.removeLast().split(separator: ".").map(String.init) : []
+            let packageCount = parts.count
+            parts.append(contentsOf: classifier)
             var parent = -1
             for (i, part) in parts.enumerated() {
-                let item = Name(parent: parent, short: index(part), kind: i == parts.count - 1 ? kind : 1)
+                let item = Name(parent: parent, short: index(part), kind: i < packageCount ? 1 : 0)
                 if let existing = names.firstIndex(of: item) { parent = existing }
                 else { names.append(item); parent = names.count - 1 }
             }
@@ -39,12 +42,13 @@ enum JVMBuiltins {
         func property(_ name: String, _ type: Data) -> Data {
             var p = Proto(); p.int(11, 550); p.int(2, index(name)); p.data(3, type); p.int(7, 38); return p.bytes
         }
-        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil) {
+        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, nestedClasses: [String] = []) {
             var p = Proto(); p.int(1, flags); p.int(3, qualified(name))
             for (i, pair) in parameters.enumerated() {
                 var t = Proto(); t.int(1, i); t.int(2, index(pair.0)); t.int(4, pair.1); t.data(5, type("kotlin/Any", nullable: true)); p.data(5, t.bytes)
             }
             for type in supertypes { p.data(6, type) }
+            for nestedClass in nestedClasses { p.int(7, index(nestedClass)) }
             if let constructor {
                 var c = Proto(); c.int(1, 6)
                 for (name, type) in constructor {
@@ -134,12 +138,14 @@ enum JVMBuiltins {
         c.declaration("kotlin/collections/Collection", flags: 102, parameters: [("E", 1)], supertypes: [t("Iterable", [e])], functions: [c.function("isEmpty", b), c.function("contains", b, [("element", e)], flags: 294)], properties: [c.property("size", i)])
         c.declaration("kotlin/collections/List", flags: 102, parameters: [("E", 1)], supertypes: [t("Collection", [e])], functions: [c.function("get", e, [("index", i)], flags: 294), c.function("indexOf", i, [("element", e)])])
         c.declaration("kotlin/collections/Set", flags: 102, parameters: [("E", 1)], supertypes: [t("Collection", [e])])
-        c.declaration("kotlin/collections/Map", flags: 102, parameters: [("K", 2), ("V", 1)], supertypes: [c.type("kotlin/Any")], functions: [c.function("get", c.parameterType(1, nullable: true), [("key", k)], flags: 294), c.function("containsKey", b, [("key", k)]), c.function("containsValue", b, [("value", v)]), c.function("isEmpty", b)], properties: [c.property("size", i), c.property("keys", t("Set", [k])), c.property("values", t("Collection", [v]))])
+        c.declaration("kotlin/collections/Map", flags: 102, parameters: [("K", 2), ("V", 1)], supertypes: [c.type("kotlin/Any")], functions: [c.function("get", c.parameterType(1, nullable: true), [("key", k)], flags: 294), c.function("containsKey", b, [("key", k)]), c.function("containsValue", b, [("value", v)]), c.function("isEmpty", b)], properties: [c.property("size", i), c.property("keys", t("Set", [k])), c.property("values", t("Collection", [v])), c.property("entries", t("Set", [t("Map.Entry", [k, v])]))], nestedClasses: ["Entry"])
+        c.declaration("kotlin/collections/Map.Entry", flags: 102, parameters: [("K", 1), ("V", 1)], supertypes: [c.type("kotlin/Any")], properties: [c.property("key", k), c.property("value", v)])
         c.declaration("kotlin/collections/MutableIterable", flags: 102, parameters: [("T", 1)], supertypes: [t("Iterable", [e])])
         c.declaration("kotlin/collections/MutableCollection", flags: 102, parameters: [("E", 2)], supertypes: [t("Collection", [e]), t("MutableIterable", [e])], functions: [c.function("add", b, [("element", e)]), c.function("remove", b, [("element", e)]), c.function("clear", unit)])
         c.declaration("kotlin/collections/MutableList", flags: 102, parameters: [("E", 2)], supertypes: [t("List", [e]), t("MutableCollection", [e])], functions: [c.function("set", e, [("index", i), ("element", e)], flags: 294), c.function("removeAt", e, [("index", i)])])
         c.declaration("kotlin/collections/MutableSet", flags: 102, parameters: [("E", 2)], supertypes: [t("Set", [e]), t("MutableCollection", [e])])
-        c.declaration("kotlin/collections/MutableMap", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map", [k, v])], functions: [c.function("put", c.parameterType(1, nullable: true), [("key", k), ("value", v)]), c.function("remove", c.parameterType(1, nullable: true), [("key", k)]), c.function("clear", unit)])
+        c.declaration("kotlin/collections/MutableMap", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map", [k, v])], functions: [c.function("put", c.parameterType(1, nullable: true), [("key", k), ("value", v)]), c.function("remove", c.parameterType(1, nullable: true), [("key", k)]), c.function("clear", unit)], properties: [c.property("entries", t("MutableSet", [t("MutableMap.MutableEntry", [k, v])]))], nestedClasses: ["MutableEntry"])
+        c.declaration("kotlin/collections/MutableMap.MutableEntry", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map.Entry", [k, v])], functions: [c.function("setValue", v, [("newValue", v)])])
         return [("kotlin/kotlin.kotlin_builtins", root.emit()), ("kotlin/collections/collections.kotlin_builtins", c.emit())]
     }
 }
