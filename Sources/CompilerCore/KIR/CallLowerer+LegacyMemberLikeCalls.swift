@@ -9,7 +9,7 @@ extension CallLowerer {
     static let sourceBackedIterableCollectionMemberNames: Set<String> = [
         "all", "any", "none", "firstNotNullOf", "firstNotNullOfOrNull", "joinTo", "joinToString",
         "containsAll", "count", "isNotEmpty", "intersect", "last", "lastIndexOf", "lastOrNull",
-        "minus", "minusElement", "plus", "plusElement", "random", "randomOrNull",
+        "minus", "minusElement", "plusElement", "random", "randomOrNull",
         "min", "minBy", "minByOrNull", "minOf", "minOfOrNull", "minOfWith",
         "minOfWithOrNull", "minOrNull", "minWith", "minWithOrNull",
         "requireNoNulls", "reduceRight", "reduceRightIndexed", "reduceRightIndexedOrNull",
@@ -38,9 +38,7 @@ extension CallLowerer {
     ]
 
     static let sourceBackedListSearchNames: Set<String> = [
-        "find", "findLast", "indexOf", "indexOfFirst", "indexOfLast",
-        "lastIndexOf", "contains", "containsAll", "any", "all", "none",
-        "count", "binarySearch", "binarySearchBy",
+        "find", "findLast", "contains", "binarySearch", "binarySearchBy",
     ]
 
     static let sourceBackedArrayNames: Set<String> = [
