@@ -79,6 +79,19 @@ extension CollectionLiteralConstructionLoweringPass {
             return
         }
 
+        // An explicit argument to a selected ordinary declaration is not a
+        // member or extension receiver. Keep these calls out of shape-based
+        // collection pipeline, terminal and HOF rewrites. Calls already
+        // bound to a distinct runtime entry point keep their adapter path.
+        if let symbol, let symbols = ctx.sema?.symbols,
+           symbols.symbol(symbol)?.name == callee,
+           !symbols.isSyntheticStubSymbol(symbol),
+           let signature = symbols.functionSignature(for: symbol),
+           signature.receiverType == nil, signature.parameterTypes.count == arguments.count {
+            loweredBody.append(instruction)
+            return
+        }
+
         if rewriteArrayAndIteratorBridgeCall(
             symbol: symbol,
             callee: callee,
@@ -95,7 +108,10 @@ extension CollectionLiteralConstructionLoweringPass {
             return
         }
 
-        if shouldPreserveSourceBackedCall(
+        // A resolved destination extension owns its call. In particular, a
+        // user extension on a runtime-backed Sequence is not an unresolved
+        // collection operation just because it has the same short name.
+        if (callee == lookup.toCollectionName && symbol != nil) || shouldPreserveSourceBackedCall(
             symbol: symbol,
             arguments: arguments,
             module: module,
