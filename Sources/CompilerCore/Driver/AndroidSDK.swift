@@ -192,12 +192,4 @@ package enum AndroidSDKLocator {
         let path = toolPath(in: directory, named: name)
         return FileManager.default.isExecutableFile(atPath: path) ? path : nil
     }
-
-    private static func versionDescending(_ lhs: String, _ rhs: String) -> Bool {
-        versionAscending(rhs, lhs)
-    }
-
-    private static func versionAscending(_ lhs: String, _ rhs: String) -> Bool {
-        requireLeanResult(LeanParser.androidSDKVersionAscending(lhs, rhs))
-    }
 }

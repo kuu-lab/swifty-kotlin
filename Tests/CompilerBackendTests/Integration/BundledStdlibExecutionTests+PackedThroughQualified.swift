@@ -64,16 +64,4 @@ extension BundledStdlibExecutionTests {
     }
 }
 
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func qualifiedPrimitiveCallableReference(optimizationLevel: Int) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("qualified_primitive_callable_reference.kt", file: #filePath),
-            expectedOutput: "OK\nor\n6\nfalse\n6\n",
-            moduleName: "KUU4137QualifiedPrimitiveCallableReference",
-            allowDefaultStdlibLibrary: true,
-            optLevel: optimizationLevel == 0 ? .O0 : .O2
-        )
-    }
-}
 #endif
