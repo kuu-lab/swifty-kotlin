@@ -2125,7 +2125,6 @@ package struct KnownCompilerNames {
             "toMutableList",
             "copyOf",
             "get",
-            "contains",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([

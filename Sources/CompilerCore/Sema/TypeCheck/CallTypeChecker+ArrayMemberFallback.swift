@@ -267,18 +267,6 @@ extension CallTypeChecker {
         }
 
         let knownNames = KnownCompilerNames(interner: interner)
-        // Kotlin hides FloatArray/DoubleArray.contains. Do not accept an
-        // unresolved member and leave a dangling call for the linker.
-        if calleeName == knownNames.contains,
-           let receiverType = sema.bindings.exprTypes[receiverID],
-           let (_, receiverSymbol) = resolveClassTypeSymbol(
-               sema.types.makeNonNullable(receiverType), sema: sema
-           ),
-           receiverSymbol.fqName == knownNames.kotlinFloatArrayFQName
-               || receiverSymbol.fqName == knownNames.kotlinDoubleArrayFQName
-        {
-            return nil
-        }
         // Old libraries without the zero-argument kotlin.text declaration
         // carry only a CharArray bridge, never an arbitrary array conversion.
         if calleeName == knownNames.concatToString {
@@ -374,7 +362,6 @@ extension CallTypeChecker {
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
         case knownNames.get: 8
-        case knownNames.contains: 9
         case knownNames.concatToString: 11
         default:
             nil
