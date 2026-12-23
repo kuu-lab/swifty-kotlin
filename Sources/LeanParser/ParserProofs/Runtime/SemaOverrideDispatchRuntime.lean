@@ -220,14 +220,6 @@ private def ImplementationSummary.add (summary : ImplementationSummary) (impleme
     else
       summary
 
-private def ImplementationSummary.merge (left right : ImplementationSummary) : ImplementationSummary :=
-  let withFirst := match right.first with
-    | some implementation => left.add implementation
-    | none => left
-  match right.second with
-  | some implementation => withFirst.add implementation
-  | none => withFirst
-
 private def ImplementationSummary.conflictsWith (summary : ImplementationSummary) (implementation : Nat) : Bool :=
   match summary.first with
   | none => false
@@ -237,64 +229,32 @@ private def ImplementationSummary.conflictsWith (summary : ImplementationSummary
       | some second => second != implementation
       | none => false)
 
-private def overrideImplementationMap (providers : List InterfaceProvider) :
-    Std.HashMap Nat ImplementationSummary := Id.run do
+-- The transport map is owner -> ancestors. Index an overriding
+-- implementation under each owner it overrides, not under its own owner.
+-- Keeping up to two distinct implementation IDs is enough to answer whether
+-- an ancestor provider has a different overriding implementation.
+private def overridingImplementationsByAncestor
+    (ancestors : Std.HashMap Nat (Std.HashSet Nat))
+    (providers : List InterfaceProvider) : Std.HashMap Nat ImplementationSummary := Id.run do
   let mut result : Std.HashMap Nat ImplementationSummary := {}
   for provider in providers do
     if provider.isOverride then
-      result := result.insert provider.ownerInterface
-        ((result.getD provider.ownerInterface {}).add provider.implementation)
-  return result
-
-private def inheritedImplementations (ancestors : Std.HashMap Nat (Std.HashSet Nat))
-    (overrideByOwner : Std.HashMap Nat ImplementationSummary) (owner : Nat) : ImplementationSummary := Id.run do
-  let mut result : ImplementationSummary := {}
-  for ancestor in ancestors.getD owner {} do
-    result := result.merge (overrideByOwner.getD ancestor {})
+      for ancestor in ancestors.getD provider.ownerInterface {} do
+        result := result.insert ancestor ((result.getD ancestor {}).add provider.implementation)
   return result
 
 private def fastUncoveredProviders (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat → Bool)
-    (providers : List InterfaceProvider) : List InterfaceProvider := Id.run do
-  let overrideByOwner := overrideImplementationMap providers
-  let mut cache : Std.HashMap Nat ImplementationSummary := {}
-  let mut reversed : List InterfaceProvider := []
-  for candidate in providers do
-    if !covered candidate.ownerInterface then
-      let inherited ← match cache[candidate.ownerInterface]? with
-        | some summary => pure summary
-        | none => do
-          let summary := inheritedImplementations ancestors overrideByOwner candidate.ownerInterface
-          cache := cache.insert candidate.ownerInterface summary
-          pure summary
-      if !inherited.conflictsWith candidate.implementation then
-        reversed := candidate :: reversed
-  return reversed.reverse
+    (providers : List InterfaceProvider) : List InterfaceProvider :=
+  let overriding := overridingImplementationsByAncestor ancestors providers
+  providers.filter fun candidate =>
+    !covered candidate.ownerInterface &&
+      !(overriding.getD candidate.ownerInterface {}).conflictsWith candidate.implementation
 
-private def uniqueNatsInOrder (values : List Nat) : List Nat := Id.run do
-  let mut seen : Std.HashSet Nat := {}
-  let mut reversed := []
-  for value in values do
-    if !seen.contains value then
-      seen := seen.insert value
-      reversed := value :: reversed
-  return reversed.reverse
-
-private def fastClassify (superclassMembers : List Nat) (uncovered : List InterfaceProvider) :
-    Option Conflict :=
-  if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
-    some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
-  else do
-    let depth ← (uncovered.map (·.depth)).min?
-    let nearest := uncovered.filter (·.depth == depth)
-    let branches := uniqueNatsInOrder (nearest.map (·.directInterface))
-    let implementations := uniqueNatsInOrder (nearest.map (·.implementation))
-    if nearest.any (·.isConcrete) && 1 < implementations.length && 1 < branches.length then
-      some (.interfaces (branches.mergeSort (· ≤ ·)))
-    else none
-
-private def fastDecide (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat → Bool)
+-- Use the same classifier as the specification, whose @[csimp] theorem
+-- already selects the linear-time deduplication implementation.
+def fastDecide (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat → Bool)
     (superclassMembers : List Nat) (providers : List InterfaceProvider) : Option Conflict :=
-  fastClassify superclassMembers (fastUncoveredProviders ancestors covered providers)
+  classify superclassMembers (fastUncoveredProviders ancestors covered providers)
 
 @[export kswiftk_lean_diamond_override_compute]
 def compute (context inputCount : USize) : IO Unit := do
