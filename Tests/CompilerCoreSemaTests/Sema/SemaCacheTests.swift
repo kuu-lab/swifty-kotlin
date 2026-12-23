@@ -515,6 +515,108 @@ struct SemaCacheContextTests {
         #expect(cache.callResolutionMisses == 1, "First call should be a cache miss")
     }
 
+    @Test func callResolutionCacheTracksPriorityAnnotationChanges() {
+        let setup = makeSemaModule()
+        let name = setup.interner.intern("choose")
+        let signature = FunctionSignature(parameterTypes: [setup.types.intType], returnType: setup.types.intType)
+        let candidates = ["a", "b"].map { suffix in
+            let symbol = setup.symbols.define(
+                kind: .function, name: name, fqName: [setup.interner.intern(suffix), name],
+                declSite: nil, visibility: .public, flags: []
+            )
+            setup.symbols.setFunctionSignature(signature, for: symbol)
+            return symbol
+        }
+        let low = [MetadataAnnotationRecord(
+            annotationFQName: KnownCompilerAnnotation.lowPriorityInOverloadResolution.qualifiedName
+        )]
+        setup.symbols.setAnnotations(low, for: candidates[1])
+        let call = CallExpr(range: makeRange(), calleeName: name, args: [CallArg(type: setup.types.intType)])
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        #expect(resolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: setup.ctx).chosenCallee == candidates[0])
+        setup.symbols.setAnnotations([], for: candidates[1])
+        setup.symbols.setAnnotations(low, for: candidates[0])
+        let expected = OverloadResolver().resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: setup.ctx)
+        #expect(expected.chosenCallee == candidates[1])
+        #expect(resolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: setup.ctx).chosenCallee == expected.chosenCallee)
+        #expect(resolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: setup.ctx).chosenCallee == expected.chosenCallee)
+        #expect(cache.callResolutionMisses == 2)
+        #expect(cache.callResolutionHits == 1)
+    }
+
+    @Test func callResolutionCacheTracksDefaultOwnerSignatureChanges() {
+        let setup = makeSemaModule()
+        let name = setup.interner.intern("defaults")
+        let signature = FunctionSignature(parameterTypes: [setup.types.intType], returnType: setup.types.intType)
+        let owner = setup.symbols.define(
+            kind: .function, name: name, fqName: [setup.interner.intern("expect"), name],
+            declSite: nil, visibility: .public, flags: []
+        )
+        let actual = setup.symbols.define(
+            kind: .function, name: name, fqName: [setup.interner.intern("actual"), name],
+            declSite: nil, visibility: .public, flags: []
+        )
+        setup.symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [setup.types.intType], returnType: setup.types.intType,
+            valueParameterHasDefaultValues: [true]
+        ), for: owner)
+        setup.symbols.setFunctionSignature(signature, for: actual)
+        setup.symbols.setExpectActualLink(expect: owner, actual: actual)
+        let call = CallExpr(range: makeRange(), calleeName: name, args: [])
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        #expect(resolver.resolveCall(candidates: [actual], call: call, expectedType: nil, ctx: setup.ctx).chosenCallee == actual)
+        setup.symbols.setFunctionSignature(signature, for: owner)
+        let expected = OverloadResolver().resolveCall(candidates: [actual], call: call, expectedType: nil, ctx: setup.ctx)
+        #expect(expected.chosenCallee == nil)
+        let observed = resolver.resolveCall(candidates: [actual], call: call, expectedType: nil, ctx: setup.ctx)
+        #expect(observed.chosenCallee == expected.chosenCallee)
+        #expect(observed.diagnostic == expected.diagnostic)
+        #expect(cache.callResolutionMisses == 2)
+        #expect(cache.callResolutionHits == 0)
+    }
+
+    @Test func callResolutionCacheTracksNominalHierarchyChanges() {
+        let setup = makeSemaModule()
+        setup.types.symbolTable = setup.symbols
+        func nominal(_ spelling: String) -> SymbolID {
+            let name = setup.interner.intern(spelling)
+            return setup.symbols.define(
+                kind: .class, name: name, fqName: [name],
+                declSite: nil, visibility: .public, flags: []
+            )
+        }
+        let parent = nominal("Parent"), child = nominal("Child")
+        let parentType = setup.types.make(.classType(ClassType(classSymbol: parent)))
+        let childType = setup.types.make(.classType(ClassType(classSymbol: child)))
+        setup.types.setNominalDirectSupertypes([parent], for: child)
+        setup.symbols.setDirectSupertypes([parent], for: child)
+        let name = setup.interner.intern("accept")
+        let fn = setup.symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public, flags: []
+        )
+        setup.symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [parentType], returnType: setup.types.intType
+        ), for: fn)
+        let call = CallExpr(range: makeRange(), calleeName: name, args: [CallArg(type: childType)])
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        #expect(resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: setup.ctx).chosenCallee == fn)
+        setup.types.setNominalDirectSupertypes([], for: child)
+        setup.symbols.setDirectSupertypes([], for: child)
+        let expected = OverloadResolver().resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: setup.ctx)
+        #expect(expected.chosenCallee == nil)
+        let observed = resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: setup.ctx)
+        #expect(observed.chosenCallee == expected.chosenCallee)
+        #expect(observed.diagnostic == expected.diagnostic)
+        #expect(cache.callResolutionMisses == 2)
+        #expect(cache.callResolutionHits == 0)
+    }
+
     @Test func testCallResolutionCacheKeyDistinguishesDifferentCandidates() {
         let setup = makeSemaModule()
         let interner = setup.interner
