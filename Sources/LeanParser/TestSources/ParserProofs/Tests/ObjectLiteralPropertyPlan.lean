@@ -1,4 +1,4 @@
-import ParserProofs.ObjectLiteralPropertyPlan
+import ParserProofs.ObjectAccessorScan
 
 namespace ParserProofs.Tests
 

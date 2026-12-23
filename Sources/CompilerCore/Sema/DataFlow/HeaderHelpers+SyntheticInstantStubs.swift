@@ -46,8 +46,6 @@ extension DataFlowSemaPhase {
         )
 
         let instantMethods = instantMethodRows(of: instantSymbol, type: instantType, symbols: symbols, interner: interner)
-        instantMethods.fn("__kk_instant_epoch_seconds", "kk_instant_epoch_seconds", ret: longType)
-        instantMethods.fn("__kk_instant_nano_of_second", "kk_instant_nano_of_second", ret: intType)
         instantMethods.fn("__kk_instant_is_distant_past", "kk_instant_is_distant_past", ret: boolType)
         instantMethods.fn("__kk_instant_is_distant_future", "kk_instant_is_distant_future", ret: boolType)
         instantMethods.fn("__kk_instant_plus_duration", "kk_instant_plus_duration", [(name: "duration", type: durationType)], ret: instantType)

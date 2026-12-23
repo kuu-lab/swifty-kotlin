@@ -1,4 +1,4 @@
-import ParserProofs.BuiltinCompoundAssignment
+import ParserProofs.CompoundAssignmentPlanning
 
 namespace ParserProofs.Runtime.BuiltinCompoundAssignment
 

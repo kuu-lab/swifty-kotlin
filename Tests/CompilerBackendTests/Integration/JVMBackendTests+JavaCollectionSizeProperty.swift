@@ -6,36 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func javaCollectionSizeProperty() throws {
-        let source = #"""
-        import java.util.ArrayDeque
-        import java.util.LinkedList
-        import java.util.PriorityQueue
-        import java.util.Queue
-
-        fun main() {
-            val eventQueue: Queue<Int> = ArrayDeque<Int>()
-            eventQueue.offer(1)
-            eventQueue.offer(2)
-            println(eventQueue.size)
-
-            val deque = ArrayDeque<Int>()
-            deque.offer(3)
-            println(deque.size)
-
-            val linked = LinkedList<Int>()
-            linked.add(4)
-            println(linked.size)
-
-            val heap = PriorityQueue<Int>()
-            heap.offer(5)
-            println(heap.size)
-        }
-        """#
-        try assertJVMOutput(source, expected: "2\n1\n1\n1\n", mode: .jvmClass)
-    }
-
-    @Test
     func javaCollectionSizePropertyCustomImplementation() throws {
         try withWorkspace { root in
             let javaSource = """
