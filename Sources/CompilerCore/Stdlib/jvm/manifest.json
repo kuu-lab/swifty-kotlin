@@ -539,11 +539,6 @@
       "excludeFromStdlibBuild": false
     },
     {
-      "path": "declarations/ArrayFunctions.kt",
-      "virtualPath": "<kswiftk-jvm>/m20-arrays-runtime.kt",
-      "excludeFromStdlibBuild": false
-    },
-    {
       "path": "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/signed-array-quantifiers.kt",
       "excludeFromStdlibBuild": true,
