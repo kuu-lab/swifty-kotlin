@@ -2,6 +2,10 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.isDistantFuture
 import kotlin.time.isDistantPast
+import kotlin.experimental.and as bitAnd
+import kotlin.experimental.or as bitOr
+import kotlin.experimental.xor as bitXor
+import kotlin.experimental.inv as bitInv
 
 private fun caseBitwiseOperatorCallDerivedOperand() {
     val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -24,6 +28,62 @@ private fun caseBitwiseOperatorCallDerivedOperand() {
     println(valueL and 63L)
     println(0L xor valueL)
     println(valueL xor 0L)
+}
+
+private infix fun Byte.and(other: Byte): Byte = 42
+private infix fun Byte.or(other: Byte): Byte = 43
+private infix fun Byte.xor(other: Byte): Byte = 44
+private fun Byte.inv(): Byte = 45
+private infix fun Short.and(other: Short): String = "short and"
+private infix fun Short.or(other: Short): String = "short or"
+private infix fun Short.xor(other: Short): String = "short xor"
+private fun Short.inv(): String = "short inv"
+
+private fun caseScopedByteShortBitwiseExtensions() {
+    val b: Byte = 0x5A
+    val mask: Byte = 0x0F
+    val s: Short = 0x1234
+    val wideMask: Short = 0xFF
+    println(b and mask)
+    println(b.or(mask))
+    println(b.xor(mask))
+    println(b.inv())
+    println(s and wideMask)
+    println(s.or(wideMask))
+    println(s.xor(wideMask))
+    println(s.inv())
+    println(b bitAnd mask)
+    println(b.bitOr(mask))
+    println(b.bitXor(mask))
+    println(b.bitInv())
+    println(s bitAnd wideMask)
+    println(s.bitOr(wideMask))
+    println(s.bitXor(wideMask))
+    println(s.bitInv())
+
+    val nb: Byte? = b
+    val ns: Short? = s
+    println(nb?.and(mask))
+    println(nb?.or(mask))
+    println(nb?.xor(mask))
+    println(nb?.inv())
+    println(ns?.and(wideMask))
+    println(ns?.or(wideMask))
+    println(ns?.xor(wideMask))
+    println(ns?.inv())
+    println(nb?.bitAnd(mask))
+    println(nb?.bitInv())
+    println(ns?.bitOr(wideMask))
+    println(ns?.bitInv())
+
+    var calls: Int = 0
+    fun operand(): Byte { calls += 1; return mask }
+    val absent: Byte? = null
+    println(absent?.and(operand()))
+    println(absent?.bitAnd(operand()))
+    println(absent?.inv())
+    println(absent?.bitInv())
+    println(calls)
 }
 
 private fun caseBitwiseOrAccumulatorLoop() {
@@ -152,6 +212,44 @@ fun box(): String {
     return "OK"
 }
 
+private fun caseMeasureNanoTimeReturnsNonNegativeLong() {
+    val elapsed = kotlin.system.measureNanoTime {
+        var sum = 0L
+        for (i in 1..100) sum += i
+    }
+    println(elapsed >= 0)
+}
+
+private fun caseMeasureNanoTimeBlockBodyExecutes() {
+    var executed = false
+    val elapsed = kotlin.system.measureNanoTime {
+        executed = true
+    }
+    println(executed)
+    println(elapsed >= 0)
+}
+
+private fun caseMeasureNanoTimeSideEffectsAreVisible() {
+    var counter = 0
+    kotlin.system.measureNanoTime {
+        counter += 1
+        counter += 1
+        counter += 1
+    }
+    println(counter)
+}
+
+private fun caseMeasureNanoTimeNestedCalls() {
+    val outer = kotlin.system.measureNanoTime {
+        val inner = kotlin.system.measureNanoTime {
+            var x = 0
+            for (i in 1..10) x += i
+        }
+        println(inner >= 0)
+    }
+    println(outer >= 0)
+}
+
 private fun caseTypedBlockGetterIncrement() {
     println("[typed_block_getter_increment]")
     println(box())
@@ -172,6 +270,62 @@ private fun caseBlockGetterIndependentType() {
     println(allDone.toString())
     println(allDone as Boolean)
     println(allDone as Any)
+}
+
+private fun caseMeasureTimeMillisBlockBodyExecutes() {
+    var executed = false
+    val elapsed = kotlin.system.measureTimeMillis {
+        executed = true
+    }
+    println(executed)
+    println(elapsed >= 0)
+}
+
+private fun caseMeasureTimeMillisNestedCalls() {
+    val outer = kotlin.system.measureTimeMillis {
+        val inner = kotlin.system.measureTimeMillis {
+            var x = 0
+            for (i in 1..10) x += i
+        }
+        println(inner >= 0)
+    }
+    println(outer >= 0)
+}
+
+private fun throwMeasureTimeMillisFixture() {
+    throw IllegalStateException("boom")
+}
+
+private fun caseMeasureTimeMillisPropagatesExceptionFromBlock() {
+    try {
+        kotlin.system.measureTimeMillis(::throwMeasureTimeMillisFixture)
+        println("not reached")
+    } catch (e: IllegalStateException) {
+        println("caught " + e.message)
+    }
+    try {
+        kotlin.system.measureTimeMillis { throw IllegalStateException("lambda") }
+    } catch (e: IllegalStateException) {
+        println("caught " + e.message)
+    }
+}
+
+private fun caseMeasureTimeMillisReturnsNonNegativeLong() {
+    val elapsed = kotlin.system.measureTimeMillis {
+        var sum = 0L
+        for (i in 1..100) sum += i
+    }
+    println(elapsed >= 0)
+}
+
+private fun caseMeasureTimeMillisSideEffectsAreVisible() {
+    var counter = 0
+    kotlin.system.measureTimeMillis {
+        counter += 1
+        counter += 1
+        counter += 1
+    }
+    println(counter)
 }
 
 fun combine(a: Int, b: Int): String = "$a,$b"
@@ -212,8 +366,18 @@ fun main() {
     caseTypedBlockGetterIncrement()
     caseBlockGetterIndependentType()
     caseUnaryPlusLocalSnapshot()
+    println("[measure_nano_time_nonnegative]")
+    caseMeasureNanoTimeReturnsNonNegativeLong()
+    println("[measure_nano_time_block_executes]")
+    caseMeasureNanoTimeBlockBodyExecutes()
+    println("[measure_nano_time_side_effects]")
+    caseMeasureNanoTimeSideEffectsAreVisible()
+    println("[measure_nano_time_nested_calls]")
+    caseMeasureNanoTimeNestedCalls()
     println("[bitwise_or_accumulator_loop]")
     caseBitwiseOrAccumulatorLoop()
+    println("[scoped_byte_short_bitwise_extensions]")
+    caseScopedByteShortBitwiseExtensions()
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
     println("[CombinedMillisNanoTimeCompatibility]")
     caseCombinedMillisNanoTimeCompatibility()
@@ -224,6 +388,16 @@ fun main() {
     println("[indexed_compound_mixed_floating]")
     caseIndexedCompoundMixedFloating()
     caseIndexedMixedArithmetic()
+    println("[MeasureTimeMillisBlockBodyExecutes]")
+    caseMeasureTimeMillisBlockBodyExecutes()
+    println("[MeasureTimeMillisNestedCalls]")
+    caseMeasureTimeMillisNestedCalls()
+    println("[MeasureTimeMillisPropagatesExceptionFromBlock]")
+    caseMeasureTimeMillisPropagatesExceptionFromBlock()
+    println("[MeasureTimeMillisReturnsNonNegativeLong]")
+    caseMeasureTimeMillisReturnsNonNegativeLong()
+    println("[MeasureTimeMillisSideEffectsAreVisible]")
+    caseMeasureTimeMillisSideEffectsAreVisible()
 }
 
 private fun caseCombinedMillisNanoTimeCompatibility() {
@@ -316,6 +490,20 @@ private fun caseIndexedMixedArithmetic() {
     println("[local_initialized_from_variable_snapshots_value]")
     caseLocalInitializedFromVariableSnapshotsValue()
     println("[indexed_unsigned_and_byte] $quotient:${unsigned[0]}:$previousByte:${bytes[0]}")
+    println("[increment_decrement_extension_operator_with_default_argument]")
+    caseIncrementDecrementExtensionOperatorWithDefaultArgument()
+    println("[increment_decrement_local_operator_capturing_default_argument]")
+    caseIncrementDecrementLocalOperatorCapturingDefaultArgument()
+    println("[increment_decrement_writes_back_nullable_smartcast_values]")
+    caseIncrementDecrementWritesBackNullableSmartcastValues()
+    println("[indexed_prefix_and_postfix_evaluate_target_and_virtual_operator_once]")
+    caseIndexedPrefixAndPostfixEvaluateTargetAndVirtualOperatorOnce()
+    println("[postfix_increment_passes_captures_to_local_extension_operator]")
+    casePostfixIncrementPassesCapturesToLocalExtensionOperator()
+    println("[user_defined_iterator_over_instance_field_collection]")
+    caseUserDefinedIteratorOverInstanceFieldCollection()
+    println("[user_defined_iterator_over_instance_field_int_array]")
+    caseUserDefinedIteratorOverInstanceFieldIntArray()
 }
 
 private class IncDecFixtureCounter {
@@ -367,4 +555,171 @@ private fun caseLocalInitializedFromVariableSnapshotsValue() {
     val copied = text
     text += "y"
     println("copied=" + copied + " text=" + text)
+}
+
+private var incDecGlobalDefaultResult = "fail"
+
+private class IncDecGlobalDefaultFixture
+
+private operator fun IncDecGlobalDefaultFixture.inc(s: String = "OK"): IncDecGlobalDefaultFixture { incDecGlobalDefaultResult = s; return this }
+private operator fun IncDecGlobalDefaultFixture.dec(s: String = "KO"): IncDecGlobalDefaultFixture { incDecGlobalDefaultResult = s; return this }
+
+private fun caseIncrementDecrementExtensionOperatorWithDefaultArgument() {
+    var a = IncDecGlobalDefaultFixture()
+    a++
+    ++a
+    println(incDecGlobalDefaultResult)
+    a--
+    --a
+    println(incDecGlobalDefaultResult)
+}
+
+private var incDecLocalDefaultResult = "fail"
+
+private class IncDecLocalDefaultFixture
+
+private fun caseIncrementDecrementLocalOperatorCapturingDefaultArgument() {
+    val tag = "OK"
+    operator fun IncDecLocalDefaultFixture.inc(s: String = tag): IncDecLocalDefaultFixture { incDecLocalDefaultResult = s; return this }
+    var a = IncDecLocalDefaultFixture()
+    a++
+    println(incDecLocalDefaultResult)
+}
+
+private class FloatCounter(initial: Float) {
+    private var raw = initial
+    var value: Float
+        get() = raw
+        set(newValue) { raw = newValue }
+}
+
+private fun caseIncrementDecrementWritesBackNullableSmartcastValues() {
+    var i: Int?
+    i = 10
+    val oldI = i++
+    println("int=$oldI/$i")
+
+    var statementByte: Byte? = 0
+    if (statementByte != null) statementByte--
+    println("statement-byte=$statementByte")
+
+    var byte: Byte? = 0
+    if (byte != null) {
+        val oldByte = byte--
+        println("byte=$oldByte/$byte")
+    }
+
+    var float: Float? = 1.0f
+    if (float != null) {
+        val oldFloat = float++
+        println("float=$oldFloat/$float")
+    }
+
+    var prefix: Byte? = 1
+    if (prefix != null) {
+        val newPrefix = ++prefix
+        println("prefix=$newPrefix/$prefix")
+    }
+
+    val values = mutableListOf(2)
+    values[0]--
+    println("element=${values[0]}")
+
+    val counter = FloatCounter(1.0f)
+    val oldProperty = counter.value++
+    println("property=$oldProperty/${counter.value}")
+}
+
+private open class Counter(val value: Int) {
+    open operator fun inc(): Counter = Counter(-1)
+    open operator fun dec(): Counter = Counter(-1)
+}
+
+private class StepCounter(value: Int) : Counter(value) {
+    override fun inc(): Counter {
+        println("inc")
+        return StepCounter(value + 3)
+    }
+    override fun dec(): Counter {
+        println("dec")
+        return StepCounter(value - 2)
+    }
+}
+
+private fun getArray(values: Array<Counter>): Array<Counter> {
+    println("array")
+    return values
+}
+
+private fun getIndex(): Int {
+    println("index")
+    return 0
+}
+
+private fun caseIndexedPrefixAndPostfixEvaluateTargetAndVirtualOperatorOnce() {
+    val values = arrayOf<Counter>(StepCounter(10))
+    val old = getArray(values)[getIndex()]++
+    println("post=${old.value}/${values[0].value}")
+    val new = --getArray(values)[getIndex()]
+    println("pre=${new.value}/${values[0].value}")
+}
+
+private fun incDecLocalCaptureBox(): String {
+    val sb = StringBuilder()
+    operator fun String.inc(): String {
+        sb.append(this)
+        return this
+    }
+    var s = "A"
+    s++
+    return sb.toString()!!
+}
+
+private fun casePostfixIncrementPassesCapturesToLocalExtensionOperator() { println(incDecLocalCaptureBox()) }
+
+private class Entry(val first: Int, val second: Int)
+
+private class EntryIterator(private val values: MutableList<Entry>) {
+    private var index = 0
+    operator fun hasNext(): Boolean = index < values.size
+    operator fun next(): Entry = values[index++]
+}
+
+private class EntryBag(private val values: MutableList<Entry>) {
+    operator fun iterator(): EntryIterator = EntryIterator(values)
+}
+
+private fun caseUserDefinedIteratorOverInstanceFieldCollection() {
+    val bag = EntryBag(mutableListOf(Entry(1, 2), Entry(3, 4), Entry(5, 6)))
+    val entries = bag.iterator()
+    var sum = 0
+    while (entries.hasNext()) {
+        val e = entries.next()
+        sum += e.first + e.second
+    }
+    println("manual=" + sum)
+
+    var forSum = 0
+    for (e in EntryBag(mutableListOf(Entry(1, 2), Entry(3, 4)))) {
+        forSum += e.first + e.second
+    }
+    println("forin=" + forSum)
+}
+
+private class IntArrayIterator(private val values: IntArray) {
+    private var index = 0
+    operator fun hasNext(): Boolean = index < values.size
+    operator fun next(): Int = values[index++]
+}
+
+private class IntArrayBag(private val values: IntArray) {
+    operator fun iterator(): IntArrayIterator = IntArrayIterator(values)
+}
+
+private fun caseUserDefinedIteratorOverInstanceFieldIntArray() {
+    var sum = 0
+    for (v in IntArrayBag(intArrayOf(1, 2, 3, 4))) {
+        sum += v
+    }
+    println("intarray=" + sum)
 }

@@ -1,0 +1,48 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct ListSliceOverloadResolutionTests {
+    private static let rangeShape = "package kotlin.ranges; class IntRange"
+    private static let sliceDeclarations = """
+    package kotlin.collections
+
+    fun <T> List<T>.slice(indices: IntRange): List<T> = this
+    fun <T> List<T>.slice(indices: Iterable<Int>): List<T> = this
+    """
+
+    @Test
+    func doesNotIgnoreAnUndeclaredSliceArgumentLabel() throws {
+        let ctx = try semaContext(from: [Self.rangeShape, Self.sliceDeclarations, """
+        fun invalid(list: List<Int>, indices: IntRange): List<Int> = list.slice(wrong = indices)
+        """], expecting: [.error(atLeast: true)])
+        let sema = try #require(ctx.sema)
+        let slice = ["kotlin", "collections", "slice"].map(ctx.interner.intern)
+        #expect(!sema.bindings.callBindings.values.contains { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName == slice
+        })
+    }
+
+    @Test
+    func distinguishesDeclaredRangeAndIterableSliceParameters() throws {
+        let ctx = try semaContext(from: [Self.rangeShape, Self.sliceDeclarations, """
+        fun ranged(list: List<String>, indices: IntRange): List<String> = list.slice(indices = indices)
+        fun many(list: List<String>, indices: Iterable<Int>): List<String> = list.slice(indices)
+        """])
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "collections", "slice"].map(ctx.interner.intern)
+        let chosen = sema.bindings.callBindings.values.map(\.chosenCallee).filter {
+            sema.symbols.symbol($0)?.fqName == fqName
+        }
+        #expect(Set(chosen).count == 2)
+        let names = chosen.compactMap { id -> String? in
+            guard let parameter = sema.symbols.functionSignature(for: id)?.parameterTypes.first,
+                  case let .classType(classType) = sema.types.kind(of: parameter),
+                  let symbol = sema.symbols.symbol(classType.classSymbol)
+            else { return nil }
+            return ctx.interner.resolve(symbol.name)
+        }
+        #expect(Set(names) == ["IntRange", "Iterable"])
+    }
+}
