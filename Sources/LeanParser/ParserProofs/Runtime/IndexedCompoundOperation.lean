@@ -1,4 +1,4 @@
-import ParserProofs.IndexedCompoundOperation
+import ParserProofs.FrontendOperators
 
 namespace ParserProofs.Runtime.IndexedCompoundOperation
 
