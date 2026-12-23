@@ -23,6 +23,7 @@ enum WasmRuntimeHelpers {
         "kk_array_of",
         "kk_empty_array",
         "kk_array_of_nulls",
+        "__kk_array_copyOf",
         "kk_array_get_inbounds",
         "kk_array_get",
         "kk_array_set",
@@ -620,6 +621,9 @@ enum WasmRuntimeHelpers {
             code.end()
             code.end()
             code.localGet(1)
+        case "__kk_array_copyOf":
+            extraLocals = 2
+            emitArrayCopyBody(&code, ctx: ctx)
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
