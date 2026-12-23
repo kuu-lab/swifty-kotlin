@@ -138,6 +138,22 @@ private fun case_sequence_edge_cases() {
 }
 
 // KSP-651: source-backed sequence factory overloads and lifecycle semantics.
+private fun exitFromFind(values: Sequence<Int>): Int {
+    values.find { if (it == 2) return 42; false }
+    return -1
+}
+private fun case_sequence_inline_find() {
+    var reads = 0
+    val source = sequenceOf(1, 2, 3).map { reads++; it }
+    println(source.find { it == 2 })
+    println(reads)
+    println(source.find { it == 9 })
+    println(reads)
+    println(emptySequence<Int>().find { true })
+    println(sequenceOf<String?>(null, "one").find { it == null })
+    println(exitFromFind(sequenceOf(1,2,3)))
+}
+
 private fun case_sequence_factories_source_backed() {
     val repeated = generateSequence({
         10
@@ -628,6 +644,8 @@ fun main() {
     case_sequence_drop_distinct_zip()
     println("[sequence_edge_cases]")
     case_sequence_edge_cases()
+    println("[sequence_inline_find]")
+    case_sequence_inline_find()
     println("[sequence_factories_source_backed]")
     case_sequence_factories_source_backed()
     println("[sequence_forEach_flatMap]")
