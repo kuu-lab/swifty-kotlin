@@ -1,4 +1,4 @@
-import ParserProofs.AbstractMemberDelegationTraversal
+import ParserProofs.InheritedMemberPlanning
 
 namespace ParserProofs.Runtime.AbstractMemberDelegationTraversalScan
 
