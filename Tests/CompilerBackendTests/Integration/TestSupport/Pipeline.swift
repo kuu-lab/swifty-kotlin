@@ -58,7 +58,7 @@ func makeCompilationContext(
     searchPaths: [String] = [],
     irFlags: [String] = [],
     frontendFlags: [String] = [],
-    includeStdlib: Bool? = true,
+    includeStdlib: Bool = false,
     interner: StringInterner? = nil,
     diagnostics: DiagnosticEngine? = nil,
     stdlibOnly: Bool = false,
@@ -74,7 +74,7 @@ func makeCompilationContext(
         searchPaths: searchPaths,
         irFlags: irFlags,
         frontendFlags: frontendFlags,
-        includeStdlib: includeStdlib ?? true,
+        includeStdlib: includeStdlib,
         interner: interner,
         diagnostics: diagnostics,
         stdlibOnly: stdlibOnly,
@@ -96,7 +96,10 @@ func withCompiledLibrary(
         .path
     defer { try? FileManager.default.removeItem(atPath: libraryBase + ".kklib") }
     try withTemporaryFile(contents: source) { path in
-        let ctx = makeCompilationContext(
+        if includeStdlib {
+            TestStdlibCache.shared.prepare()
+        }
+        let ctx = CompilerTestSupport.makeCompilationContext(
             inputs: [path],
             moduleName: moduleName,
             emit: .library,
@@ -110,18 +113,4 @@ func withCompiledLibrary(
         try CodegenPhase().run(ctx)
     }
     try body(libraryBase + ".kklib")
-}
-
-func makeContextFromSource(
-    _ source: String,
-    allowDefaultStdlibLibrary: Bool = true
-) -> CompilationContext {
-    let fakePath = FileManager.default.temporaryDirectory
-        .appendingPathComponent(UUID().uuidString + ".kt").path
-    let ctx = makeCompilationContext(
-        inputs: [fakePath],
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-    )
-    _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
-    return ctx
 }

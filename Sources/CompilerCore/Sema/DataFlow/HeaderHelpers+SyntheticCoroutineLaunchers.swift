@@ -214,16 +214,18 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "awaitCancellation",
-            packageFQName: coroutinesPkg,
-            parameters: [],
-            returnType: types.nothingType,
-            externalLinkName: "kk_await_cancellation",
-            isSuspend: true,
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("awaitCancellation"), arity: 0) {
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "awaitCancellation",
+                packageFQName: coroutinesPkg,
+                parameters: [],
+                returnType: types.nothingType,
+                externalLinkName: "kk_await_cancellation",
+                isSuspend: true,
+                symbols: symbols,
+                interner: interner
+            )
+        }
         registerSyntheticCoroutineTopLevelFunction(
             named: "ensureActive",
             packageFQName: coroutinesPkg,
