@@ -1,7 +1,7 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
-    func usesKotlinZipWithNextPairOverload(_ chosenCallee: SymbolID?, sema: SemaModule) -> Bool {
+    func usesKotlinZipPairOverload(_ chosenCallee: SymbolID?, sema: SemaModule) -> Bool {
         guard let chosenCallee else { return false }
         return sema.symbols.isSourceBackedSymbol(chosenCallee) && !sema.symbols.isSyntheticStubSymbol(chosenCallee)
     }
@@ -172,24 +172,6 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
-        let comparatorOnlyCallees: Set<InternedString> = [
-            interner.intern("kk_list_maxWith"),
-            interner.intern("kk_list_maxWithOrNull"),
-            interner.intern("kk_list_minWith"),
-            interner.intern("kk_list_minWithOrNull"),
-        ]
-        if comparatorOnlyCallees.contains(loweredCallee),
-           finalArguments.count == 2
-        {
-            let comparatorArgs = makeComparatorObjectArgumentPair(
-                loweredComparatorID: finalArguments[1],
-                sema: sema,
-                arena: arena,
-                instructions: &instructions
-            )
-            return [finalArguments[0]] + comparatorArgs
-        }
-
         let comparatorSelectorCallees: Set<InternedString> = [
             interner.intern("kk_list_maxOfWith"),
             interner.intern("kk_list_maxOfWithOrNull"),
