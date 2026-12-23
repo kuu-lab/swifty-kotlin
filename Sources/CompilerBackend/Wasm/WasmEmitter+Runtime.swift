@@ -320,6 +320,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_math_scalb", "__kk_math_scalb_float",
         "__kk_double_ulp", "__kk_float_ulp",
         "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
         "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits",
@@ -1695,6 +1696,9 @@ enum WasmRuntimeHelpers {
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
+        case "__kk_math_scalb", "__kk_math_scalb_float":
+            extraLocals = 7
+            emitScalbBody(&code, localBase: argumentCount, fractionBits: name == "__kk_math_scalb_float" ? 23 : 52)
         case "__kk_double_ulp", "__kk_float_ulp":
             extraLocals = 1
             emitUlpBody(&code, exponentLocal: argumentCount, fractionBits: name == "__kk_double_ulp" ? 52 : 23)
@@ -2259,6 +2263,170 @@ enum WasmRuntimeHelpers {
 }
 
 extension WasmRuntimeHelpers {
+    /// Math.scalb uses one correctly rounded power-of-two scaling. Normalize
+    /// finite significands, adjust the exponent in i64, then round once when
+    /// the result is subnormal. No host floating-point or memory dependency.
+    static func emitScalbBody(_ code: inout WasmCode, localBase: Int, fractionBits: Int) {
+        let isFloat = fractionBits == 23
+        let largestExponent: Int64 = isFloat ? 255 : 2047
+        let signBit: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        let implicitBit = Int64(1) << fractionBits
+        let fractionMask = implicitBit - 1
+        let sign = localBase
+        let exponent = localBase + 1
+        let significand = localBase + 2
+        let shift = localBase + 3
+        let quotient = localBase + 4
+        let half = localBase + 5
+        let remainder = localBase + 6
+
+        code.localGet(0)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.localSet(sign)
+        code.localGet(0)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64ShrU)
+        code.i64Const(largestExponent)
+        code.op(WasmOpcode.i64And)
+        code.localSet(exponent)
+        code.localGet(0)
+        code.i64Const(fractionMask)
+        code.op(WasmOpcode.i64And)
+        code.localSet(significand)
+
+        // Preserve signed zeros, infinities and NaNs.
+        code.localGet(exponent)
+        code.i64Const(largestExponent)
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(exponent)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(significand)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32And)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.localGet(0)
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // Normalize a nonzero subnormal (at most fractionBits shifts).
+        code.localGet(exponent)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(1)
+        code.localSet(exponent)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(significand)
+        code.i64Const(implicitBit)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(significand)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Shl)
+        code.localSet(significand)
+        code.localGet(exponent)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(exponent)
+        code.br(0)
+        code.end()
+        code.end()
+        code.elseBranch()
+        code.localGet(significand)
+        code.i64Const(implicitBit)
+        code.op(WasmOpcode.i64Or)
+        code.localSet(significand)
+        code.end()
+
+        code.localGet(exponent)
+        code.localGet(1)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(exponent)
+
+        code.localGet(exponent)
+        code.i64Const(largestExponent)
+        code.op(WasmOpcode.i64GeS)
+        code.openIf()
+        code.localGet(sign)
+        code.i64Const(largestExponent << fractionBits)
+        code.op(WasmOpcode.i64Or)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // A normal result is exact. A rounded subnormal can become the
+        // least normal encoding, so keep the carry from the rounded fraction.
+        code.localGet(exponent)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64GeS)
+        code.openIf()
+        code.localGet(sign)
+        code.localGet(exponent)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64Shl)
+        code.op(WasmOpcode.i64Or)
+        code.localGet(significand)
+        code.i64Const(fractionMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Or)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.i64Const(1)
+        code.localGet(exponent)
+        code.op(WasmOpcode.i64Sub)
+        code.localTee(shift)
+        code.i64Const(Int64(fractionBits + 1))
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.localGet(sign)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(significand)
+        code.localGet(shift)
+        code.op(WasmOpcode.i64ShrU)
+        code.localSet(quotient)
+        code.localGet(significand)
+        code.localGet(quotient)
+        code.localGet(shift)
+        code.op(WasmOpcode.i64Shl)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(remainder)
+        code.i64Const(1)
+        code.localGet(shift)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64Shl)
+        code.localSet(half)
+        // Round nearest, ties to even, using exact discarded integer bits.
+        code.localGet(remainder)
+        code.localGet(half)
+        code.op(WasmOpcode.i64GtU)
+        code.localGet(remainder)
+        code.localGet(half)
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(quotient)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32And)
+        code.op(WasmOpcode.i32Or)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localGet(quotient)
+        code.op(WasmOpcode.i64Add)
+        code.localGet(sign)
+        code.op(WasmOpcode.i64Or)
+    }
+
     /// Compute positive spacing from the unbiased magnitude, keeping the raw-bit ABI.
     static func emitUlpBody(_ code: inout WasmCode, exponentLocal: Int, fractionBits: Int) {
         let maxExponent: Int64 = fractionBits == 52 ? 2047 : 255
