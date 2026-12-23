@@ -2,6 +2,7 @@ import kotlin.reflect.*
 import kotlin.reflect.full.memberExtensionFunctions
 import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
+import kotlin.reflect.typeOf as reflectedType
 import kotlin.reflect.full.starProjectedType
 
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
@@ -143,7 +144,7 @@ class MemberExtensionHost {
 private fun caseTypeOfNothingKotlinName() {
     println(typeOf<Nothing?>())
     println(typeOf<List<Nothing>>())
-    println(typeOf<List<Nothing?>>())
+    println(reflectedType<List<Nothing?>>())
     println(typeOf<Map<String, Nothing>>())
     val classifier = typeOf<List<Nothing>>().arguments[0].type!!.classifier as KClass<*>
     println(classifier)

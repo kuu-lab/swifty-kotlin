@@ -9,7 +9,7 @@ extension CallLowerer {
     static let sourceBackedIterableCollectionMemberNames: Set<String> = [
         "all", "any", "none", "firstNotNullOf", "firstNotNullOfOrNull", "joinTo", "joinToString",
         "containsAll", "count", "isNotEmpty", "intersect", "last", "lastIndexOf", "lastOrNull",
-        "minus", "minusElement", "plus", "plusElement", "random", "randomOrNull",
+        "minus", "minusElement", "plusElement", "random", "randomOrNull",
         "min", "minBy", "minByOrNull", "minOf", "minOfOrNull", "minOfWith",
         "minOfWithOrNull", "minOrNull", "minWith", "minWithOrNull",
         "requireNoNulls", "reduceRight", "reduceRightIndexed", "reduceRightIndexedOrNull",
@@ -38,15 +38,7 @@ extension CallLowerer {
     ]
 
     static let sourceBackedListSearchNames: Set<String> = [
-        "find", "findLast", "indexOf", "indexOfFirst", "indexOfLast",
-        "lastIndexOf", "contains", "containsAll", "any", "all", "none",
-        "count", "binarySearch", "binarySearchBy",
-    ]
-
-    static let sourceBackedArrayNames: Set<String> = [
-        "IntArray", "LongArray", "ShortArray", "ByteArray",
-        "CharArray", "BooleanArray", "DoubleArray", "FloatArray",
-        "UByteArray", "UShortArray", "UIntArray", "ULongArray", "Array",
+        "find", "findLast", "contains", "binarySearch", "binarySearchBy",
     ]
 
     // swiftlint:disable cyclomatic_complexity function_body_length
@@ -185,6 +177,7 @@ extension CallLowerer {
             ?? arena.exprType(loweredReceiverID)
         if let memberReceiverType,
            CallLowerer.kclassMembers.contains(calleeNameStr),
+           calleeNameStr != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner),
            isKClassReceiverType(memberReceiverType, sema: sema, interner: interner)
         {
             return lowerKClassRuntimeMemberCall(
@@ -313,28 +306,6 @@ extension CallLowerer {
             }
             let knownNames = KnownCompilerNames(interner: interner)
             return knownNames.sourceBackedArrayCopyFQNames.contains(symbol.fqName)
-        }()
-        // `kk_array_toMutableList` shortcut, which boxed every element as a
-        // plain word and lost Long/ULong's type-specific null-sentinel and
-        // signedness handling (e.g. `longArrayOf(Long.MIN_VALUE).toMutableList()`
-        // read back as `null`, `ulongArrayOf(ULong.MAX_VALUE)...` as `-1`).
-        let isSourceBackedArrayToMutableListCall: Bool = {
-            guard calleeNameStr == "toMutableList",
-                  let chosenCallee = chosenCalleeForArgumentAdaptation,
-                  chosenCallee != .invalid,
-                  let symbol = sema.symbols.symbol(chosenCallee),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosenCallee)
-            else {
-                return false
-            }
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            guard let (_, receiverSymbol) = resolveClassTypeSymbol(
-                sema.types.makeNonNullable(receiverType), sema: sema
-            ) else {
-                return false
-            }
-            return Self.sourceBackedArrayNames.contains(interner.resolve(receiverSymbol.name))
         }()
         let isSourceBackedArrayConversionCall: Bool = {
             let memberName = calleeNameStr
@@ -571,11 +542,9 @@ extension CallLowerer {
             args: args,
             selectedCallee: callBinding?.chosenCallee,
             sema: sema,
-            arena: arena,
             interner: interner,
             loweredReceiverID: loweredReceiverID,
             loweredArgIDs: loweredArgIDs,
-            normalizedArgIDs: normalizedArgIDs,
             result: result,
             instructions: &instructions
         ) {
@@ -692,7 +661,6 @@ extension CallLowerer {
                 args: args,
                 sema: sema,
                 interner: interner,
-                isSourceBackedArrayToMutableListCall: isSourceBackedArrayToMutableListCall,
                 isSourceBackedArrayConversionCall: isSourceBackedArrayConversionCall,
                 isSourceBackedArrayCopyCall: isSourceBackedArrayCopyCall,
                 loweredReceiverID: loweredReceiverID,
@@ -724,7 +692,7 @@ extension CallLowerer {
             && !isSourceBackedMemberCall
             && !isSourceBackedIterableCollectionCall
             && !isSourceBackedArrayIterableCall
-            && sequenceConstrainOnceCompatibilityCallee(
+            && sequenceReceiverOnlyCompatibilityCallee(
                 memberName: calleeName,
                 receiverExpr: receiverExpr,
                 receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
