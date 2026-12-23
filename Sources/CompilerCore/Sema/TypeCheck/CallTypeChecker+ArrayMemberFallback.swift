@@ -373,7 +373,6 @@ extension CallTypeChecker {
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
         case knownNames.copyOfRange: 4
-        case knownNames.copyInto: 5
         case knownNames.fill: 6
         case knownNames.get: 8
         case knownNames.contains: 9
