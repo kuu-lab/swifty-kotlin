@@ -1479,7 +1479,9 @@ extension ExprTypeChecker {
                 return sema.types.errorType
             }
             if lhs == longType || rhs == longType {
-                type = longType
+                type = op == .downTo
+                    ? nominalRangeType(named: "LongProgression", sema: sema, interner: interner) ?? longType
+                    : longType
             } else if lhs == ulongType || rhs == ulongType {
                 type = ulongType
                 sema.bindings.markULongRangeExpr(id)

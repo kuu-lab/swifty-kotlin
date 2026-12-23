@@ -1779,9 +1779,7 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "takeWhile",
             "takeLastWhile",
-            "dropWhile",
             "dropLastWhile",
             "distinctBy",
             "zipWithNext",
@@ -1883,8 +1881,6 @@ package struct KnownCompilerNames {
         primitiveArraySourceMemberNames = Set([
             "mapNotNull",
             "flatMap",
-            "find",
-            "findLast",
             "first",
             "firstOrNull",
             "last",
@@ -1894,13 +1890,10 @@ package struct KnownCompilerNames {
             "none",
             "count",
             "contentEquals",
-            "contentHashCode",
-            "contentToString",
             "indices",
             "lastIndex",
             "iterator",
             "withIndex",
-            "sort",
             "maxOf",
         ].map { interner.intern($0) })
         arraySourceBackedNames = Set([
@@ -2093,7 +2086,6 @@ package struct KnownCompilerNames {
         builtinFlowMemberNames = Set([
             "map",
             "filter",
-            "take",
             "collect",
             "collectLatest",
             "toList",

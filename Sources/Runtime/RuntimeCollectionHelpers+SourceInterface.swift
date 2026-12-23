@@ -504,7 +504,12 @@ func runtimeSourceListLastIndexOf(
 
 @inline(__always)
 func runtimeSourceMapEntries(_ rawValue: Int) -> Int? {
-    runtimeSourceMapProperty(rawValue, methodSlot: runtimeMapEntriesGetterSlot)
+    runtimeSourceMapEntries(rawValue, outThrown: nil)
+}
+
+@inline(__always)
+func runtimeSourceMapEntries(_ rawValue: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+    runtimeSourceMapProperty(rawValue, methodSlot: runtimeMapEntriesGetterSlot, outThrown: outThrown)
 }
 
 @inline(__always)
