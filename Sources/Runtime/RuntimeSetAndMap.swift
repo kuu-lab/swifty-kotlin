@@ -233,13 +233,23 @@ public func kk_collection_toList(_ collRaw: Int) -> Int {
 
 @_cdecl("__kk_collection_size")
 public func kk_collection_size(_ collRaw: Int) -> Int {
+    runtimeCollectionSize(collRaw, outThrown: nil)
+}
+
+@_cdecl("__kk_collection_size_checked")
+public func kk_collection_size_checked(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    return runtimeCollectionSize(collRaw, outThrown: outThrown)
+}
+
+private func runtimeCollectionSize(_ collRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     if let list = runtimeListBox(from: collRaw) {
         return list.count
     }
     if let set = runtimeSetBox(from: collRaw) {
         return set.count
     }
-    if let sourceSize = runtimeSourceCollectionSize(collRaw) {
+    if let sourceSize = runtimeSourceCollectionSize(collRaw, outThrown: outThrown) {
         return sourceSize
     }
     return 0
@@ -762,8 +772,34 @@ public func kk_map_size(_ mapRaw: Int) -> Int {
     return map.count
 }
 
+@_cdecl("__kk_map_size_checked")
+public func kk_map_size_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have attached native backing storage. Its virtual
+    // size getter still owns the property read (including thrown exceptions).
+    if let sourceSize = runtimeSourceMapSize(mapRaw, outThrown: outThrown) {
+        return sourceSize
+    }
+    return runtimeMapBox(from: mapRaw)?.count ?? 0
+}
+
 @_cdecl("__kk_map_get")
 public func kk_map_get(_ mapRaw: Int, _ key: Int) -> Int {
+    runtimeMapGet(mapRaw, key: key)
+}
+
+@_cdecl("__kk_map_get_checked")
+public func kk_map_get_checked(_ mapRaw: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have an attached native backing store (e.g. a
+    // TreeMap subclass). Its registered getter still owns virtual lookup.
+    if let sourceValue = runtimeSourceMapGet(mapRaw, key: key, outThrown: outThrown) {
+        return sourceValue
+    }
+    return runtimeMapGet(mapRaw, key: key)
+}
+
+private func runtimeMapGet(_ mapRaw: Int, key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
         return runtimeSourceMapGet(mapRaw, key: key) ?? runtimeNullSentinelInt
     }
