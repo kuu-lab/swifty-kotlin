@@ -2,6 +2,10 @@
 // DIFF_SKIP_NATIVE: Preserve the self-hosted JVM stdlib surface with a separate stock-runtime oracle.
 // DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference
 
+import java.nio.charset.Charset
+import kotlin.text.Charsets
+import kotlin.math.*
+
 private val observedStdlibOutput = mutableListOf<String>()
 
 private fun observeStdlibOutput(value: Any?) {
@@ -12,6 +16,77 @@ private fun observeStdlibOutput(value: Any?) {
 
 private fun checkStdlibOutput(vararg expected: String) {
     check(observedStdlibOutput == expected.toList())
+}
+
+private fun caseOwnMathSurface() {
+    println(max(3, 7) + min(3, 7) + abs(-5))
+    println(sqrt(16.0))
+    println(2.0.pow(10.0))
+    println(floor(2.7) + ceil(2.1))
+    println(round(2.5))
+    println(truncate(2.9))
+    println(sign(-3.5))
+    println(hypot(3.0, 4.0))
+    println(ln(E))
+    println(log10(1000.0))
+    println(PI)
+    println((-4.5).absoluteValue)
+    println((-3.5).sign)
+    println((-9L).sign)
+    println(2.5.roundToInt())
+    println((-2.5).roundToLong())
+    println(2.0.withSign(-1))
+    println(2.0f.pow(3))
+    println(sqrt(9.0f))
+    println(atan2(1.0, 0.0) > 1.57)
+    println(log2(8.0) == 3.0)
+    println(expm1(0.0) == 0.0)
+    println(ln1p(0.0) == 0.0)
+    println(acosh(1.0) == 0.0)
+    println(asinh(0.0) == 0.0)
+    println(atanh(1.0).isInfinite())
+    println(1.0.nextUp() > 1.0)
+    println(1.0.nextDown() < 1.0)
+    println(1.0.nextTowards(2.0) > 1.0)
+    println(7.0.IEEErem(2.5) == -0.5)
+    println(1.0.ulp > 0.0)
+    println(min(1u, 2u) == 1u)
+    println(max(1uL, 2uL) == 2uL)
+}
+
+private fun caseOwnStringCharsetCallable() {
+    val encode: (String, Charset) -> ByteArray = String::toByteArray
+    println(encode("é", Charsets.UTF_8).contentToString())
+}
+
+private fun caseOwnCharProgressionStep() {
+    try {
+        val chars: CharRange = 'a'..'e'
+        val open: OpenEndRange<Char> = chars
+        println(open.start)
+        println(('a'..'e' step 2).iterator().nextChar())
+        println(('a'..'e' step 2).toList())
+        println((CharProgression.fromClosedRange('f', 'a', -1) step 2).toList())
+    } catch (e: Throwable) {
+        println("ERR:" + (e.message ?: "<null>"))
+    }
+}
+
+private fun caseOwnMaterializedLongRange() {
+    val range = Long.MAX_VALUE - 1L..Long.MAX_VALUE
+    for (value in range) println(value)
+    val empty = Long.MAX_VALUE..0L
+    for (value in empty) error("empty range yielded " + value)
+}
+
+private fun caseOwnPrimitiveRangeBounds() {
+    println((-1).coerceAtLeast(1))
+    println(3L.coerceAtMost(1L))
+    println(4.toByte().coerceAtMost(2.toByte()))
+    println((-4).toShort().coerceAtLeast((-2).toShort()))
+    println(1.5f.coerceAtMost(1.0f))
+    println(Double.NaN.coerceAtLeast(0.0).isNaN())
+    println(1.0 / (-0.0).coerceAtLeast(0.0))
 }
 
 private fun caseBundledTriple() {
@@ -28,6 +103,29 @@ private fun caseBundledTriple() {
     checkStdlibOutput(
         "(1, a, 2.0)", "2.0", "[1, a, 2.0]", "a"
     )
+}
+
+var ownAlsoCalls = 0
+fun ownAlsoSource(): String { ownAlsoCalls++; return "value" }
+fun ownAlsoReturned(): Int { 7.also { return it + 1 }; return 0 }
+private fun caseOwnAlsoReceiverAndNonLocalReturn() {
+    val value = ownAlsoSource().also { println(it) }.also { println(it.length) }
+    println(value)
+    println(ownAlsoCalls)
+    val empty: String? = null
+    println(empty.also { println(it == null) } == null)
+    println(ownAlsoReturned())
+    val callback: (Int) -> Unit = { println(it * 2) }
+    println(9.also(callback))
+}
+
+private enum class ArrayQueryChannel { BLOG, VIDEO }
+private fun caseOwnEnumArrayFirstOrNullAndLastIndex() {
+    val channels = ArrayQueryChannel.values()
+    println(channels.firstOrNull { it == ArrayQueryChannel.VIDEO })
+    println(channels.firstOrNull { false })
+    println(channels.lastIndex)
+    println(emptyArray<ArrayQueryChannel>().lastIndex)
 }
 
 private fun casePutIfAbsentReflection() {
@@ -53,6 +151,80 @@ fun finalized(): Int {
     finally { observeStdlibOutput("finally") }
     return 0
 }
+class Fake {
+    companion object {
+        val MAX_VALUE: Int = 42
+        val MIN_VALUE: Int = -7
+    }
+}
+private fun caseOwnCollectionDestructuring() {
+    val (a, b, c, d, e) = listOf(1, 2, 3, 4, 5)
+    val entry = mapOf("a" to 1).entries.first()
+    val (key, value) = entry
+    println("$a$b$c$d$e$key$value")
+}
+
+data class Reminder(val id: String)
+private fun caseOwnIterableMapToIdentity() {
+    val reminders = listOf(Reminder("one"), Reminder("two"), Reminder("one"))
+    val inferred = reminders.mapTo(mutableSetOf()) { it.id }
+    println(inferred.joinToString())
+    val destination = mutableListOf<CharSequence>("start")
+    val returned = reminders.mapTo(destination) { it.id }
+    println(returned === destination)
+    println(returned.joinToString())
+}
+
+private fun caseOwnScalarCompanionConstants() {
+    println(Int.MIN_VALUE)
+    println(Int.MAX_VALUE)
+    println(Long.MIN_VALUE)
+    println(Long.MAX_VALUE)
+    println(Byte.MIN_VALUE)
+    println(Byte.MAX_VALUE)
+    println(Short.MIN_VALUE)
+    println(Short.MAX_VALUE)
+    println(Char.MIN_VALUE.code)
+    println(Char.MAX_VALUE.code)
+    println(Char.MIN_HIGH_SURROGATE.code)
+    println(Char.MAX_HIGH_SURROGATE.code)
+    println(Char.MIN_LOW_SURROGATE.code)
+    println(Char.MAX_LOW_SURROGATE.code)
+    println(Char.MIN_SURROGATE.code)
+    println(Char.MAX_SURROGATE.code)
+    println(UInt.MIN_VALUE)
+    println(UInt.MAX_VALUE)
+    println(UByte.MIN_VALUE)
+    println(UByte.MAX_VALUE)
+    println(UShort.MIN_VALUE)
+    println(UShort.MAX_VALUE)
+    println(ULong.MIN_VALUE)
+    println(ULong.MAX_VALUE)
+    println(Int.SIZE_BITS)
+    println(Int.SIZE_BYTES)
+    println(Long.SIZE_BITS)
+    println(Byte.SIZE_BITS)
+    println(Char.SIZE_BYTES)
+    println(Double.NaN)
+    println(Double.POSITIVE_INFINITY)
+    println(Double.NEGATIVE_INFINITY)
+    println(Double.MIN_VALUE)
+    println(Double.MAX_VALUE)
+    println(Float.NaN)
+    println(Float.POSITIVE_INFINITY)
+    println(Float.NEGATIVE_INFINITY)
+    println(Float.MIN_VALUE)
+    println(Float.MAX_VALUE)
+    println(Double.SIZE_BITS)
+    println(Float.SIZE_BYTES)
+    println(kotlin.Int.MAX_VALUE)
+    println(Int.Companion.MIN_VALUE)
+    println(java.lang.Math.PI)
+    println(java.lang.Math.E)
+    println(Fake.MAX_VALUE)
+    println(Fake.MIN_VALUE)
+}
+
 private fun casePreconditionControlFlow() {
     observedStdlibOutput.clear()
     Checked(11)
@@ -75,11 +247,77 @@ private fun casePreconditionControlFlow() {
     )
 }
 
+private fun caseOwnNumericRadixConversions() {
+    println("ff".toInt(16))
+    println(42.toString(16))
+    println(255.toString(2))
+    println("-ff".toLong(16))
+    println("7f".toByte(16))
+    println("7fff".toShort(16))
+    println(255u.toString(16))
+    println(255uL.toString(16))
+    println(255u.toUByte().toString(2))
+    println(255u.toUShort().toString(16))
+    println('A'.toDouble())
+    println('A'.toFloat())
+}
+
+private fun caseOwnCollectionNumericAggregates() {
+    println(listOf(1, 2, 3).sum())
+    println(listOf(1, 2, 3).average())
+    println(emptyList<Int>().sum())
+    println(emptyList<Int>().average().isNaN())
+    println(listOf(2L, 4L, 6L).sum())
+    println(listOf(2L, 4L, 6L).average())
+    println(listOf(1.toByte(), 2.toByte()).sum())
+    println(listOf(1.toShort(), 2.toShort()).sum())
+    println(listOf(1.5f, 2.5f).sum())
+    println(listOf(1.5f, 2.5f).average())
+    println(listOf(1u, 2u, 3u).sum())
+    println(listOf(1uL, 2uL, 3uL).sum())
+    println(listOf(1u.toUByte(), 2u.toUByte()).sum())
+    println(listOf(1u.toUShort(), 2u.toUShort()).sum())
+    println(listOf(1.5, 2.5).first())
+    println(listOf(1.5, 2.5).sum())
+    val doubles: List<Double> = listOf(1.5, 2.5)
+    val doubleSum: Double = doubles.sum()
+    println(doubleSum)
+    println(listOf(1.5, 2.5).average())
+}
+
+private fun caseOwnRepeat() { repeat(3) { print(it) }; println() }
+
 fun main() {
+    println("[own_math_surface]")
+    caseOwnMathSurface()
+    println("[own_string_charset_callable]")
+    caseOwnStringCharsetCallable()
+    println("[own_char_progression_step]")
+    caseOwnCharProgressionStep()
+    println("[own_materialized_long_range]")
+    caseOwnMaterializedLongRange()
+    println("[own_primitive_range_bounds]")
+    caseOwnPrimitiveRangeBounds()
     println("[bundled_triple]")
     caseBundledTriple()
+    println("[own_also_receiver_and_non_local_return]")
+    caseOwnAlsoReceiverAndNonLocalReturn()
+    println("[own_enum_array_first_or_null_and_last_index]")
+    caseOwnEnumArrayFirstOrNullAndLastIndex()
     println("[put_if_absent_reflection]")
     casePutIfAbsentReflection()
+    println("[own_collection_destructuring]")
+    caseOwnCollectionDestructuring()
+    println("[own_iterable_map_to_identity]")
+    caseOwnIterableMapToIdentity()
+    println("[own_scalar_companion_constants]")
+    caseOwnScalarCompanionConstants()
     println("[precondition_control_flow]")
     casePreconditionControlFlow()
+    println("[own_numeric_radix_conversions]")
+    caseOwnNumericRadixConversions()
+    println("[own_collection_numeric_aggregates]")
+    caseOwnCollectionNumericAggregates()
+    println("[own_repeat]")
+    caseOwnRepeat()
 }
