@@ -1165,6 +1165,25 @@ private fun <T : Any> invokeIt(any: Any, extract: (T) -> String): String {
     return extract(any as T)
 }
 
+@Suppress("UNCHECKED_CAST")
+private fun <T> genericUncheckedCastResult() = 1L as T
+private fun caseGenericUncheckedCastNullAssertion() {
+    val x: Int = genericUncheckedCastResult()!!
+    println(x)
+}
+
+private fun <A> genericErasedFold(seed: A, step: (Int, A) -> A): A = step(1, seed)
+private fun <A> genericErasedFoldLongFirst(seed: A, step: (Long, A) -> A): A = step(1L, seed)
+private fun <A> genericErasedFoldMiddle(seed: A, step: (A, Int, A) -> A): A = step(seed, 2, seed)
+private fun caseGenericFoldLambdaCheckcastUnbox() {
+    println(genericErasedFold(0) { element: Int, accumulator: Long -> accumulator + element })
+    println(genericErasedFold(0L) { element: Int, accumulator: Long -> accumulator + element })
+    println(genericErasedFold<Long>(0) { element: Int, accumulator: Long -> accumulator + element })
+    println(genericErasedFold(0) { element: Int, accumulator: Int -> accumulator + element })
+    println(genericErasedFoldLongFirst(0L) { element: Long, accumulator: Long -> accumulator + element })
+    println(genericErasedFoldMiddle(0L) { a: Long, e: Int, b: Long -> a + e + b })
+}
+
 private fun caseGenericLambdaBridgeCast() {
     println("[generic_lambda_bridge_cast]")
     println(invokeIt<String>("x") { it + "OK" })
@@ -1488,6 +1507,10 @@ fun main() {
     println("[generic_null_comparisons_respect_nullable_type_arguments]")
     caseGenericNullComparisonsRespectNullableTypeArguments()
     caseGenericLambdaBridgeCast()
+    println("[generic_unchecked_cast_null_assertion]")
+    caseGenericUncheckedCastNullAssertion()
+    println("[generic_fold_lambda_checkcast_unbox]")
+    caseGenericFoldLambdaCheckcastUnbox()
     caseGenericExtensionLambdaBridgeCast()
     println("[definitely_nonnull_type_parameter_cast]")
     case_codegen_definitely_nonnull_type_parameter_cast()
