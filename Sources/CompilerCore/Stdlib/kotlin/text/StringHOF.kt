@@ -505,7 +505,7 @@ public fun CharSequence.none(): Boolean {
     return isEmpty()
 }
 
-public fun CharSequence.none(predicate: (Char) -> Boolean): Boolean {
+public inline fun CharSequence.none(predicate: (Char) -> Boolean): Boolean {
     var i = 0
     val sz = this.length
     while (i < sz) {
