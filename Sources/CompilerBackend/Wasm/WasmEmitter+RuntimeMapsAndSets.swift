@@ -671,6 +671,66 @@ extension WasmRuntimeHelpers {
             )
         }
         emitMapItableRegistrations(&code, ctx: ctx, objectLocal: objectLocal)
+        emitConcreteMapAccessSlots(
+            &code, ctx: ctx, objectLocal: objectLocal,
+            typeID: typeID, typeIDLocal: typeIDLocal
+        )
+    }
+
+    /// Raw map boxes have no Kotlin constructor to install a class vtable.
+    /// Recover concrete access slots from the same nominal layout and member
+    /// thunk metadata used for ordinary calls, rather than using slot
+    /// constants or redirecting calls on arbitrary source instances.
+    private static func emitConcreteMapAccessSlots(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        objectLocal: Int,
+        typeID: Int64,
+        typeIDLocal: Int?
+    ) {
+        guard let symbols = ctx.symbols else { return }
+        for name in ["HashMap", "LinkedHashMap"] {
+            let components = ["kotlin", "collections", name]
+            let concreteTypeID = stableNominalTypeID(components.joined(separator: "."))
+            guard typeIDLocal != nil || typeID == concreteTypeID else { continue }
+            let path = components.map(ctx.interner.intern)
+            guard let nominal = symbols.lookupAll(fqName: path).first(where: { candidate in
+                guard let owner = symbols.symbol(candidate), owner.kind == .class,
+                      symbols.isSourceBackedSymbol(candidate)
+                else { return false }
+                return symbols.nominalLayout(for: candidate) != nil
+            }), let layout = symbols.nominalLayout(for: nominal) else { continue }
+
+            let choices = layout.vtableSlots.compactMap { member, slot -> (slot: Int, helper: String, arity: Int)? in
+                guard (0..<L.vtableSlots).contains(slot),
+                      let thunk = ctx.memberThunkInfo(for: member),
+                      (thunk.helper == "__kk_map_get" && thunk.arity == 2)
+                          || (thunk.helper == "__kk_mutable_map_put" && thunk.arity == 3)
+                else { return nil }
+                return (slot, thunk.helper, thunk.arity)
+            }
+            let bySlot = Dictionary(grouping: choices, by: { $0.slot })
+            guard !bySlot.isEmpty else { continue }
+            let register = ctx.emittedHelperIndex(for: "kk_object_register_vtable_method", argumentCount: 3)
+            if let typeIDLocal {
+                code.localGet(typeIDLocal)
+                code.i64Const(concreteTypeID)
+                code.op(WasmOpcode.i64Eq)
+                code.openIf()
+            }
+            for slot in bySlot.keys.sorted() {
+                guard let entries = bySlot[slot], let entry = entries.first,
+                      entries.allSatisfy({ $0.helper == entry.helper && $0.arity == entry.arity })
+                else { continue }
+                let helper = ctx.emittedHelperIndex(for: entry.helper, argumentCount: entry.arity)
+                code.localGet(objectLocal)
+                code.i64Const(Int64(slot))
+                code.i64Const(Int64(ctx.module.tableSlot(forFunction: helper)))
+                code.call(register)
+                code.op(WasmOpcode.drop)
+            }
+            if typeIDLocal != nil { code.end() }
+        }
     }
 
     /// interface-typed receivers (`m.entries` on a `MutableMap<K,V>`-typed
