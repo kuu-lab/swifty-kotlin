@@ -134,8 +134,8 @@ inline fun <reified T> probe(seed: Any?): Probe = object: Probe {
     override fun array(n: Int): Array<out Any?> = arrayOfNulls<T>(n)
     override fun nested(): (Any?) -> Boolean = { it is T }
 }
-interface Box<T> { fun get(): T; fun matches(v: Any?): Boolean }
-inline fun <reified T> box(value: T): Box<T> = object: Box<T> {
+interface ReifiedBox<T> { fun get(): T; fun matches(v: Any?): Boolean }
+inline fun <reified T> box(value: T): ReifiedBox<T> = object: ReifiedBox<T> {
     override fun get(): T = value
     override fun matches(v: Any?): Boolean = v is T
 }
@@ -379,7 +379,44 @@ private fun caseCallableReferenceCallByAllowsInapplicableMemberExtensions() {
     observeGenericsOfficial(maybe?.callBy("safe"))
 }
 
+typealias Count = Int
+typealias Numbers<T> = List<T>
+var top: Count = 2
+class Box(var value: Count) { fun add(n: Count): Count = value + n }
+fun twice(n: Count): Count = n * 2
+private fun caseM11AliasesAndCallableReflection() {
+    println(Box::class.simpleName); println(Box::class.qualifiedName)
+    val b = Box(20); println(b::class.isInstance(b))
+    val f = ::twice; println(f.name); println(f(21)); println(f.call(3))
+    val bound = b::add; println(bound(4)); println(bound.parameters.size)
+    val p = Box::value; println(p.name); println(p.get(b)); p.set(b, 30)
+    val bp = b::value; println(bp.get()); bp.set(40); println(b.value)
+    val t = ::top; println(t.get()); t.set(5); println(top)
+    val ctor = ::Box; println(ctor(7).value)
+    val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
+    println(Int::class.simpleName); println(Box::class.java.name)
+}
+
+@JvmInline value class Token(val n: Int)
+abstract class M11CallableBase { abstract fun echo(v: Token): Token }
+class Impl: M11CallableBase() { override fun echo(v: Token): Token = v }
+class Cold { companion object { init { println("INIT") } } }
+fun echo(v: Token): Token = v
+fun Token.many(p0: Int = 0, p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4, p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8, p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12, p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16, p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20, p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24, p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28, p29: Int = 29, p30: Int = 30, p31: Int = 31): Token = Token(n + p31)
+@JvmName("renamed") fun named(n: Int): Int = n + 1
+private fun caseM11LoweredCallableSignaturesAndClassInitialization() {
+    println(Cold::class.simpleName)
+    val f = ::echo; println(f(Token(3))); println(f.call(Token(4)))
+    val ctor = ::Token; println(ctor.name); println(ctor(5)); println(ctor.call(6))
+    val renamed = ::named; println(renamed(8)); println(renamed.name)
+    val base: M11CallableBase = Impl(); println(base.echo(Token(7))); println(Token(1).many())
+}
+
 fun main() {
+    println("[m11_aliases_callable_reflection]")
+    caseM11AliasesAndCallableReflection()
+    println("[m11_callable_signatures_class_init]")
+    caseM11LoweredCallableSignaturesAndClassInitialization()
     println("[localFunctionCapturesKeepReceiversAndSharedCell]")
     officialGenericsResults.clear()
     caseLocalFunctionCapturesKeepReceiversAndSharedCell()
