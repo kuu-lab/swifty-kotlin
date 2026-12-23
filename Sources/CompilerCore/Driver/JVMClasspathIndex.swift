@@ -3110,7 +3110,13 @@ final class JVMClasspathIndex {
     }
 
     private func defaultArgumentMethod(for method: JVMForeignMethod, in info: JVMClassInfo) -> JVMForeignMethod? {
-        LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods)
+        // Instance/interface/companion suspend helpers have additional
+        // dispatch ownership rules; only imported file facades opt in here.
+        if method.kotlinFunction?.isSuspend == true {
+            guard method.kotlinSuspendFunction != nil, method.isStatic,
+                  method.kotlinComposeABI == nil, info.isKotlinFileFacade == true else { return nil }
+        }
+        return LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods)
     }
 
     /// Generic signatures name the declaring class's own type variables
@@ -3442,7 +3448,12 @@ final class JVMClasspathIndex {
         if isExtension { extensionSymbols.insert(symbol.id) }
         if let method = facadeMethodsByRange[site] {
             methods[symbol.id] = method.logicalSuspendMethod ?? method
-            importedDefaultMethods[symbol.id] = defaultArgumentMethod(for: method, in: info)
+            // A physical suspend helper already has a continuation. Keep it
+            // out of the direct foreign-call table: the existing logical
+            // default reference emits it at coroutine state-machine lowering.
+            if method.kotlinSuspendFunction == nil {
+                importedDefaultMethods[symbol.id] = defaultArgumentMethod(for: method, in: info)
+            }
             if hasComposableLambdaFactory, let function = method.kotlinFunction {
                 importedComposableParameters[symbol.id] = function.composableParameters
             }
