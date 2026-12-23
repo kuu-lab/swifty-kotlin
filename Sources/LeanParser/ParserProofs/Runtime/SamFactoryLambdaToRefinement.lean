@@ -1,4 +1,4 @@
-import ParserProofs.SamFactoryRefinement
+import ParserProofs.FunctionShapeAdaptation
 
 set_option warningAsError true
 
