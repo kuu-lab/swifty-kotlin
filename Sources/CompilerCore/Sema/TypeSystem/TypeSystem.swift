@@ -115,7 +115,10 @@ public final class TypeSystem {
     private var nominalTypeParameterSymbolsMap: [SymbolID: [SymbolID]] = [:]
     private var nominalTypeParameterOwnerMap: [SymbolID: (owner: SymbolID, index: Int)] = [:]
     private var nominalSupertypeTypeArgsMap: [SymbolID: [SymbolID: [TypeArg]]] = [:]
-    private var nominalDirectSupertypesVersion: UInt64 = 0
+    private(set) var nominalDirectSupertypesVersion: UInt64 = 0
+    // Generic metadata affects subtype/inference decisions even if the nominal
+    // graph itself is unchanged. Keep its version separate from graph caches.
+    private(set) var nominalGenericMetadataVersion: UInt64 = 0
     private var nominalSupertypeClosures: [SymbolID: NominalSupertypeClosureCacheEntry] = [:]
     private var nominalForwardLinksCache: [SymbolID: (targets: Set<SymbolID>, linkVersion: UInt64)] = [:]
     var activeNominalLUBInputs: Set<Set<TypeID>> = []
@@ -208,6 +211,7 @@ public final class TypeSystem {
         worker.nominalTypeParameterOwnerMap = nominalTypeParameterOwnerMap
         worker.nominalSupertypeTypeArgsMap = nominalSupertypeTypeArgsMap
         worker.nominalDirectSupertypesVersion = nominalDirectSupertypesVersion
+        worker.nominalGenericMetadataVersion = nominalGenericMetadataVersion
         worker.nominalSupertypeClosures = nominalSupertypeClosures
         worker.nominalForwardLinksCache = nominalForwardLinksCache
         worker.comparableInterfaceSymbol = comparableInterfaceSymbol
@@ -611,7 +615,9 @@ public final class TypeSystem {
             return
         }
         ensureImportedNominalMetadataLoaded(for: symbol)
+        guard nominalTypeParameterVariancesMap[symbol] != variances else { return }
         nominalTypeParameterVariancesMap[symbol] = variances
+        nominalGenericMetadataVersion &+= 1
     }
 
     public func nominalTypeParameterVariances(for symbol: SymbolID) -> [TypeVariance] {
@@ -620,7 +626,9 @@ public final class TypeSystem {
     }
 
     public func setNominalTypeParameterUpperBounds(_ bounds: [[TypeID]], for symbol: SymbolID) {
+        guard nominalTypeParameterUpperBoundsMap[symbol] != bounds else { return }
         nominalTypeParameterUpperBoundsMap[symbol] = bounds
+        nominalGenericMetadataVersion &+= 1
     }
 
     public func nominalTypeParameterUpperBounds(for symbol: SymbolID) -> [[TypeID]]? {
@@ -636,9 +644,17 @@ public final class TypeSystem {
             return
         }
         ensureImportedNominalMetadataLoaded(for: nominal)
+        var changed = nominalTypeParameterSymbolsMap[nominal] != symbols
         nominalTypeParameterSymbolsMap[nominal] = symbols
         for (index, parameter) in symbols.enumerated() {
-            nominalTypeParameterOwnerMap[parameter] = (nominal, index)
+            let previous = nominalTypeParameterOwnerMap[parameter]
+            if previous?.owner != nominal || previous?.index != index {
+                changed = true
+                nominalTypeParameterOwnerMap[parameter] = (nominal, index)
+            }
+        }
+        if changed {
+            nominalGenericMetadataVersion &+= 1
         }
     }
 
@@ -849,7 +865,9 @@ public final class TypeSystem {
             return
         }
         ensureImportedNominalMetadataLoaded(for: child)
+        guard nominalSupertypeTypeArgsMap[child]?[parent] != args else { return }
         nominalSupertypeTypeArgsMap[child, default: [:]][parent] = args
+        nominalGenericMetadataVersion &+= 1
     }
 
     public func nominalSupertypeTypeArgs(for child: SymbolID, supertype parent: SymbolID) -> [TypeArg] {
