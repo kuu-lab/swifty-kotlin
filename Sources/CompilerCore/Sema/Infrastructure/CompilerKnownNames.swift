@@ -1778,9 +1778,7 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "takeWhile",
             "takeLastWhile",
-            "dropWhile",
             "dropLastWhile",
             "distinctBy",
             "zipWithNext",
@@ -1882,8 +1880,6 @@ package struct KnownCompilerNames {
         primitiveArraySourceMemberNames = Set([
             "mapNotNull",
             "flatMap",
-            "find",
-            "findLast",
             "first",
             "firstOrNull",
             "last",
@@ -2092,7 +2088,6 @@ package struct KnownCompilerNames {
         builtinFlowMemberNames = Set([
             "map",
             "filter",
-            "take",
             "collect",
             "collectLatest",
             "toList",

@@ -293,6 +293,25 @@ private fun case_list_element_at() {
 
 private fun <T> genericArrayLastIndex(values: Array<out T>): Int = values.declaredLastIndex
 
+private fun caseOrdinaryNestedArrayFlatten() {
+    val first = arrayOf(1, 2)
+    val second = arrayOf(3, 4)
+    val values = arrayOf(first, emptyArray<Int>(), second)
+    val flattened = values.flatten()
+    println(flattened)
+    first[0] = 9
+    println(flattened)
+    println(values.flatten())
+    val strings: Array<out Array<out String?>> = arrayOf(arrayOf("a", null), emptyArray<String?>(), arrayOf("b"))
+    println(strings.flatten())
+    val missing: Array<Array<Int>>? = null
+    val present: Array<Array<Int>>? = arrayOf(arrayOf(5))
+    println(missing?.flatten())
+    println(present?.flatten())
+    println(ordinaryNestedArrayFlatten(values))
+}
+private fun <T> ordinaryNestedArrayFlatten(values: Array<out Array<out T>>): List<T> = values.flatten()
+
 private fun case_primitive_array_last_index() {
     println(byteArrayOf(4).lastIndex)
     println(shortArrayOf(1, 2).lastIndex)
@@ -895,6 +914,28 @@ private fun case_list_transforms() {
     println(list.distinct())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun case_array_getter_references() {
+    val bytes = ByteArray::indices
+    val uints = UIntArray::indices
+    println(bytes.name)
+    println(bytes.get(byteArrayOf(3)).toList())
+    println(bytes(byteArrayOf()).toList())
+    println(uints.name)
+    println(uints.get(uintArrayOf(8u, 9u)).toList())
+    println(uints.invoke(uintArrayOf(7u)).toList())
+
+    var reads = 0
+    fun source(): UIntArray {
+        reads += 1
+        return uintArrayOf(2u, 4u)
+    }
+    val bound = source()::indices
+    println(bound.get().toList())
+    println(bound().toList())
+    println(reads)
+}
+
 private fun case_list_unbound_property_reference() {
     val size = List<Int>::size
     println(size.get(listOf(1, 2)))
@@ -1081,6 +1122,54 @@ private fun caseMapEntryToPair() {
     println(modified)
 }
 
+private fun caseOrdinaryArrayGetOrNull() {
+    val ref: Array<out String?> = arrayOf("a", null, "c")
+    println(ref.getOrNull(0))
+    println(ref.getOrNull(1))
+    println(ref.getOrNull(-1))
+    println(ref.getOrNull(Int.MAX_VALUE))
+    println(genericArrayGetOrNull(ref, 2))
+    println(emptyArray<Int>().getOrNull(0))
+    val bytes = byteArrayOf(-128, 127)
+    println(bytes.getOrNull(0))
+    println(bytes.getOrNull(1))
+    println(bytes.getOrNull(2))
+    val shorts = shortArrayOf(-32768, 32767)
+    println(shorts.getOrNull(0))
+    println(shorts.getOrNull(-1))
+    val ints = intArrayOf(Int.MIN_VALUE, Int.MAX_VALUE)
+    println(ints.getOrNull(0))
+    println(ints.getOrNull(1))
+    println(ints.getOrNull(Int.MIN_VALUE))
+    val longs = longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE)
+    println(longs.getOrNull(0))
+    println(longs.getOrNull(1))
+    println(longs.getOrNull(Int.MAX_VALUE))
+    val floats = floatArrayOf(-0.0f, 1.5f)
+    println(floats.getOrNull(0)?.toBits())
+    println(floats.getOrNull(1))
+    println(floats.getOrNull(-1))
+    val doubles = doubleArrayOf(-0.0, 2.5)
+    println(doubles.getOrNull(0)?.toBits())
+    println(doubles.getOrNull(1))
+    println(doubles.getOrNull(2))
+    val booleans = booleanArrayOf(false, true)
+    println(booleans.getOrNull(0))
+    println(booleans.getOrNull(1))
+    println(booleans.getOrNull(2))
+    val chars = charArrayOf('A', 'あ')
+    println(chars.getOrNull(0))
+    println(chars.getOrNull(1))
+    println(chars.getOrNull(2))
+    val missing: IntArray? = null
+    val present: IntArray? = intArrayOf(9)
+    println(missing?.getOrNull(0))
+    println(present?.getOrNull(0))
+    println(present?.getOrNull(1))
+    println(intArrayOf().getOrNull(0))
+}
+private fun <T> genericArrayGetOrNull(values: Array<out T>, index: Int): T? = values.getOrNull(index)
+
 private fun caseMapPlusPairCollections() {
     val original = linkedMapOf<Int, String?>(2 to null, 7 to "old")
     val projected: Map<out Number, String?> = original
@@ -1140,11 +1229,85 @@ private fun caseJvmArrayComponents() {
     println(listOf(chars1, chars2, chars3, chars4, chars5))
 }
 
+// JVM's shared operator facade is tested here without changing the existing
+// Native lane's coverage. Native live Array/Iterable subtraction is separate.
+private fun caseJvmSequenceMinusOperators() {
+    val source = sequenceOf<String?>("b", "a", null, "b", "c", null)
+    val nullable: String? = null
+    println((source - "b").toList())
+    println(source.minusElement("b").toList())
+    println(source.minus(element = nullable).toList())
+    println(source.minusElement(nullable).toList())
+    println(source.minus(elements = arrayOf<String?>("b", null)).toList())
+    println((source - listOf<String?>("b", null)).toList())
+    println((source - sequenceOf<String?>("b", null)).toList())
+    println((source - emptyArray<String?>()).toList())
+    println((source - emptyList<String?>()).toList())
+    println((source - emptySequence<String?>()).toList())
+    println(source.toList())
+    val replay = sequenceOf(1, 2, 1, 3).minusElement(1)
+    println(replay.toList())
+    println(replay.toList())
+}
+
+private class SequenceMinusRemovalIterable(private val values: MutableList<Int>) : Iterable<Int> {
+    var iteratorCalls = 0
+    override fun iterator(): Iterator<Int> {
+        iteratorCalls++
+        return values.iterator()
+    }
+}
+private fun caseJvmSequenceMinusLaziness() {
+    var reads = 0
+    val source = sequenceOf(1, 2, 3, 1).map { reads++; it }
+    val once = source.minusElement(1)
+    println("scalar:$reads")
+    println("scalar-first:${once.toList()}:$reads")
+    println("scalar-replay:${once.toList()}:$reads")
+    val array = arrayOf(1)
+    val minusArray = source - array
+    println("array-create:$reads")
+    println(minusArray.toList())
+    array[0] = 2
+    println(minusArray.toList())
+    val list = mutableListOf(1)
+    val minusList = source - list
+    println(minusList.toList())
+    list[0] = 2
+    println(minusList.toList())
+    val raw = mutableListOf(1)
+    val iterable = SequenceMinusRemovalIterable(raw)
+    val minusIterable = source - iterable
+    println("iterable-create:${iterable.iteratorCalls}")
+    println("iterable-first:${minusIterable.toList()}:${iterable.iteratorCalls}")
+    raw[0] = 3
+    println("iterable-replay:${minusIterable.toList()}:${iterable.iteratorCalls}")
+    var removedReads = 0
+    val removedValues = mutableListOf(1)
+    val removals = removedValues.asSequence().map { removedReads++; it }
+    val minusSequence = source - removals
+    println("sequence-create:$removedReads")
+    println("sequence-first:${minusSequence.toList()}:$removedReads")
+    removedValues[0] = 2
+    println("sequence-replay:${minusSequence.toList()}:$removedReads")
+    val constrained = sequenceOf(1, 2).constrainOnce() - sequenceOf(1)
+    println(constrained.toList())
+    try { constrained.toList(); println("unexpected") } catch (e: IllegalStateException) { println("once-rejected") }
+}
+
 fun main() {
+    println("[sequence_minus_operators]")
+    caseJvmSequenceMinusOperators()
+    println("[sequence_minus_laziness]")
+    caseJvmSequenceMinusLaziness()
     println("[array_components]")
     caseJvmArrayComponents()
+    println("[ordinary_nested_array_flatten]")
+    caseOrdinaryNestedArrayFlatten()
     println("[primitive_array_index_properties]")
     case_primitive_array_index_properties()
+    println("[ordinary_array_get_or_null]")
+    caseOrdinaryArrayGetOrNull()
     println("[map_plus_pair_collections]")
     caseMapPlusPairCollections()
     println("[grouping_aggregate]")
@@ -1239,6 +1402,8 @@ fun main() {
     caseDeclaredMapTransformDestinations()
     println("[list_transforms]")
     case_list_transforms()
+    println("[array_getter_references]")
+    case_array_getter_references()
     println("[list_unbound_property_reference]")
     case_list_unbound_property_reference()
     println("[map_sequence_view]")

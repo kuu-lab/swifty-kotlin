@@ -313,9 +313,6 @@ extension CallTypeChecker {
             && !isStringReceiver
             && (isCollectionReceiver || isIterableReceiver || isMapReceiver)
             && (calleeStr == "onEach" || calleeStr == "onEachIndexed")
-        let isIterableDropFamily = !isSequenceReceiver
-            && calleeStr == "dropWhile"
-            && (isCollectionReceiver || isIterableReceiver)
         let flow = MemberCallCollectionFlowContext(
             checker: self,
             driver: driver,
@@ -338,12 +335,9 @@ extension CallTypeChecker {
             calleeStr: calleeStr,
             isIterableFilterFamilyHOF: isIterableFilterFamilyHOF,
             isCollectionHOF: isCollectionHOF,
-            isSourceBackedGenericOnEach: isSourceBackedGenericOnEach,
-            isIterableDropFamily: isIterableDropFamily
+            isSourceBackedGenericOnEach: isSourceBackedGenericOnEach
         )
 
-        if let inferredType = flow.inferIterableDropFamilySpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
         if let inferredType = flow.inferIterableElementFamilySpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
 
