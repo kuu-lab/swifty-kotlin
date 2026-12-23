@@ -580,18 +580,18 @@ extension CallLowerer {
         args: [CallArgument],
         selectedCallee: SymbolID?,
         sema: SemaModule,
-        arena: KIRArena,
         interner: StringInterner,
         loweredReceiverID: KIRExprID,
         loweredArgIDs: [KIRExprID],
-        normalizedArgIDs: [KIRExprID],
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        // String.toRegex() has a compiled Kotlin body. The arity-zero
-        // table entry is only for calls without a selected source extension.
-        if args.isEmpty,
-           calleeName == interner.intern("toRegex"),
+        // These Regex operations have ordinary Kotlin implementations.
+        // The compatibility table must not replace a selected extension,
+        // whose parameter and result types can differ from the runtime ABI.
+        let hasRegexCompatibilityEntry = (args.isEmpty && calleeName == interner.intern("toRegex"))
+            || (args.count == 1 && calleeName == interner.intern("matches"))
+        if hasRegexCompatibilityEntry,
            let selectedCallee,
            sema.symbols.isSourceBackedSymbol(selectedCallee),
            !sema.symbols.isSyntheticStubSymbol(selectedCallee),
@@ -607,18 +607,6 @@ extension CallLowerer {
             return nil
         }
         let memberName = interner.resolve(calleeName)
-        if memberName == "lastIndexOf",
-           args.count == 1,
-           let argument = args.first,
-           sema.types.isSubtype(
-               sema.types.makeNonNullable(
-                   sema.bindings.exprTypes[argument.expr] ?? sema.types.anyType
-               ),
-               sema.types.charType
-           )
-        {
-            return nil
-        }
         let dispatchKey = MemberDispatchKey(
             receiverKind: receiverKind,
             memberName: memberName,
@@ -628,19 +616,11 @@ extension CallLowerer {
             return nil
         }
 
-        let memberArguments = runtimeCall.argumentMode == .normalized ? normalizedArgIDs : loweredArgIDs
-        let thrownResult: KIRExprID? = switch runtimeCall.thrownResultMode {
-        case .none:
-            nil
-        case .nullableAny:
-            arena.appendTemporary(type: sema.types.nullableAnyType)
-        }
         instructions.append(.call(
             callee: interner.intern(runtimeCall.runtimeLinkName),
-            arguments: [loweredReceiverID] + memberArguments,
+            arguments: [loweredReceiverID] + loweredArgIDs,
             result: result,
-            canThrow: runtimeCall.canThrow,
-            thrownResult: thrownResult
+            canThrow: runtimeCall.canThrow
         ))
         return result
     }
