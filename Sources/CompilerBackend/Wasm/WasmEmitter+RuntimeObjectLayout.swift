@@ -480,6 +480,51 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitIsAssignableBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        // Flat strings carry a storage tag instead of the nominal type ID
+        // used by ordinary objects. Their declared interfaces do not depend
+        // on a constructor adding object type edges.
+        code.localGet(0)
+        code.i64Const(L.stringTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        for (index, nominalType) in ["kotlin.String", "kotlin.CharSequence", "kotlin.Comparable"].enumerated() {
+            code.localGet(1)
+            code.i64Const(stableNominalTypeID(nominalType))
+            code.op(WasmOpcode.i64Eq)
+            if index != 0 { code.op(WasmOpcode.i32Or) }
+        }
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
+        // Opaque floating range storage has fixed Kotlin interface edges.
+        // The low-level probes, not fabricated itables, handle member calls.
+        for (tags, interfaces) in [
+            ([L.closedDoubleRangeTypeID, L.closedFloatRangeTypeID],
+             ["kotlin.ranges.ClosedFloatingPointRange", "kotlin.ranges.ClosedRange"]),
+            ([L.openDoubleRangeTypeID, L.openFloatRangeTypeID],
+             ["kotlin.ranges.OpenEndRange"]),
+        ] {
+            for (index, tag) in tags.enumerated() {
+                code.localGet(0)
+                code.i64Const(tag)
+                code.op(WasmOpcode.i64Eq)
+                if index != 0 { code.op(WasmOpcode.i32Or) }
+            }
+            code.openIf()
+            for (index, nominalType) in interfaces.enumerated() {
+                code.localGet(1)
+                code.i64Const(stableNominalTypeID(nominalType))
+                code.op(WasmOpcode.i64Eq)
+                if index != 0 { code.op(WasmOpcode.i32Or) }
+            }
+            code.openIf()
+            code.i64Const(1)
+            code.op(WasmOpcode.return)
+            code.end()
+            code.end()
+        }
         let pending = 2
         let edge = 3
         let current = 4
@@ -646,7 +691,18 @@ extension WasmRuntimeHelpers {
         code.localGet(4)
         code.i64Truthy()
         code.openIf()
+        // Enum objects use a shared storage tag, while their Kotlin class
+        // ID lives in the boxed entry payload. Only the checked enum object
+        // tag authorizes this load; an arbitrary scalar is not a box.
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localTee(2)
+        code.i64Const(L.enumEntryTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.elseBranch()
+        code.localGet(2)
+        code.end()
         code.localGet(3)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_is_assignable", 2)
         code.op(WasmOpcode.return)
@@ -779,9 +835,18 @@ extension WasmRuntimeHelpers {
         code.openIf(result: .i64)
         code.localGet(0)
         code.elseBranch()
-        code.i64Const(1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
+        // A thrown value is a Kotlin exception object, not a boolean. Only
+        // the canonical null sentinel is null here; Int zero is not a null
+        // object merely because a failed type check compared equal to zero.
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "null cannot be cast to a non-null type")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_null_pointer_exception_new_message")
+        code.end()
+        emitLiteralString(&code, ctx: ctx, "value cannot be cast to the requested type")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_class_cast_exception_new_message")
         code.end()
     }
 
