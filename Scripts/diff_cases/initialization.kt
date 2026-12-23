@@ -763,6 +763,70 @@ private fun caseNestedObjectLazyInitialization() {
     println(NestedInitConstants.Values.value)
 }
 
+// KUU-2385: constructor-body writes must update the instance backing field read by a custom getter.
+class A {
+    val value: String
+        get() = field + "K"
+    constructor(o: String) {
+        value = o
+    }
+}
+
+class Secondary {
+    val value: String get() = field + "K"
+    constructor(input: String) { value = input }
+}
+
+class Primary(input: String) {
+    val value: String = input
+        get() = field + "K"
+}
+
+class InitBlock(input: String) {
+    val value: String get() = field + "K"
+    init { value = input }
+}
+
+class SecondaryAuto {
+    val value: String
+    constructor(input: String) { value = input }
+}
+
+class SecondarySetter {
+    var value: String = "I"
+        get() = field + "K"
+        set(value) { field = value + "S" }
+    constructor(input: String) { value = input }
+}
+
+class InitSetter(input: String) {
+    var value: String = "I"
+        get() = field + "K"
+        set(value) { field = value + "S" }
+    init { value = input }
+}
+
+class DefaultSetter(input: String) {
+    var value: String = input
+        get() = field + "K"
+}
+
+private fun box() = A("O").value
+
+private fun caseSecondaryConstructorCustomGetterBackingField() {
+    println(box())
+    println(listOf(
+        Secondary("A").value,
+        Secondary("B").value,
+        Primary("O").value,
+        InitBlock("O").value,
+        SecondaryAuto("O").value,
+        SecondarySetter("O").value,
+        InitSetter("O").value,
+        DefaultSetter("O").value
+    ).joinToString("|"))
+}
+
 // Adapted from Kotlin 2.3.10 compiler/testData/codegen/box/constructorCall/regularConstructorCallEvaluationOrder.kt.
 var nestedCtorOrderLog = ""
 
@@ -1124,7 +1188,17 @@ private fun caseNativeNullableZero() {
     println(text(null))
 }
 
+private open class SecondaryDelegatingDefaultBase(val args: String) {
+    constructor(arg: Any = 1) : this(arg.toString())
+}
+
+private object SecondaryDelegatingDefaultObject : SecondaryDelegatingDefaultBase() {}
+
+private fun caseSecondaryConstructorDefaultInObjectSuperCall(): String =
+    object : SecondaryDelegatingDefaultBase() {}.args
+
 fun main() {
+    println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
     caseSuperConstructorClosureCapture1()
     println("[super_constructor_closure_capture2]")
@@ -1189,6 +1263,8 @@ fun main() {
     println("[named_object_top_level_arg] ${caseNamedObjectTopLevelArg()}")
     println("[named_object_init_order] ${caseNamedObjectInitOrder()}")
     println("[named_object_override_dispatch] ${caseNamedObjectOverrideDispatch()}")
+    println("[secondary_constructor_custom_getter_backing_field]")
+    caseSecondaryConstructorCustomGetterBackingField()
     println("[nested_object_super_ctor_args]")
     caseNestedObjectSuperCtorArgs()
     println("[nested_object_iface_super_ctor]")
