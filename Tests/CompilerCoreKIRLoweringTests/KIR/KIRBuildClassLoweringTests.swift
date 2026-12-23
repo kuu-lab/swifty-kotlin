@@ -260,7 +260,7 @@ struct KIRBuildClassLoweringTests {
         fun main() = Box()
         """
 
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: source, includeStdlib: false)
 
         let module = try #require(ctx.kir)
         let functionNames = findAllKIRFunctions(in: module).map { function in
@@ -282,7 +282,7 @@ struct KIRBuildClassLoweringTests {
         fun main() = Child()
         """
 
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: source, includeStdlib: false)
 
         let module = try #require(ctx.kir)
         let childConstructors = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in
@@ -298,9 +298,11 @@ struct KIRBuildClassLoweringTests {
 
     @Test func testClassLoweringLowersDelegatedPropertyInitializationPath() throws {
         let source = """
+        import kotlin.reflect.KProperty
+
         class DelegateBox {
-            operator fun provideDelegate(thisRef: Any?, property: String): DelegateBox = this
-            operator fun getValue(thisRef: Any?, property: String): Int = 1
+            operator fun provideDelegate(thisRef: Any?, property: KProperty<*>): DelegateBox = this
+            operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = 1
         }
 
         class Owner {
