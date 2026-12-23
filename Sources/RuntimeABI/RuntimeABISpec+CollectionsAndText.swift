@@ -199,8 +199,6 @@ private let collectionHOFABI = RuntimeABISectionBuilder("Collection")
 public extension RuntimeABISpec {
     static let listSortedBySpec = collectionHOFABI.th("kk_list_sortedBy", "listRaw fnPtr closureRaw outThrown")
 
-    static let listZipTransformSpec = collectionHOFABI.th("kk_list_zip_transform", "listRaw otherRaw fnPtr closureRaw outThrown")
-
     static let listSortedWithSpec = collectionHOFABI.th("kk_list_sortedWith", "listRaw fnPtr closureRaw outThrown")
 
     static let listMaxBySpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxBy", "listRaw fnPtr closureRaw outThrown")
@@ -219,7 +217,6 @@ public extension RuntimeABISpec {
         collectionHOFABI.th("__kk_iterable_any", "iterableRaw fnPtr closureRaw outThrown"),
         collectionHOFABI.th("__kk_iterable_last", "iterableRaw outThrown"),
         listSortedBySpec,
-        listZipTransformSpec,
         collectionHOFABI.th("__kk_list_chunked", "listRaw size outThrown"),
         collectionHOFABI.th("__kk_list_chunked_transform", "listRaw size fnPtr closureRaw outThrown"),
         collectionHOFABI.th("__kk_list_windowed", "listRaw size step partialWindows outThrown"),
@@ -321,6 +318,7 @@ public extension RuntimeABISpec {
         collectionSetABI.nt("__kk_iterable_toHashSet", "iterableRaw"),
         collectionSetABI.nt("__kk_collection_toCollection", "collRaw destRaw"),
         collectionSetABI.nt("__kk_collection_size", "collRaw"),
+        collectionSetABI.th("__kk_collection_size_checked", "collRaw outThrown"),
         collectionSetABI.nt("__kk_collection_isEmpty", "collRaw"),
         collectionSetABI.nt("__kk_collection_containsAll", "collRaw elementsRaw"),
     ]
@@ -713,9 +711,9 @@ public extension RuntimeABISpec {
         stringABI.th("kk_char_isIdentifierIgnorable", "value"),
         stringABI.th("__kk_char_uppercase_string", "code"),
         stringABI.th("__kk_char_lowercase_string", "code"),
-        stringABI.th("__kk_char_uppercase_code", "code"),
-        stringABI.th("__kk_char_lowercase_code", "code"),
-        stringABI.th("__kk_char_titlecase_code", "code"),
+        stringABI.nt("__kk_char_uppercase_code", "code"),
+        stringABI.nt("__kk_char_lowercase_code", "code"),
+        stringABI.nt("__kk_char_titlecase_code", "code"),
         stringABI.nt("__kk_char_uppercase_locale", "code localeRaw"),
         stringABI.nt("__kk_char_lowercase_locale", "code localeRaw"),
         stringABI.th("__kk_char_digit_value", "code"),

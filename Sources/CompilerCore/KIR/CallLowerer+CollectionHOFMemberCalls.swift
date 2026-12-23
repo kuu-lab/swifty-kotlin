@@ -174,9 +174,7 @@ extension CallLowerer {
     ) -> [KIRExprID] {
         let comparatorOnlyCallees: Set<InternedString> = [
             interner.intern("kk_list_maxWith"),
-            interner.intern("kk_list_maxWithOrNull"),
             interner.intern("kk_list_minWith"),
-            interner.intern("kk_list_minWithOrNull"),
         ]
         if comparatorOnlyCallees.contains(loweredCallee),
            finalArguments.count == 2
