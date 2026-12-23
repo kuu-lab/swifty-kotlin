@@ -5655,6 +5655,12 @@ private fun caseIterableZipTransformPreservesNonLocalReturn() {
     println(returnFromCollectionZip(listOf(1, 2, 3)))
 }
 
+private fun caseComparableMaxOfThroughNativeArtifact() {
+    println(maxOf("banana", "apple"))
+    println(maxOf("cherry", "apple", "banana"))
+    println(maxOf("date", "banana", "apple", "cherry"))
+}
+
 private fun caseCodegenCompilesComparableMinOfEdgeCases() {
     // 2-arg Comparable minOf
     println(minOf("banana", "apple"))
@@ -6749,6 +6755,8 @@ fun main() {
     caseIterableZipTransformPreservesNonLocalReturn()
     println("[codegen_compiles_comparable_min_of_edge_cases]")
     caseCodegenCompilesComparableMinOfEdgeCases()
+    println("[comparable_max_of_through_native_artifact]")
+    caseComparableMaxOfThroughNativeArtifact()
     println("[stdlib_kotlin_collections_n_linked]")
     case_stdlib_kotlin_collections_n_linked()
     println("[stdlib_kotlin_collections_n_on]")
