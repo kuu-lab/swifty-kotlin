@@ -48,7 +48,8 @@ struct DriverIncrementalTests {
                 outputPath: outputPath,
                 emit: .kirDump,
                 target: defaultTargetTriple(),
-                frontendFlags: ["time-phases"]
+                frontendFlags: ["time-phases"],
+                includeStdlib: false
             )
             let result = driver.runForTesting(options: options)
             #expect(result.exitCode == 0,
