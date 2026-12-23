@@ -250,21 +250,6 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: builtinType)
             return builtinType
         }
-        if let calleeName, ctx.isBuilderLambdaScope, let activeBuilderKind = ctx.builderKind {
-            let name = interner.resolve(calleeName)
-            let isBuilderMember: Bool = switch activeBuilderKind {
-            case .buildList, .buildSet:
-                (name == "add" && args.count == 1) || (name == "addAll" && args.count == 1)
-            case .buildMap: name == "put" && args.count == 2
-            }
-            if isBuilderMember {
-                for argument in args {
-                    _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-                }
-                sema.bindings.bindExprType(id, type: sema.types.unitType)
-                return sema.types.unitType
-            }
-        }
         if let calleeName, let receiverType = ctx.implicitReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(receiverType)
             if receiverType == nonNullReceiver,
