@@ -22,6 +22,10 @@ on:
           - cli-default-untimed
           - jobs8-timed
           - jobs8-codegen-parallel-timed
+      jvm_stdlib_worker_diagnostic:
+        description: 'Compare untimed JVM stdlib jobs=1 and jobs=4 on one release compiler (extra diagnostic job)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -674,6 +678,69 @@ jobs:
           DIFF_COMPILE_TIMEOUT: "300"
           DIFF_RUN_TIMEOUT: "30"
         run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+
+  # Opt-in diagnostic, independent of the normal JVM gate. Both worker counts
+  # use the very same verified release artifact and runner; neither result can
+  # substitute for the normal JVM diff lane.
+  diagnose-jvm-stdlib-workers:
+    name: Diagnose JVM stdlib frontend worker counts
+    if: github.event_name == 'workflow_dispatch' && inputs.jvm_stdlib_worker_diagnostic
+    needs: build-release-kswiftc
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download release compiler artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kswiftc-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/jvm-worker-release-artifact
+      - name: Verify and extract release compiler artifact
+        run: |
+          artifact_dir="$RUNNER_TEMP/jvm-worker-release-artifact"
+          install_dir="$RUNNER_TEMP/jvm-worker-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          (
+            cd "$artifact_dir"
+            sha256sum --check kswiftc-release.tar.zst.sha256
+          )
+          mkdir "$install_dir"
+          tar -I zstd -xf "$artifact_dir/kswiftc-release.tar.zst" -C "$install_dir"
+          test -x "$install_dir/kswiftc"
+          echo "JVM_WORKER_RELEASE_DIR=$install_dir" >> "$GITHUB_ENV"
+          echo "JVM_WORKER_RELEASE_SHA256=$(cut -d ' ' -f 1 "$artifact_dir/kswiftc-release.tar.zst.sha256")" >> "$GITHUB_ENV"
+      - name: Record toolchain versions
+        run: |
+          swift --version
+          java -version
+          nproc
+      - name: Compare ordinary JVM stdlib jobs 1 and 4
+        id: worker_diagnostic
+        run: |
+          diagnostic_dir="$RUNNER_TEMP/jvm-worker-diagnostic-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 Scripts/diagnose_jvm_stdlib_workers.py \
+            --release-bin-dir "$JVM_WORKER_RELEASE_DIR" \
+            --archive-sha256 "$JVM_WORKER_RELEASE_SHA256" \
+            --output-dir "$diagnostic_dir"
+      - name: Upload JVM worker diagnostic receipts
+        if: always() && (steps.worker_diagnostic.outcome == 'success' || steps.worker_diagnostic.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jvm-worker-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/jvm-worker-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}/receipt.json
+            ${{ runner.temp }}/jvm-worker-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}/jobs*/receipt.json
+            ${{ runner.temp }}/jvm-worker-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}/jobs*/*.log
+          if-no-files-found: error
+          retention-days: 30
 
   # WASM backend lane: marked cases (`// DIFF_WASM`) are compiled with
   # kswiftc --target wasm32-wasi and executed under both WASI engines

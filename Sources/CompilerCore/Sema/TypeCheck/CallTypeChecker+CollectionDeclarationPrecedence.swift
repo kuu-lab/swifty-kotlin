@@ -1,9 +1,9 @@
 extension CallTypeChecker {
-    /// Natural sorting has complete library declarations. Keep the
+    /// Natural sorting, eager selector sorting, and Sequence comparator sorting have library declarations. Keep the
     /// old inference path only where the declarations are unavailable, not
     /// when an argument is invalid or a nearer extension has a different
     /// signature.
-    func prefersDeclaredNaturalSort(
+    func prefersDeclaredSort(
         named calleeName: InternedString,
         receiverID: ExprID,
         receiverType: TypeID,
@@ -12,16 +12,24 @@ extension CallTypeChecker {
     ) -> Bool {
         let sema = ctx.sema
         let knownNames = KnownCompilerNames(interner: ctx.interner)
-        guard calleeName == knownNames.sorted || calleeName == knownNames.sortedDescending else {
+        let isComparatorSort = calleeName == knownNames.sortedWith
+        let isEagerSelectorSort = calleeName == knownNames.sortedBy
+        guard isComparatorSort || isEagerSelectorSort || calleeName == knownNames.sorted || calleeName == knownNames.sortedDescending else {
             return false
         }
         if case .superRef = ctx.ast.arena.expr(receiverID) { return false }
         let classification = ReceiverClassifier(sema: sema, interner: ctx.interner).classify(
             receiverID: receiverID, receiverType: receiverType, ast: ctx.ast
         )
-        guard !classification.isArrayReceiver,
-              classification.isSequenceReceiver || classification.isIterableReceiver || classification.isCollectionReceiver
-        else { return false }
+        guard !classification.isArrayReceiver else { return false }
+        if isComparatorSort {
+            guard classification.isSequenceReceiver else { return false }
+        } else if isEagerSelectorSort {
+            guard !classification.isSequenceReceiver,
+                  classification.isIterableReceiver || classification.isCollectionReceiver else { return false }
+        } else {
+            guard classification.isSequenceReceiver || classification.isIterableReceiver || classification.isCollectionReceiver else { return false }
+        }
         let candidates = collectExtensionCallCandidates(
             named: calleeName, memberLookupType: receiverType, isSuperCall: false,
             supertypeSymbols: [], ctx: ctx, locals: locals,
@@ -29,6 +37,7 @@ extension CallTypeChecker {
         )
         return ctx.filterByVisibility(candidates).visible.contains {
             sema.symbols.isSourceBackedSymbol($0)
+                && (!isEagerSelectorSort || !sema.symbols.isSyntheticStubSymbol($0))
                 && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: sema.symbols)
         }
     }
@@ -72,6 +81,23 @@ extension CallTypeChecker {
             sema: request.sema, interner: request.interner
         ).isEmpty
         if isArraySourceBackedMember { return true }
+
+        // A selector-taking sort must use candidate applicability, including
+        // argument labels and user extension scope, rather than the HOF's
+        // positional binding to the first bundled declaration.
+        if request.calleeName == request.knownNames.sortedBy,
+           candidates.contains(where: {
+               request.sema.symbols.isSourceBackedSymbol($0)
+                   && !request.sema.symbols.isSyntheticStubSymbol($0)
+           }) {
+            let classification = ReceiverClassifier(sema: request.sema, interner: request.interner).classify(
+                receiverID: request.receiverID, receiverType: lookupReceiverType, ast: request.ast
+            )
+            if !classification.isSequenceReceiver, !classification.isArrayReceiver,
+               classification.isIterableReceiver || classification.isCollectionReceiver {
+                return true
+            }
+        }
 
         let isCollectionMigrationName = request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName)
         // Transform overloads still need the legacy HOF path until the normal

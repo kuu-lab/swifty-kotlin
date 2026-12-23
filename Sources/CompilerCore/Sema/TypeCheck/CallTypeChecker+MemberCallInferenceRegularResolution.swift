@@ -75,9 +75,58 @@ extension CallTypeChecker {
         // Arguments inferred here sit in a call-argument position: a bare
         // `emptyList()` keeps its Nothing-shaped intermediate so the chosen
         // member parameter can pin it afterwards (KUU-4002).
+        // The source-backed comparator sort no longer visits the collection
+        // HOF binder. Its nested SAM constructor needs the ordinary receiver-
+        // derived parameter context before the initial argument inference.
+        // Do not infer an arbitrary SAM against a guessed overload.
+        var nestedSAMExpectedTypes: [Int: TypeID] = [:]
+        if request.ctx.builderInference == nil,
+           request.calleeName == request.knownNames.sortedWith,
+           request.args.count == 1, request.explicitTypeArgs.isEmpty,
+           samConstructorLambdaArgument(request.args[0].expr, ctx: request.ctx) != nil,
+           prefersDeclaredSort(
+               named: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
+               ctx: request.ctx, locals: locals
+           ) {
+            let lookupType = request.sema.types.makeNonNullable(receiverType)
+            let members = driver.helpers.collectMemberFunctionCandidates(
+                named: request.calleeName, receiverType: lookupType,
+                sema: request.sema, interner: request.interner
+            )
+            let extensions = members.isEmpty ? collectExtensionCallCandidates(
+                named: request.calleeName, memberLookupType: lookupType,
+                isSuperCall: false, supertypeSymbols: [], ctx: request.ctx, locals: locals,
+                sema: request.sema, interner: request.interner
+            ) : []
+            let candidates = request.ctx.filterByVisibility(members.isEmpty ? extensions : members).visible
+            if candidates.count == 1, let candidate = candidates.first,
+               request.sema.symbols.symbol(candidate)?.fqName == request.knownNames.kotlinSequencesPackage + [request.calleeName] {
+                var hints: Set<Int> = []
+                prepareUnambiguousNestedCallExpectedTypes(
+                    args: request.args, callRange: request.range, candidates: candidates,
+                    ctx: request.ctx, locals: locals, receiverType: lookupType,
+                    expectedTypeOverrides: &nestedSAMExpectedTypes, expectedTypeHintIndices: &hints
+                )
+            }
+        }
         var memberArgumentCtx = request.ctx
-        let argTypes = request.args.map { arg -> TypeID in
+        let argTypes = request.args.enumerated().map { index, arg -> TypeID in
             memberArgumentCtx.callArgumentExprBeingInferred = arg.expr
+            if let expected = nestedSAMExpectedTypes[index],
+               samConstructorLambdaArgument(arg.expr, ctx: request.ctx) != nil {
+                let checkpoint = request.sema.diagnostics.checkpoint()
+                var probeLocals = locals
+                let inferred = driver.inferExpr(arg.expr, ctx: memberArgumentCtx, locals: &probeLocals, expectedType: expected)
+                if !request.sema.diagnostics.diagnostics.dropFirst(checkpoint).contains(where: { $0.severity == .error }),
+                   !typeContainsErrorType(inferred, sema: request.sema) {
+                    locals = probeLocals
+                    return inferred
+                }
+                request.sema.diagnostics.rollback(to: checkpoint)
+                // A speculative context is not authority to accept an invalid
+                // lambda. Restore the ordinary inference and diagnostics.
+                return driver.inferExpr(arg.expr, ctx: memberArgumentCtx, locals: &locals)
+            }
             if let expr = request.ast.arena.expr(arg.expr) {
                 switch expr {
                 case .lambdaLiteral, .callableRef:
@@ -155,12 +204,6 @@ extension CallTypeChecker {
         if case let .functionType(functionType) = request.sema.types.kind(of: baseLookupReceiverType),
            functionType.isCallableReference
         {
-            if let result = inferCallableReferenceMember(
-                request.id, functionType: functionType, calleeName: request.calleeName,
-                args: request.args, safeCall: request.safeCall, ctx: request.ctx, locals: &locals
-            ) {
-                return result
-            }
             if let kFunctionSymbol = request.sema.types.kFunctionInterfaceSymbol {
                 lookupReceiverType = request.sema.types.make(.classType(ClassType(
                     classSymbol: kFunctionSymbol,

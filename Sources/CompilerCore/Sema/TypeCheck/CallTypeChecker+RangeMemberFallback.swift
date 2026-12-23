@@ -68,7 +68,42 @@ extension CallTypeChecker {
             return nil
         }
 
-        if calleeName == knownNames.take, eligibility.sourceLookup, let rangeKind = typedReceiver {
+        // Concrete range windows have real declarations. Let regular member
+        // resolution own applicability, named/default arguments and diagnostics
+        // instead of inventing a result or manually binding the first overload.
+        // The transform overload belongs to the separate collection HOF path.
+        if calleeName == knownNames.chunked || calleeName == knownNames.windowed,
+           !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
+           ctx.builderInference == nil,
+           let receiverType,
+           let lookupType = sourceLevelRangeMemberLookupType(
+               receiverExpr: receiverID, receiverType: receiverType,
+               sema: sema, interner: interner, allowSyntacticRangeExpression: true
+           )
+        {
+            // Reuse the regular candidates without adding builder constraints
+            // during this early probe. The resolver still owns applicability.
+            let candidates = collectRangeSourceExtensionCandidates(
+                named: calleeName, receiverType: lookupType, sema: sema, interner: interner
+            ) + collectExtensionCallCandidates(
+                named: calleeName, memberLookupType: lookupType,
+                isSuperCall: false, supertypeSymbols: [], ctx: ctx, locals: locals,
+                sema: sema, interner: interner
+            )
+            let (visible, _) = ctx.filterByVisibility(candidates)
+            if visible.contains(where: { candidate in
+                sema.symbols.isSourceBackedSymbol(candidate)
+                    && !sema.symbols.isSyntheticStubSymbol(candidate)
+                    && !ctx.isImportedSymbolShadowedBySource(candidate)
+                    && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+            }) {
+                return nil
+            }
+        }
+
+        if calleeName == knownNames.take || calleeName == knownNames.drop,
+           eligibility.sourceLookup, let rangeKind = typedReceiver
+        {
             let candidates = sourceRangeHOFCandidates(
                 calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
                 ctx: ctx, sema: sema, interner: interner
@@ -76,8 +111,8 @@ extension CallTypeChecker {
             if !candidates.isEmpty {
                 // Don't fall back to a fabricated collection result when a declared
                 // overload requires ordinary applicability or ambiguity diagnostics.
-                return bindDeclaredRangeTake(
-                    id, receiverID: receiverID, receiverType: receiverType, args: args,
+                return bindDeclaredRangeCountCall(
+                    id, calleeName: calleeName, receiverID: receiverID, receiverType: receiverType, args: args,
                     safeCall: safeCall, candidates: candidates, ctx: ctx, locals: &locals
                 )
             }
@@ -287,8 +322,9 @@ extension CallTypeChecker {
         return finalType
     }
 
-    private func bindDeclaredRangeTake(
+    private func bindDeclaredRangeCountCall(
         _ id: ExprID,
+        calleeName: InternedString,
         receiverID: ExprID,
         receiverType: TypeID?,
         args: [CallArgument],
@@ -308,9 +344,8 @@ extension CallTypeChecker {
               ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef != true
         else { return nil }
 
-        let name = KnownCompilerNames(interner: ctx.interner).take
         let candidateSet = Set(candidates)
-        let nearest = ctx.scope.lookup(name, matching: candidateSet.contains)
+        let nearest = ctx.scope.lookup(calleeName, matching: candidateSet.contains)
         // If this is only a subset, normal member/extension collection owns
         // scope-tier applicability and declared-member precedence.
         guard nearest.isEmpty || Set(nearest) == candidateSet else { return nil }
@@ -319,7 +354,7 @@ extension CallTypeChecker {
         let literal = integerArgumentValues(argument.expr, ctx: ctx)
         let resolved = ctx.resolver.resolveCall(
             candidates: candidates,
-            call: CallExpr(range: range, calleeName: name, args: [
+            call: CallExpr(range: range, calleeName: calleeName, args: [
                 CallArg.source(
                     argument, type: argumentType, callRange: range, ast: ctx.ast,
                     signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned

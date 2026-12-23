@@ -1528,10 +1528,6 @@ package struct KnownCompilerNames {
             "toList",
             "toCollection",
             "toByteArray",
-            "toUByteArray",
-            "toUShortArray",
-            "toUIntArray",
-            "toULongArray",
             "reversed",
             "asReversed",
             "sorted",
@@ -1588,7 +1584,6 @@ package struct KnownCompilerNames {
         // forEach — stays on regular overload resolution, which binds the
         // bundled declarations and their exact result types.
         mapMembers = Set([
-            "count",
             "iterator",
             "filter",
             "firstNotNullOf",
@@ -1783,9 +1778,7 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "takeWhile",
             "takeLastWhile",
-            "dropWhile",
             "dropLastWhile",
             "distinctBy",
             "zipWithNext",
@@ -1885,15 +1878,8 @@ package struct KnownCompilerNames {
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
-            "map",
-            "mapIndexed",
             "mapNotNull",
             "flatMap",
-            "reduce",
-            "reduceIndexed",
-            "reduceOrNull",
-            "fold",
-            "foldIndexed",
             "find",
             "findLast",
             "first",
@@ -2104,7 +2090,6 @@ package struct KnownCompilerNames {
         builtinFlowMemberNames = Set([
             "map",
             "filter",
-            "take",
             "collect",
             "collectLatest",
             "toList",
@@ -2117,7 +2102,6 @@ package struct KnownCompilerNames {
             "flatMapMerge",
             "flatMapLatest",
             "buffer",
-            "debounce",
             "catch",
             "retry",
             "retryWhen",
@@ -2150,7 +2134,6 @@ package struct KnownCompilerNames {
         arrayFallbackMemberNames = Set([
             "toMutableList",
             "copyOf",
-            "copyOfRange",
             "fill",
             "get",
             "contains",

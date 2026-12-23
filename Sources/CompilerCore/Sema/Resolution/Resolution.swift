@@ -462,6 +462,9 @@ extension OverloadResolver {
               !resultIsDiscarded,
               candidateArgumentTypes.isEmpty,
               call.typeAliasConstructor == nil,
+              // Bound singleton dispatch can choose a different inherited
+              // default owner than the explicit receiver used by the key.
+              call.boundObjectDispatchReceiverCandidates.isEmpty,
               let cache = cacheContext
         else {
             return resolveCallUncached(
@@ -476,6 +479,7 @@ extension OverloadResolver {
                 ctx: ctx
             )
         }
+        cache.prepareCallResolution(in: ctx)
         let defaultArgumentOwners = Dictionary(uniqueKeysWithValues: Set(candidates).compactMap { candidate in
             let inheritedOwner = implicitReceiverType.flatMap {
                 ctx.symbols.inheritedDefaultsOwner(for: candidate, receiver: ctx.types.makeNonNullable($0))
@@ -489,6 +493,7 @@ extension OverloadResolver {
             expectedType: expectedType,
             implicitReceiverType: implicitReceiverType,
             symbols: ctx.symbols,
+            types: ctx.types,
             defaultArgumentOwners: defaultArgumentOwners
         )
         if let cached = cache.cachedCallResolution(for: key) {
@@ -507,7 +512,13 @@ extension OverloadResolver {
             resultIsDiscarded: false,
             ctx: ctx
         )
-        cache.cacheCallResolution(result, for: key)
+        if key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
+           key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion,
+           key.nominalGenericMetadataVersion == ctx.types.nominalGenericMetadataVersion,
+           key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion
+        {
+            cache.cacheCallResolution(result, for: key)
+        }
         return result
     }
 
@@ -2129,11 +2140,14 @@ extension OverloadResolver {
         let declaredVariances = typeSystem.allTypeParameterVariances(for: declared.classSymbol)
         let inferredSlots = declaredArgs.indices.filter { index in
             guard declaredVariances.indices.contains(index), declaredVariances[index] == .invariant,
-                  case let .invariant(declaredArg) = declaredArgs[index],
-                  case let .typeParam(parameter) = typeSystem.kind(of: declaredArg),
-                  parameter.capture == nil
+                  case let .invariant(declaredArg) = declaredArgs[index]
             else { return false }
-            return typeVarBySymbol[parameter.symbol] != nil
+            // Invariance also matters when a type variable is inside this
+            // slot (for example Box<Nested<T>>). The capture must not be
+            // flattened to Nested<T> merely because its upper bound is.
+            return containsTypeVariable(
+                declaredArg, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem
+            )
         }
         guard !inferredSlots.isEmpty else { return receiver }
         let isDirectReceiver = actual.classSymbol == declared.classSymbol

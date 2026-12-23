@@ -294,32 +294,7 @@ extension CallTypeChecker {
             inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
         } else if calleeName == knownNames.copyOf, let firstArgument = args.first {
             inferArrayMemberIntArgument(firstArgument.expr, ctx: ctx, locals: &locals)
-        } else if calleeName == knownNames.copyOfRange {
-            for argument in args {
-                inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
-            }
         }
-        if let expectation = arrayMemberLambdaExpectation(
-            calleeName: calleeName,
-            knownNames: knownNames,
-            argCount: args.count,
-            receiverElementType: receiverElementType,
-            sema: sema
-        ),
-            args.indices.contains(expectation.argumentIndex)
-        {
-            let lambdaArgExpr = args[expectation.argumentIndex].expr
-            if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
-            }
-            _ = driver.inferExpr(
-                lambdaArgExpr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: expectation.expectedType
-            )
-        }
-
         if fallbackDecision.returnsCollection {
             sema.bindings.markCollectionExpr(id)
         }
@@ -372,7 +347,6 @@ extension CallTypeChecker {
         return switch calleeName {
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
-        case knownNames.copyOfRange: 4
         case knownNames.fill: 6
         case knownNames.get: 8
         case knownNames.contains: 9
@@ -428,25 +402,6 @@ extension CallTypeChecker {
         }
     }
 
-    private func arrayMemberLambdaExpectation(
-        calleeName: InternedString,
-        knownNames: KnownCompilerNames,
-        argCount: Int,
-        receiverElementType: TypeID,
-        sema: SemaModule
-    ) -> (argumentIndex: Int, expectedType: TypeID)? {
-        if calleeName == knownNames.copyOf, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType],
-                returnType: receiverElementType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-        return nil
-    }
-
     private func arrayFallbackElementType(
         receiverID: ExprID,
         sema: SemaModule,
@@ -499,76 +454,5 @@ extension CallTypeChecker {
             (knownNames.charArray, sema.types.charType),
         ]
         return primitiveMapping.first { $0.0 == className }?.1
-    }
-
-    private func isKFunctionReceiverType(
-        _ receiverType: TypeID,
-        sema: SemaModule
-    ) -> Bool {
-        guard let classType = resolveClassType(receiverType, sema: sema),
-              let kFuncSym = sema.types.kFunctionInterfaceSymbol,
-              classType.classSymbol == kFuncSym
-        else {
-            return false
-        }
-        return true
-    }
-
-    private func kFunctionReturnType(
-        _ receiverType: TypeID,
-        sema: SemaModule
-    ) -> TypeID {
-        guard let classType = resolveClassType(receiverType, sema: sema),
-              classType.args.count == 1
-        else {
-            return sema.types.anyType
-        }
-        switch classType.args[0] {
-        case let .out(t), let .invariant(t): return t
-        default: return sema.types.anyType
-        }
-    }
-
-    func tryKFunctionMemberFallback(
-        _ id: ExprID,
-        calleeName: InternedString,
-        isClassNameReceiver: Bool,
-        safeCall: Bool,
-        receiverID: ExprID,
-        args: [CallArgument],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        guard !isClassNameReceiver else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
-        guard isKFunctionReceiverType(receiverType, sema: sema) else { return nil }
-        // KCallable's reflection values are ordinary properties. In particular,
-        // an explicit invocation of a non-callable property should not succeed
-        // simply because the receiver is a KFunction.
-        guard calleeName == KnownCompilerNames(interner: interner).call else { return nil }
-        // If the actual reflection API is available, its ordinary declaration
-        // owns overload/vararg diagnostics too. Do not turn a rejected call
-        // into an unbound successful expression. The stdlib-free bootstrap
-        // still has a nominal shell but no declared KCallable.call.
-        if let kCallable = sema.types.kCallableInterfaceSymbol,
-           let owner = sema.symbols.symbol(kCallable),
-           sema.symbols.lookupAll(fqName: owner.fqName + [calleeName]).contains(where: { symbol in
-               guard sema.symbols.parentSymbol(for: symbol) == kCallable,
-                     let signature = sema.symbols.functionSignature(for: symbol)
-               else { return false }
-               return signature.parameterTypes.count == 1 && signature.valueParameterIsVararg == [true]
-           })
-        {
-            return nil
-        }
-        for arg in args {
-            _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: nil)
-        }
-        let returnType = kFunctionReturnType(receiverType, sema: sema)
-        let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
     }
 }

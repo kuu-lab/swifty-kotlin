@@ -66,6 +66,12 @@ final class SemaCacheContext {
         let candidates: [SymbolID]
         let candidateSignatures: [FunctionSignature?]
         let candidateDefaultOwners: [SymbolID?]
+        let candidateDefaultOwnerSignatures: [FunctionSignature?]
+        let candidateLowPriority: [Bool]
+        let nominalDirectSupertypesVersion: UInt64
+        let nominalLinkVersion: UInt64
+        let nominalGenericMetadataVersion: UInt64
+        let symbolGenericMetadataVersion: UInt64
         let calleeName: InternedString
         let argTypes: [TypeID]
         let argLabels: [InternedString?]
@@ -87,6 +93,15 @@ final class SemaCacheContext {
     }
 
     private var callResolutionCache: [CallResolutionKey: ResolvedCall] = [:]
+    private weak var callResolutionModule: SemaModule?
+
+    /// Raw symbol/type identifiers are local to a compilation (or its worker).
+    /// Do not reuse entries after changing the originating module.
+    func prepareCallResolution(in module: SemaModule) {
+        guard callResolutionModule !== module else { return }
+        callResolutionCache.removeAll(keepingCapacity: true)
+        callResolutionModule = module
+    }
 
     func cachedCallResolution(for key: CallResolutionKey) -> ResolvedCall? {
         callResolutionCache[key]
@@ -108,13 +123,28 @@ final class SemaCacheContext {
         expectedType: TypeID?,
         implicitReceiverType: TypeID?,
         symbols: SymbolTable,
+        types: TypeSystem,
         defaultArgumentOwners: [SymbolID: SymbolID] = [:]
     ) -> CallResolutionKey {
-        let sorted = candidates.sorted(by: { $0.rawValue < $1.rawValue })
+        // Resolution consumes the candidates in order. Do not collapse
+        // differently ordered overload sets into one cache entry.
+        let signatures = candidates.map { symbols.functionSignature(for: $0) }
         return CallResolutionKey(
-            candidates: sorted,
-            candidateSignatures: sorted.map { symbols.functionSignature(for: $0) },
-            candidateDefaultOwners: sorted.map { defaultArgumentOwners[$0] },
+            candidates: candidates,
+            candidateSignatures: signatures,
+            candidateDefaultOwners: candidates.map { defaultArgumentOwners[$0] },
+            candidateDefaultOwnerSignatures: candidates.map {
+                defaultArgumentOwners[$0].flatMap { symbols.functionSignature(for: $0) }
+            },
+            candidateLowPriority: candidates.map { candidate in
+                symbols.annotations(for: candidate).contains {
+                    $0.annotationFQName == KnownCompilerAnnotation.lowPriorityInOverloadResolution.qualifiedName
+                }
+            },
+            nominalDirectSupertypesVersion: types.nominalDirectSupertypesVersion,
+            nominalLinkVersion: symbols.nominalLinkMutationVersion,
+            nominalGenericMetadataVersion: types.nominalGenericMetadataVersion,
+            symbolGenericMetadataVersion: symbols.genericMetadataMutationVersion,
             calleeName: call.calleeName,
             argTypes: call.args.map(\.type),
             argLabels: call.args.map(\.label),

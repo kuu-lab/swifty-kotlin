@@ -4,9 +4,11 @@
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/Function.kt",
+    "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
+    "kotlin/collections/MapCount/Maps.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
@@ -101,6 +103,20 @@
       "virtualPath": "<kswiftk-jvm>/auto-closeable.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/AutoCloseableKt"
+    },
+    {
+      "path": "kotlin/AutoCloseableUse.kt",
+      "virtualPath": "<kswiftk-jvm>/auto-closeable-use.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/AutoCloseableUseKt",
+      "consumerIdentifiers": ["use"]
+    },
+    {
+      "path": "declarations/AutoCloseableCloseFinally.kt",
+      "virtualPath": "<kswiftk-jvm>/auto-closeable-close-finally.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/jdk7/AutoCloseableKt",
+      "consumerIdentifiers": ["use"]
     },
     {
       "path": "kotlin/io/Closeable.kt",
@@ -652,6 +668,12 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/sequences/SequenceMinus.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-minus.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-runtime.kt",
       "excludeFromStdlibBuild": true
@@ -1066,10 +1088,24 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/collections/MapCount/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-count.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
       "path": "declarations/MapAccessors.kt",
       "virtualPath": "<kswiftk-jvm>/map-accessors.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapAccessorsKt"
+    },
+    {
+      "path": "kotlin/collections/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-transform-destinations.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/IteratorIdentity.kt",
@@ -1119,6 +1155,12 @@
       "runtimeFacade": "kotlin/collections/GroupingKt"
     },
     {
+      "path": "declarations/JavaAutoCloseable.kt",
+      "virtualPath": "<kswiftk-jvm>/jdk-auto-closeable.kt",
+      "excludeFromStdlibBuild": false,
+      "onlyForStdlibBuild": true
+    },
+    {
       "path": "declarations/JavaLang.kt",
       "virtualPath": "<kswiftk-jvm>/javaLang.kt",
       "excludeFromStdlibBuild": false
@@ -1137,6 +1179,8 @@
       "consumerIdentifiers": [
         "IntProgression",
         "IntRange",
+        "LongProgression",
+        "LongRange",
         "reversed",
         "step",
         "contains",

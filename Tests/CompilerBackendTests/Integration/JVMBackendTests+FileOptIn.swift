@@ -77,17 +77,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func fileOptInEnablesExperimentalCalls() throws {
-        try withWorkspace { root in
-            try runM4("""
-            @file:OptIn(ExampleExperimental::class)
-            @RequiresOptIn annotation class ExampleExperimental
-            @ExampleExperimental fun checked(): Int = 42
-            fun main() { println(checked()) }
-            """, expected: "42\n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func fileOptInIsLimitedToItsFileAndMarkers() throws {

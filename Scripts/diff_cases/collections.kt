@@ -455,6 +455,22 @@ private fun case_list_associate_by_integer_overloads() {
     println(values.associateBy({ it % 2 }, { it * 10 }))
 }
 
+private fun case_list_group_by_length_and_value_transform() {
+    val values = listOf("a", "bb", "cc", "ddd")
+    println(values.groupBy { it.length })
+    println(values.groupBy({ it.length }, { it.uppercase() }))
+}
+
+private fun case_list_partition_and_with_index_traversal() {
+    val values = listOf(1, 2, 3, 4)
+    println(values.partition { it % 2 == 0 })
+    val indexed = values.withIndex()
+    for (iv in indexed) {
+        println(iv.index)
+        println(iv.value)
+    }
+}
+
 private fun case_list_associate_group_hofs() {
     val values = listOf("a", "bb", "ccc", "dd")
 
@@ -3004,6 +3020,26 @@ private fun caseNaturalSortLexicalExtensions() {
     fun Set<Int>.sortedDescending(): String = "set-local"
     println(listOf(1, 2, 3).sorted())
     println(setOf(1, 2, 3).sortedDescending())
+}
+
+private fun caseSelectorSortResolutionAndNullableKeys() {
+    fun List<String>.sortedBy(other: Int): String = "local:$other"
+    val values = mutableListOf("b2", "a1", "b1", "a2", "c")
+    println(values.sortedBy(7))
+    println(values.sortedBy(selector = { if (it[0] == 'a') null else it.substring(0, 1) }))
+    println(values.sortedBy { if (it[0] == 'a') null else it.length })
+    val iterable: Iterable<String> = values
+    println(iterable.sortedBy { if (it[0] == 'a') null else it.substring(0, 1) })
+    val absent: List<String>? = null
+    println(absent?.sortedBy { it })
+    println(listOf("ax", "ay").sortedBy { if (it.startsWith("a")) null else it })
+    println(values)
+    try {
+        values.sortedBy { if (it == "a1") throw IllegalStateException("selector") else it }
+        println("missed")
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
 }
 
 private fun case_list_sorted_variants() {
@@ -6458,6 +6494,10 @@ fun main() {
     case_list_associate_with_integer_values()
     println("[list_associate_by_integer_overloads]")
     case_list_associate_by_integer_overloads()
+    println("[list_group_by_length_and_value_transform]")
+    case_list_group_by_length_and_value_transform()
+    println("[list_partition_and_with_index_traversal]")
+    case_list_partition_and_with_index_traversal()
     println("[list_associate_group_hofs]")
     case_list_associate_group_hofs()
     println("[map_keys_collapses_duplicate_transformed_keys_keeping_the_last_write]")
@@ -6795,6 +6835,7 @@ fun main() {
     case_list_sorted_variants()
     println("[natural_sort_lexical_extensions]")
     caseNaturalSortLexicalExtensions()
+    caseSelectorSortResolutionAndNullableKeys()
     println("[codegen_list_sorted_by_descending_uses_primitive_and_object_selector_paths]")
     caseTestCodegenListSortedByDescendingUsesPrimitiveAndObjectSelectorPaths()
     println("[codegen_list_sorted_by_uses_primitive_and_object_selector_paths]")
