@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve the self-hosted JVM stdlib surface with a separate stock-runtime oracle.
 // DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference
 
+import kotlin.math.*
+
 private val observedStdlibOutput = mutableListOf<String>()
 
 private fun observeStdlibOutput(value: Any?) {
@@ -12,6 +14,72 @@ private fun observeStdlibOutput(value: Any?) {
 
 private fun checkStdlibOutput(vararg expected: String) {
     check(observedStdlibOutput == expected.toList())
+}
+
+private fun caseOwnMathSurface() {
+    println(max(3, 7) + min(3, 7) + abs(-5))
+    println(sqrt(16.0))
+    println(2.0.pow(10.0))
+    println(floor(2.7) + ceil(2.1))
+    println(round(2.5))
+    println(truncate(2.9))
+    println(sign(-3.5))
+    println(hypot(3.0, 4.0))
+    println(ln(E))
+    println(log10(1000.0))
+    println(PI)
+    println((-4.5).absoluteValue)
+    println((-3.5).sign)
+    println((-9L).sign)
+    println(2.5.roundToInt())
+    println((-2.5).roundToLong())
+    println(2.0.withSign(-1))
+    println(2.0f.pow(3))
+    println(sqrt(9.0f))
+    println(atan2(1.0, 0.0) > 1.57)
+    println(log2(8.0) == 3.0)
+    println(expm1(0.0) == 0.0)
+    println(ln1p(0.0) == 0.0)
+    println(acosh(1.0) == 0.0)
+    println(asinh(0.0) == 0.0)
+    println(atanh(1.0).isInfinite())
+    println(1.0.nextUp() > 1.0)
+    println(1.0.nextDown() < 1.0)
+    println(1.0.nextTowards(2.0) > 1.0)
+    println(7.0.IEEErem(2.5) == -0.5)
+    println(1.0.ulp > 0.0)
+    println(min(1u, 2u) == 1u)
+    println(max(1uL, 2uL) == 2uL)
+}
+
+private fun caseOwnCharProgressionStep() {
+    try {
+        val chars: CharRange = 'a'..'e'
+        val open: OpenEndRange<Char> = chars
+        println(open.start)
+        println(('a'..'e' step 2).iterator().nextChar())
+        println(('a'..'e' step 2).toList())
+        println((CharProgression.fromClosedRange('f', 'a', -1) step 2).toList())
+    } catch (e: Throwable) {
+        println("ERR:" + (e.message ?: "<null>"))
+    }
+}
+
+private fun caseOwnMaterializedLongRange() {
+    val range = Long.MAX_VALUE - 1L..Long.MAX_VALUE
+    for (value in range) println(value)
+    val empty = Long.MAX_VALUE..0L
+    for (value in empty) error("empty range yielded " + value)
+}
+
+private fun caseOwnPrimitiveRangeBounds() {
+    println((-1).coerceAtLeast(1))
+    println(3L.coerceAtMost(1L))
+    println(4.toByte().coerceAtMost(2.toByte()))
+    println((-4).toShort().coerceAtLeast((-2).toShort()))
+    println(1.5f.coerceAtMost(1.0f))
+    println(Double.NaN.coerceAtLeast(0.0).isNaN())
+    println(1.0 / (-0.0).coerceAtLeast(0.0))
 }
 
 private fun caseBundledTriple() {
@@ -116,6 +184,14 @@ private fun caseOwnCollectionNumericAggregates() {
 private fun caseOwnRepeat() { repeat(3) { print(it) }; println() }
 
 fun main() {
+    println("[own_math_surface]")
+    caseOwnMathSurface()
+    println("[own_char_progression_step]")
+    caseOwnCharProgressionStep()
+    println("[own_materialized_long_range]")
+    caseOwnMaterializedLongRange()
+    println("[own_primitive_range_bounds]")
+    caseOwnPrimitiveRangeBounds()
     println("[bundled_triple]")
     caseBundledTriple()
     println("[put_if_absent_reflection]")
