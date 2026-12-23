@@ -135,7 +135,16 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
 
     public fun findAny(): Optional<T> = findFirst()
 
-    public fun toArray(): Array<T> = consume().toList().toTypedArray()
+    // The no-generator JDK overload returns Object[], not an array reified to T.
+    public fun toArray(): Array<Any?> {
+        val items = consume().toList()
+        val result = arrayOfNulls<Any?>(items.size)
+        var index = 0
+        for (item in items) {
+            result[index++] = item
+        }
+        return result
+    }
 
     public fun iterator(): Iterator<T> = consume().iterator()
 

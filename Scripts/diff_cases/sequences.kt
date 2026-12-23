@@ -415,6 +415,12 @@ private fun caseSequenceConversionsAfterSorting() {
     println(sequence.asSequence().toList())
     println(sequence.asIterable().toList())
     println(sequence.sortedDescending().asSequence().toList())
+    println(sequence.sortedWith(Comparator { left, right -> left.compareTo(right) }).toList())
+    println(sequenceOf("z", "aa", "b").sortedWith(
+        comparator = Comparator { left, right -> right.length.compareTo(left.length) }
+    ).toList())
+    val descending: Comparator<Int> = Comparator { left, right -> right.compareTo(left) }
+    println(sequence.sortedWith(descending).toList())
 }
 
 private fun caseSequenceIdentityLazyIterator() {
@@ -2421,7 +2427,61 @@ private fun caseMigratedSequenceBuilderRewrite() {
     }.toList())
 }
 
+private fun fixtureSequenceIndexOfFindsTheFirstOccurrence() {
+    val values = sequenceOf(10, 20, 10, 30)
+    println(values.indexOf(10))
+    println(values.indexOf(20))
+    println(values.indexOf(99))
+}
+
+private fun fixtureSequenceSingleRejectsInvalidCardinality() {
+    try {
+        sequenceOf(1, 2).single()
+        println("missing-multiple")
+    } catch (e: IllegalArgumentException) {
+        println("multiple: IAE")
+    } catch (e: NoSuchElementException) {
+        println("multiple: NSE")
+    } catch (e: Exception) {
+        println("multiple: Exception")
+    } catch (e: Throwable) {
+        println("multiple: Throwable")
+    }
+
+    try {
+        emptySequence<Int>().single()
+        println("missing-empty")
+    } catch (e: IllegalArgumentException) {
+        println("empty: IAE")
+    } catch (e: NoSuchElementException) {
+        println("empty: NSE")
+    } catch (e: Exception) {
+        println("empty: Exception")
+    } catch (e: Throwable) {
+        println("empty: Throwable")
+    }
+}
+
+private fun fixtureSequencePlusMinusChooseCollectionAndElementOverloads() {
+    println(sequenceOf(1, 2, 2, 3).plus(sequenceOf(4)).toList())
+    println(sequenceOf(1, 2, 2, 3).plus(listOf(4)).toList())
+    println(sequenceOf(1, 2, 2, 3).plus(arrayOf(4)).toList())
+    println(sequenceOf(1, 2, 2, 3).plus(4).toList())
+    println(sequenceOf(1, 2, 2, 3).plusElement(4).toList())
+    println(sequenceOf(1, 2, 2, 3).plus(setOf(4)).toList())
+
+
+}
+
+private fun caseFixtureSequencesTerminalAndCollectionOperations() {
+    fixtureSequenceIndexOfFindsTheFirstOccurrence()
+    fixtureSequenceSingleRejectsInvalidCardinality()
+    fixtureSequencePlusMinusChooseCollectionAndElementOverloads()
+}
+
 fun main() {
+    println("[sequences_terminal_and_collection_operations]")
+    caseFixtureSequencesTerminalAndCollectionOperations()
     println("[migrated_sequence_builder_rewrite]")
     caseMigratedSequenceBuilderRewrite()
 
@@ -2783,6 +2843,12 @@ fun main() {
     case_sequence_flatmap_callbacks()
     println("[sequence_predicate_index_traversal]")
     caseSequencePredicateIndexTraversal()
+    println("[sequence_natural_sort_traversal]")
+    caseSequenceNaturalSortTraversal()
+    println("[sequence_natural_sort_failures]")
+    caseSequenceNaturalSortFailures()
+    println("[sequence_natural_sort_local_extensions]")
+    caseSequenceNaturalSortLocalExtensions()
     println("[edge_sequence_terminal_ops]")
     caseEdgeSequenceTerminalOps()
     println("[edge_sequence_first_variants_unbounded]")
@@ -2800,6 +2866,63 @@ private fun case_sequence_flatmap_callbacks() {
     fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
         sequenceOf(1, 2).flatMap(transform).toList()
     println(collect { listOf(it * 2) })
+}
+
+private data class NaturalSequenceRank(val key: Int, val name: String) : Comparable<NaturalSequenceRank> {
+    override fun compareTo(other: NaturalSequenceRank): Int = key.compareTo(other.key)
+}
+
+private fun caseSequenceNaturalSortTraversal() {
+    val input = mutableListOf(
+        NaturalSequenceRank(2, "a"),
+        NaturalSequenceRank(1, "b"),
+        NaturalSequenceRank(2, "c")
+    )
+    var reads = 0
+    val source = input.asSequence().map { reads++; it }
+    val asc = source.sorted()
+    val desc = source.sortedDescending()
+    println("created:$reads")
+    val first = asc.iterator()
+    println("iterator:$reads:${first.next().name}")
+    println("asc:${asc.toList().map { it.name }}:$reads")
+    println("desc:${desc.toList().map { it.name }}:$reads")
+    input.add(NaturalSequenceRank(0, "d"))
+    println("changed:${asc.toList().map { it.name }}:$reads")
+    println("empty:${emptySequence<Int>().sorted().toList()}:${emptySequence<Int>().sortedDescending().toList()}")
+}
+
+private fun caseSequenceNaturalSortFailures() {
+    for (descending in listOf(false, true)) {
+        var reads = 0
+        val source = sequenceOf(1, 2).map {
+            reads++
+            if (it == 2) throw IllegalStateException("source")
+            it
+        }
+        val sorted = if (descending) source.sortedDescending() else source.sorted()
+        println("deferred:$reads")
+        try {
+            sorted.iterator()
+            println("unexpected")
+        } catch (failure: IllegalStateException) {
+            println("caught:${failure.message}:$reads")
+        }
+    }
+    val once = sequenceOf(2, 1).constrainOnce().sorted()
+    println("once:${once.toList()}")
+    try {
+        println(once.toList())
+    } catch (_: IllegalStateException) {
+        println("once-caught")
+    }
+}
+
+private fun caseSequenceNaturalSortLocalExtensions() {
+    fun Sequence<Int>.sorted(): String = "local-sort"
+    fun Sequence<Int>.sortedDescending(): String = "local-desc"
+    println(sequenceOf(1, 2, 3).sorted())
+    println(sequenceOf(1, 2, 3).sortedDescending())
 }
 
 private fun caseSequencePredicateIndexTraversal() {

@@ -3500,6 +3500,23 @@ private fun caseEdgeArrayOfBoxesPrimitives() {
     println(mixed.asSequence().filterIsInstance<Boolean>().toList())
 }
 
+private fun caseArraySequenceObservesArrayChanges() {
+    val values = arrayOf(1, 2)
+    val projected: Array<out Int> = values
+    val sequence: Sequence<Int> = projected.asSequence()
+    values[0] = 8
+    val first = sequence.iterator()
+    val second = sequence.iterator()
+    println(first.next())
+    println(second.next())
+    values[1] = 9
+    println(first.next())
+    println(second.next())
+    println(sequence.toList().joinToString())
+    val empty: Array<out Int> = arrayOf()
+    println(empty.asSequence().iterator().hasNext())
+}
+
 private fun caseArrayUnzipKeepsOrderAndNullableEntries() {
     val pairs = arrayOf<Pair<Int, String?>>(Pair(3, "a"), Pair(1, null), Pair(3, "b"))
     val projected: Array<out Pair<Int, String?>> = pairs
@@ -5444,6 +5461,45 @@ private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifac
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
 }
 
+private fun caseUnsignedArrayByThrowing() {
+    println(ubyteArrayOf(250u, 2u, 3u).maxBy { it.toInt() % 2 })
+    println(ushortArrayOf(65000u, 1u, 2u).minBy { it.toInt() % 2 })
+    println(uintArrayOf(UInt.MAX_VALUE, 1u).maxBy { "tie" })
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u).minBy { 1 })
+    println(ubyteArrayOf(250u, 1u).minBy { it.toInt() })
+    println(ushortArrayOf(1u, 65535u).maxBy { it.toInt() })
+    println(uintArrayOf(1u, UInt.MAX_VALUE).minBy { if (it == UInt.MAX_VALUE) -0.0 else 0.0 })
+    println(ulongArrayOf(1u, ULong.MAX_VALUE).maxBy { if (it == ULong.MAX_VALUE) Double.NaN else 1.0 })
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u).minBy { if (it == ULong.MAX_VALUE) Float.NaN else 1.0f })
+
+    var calls = 0
+    println(ulongArrayOf(ULong.MAX_VALUE).maxBy { calls++; 0 })
+    try {
+        ulongArrayOf().minBy { calls++; 0 }
+        println("missing minBy exception")
+    } catch (e: NoSuchElementException) {
+        println("empty minBy: ${e.message}")
+    }
+    try {
+        uintArrayOf().maxBy { calls++; 0 }
+        println("missing maxBy exception")
+    } catch (e: NoSuchElementException) {
+        println("empty maxBy: ${e.message}")
+    }
+    println(calls)
+    try {
+        ulongArrayOf(1uL, 2uL).maxBy { if (it == 2uL) throw IllegalArgumentException("selector") else 0 }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    println(unsignedArrayByNonLocal())
+}
+
+private fun unsignedArrayByNonLocal(): String {
+    ulongArrayOf(1uL, 2uL).minBy { if (it == 2uL) return "nonlocal" else 0 }
+    return "missing nonlocal"
+}
+
 private class UnsignedExtremumKey(val rank: Int) : Comparable<UnsignedExtremumKey> {
     override fun compareTo(other: UnsignedExtremumKey): Int = rank.compareTo(other.rank)
 }
@@ -5592,6 +5648,8 @@ fun main() {
     caseEdgeArrayFirstNotNullOfOrNull()
     println("[edge_array_of_boxes_primitives]")
     caseEdgeArrayOfBoxesPrimitives()
+    println("[array_sequence_observes_array_changes]")
+    caseArraySequenceObservesArrayChanges()
     println("[edge_array_map_filter]")
     caseEdgeArrayMapFilter()
     println("[array_unzip_order_and_nullable_entries]")
@@ -5923,6 +5981,8 @@ fun main() {
     println("[seeded_range_random_and_random_or_null]")
     caseSeededRangeRandomAndRandomOrNull()
     caseVirtualDispatch()
+    println("[unsigned_array_by_throwing]")
+    caseUnsignedArrayByThrowing()
     println("[unsigned_array_by_or_null]")
     caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()

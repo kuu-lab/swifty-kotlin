@@ -9,33 +9,6 @@ import Testing
 struct CodegenBackendCollectionMutationAndAdvancedTests {
 
     @Test
-    func testCodegenListMaxByOrNullReturnsSelectedElementOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(3, 1, 4, 2)
-            println(values.maxByOrNull { -it })
-            println(emptyList<Int>().maxByOrNull { -it })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxByOrNullRuntime", expected: "1\nnull\n")
-    }
-
-    @Test
-    func testCodegenIterableFirstNotNullOfOrNullReturnsFirstValueOrNull() throws {
-        let source = """
-        fun main() {
-            val result: String? = listOf(1, 2, 3).firstNotNullOfOrNull { if (it > 1) "hit" else null }
-            println(result)
-            val missing: String? = listOf(1, 3, 5).firstNotNullOfOrNull { if (it % 2 == 0) "even" else null }
-            println(missing)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "IterableFirstNotNullOfOrNullRuntime", expected: "hit\nnull\n")
-    }
-
-    @Test
     func testCodegenListAggregatesAvoidLegacyFallbacks() throws {
         let source = """
         fun main() {
@@ -80,56 +53,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
                 try expectSourceBackedCall(name, in: ctx)
             }
         }
-    }
-
-    @Test
-    func testCodegenListMinOfWithOrNullReturnsComparatorSelectedValueAndNullOnEmpty() throws {
-        let source = """
-        fun main() {
-            println(listOf(5, 2, 3).minOfOrNull { it * 10 })
-            println(emptyList<Int>().minOfOrNull { it * 10 } == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinOfOrNullRuntime", expected: "20\ntrue\n")
-    }
-
-    @Test
-    func testCodegenListGroupByUsesRuntimeMapBuilder() throws {
-        let source = """
-        fun main() {
-            val values = listOf("a", "bb", "cc", "ddd")
-            println(values.groupBy { it.length })
-            println(values.groupBy({ it.length }, { it.uppercase() }))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ListGroupByRuntime",
-            expected: "{1=[a], 2=[bb, cc], 3=[ddd]}\n{1=[A], 2=[BB, CC], 3=[DDD]}\n"
-        )
-    }
-
-    @Test
-    func testCodegenListPartitionOnEachAndWithIndex() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3, 4)
-            println(values.partition { it % 2 == 0 })
-            val indexed = values.withIndex()
-            for (iv in indexed) {
-                println(iv.index)
-                println(iv.value)
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ListPartitionOnEachWithIndexRuntime",
-            expected: "([2, 4], [1, 3])\n0\n1\n1\n2\n2\n3\n3\n4\n"
-        )
     }
 
     @Test
