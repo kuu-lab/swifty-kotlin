@@ -658,6 +658,12 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "declarations/ArrayComponents.kt",
+      "virtualPath": "<kswiftk-jvm>/array-components.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
       "path": "declarations/ArrayWithIndex.kt",
       "virtualPath": "<kswiftk-jvm>/array-with-index.kt",
       "excludeFromStdlibBuild": true,
