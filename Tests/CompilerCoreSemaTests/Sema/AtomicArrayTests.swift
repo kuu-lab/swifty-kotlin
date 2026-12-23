@@ -3,6 +3,71 @@ import Foundation
 import Testing
 @testable import CompilerTestSupport
 
+@Suite
+struct AtomicLongArrayCompareAndExchangeSourceTests {
+    @Test
+    func canonicalLongArrayCompareAndExchangeUsesMemberAndKeepsOldImports() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import java.util.concurrent.atomic.AtomicLongArray as JavaAtomicLongArray
+            import java.util.concurrent.atomic.compareAndExchangeAt as javaCAX
+            import kotlin.concurrent.atomics.AtomicLongArray
+            import kotlin.concurrent.atomics.compareAndExchangeAt
+            import kotlin.concurrent.atomics.compareAndExchangeAt as legacyCAX
+
+            fun canonical(array: AtomicLongArray): Long =
+                array.compareAndExchangeAt(newValue = 4294967297L, expectedValue = 0L, index = 0)
+            fun previouslyImported(array: AtomicLongArray): Long =
+                array.compareAndExchangeAt(update = 4294967297L, expectedValue = 0L, index = 0)
+            fun aliased(array: AtomicLongArray): Long =
+                array.legacyCAX(update = 4294967297L, expectedValue = 0L, index = 0)
+            fun java(array: JavaAtomicLongArray): Long =
+                array.javaCAX(update = 4294967297L, expectedValue = 0L, index = 0)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let symbols = sema.symbols
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let owner = package + [ctx.interner.intern("AtomicLongArray")]
+        let memberName = ctx.interner.intern("compareAndExchangeAt")
+
+        func callees(named name: String) throws -> [SymbolID] {
+            let internedName = ctx.interner.intern(name)
+            let calls = ast.arena.exprs.indices.compactMap { index -> (ExprID, Int)? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == internedName,
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return (id, range.start.offset)
+            }
+            return try calls.sorted { $0.1 < $1.1 }.map {
+                try #require(sema.bindings.callBinding(for: $0.0)?.chosenCallee)
+            }
+        }
+
+        let members = try callees(named: "compareAndExchangeAt")
+        try #require(members.count == 2)
+        let member = members[0]
+        #expect(symbols.lookupAll(fqName: owner + [memberName])
+            .filter { symbols.symbol($0)?.kind == .function } == [member])
+        #expect(symbols.isSourceBackedSymbol(member))
+        #expect(!symbols.isSyntheticStubSymbol(member))
+        #expect(symbols.functionSignature(for: member)?.returnType == sema.types.longType)
+
+        let legacy = try #require(callees(named: "legacyCAX").first)
+        #expect(legacy == members[1])
+        #expect(legacy != member)
+        #expect(symbols.symbol(legacy)?.fqName == package + [memberName])
+
+        let java = try #require(callees(named: "javaCAX").first)
+        #expect(symbols.symbol(java)?.fqName ==
+            ["java", "util", "concurrent", "atomic", "compareAndExchangeAt"].map(ctx.interner.intern))
+        #expect(symbols.functionSignature(for: java)?.returnType == sema.types.longType)
+    }
+}
+
 @Suite(.serialized)
 struct AtomicIntArraySourceMigrationTests {
     @Test
@@ -42,6 +107,68 @@ struct AtomicIntArraySourceMigrationTests {
         let alias = try chosenCallee("legacyStoreAt")
         #expect(alias != member)
         #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("storeAt")])
+    }
+
+    @Test
+    func canonicalIntArrayAdditionsUseMembersAndKeepCompatibilityAliases() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, kotlin.ExperimentalStdlibApi::class)
+            import java.util.concurrent.atomic.AtomicIntegerArray as JavaAtomicIntegerArray
+            import java.util.concurrent.atomic.addAndFetchAt as javaAdd
+            import kotlin.concurrent.AtomicIntArray as CompatAtomicIntArray
+            import kotlin.concurrent.addAndFetchAt as compatAdd
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.addAndFetchAt as explicitAdd
+            import kotlin.concurrent.atomics.fetchAndAddAt as explicitFetch
+
+            fun memberFetch(a: AtomicIntArray): Int = a.fetchAndAddAt(delta = 3, index = 0)
+            fun memberAdd(a: AtomicIntArray): Int = a.addAndFetchAt(delta = -4, index = 0)
+            fun imported(a: AtomicIntArray): Int = a.explicitFetch(0, 3) + a.explicitAdd(0, -4)
+            fun compat(a: CompatAtomicIntArray): Int = a.compatAdd(0, 3)
+            fun java(a: JavaAtomicIntegerArray): Int = a.javaAdd(0, -4)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let symbols = sema.symbols
+
+        func chosen(_ name: String) throws -> SymbolID {
+            let names = ctx.interner.intern(name)
+            let matches = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == names, ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }
+            try #require(matches.count == 1)
+            return try #require(sema.bindings.callBinding(for: matches[0])?.chosenCallee)
+        }
+
+        let owner = ["kotlin", "concurrent", "atomics", "AtomicIntArray"].map(ctx.interner.intern)
+        for name in ["fetchAndAddAt", "addAndFetchAt"] {
+            let id = try chosen(name)
+            let members = symbols.lookupAll(fqName: owner + [ctx.interner.intern(name)])
+                .filter { symbols.symbol($0)?.kind == .function }
+            let sourceBacked = symbols.isSourceBackedSymbol(id)
+            let synthetic = symbols.isSyntheticStubSymbol(id)
+            #expect(members == [id], "\(name)")
+            #expect(sourceBacked, "\(name)")
+            #expect(!synthetic, "\(name)")
+            #expect(symbols.functionSignature(for: id)?.returnType == sema.types.intType)
+        }
+
+        let paths = [
+            ("explicitFetch", ["kotlin", "concurrent", "atomics", "fetchAndAddAt"]),
+            ("explicitAdd", ["kotlin", "concurrent", "atomics", "addAndFetchAt"]),
+            ("compatAdd", ["kotlin", "concurrent", "addAndFetchAt"]),
+            ("javaAdd", ["java", "util", "concurrent", "atomic", "addAndFetchAt"]),
+        ]
+        for (spelling, expected) in paths {
+            let id = try chosen(spelling)
+            let actual = symbols.symbol(id)?.fqName.map(ctx.interner.resolve)
+            #expect(actual == expected)
+        }
     }
 
     @Test
@@ -235,6 +362,59 @@ struct AtomicLongArrayCanonicalSourceMigrationTests {
 
 @Suite(.serialized)
 struct AtomicLongArraySourceMigrationTests {
+    @Test
+    func canonicalLongArrayStoreAtUsesMemberAndKeepsOldImports() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import java.util.concurrent.atomic.AtomicLongArray as JavaAtomicLongArray
+            import java.util.concurrent.atomic.storeAt as javaStore
+            import kotlin.concurrent.atomics.AtomicLongArray
+            import kotlin.concurrent.atomics.storeAt
+            import kotlin.concurrent.atomics.storeAt as legacyStore
+
+            fun canonical(array: AtomicLongArray) = array.storeAt(newValue = 4294967297L, index = 0)
+            fun oldImport(array: AtomicLongArray) = array.storeAt(value = 4294967297L, index = 0)
+            fun alias(array: AtomicLongArray) = array.legacyStore(value = 4294967297L, index = 0)
+            fun java(array: JavaAtomicLongArray) = array.javaStore(value = 4294967297L, index = 0)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try #require(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let pkg = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let store = ctx.interner.intern("storeAt")
+        let memberPath = pkg + [ctx.interner.intern("AtomicLongArray"), store]
+
+        func callees(named name: InternedString) throws -> [SymbolID] {
+            let calls = ast.arena.exprs.indices.compactMap { index -> (ExprID, Int)? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == name, ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return (id, range.start.offset)
+            }
+            return try calls.sorted { $0.1 < $1.1 }.map {
+                try #require(sema.bindings.callBinding(for: $0.0)?.chosenCallee)
+            }
+        }
+
+        let unaliased = try callees(named: store)
+        try #require(unaliased.count == 2)
+        let member = unaliased[0]
+        #expect(sema.symbols.lookupAll(fqName: memberPath).filter {
+            sema.symbols.symbol($0)?.kind == .function
+        } == [member])
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(!sema.symbols.isSyntheticStubSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.unitType)
+
+        let alias = try #require(callees(named: ctx.interner.intern("legacyStore")).first)
+        #expect(alias != member)
+        #expect(alias == unaliased[1])
+        #expect(sema.symbols.symbol(alias)?.fqName == pkg + [store])
+        let java = try #require(callees(named: ctx.interner.intern("javaStore")).first)
+        #expect(sema.symbols.symbol(java)?.fqName == ["java", "util", "concurrent", "atomic", "storeAt"].map(ctx.interner.intern))
+    }
+
     @Test
     func testCanonicalLoadAtUsesMemberAndKeepsExplicitAlias() throws {
         let ctx = try semaContext(from: """
@@ -541,6 +721,49 @@ struct AtomicScalarApiSurfaceTests {
         let alias = try chosenCallee("legacyExchangeAt")
         #expect(alias != member)
         #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("exchangeAt")])
+    }
+
+    @Test
+    func canonicalLongArrayExchangeAtUsesMemberAndKeepsExplicitAlias() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicLongArray
+            import kotlin.concurrent.atomics.exchangeAt as legacyExchangeAt
+
+            fun exchange(array: AtomicLongArray): Long = array.exchangeAt(newValue = 4294967297L, index = 0)
+            fun legacyExchange(array: AtomicLongArray): Long = array.legacyExchangeAt(newValue = 4294967297L, index = 0)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent", "atomics"].map(ctx.interner.intern)
+        let ownerName = package + [ctx.interner.intern("AtomicLongArray")]
+        let owner = try #require(sema.symbols.lookupNominal(fqName: ownerName))
+
+        func chosenCallee(_ name: String) throws -> SymbolID {
+            let call = ast.arena.exprs.indices.lazy.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(id),
+                      callee == ctx.interner.intern(name),
+                      ctx.sourceManager.origin(of: range.start.file) == .user
+                else { return nil }
+                return id
+            }.first
+            return try #require(call.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        }
+
+        let member = try chosenCallee("exchangeAt")
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        let sameOwnerFunctions = sema.symbols.lookupAll(fqName: ownerName + [ctx.interner.intern("exchangeAt")])
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        #expect(sameOwnerFunctions == [member], "The source member must replace the synthetic overload")
+        #expect(!sema.symbols.isSyntheticStubSymbol(member))
+        #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.longType)
+        let alias = try chosenCallee("legacyExchangeAt")
+        #expect(alias != member)
+        #expect(sema.symbols.symbol(alias)?.fqName == package + [ctx.interner.intern("exchangeAt")])
+        #expect(sema.symbols.functionSignature(for: alias)?.returnType == sema.types.longType)
     }
 
     @Test
