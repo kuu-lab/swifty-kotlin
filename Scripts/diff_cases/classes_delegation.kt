@@ -2401,6 +2401,18 @@ private fun caseImplicitReceiverSizeReadsUserDefinedProperty() {
     println(box.readIsEmpty())
 }
 
+@Suppress("RESERVED_MEMBER_INSIDE_VALUE_CLASS")
+@JvmInline
+private value class MigratedDiamondValueProbeZ(val data: Int) {
+    override fun equals(other: Any?): Boolean =
+        other is MigratedDiamondValueProbeZ && data % 256 == other.data % 256
+}
+
+private fun caseCustomEqualsWorksWithEqualityOperators() {
+    println(MigratedDiamondValueProbeZ(0) != MigratedDiamondValueProbeZ(256))
+    println(MigratedDiamondValueProbeZ(0) == MigratedDiamondValueProbeZ(0))
+}
+
 open class GenericDelegatedContent { override fun toString() = "OK" }
 interface GenericDelegatedBox<E> { fun get(): E }
 interface GenericDelegatedContentBox<T : GenericDelegatedContent> : GenericDelegatedBox<T>
@@ -2494,6 +2506,8 @@ fun main() {
     caseImplicitReceiverSizeReadsUserDefinedProperty()
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
+    println("[value_class_custom_equals_operator]")
+    caseCustomEqualsWorksWithEqualityOperators()
     println("[object_literal_lambda_super_ctor_capture]")
     caseObjectLiteralLambdaSuperCtorCapture()
     println("[empty_object_literal_no_ctor_args]")

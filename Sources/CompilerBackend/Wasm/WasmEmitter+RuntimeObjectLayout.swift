@@ -124,6 +124,35 @@ extension WasmRuntimeHelpers {
         code.localGet(2)
     }
 
+    /// Copy storage words unchanged: a slot may hold an erased object or a
+    /// scalar word. The source is a valid array, so its length and element
+    /// byte count are bounded by an allocation already present in memory.
+    static func emitArrayCopyBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let count = 1, copy = 2
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.localTee(count)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.localSet(copy)
+
+        emitAddress(&code, baseLocal: copy, byteOffset: L.typeIDOffset)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Store(offset: 0)
+
+        code.localGet(copy)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(count)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(8)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryCopySubopcode)
+        code.u(0)
+        code.u(0)
+        code.localGet(copy)
+    }
+
     static func emitArrayGetInboundsBody(_ code: inout WasmCode) {
         code.localGet(0)
         code.op(WasmOpcode.i32WrapI64)
