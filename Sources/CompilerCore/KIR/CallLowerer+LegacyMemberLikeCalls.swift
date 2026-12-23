@@ -31,7 +31,7 @@ extension CallLowerer {
         "get", "compareTo", "intern", "equals",
         "first", "firstOrNull", "last", "lastOrNull",
         "single", "singleOrNull", "getOrNull",
-        "format", "concat", "plus",
+        "concat", "plus",
         "lowercase", "uppercase", "normalize", "isNormalized",
         "codePointCount", "toByteArray", "encodeToByteArray", "byteInputStream",
     ]
