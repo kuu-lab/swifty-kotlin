@@ -55,7 +55,7 @@ private def scan (lastBatch : Bool) (lookahead : Nat) :
 
 -- Token classes 0–10 match the annotation type-argument scan. 11 is `->`
 -- and 12 is either property keyword (`val` or `var`). Tokens start after `(`.
--- @describe word
+-- @describe word ParserProofs.Runtime.AnnotationArgumentList.run
 def run (input : Input) : Result :=
   if !input.typeContext then decided true
   else if input.firstBatch && input.tokens[0]? == some 12 then decided false
@@ -78,3 +78,24 @@ theorem unfinished_final_batch_consumes (lookahead : Nat) (depth : TADepth) (has
     (scan true lookahead [] depth hasArrow).consumes = true := rfl
 
 end ParserProofs.Runtime.AnnotationArgumentList
+
+/-
+Record-shaped type-arguments end scan for the generated scan binding.
+-/
+
+namespace ParserProofs.Runtime.TypeArgumentsEnd
+
+open ParserProofs
+
+structure Input where
+  tokens : Array UInt64
+  startPos : UInt64
+
+structure Result where
+  endIndex : UInt64
+
+-- @describe word ParserProofs.Runtime.TypeArgumentsEnd.run
+def run (input : Input) : Result :=
+  ⟨UInt64.ofNat (taScan (input.tokens.toList.map (·.toNat)) input.startPos.toNat)⟩
+
+end ParserProofs.Runtime.TypeArgumentsEnd
