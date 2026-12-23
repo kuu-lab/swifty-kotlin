@@ -44,4 +44,43 @@ struct ArrayIsEmptyResolutionTests {
         #expect(extensionCalls == extensions.count)
         #expect(memberOwners == Set(members))
     }
+
+    @Test
+    func noStdlibDoesNotInventIsEmpty() throws {
+        let ctx = try semaContext(
+            from: """
+            fun generic(xs: Array<String>) = xs.isEmpty()
+            fun signed(xs: IntArray) = xs.isEmpty()
+            fun unsigned(xs: UIntArray) = xs.isEmpty()
+            """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 3)
+    }
+
+    @Test
+    func localOverloadsRemainOrdinary() throws {
+        let ctx = try semaContext(
+            from: """
+            fun IntArray.isEmpty(): String = "local"
+            fun <T> Array<out T>.isEmpty(): String = "generic-local"
+            fun signed(xs: IntArray): String = xs.isEmpty()
+            fun generic(xs: Array<String>): String = xs.isEmpty()
+            """,
+            includeStdlib: true
+        )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(
+            named: "isEmpty", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+        )
+        #expect(calls.count == 2)
+        for call in calls {
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            #expect(symbol.fqName == [ctx.interner.intern("isEmpty")])
+            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+        }
+    }
 }
