@@ -83,4 +83,94 @@ fun main() {
     caseSuspensionResumesLocalsLoopsAndExceptionHandlers()
     println("[suspend_sam_and_synchronous_continuation]")
     caseSuspendSAMAndSynchronousSafeContinuation()
+    println("[coroutine_member_evaluation_order]")
+    caseCoroutineMemberEvaluationOrder()
+}
+
+fun <T> Result<T>.isSuccess(): Boolean {
+    println("shadow-body")
+    return false
+}
+
+fun <T> Result<T>.fallbackValue(): String = "fallback"
+
+fun mark(value: String): String {
+    println(value)
+    return value
+}
+
+fun completion(label: String): Continuation<String> {
+    println(label)
+    return object : Continuation<String> {
+        override val context: CoroutineContext get() = EmptyCoroutineContext
+        override fun resumeWith(result: Result<String>) {
+            val failure = result.exceptionOrNull()
+            println(label)
+            if (failure == null) println(result.getOrThrow()) else println(failure.message)
+        }
+    }
+}
+
+fun operation(label: String): suspend () -> String {
+    println(label)
+    return {
+        mark("body")
+        "done"
+    }
+}
+
+fun scopedOperation(label: String): suspend String.() -> String {
+    println(label)
+    return {
+        mark("scoped-body")
+        this + "!"
+    }
+}
+
+fun <T> continuation(label: String, value: Continuation<T>): Continuation<T> {
+    println(label)
+    return value
+}
+
+fun unitValue(label: String): Unit {
+    println(label)
+    return Unit
+}
+
+fun throwable(label: String): Throwable {
+    println(label)
+    return IllegalStateException(label)
+}
+
+fun successful(label: String): Result<String> {
+    println(label)
+    return Result.success("ok")
+}
+
+fun failed(label: String): Result<String> {
+    println(label)
+    return Result.failure<String>(IllegalStateException("bad"))
+}
+
+private fun caseCoroutineMemberEvaluationOrder() {
+    operation("start-receiver").startCoroutine(completion("start-completion"))
+
+    val coroutine = scopedOperation("create-receiver").createCoroutine(
+        mark("create-dispatch"),
+        completion("create-completion")
+    )
+    println("created")
+    continuation("resume-receiver", coroutine).resume(unitValue("resume-argument"))
+
+    println("context:" + (completion("context-owner").context === EmptyCoroutineContext))
+
+    val rejecting = completion("reject-completion")
+    continuation("reject-receiver", rejecting).resumeWithException(throwable("reject-argument"))
+
+    println(successful("success-receiver").isSuccess)
+    println(successful("shadow-receiver").isSuccess())
+    println(successful("fallback-receiver").fallbackValue())
+    println(failed("failure-receiver").isFailure)
+    println(failed("failure-receiver-2").exceptionOrNull()?.message)
+    println(successful("throw-receiver").getOrThrow())
 }

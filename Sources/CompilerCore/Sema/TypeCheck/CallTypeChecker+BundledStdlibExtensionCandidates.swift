@@ -11,7 +11,7 @@ extension CallTypeChecker {
     ) -> [SymbolID] {
         let names = KnownCompilerNames(interner: interner)
         let instanceName = names.workerExtensionMemberNames.contains(name)
-        let companionName = name == names.start || name == interner.intern("fromCPointer")
+        let companionName = name == names.start
         guard instanceName || companionName else { return [] }
 
         let workerFQName = names.kotlinNativeConcurrentWorkerFQName
