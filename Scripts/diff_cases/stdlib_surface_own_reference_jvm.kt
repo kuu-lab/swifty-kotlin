@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve the self-hosted JVM stdlib surface with a separate stock-runtime oracle.
 // DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference
 
+import java.nio.charset.Charset
+import kotlin.text.Charsets
 import kotlin.math.*
 
 private val observedStdlibOutput = mutableListOf<String>()
@@ -50,6 +52,11 @@ private fun caseOwnMathSurface() {
     println(1.0.ulp > 0.0)
     println(min(1u, 2u) == 1u)
     println(max(1uL, 2uL) == 2uL)
+}
+
+private fun caseOwnStringCharsetCallable() {
+    val encode: (String, Charset) -> ByteArray = String::toByteArray
+    println(encode("é", Charsets.UTF_8).contentToString())
 }
 
 private fun caseOwnCharProgressionStep() {
@@ -265,6 +272,8 @@ private fun caseOwnRepeat() { repeat(3) { print(it) }; println() }
 fun main() {
     println("[own_math_surface]")
     caseOwnMathSurface()
+    println("[own_string_charset_callable]")
+    caseOwnStringCharsetCallable()
     println("[own_char_progression_step]")
     caseOwnCharProgressionStep()
     println("[own_materialized_long_range]")
