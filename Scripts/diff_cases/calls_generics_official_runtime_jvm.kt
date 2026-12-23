@@ -13,6 +13,50 @@ private fun <T> observeGenericsOfficial(actual: T) {
     println(text)
 }
 
+inline fun <reified T> predicate(): (Any?) -> Boolean = { it is T }
+inline fun <reified T> caster(): (Any?) -> T? = { it as? T }
+inline fun <reified T: Any> token(): () -> String = { T::class.java.name }
+inline fun <reified T> factory(): (Int) -> Array<T?> = { arrayOfNulls<T>(it) }
+inline fun <reified T> unsafe(): (Any?) -> T = { it as T }
+inline fun <reified T: Number> m15BoundedArray(n: Int): Array<T?> = arrayOfNulls<T>(n)
+inline fun <reified T> m15NestedPredicate(): () -> ((Any?) -> Boolean) = { predicate<T>() }
+inline fun <reified T> arrays(): (Any?) -> Boolean = predicate<Array<T>>()
+private fun caseM15EscapingReifiedClosures() {
+    val p = predicate<Int>(); observeGenericsOfficial(p(1)); observeGenericsOfficial(p("wrong")); observeGenericsOfficial(p(null))
+    val nullable = predicate<String?>(); observeGenericsOfficial(nullable(null)); observeGenericsOfficial(nullable("yes")); observeGenericsOfficial(nullable(1))
+    val c = caster<Int>(); observeGenericsOfficial(c(7)); observeGenericsOfficial(c("wrong"))
+    observeGenericsOfficial(token<Int>()()); observeGenericsOfficial(factory<String>()(2).javaClass.name)
+    try { unsafe<String>()(null) } catch (e: NullPointerException) { observeGenericsOfficial("null cast") }
+    try { unsafe<String>()(1) } catch (e: ClassCastException) { observeGenericsOfficial("bad cast") }
+    observeGenericsOfficial(m15BoundedArray<Int>(1).javaClass.name)
+    observeGenericsOfficial(m15NestedPredicate<String>()()("yes")); observeGenericsOfficial(arrays<Int>()(arrayOf(1))); observeGenericsOfficial(arrays<Int>()(arrayOf("wrong")))
+}
+
+var castRouteEvaluations = 0
+fun castRouteText(): Any? { castRouteEvaluations += 1; return "text" }
+fun castRouteNothing(): Any? { castRouteEvaluations += 1; return null }
+private fun caseTypeCheckAndCastRoutesEvaluateTheirSourceOnce() {
+    observeGenericsOfficial(castRouteText() as String)
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteText() as? Int == null)
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteText() is String)
+    observeGenericsOfficial(castRouteEvaluations)
+    try {
+        castRouteNothing() as String
+        observeGenericsOfficial("missing null cast")
+    } catch (e: NullPointerException) {
+        observeGenericsOfficial(e.message)
+    }
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteNothing() as? String == null)
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteNothing() is String?)
+    observeGenericsOfficial(castRouteEvaluations)
+    observeGenericsOfficial(castRouteNothing() as? MutableList<String> == null)
+    observeGenericsOfficial(castRouteEvaluations)
+}
+
 class Base(val offset: Int)
 
 context(base: Base)
@@ -90,8 +134,8 @@ inline fun <reified T> probe(seed: Any?): Probe = object: Probe {
     override fun array(n: Int): Array<out Any?> = arrayOfNulls<T>(n)
     override fun nested(): (Any?) -> Boolean = { it is T }
 }
-interface Box<T> { fun get(): T; fun matches(v: Any?): Boolean }
-inline fun <reified T> box(value: T): Box<T> = object: Box<T> {
+interface ReifiedBox<T> { fun get(): T; fun matches(v: Any?): Boolean }
+inline fun <reified T> box(value: T): ReifiedBox<T> = object: ReifiedBox<T> {
     override fun get(): T = value
     override fun matches(v: Any?): Boolean = v is T
 }
@@ -335,12 +379,66 @@ private fun caseCallableReferenceCallByAllowsInapplicableMemberExtensions() {
     observeGenericsOfficial(maybe?.callBy("safe"))
 }
 
+typealias Count = Int
+typealias Numbers<T> = List<T>
+var top: Count = 2
+class Box(var value: Count) { fun add(n: Count): Count = value + n }
+fun twice(n: Count): Count = n * 2
+private fun caseM11AliasesAndCallableReflection() {
+    println(Box::class.simpleName); println(Box::class.qualifiedName)
+    val b = Box(20); println(b::class.isInstance(b))
+    val f = ::twice; println(f.name); println(f(21)); println(f.call(3))
+    val bound = b::add; println(bound(4)); println(bound.parameters.size)
+    val p = Box::value; println(p.name); println(p.get(b)); p.set(b, 30)
+    val bp = b::value; println(bp.get()); bp.set(40); println(b.value)
+    val t = ::top; println(t.get()); t.set(5); println(top)
+    val ctor = ::Box; println(ctor(7).value)
+    val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
+    println(Int::class.simpleName); println(Box::class.java.name)
+}
+
+@JvmInline value class Token(val n: Int)
+abstract class M11CallableBase { abstract fun echo(v: Token): Token }
+class Impl: M11CallableBase() { override fun echo(v: Token): Token = v }
+class Cold { companion object { init { println("INIT") } } }
+fun echo(v: Token): Token = v
+fun Token.many(p0: Int = 0, p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4, p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8, p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12, p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16, p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20, p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24, p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28, p29: Int = 29, p30: Int = 30, p31: Int = 31): Token = Token(n + p31)
+@JvmName("renamed") fun named(n: Int): Int = n + 1
+private fun caseM11LoweredCallableSignaturesAndClassInitialization() {
+    println(Cold::class.simpleName)
+    val f = ::echo; println(f(Token(3))); println(f.call(Token(4)))
+    val ctor = ::Token; println(ctor.name); println(ctor(5)); println(ctor.call(6))
+    val renamed = ::named; println(renamed(8)); println(renamed.name)
+    val base: M11CallableBase = Impl(); println(base.echo(Token(7))); println(Token(1).many())
+}
+
 fun main() {
+    println("[m11_aliases_callable_reflection]")
+    caseM11AliasesAndCallableReflection()
+    println("[m11_callable_signatures_class_init]")
+    caseM11LoweredCallableSignaturesAndClassInitialization()
     println("[localFunctionCapturesKeepReceiversAndSharedCell]")
     officialGenericsResults.clear()
     caseLocalFunctionCapturesKeepReceiversAndSharedCell()
     check(officialGenericsResults == listOf(
         "31", "33", "36"
+    ))
+    println("[m15_escaping_reified_closures]")
+    officialGenericsResults.clear()
+    caseM15EscapingReifiedClosures()
+    check(officialGenericsResults == listOf(
+        "true", "false", "false", "true", "true",
+        "false", "7", "null", "java.lang.Integer", "[Ljava.lang.String;",
+        "null cast", "bad cast", "[Ljava.lang.Integer;", "true", "true",
+        "false"
+    ))
+    println("[type_check_and_cast_routes_evaluate_their_source_once]")
+    officialGenericsResults.clear()
+    caseTypeCheckAndCastRoutesEvaluateTheirSourceOnce()
+    check(officialGenericsResults == listOf(
+        "text", "1", "true", "2", "true",
+        "3", "null cannot be cast to non-null type kotlin.String", "4", "true", "5",
+        "true", "6", "true", "7"
     ))
     println("[localNominalCapturesShareMutableDirectAndUnitStorage]")
     officialGenericsResults.clear()
@@ -366,6 +464,10 @@ fun main() {
         "[Ljava.lang.Integer;", "[Ljava.lang.String;", "true", "true", "null", "cast",
         "9", "text", "false", "true"
     ))
+    println("[member_extension_properties_keep_both_receivers]")
+    caseOutputRegressionMemberExtensionProperties()
+    println("[result_map_preserves_unconstrained_lambda_result]")
+    caseOutputRegressionResultMapInference()
     println("[topLevelExtensionPropertiesReadAndWrite]")
     officialGenericsResults.clear()
     caseTopLevelExtensionPropertiesReadAndWrite()
@@ -404,4 +506,43 @@ fun main() {
     officialGenericsResults.clear()
     caseCallableReferenceCallByAllowsInapplicableMemberExtensions()
     check(officialGenericsResults == listOf("control:x", "custom:x", "custom:generic", "42", "42", "42", "map:0", "map:1", "member", "custom:named", "42", "reflect:7", "custom:safe"))
+}
+
+class OutputRegressionFormatter(private val prefix: String) {
+    private var stored = 0
+    private val String.label get() = prefix + this
+    private var String.total: Int
+        get() = prefix.length + length
+        set(value) { stored = value + length }
+    private val String.display get() = label + "=" + total
+
+    fun format(text: String?): String? = text?.display
+    fun update(text: String) {
+        text.total += 4
+        println(stored)
+    }
+}
+
+private fun caseOutputRegressionMemberExtensionProperties() {
+    val formatter = OutputRegressionFormatter("> ")
+    println(formatter.format("abc"))
+    println(formatter.format(null))
+    formatter.update("abc")
+}
+
+interface OutputRegressionOutcome { val message: String }
+class OutputRegressionValue(override val message: String) : OutputRegressionOutcome
+fun outputRegressionExecute() {}
+
+fun outputRegressionAnalyze(run: Boolean): OutputRegressionOutcome {
+    return if (run) {
+        runCatching { outputRegressionExecute() }
+            .map { OutputRegressionValue("success") }
+            .getOrElse { OutputRegressionValue("failure") }
+    } else OutputRegressionValue("skipped")
+}
+
+private fun caseOutputRegressionResultMapInference() {
+    println(outputRegressionAnalyze(true).message)
+    println(outputRegressionAnalyze(false).message)
 }
