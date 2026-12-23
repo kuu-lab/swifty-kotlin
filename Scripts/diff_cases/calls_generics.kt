@@ -1459,7 +1459,16 @@ private fun extraRefBox(): String {
 }
 private fun caseMigratedTopLevelOverloadedReferences() { print(extraRefBox()) }
 
+private fun caseMigratedBoundMapSizePropertyReference() {
+    val map = mapOf(1 to "a")
+    println(map.size)
+    val reference = map::size
+    println(reference.get())
+}
+
 fun main() {
+    println("[migrated_bound_map_size_property_reference]")
+    caseMigratedBoundMapSizePropertyReference()
     println("[bundled_nullable_unit]")
     caseBundledNullableUnitValues()
     println("[function_typed_property_invocation]")
