@@ -13,7 +13,11 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: LocalBindings
     ) -> (candidates: [SymbolID], excludedMembers: Set<SymbolID>, knownApplicableMembers: Set<SymbolID>) {
-        let original = scopeCallCandidatesConsideringImplicitReceivers(named: name, ctx: ctx)
+        let ordinary = scopeCallCandidatesConsideringImplicitReceivers(named: name, ctx: ctx)
+        let original = applicableImplicitZeroArgumentExtensionTier(
+            ordinary, named: name, args: args, range: range,
+            explicitTypeArgs: explicitTypeArgs, ctx: ctx, locals: locals
+        ) ?? ordinary
         guard locals[name] == nil,
               let activeReceiver = ctx.implicitReceiverType ?? ctx.implicitReceiverMemberLookupEntries().first?.type
         else {
@@ -157,6 +161,48 @@ extension CallTypeChecker {
             receiver = receiverEntries[retry.receiver].type
             excludedOrder = retry.excluded
         }
+    }
+
+    private func applicableImplicitZeroArgumentExtensionTier(
+        _ original: [SymbolID],
+        named name: InternedString,
+        args: [CallArgument],
+        range: SourceRange,
+        explicitTypeArgs: [TypeID],
+        ctx: TypeInferenceContext,
+        locals: LocalBindings
+    ) -> [SymbolID]? {
+        guard args.isEmpty, explicitTypeArgs.isEmpty, locals[name] == nil,
+              !original.isEmpty, original.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }),
+              let file = ctx.currentASTFile
+        else { return nil }
+        let explicitImports = file.imports.filter { !$0.isWildcard && ($0.alias ?? $0.path.last) == name }
+        guard !explicitImports.isEmpty else { return nil }
+        let sema = ctx.sema
+        let imported = explicitImports.flatMap { sema.symbols.lookupAll(fqName: $0.path) }
+        guard !imported.isEmpty, imported.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }) else {
+            return nil
+        }
+
+        let call = CallExpr(range: range, calleeName: name, args: [])
+        for entry in ctx.implicitReceiverMemberLookupEntries() {
+            let tier = ctx.valueScopeLookup(name, matching: { candidate in
+                guard isScopeExtensionCandidate(candidate, ctx: ctx),
+                      let symbol = ctx.cachedSymbol(candidate),
+                      !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                      !ctx.isCandidateBlockedByDslMarker(candidate),
+                      ctx.visibilityChecker.isAccessible(
+                          symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                      )
+                else { return false }
+                return !ctx.resolver.probeCall(
+                    candidates: [candidate], call: call, expectedType: nil,
+                    implicitReceiverType: entry.type, ctx: sema
+                ).viableCandidates.isEmpty
+            }).matches
+            if !tier.isEmpty { return tier }
+        }
+        return nil
     }
 
     private func isRegularNominalScopeMember(_ candidate: SymbolID, ctx: TypeInferenceContext) -> Bool {
