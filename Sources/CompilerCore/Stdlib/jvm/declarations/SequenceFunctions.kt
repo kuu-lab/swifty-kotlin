@@ -7,9 +7,6 @@ fun <T> sequenceOf(vararg elements: T): Sequence<T> = null!!
 fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = null!!
 fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequence<T> = null!!
 fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = null!!
-fun <T> Iterator<T>.asSequence(): Sequence<T> = null!!
-fun <T> Sequence<T>.asIterable(): Iterable<T> = null!!
-fun <T> Sequence<T>.constrainOnce(): Sequence<T> = null!!
 operator fun <T> Sequence<T>.plus(element: T): Sequence<T> = null!!
 operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> = null!!
 operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> = null!!
@@ -22,6 +19,7 @@ fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequence<T> = null!!
 fun <T: Any> Sequence<T?>.filterNotNull(): Sequence<T> = null!!
+fun <T: Any> Sequence<T?>.requireNoNulls(): Sequence<T> = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 fun <T, R> Sequence<T>.flatMap(transform: (T) -> Sequence<R>): Sequence<R> = null!!
@@ -65,6 +63,8 @@ fun <T> Sequence<T>.last(): T = null!!
 fun <T> Sequence<T>.lastOrNull(): T? = null
 fun <T> Sequence<T>.single(): T = null!!
 fun <T> Sequence<T>.singleOrNull(): T? = null
+fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int = 0
+fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int = 0
 operator fun <T> Sequence<T>.contains(element: T): Boolean = false
 fun Sequence<Double>.minOrNull(): Double? = null
 fun Sequence<Float>.minOrNull(): Float? = null
