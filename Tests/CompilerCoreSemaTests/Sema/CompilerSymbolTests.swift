@@ -441,6 +441,8 @@ struct KnownCompilerNamesCacheTests {
 
 @Suite
 struct SyntheticSymbolSchemeTests {
+    /// Last original in the persisted positive-symbol encoding.
+    private static let lastEncodableOriginal: Int32 = 11_221_110
 
     @Test
     func leanMigrationRoundTripsBoundaryAndMirrorBands() {
@@ -448,7 +450,7 @@ struct SyntheticSymbolSchemeTests {
         #expect(SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: firstProperty).rawValue == -10_001)
         #expect(SyntheticSymbolScheme.propertySetterAccessorSymbol(for: firstProperty).rawValue == -10_002)
 
-        let lastProperty = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let lastProperty = SymbolID(rawValue: Self.lastEncodableOriginal)
         let lastGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: lastProperty)
         #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(lastGetter) == lastProperty)
 
@@ -519,7 +521,7 @@ struct SyntheticSymbolSchemeTests {
     /// miscompile the interleaved layout was introduced to remove.
     @Test
     func bandStaysCollisionFreeAtItsCapacityLimit() {
-        let last = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let last = SymbolID(rawValue: Self.lastEncodableOriginal)
         let setter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: last)
         let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: last)
 

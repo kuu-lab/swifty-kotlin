@@ -1,6 +1,43 @@
 import java.nio.charset.Charset
+import kotlin.enumValueOf
+import kotlin.enumValueOf as namedEnumValue
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
+import kotlin.enums.enumEntries as reifiedEntries
+
+// A source declaration named like the stdlib class must keep its own constructor.
+class ArrayList(val value: Int)
+
+private fun caseUserArrayListConstructor() {
+    println(ArrayList(7).value)
+}
+
+enum class Color { RED, GREEN, BLUE }
+
+private inline fun <reified T : Enum<T>> reifiedValue(name: String): T = namedEnumValue<T>(name)
+
+private enum class CapturedEntriesEmpty
+
+private inline fun <reified T : Enum<T>> capturedEntries(): () -> EnumEntries<T> =
+    { reifiedEntries<T>() }
+
+private fun caseEnumValueOfAndValues() {
+    println(enumValueOf<Color>(name = "GREEN").name)
+    println(reifiedValue<Color>("BLUE").name)
+    try {
+        reifiedValue<Color>("MISSING")
+    } catch (e: IllegalArgumentException) {
+        println(e.message ?: "null")
+    }
+    val values = enumValues<Color>()
+    println(values.size)
+    println(values.get(0))
+    println(values.get(1))
+    val entries = capturedEntries<Color>()()
+    println(entries[1].name)
+    println(entries === Color.entries)
+    println(capturedEntries<CapturedEntriesEmpty>()() === CapturedEntriesEmpty.entries)
+}
 
 private val initializationEvents = mutableListOf<String>()
 
@@ -763,6 +800,70 @@ private fun caseNestedObjectLazyInitialization() {
     println(NestedInitConstants.Values.value)
 }
 
+// KUU-2385: constructor-body writes must update the instance backing field read by a custom getter.
+class A {
+    val value: String
+        get() = field + "K"
+    constructor(o: String) {
+        value = o
+    }
+}
+
+class Secondary {
+    val value: String get() = field + "K"
+    constructor(input: String) { value = input }
+}
+
+class Primary(input: String) {
+    val value: String = input
+        get() = field + "K"
+}
+
+class InitBlock(input: String) {
+    val value: String get() = field + "K"
+    init { value = input }
+}
+
+class SecondaryAuto {
+    val value: String
+    constructor(input: String) { value = input }
+}
+
+class SecondarySetter {
+    var value: String = "I"
+        get() = field + "K"
+        set(value) { field = value + "S" }
+    constructor(input: String) { value = input }
+}
+
+class InitSetter(input: String) {
+    var value: String = "I"
+        get() = field + "K"
+        set(value) { field = value + "S" }
+    init { value = input }
+}
+
+class DefaultSetter(input: String) {
+    var value: String = input
+        get() = field + "K"
+}
+
+private fun box() = A("O").value
+
+private fun caseSecondaryConstructorCustomGetterBackingField() {
+    println(box())
+    println(listOf(
+        Secondary("A").value,
+        Secondary("B").value,
+        Primary("O").value,
+        InitBlock("O").value,
+        SecondaryAuto("O").value,
+        SecondarySetter("O").value,
+        InitSetter("O").value,
+        DefaultSetter("O").value
+    ).joinToString("|"))
+}
+
 // Adapted from Kotlin 2.3.10 compiler/testData/codegen/box/constructorCall/regularConstructorCallEvaluationOrder.kt.
 var nestedCtorOrderLog = ""
 
@@ -1124,7 +1225,23 @@ private fun caseNativeNullableZero() {
     println(text(null))
 }
 
+private open class SecondaryDelegatingDefaultBase(val args: String) {
+    constructor(arg: Any = 1) : this(arg.toString())
+}
+
+private object SecondaryDelegatingDefaultObject : SecondaryDelegatingDefaultBase() {}
+
+private fun caseSecondaryConstructorDefaultInObjectSuperCall(): String =
+    object : SecondaryDelegatingDefaultBase() {}.args
+
+private fun caseFixtureBasicHello() {
+    println("hello")
+}
+
 fun main() {
+    println("[basic_hello]")
+    caseFixtureBasicHello()
+    println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
     caseSuperConstructorClosureCapture1()
     println("[super_constructor_closure_capture2]")
@@ -1189,12 +1306,18 @@ fun main() {
     println("[named_object_top_level_arg] ${caseNamedObjectTopLevelArg()}")
     println("[named_object_init_order] ${caseNamedObjectInitOrder()}")
     println("[named_object_override_dispatch] ${caseNamedObjectOverrideDispatch()}")
+    println("[secondary_constructor_custom_getter_backing_field]")
+    caseSecondaryConstructorCustomGetterBackingField()
     println("[nested_object_super_ctor_args]")
     caseNestedObjectSuperCtorArgs()
     println("[nested_object_iface_super_ctor]")
     caseNestedObjectIfaceSuperCtor()
     println("[nested_object_first_member_access]")
     caseNestedObjectFirstMemberAccess()
+    println("[enum_value_of_and_values]")
+    caseEnumValueOfAndValues()
+    println("[user_array_list_constructor]")
+    caseUserArrayListConstructor()
     println("[enum_entries_index_minimal_repro] ${caseEnumEntriesIndexMinimalRepro()}")
     println("[enum_entries_index_receiver_shapes]")
     caseEnumEntriesIndexReceiverShapes()
