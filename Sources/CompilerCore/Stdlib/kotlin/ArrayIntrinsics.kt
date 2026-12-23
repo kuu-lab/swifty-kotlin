@@ -47,21 +47,29 @@ public class ShortArray private constructor() : Cloneable {
 }
 @ExperimentalUnsignedTypes
 public class UByteArray private constructor() {
+    public fun isEmpty(): Boolean = this.size == 0
+
     public operator fun get(index: Int): UByte = this[index]
     public operator fun set(index: Int, value: UByte) { this[index] = value }
 }
 @ExperimentalUnsignedTypes
 public class UShortArray private constructor() {
+    public fun isEmpty(): Boolean = this.size == 0
+
     public operator fun get(index: Int): UShort = this[index]
     public operator fun set(index: Int, value: UShort) { this[index] = value }
 }
 @ExperimentalUnsignedTypes
 public class UIntArray private constructor() {
+    public fun isEmpty(): Boolean = this.size == 0
+
     public operator fun get(index: Int): UInt = this[index]
     public operator fun set(index: Int, value: UInt) { this[index] = value }
 }
 @ExperimentalUnsignedTypes
 public class ULongArray private constructor() {
+    public fun isEmpty(): Boolean = this.size == 0
+
     public operator fun get(index: Int): ULong = this[index]
     public operator fun set(index: Int, value: ULong) { this[index] = value }
 }

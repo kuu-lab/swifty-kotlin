@@ -62,6 +62,14 @@ public fun <T> List<T>.slice(indices: IntRange): List<T> {
     return subList(indices.first, indices.last + 1).toList()
 }
 
+public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
+    val capacity = if (indices is Collection<*>) indices.size else 10
+    if (capacity == 0) return emptyList()
+    val result = java.util.ArrayList<T>(capacity)
+    for (index in indices) result.add(this[index])
+    return result
+}
+
 // Official Kotlin consumers select this Collection receiver overload.
 public fun <T> Collection<T>.toMutableList(): MutableList<T> = __jvmCopyList(this)
 
@@ -152,20 +160,6 @@ public fun <T> Iterable<T>.reversed(): List<T> {
     if (this is Collection<*> && this.size <= 1) return original.toList()
     val result = this.toMutableList()
     reverseInPlace(result)
-    return result
-}
-public fun <T: Comparable<T>> Iterable<T>.sorted(): List<T> {
-    val original: Iterable<T> = this
-    if (this is Collection<*> && this.size <= 1) return original.toList()
-    val result = this.toMutableList()
-    __jvmSortList(result)
-    return result
-}
-public fun <T: Comparable<T>> Iterable<T>.sortedDescending(): List<T> {
-    val original: Iterable<T> = this
-    if (this is Collection<*> && this.size <= 1) return original.toList()
-    val result = this.toMutableList()
-    __jvmSortListWithComparator(result, __jvmReverseOrder())
     return result
 }
 public fun <T> Iterable<T>.take(n: Int): List<T> {
