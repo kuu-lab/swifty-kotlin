@@ -3022,6 +3022,26 @@ private fun caseNaturalSortLexicalExtensions() {
     println(setOf(1, 2, 3).sortedDescending())
 }
 
+private fun caseSelectorSortResolutionAndNullableKeys() {
+    fun List<String>.sortedBy(other: Int): String = "local:$other"
+    val values = mutableListOf("b2", "a1", "b1", "a2", "c")
+    println(values.sortedBy(7))
+    println(values.sortedBy(selector = { if (it[0] == 'a') null else it.substring(0, 1) }))
+    println(values.sortedBy { if (it[0] == 'a') null else it.length })
+    val iterable: Iterable<String> = values
+    println(iterable.sortedBy { if (it[0] == 'a') null else it.substring(0, 1) })
+    val absent: List<String>? = null
+    println(absent?.sortedBy { it })
+    println(listOf("ax", "ay").sortedBy { if (it.startsWith("a")) null else it })
+    println(values)
+    try {
+        values.sortedBy { if (it == "a1") throw IllegalStateException("selector") else it }
+        println("missed")
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
 private fun case_list_sorted_variants() {
     val list = listOf(3, 1, 4, 1, 5, 9, 2, 6)
 
@@ -6348,7 +6368,21 @@ private fun caseMapContainsValueThroughDeclaration() {
     println(optional?.containsValue(value = 7))
 }
 
+private class CollectionMarkerImpl : RandomAccess
+private class CollectionMarkerPlain
+private fun acceptsCollectionMarker(value: RandomAccess): Boolean = value is CollectionMarkerImpl
+private fun isCollectionMarker(value: Any): Boolean = value is RandomAccess
+
+private fun caseRandomAccessMarkerNominalDeclaration() {
+    println(acceptsCollectionMarker(CollectionMarkerImpl()))
+    println(isCollectionMarker(CollectionMarkerImpl()))
+    println(isCollectionMarker(CollectionMarkerPlain()))
+    println(isCollectionMarker(arrayListOf(1, 2)))
+}
+
 fun main() {
+    println("[random_access_marker_nominal_declaration]")
+    caseRandomAccessMarkerNominalDeclaration()
     println("[map_null_aware_lookup_2_4]")
     caseMapNullAwareNativeDirect()
     println("[list_binary_search_overloads]")
@@ -6361,6 +6395,8 @@ fun main() {
     caseExplicitCollectionArguments()
     println("[explicit_iterator_arguments]")
     caseExplicitIteratorArguments()
+    println("[declared_map_entries_getter]")
+    caseDeclaredMapEntriesGetter()
     println("[declared_map_size_getter]")
     caseDeclaredMapSizeGetter()
     println("[collection_zip]")
@@ -6794,6 +6830,7 @@ fun main() {
     case_list_sorted_variants()
     println("[natural_sort_lexical_extensions]")
     caseNaturalSortLexicalExtensions()
+    caseSelectorSortResolutionAndNullableKeys()
     println("[codegen_list_sorted_by_descending_uses_primitive_and_object_selector_paths]")
     caseTestCodegenListSortedByDescendingUsesPrimitiveAndObjectSelectorPaths()
     println("[codegen_list_sorted_by_uses_primitive_and_object_selector_paths]")
@@ -7250,4 +7287,80 @@ private fun caseDeclaredMapTransformDestinations() {
     val nullable: Map<Int, String?> = linkedMapOf(2 to "ok", 7 to null)
     println(nullable.mapKeysTo(transform = { "key:${it.key}" }, destination = mutableMapOf()))
     println(nullable.mapValuesTo(mutableMapOf()) { it.value?.length })
+}
+
+private class ObservedEntriesMap(
+    private val content: Map<String, Int>,
+    private val fail: Boolean
+) : Map<String, Int> {
+    override val size: Int get() = content.size
+    override val keys: Set<String> get() = content.keys
+    override val values: Collection<Int> get() = content.values
+    override fun isEmpty(): Boolean = content.isEmpty()
+    override fun containsKey(key: String): Boolean = content.containsKey(key)
+    override fun containsValue(value: Int): Boolean = content.containsValue(value)
+    override fun get(key: String): Int? = content[key]
+    override val entries: Set<Map.Entry<String, Int>>
+        get() {
+            if (fail) throw IllegalStateException("entries")
+            return content.entries
+        }
+}
+
+private class ObservedMutableEntriesMap(
+    private val content: MutableMap<String, Int>,
+    private val fail: Boolean
+) : MutableMap<String, Int> {
+    override val size: Int get() = content.size
+    override val keys: MutableSet<String> get() = content.keys
+    override val values: MutableCollection<Int> get() = content.values
+    override fun isEmpty(): Boolean = content.isEmpty()
+    override fun containsKey(key: String): Boolean = content.containsKey(key)
+    override fun containsValue(value: Int): Boolean = content.containsValue(value)
+    override fun get(key: String): Int? = content[key]
+    override fun put(key: String, value: Int): Int? = content.put(key, value)
+    override fun putAll(from: Map<out String, Int>) { content.putAll(from) }
+    override fun remove(key: String): Int? = content.remove(key)
+    override fun clear() { content.clear() }
+    override val entries: MutableSet<MutableMap.MutableEntry<String, Int>>
+        get() {
+            if (fail) throw IllegalStateException("mutable entries")
+            return content.entries
+        }
+}
+
+private fun readEntries(map: Map<String, Int>): Int = map.entries.size
+private fun readSafeEntries(map: Map<String, Int>?): Int? = map?.entries?.size
+private fun Map<String, Int>.readImplicitEntries(): Int = entries.size
+private fun readMutableEntries(map: MutableMap<String, Int>): Int = map.entries.size
+private fun MutableMap<String, Int>.readImplicitMutableEntries(): Int = entries.size
+private fun readBoundEntries(map: Map<String, Int>): Int {
+    val getter: () -> Set<Map.Entry<String, Int>> = map::entries
+    return getter().size
+}
+
+private fun caseDeclaredMapEntriesGetter() {
+    val backing = mutableMapOf("a" to 1, "b" to 2)
+    val custom: Map<String, Int> = ObservedEntriesMap(backing, false)
+    val mutable: MutableMap<String, Int> = ObservedMutableEntriesMap(backing, false)
+    println(readEntries(backing))
+    println(readEntries(custom))
+    println(readSafeEntries(custom))
+    println(readSafeEntries(null))
+    println(custom.readImplicitEntries())
+    println(readMutableEntries(mutable))
+    println(mutable.readImplicitMutableEntries())
+    println(readBoundEntries(custom))
+    val entry = mutable.entries.first { it.key == "a" }
+    entry.setValue(5)
+    println(backing["a"])
+    println(entry.value)
+    val throwing: Map<String, Int> = ObservedEntriesMap(backing, true)
+    val throwingMutable: MutableMap<String, Int> = ObservedMutableEntriesMap(backing, true)
+    try { readEntries(throwing); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { readSafeEntries(throwing); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { throwing.readImplicitEntries(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { readBoundEntries(throwing); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { readMutableEntries(throwingMutable); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { throwingMutable.readImplicitMutableEntries(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
 }

@@ -20,6 +20,7 @@ public interface Map<K, out V> {
     public val size: Int
     public val keys: Set<K>
     public val values: Collection<V>
+    @KsSymbolName("__kk_map_entries_checked")
     public val entries: Set<Map.Entry<K, V>>
 
     @KsSymbolName("__kk_map_is_empty")
