@@ -1,5 +1,3 @@
-import Std
-
 namespace ParserProofs.KlibFinallyPlan
 
 structure Step where
