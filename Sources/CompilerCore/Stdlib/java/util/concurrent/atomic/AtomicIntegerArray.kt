@@ -65,7 +65,10 @@ public fun AtomicIntegerArray.fetchAndDecrementAt(index: Int): Int = fetchAndAdd
 
 public fun AtomicIntegerArray.decrementAndFetchAt(index: Int): Int = addAndFetchAt(index, -1)
 
-public class AtomicIntegerArray private constructor() {
+public class AtomicIntegerArray {
+    @KsSymbolName("kk_atomic_int_array_create")
+    public constructor(size: Int)
+
     public fun length(): Int = size
 
     public operator fun get(index: Int): Int = loadAt(index)
