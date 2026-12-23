@@ -1,4 +1,4 @@
-import ParserProofs.DelegateHandleStoragePlan
+import ParserProofs.DelegatedPropertyPlanning
 
 namespace ParserProofs.Tests.DelegateHandleStoragePlan
 

@@ -1,5 +1,5 @@
 import Init.Omega
-import ParserProofs.CompactMetadataRecord
+import ParserProofs.CompactMetadataWire
 import Std.Data.HashMap
 import Std.Data.HashMap.Lemmas
 import Std.Data.HashSet
