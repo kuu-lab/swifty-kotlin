@@ -19,13 +19,18 @@ object Charsets {
     val UTF_32: Charset
         get() = utf32 ?: Charset.forName("UTF-32").also { utf32 = it }
 
-    @get:JvmName("UTF32BE")
+    @get:JvmName("UTF32_BE")
     val UTF_32BE: Charset
         get() = utf32be ?: Charset.forName("UTF-32BE").also { utf32be = it }
 
-    @get:JvmName("UTF32LE")
+    @get:JvmName("UTF32_LE")
     val UTF_32LE: Charset
         get() = utf32le ?: Charset.forName("UTF-32LE").also { utf32le = it }
+
+    // Keep linking bytecode (including Java callers) that used the previous own-runtime getter names.
+    internal fun UTF32BE(): Charset = UTF_32BE
+
+    internal fun UTF32LE(): Charset = UTF_32LE
 
     @JvmField val US_ASCII: Charset = Charset.forName("US-ASCII")
     @JvmField val ISO_8859_1: Charset = Charset.forName("ISO-8859-1")
