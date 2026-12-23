@@ -94,9 +94,9 @@ extension NativeEmitter {
             interner: interner,
             symbols: symbols
         )
-        let emittableFunctions = try collectEmittableFunctionsForPartitioning(
-            runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
-        )
+        let emittableFunctions = PhaseTimer.measureSubPhase("IR/partition function catalog", timer: phaseTimer) {
+            emittableFunctionNames().sorted { $0.1 < $1.1 }
+        }
         guard canEmitFunctionBodiesInParallel(emittableCount: emittableFunctions.count) else {
             let relPath = "objects/\(moduleName)_0.o"
             try emitObject(outputPath: outputObjectsDir + "/\(moduleName)_0.o", bitcodeOutputPath: nil)
@@ -161,32 +161,6 @@ extension NativeEmitter {
             throw LLVMBackendError.nativeEmissionFailed("unable to plan native object partitions with the bundled Lean runtime")
         }
         return plan
-    }
-
-    private func collectEmittableFunctionsForPartitioning(
-        runtimeCallbackRawABISymbols: Set<SymbolID>
-    ) throws -> [(KIRFunction, String)] {
-        guard let probeContext = bindings.createContext(),
-              let probeModule = bindings.createModule(name: "kswiftk_probe", context: probeContext),
-              let int64Type = bindings.int64Type(context: probeContext),
-              let outThrownPointerType = bindings.pointerType(int64Type, addressSpace: 0)
-        else {
-            throw LLVMBackendError.nativeEmissionFailed("failed to probe emittable functions")
-        }
-        defer {
-            bindings.disposeModule(probeModule)
-            bindings.disposeContext(probeContext)
-        }
-        let typeLowering = makeLLVMTypeLowering(context: probeContext, int64Type: int64Type)
-        let declared = try declareFunctions(
-            llvmModule: probeModule,
-            int64Type: int64Type,
-            outThrownPointerType: outThrownPointerType,
-            typeLowering: typeLowering,
-            runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-            definedSymbols: []
-        )
-        return declared.emittableFunctions
     }
 
     fileprivate func emitPrimaryGlobalsObject(outputPath: String) throws {
