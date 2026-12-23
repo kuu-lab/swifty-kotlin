@@ -14,61 +14,36 @@ package kotlin.concurrent.atomics
 
 import kotlinx.cinterop.NativePtr
 
-// KSP-1121: `AtomicNativePtr` is a synthetic nominal class with no dedicated
-// `__kk_atomic_native_ptr_*` runtime family; its `value` member is field-backed
-// storage. The public receiver surface is kept as source-backed extensions that
-// delegate to that storage, matching the sequential semantics of the
-// kotlin.concurrent and kotlin.native.concurrent twins. `value` itself stays a
-// member property; bodies spell `this.value` explicitly because a statement
-// beginning with the `value` modifier keyword is not a valid top-level
-// boundary here.
+// Keep explicitly imported historical aliases working; normal calls resolve
+// the declared AtomicNativePtr members. The update functions in the adjacent
+// source file are ordinary Kotlin extensions, not member aliases.
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
-public fun AtomicNativePtr.load(): NativePtr =
-    this.value
+public fun AtomicNativePtr.load(): NativePtr = this.load()
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
-public fun AtomicNativePtr.store(newValue: NativePtr): Unit {
-    this.value = newValue
-}
+public fun AtomicNativePtr.store(newValue: NativePtr): Unit = this.store(newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
-public fun AtomicNativePtr.exchange(newValue: NativePtr): NativePtr {
-    val oldValue = this.value
-    this.value = newValue
-    return oldValue
-}
+public fun AtomicNativePtr.exchange(newValue: NativePtr): NativePtr = this.exchange(newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
-public fun AtomicNativePtr.getAndSet(newValue: NativePtr): NativePtr =
-    exchange(newValue)
+public fun AtomicNativePtr.getAndSet(newValue: NativePtr): NativePtr = this.getAndSet(newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
-public fun AtomicNativePtr.compareAndExchange(expectedValue: NativePtr, newValue: NativePtr): NativePtr {
-    val oldValue = this.value
-    if (oldValue == expectedValue) {
-        this.value = newValue
-    }
-    return oldValue
-}
+public fun AtomicNativePtr.compareAndExchange(expectedValue: NativePtr, newValue: NativePtr): NativePtr =
+    this.compareAndExchange(expectedValue, newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
-public fun AtomicNativePtr.compareAndSet(expectedValue: NativePtr, newValue: NativePtr): Boolean {
-    val oldValue = this.value
-    if (oldValue == expectedValue) {
-        this.value = newValue
-        return true
-    }
-    return false
-}
+public fun AtomicNativePtr.compareAndSet(expectedValue: NativePtr, newValue: NativePtr): Boolean =
+    this.compareAndSet(expectedValue, newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
-public fun AtomicNativePtr.toString(): String =
-    this.value.toString()
+public fun AtomicNativePtr.toString(): String = this.toString()
