@@ -24,8 +24,7 @@ ignored [0], intersection [1, count, partIndices...], nominal
 parameter [3, count, boundIndices...].
 Missing TypeIDs are UINT64_MAX. Output is one element TypeID or the two Map.Entry arguments.
 -/
-private def readNodes (context : USize) (count : Nat) : Option (Array Node) := do
-  let word := fun index : Nat => readWord context index.toUInt64
+private def readNodes (word : Nat → UInt64) (count : Nat) : Option (Array Node) := do
   let mut nodes := #[]
   let mut cursor := 3
   for _ in [:count - 3] do
@@ -58,11 +57,16 @@ private def readNodes (context : USize) (count : Nat) : Option (Array Node) := d
     | _ => none
   return nodes
 
+private def selectInput (word : Nat → UInt64) (count : Nat) : Option Selection := do
+  guard (count ≥ 3)
+  let nodes ← readNodes word count
+  return select nodes (word 0) (optionalType (word 1)) (word 2 == 1)
+
 @[export kswiftk_lean_collection_fallback_element_compute]
 def compute (context : USize) (count : UInt64) : IO UInt64 := do
-  if count < 3 then return missing
-  let some nodes := readNodes context count.toNat | return missing
-  match select nodes (readWord context 0) (optionalType (readWord context 1)) (readWord context 2 == 1) with
+  let some selected := selectInput (fun index => readWord context index.toUInt64) count.toNat
+    | return missing
+  match selected with
   | .element type =>
     writeWord context 0 type
     return 1
@@ -70,6 +74,21 @@ def compute (context : USize) (count : UInt64) : IO UInt64 := do
     writeWord context 0 key
     writeWord context 1 value
     return 2
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  count : UInt8
+  first : UInt64
+  second : UInt64
+
+-- @describe word ParserProofs.Runtime.CollectionFallbackElementFFI.run
+def run (input : Input) : Result :=
+  match selectInput (fun index => input.words.getD index missing) input.words.size with
+  | none => ⟨0, 0, 0⟩
+  | some (.element type) => ⟨1, type, 0⟩
+  | some (.entry key value) => ⟨2, key, value⟩
 
 end ParserProofs.Runtime.CollectionFallbackElementFFI
 

@@ -28,7 +28,8 @@ extension CallTypeChecker {
         // super-call marker. Without it KIR lowering emits a virtual
         // dispatch that re-invokes the override on `this` instead of the
         // selected supertype implementation (KUU-3220).
-        if !safeCall, case .superRef = ctx.ast.arena.expr(receiverID) {
+        let isSuperReceiver = if case .superRef = ctx.ast.arena.expr(receiverID) { true } else { false }
+        if !safeCall, isSuperReceiver {
             sema.bindings.markSuperCall(id)
         }
         guard calleeName != knownNames.contains else { return nil }
@@ -39,6 +40,39 @@ extension CallTypeChecker {
         }
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
+        // JVM callbacks with explicit argument names must reach the resolver
+        // when a visible extension declares a compatible callback slot. The
+        // nominal fallback's positional mapping otherwise binds an unrelated
+        // member even when none of its parameters has that name.
+        if sema.requiresResolvedLibraryCalls,
+           !sema.bindings.isSuperCallExpr(id),
+           args.count == 1,
+           let arg = args.first,
+           arg.label != nil,
+           ctx.ast.arena.expr(arg.expr)?.isLambdaOrCallableRef == true
+        {
+            func hasCallbackSlot(_ candidate: SymbolID) -> Bool {
+                guard let signature = sema.symbols.functionSignature(for: candidate),
+                      signature.parameterTypes.count == 1,
+                      let parameter = signature.parameterTypes.first,
+                      case .functionType = sema.types.kind(of: sema.types.makeNonNullable(parameter))
+                else { return false }
+                return true
+            }
+            let candidates = collectExtensionCallCandidates(
+                named: calleeName,
+                memberLookupType: receiverType,
+                isSuperCall: false,
+                supertypeSymbols: [],
+                ctx: ctx,
+                locals: locals,
+                sema: sema,
+                interner: interner,
+                callShapeMatches: hasCallbackSlot
+            )
+            let (visible, _) = ctx.filterByVisibility(candidates)
+            if visible.contains(where: hasCallbackSlot) { return nil }
+        }
         // List.reduce must keep normal overload applicability and the distinct
         // S/T callback types; this fallback only models an erased accumulator.
         if calleeName == knownNames.reduce,
@@ -59,6 +93,12 @@ extension CallTypeChecker {
             }
         }
         let receiverClassification = receiverClassifier.classify(receiverID: receiverID)
+        if prefersDeclaredSort(
+            named: calleeName, receiverID: receiverID, receiverType: receiverType,
+            ctx: ctx, locals: locals
+        ) {
+            return nil
+        }
         let isArrayReceiver = receiverClassification.isArrayReceiver
         let isIterableWindowedTransformCall: Bool = {
             guard memberName == "windowed",
@@ -110,6 +150,10 @@ extension CallTypeChecker {
             && receiverClassification.isIterableReceiver
         let isCollectionReceiver = receiverClassification.isCollectionReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
+        if calleeName == knownNames.toCollection,
+           hasBundledToCollectionDeclaration(isSequenceReceiver: isSequenceReceiver, ctx: ctx) {
+            return nil
+        }
         let admitIterableReceiver = admitNominalIterableReceiver
             && receiverClassification.isIterableReceiver
         guard !isClassNameReceiver,
@@ -120,7 +164,7 @@ extension CallTypeChecker {
                 // collection-expression marker so List-only extensions do not
                 // receive an Array runtime representation. Keep the safe
                 // conversion members available from their static Array type.
-                || (isArrayReceiver && (memberName == "asSequence" || memberName == "asIterable" || memberName == "joinToString"))
+                || (isArrayReceiver && (memberName == "asSequence" || memberName == "joinToString"))
                 || admitIterableReceiver
                 || isIterableWindowedTransformCall
                 || isIterableChunkedTransformCall
@@ -213,6 +257,14 @@ extension CallTypeChecker {
             return sourceType
         }
 
+        if calleeName == knownNames.add, !isSuperReceiver, args.count == 1, args[0].label != nil,
+           hasDeclaredExactMutableListElementAdd(
+               receiverType: receiverType, sema: sema, knownNames: knownNames
+           ) {
+            // Do not let the legacy element-add path erase an unknown label.
+            // Concrete user receivers and super dispatch keep their own routes.
+            return nil
+        }
         let isSupportedLegacyCollectionFallback = isSupportedCollectionFallbackMember(
             calleeName,
             isIterableReceiver: isIterableReceiver,
@@ -245,6 +297,14 @@ extension CallTypeChecker {
             interner: interner
         )
         guard isSupportedLegacyCollectionFallback else {
+            return nil
+        }
+
+        if args.isEmpty, hasApplicableScopedZeroParameterExtension(
+            callID: id, named: calleeName, receiverType: receiverType, safeCall: safeCall, ctx: ctx
+        ) {
+            // The applicable declaration must go through ordinary resolution;
+            // do not let a receiver-only runtime fallback bind ahead of it.
             return nil
         }
 
@@ -941,6 +1001,53 @@ extension CallTypeChecker {
         return mapping
     }
 
+    func hasApplicableScopedZeroParameterExtension(
+        callID: ExprID,
+        named name: InternedString,
+        receiverType: TypeID,
+        safeCall: Bool,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let range: SourceRange
+        switch ctx.ast.arena.expr(callID) {
+        case let .memberCall(receiver, _, typeArgs, _, site),
+             let .safeMemberCall(receiver, _, typeArgs, _, site):
+            guard typeArgs.isEmpty, !ctx.ast.arena.isInfixCall(callID) else { return false }
+            if case .superRef = ctx.ast.arena.expr(receiver) { return false }
+            range = site
+        default:
+            return false
+        }
+        let sema = ctx.sema
+        let candidates = ctx.filterByVisibility(ctx.scope.lookupMergingChain(name)).visible.filter { candidate in
+            sema.symbols.isSourceBackedSymbol(candidate)
+                && !sema.symbols.isSyntheticStubSymbol(candidate)
+                && !ctx.isCandidateBlockedByDslMarker(candidate)
+                && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                && isScopeExtensionCandidate(candidate, ctx: ctx)
+        }
+        func isOrdinaryZeroParameter(_ candidate: SymbolID) -> Bool {
+            guard let symbol = ctx.cachedSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.isEmpty
+            else { return false }
+            if let source = symbol.declSite, driver.sourceManager?.origin(of: source.start.file) == .user {
+                return true
+            }
+            return symbol.flags.contains(.importedLibrary)
+                && !sema.symbols.isImportedStdlibSymbol(candidate)
+                && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
+        }
+        guard candidates.contains(where: isOrdinaryZeroParameter) else { return false }
+        let call = CallExpr(range: range, calleeName: name, args: [], explicitTypeArgs: [])
+        let viable = Set(ctx.resolver.probeCall(
+            candidates: candidates, call: call, expectedType: nil,
+            implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema
+        ).viableCandidates.map(\.symbol))
+        let nearest = ctx.valueScopeLookup(name, matching: viable.contains).matches
+        return !nearest.isEmpty && nearest.allSatisfy(isOrdinaryZeroParameter)
+    }
+
     private func resolveCollectionFallbackCallee(
         memberName: InternedString,
         receiverID: ExprID,
@@ -1310,6 +1417,22 @@ extension CallTypeChecker {
             }
         }
         return genericMatch
+    }
+
+    private func hasDeclaredExactMutableListElementAdd(
+        receiverType: TypeID,
+        sema: SemaModule,
+        knownNames: KnownCompilerNames
+    ) -> Bool {
+        let ownerFQName = knownNames.kotlinCollectionsMutableListFQName
+        guard let (_, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
+              owner.fqName == ownerFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: ownerFQName + [knownNames.add]).contains { candidate in
+            sema.symbols.isSourceBackedSymbol(candidate)
+                && sema.symbols.parentSymbol(for: candidate) == owner.id
+                && sema.symbols.functionSignature(for: candidate)?.parameterTypes.count == 1
+        }
     }
 
     private func isCollectionFallbackSelectorArgFunctionTyped(
