@@ -342,6 +342,17 @@ private fun case_migrated_list_min_by_or_null_selected_or_empty() {
     println(empty.minByOrNull { it % 3 } == null)
 }
 
+private fun case_mutable_list_reversed_live_view() {
+    val values = mutableListOf(10, 20, 30)
+    val view = values.asReversed()
+    values[0] = 99
+    println(view)
+    values.add(40)
+    println(view)
+    values.removeAt(1)
+    println(view)
+}
+
 private fun case_list_as_reversed() {
     println(listOf(1, 2, 3).asReversed())
     println(listOf("a", "b", "c").asReversed())
@@ -5239,6 +5250,8 @@ fun main() {
     case_migrated_list_min_or_null_smallest_or_empty()
     println("[migrated_list_min_by_or_null_selected_or_empty]")
     case_migrated_list_min_by_or_null_selected_or_empty()
+    println("[mutable_list_reversed_live_view]")
+    case_mutable_list_reversed_live_view()
     println("[list_as_reversed]")
     case_list_as_reversed()
     println("[list_associate_duplicate_key_order]")
