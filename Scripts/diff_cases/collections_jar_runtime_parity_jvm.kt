@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: These suites preserve the original JVM jar emit mode.
 // DIFF_JVM_RUNTIME_PARITY: jar
 
+import kotlin.coroutines.*
+
 class FirstLetterGrouping(val values: List<String>) : Grouping<String, String> {
     override fun sourceIterator(): Iterator<String> = values.iterator()
     override fun keyOf(element: String): String = element.substring(0, 1)
@@ -297,7 +299,100 @@ private fun caseCharPredicates() {
     check(results == listOf("true", "true", "true", "true", "true", "false"))
 }
 
+private fun caseUnsignedStringConversions() {
+    val results = mutableListOf<String>()
+    recordCollectionParity(results, "+ff".toUInt(16).toString(16))
+    recordCollectionParity(results, "4294967295".toUInt().toString(16))
+    recordCollectionParity(results, "18446744073709551615".toULong().toString(16))
+    recordCollectionParity(results, "1111111111111111111111111111111111111111111111111111111111111111".toULong(2).toString(16))
+    recordCollectionParity(results, "١٥".toUInt().toString(16))
+    recordCollectionParity(results, "255".toUByte().toString(16))
+    recordCollectionParity(results, "65535".toUShort().toString(16))
+    recordCollectionParity(results, "18446744073709551616".toULongOrNull() == null)
+    recordCollectionParity(results, "4294967296".toUIntOrNull() == null)
+    recordCollectionParity(results, "256".toUByteOrNull() == null)
+    recordCollectionParity(results, "65536".toUShortOrNull() == null)
+    recordCollectionParity(results, "-1".toUIntOrNull(16) == null)
+    recordCollectionParity(results, " 0".toULongOrNull() == null)
+    try {
+        "z".toUInt(16)
+    } catch (_: NumberFormatException) {
+        recordCollectionParity(results, "invalid number")
+    }
+    try {
+        "1".toULongOrNull(1)
+    } catch (_: IllegalArgumentException) {
+        recordCollectionParity(results, "invalid radix")
+    }
+    check(results == listOf(
+        "ff", "ffffffff", "ffffffffffffffff", "ffffffffffffffff", "f", "ff",
+        "ffff", "true", "true", "true", "true", "true",
+        "true", "invalid number", "invalid radix"
+    ))
+}
+
+private fun caseLongCoerceInLinksPrecompiledKotlin() {
+    println((-9000000000000000000L).coerceIn(-5L, 5L))
+    println(0L.coerceIn(-5L, 5L))
+    println(9000000000000000000L.coerceIn(-5L, 5L))
+    try {
+        println(0L.coerceIn(5L, -5L))
+    } catch (failure: IllegalArgumentException) {
+        println("empty range")
+    }
+}
+
+private fun caseNullableListRemovalMatchesPrecompiledKotlin() {
+    val items = mutableListOf<String?>(null, "left", "right")
+    println(items.removeFirstOrNull())
+    println(items.size)
+    println(items.removeLastOrNull())
+    println(items.removeFirstOrNull())
+    println(items.removeFirstOrNull())
+    println(items.removeLastOrNull())
+}
+
+fun render(value: CharSequence): String {
+    val lines = value.lines()
+    return lines.size.toString() + ":" + lines.joinToString("|")
+}
+private fun caseCharSequenceLinesMatchesPrecompiledKotlinConsumer() {
+    println(render(StringBuilder("a\r\nb\nc\rd\n")))
+    println(render(""))
+    println(render("\r\n\n"))
+    println("hello".lines().single())
+}
+
+private fun caseCreateCoroutineDefersInvocationAndCanOnlyResumeOnce() {
+    val completion = object : Continuation<String> {
+        override val context: CoroutineContext get() = EmptyCoroutineContext
+        override fun resumeWith(result: Result<String>) {
+            println(result.getOrThrow())
+        }
+    }
+    val scoped: suspend String.() -> String = { this + "!" }
+    val coroutine = scoped.createCoroutine("receiver", completion)
+    println("created")
+    coroutine.resume(Unit)
+    try {
+        coroutine.resume(Unit)
+        println("resumed twice")
+    } catch (failure: IllegalStateException) {
+        println("already resumed")
+    }
+    val plain: suspend () -> String = { "plain" }
+    plain.createCoroutine(completion).resume(Unit)
+}
+
 fun main() {
+    println("[longCoerceInLinksPrecompiledKotlin]")
+    caseLongCoerceInLinksPrecompiledKotlin()
+    println("[nullableListRemovalMatchesPrecompiledKotlin]")
+    caseNullableListRemovalMatchesPrecompiledKotlin()
+    println("[charSequenceLinesMatchesPrecompiledKotlinConsumer]")
+    caseCharSequenceLinesMatchesPrecompiledKotlinConsumer()
+    println("[unsigned_string_conversions]")
+    caseUnsignedStringConversions()
     println("[nested_array_flatten]")
     caseNestedArrayFlatten()
     println("[grouping_each_count_to]")
@@ -332,4 +427,6 @@ fun main() {
     caseCharSequenceViews()
     println("[char_predicates]")
     caseCharPredicates()
+    println("[create_coroutine_deferred_one_shot]")
+    caseCreateCoroutineDefersInvocationAndCanOnlyResumeOnce()
 }
