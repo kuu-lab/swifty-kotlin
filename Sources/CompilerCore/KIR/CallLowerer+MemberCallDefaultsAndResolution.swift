@@ -355,7 +355,7 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = receiverTypeOverride ?? sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if chosenCallee == nil,
-           let compatibilityCallee = sequenceConstrainOnceCompatibilityCallee(
+           let compatibilityCallee = sequenceReceiverOnlyCompatibilityCallee(
                memberName: fallback, receiverExpr: receiverExpr, receiverType: receiverType,
                sourceArgumentCount: callArgumentCount, sema: sema, interner: interner
            )
