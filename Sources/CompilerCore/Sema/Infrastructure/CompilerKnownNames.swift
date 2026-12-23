@@ -2043,7 +2043,11 @@ package struct KnownCompilerNames {
             "single", "singleOrNull", "random",
             "sum", "average", "min", "max", "minOrNull", "maxOrNull",
             "foldRight", "reduceRight", "scan", "scanIndexed", "runningFold", "runningFoldIndexed",
-            "runningReduce", "runningReduceIndexed", "reduceIndexedOrNull",
+            "runningReduce", "runningReduceIndexed",
+            // Array reductions declare independent accumulator S and element T : S.
+            // Give the declared overload the same precedence as reduceIndexedOrNull,
+            // rather than the collection HOF fallback's single element type.
+            "reduce", "reduceIndexed", "reduceOrNull", "reduceIndexedOrNull",
             "distinct", "toSet", "toHashSet", "toMutableSet", "toCollection",
             "mapIndexedNotNull", "mapTo", "filterTo", "flatMapTo", "partition", "groupBy", "forEachIndexed", "zip",
             "associate", "associateBy", "associateWith",
