@@ -5,10 +5,11 @@ extension WasmRuntimeHelpers {
     static let inlineCalleeNames: Set<String> = [
         "kk_int_narrow",
         "kk_uint_narrow",
-        "kk_op_ishl", "kk_op_iushr",
+        "kk_op_ishl", "kk_op_ishr", "kk_op_iushr",
         "kk_abort_unreachable",
         "kk_lateinit_is_initialized",
         "kk_lateinit_get_or_throw",
+        "kk_op_inv",
     ]
 
     private static func boxUnboxClassification(for name: String) -> LeanWasmBoxUnboxClassification {
@@ -86,14 +87,19 @@ extension WasmRuntimeHelpers {
         case "kk_uint_narrow":
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.i64ExtendI32U)
-        case "kk_op_ishl", "kk_op_iushr":
+        case "kk_op_ishl", "kk_op_ishr", "kk_op_iushr":
             // i32 operations mask the count to five bits; the resulting
             // Kotlin Int occupies a sign-extended runtime word.
             code.localSet(emission.scratchLocal)
             code.op(WasmOpcode.i32WrapI64)
             code.localGet(emission.scratchLocal)
             code.op(WasmOpcode.i32WrapI64)
-            code.op(name == "kk_op_ishl" ? WasmOpcode.i32Shl : WasmOpcode.i32ShrU)
+            let opcode = switch name {
+            case "kk_op_ishl": WasmOpcode.i32Shl
+            case "kk_op_ishr": WasmOpcode.i32ShrS
+            default: WasmOpcode.i32ShrU
+            }
+            code.op(opcode)
             code.op(WasmOpcode.i64ExtendI32S)
         case "kk_abort_unreachable":
             code.op(WasmOpcode.unreachable)
@@ -123,6 +129,9 @@ extension WasmRuntimeHelpers {
             code.elseBranch()
             code.localGet(emission.scratchLocal)
             code.end()
+        case "kk_op_inv":
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Xor)
         default:
             code.i64Const(0)
         }
@@ -336,6 +345,7 @@ extension WasmRuntimeHelpers {
         "kk_op_shr": WasmOpcode.i64ShrS,
         "kk_op_ushr": WasmOpcode.i64ShrU,
         "kk_op_lshl": WasmOpcode.i64Shl,
+        "kk_op_lshr": WasmOpcode.i64ShrS,
         "kk_op_lushr": WasmOpcode.i64ShrU,
     ]
 

@@ -10,6 +10,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach,
              knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
+            if calleeName == knownNames.requireNoNulls, !args.isEmpty {
+                // The early requireNoNulls route only implements the receiver-only operation.
+                // Let ordinary resolution handle other shapes, including lexical extensions.
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
