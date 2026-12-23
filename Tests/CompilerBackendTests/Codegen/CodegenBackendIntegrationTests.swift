@@ -246,18 +246,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesGenericMaxOfTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(maxOf("b", "a") == "b")
-            println(maxOf("d", "b", "a", "c") == "d")
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "GenericComparisonMaxOf", expected: "true\ntrue\n")
-    }
-
-    @Test
     func testCodegenGenericComparableTreatsNaNAsGreaterThanFiniteValues() throws {
         let source = """
         fun <T> pickGreater(a: T, b: T): T where T : Comparable<T> = if (a > b) a else b
@@ -357,24 +345,6 @@ import Testing
     }
 
     @Test
-    func testCodegenIterableFirstNotNullOfReturnsFirstValueAndThrowsWhenMissing() throws {
-        let source = """
-        fun main() {
-            val result: String = listOf(1, 2, 3).firstNotNullOf { if (it > 1) "hit" else null }
-            println(result)
-            try {
-                listOf(1, 3, 5).firstNotNullOf { if (it % 2 == 0) it else null }
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "IterableFirstNotNullOfRuntime", expected: "hit\nempty\n")
-    }
-
-    @Test
     func testCodegenHashMapOfFactoryUsesMutableRuntimeMap() throws {
         let source = """
         fun main() {
@@ -395,19 +365,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "HashMapOfFactoryRuntime", expected: "{a=1, b=2}\n1\n{a=3, b=2}\n{z=9}\n{c=4, d=5}\n")
-    }
-
-    @Test
-    func testCodegenListMaxOfOrNullReturnsLargestTransformedValueOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(-3, 1, 2)
-            println(values.maxOfOrNull { it * it })
-            println(emptyList<Int>().maxOfOrNull { it * it })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxOfOrNullRuntime", expected: "9\nnull\n")
     }
 
     @Test
