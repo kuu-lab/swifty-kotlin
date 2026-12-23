@@ -215,8 +215,9 @@ extension NativeEmitter {
             ) else {
                 return nil
             }
-            let externalValue = emitter.bindings.getNamedFunction(module: state.module, name: name)
-                ?? emitter.bindings.addFunction(module: state.module, name: name, functionType: externalType)
+            let externalValue = state.internalFunctions.externalFunctionValue(
+                named: name, functionType: externalType, bindings: emitter.bindings, module: state.module
+            )
             guard let externalValue else {
                 return nil
             }

@@ -16,7 +16,7 @@ extension CompilerCoreTests {
         let source = """
         val topLevelIf = if (1 > 2) { "yes" } else { "no" }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -35,7 +35,7 @@ extension CompilerCoreTests {
         let source = """
         val chained = if (1 > 2) { 1 } else if (2 > 3) { 2 } else { 3 }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -59,7 +59,7 @@ extension CompilerCoreTests {
             val member = if (1 > 2) { "yes" } else { "no" }
         }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -80,7 +80,7 @@ extension CompilerCoreTests {
         let source = """
         val guarded = try { 1 } catch (e: Exception) { 2 } finally { }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
