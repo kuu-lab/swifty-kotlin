@@ -10,6 +10,11 @@ enum WasmRuntimeHelpers {
         "__kk_time_source_monotonic_mark_now": 1,
         "__kk_time_mark_now_reading_nanos": 0,
         "kk_clock_system_now": 0,
+        "__kk_system_currentTimeMillis": 0,
+        "__kk_system_getTimeMillis": 0,
+        "__kk_system_nanoTime": 0,
+        "__kk_system_getTimeNanos": 0,
+        "__kk_system_getTimeMicros": 0,
     ]
 
     static let instantAccessorOffsets = [
@@ -979,9 +984,9 @@ enum WasmRuntimeHelpers {
             guard ctx.clockTimeGetImport != nil,
                   wasiClockBridgeArities[name] == argumentCount
             else { return nil }
-            let realtime = name == "kk_clock_system_now"
-            extraLocals = realtime ? 2 : 0
-            if realtime {
+            let instant = name == "kk_clock_system_now"
+            extraLocals = instant ? 2 : 0
+            if instant {
                 // Split the unsigned Preview 1 count before any signed
                 // conversion: both results fit in the corresponding Kotlin field.
                 code.i64Const(0) // WASI CLOCKID_REALTIME
@@ -1002,8 +1007,19 @@ enum WasmRuntimeHelpers {
                 code.op(WasmOpcode.i64RemU)
                 code.i64Store(offset: 0)
                 code.localGet(1)
+            } else if name == "__kk_system_currentTimeMillis" || name == "__kk_system_getTimeMillis" {
+                code.i64Const(0) // WASI CLOCKID_REALTIME
+                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+                code.i64Const(1_000_000)
+                code.op(WasmOpcode.i64DivU)
             } else {
                 emitHelperCall(&code, ctx: ctx, "$__kk_wasm_monotonic_now", 0)
+                if name == "__kk_system_getTimeMicros" {
+                    // Match Native: saturate the monotonic nanoseconds before
+                    // converting the signed reading to microseconds.
+                    code.i64Const(1_000)
+                    code.op(WasmOpcode.i64DivS)
+                }
             }
         case let name where instantAccessorOffsets[name] != nil:
             guard ctx.isWASI, argumentCount == 1, let offset = instantAccessorOffsets[name] else { return nil }

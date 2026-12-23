@@ -3,6 +3,26 @@
 import kotlin.math.nextDown
 import kotlin.math.nextUp
 import kotlin.math.ulp
+import kotlin.system.measureTimeMillis
+import kotlin.system.measureNanoTime
+
+private fun caseSystemTiming() {
+    println("[system_timing]")
+    var calls = 0
+    // Wall time can move backwards when adjusted by the host.
+    measureTimeMillis { calls = calls * 10 + 1; println("millis") }
+    println(calls)
+    val nanos = measureNanoTime { calls = calls * 10 + 2; println("nanos") }
+    println(nanos >= 0L)
+    println(calls)
+    try {
+        measureNanoTime { calls = calls * 10 + 3; throw IllegalStateException("timing block") }
+        println("missed exception")
+    } catch (e: IllegalStateException) {
+        println("caught exception")
+    }
+    println(calls)
+}
 
 private fun printBits(bits: Int) {
     println(Float.fromBits(bits).toRawBits())
@@ -128,6 +148,7 @@ private fun caseFloatingUlp() {
 }
 
 fun main() {
+    caseSystemTiming()
     caseFloatingUlp()
     caseFloatAdjacentValues()
     caseFloatSignalingNaNPayload()
