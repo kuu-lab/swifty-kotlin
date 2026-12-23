@@ -2,6 +2,23 @@ import java.nio.charset.Charset
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
 
+// A source declaration named like the stdlib class must keep its own constructor.
+class ArrayList(val value: Int)
+
+private fun caseUserArrayListConstructor() {
+    println(ArrayList(7).value)
+}
+
+enum class Color { RED, GREEN, BLUE }
+
+private fun caseEnumValueOfAndValues() {
+    println(enumValueOf<Color>("GREEN"))
+    val values = enumValues<Color>()
+    println(values.size)
+    println(values.get(0))
+    println(values.get(1))
+}
+
 private val initializationEvents = mutableListOf<String>()
 
 private fun recordInitialization(name: String): String {
@@ -682,6 +699,71 @@ class NestedInitUnused {
     }
 }
 
+private open class DefaultFieldWriteBase {
+    open fun setup() {}
+    init { setup() }
+}
+
+private val defaultFieldWritePlaceHolder = Any()
+
+private class DefaultFieldWriteDerived : DefaultFieldWriteBase {
+    constructor() : super()
+
+    override fun setup() {
+        xBool = true
+        xByte = 1.toByte()
+        xChar = 2.toChar()
+        xShort = 3.toShort()
+        xInt = 4
+        xLong = 5L
+        xFloat = 6.0f
+        xDouble = 7.0
+        xRef = defaultFieldWritePlaceHolder
+    }
+
+    var xBool = false
+    var xByte = 0.toByte()
+    var xChar = 0.toChar()
+    var xShort = 0.toShort()
+    var xInt = 0
+    var xLong = 0L
+    var xFloat = 0.0f
+    var xDouble = 0.0
+    var xRef: Any? = null
+    var xNull: Any? = null
+}
+
+private class DefaultFieldWriteNonDefaultDerived : DefaultFieldWriteBase() {
+    override fun setup() { value = 1 }
+    var value = 42
+    var negativeFloat = -0.0f
+    var negativeDouble = -0.0
+}
+
+private fun defaultFieldWriteBox(): String {
+    val d = DefaultFieldWriteDerived()
+    if (d.xBool != true) return "fail Bool"
+    if (d.xByte != 1.toByte()) return "fail Byte"
+    if (d.xChar != 2.toChar()) return "fail Char"
+    if (d.xShort != 3.toShort()) return "fail Short"
+    if (d.xInt != 4) return "fail Int"
+    if (d.xLong != 5L) return "fail Long"
+    if (d.xFloat != 6.0f) return "fail Float"
+    if (d.xDouble != 7.0) return "fail Double"
+    if (d.xRef != defaultFieldWritePlaceHolder) return "fail Ref"
+    if (d.xNull != null) return "fail nullable reference default"
+    return "OK"
+}
+
+private fun caseDefaultFieldInitializersPreserveVirtualWrites() {
+    print(defaultFieldWriteBox())
+    val nonDefault = DefaultFieldWriteNonDefaultDerived()
+    if (nonDefault.value != 42) print("fail non-default initializer")
+    if (nonDefault.negativeFloat.toRawBits() != (-0.0f).toRawBits()) print("fail negative Float zero")
+    if (nonDefault.negativeDouble.toRawBits() != (-0.0).toRawBits()) print("fail negative Double zero")
+}
+
+
 private fun caseNestedObjectLazyInitialization() {
     println(NestedInitConstants.Values.C)
     println("before non-const")
@@ -696,6 +778,70 @@ private fun caseNestedObjectLazyInitialization() {
     println(NestedInitConstants.Values.value)
     println(NestedInitConstants.Values.C)
     println(NestedInitConstants.Values.value)
+}
+
+// KUU-2385: constructor-body writes must update the instance backing field read by a custom getter.
+class A {
+    val value: String
+        get() = field + "K"
+    constructor(o: String) {
+        value = o
+    }
+}
+
+class Secondary {
+    val value: String get() = field + "K"
+    constructor(input: String) { value = input }
+}
+
+class Primary(input: String) {
+    val value: String = input
+        get() = field + "K"
+}
+
+class InitBlock(input: String) {
+    val value: String get() = field + "K"
+    init { value = input }
+}
+
+class SecondaryAuto {
+    val value: String
+    constructor(input: String) { value = input }
+}
+
+class SecondarySetter {
+    var value: String = "I"
+        get() = field + "K"
+        set(value) { field = value + "S" }
+    constructor(input: String) { value = input }
+}
+
+class InitSetter(input: String) {
+    var value: String = "I"
+        get() = field + "K"
+        set(value) { field = value + "S" }
+    init { value = input }
+}
+
+class DefaultSetter(input: String) {
+    var value: String = input
+        get() = field + "K"
+}
+
+private fun box() = A("O").value
+
+private fun caseSecondaryConstructorCustomGetterBackingField() {
+    println(box())
+    println(listOf(
+        Secondary("A").value,
+        Secondary("B").value,
+        Primary("O").value,
+        InitBlock("O").value,
+        SecondaryAuto("O").value,
+        SecondarySetter("O").value,
+        InitSetter("O").value,
+        DefaultSetter("O").value
+    ).joinToString("|"))
 }
 
 // Adapted from Kotlin 2.3.10 compiler/testData/codegen/box/constructorCall/regularConstructorCallEvaluationOrder.kt.
@@ -1059,7 +1205,17 @@ private fun caseNativeNullableZero() {
     println(text(null))
 }
 
+private open class SecondaryDelegatingDefaultBase(val args: String) {
+    constructor(arg: Any = 1) : this(arg.toString())
+}
+
+private object SecondaryDelegatingDefaultObject : SecondaryDelegatingDefaultBase() {}
+
+private fun caseSecondaryConstructorDefaultInObjectSuperCall(): String =
+    object : SecondaryDelegatingDefaultBase() {}.args
+
 fun main() {
+    println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
     caseSuperConstructorClosureCapture1()
     println("[super_constructor_closure_capture2]")
@@ -1104,6 +1260,9 @@ fun main() {
     println("[initialization_order] ${initializationEvents.joinToString(",")}")
     println("[NestedObjectProperties]")
     caseNestedObjectProperties()
+    print("[default_field_initializers_preserve_virtual_writes] ")
+    caseDefaultFieldInitializersPreserveVirtualWrites()
+    println() // Separate the cases; the original case emits no trailing newline.
     println("[NestedObjectLazyInitialization]")
     caseNestedObjectLazyInitialization()
     println("[ConstructorCompanionInitBeforeArgs]")
@@ -1121,12 +1280,18 @@ fun main() {
     println("[named_object_top_level_arg] ${caseNamedObjectTopLevelArg()}")
     println("[named_object_init_order] ${caseNamedObjectInitOrder()}")
     println("[named_object_override_dispatch] ${caseNamedObjectOverrideDispatch()}")
+    println("[secondary_constructor_custom_getter_backing_field]")
+    caseSecondaryConstructorCustomGetterBackingField()
     println("[nested_object_super_ctor_args]")
     caseNestedObjectSuperCtorArgs()
     println("[nested_object_iface_super_ctor]")
     caseNestedObjectIfaceSuperCtor()
     println("[nested_object_first_member_access]")
     caseNestedObjectFirstMemberAccess()
+    println("[enum_value_of_and_values]")
+    caseEnumValueOfAndValues()
+    println("[user_array_list_constructor]")
+    caseUserArrayListConstructor()
     println("[enum_entries_index_minimal_repro] ${caseEnumEntriesIndexMinimalRepro()}")
     println("[enum_entries_index_receiver_shapes]")
     caseEnumEntriesIndexReceiverShapes()
