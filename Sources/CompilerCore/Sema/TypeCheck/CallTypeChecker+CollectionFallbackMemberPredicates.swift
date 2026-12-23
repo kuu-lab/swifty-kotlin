@@ -75,6 +75,12 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
+        // Sequence.elementAtOrNull is a declared extension, not a compiler
+        // primitive. Legacy recovery would fabricate the API in stdlib-free
+        // contexts and can shadow visible extensions or erase argument checks.
+        if isSequenceReceiver, memberName == knownNames.elementAtOrNull {
+            return false
+        }
         // reversed is not available on Sequence at all.
         if isSequenceReceiver, memberName == knownNames.reversed {
             return false
