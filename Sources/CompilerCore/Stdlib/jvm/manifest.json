@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "commonSources": [
+    "kotlin/collections/ArrayGetOrNull/Arrays.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/Function.kt",
@@ -632,6 +633,13 @@
       "path": "declarations/ArrayUtilities.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-utility-runtime.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+      "virtualPath": "<kswiftk-jvm>/array-get-or-null.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
     },
     {
       "path": "declarations/ArraySearch.kt",
