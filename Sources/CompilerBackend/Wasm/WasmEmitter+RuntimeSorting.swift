@@ -324,8 +324,30 @@ extension WasmRuntimeHelpers {
         let i = argumentCount + 2, j = argumentCount + 3
         let e = argumentCount + 4, c = argumentCount + 5
         let ka = argumentCount + 6, kb = argumentCount + 7
+        func guardWrite(_ code: inout WasmCode) {
+            // A user comparator/selector may freeze the root or invalidate
+            // its view. Recheck after callbacks, not only on entry.
+            emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
+            emitEffectiveListReadOnly(&code)
+            code.i64Truthy()
+            code.openIf()
+            emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+            code.globalSet(ctx.thrownGlobal)
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        // Match the source implementation's size read before deciding if
+        // this list needs a write. Empty and singleton lists are no-ops.
+        emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
-        code.localSet(n)
+        code.localTee(n)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64LeS)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
         code.localSet(arr)
         code.i64Const(1)
@@ -415,6 +437,15 @@ extension WasmRuntimeHelpers {
             emitHelperCall(&code, ctx: ctx, "kk_function_invoke_2", 3)
         }
         code.localSet(c)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        // Both stores below are reached only after this comparison, with
+        // no intervening user call. Check even when no shift is needed.
+        guardWrite(&code)
         code.localGet(c)
         code.i64Const(0)
         code.op(WasmOpcode.i64LeS)
