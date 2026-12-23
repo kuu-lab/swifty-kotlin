@@ -220,6 +220,15 @@ private fun caseCollectionsAndIterationExecute() {
     observeCollectionOfficial(officialCollectionAppendResults, emptyList<String>().isEmpty())
 }
 
+private fun arraySizeAfterNonEmptyCheck(values: Array<out String>?): Int =
+    if (!values.isNullOrEmpty()) values.size else -1
+
+private fun caseArrayIsNullOrEmptyContract() {
+    println(arraySizeAfterNonEmptyCheck(null))
+    println(arraySizeAfterNonEmptyCheck(emptyArray<String>()))
+    println(arraySizeAfterNonEmptyCheck(arrayOf("one", "two")))
+}
+
 private val freshGenericArraySortByCompilesAndRunsRows = mutableListOf<String>()
 private fun <T> observeFreshGenericArraySortByCompilesAndRuns(value: T) {
     val text = value.toString()
@@ -262,6 +271,8 @@ fun main() {
     ))
     println("[kuu2849CollectionTakeDropVariants]")
     caseKuu2849CollectionTakeDropVariants()
+    println("[array_is_null_or_empty_contract]")
+    caseArrayIsNullOrEmptyContract()
     println("[kuu4532ArrayWithIndex]")
     caseKuu4532ArrayWithIndex()
     println("[mapForLoopEvaluatesIterableOnce]")
