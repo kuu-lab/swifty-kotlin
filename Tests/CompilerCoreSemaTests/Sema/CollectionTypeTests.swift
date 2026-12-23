@@ -614,9 +614,17 @@ struct CollectionNaturalSortResolutionTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         #expect(ctx.errorDiagnostics.isEmpty)
-        let calls = memberCallExprIDs(
-            named: "sortedBy", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
-        )
+        let sortedBy = ctx.interner.intern("sortedBy")
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            switch expr {
+            case let .memberCall(_, callee, _, _, _),
+                 let .safeMemberCall(_, callee, _, _, _):
+                return callee == sortedBy
+            default:
+                return false
+            }
+        }
+        #expect(calls.count == 5)
         var userCalls = 0
         var bundledCalls = 0
         for id in calls {
