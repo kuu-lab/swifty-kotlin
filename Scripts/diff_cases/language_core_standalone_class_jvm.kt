@@ -1975,7 +1975,30 @@ private fun caseMultilineDelimitedBinaryExpressions() {
     }()))
 }
 
+private fun caseCollectionPredicateIndicesMatchTraversalAndFailure() {
+    val values = listOf(1, 2, 3, 2)
+    val iterable: Iterable<Int> = values
+    println(values.indexOfFirst { it == 2 })
+    println(values.indexOfLast { it == 2 })
+    println(values.indexOfFirst { it == 5 })
+    println(iterable.indexOfFirst { it > 2 })
+    println(iterable.indexOfLast { it == 2 })
+    val empty: List<Int> = java.util.ArrayList<Int>()
+    println(empty.indexOfLast { true })
+}
+
+private fun caseConcreteJavaMapDefaultUsesItsKotlinExtensionContract() {
+    val map = JavaHashMap<Int, String>()
+    map.put(1, "stored")
+    println(map.getOrElse(1, { "unexpected" }))
+    println(map.getOrElse(2, { "missing" }))
+}
+
 fun main() {
+    println("[collection_predicate_indices_match_traversal_and_failure]")
+    caseCollectionPredicateIndicesMatchTraversalAndFailure()
+    println("[concrete_java_map_default_uses_its_kotlin_extension_contract]")
+    caseConcreteJavaMapDefaultUsesItsKotlinExtensionContract()
     println("[object_initializer_ignores_unrelated_secondary_constructor_parameters]")
     caseObjectInitializerIgnoresUnrelatedSecondaryConstructorParameters()
     println("[elvis_on_non_null_primitive_skips_fallback]")
