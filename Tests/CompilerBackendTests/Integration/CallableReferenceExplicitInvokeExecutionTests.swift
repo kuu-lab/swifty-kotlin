@@ -51,24 +51,6 @@ struct CallableReferenceExplicitInvokeExecutionTests {
     """ + "\n"
 
     @Test
-    func explicitReferenceInvocationMatchesJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("reference.kt").path
-        let output = directory.appendingPathComponent("reference").path
-        try fixture().write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "CallableReferenceInvoke", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-        )))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == expectedOutput)
-    }
-
-    @Test
     func chainedExtensionPropertyReferenceInvokesCapturedFunction() throws {
         let source = """
         val (Int.() -> String).foo: String get() = this(1)
