@@ -294,10 +294,6 @@ extension CallTypeChecker {
             inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
         } else if calleeName == knownNames.copyOf, let firstArgument = args.first {
             inferArrayMemberIntArgument(firstArgument.expr, ctx: ctx, locals: &locals)
-        } else if calleeName == knownNames.copyOfRange {
-            for argument in args {
-                inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
-            }
         }
         if fallbackDecision.returnsCollection {
             sema.bindings.markCollectionExpr(id)
@@ -351,7 +347,6 @@ extension CallTypeChecker {
         return switch calleeName {
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
-        case knownNames.copyOfRange: 4
         case knownNames.fill: 6
         case knownNames.get: 8
         case knownNames.contains: 9

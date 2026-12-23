@@ -2138,7 +2138,6 @@ package struct KnownCompilerNames {
         arrayFallbackMemberNames = Set([
             "toMutableList",
             "copyOf",
-            "copyOfRange",
             "fill",
             "get",
             "contains",
