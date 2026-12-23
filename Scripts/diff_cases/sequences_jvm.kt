@@ -670,6 +670,20 @@ private fun case_sequence_views_laziness_and_once() {
     println(rejectSecond(shortOnce))
 }
 
+private fun case_sequence_materialization() {
+    val source: Sequence<String?> = sequenceOf("b", null, "a", "b")
+    val list = source.toMutableList()
+    val set = source.toMutableSet()
+    list.add("z")
+    set.add("x")
+    println(list)
+    println(set)
+    println(source.toList())
+    println(source.toSet())
+    println(emptySequence<String>().toList())
+    println(sequenceOf(null).toSet())
+}
+
 private fun <T> Sequence<T>.identityThroughReceiver(): Sequence<T> = asSequence()
 private fun case_sequence_identity_view() {
     val source = sequenceOf<Int?>(1, null, 3)
@@ -691,6 +705,8 @@ private fun case_sequence_identity_view() {
 fun main() {
     println("[sequence_identity_view]")
     case_sequence_identity_view()
+    println("[sequence_materialization]")
+    case_sequence_materialization()
     println("[sequence_views_laziness_and_once]")
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
