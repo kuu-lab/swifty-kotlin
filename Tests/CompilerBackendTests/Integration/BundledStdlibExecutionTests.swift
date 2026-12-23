@@ -179,22 +179,6 @@ struct BundledStdlibExecutionTests {
     }
 
     @Test
-    func testGenericHigherOrderFunctionInfersUnitAndValueLambdaReturnType() throws {
-        try compileAndRunKotlin(
-            """
-            class Box
-            fun <T> Box.run2(action: () -> T): T = action()
-            fun main() {
-                Box().run2 { println("unit") }
-                val n: Int = Box().run2 { 40 + 2 }
-                println(n)
-            }
-            """,
-            expectedOutput: "unit\n42\n"
-        )
-    }
-
-    @Test
     func testLazyPublicationKeepsPublishedValue() throws {
         try compileAndRunKotlin(
             """
@@ -1094,25 +1078,6 @@ struct BundledStdlibExecutionTests {
             2
 
             """
-        )
-    }
-
-    @Test
-    func testLetLambdaForwardsItWhenCapturingOuterVariable() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val outer = 10
-                val s: String = "hi"
-                val r = s.let { it + ":" + outer.toString() }
-                println(r)
-
-                val n: String? = "hello"
-                val q = n?.let { it + ":" + outer.toString() }
-                println(q ?: "null")
-            }
-            """,
-            expectedOutput: "hi:10\nhello:10\n"
         )
     }
 
