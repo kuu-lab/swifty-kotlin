@@ -244,7 +244,7 @@ extension StdlibArtifactRegressionTests {
 
         let library = makeCompilationContext(
             inputs: [librarySource], moduleName: "ThreadLocalLibrary", emit: .library,
-            outputPath: libraryOutput, stdlibLibraryPath: stdlib
+            outputPath: libraryOutput, includeStdlib: true, stdlibLibraryPath: stdlib
         )
         try runToLowering(library)
         try assertNoDiagnosticErrors(library)
@@ -275,7 +275,7 @@ extension StdlibArtifactRegressionTests {
             let output = directory.appendingPathComponent("consumer").path
             let consumer = makeCompilationContext(
                 inputs: [consumerPath], moduleName: "ThreadLocalConsumer", emit: .executable,
-                outputPath: output, searchPaths: [libraryOutput + ".kklib"], stdlibLibraryPath: stdlib
+                outputPath: output, searchPaths: [libraryOutput + ".kklib"], includeStdlib: true, stdlibLibraryPath: stdlib
             )
             try runToLowering(consumer)
             try assertNoDiagnosticErrors(consumer)
