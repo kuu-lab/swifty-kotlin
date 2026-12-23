@@ -1043,6 +1043,19 @@
       "runtimeFacade": "kotlin/collections/MapsKt"
     },
     {
+      "path": "kotlin/ExperimentalStdlibApi.kt",
+      "virtualPath": "<kswiftk-jvm>/experimental-stdlib-api.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/MapNullAwareLookup.kt",
+      "virtualPath": "<kswiftk-jvm>/map-null-aware-lookup.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
       "path": "declarations/MapHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/map-higher-order-functions.kt",
       "excludeFromStdlibBuild": true

@@ -5849,7 +5849,34 @@ private fun caseCollectionZip() {
     }
 }
 
+@OptIn(ExperimentalStdlibApi::class)
+private fun mapNullAwareNativeEarlyReturn(values: Map<String, Int?>): Int {
+    values.getOrElseIfMissing("missing") { return 9 }
+    return 10
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseMapNullAwareNativeDirect() {
+    val values: MutableMap<String, Int?> = mutableMapOf("null" to null, "present" to 5)
+    var calls = 0
+    println(values.getOrElseIfNull("null") { calls++; 11 })
+    println(values.getOrElseIfMissing("null") { calls++; 12 })
+    println(values.getOrElseIfMissing("present") { calls++; 13 })
+    println(values.getOrElseIfMissing("missing") { calls++; 14 })
+    println(values.getOrPutIfMissing("null") { calls++; 15 })
+    println(values.getOrPutIfMissing("missing") { calls++; null })
+    println(values.containsKey("missing"))
+    println(values.getOrPutIfNull("null") { calls++; 16 })
+    println(values.getOrPutIfNull("present") { calls++; 17 })
+    println(values.getOrPutIfNull("missing") { calls++; 18 })
+    println(values)
+    println(calls)
+    println(mapNullAwareNativeEarlyReturn(emptyMap()))
+}
+
 fun main() {
+    println("[map_null_aware_lookup_2_4]")
+    caseMapNullAwareNativeDirect()
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")

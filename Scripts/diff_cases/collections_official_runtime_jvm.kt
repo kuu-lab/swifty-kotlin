@@ -260,7 +260,54 @@ private fun caseListSliceIterableIndices() {
     }
 }
 
+@OptIn(ExperimentalStdlibApi::class)
+private fun earlyMapNullAwareJvmNull(values: Map<String, Int?>): Int {
+    values.getOrElseIfNull("missing") { return 7 }
+    return 8
+}
+@OptIn(ExperimentalStdlibApi::class)
+private fun earlyMapNullAwareJvmMissing(values: Map<String, Int?>): Int {
+    values.getOrElseIfMissing("missing") { return 9 }
+    return 10
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseMapNullAwareLookup24Jvm() {
+    val original: MutableMap<String, Int?> = mutableMapOf("null" to null, "present" to 5)
+    val read: Map<String, Int?> = original
+    var count = 0
+    println(read.getOrElseIfNull("null") { count++; 11 })
+    println(read.getOrElseIfNull("present") { count++; 12 })
+    println(read.getOrElseIfNull("missing") { count++; 13 })
+    println(read.getOrElseIfMissing("null") { count++; 14 })
+    println(read.getOrElseIfMissing("present") { count++; 15 })
+    println(read.getOrElseIfMissing("missing") { count++; 16 })
+    println(count)
+    println(original)
+    println(original.getOrPutIfMissing("null") { count++; 17 })
+    println(original.getOrPutIfMissing("present") { count++; 18 })
+    println(original.getOrPutIfMissing("missing") { count++; 19 })
+    println(original.getOrPutIfNull("null") { count++; 20 })
+    println(original.getOrPutIfNull("present") { count++; 21 })
+    println(original.getOrPutIfNull("other") { count++; 22 })
+    println(count)
+    println(original)
+    println(original.getOrPutIfMissing("explicit-null") { count++; null })
+    println(original.containsKey("explicit-null"))
+    println(original.getOrPutIfMissing("explicit-null") { count++; 23 })
+    println(original.getOrPutIfNull("explicit-null") { count++; 24 })
+    println(count)
+    println(earlyMapNullAwareJvmNull(emptyMap()))
+    println(earlyMapNullAwareJvmMissing(emptyMap()))
+    val bound: (String, () -> Int?) -> Int? = read::getOrElseIfMissing
+    println(bound("present") { count++; 25 })
+    println(bound("last") { count++; 26 })
+    println(count)
+}
+
 fun main() {
+    println("[map_null_aware_lookup_2_4]")
+    caseMapNullAwareLookup24Jvm()
     println("[list_slice_iterable_indices]")
     caseListSliceIterableIndices()
     println("[iterableForEachIndexedPreservesOrderAndReturns]")
