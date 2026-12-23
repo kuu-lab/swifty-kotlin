@@ -1,4 +1,4 @@
-import ParserProofs.SupertypeCompanionInit
+import ParserProofs.ClassInitializationPlans
 
 namespace ParserProofs.Runtime.SupertypeCompanionInit
 
