@@ -39,8 +39,6 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadStringToken, Int, Int, UInt64
     ) -> UInt64
     typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
-    typealias ClassifyToken = @convention(c) (UInt8) -> Int32
-    typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
     typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
     typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
@@ -139,10 +137,6 @@ enum LeanParser {
         let defaultValueSeparator: DefaultValueSeparatorScan
         let scanStringLiteral: ScanStringLiteral
         let lookahead: Lookahead
-        let classifyBeforeNewline: ClassifyToken
-        let classifySplitOnNewline: ClassifyToken
-        let classifyStatementStop: ClassifyBoundary
-        let dispatchControlFlowBody: ClassifyToken
         let scan: Scan
         let declarationPrefix: FlaggedScan
         let blockDispatch: FlaggedScan
@@ -463,10 +457,6 @@ enum LeanParser {
                   let defaultValueSeparator = dlsym(handle, "kswiftk_lean_parser_default_value_separator"),
                   let scanStringLiteral = dlsym(handle, "kswiftk_lean_parser_scan_string_literal"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
-                  let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
-                  let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
-                  let classifyStatementStop = dlsym(handle, "kswiftk_lean_parser_classify_statement_stop"),
-                  let dispatchControlFlowBody = dlsym(handle, "kswiftk_lean_parser_dispatch_control_flow_body"),
                   let scan = dlsym(handle, "kswiftk_lean_parser_scan"),
                   let declarationPrefix = dlsym(handle, "kswiftk_lean_parser_declaration_prefix"),
                   let blockDispatch = dlsym(handle, "kswiftk_lean_parser_block_dispatch"),
@@ -502,10 +492,6 @@ enum LeanParser {
                 defaultValueSeparator: unsafeBitCast(defaultValueSeparator, to: DefaultValueSeparatorScan.self),
                 scanStringLiteral: unsafeBitCast(scanStringLiteral, to: ScanStringLiteral.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
-                classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
-                classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
-                classifyStatementStop: unsafeBitCast(classifyStatementStop, to: ClassifyBoundary.self),
-                dispatchControlFlowBody: unsafeBitCast(dispatchControlFlowBody, to: ClassifyToken.self),
                 scan: unsafeBitCast(scan, to: Scan.self),
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 blockDispatch: unsafeBitCast(blockDispatch, to: FlaggedScan.self),
@@ -1898,24 +1884,28 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     }
 
     static func continuesExpressionBeforeNewline(_ token: Token, diagnostics: DiagnosticEngine? = nil) -> Bool {
-        classifyToken(token, diagnostics: diagnostics, using: bindings?.classifyBeforeNewline) ?? false
+        classifyToken(token, diagnostics: diagnostics) { kind in
+            bindings?.scalars.parserBeforeNewline.call(ParserBeforeNewlineInput(kind: kind))?.continues
+        } ?? false
     }
 
     static func shouldSplitStatementOnNewline(_ token: Token, diagnostics: DiagnosticEngine? = nil) -> Bool {
-        classifyToken(token, diagnostics: diagnostics, using: bindings?.classifySplitOnNewline) ?? true
+        classifyToken(token, diagnostics: diagnostics) { kind in
+            bindings?.scalars.parserSplitOnNewline.call(ParserSplitOnNewlineInput(kind: kind))?.splits
+        } ?? true
     }
 
     static func shouldStopStatementBefore(
         _ token: Token, inBlock: Bool, hasLeadingNewline: Bool, diagnostics: DiagnosticEngine
     ) -> Bool {
         let kind = statementBoundaryTokenCode(token.kind)
-        guard let result = bindings?.classifyStatementStop(
-            UInt8(kind.rawValue), inBlock ? 1 : 0, hasLeadingNewline ? 1 : 0
-        ), result >= 0 else {
+        guard let result = bindings?.scalars.parserStatementStop.call(ParserStatementStopInput(
+            kind: UInt8(kind.rawValue), inBlock: inBlock ? 1 : 0, newline: hasLeadingNewline ? 1 : 0
+        )) else {
             reportUnavailable(diagnostics, at: token.rangeIfAvailable)
             return token.kind == .eof || token.kind == .symbol(.rBrace)
         }
-        return result == 1
+        return result.stops
     }
 
     private static let doBodyTokenFactsScalarBinding = DoBodyTokenFactsScalar(resolve: resolveFeatureSymbol)
@@ -1938,8 +1928,9 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     static func controlFlowBodyDispatch(_ token: Token, diagnostics: DiagnosticEngine) -> ControlFlowBodyDispatch {
         let kind = token.kind == .keyword(.try) ? TokenCode.tryKeyword : controlFlowTokenCode(token.kind)
-        guard let result = bindings?.dispatchControlFlowBody(UInt8(kind.rawValue)),
-              let dispatch = ControlFlowBodyDispatch(rawValue: result)
+        guard let result = bindings?.scalars.parserControlFlowBody.call(
+            ParserControlFlowBodyInput(kind: UInt8(kind.rawValue))
+        ), let dispatch = ControlFlowBodyDispatch(rawValue: Int32(result.dispatch))
         else {
             reportUnavailable(diagnostics, at: token.rangeIfAvailable)
             return .inlineBody
@@ -2090,13 +2081,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     }
 
     private static func classifyToken(
-        _ token: Token, diagnostics: DiagnosticEngine?, using classify: ClassifyToken?
+        _ token: Token, diagnostics: DiagnosticEngine?, using classify: (UInt8) -> Bool?
     ) -> Bool? {
-        guard let result = classify?(UInt8(tokenCode(token.kind).rawValue)), result >= 0 else {
+        guard let result = classify(UInt8(tokenCode(token.kind).rawValue)) else {
             reportUnavailable(diagnostics, at: token.rangeIfAvailable)
             return nil
         }
-        return result == 1
+        return result
     }
 
     private static let runtimeRebuildInstructions = "Build it with Scripts/build_lean.sh and rebuild the compiler."
