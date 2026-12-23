@@ -300,7 +300,8 @@ extension CallLowerer {
             receiver: loweredReceiverID,
             arguments: vcArguments,
             result: result,
-            canThrow: isIteratorNextName(interner.resolve(calleeName))
+            canThrow: isThrowingBootstrapCallableMember(dispatchCallee, sema: sema)
+                || isIteratorNextName(interner.resolve(calleeName))
                 || isIteratorNextName(interner.resolve(virtualCalleeName))
                 || sema.symbols.externalLinkName(for: dispatchCallee).map(isIteratorNextName) == true
                 // `__kk_list_get` and friends declare outThrown in their ABI;
@@ -312,6 +313,17 @@ extension CallLowerer {
                     && needsThrownChannel(calleeName: calleeName, interner: interner)),
             dispatch: dispatchKind
         )
+    }
+
+    /// The bootstrap reflection interface inherits the same throwing
+    /// itable ABI as the runtime-supplied implementation. Use the
+    /// selected declaration, not a short-name match on the source call.
+    func isThrowingBootstrapCallableMember(_ symbol: SymbolID, sema: SemaModule) -> Bool {
+        guard let owner = sema.types.kCallableInterfaceSymbol,
+              sema.symbols.parentSymbol(for: symbol) == owner,
+              sema.symbols.isSyntheticStubSymbol(symbol)
+        else { return false }
+        return sema.symbols.functionSignature(for: symbol)?.canThrow == true
     }
 
     private func usesRangeStepOperatorBridge(
@@ -355,6 +367,22 @@ extension CallLowerer {
         interner: StringInterner,
         receiverTypeOverride: TypeID? = nil
     ) -> InternedString {
+        // A top-level extension loaded from a user library already has a
+        // callable target. Receiver-based stdlib compatibility cannot replace it.
+        if let chosenCallee,
+           let symbol = sema.symbols.symbol(chosenCallee),
+           symbol.kind == .function, symbol.flags.contains(.importedLibrary),
+           sema.symbols.parentSymbol(for: chosenCallee).flatMap(sema.symbols.symbol)
+               .map({ $0.kind == .package || $0.fqName + [symbol.name] != symbol.fqName }) ?? true,
+           sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) == nil,
+           !sema.symbols.isImportedStdlibSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           let externalLinkName = sema.symbols.externalLinkName(for: chosenCallee),
+           !externalLinkName.isEmpty
+        {
+            return interner.intern(externalLinkName)
+        }
         if let sequenceBuilderCallee = sequenceBuilderRuntimeCalleeName(
             chosenCallee: chosenCallee,
             calleeName: fallback,
@@ -454,10 +482,6 @@ extension CallLowerer {
                     return interner.intern("kk_worker_execute")
                 case "executeAfter":
                     return interner.intern("kk_worker_execute_after")
-                case "park":
-                    return interner.intern("kk_worker_park")
-                case "platformThreadId":
-                    return interner.intern("kk_worker_platform_thread_id")
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:

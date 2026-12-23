@@ -7,6 +7,14 @@ struct JVMTextLibraryMethod {
     var adaptation: String? = nil
 }
 
+enum JVMRangeGetterABI {
+    static func portableResult(owner: String, property: String) -> JVMValueType? {
+        guard owner == "kotlin/ranges/IntRange",
+              ["start", "endInclusive", "endExclusive"].contains(property) else { return nil }
+        return .reference("java/lang/Integer", nullable: false)
+    }
+}
+
 extension JVMProgramBuilder {
     func prepareTextLibrary() throws {
         func externalJvmName(for symbol: SymbolID) -> String? {
@@ -127,7 +135,7 @@ extension JVMProgramBuilder {
                     continue
                 }
                 let jvmName = owner.hasPrefix("java/util/") && ["size", "keys", "values"].contains(name) ? ["size": "size", "keys": "keySet", "values": "values"][name] ?? "get" + name.prefix(1).uppercased() + name.dropFirst() : ["java/lang/StringBuilder", "kotlin/text/MatchGroupCollection", "java/util/Collection"].contains(owner) && ["length", "size"].contains(name) ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
-                let result: JVMValueType = owner == "kotlin/ranges/IntRange" && ["start", "endInclusive"].contains(name) ? .reference("java/lang/Integer", nullable: false) : type
+                let result: JVMValueType = JVMRangeGetterABI.portableResult(owner: owner, property: name) ?? type
                 textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: jvmName, descriptor: "()" + result.descriptor, parameters: [], result: result, isStatic: false, isInterface: interface, isAbstract: false)
             }
         }
@@ -303,12 +311,21 @@ extension JVMProgramBuilder {
                                     receiverType: property.receiverType, contextReceivers: property.contextReceivers,
                                     returnType: getter.returnType ?? property.type, body: getter.body, isInline: true
                                 )
-                                continue
                             }
                             let receiverType = try type(receiverSemantic)
                             let resultType = try type(valueType)
                             let booleanIs = name.hasPrefix("is") && name.count > 2 && name.dropFirst(2).first!.isUppercase
-                            let getter = booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
+                            let defaultGetter = booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
+                            let accessor = sema.symbols.extensionPropertyGetterAccessor(for: symbol)
+                            let getter: String
+                            if let accessor, let explicit = externalJvmName(for: accessor) {
+                                getter = explicit
+                            } else if let accessor, inlineDeclarations[accessor] != nil,
+                                      receiverType.unsignedName != nil {
+                                getter = defaultGetter + "-" + JVMNameHash.suffix(valueClassMangleElement(receiverType))
+                            } else {
+                                getter = defaultGetter
+                            }
                             let parameters = [receiverType]
                             textLibraryProperties[symbol] = JVMForeignMethod(
                                 owner: owner,
@@ -610,6 +627,12 @@ extension JVMFunctionBuilder {
            call == nil || call == getter.chosenCallee,
            let result = try inlineBoundCall([], binding: getter, receiver: receiver, id: id) {
             return result.value
+        }
+        if let accessor = program.sema.symbols.extensionPropertyGetterAccessor(for: symbol),
+           program.inlineDeclarations[accessor] != nil {
+            // The recorded getter identity is for callable-reference metadata,
+            // not an alternative external call when an inline body cannot be bound.
+            throw fail("Cannot bind JVM inline extension property getter.", id)
         }
         let knownNames = KnownCompilerNames(interner: context.interner)
         if let fqName = program.sema.symbols.symbol(symbol)?.fqName,

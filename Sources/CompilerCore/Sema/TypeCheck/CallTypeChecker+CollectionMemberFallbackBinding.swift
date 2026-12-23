@@ -73,6 +73,27 @@ extension CallTypeChecker {
             let (visible, _) = ctx.filterByVisibility(candidates)
             if visible.contains(where: hasCallbackSlot) { return nil }
         }
+        // The ordinary shuffled declarations describe both the nominal
+        // Random parameter and extension scope. Only keep the erased fallback
+        // when no receiver-matching, visible declaration can model the call.
+        if calleeName == knownNames.shuffled, !sema.bindings.isSuperCallExpr(id) {
+            let candidates = collectExtensionCallCandidates(
+                named: calleeName,
+                memberLookupType: receiverType,
+                isSuperCall: false,
+                supertypeSymbols: [],
+                ctx: ctx,
+                locals: locals,
+                sema: sema,
+                interner: interner
+            )
+            if ctx.filterByVisibility(candidates).visible.contains(where: {
+                sema.symbols.isSourceBackedSymbol($0)
+                    && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: sema.symbols)
+            }) {
+                return nil
+            }
+        }
         // List.reduce must keep normal overload applicability and the distinct
         // S/T callback types; this fallback only models an erased accumulator.
         if calleeName == knownNames.reduce,
@@ -131,28 +152,6 @@ extension CallTypeChecker {
             }
             return lastArgExprNode.isLambdaOrCallableRef
         }()
-        let isIterableFirstNotNullOfCall: Bool = {
-            guard memberName == "firstNotNullOf",
-                  args.count == 1,
-                  receiverClassification.isIterableReceiver || isArrayReceiver,
-                  let firstArgExpr = args.first?.expr,
-                  let firstArgNode = ctx.ast.arena.expr(firstArgExpr)
-            else {
-                return false
-            }
-            return firstArgNode.isLambdaOrCallableRef
-        }()
-        let isIterableFirstNotNullOfOrNullCall: Bool = {
-            guard memberName == "firstNotNullOfOrNull",
-                  args.count == 1,
-                  receiverClassification.isIterableReceiver || isArrayReceiver,
-                  let firstArgExpr = args.first?.expr,
-                  let firstArgNode = ctx.ast.arena.expr(firstArgExpr)
-            else {
-                return false
-            }
-            return firstArgNode.isLambdaOrCallableRef
-        }()
         let isIterableRequireNoNullsCall =
             memberName == "requireNoNulls"
             && args.isEmpty
@@ -177,8 +176,6 @@ extension CallTypeChecker {
                 || admitIterableReceiver
                 || isIterableWindowedTransformCall
                 || isIterableChunkedTransformCall
-                || isIterableFirstNotNullOfCall
-                || isIterableFirstNotNullOfOrNullCall
                 || isIterableRequireNoNullsCall
         else {
             return nil
@@ -381,23 +378,12 @@ extension CallTypeChecker {
             if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
             }
-            if memberName == "firstNotNullOf" || memberName == "firstNotNullOfOrNull" {
-                inferFirstNotNullTransformArgument(
-                    lambdaArgExpr,
-                    parameterTypes: [receiverElementType],
-                    expectedCallResultType: expectedType,
-                    fallbackReturnType: sema.types.nullableAnyType,
-                    ctx: ctx,
-                    locals: &locals
-                )
-            } else {
-                _ = driver.inferExpr(
-                    lambdaArgExpr,
-                    ctx: ctx,
-                    locals: &locals,
-                    expectedType: expectation.expectedType
-                )
-            }
+            _ = driver.inferExpr(
+                lambdaArgExpr,
+                ctx: ctx,
+                locals: &locals,
+                expectedType: expectation.expectedType
+            )
         }
         if (memberName == "add" || memberName == "remove"), args.count == 1 {
             let argumentType = driver.inferExpr(
@@ -1046,23 +1032,26 @@ extension CallTypeChecker {
                 && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
                 && isScopeExtensionCandidate(candidate, ctx: ctx)
         }
-        func isCurrentSourceZeroParameter(_ candidate: SymbolID) -> Bool {
-            guard let source = ctx.cachedSymbol(candidate)?.declSite,
-                  driver.sourceManager?.origin(of: source.start.file) == .user,
-                  let signature = sema.symbols.functionSignature(for: candidate)
+        func isOrdinaryZeroParameter(_ candidate: SymbolID) -> Bool {
+            guard let symbol = ctx.cachedSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.isEmpty
             else { return false }
-            return signature.parameterTypes.isEmpty
+            if let source = symbol.declSite, driver.sourceManager?.origin(of: source.start.file) == .user {
+                return true
+            }
+            return symbol.flags.contains(.importedLibrary)
+                && !sema.symbols.isImportedStdlibSymbol(candidate)
+                && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
         }
-        guard candidates.contains(where: isCurrentSourceZeroParameter) else { return false }
+        guard candidates.contains(where: isOrdinaryZeroParameter) else { return false }
         let call = CallExpr(range: range, calleeName: name, args: [], explicitTypeArgs: [])
         let viable = Set(ctx.resolver.probeCall(
             candidates: candidates, call: call, expectedType: nil,
             implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema
         ).viableCandidates.map(\.symbol))
         let nearest = ctx.valueScopeLookup(name, matching: viable.contains).matches
-        // A separately compiled override can still require legacy lowering.
-        // Never let a lower current-source extension change that decision.
-        return !nearest.isEmpty && nearest.allSatisfy(isCurrentSourceZeroParameter)
+        return !nearest.isEmpty && nearest.allSatisfy(isOrdinaryZeroParameter)
     }
 
     private func resolveCollectionFallbackCallee(

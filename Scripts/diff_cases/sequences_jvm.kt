@@ -172,6 +172,18 @@ private fun case_sequence_forEach_flatMap() {
     println(result)
 }
 
+private fun case_sequence_contains() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf("a","b","c").onEach { trace.add(it) }
+    println("b" in input)
+    println(trace)
+    trace.clear()
+    println(input.contains(element = "absent"))
+    println(trace)
+    println(null in sequenceOf<String?>("present", null))
+    println("no" in emptySequence<String>())
+}
+
 private fun case_sequence_generator_unbounded() {
     for (size in listOf(99999, 100000, 100001, 150000)) {
         println(generateSequence(0) { it + 1 }.take(size).last())
@@ -637,6 +649,10 @@ private fun case_sequence_views_laziness_and_once() {
     val once = source.constrainOnce()
     println("${source.iteratorCalls}/${source.nextCalls}")
     val first = once.iterator()
+    println("${source.iteratorCalls}/${source.nextCalls}")
+    println(first.hasNext())
+    println(first.hasNext())
+    println("${source.iteratorCalls}/${source.nextCalls}")
     println(first.next())
     println(rejectSecond(once))
     println("${source.iteratorCalls}/${source.nextCalls}")
@@ -644,6 +660,14 @@ private fun case_sequence_views_laziness_and_once() {
     val adapted = raw.asSequence()
     println(adapted.toList())
     println(rejectSecond(adapted))
+
+    val shortSource = CountingSequence(listOf("x", "y", "z"))
+    val shortOnce = shortSource.constrainOnce()
+    val mapped = shortOnce.map { it.uppercase() }.take(1)
+    println("${shortSource.iteratorCalls}/${shortSource.nextCalls}")
+    println(mapped.toList())
+    println("${shortSource.iteratorCalls}/${shortSource.nextCalls}")
+    println(rejectSecond(shortOnce))
 }
 
 private fun <T> Sequence<T>.identityThroughReceiver(): Sequence<T> = asSequence()
@@ -687,6 +711,8 @@ fun main() {
     case_sequence_factories_source_backed()
     println("[sequence_forEach_flatMap]")
     case_sequence_forEach_flatMap()
+    println("[sequence_contains]")
+    case_sequence_contains()
     println("[sequence_generator_unbounded]")
     case_sequence_generator_unbounded()
     println("[sequence_join_to_string]")
