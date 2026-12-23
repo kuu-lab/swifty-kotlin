@@ -2540,7 +2540,25 @@ private fun caseDataClassDoubleHash() {
     println(values.contains(DoubleHashValue(Double.NaN)))
 }
 
+private fun caseMigratedPrimitiveEquals() {
+    println(1.equals(1L))
+    println(1L.equals(1))
+    println(1.equals('1'))
+    println('1'.equals(49))
+    println(1.0.equals(1L))
+    println(1.toByte().equals(1))
+    println(1.toShort().equals(1))
+    println(1u.equals(1))
+    println(1.equals(1))
+    println(1L.equals(1L))
+    println('1'.equals('1'))
+    println(1.0.equals(1.0))
+}
+
 fun main() {
+    println("[migrated_primitive_equals]")
+    caseMigratedPrimitiveEquals()
+
     println("[RandomNextBitsMember]")
     caseRandomNextBitsMember()
     println("[RandomDefaultSingleton]")

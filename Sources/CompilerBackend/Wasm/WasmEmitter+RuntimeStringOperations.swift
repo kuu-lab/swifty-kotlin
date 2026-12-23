@@ -1287,6 +1287,100 @@ extension WasmRuntimeHelpers {
         emitWrapString(&code, ctx: ctx, dataLocal: buf, charLenLocal: cl, byteLenLocal: len, scratchLocal: data)
     }
 
+    // The Native Char bridges also use Swift UnicodeScalar.Properties. Emit
+    // one shared lookup per guest module, including derived Uppercase and
+    // Lowercase properties (not just the general-category letter classes).
+    // Deduplicate 256-code-point pages across the whole Unicode range so an
+    // ordinary Char predicate does not embed a megabyte-sized raw table.
+    private static let unicodeCharPageCount = 0x1100
+    private static let unicodeCharPropertyData: [UInt8] = {
+        let categories: [Unicode.GeneralCategory] = [
+            .unassigned, .uppercaseLetter, .lowercaseLetter, .titlecaseLetter,
+            .modifierLetter, .otherLetter, .nonspacingMark, .enclosingMark,
+            .spacingMark, .decimalNumber, .letterNumber, .otherNumber,
+            .spaceSeparator, .lineSeparator, .paragraphSeparator, .control,
+            .format, .privateUse, .surrogate, .dashPunctuation, .openPunctuation,
+            .closePunctuation, .connectorPunctuation, .otherPunctuation,
+            .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol,
+            .initialPunctuation, .finalPunctuation,
+        ]
+        let ordinal = Dictionary(uniqueKeysWithValues: categories.enumerated().map { ($1, UInt8($0)) })
+        var indices: [UInt8] = []
+        var pages: [UInt8] = []
+        var pageIndices: [[UInt8]: UInt16] = [:]
+        for pageNumber in 0..<unicodeCharPageCount {
+            let page = (0..<256).map { low -> UInt8 in
+                let value = pageNumber * 256 + low
+                // Kotlin Char is a UTF-16 code unit, including surrogates.
+                if (0xD800...0xDFFF).contains(value) { return 18 }
+                guard let scalar = UnicodeScalar(value) else { return 0 }
+                let properties = scalar.properties
+                return (ordinal[properties.generalCategory] ?? 0)
+                    | (properties.isUppercase ? 0x20 : 0)
+                    | (properties.isLowercase ? 0x40 : 0)
+            }
+            let index: UInt16
+            if let existing = pageIndices[page] {
+                index = existing
+            } else {
+                index = UInt16(pageIndices.count)
+                pageIndices[page] = index
+                pages.append(contentsOf: page)
+            }
+            indices.append(UInt8(truncatingIfNeeded: index))
+            indices.append(UInt8(index >> 8))
+        }
+        return indices + pages
+    }()
+
+    static func emitUnicodeCharPropertyBody(_ code: inout WasmCode, ctx: WasmModuleContext, name: String) {
+        let offset: Int64
+        if let existing = ctx.unicodeCharPropertiesOffset {
+            offset = existing
+        } else {
+            offset = ctx.dataOffset(for: unicodeCharPropertyData)
+            ctx.unicodeCharPropertiesOffset = offset
+        }
+        // Reject invalid scalar values before indexing, including negative Ints.
+        code.localGet(0)
+        code.i64Const(0x10FFFF)
+        code.op(WasmOpcode.i64LeU)
+        code.openIf(result: .i64)
+        code.i64Const(offset)
+        code.localGet(0)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64ShrU)
+        code.i64Const(2)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Load16U()
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Shl)
+        code.i64Const(offset + Int64(unicodeCharPageCount * 2))
+        code.op(WasmOpcode.i64Add)
+        code.localGet(0)
+        code.i64Const(255)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Load8U()
+        code.op(WasmOpcode.i64ExtendI32U)
+        let mask: Int64 = name == "__kk_char_unicode_category" ? 0x1F
+            : name == "__kk_char_is_uppercase" ? 0x20 : 0x40
+        code.i64Const(mask)
+        code.op(WasmOpcode.i64And)
+        if mask != 0x1F {
+            code.i64Const(0)
+            code.op(WasmOpcode.i64Ne)
+            code.i64ExtendFromComparison()
+        }
+        code.elseBranch()
+        code.i64Const(0)
+        code.end()
+    }
+
     private struct CharDigitSpan {
         let lower: Int64
         var upper: Int64

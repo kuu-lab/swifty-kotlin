@@ -1102,7 +1102,66 @@ private fun caseSmartcastAnyLocalCharCompoundAssignments() {
     }
 }
 
+class MigratedNominalOperatorGenericH
+class MigratedNominalOperatorGenericAction { operator fun <T> invoke(value: T): T = value }
+val MigratedNominalOperatorGenericH.callback: MigratedNominalOperatorGenericAction get() = MigratedNominalOperatorGenericAction()
+private fun caseMigratedNominalOperatorGeneric() { println(MigratedNominalOperatorGenericH().callback<String>("typed")) }
+
+class MigratedNominalOperatorSingletonH
+object MigratedNominalOperatorSingletonAction {
+    init { println("init") }
+    val base = 10
+    operator fun invoke(x: Int): Int = base + x
+}
+val MigratedNominalOperatorSingletonH.callback: MigratedNominalOperatorSingletonAction get() { println("getter"); return MigratedNominalOperatorSingletonAction }
+private fun caseMigratedNominalOperatorSingleton() { println(MigratedNominalOperatorSingletonH().callback(1)); println(MigratedNominalOperatorSingletonH().callback(2)) }
+
+class MigratedNominalOperatorSentinelH
+class MigratedNominalOperatorSentinelAction { operator fun invoke(): Long = Long.MIN_VALUE }
+val MigratedNominalOperatorSentinelH.callback: MigratedNominalOperatorSentinelAction get() = MigratedNominalOperatorSentinelAction()
+private fun caseMigratedNominalOperatorSentinel() {
+    val absent: MigratedNominalOperatorSentinelH? = null
+    val present: MigratedNominalOperatorSentinelH? = MigratedNominalOperatorSentinelH()
+    println(absent?.callback())
+    println(present?.callback())
+}
+
+class MigratedNominalOperatorNarrowLiteralAction { operator fun invoke(x: Byte): Int = 1; operator fun invoke(x: String): Int = 2 }
+class MigratedNominalOperatorNarrowLiteralH(val callback: MigratedNominalOperatorNarrowLiteralAction)
+private fun caseMigratedNominalOperatorNarrowLiteral() { println(MigratedNominalOperatorNarrowLiteralH(MigratedNominalOperatorNarrowLiteralAction()).callback(1)) }
+
+class MigratedNominalOperatorClassExtensionH(val seed: Int)
+open class MigratedNominalOperatorClassExtensionAction(val base: Int) { open operator fun invoke(x: Int): Int = base + x }
+class MigratedNominalOperatorClassExtensionDoubleAction(base: Int): MigratedNominalOperatorClassExtensionAction(base) { override operator fun invoke(x: Int): Int = (base + x) * 2 }
+open class MigratedNominalOperatorClassExtensionProvider { open val MigratedNominalOperatorClassExtensionH.callback: MigratedNominalOperatorClassExtensionAction get() = MigratedNominalOperatorClassExtensionAction(seed) }
+class MigratedNominalOperatorClassExtensionImpl: MigratedNominalOperatorClassExtensionProvider() {
+    override val MigratedNominalOperatorClassExtensionH.callback: MigratedNominalOperatorClassExtensionAction get() = MigratedNominalOperatorClassExtensionDoubleAction(seed + 1)
+}
+private fun caseMigratedNominalOperatorClassExtension() { val provider: MigratedNominalOperatorClassExtensionProvider = MigratedNominalOperatorClassExtensionImpl(); with(provider) { println(MigratedNominalOperatorClassExtensionH(8).callback(2)) } }
+
+class MigratedNominalOperatorInterfaceExtensionH(val seed: Int)
+open class MigratedNominalOperatorInterfaceExtensionAction(val base: Int) { open operator fun invoke(x: Int): Int = base + x }
+class MigratedNominalOperatorInterfaceExtensionDoubleAction(base: Int): MigratedNominalOperatorInterfaceExtensionAction(base) { override operator fun invoke(x: Int): Int = (base + x) * 2 }
+interface MigratedNominalOperatorInterfaceExtensionProvider { val MigratedNominalOperatorInterfaceExtensionH.callback: MigratedNominalOperatorInterfaceExtensionAction }
+class MigratedNominalOperatorInterfaceExtensionImpl: MigratedNominalOperatorInterfaceExtensionProvider {
+    override val MigratedNominalOperatorInterfaceExtensionH.callback: MigratedNominalOperatorInterfaceExtensionAction get() = MigratedNominalOperatorInterfaceExtensionDoubleAction(seed + 1)
+}
+private fun caseMigratedNominalOperatorInterfaceExtension() { val provider: MigratedNominalOperatorInterfaceExtensionProvider = MigratedNominalOperatorInterfaceExtensionImpl(); with(provider) { println(MigratedNominalOperatorInterfaceExtensionH(8).callback(2)) } }
+
 fun main() {
+    println("[nominalOperator_generic]")
+    caseMigratedNominalOperatorGeneric()
+    println("[nominalOperator_singleton]")
+    caseMigratedNominalOperatorSingleton()
+    println("[nominalOperator_sentinel]")
+    caseMigratedNominalOperatorSentinel()
+    println("[nominalOperator_narrowLiteral]")
+    caseMigratedNominalOperatorNarrowLiteral()
+    println("[nominalOperator_classExtension]")
+    caseMigratedNominalOperatorClassExtension()
+    println("[nominalOperator_interfaceExtension]")
+    caseMigratedNominalOperatorInterfaceExtension()
+
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
     println("[outer_lambda_returns_preserve_destination_and_cleanup]")
