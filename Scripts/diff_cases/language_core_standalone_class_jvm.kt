@@ -14,6 +14,11 @@ import java.util.function.ToLongFunction
 import java.util.stream.Collectors
 import java.util.stream.IntStream
 import java.util.stream.StreamSupport
+import java.util.function.DoublePredicate
+import java.util.function.IntFunction
+import java.util.function.IntPredicate
+import java.util.function.Predicate
+import java.util.stream.Stream
 import kotlin.text.Charsets
 
 private var standaloneOutput = ""
@@ -1304,6 +1309,47 @@ private fun caseCollectionJavaStreamBridgeMatchesJDK() {
     observeCaseLine(values.stream().mapToDouble(ToDoubleFunction<Int> { it.toDouble() }).findFirst().getAsDouble())
 }
 
+private fun caseCharSequenceStreamCallbacksAndShortCircuit() {
+    val charsBuilder = StringBuilder("A")
+    var intCalls = 0
+    var objectCalls = 0
+    var objectFilterCalls = 0
+    var doubleCalls = 0
+    var doubleFilterCalls = 0
+    val charsPipeline = (charsBuilder as CharSequence).chars()
+        .filter(IntPredicate { intCalls++; it > 65 })
+        .mapToObj(IntFunction<Int> { objectCalls++; it })
+        .filter(Predicate<Int> { objectFilterCalls++; it > 0 })
+        .mapToDouble(ToDoubleFunction<Int> { doubleCalls++; it.toDouble() })
+        .filter(DoublePredicate { doubleFilterCalls++; it >= 66.0 })
+    charsBuilder.append("BC")
+    println("chars-before=$intCalls,$objectCalls,$objectFilterCalls,$doubleCalls,$doubleFilterCalls")
+    println("chars-first=" + charsPipeline.findFirst().getAsDouble())
+    println("chars-after=$intCalls,$objectCalls,$objectFilterCalls,$doubleCalls,$doubleFilterCalls")
+
+    val pointsBuilder = StringBuilder("A")
+    var pointsCalls = 0
+    val pointsPipeline = (pointsBuilder as CharSequence).codePoints()
+        .filter(IntPredicate { pointsCalls++; it > 65 })
+        .mapToObj(IntFunction<Int> { it })
+        .filter(Predicate<Int> { it >= 66 })
+        .mapToDouble(ToDoubleFunction<Int> { it.toDouble() })
+        .filter(DoublePredicate { it > 0.0 })
+    pointsBuilder.append("😀B")
+    println("points-before=$pointsCalls")
+    println("points-sum=" + pointsPipeline.sum())
+    println("points-after=$pointsCalls")
+}
+
+private fun caseImportedStreamPrimitiveResultTypes() {
+    val values = ArrayList<Int>()
+    values.add(7)
+    val longValues: Stream<Int> = values.stream()
+    val doubleValues: Stream<Int> = values.stream()
+    println(longValues.mapToLong { it.toLong() }.findFirst().getAsLong())
+    println(doubleValues.mapToDouble { it.toDouble() }.findFirst().getAsDouble())
+}
+
 private fun caseStringToBigDecimalResolvesAndExecutes() {
     observeCaseLine("1.5".toBigDecimal().toString())
     observeCaseLine("42".toBigDecimal().toString())
@@ -1345,6 +1391,10 @@ fun main() {
     standaloneOutput = ""
     caseCollectionJavaStreamBridgeMatchesJDK()
     if (!standaloneOutput.equals("12\n2\n[1, 2, 3]\n3\n6\n1\n1\n1\n1.0\n")) throw IllegalStateException("Unexpected collection_java_stream_bridge_matches_jdk output")
+    println("[char_sequence_stream_callbacks_and_short_circuit]")
+    caseCharSequenceStreamCallbacksAndShortCircuit()
+    println("[imported_stream_primitive_result_types]")
+    caseImportedStreamPrimitiveResultTypes()
     println("[string_to_big_decimal_resolves_and_executes]")
     standaloneOutput = ""
     caseStringToBigDecimalResolvesAndExecutes()
