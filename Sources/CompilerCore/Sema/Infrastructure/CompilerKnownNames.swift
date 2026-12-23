@@ -1576,7 +1576,6 @@ package struct KnownCompilerNames {
             "get",
             "subList",
             "slice",
-            "getOrNull",
             "binarySearch",
             "binarySearchBy",
         ].map { interner.intern($0) })
