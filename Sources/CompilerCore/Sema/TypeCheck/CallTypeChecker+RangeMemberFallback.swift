@@ -130,15 +130,6 @@ extension CallTypeChecker {
             return sourceType
         }
 
-        if sema.bindings.isFloatingPointRangeExpr(receiverID),
-           args.isEmpty,
-           calleeName == knownNames.start || calleeName == knownNames.endInclusive,
-           let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID)
-        {
-            let resultType = safeCall ? sema.types.makeNullable(elementType) : elementType
-            sema.bindings.bindExprType(id, type: resultType)
-            return resultType
-        }
         if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
             calleeName: calleeName,
