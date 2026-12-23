@@ -73,6 +73,27 @@ extension CallTypeChecker {
             let (visible, _) = ctx.filterByVisibility(candidates)
             if visible.contains(where: hasCallbackSlot) { return nil }
         }
+        // The ordinary shuffled declarations describe both the nominal
+        // Random parameter and extension scope. Only keep the erased fallback
+        // when no receiver-matching, visible declaration can model the call.
+        if calleeName == knownNames.shuffled, !sema.bindings.isSuperCallExpr(id) {
+            let candidates = collectExtensionCallCandidates(
+                named: calleeName,
+                memberLookupType: receiverType,
+                isSuperCall: false,
+                supertypeSymbols: [],
+                ctx: ctx,
+                locals: locals,
+                sema: sema,
+                interner: interner
+            )
+            if ctx.filterByVisibility(candidates).visible.contains(where: {
+                sema.symbols.isSourceBackedSymbol($0)
+                    && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: sema.symbols)
+            }) {
+                return nil
+            }
+        }
         // List.reduce must keep normal overload applicability and the distinct
         // S/T callback types; this fallback only models an erased accumulator.
         if calleeName == knownNames.reduce,
