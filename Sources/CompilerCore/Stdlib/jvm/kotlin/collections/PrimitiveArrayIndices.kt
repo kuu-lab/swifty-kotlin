@@ -10,6 +10,7 @@ public val DoubleArray.indices: IntRange get() = IntRange(0, size - 1)
 public val CharArray.indices: IntRange get() = IntRange(0, size - 1)
 public val BooleanArray.indices: IntRange get() = IntRange(0, size - 1)
 
+public val <T> Array<out T>.lastIndex: Int get() = size - 1
 public val ByteArray.lastIndex: Int get() = size - 1
 public val ShortArray.lastIndex: Int get() = size - 1
 public val LongArray.lastIndex: Int get() = size - 1
