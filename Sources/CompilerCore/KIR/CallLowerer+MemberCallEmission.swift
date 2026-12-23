@@ -450,7 +450,7 @@ extension CallLowerer {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
-        if sequenceConstrainOnceCompatibilityCallee(
+        if sequenceReceiverOnlyCompatibilityCallee(
             memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
             sourceArgumentCount: arguments.count, sema: sema, interner: interner
         ) != nil {
@@ -1515,8 +1515,6 @@ extension CallLowerer {
         "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_indexOfFirst",
         "kk_sequence_indexOfLast",
-        "kk_map_mapKeysTo",
-        "kk_map_mapValuesTo",
         "kk_sequence_mapNotNull",
         "kk_sequence_mapIndexedNotNull",
         "kk_sequence_mapIndexed",
@@ -1734,7 +1732,10 @@ extension CallLowerer {
             return nil
         }
 
+        // Preserve the selected Kotlin array overload. An unresolved or
+        // synthetic pair call can still use the bridge, which can read arrays.
         if calleeName == knownNames.zip,
+           usesKotlinZipPairOverload(chosenCallee, sema: sema),
            let firstArgument = sourceArgExprs.first,
            let firstArgumentType = sema.bindings.exprTypes[firstArgument],
            isGenericKotlinArrayType(
