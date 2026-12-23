@@ -1,3 +1,8 @@
+import kotlin.Int.Companion.MAX_VALUE
+import kotlin.Long.Companion.MIN_VALUE as longMin
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.INFINITE
+import kotlin.time.Duration.Companion.ZERO as zeroDuration
 import kotlin.coroutines.*
 import kotlin.reflect.*
 import kotlin.reflect.KCallable
@@ -744,6 +749,33 @@ private class Containing {
     context(_: Context) fun Extended.foo(obj: Any? = null) {}
 }
 @OptIn(kotlin.ExperimentalContextParameters::class)
+private fun <A, R> withNamedContextFixture(ctx: A, block: context(A) () -> R): R = block(ctx)
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(a: Int)
+private fun namedContextFixtureRead() = a
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseNamedContextFunctionParameter() {
+    println(withNamedContextFixture(3) { namedContextFixtureRead() })
+}
+
+private open class ContextSamFixtureReceiver { fun foo(s: String) = s }
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(ctx: T)
+private fun <T> contextSamFixtureGet(): T = ctx
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun interface ContextSamFixture { context(i: ContextSamFixtureReceiver) fun accept(s: String): String }
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private val contextSamFixture = ContextSamFixture { s: String -> contextSamFixtureGet<ContextSamFixtureReceiver>().foo(s) }
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(i: ContextSamFixtureReceiver)
+private fun invokeContextSamFixture() { println(contextSamFixture.accept("OK")) }
+private fun <T, R> withContextSamFixtureValue(value: T, block: T.() -> R): R = block(value)
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseContextParameterSamLambda() { withContextSamFixtureValue(ContextSamFixtureReceiver()) { invokeContextSamFixture() } }
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
 private fun caseContextualMemberExtensionDefault() {
     with(Containing()) { with(Context()) { Extended().foo(); println("OK") } }
 }
@@ -1138,6 +1170,25 @@ private fun <T : Any> invokeIt(any: Any, extract: (T) -> String): String {
     return extract(any as T)
 }
 
+@Suppress("UNCHECKED_CAST")
+private fun <T> genericUncheckedCastResult() = 1L as T
+private fun caseGenericUncheckedCastNullAssertion() {
+    val x: Int = genericUncheckedCastResult()!!
+    println(x)
+}
+
+private fun <A> genericErasedFold(seed: A, step: (Int, A) -> A): A = step(1, seed)
+private fun <A> genericErasedFoldLongFirst(seed: A, step: (Long, A) -> A): A = step(1L, seed)
+private fun <A> genericErasedFoldMiddle(seed: A, step: (A, Int, A) -> A): A = step(seed, 2, seed)
+private fun caseGenericFoldLambdaCheckcastUnbox() {
+    println(genericErasedFold(0) { element: Int, accumulator: Long -> accumulator + element })
+    println(genericErasedFold(0L) { element: Int, accumulator: Long -> accumulator + element })
+    println(genericErasedFold<Long>(0) { element: Int, accumulator: Long -> accumulator + element })
+    println(genericErasedFold(0) { element: Int, accumulator: Int -> accumulator + element })
+    println(genericErasedFoldLongFirst(0L) { element: Long, accumulator: Long -> accumulator + element })
+    println(genericErasedFoldMiddle(0L) { a: Long, e: Int, b: Long -> a + e + b })
+}
+
 private fun caseGenericLambdaBridgeCast() {
     println("[generic_lambda_bridge_cast]")
     println(invokeIt<String>("x") { it + "OK" })
@@ -1269,6 +1320,36 @@ private fun caseNullableFunctionTypedLocalInvoke() {
     println(z?.invoke(3))
 }
 
+class UnitReceiver { fun touch() {} }
+
+fun emptyUnit(): Unit? = null
+fun presentUnit(): Unit? = Unit
+private fun caseBundledNullableUnitValues() {
+    var unit: Unit? = null
+    println(unit)
+    println(emptyUnit())
+    println(unit?.toString())
+    println(unit ?: Unit)
+    val erased: Any? = unit
+    println(erased)
+    unit = Unit
+    println(unit)
+    println(unit?.toString())
+    println(presentUnit())
+    val boxed: Any? = unit
+    println(boxed)
+    unit = null
+    println(unit)
+    val absent: UnitReceiver? = null
+    val present: UnitReceiver? = UnitReceiver()
+    println(absent?.touch())
+    println(present?.touch())
+    val callback: () -> Unit? = { null }
+    println(callback())
+    println(typeOf<Unit?>().isMarkedNullable)
+    println(typeOf<Unit>().isMarkedNullable)
+}
+
 abstract class Acc<T> { abstract fun add(a: T, b: T): T; fun sumAll(xs: List<T>, zero: T): T { var acc = zero; for (x in xs) acc = add(acc, x); return acc } }
 private class VtableBridgeUnboxParamsDblAcc : Acc<Double>() { override fun add(a: Double, b: Double) = a + b }
 private class VtableBridgeUnboxParamsFltAcc : Acc<Float>() { override fun add(a: Float, b: Float) = a + b }
@@ -1357,7 +1438,127 @@ private fun readEarlierDefault(a: Int, b: Int = a + 1): Int = a + b
 
 private fun caseDefaultValueReferencesEarlierParameter() = readEarlierDefault(10)
 
+private fun <C : R, R> C.nonInlineDependentReturn(keep: Boolean, fallback: () -> R): R =
+    if (keep) this else fallback()
+
+private inline fun <C : R, R> C.inlineDependentReturn(keep: Boolean, fallback: () -> R): R =
+    if (keep) this else fallback()
+
+private fun <T> unknownDependentReturn(value: T): Any? =
+    value.inlineDependentReturn(false) { null }
+
+private class DependentReturnProducer<out T>(val value: T)
+
+private fun caseInlineDependentReturnCarrier() {
+    val text = "kept"
+    val sequence: CharSequence = "sequence"
+    val regular: Any = text.nonInlineDependentReturn(true) { 41 }
+    val spliced: Any = text.inlineDependentReturn(true) { 42 }
+    val splicedSequence: Any = sequence.inlineDependentReturn(true) { 43 }
+    val fallback: Any = text.inlineDependentReturn(false) { 44 }
+    val nullable: Any? = text.inlineDependentReturn(true) { null }
+    val missing: Any? = text.inlineDependentReturn(false) { null }
+    val control: Any = "control"
+    val covariant: DependentReturnProducer<Any> =
+        DependentReturnProducer(text.inlineDependentReturn(true) { 45 })
+    println(regular is String)
+    println(spliced is String)
+    println(splicedSequence is String)
+    println(fallback)
+    println(nullable is String)
+    println(missing == null)
+    println(control is String)
+    println(covariant.value is String)
+    println(unknownDependentReturn("unknown") == null)
+    val primitive: Any = 7.inlineDependentReturn<Int, Any>(true) { "fallback" }
+    println(primitive)
+}
+
+private fun caseDirectImportsCallSingletonExtensionGetters() {
+    println(MAX_VALUE)
+    println(longMin)
+    println(INFINITE)
+    println(zeroDuration)
+    println(MAX_VALUE == Int.MAX_VALUE)
+    println(INFINITE == Duration.INFINITE)
+    println(zeroDuration == Duration.ZERO)
+}
+
+private fun String.maximum(): Int = MAX_VALUE
+private class CompanionImportReceiverReader {
+    fun minimum(): Long = longMin
+    fun printZero() { with("receiver") { println(zeroDuration) } }
+}
+private fun caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes() {
+    println("receiver".maximum())
+    println(CompanionImportReceiverReader().minimum())
+    CompanionImportReceiverReader().printZero()
+    val MAX_VALUE = 7
+    println(MAX_VALUE)
+}
+
+// KUU-2148: ordinary recursive callbacks need emitted native bodies.
+fun process(value: Int, handler: (Int) -> Int): Int {
+    return if (value == 0) handler(value) else process(value - 1, handler)
+}
+
+fun Int.processExtension(handler: (Int) -> Int): Int {
+    return if (this == 0) handler(this) else (this - 1).processExtension(handler)
+}
+
+fun even(value: Int, handler: (Int) -> Int): Int {
+    return if (value == 0) handler(value) else odd(value - 1, handler)
+}
+
+fun odd(value: Int, handler: (Int) -> Int): Int {
+    return if (value == 0) handler(value + 1) else even(value - 1, handler)
+}
+
+fun defaultProcess(value: Int, handler: (Int) -> Int = { it + 3 }): Int {
+    return if (value == 0) handler(value) else defaultProcess(value - 1, handler)
+}
+
+fun wrappedProcess(value: Int, handler: (Int) -> Int): Int {
+    return if (value == 0) handler(value) else inlineStep(value - 1, handler)
+}
+inline fun inlineStep(value: Int, noinline handler: (Int) -> Int): Int = wrappedProcess(value, handler)
+
+fun plain(value: Int, handler: (Int) -> Int): Int = handler(value)
+inline fun explicitInline(value: Int, handler: (Int) -> Int): Int = handler(value)
+
+private fun caseMigratedNoninlineRecursiveCallback() {
+    println(process(5) { it + 7 })
+    val offset = 11
+    val captured: (Int) -> Int = { it + offset }
+    println(process(value = 4, handler = captured))
+    println(3.processExtension(captured))
+    println(even(4, captured))
+    println(even(3, captured))
+    println(defaultProcess(4))
+    println(wrappedProcess(4, captured))
+    val reference = ::process
+    println(reference(3, captured))
+    println(plain(2, captured))
+    println(explicitInline(3, captured))
+    try {
+        process(3) { throw IllegalArgumentException("callback") }
+    } catch (e: IllegalArgumentException) {
+        println("caught")
+    }
+}
+
 fun main() {
+    println("[migrated_noninline_recursive_callback]")
+    caseMigratedNoninlineRecursiveCallback()
+
+    println("[inline_dependent_return_carrier]")
+    caseInlineDependentReturnCarrier()
+    println("[bundled_nullable_unit]")
+    caseBundledNullableUnitValues()
+    println("[DirectImportsCallSingletonExtensionGetters]")
+    caseDirectImportsCallSingletonExtensionGetters()
+    println("[DirectImportsKeepSingletonReceiverInOtherReceiverScopes]")
+    caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes()
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
     println("[function_typed_property_unit_return]")
@@ -1429,6 +1630,10 @@ fun main() {
     println("[generic_null_comparisons_respect_nullable_type_arguments]")
     caseGenericNullComparisonsRespectNullableTypeArguments()
     caseGenericLambdaBridgeCast()
+    println("[generic_unchecked_cast_null_assertion]")
+    caseGenericUncheckedCastNullAssertion()
+    println("[generic_fold_lambda_checkcast_unbox]")
+    caseGenericFoldLambdaCheckcastUnbox()
     caseGenericExtensionLambdaBridgeCast()
     println("[definitely_nonnull_type_parameter_cast]")
     case_codegen_definitely_nonnull_type_parameter_cast()
@@ -1472,6 +1677,10 @@ fun main() {
     println("[vararg_upcast] ${caseVarargUpcast()}")
     println("[contextual_member_extension_default]")
     caseContextualMemberExtensionDefault()
+    println("[named_context_function_parameter]")
+    caseNamedContextFunctionParameter()
+    println("[context_parameter_sam_lambda]")
+    caseContextParameterSamLambda()
     println("[contextual_postfix_increment]")
     caseContextualPostfixIncrement()
     println("[second_context_suspend_extension]")
