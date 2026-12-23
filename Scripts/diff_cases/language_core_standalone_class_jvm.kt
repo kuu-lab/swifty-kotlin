@@ -1913,7 +1913,77 @@ private fun caseCharPropertyNamesPreserveUserExtensionInvocations() {
 @StandaloneScopeExampleExperimental fun standaloneScopeChecked(): Int = 42
 private fun caseFileOptInEnablesExperimentalCalls() { println(standaloneScopeChecked()) }
 
+interface StandaloneDirect0Listener { fun signal() }
+class StandaloneDirect0Entry {
+    constructor()
+    constructor(other: String, extra: String) { if (other == extra) changes = 8 }
+    var changes = 0
+    val callback = object : StandaloneDirect0Listener {
+        override fun signal() { changes += 1 }
+    }
+}
+private fun caseObjectInitializerIgnoresUnrelatedSecondaryConstructorParameters() {
+    val first = StandaloneDirect0Entry()
+    val second = StandaloneDirect0Entry("a", "b")
+    first.callback.signal()
+    second.callback.signal()
+    second.callback.signal()
+    println(first.changes)
+    println(second.changes)
+}
+
+fun standaloneDirect1Left(): Boolean { println("left"); return true }
+fun standaloneDirect1Right(): Boolean { println("right"); return false }
+fun standaloneDirect1Maybe(value: Boolean?): Boolean = value ?: standaloneDirect1Right()
+private fun caseElvisOnNonNullPrimitiveSkipsFallback() {
+    println(standaloneDirect1Left() ?: standaloneDirect1Right())
+    println(standaloneDirect1Maybe(null))
+    println(standaloneDirect1Maybe(true))
+}
+
+class StandaloneDirect2Item(var text: String)
+class StandaloneDirect2Outer(val item: StandaloneDirect2Item?)
+fun standaloneDirect2Value(): String { println("rhs"); return "set" }
+fun standaloneDirect2Outer(item: StandaloneDirect2Item?): StandaloneDirect2Outer { println("receiver"); return StandaloneDirect2Outer(item) }
+fun standaloneDirect2Write(item: StandaloneDirect2Item?) { standaloneDirect2Outer(item).item?.text = standaloneDirect2Value() }
+private fun caseSafePropertyAssignmentSkipsRightHandSideForNull() {
+    standaloneDirect2Write(null)
+    val item = StandaloneDirect2Item("start")
+    standaloneDirect2Write(item)
+    println(item.text)
+}
+
+fun standaloneDirect3Identity(x: Int): Int = x
+private fun caseMultilineDelimitedBinaryExpressions() {
+    println(if (1
+        == 1) 7 else 9)
+    println((2
+        + 3
+        * 4))
+    println(standaloneDirect3Identity(10
+        - 3))
+    val values = intArrayOf(10, 20)
+    println(values[0
+        + 1])
+    val n = 1
+    + 2
+    println(n)
+    println(standaloneDirect3Identity({
+        val x = 4
+        + 5
+        x
+    }()))
+}
+
 fun main() {
+    println("[object_initializer_ignores_unrelated_secondary_constructor_parameters]")
+    caseObjectInitializerIgnoresUnrelatedSecondaryConstructorParameters()
+    println("[elvis_on_non_null_primitive_skips_fallback]")
+    caseElvisOnNonNullPrimitiveSkipsFallback()
+    println("[safe_property_assignment_skips_right_hand_side_for_null]")
+    caseSafePropertyAssignmentSkipsRightHandSideForNull()
+    println("[multiline_delimited_binary_expressions]")
+    caseMultilineDelimitedBinaryExpressions()
     println("[char_property_names_preserve_user_extension_invocations]")
     caseCharPropertyNamesPreserveUserExtensionInvocations()
     println("[file_opt_in_enables_experimental_calls]")
