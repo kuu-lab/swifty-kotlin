@@ -117,6 +117,7 @@ struct DriverIncrementalTests {
                 emit: .kirDump,
                 target: defaultTargetTriple(),
                 frontendFlags: ["incremental"],
+                includeStdlib: false,
                 incrementalCachePath: cachePath
             )
             let result = driver.runForTesting(options: options)
@@ -141,6 +142,7 @@ struct DriverIncrementalTests {
                 emit: .kirDump,
                 target: defaultTargetTriple(),
                 frontendFlags: ["incremental"],
+                includeStdlib: false,
                 incrementalCachePath: cachePath
             )
             // First build
@@ -165,6 +167,7 @@ struct DriverIncrementalTests {
                 emit: .kirDump,
                 target: defaultTargetTriple(),
                 frontendFlags: ["incremental"],
+                includeStdlib: false,
                 incrementalCachePath: cachePath
             )
 
@@ -198,6 +201,7 @@ struct DriverIncrementalTests {
                 emit: .kirDump,
                 target: defaultTargetTriple(),
                 frontendFlags: ["incremental"],
+                includeStdlib: false,
                 incrementalCachePath: cachePath
             )
 
@@ -261,6 +265,7 @@ struct DriverIncrementalTests {
                 emit: .kirDump,
                 target: defaultTargetTriple(),
                 frontendFlags: ["incremental"],
+                includeStdlib: false,
                 incrementalCachePath: cachePath
             )
 
@@ -293,6 +298,7 @@ struct DriverIncrementalTests {
                 emit: .kirDump,
                 target: defaultTargetTriple(),
                 frontendFlags: ["incremental"],
+                includeStdlib: false,
                 incrementalCachePath: cachePath
             )
 
@@ -311,6 +317,7 @@ struct DriverIncrementalTests {
                 emit: .kirDump,
                 target: defaultTargetTriple(),
                 frontendFlags: ["incremental"],
+                includeStdlib: false,
                 incrementalCachePath: cachePath
             )
             let second = driver.runForTesting(options: changedOptions)
@@ -559,6 +566,7 @@ struct DriverIncrementalTests {
                 emit: .kirDump,
                 target: defaultTargetTriple(),
                 frontendFlags: ["incremental"],
+                includeStdlib: false,
                 incrementalCachePath: cachePath
             )
 
@@ -593,6 +601,7 @@ struct DriverIncrementalTests {
                 emit: .kirDump,
                 target: defaultTargetTriple(),
                 frontendFlags: ["incremental"],
+                includeStdlib: false,
                 incrementalCachePath: cachePath
             )
 
@@ -622,7 +631,8 @@ struct DriverIncrementalTests {
                 inputs: [path],
                 outputPath: outputPath,
                 emit: .kirDump,
-                target: defaultTargetTriple()
+                target: defaultTargetTriple(),
+                includeStdlib: false
             )
             let exitCode = driver.run(options: options)
             #expect(exitCode == 0)
@@ -637,7 +647,8 @@ struct DriverIncrementalTests {
             inputs: [],
             outputPath: outputPath,
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         let exitCode = driver.run(options: options)
         #expect(exitCode == 1)
