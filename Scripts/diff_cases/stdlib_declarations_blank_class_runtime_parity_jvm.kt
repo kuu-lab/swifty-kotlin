@@ -51,7 +51,27 @@ private fun casePropertyDelegateProviderSamAndTypedDelegatesCompileWithoutClassp
     println(command.typed)
 }
 
+private fun caseCharIteratorNextLinksAgainstOfficialAndRepositoryStdlibs() {
+    println(('a'..'c').iterator().next())
+    println(('a'..'c' step 2).iterator().nextChar())
+}
+
+private fun caseOpenEndRangeMembersLinkWithRuntimeOnlyStdlib() {
+    val range: OpenEndRange<Char> = 'b'..'d'
+    println(range.start)
+    println(range.endExclusive)
+    println('b' in range)
+    println('e' in range)
+    println(range.isEmpty())
+    val empty: OpenEndRange<Char> = 'd'..'b'
+    println(empty.isEmpty())
+}
+
 fun main() {
+    println("[charIteratorNextLinksAgainstOfficialAndRepositoryStdlibs]")
+    caseCharIteratorNextLinksAgainstOfficialAndRepositoryStdlibs()
+    println("[openEndRangeMembersLinkWithRuntimeOnlyStdlib]")
+    caseOpenEndRangeMembersLinkWithRuntimeOnlyStdlib()
     println("[duration_absolute_value_safe_call_compiles_without_classpath]")
     caseDurationAbsoluteValueSafeCallCompilesWithoutClasspath()
     println("[kuu4670_duration_parse_function_reference_compiles_without_classpath]")
