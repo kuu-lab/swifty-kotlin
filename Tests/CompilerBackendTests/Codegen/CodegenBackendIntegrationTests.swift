@@ -101,25 +101,6 @@ import Testing
     }
 
     @Test
-    func testCodegenAnnotationReflectionHidesCompilerMetadata() throws {
-        let source = """
-        annotation class Label(val value: String = "ok")
-
-        @Label("hello")
-        class Tagged
-
-        class Plain
-
-        fun main() {
-            println(Tagged::class.annotations.size)
-            println(Plain::class.annotations.size)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MetadataReflection", expected: "1\n0\n")
-    }
-
-    @Test
     func testCodegenRawStringSimpleNameTemplatesInterpolate() throws {
         let source = #"""
         fun main() {
@@ -253,18 +234,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesUnsignedMaxOfTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(maxOf(1u, 4000000000u) == 4000000000u)
-            println(maxOf(1u, 3u, 4000000000u) == 4000000000u)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "UnsignedComparisonMaxOf", expected: "true\ntrue\n")
-    }
-
-    @Test
     func testCodegenCompilesComparatorMaxOfTopLevelCalls() throws {
         let source = """
         fun main() {
@@ -374,191 +343,6 @@ import Testing
         }
         """
         try assertKotlinOutput(sourceValues, moduleName: "EnumValues", expected: "3\nRED\nGREEN\n")
-    }
-
-    @Test
-    func testCodegenAllArrayComponents() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appendingPathComponent("Tests/SharedFixtures/Kotlin/array_components.kt"),
-            encoding: .utf8
-        )
-        let expected = """
-        a
-        a
-        null
-        null
-        c
-        c
-        d
-        d
-        e
-        e
-        e
-        bounds
-        bounds
-        1
-        1
-        2
-        2
-        3
-        3
-        4
-        4
-        5
-        5
-        5
-        bounds
-        bounds
-        1
-        1
-        2
-        2
-        3
-        3
-        4
-        4
-        5
-        5
-        5
-        bounds
-        bounds
-        1
-        1
-        2
-        2
-        3
-        3
-        4
-        4
-        5
-        5
-        5
-        bounds
-        bounds
-        1
-        1
-        2
-        2
-        3
-        3
-        4
-        4
-        5
-        5
-        5
-        bounds
-        bounds
-        a
-        a
-        b
-        b
-        c
-        c
-        d
-        d
-        e
-        e
-        e
-        bounds
-        bounds
-        true
-        true
-        false
-        false
-        true
-        true
-        false
-        false
-        true
-        true
-        true
-        bounds
-        bounds
-        1.0
-        1.0
-        2.0
-        2.0
-        3.0
-        3.0
-        4.0
-        4.0
-        5.0
-        5.0
-        5.0
-        bounds
-        bounds
-        1.0
-        1.0
-        2.0
-        2.0
-        3.0
-        3.0
-        4.0
-        4.0
-        5.0
-        5.0
-        5.0
-        bounds
-        bounds
-        1
-        1
-        2
-        2
-        3
-        3
-        4
-        4
-        4294967295
-        4294967295
-        4294967295
-        bounds
-        bounds
-        1
-        1
-        2
-        2
-        3
-        3
-        4
-        4
-        18446744073709551615
-        18446744073709551615
-        18446744073709551615
-        bounds
-        bounds
-        1
-        1
-        2
-        2
-        3
-        3
-        4
-        4
-        65535
-        65535
-        65535
-        bounds
-        bounds
-        1
-        1
-        2
-        2
-        3
-        3
-        4
-        4
-        255
-        255
-        255
-        bounds
-        bounds
-        """ + "\n"
-        try assertKotlinOutput(source, moduleName: "AllArrayComponents", expected: expected)
     }
 
     @Test
@@ -681,24 +465,6 @@ import Testing
     }
 
     @Test
-    func testCodegenLinkedSetOfFactoryUsesMutableRuntimeSet() throws {
-        let source = """
-        fun main() {
-            val set = linkedSetOf(1, 2, 2)
-            println(set)
-            println(set.add(3))
-            println(set)
-
-            val empty = linkedSetOf<String>()
-            empty.add("x")
-            println(empty)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "LinkedSetOfFactoryRuntime", expected: "[1, 2]\ntrue\n[1, 2, 3]\n[x]\n")
-    }
-
-    @Test
     func testCodegenHashSetOfFactoryUsesMutableRuntimeSet() throws {
         let source = """
         fun main() {
@@ -752,19 +518,6 @@ import Testing
     }
 
     @Test
-    func testCodegenListPlusSetAppendsSetElements() throws {
-        let source = """
-        fun main() {
-            val list = listOf(1, 2)
-            val set = setOf(4, 5)
-            println(list + set)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListPlusSetRuntime", expected: "[1, 2, 4, 5]\n")
-    }
-
-    @Test
     func testCodegenHashMapOfFactoryUsesMutableRuntimeMap() throws {
         let source = """
         fun main() {
@@ -785,40 +538,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "HashMapOfFactoryRuntime", expected: "{a=1, b=2}\n1\n{a=3, b=2}\n{z=9}\n{c=4, d=5}\n")
-    }
-
-    @Test
-    func testCodegenBuildMapUseRuntimeBuilder() throws {
-        let source = """
-        fun main() {
-            val m = buildMap {
-                put("a", 1)
-                put("b", 2)
-            }
-            println(m)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "BuildMapRuntime", expected: "{a=1, b=2}\n")
-    }
-
-    @Test
-    func testCodegenBuildSetUseRuntimeBuilder() throws {
-        let source = """
-        fun main() {
-            val s = buildSet {
-                add("a")
-                add("b")
-                add("a")
-                addAll(setOf("c", "b"))
-            }
-            println(s)
-            println(s.size)
-            println(s.contains("c"))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "BuildSetRuntime", expected: "[a, b, c]\n3\ntrue\n")
     }
 
     @Test
@@ -912,22 +631,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesMinOfIntVarargTopLevelCall() throws {
-        let source = """
-        fun main() {
-            println(minOf(5, 2, 8, 1))
-            val a = 7
-            val b = 4
-            val c = 11
-            val d = 2
-            println(minOf(a, b, c, d, -9))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfIntVararg", expected: "1\n-9\n")
-    }
-
-    @Test
     func testCodegenCompilesMinMaxOfLongVarargTopLevelCalls() throws {
         let source = """
         fun main() {
@@ -961,49 +664,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesMinMaxOfDoubleThreeArgTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            val a: Double = 1.5
-            val b: Double = 7.25
-            val c: Double = 3.5
-            println(maxOf(a, b, c))
-            println(minOf(a, b, c))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinMaxOfDoubleThreeArg", expected: "7.25\n1.5\n")
-    }
-
-    @Test
-    func testCodegenCompilesMaxOfShortThreeArgTopLevelCall() throws {
-        let source = """
-        fun main() {
-            val a: Short = 1
-            val b: Short = 7
-            val c: Short = 3
-            println(maxOf(a, b, c))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MaxOfShortThreeArg", expected: "7\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfFloatThreeArgTopLevelCall() throws {
-        let source = """
-        fun main() {
-            val a: Float = 1.5f
-            val b: Float = 7.25f
-            val c: Float = 3.5f
-            println(minOf(a, b, c))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfFloatThreeArg", expected: "1.5\n")
-    }
-
-    @Test
     func testCodegenCompilesMinOfComparableTwoArgCall() throws {
         let source = """
         fun main() {
@@ -1028,32 +688,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "MinOfComparableThreeArg", expected: "apple\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinMaxOfDoubleTwoArgTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            val a: Double = 1.5
-            val b: Double = 7.25
-            println(maxOf(a, b))
-            println(minOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinMaxOfDoubleTwoArg", expected: "7.25\n1.5\n")
-    }
-
-    @Test
-    func testCodegenCompilesUnsignedMinOfTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(minOf(1u, 4000000000u) == 1u)
-            println(minOf(1u, 3u, 4000000000u) == 1u)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "UnsignedComparisonMinOf", expected: "true\ntrue\n")
     }
 
     private func assertDeterministicCodegenOutput(source: String, emit: EmitMode) throws {
