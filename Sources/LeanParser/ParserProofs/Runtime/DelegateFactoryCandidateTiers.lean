@@ -1,4 +1,4 @@
-import ParserProofs.DelegateFactoryCandidateTiers
+import ParserProofs.DelegatedPropertyPlanning
 
 namespace ParserProofs.Runtime.DelegateFactoryCandidateTiers
 
