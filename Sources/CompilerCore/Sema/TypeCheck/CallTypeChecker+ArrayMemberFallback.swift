@@ -183,11 +183,10 @@ extension CallTypeChecker {
             )
         }
         guard !userCandidates.isEmpty || !sourceCandidates.isEmpty else { return [] }
-        let suppressMatchingCharArraySumOf = calleeName == knownNames.sumOf
-            && receiverSymbol.name == knownNames.charArray
+        let suppressMatchingSingleArgumentSignature = calleeName == knownNames.sumOf
             && arguments?.count == 1
             && arguments?.first?.isSpread == false
-        let argumentLabel = suppressMatchingCharArraySumOf ? arguments?.first?.label : nil
+        let argumentLabel = suppressMatchingSingleArgumentSignature ? arguments?.first?.label : nil
         func plannerCandidate(
             _ candidate: SymbolID,
             isUserCandidate: Bool
@@ -218,7 +217,7 @@ extension CallTypeChecker {
         return LeanArraySourceBackedCandidatesPlanner.select(
             userCandidates: userCandidates.map { plannerCandidate($0, isUserCandidate: true) },
             sourceCandidates: sourceCandidates.map { plannerCandidate($0, isUserCandidate: false) },
-            suppressMatchingCharArraySumOf: suppressMatchingCharArraySumOf
+            suppressMatchingSingleArgumentSignature: suppressMatchingSingleArgumentSignature
         )
     }
 
@@ -254,6 +253,13 @@ extension CallTypeChecker {
         {
             return nil
         }
+        // Old libraries without the zero-argument kotlin.text declaration
+        // carry only a CharArray bridge, never an arbitrary array conversion.
+        if calleeName == knownNames.concatToString {
+            guard let receiverType = sema.bindings.exprTypes[receiverID],
+                  resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == knownNames.kotlinCharArrayFQName
+            else { return nil }
+        }
         guard let memberTag = arrayMemberFallbackTag(calleeName, knownNames: knownNames) else {
             return nil
         }
@@ -263,18 +269,8 @@ extension CallTypeChecker {
         ))
         guard fallbackDecision.isSupported, fallbackDecision.hasValidArity else { return nil }
 
-        // KSP-687: primitive-array source members are bundled Kotlin extensions, not
-        // unresolved members. Let ordinary overload resolution select the
-        // source declaration so the legacy raw-array bridge cannot intercept
-        // the call (especially joinToString(transform)).
-        if !collectPrimitiveArraySourceMembers(
-            named: calleeName,
-            receiverType: sema.bindings.exprTypes[receiverID] ?? sema.types.anyType,
-            sema: sema,
-            interner: interner
-        ).isEmpty {
-            return nil
-        }
+        // Raw fallback names do not overlap the primitive-only registry.
+        // Let the shared registry send declared overloads to ordinary resolution.
         if !collectArraySourceBackedCandidates(
             named: calleeName,
             receiverType: sema.bindings.exprTypes[receiverID] ?? sema.types.anyType,
@@ -286,24 +282,22 @@ extension CallTypeChecker {
         }
 
         let receiverElementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
-        if calleeName == knownNames.copyOf, args.indices.contains(0) {
-            inferArrayMemberIntArgument(args[0].expr, ctx: ctx, locals: &locals)
+        if calleeName == knownNames.get, let argument = args.first {
+            if let label = argument.label, label != interner.intern("index") {
+                sema.diagnostics.error(
+                    "KSWIFTK-SEMA-0002",
+                    "No viable overload found for call.",
+                    range: ctx.ast.arena.exprRange(argument.expr)
+                )
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            }
+            inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
+        } else if calleeName == knownNames.copyOf, let firstArgument = args.first {
+            inferArrayMemberIntArgument(firstArgument.expr, ctx: ctx, locals: &locals)
         } else if calleeName == knownNames.copyOfRange {
             for argument in args {
                 inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
             }
-        }
-        // The accumulator of `fold`/`foldIndexed` takes the type of the initial
-        // value: typing it as `Any` makes a primitive accumulator arrive at the
-        // operator lowering as a reference, so `DoubleArray.fold(0.0) { a, b -> a + b }`
-        // reinterprets the accumulator's raw word as an Int.
-        if (calleeName == knownNames.fold || calleeName == knownNames.foldIndexed), args.indices.contains(0) {
-            _ = driver.inferExpr(
-                args[0].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: nil
-            )
         }
         if let expectation = arrayMemberLambdaExpectation(
             calleeName: calleeName,
@@ -376,16 +370,12 @@ extension CallTypeChecker {
     ) -> UInt8? {
         guard isSupportedArrayMember(calleeName, knownNames: knownNames) else { return nil }
         return switch calleeName {
-        case knownNames.toList: 1
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
         case knownNames.copyOfRange: 4
-        case knownNames.copyInto: 5
         case knownNames.fill: 6
-        case knownNames.size: 7
         case knownNames.get: 8
         case knownNames.contains: 9
-        case knownNames.isEmpty: 10
         case knownNames.concatToString: 11
         default:
             nil
