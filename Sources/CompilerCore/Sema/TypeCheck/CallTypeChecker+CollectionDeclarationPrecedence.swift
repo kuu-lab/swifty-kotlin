@@ -1,5 +1,5 @@
 extension CallTypeChecker {
-    /// Natural sorting and Sequence comparator sorting have complete library declarations. Keep the
+    /// Natural sorting and Sequence comparator/selector sorting have complete library declarations. Keep the
     /// old inference path only where the declarations are unavailable, not
     /// when an argument is invalid or a nearer extension has a different
     /// signature.
@@ -12,8 +12,9 @@ extension CallTypeChecker {
     ) -> Bool {
         let sema = ctx.sema
         let knownNames = KnownCompilerNames(interner: ctx.interner)
-        let isComparatorSort = calleeName == knownNames.sortedWith
-        guard isComparatorSort || calleeName == knownNames.sorted || calleeName == knownNames.sortedDescending else {
+        let isSequenceOnlySort = calleeName == knownNames.sortedWith
+            || calleeName == knownNames.sortedBy || calleeName == knownNames.sortedByDescending
+        guard isSequenceOnlySort || calleeName == knownNames.sorted || calleeName == knownNames.sortedDescending else {
             return false
         }
         if case .superRef = ctx.ast.arena.expr(receiverID) { return false }
@@ -21,7 +22,7 @@ extension CallTypeChecker {
             receiverID: receiverID, receiverType: receiverType, ast: ctx.ast
         )
         guard !classification.isArrayReceiver else { return false }
-        if isComparatorSort {
+        if isSequenceOnlySort {
             guard classification.isSequenceReceiver else { return false }
         } else {
             guard classification.isSequenceReceiver || classification.isIterableReceiver || classification.isCollectionReceiver else { return false }
