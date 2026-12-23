@@ -1,3 +1,8 @@
+import kotlin.experimental.and as bitAnd
+import kotlin.experimental.or as bitOr
+import kotlin.experimental.xor as bitXor
+import kotlin.experimental.inv as bitInv
+
 private fun caseBitwiseOperatorCallDerivedOperand() {
     val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     val value = alphabet.indexOf('Z') // 25, only knowable at runtime
@@ -19,6 +24,62 @@ private fun caseBitwiseOperatorCallDerivedOperand() {
     println(valueL and 63L)
     println(0L xor valueL)
     println(valueL xor 0L)
+}
+
+private infix fun Byte.and(other: Byte): Byte = 42
+private infix fun Byte.or(other: Byte): Byte = 43
+private infix fun Byte.xor(other: Byte): Byte = 44
+private fun Byte.inv(): Byte = 45
+private infix fun Short.and(other: Short): String = "short and"
+private infix fun Short.or(other: Short): String = "short or"
+private infix fun Short.xor(other: Short): String = "short xor"
+private fun Short.inv(): String = "short inv"
+
+private fun caseScopedByteShortBitwiseExtensions() {
+    val b: Byte = 0x5A
+    val mask: Byte = 0x0F
+    val s: Short = 0x1234
+    val wideMask: Short = 0xFF
+    println(b and mask)
+    println(b.or(mask))
+    println(b.xor(mask))
+    println(b.inv())
+    println(s and wideMask)
+    println(s.or(wideMask))
+    println(s.xor(wideMask))
+    println(s.inv())
+    println(b bitAnd mask)
+    println(b.bitOr(mask))
+    println(b.bitXor(mask))
+    println(b.bitInv())
+    println(s bitAnd wideMask)
+    println(s.bitOr(wideMask))
+    println(s.bitXor(wideMask))
+    println(s.bitInv())
+
+    val nb: Byte? = b
+    val ns: Short? = s
+    println(nb?.and(mask))
+    println(nb?.or(mask))
+    println(nb?.xor(mask))
+    println(nb?.inv())
+    println(ns?.and(wideMask))
+    println(ns?.or(wideMask))
+    println(ns?.xor(wideMask))
+    println(ns?.inv())
+    println(nb?.bitAnd(mask))
+    println(nb?.bitInv())
+    println(ns?.bitOr(wideMask))
+    println(ns?.bitInv())
+
+    var calls: Int = 0
+    fun operand(): Byte { calls += 1; return mask }
+    val absent: Byte? = null
+    println(absent?.and(operand()))
+    println(absent?.bitAnd(operand()))
+    println(absent?.inv())
+    println(absent?.bitInv())
+    println(calls)
 }
 
 private fun caseBitwiseOrAccumulatorLoop() {
@@ -209,6 +270,8 @@ fun main() {
     caseUnaryPlusLocalSnapshot()
     println("[bitwise_or_accumulator_loop]")
     caseBitwiseOrAccumulatorLoop()
+    println("[scoped_byte_short_bitwise_extensions]")
+    caseScopedByteShortBitwiseExtensions()
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
     println("[custom_getter_setter] ${caseCustomGetterSetterRead()}")
     println("[elvis_fallback_short_circuit] ${caseElvisFallbackShortCircuit()}")
