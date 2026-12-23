@@ -1119,6 +1119,59 @@ private fun caseEnumEntriesIndexReceiverShapes() {
 }
 
 private enum class EnumAnyWideningMinimalReproDirection { NORTH, SOUTH }
+// KUU-3672: a class nested inside an enum entry's anonymous class body never
+// got delegation storage (`$delegate_I` field / forwarders), so
+// `inner class Inner : IFoo by FOO` produced an uninitialized itable slot and
+// `z.foo()` fell through to null. Separately, an enum entry used as a `by`
+// delegate expression (even from a top-level class, `D : IFoo by Test.BAR`)
+// stored the raw ordinal into the object field — ordinal 0 is a null handle —
+// instead of the tagged enum box. JetBrains
+// enum/enumEntryReferenceFromInnerClassConstructor3.kt + sibling variants.
+
+interface IFoo {
+    fun foo(): String
+}
+
+interface IBar {
+    fun bar(): String
+}
+
+enum class Test : IFoo, IBar {
+    FOO {
+        // FOO referenced from inner class constructor with initialized 'this',
+        // in delegate initializer.
+        inner class Inner : IFoo by FOO
+
+        val z = Inner()
+
+        override fun foo() = "OK"
+
+        override fun bar() = z.foo()
+    },
+    ;
+}
+
+enum class Other : IFoo {
+    A { override fun foo() = "A-OK" },
+    B { override fun foo() = "B-OK" },
+    ;
+}
+
+// The same raw-ordinal store broke delegation to an enum entry from an
+// ordinary class field too.
+class Delegator : IFoo by Other.B
+
+// ... and from another enum's class-level delegation (per-entry side slot).
+enum class Deleg : IFoo by Other.A { X, Y }
+
+private fun caseEnumEntryInnerClassDelegation() {
+    println(Test.FOO.bar())
+    println(Test.FOO.foo())
+    println(Delegator().foo())
+    println(Deleg.X.foo())
+    println(Deleg.Y.foo())
+}
+
 private fun caseEnumAnyWideningMinimalRepro() {
     val x: Any = EnumAnyWideningMinimalReproDirection.NORTH
     println(x)
@@ -1218,9 +1271,35 @@ private fun caseFixtureBasicHello() {
     println("hello")
 }
 
+private var packageStoreCount = 0
+private var packageStoreEffects = 0
+private fun packageStoreSeed(): Int { packageStoreEffects += 1; return 4 }
+private var packageStoreInitialized = packageStoreSeed()
+private var packageStoreNullable: Int? = null
+private var packageStoreBacking = 0
+private var packageStoreAccessor: Int
+    get() = packageStoreBacking + 1
+    set(value) { packageStoreEffects += 1; packageStoreBacking = value + 2 }
+private fun packageStoreAdd(amount: Int): Int { packageStoreCount += amount; return packageStoreCount }
+
+private fun casePackagePropertyStores(): String {
+    val first = packageStoreAdd(2)
+    var packageStoreCount = 3
+    packageStoreCount += 4
+    val second = packageStoreAdd(packageStoreCount)
+    packageStoreInitialized += 2
+    packageStoreNullable = 8
+    val value = packageStoreNullable ?: -1
+    packageStoreNullable = null
+    packageStoreAccessor = 3
+    val readAccessor = packageStoreAccessor
+    return "$first,$second,$packageStoreCount,$packageStoreInitialized,$value,$readAccessor,${packageStoreNullable == null},$packageStoreEffects"
+}
+
 fun main() {
     println("[basic_hello]")
     caseFixtureBasicHello()
+    println("[package_property_stores] ${casePackagePropertyStores()}")
     println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
     caseSuperConstructorClosureCapture1()
@@ -1303,6 +1382,8 @@ fun main() {
     caseEnumEntriesIndexReceiverShapes()
     println("[enum_any_widening_minimal_repro]")
     caseEnumAnyWideningMinimalRepro()
+    println("[enum_entry_inner_class_delegation]")
+    caseEnumEntryInnerClassDelegation()
     println("[enum_any_widening_is_as]")
     caseEnumAnyWideningIsAs()
     println("[enum_entry_body_implicit_name] ${caseEnumEntryBodyImplicitName()}")
