@@ -11,5 +11,4 @@ JVMAnnotationsReified.lean	4
 JVMMetadataContract.lean	2
 KotlinStringEscapeDecoding.lean	3
 LSPDiagnostics.lean	3
-ReifiedTypeTokenCapture.lean	1
 StringLiteralToTemplate.lean	3
