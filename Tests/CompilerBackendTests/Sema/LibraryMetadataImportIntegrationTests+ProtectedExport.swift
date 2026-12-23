@@ -61,7 +61,7 @@ extension LibraryMetadataImportIntegrationTests {
                 """
                 try withTemporaryFile(contents: source) { path in
                     let ctx = makeCompilationContext(
-                        inputs: [path], moduleName: "UnrelatedConsumer", searchPaths: [libraryPath]
+                        inputs: [path], moduleName: "UnrelatedConsumer", searchPaths: [libraryPath], includeStdlib: true
                     )
                     try runSema(ctx)
                     #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0041" },
