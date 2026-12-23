@@ -156,45 +156,6 @@ extension CallTypeChecker {
             }
         }
 
-        if let matchResultSymbol {
-            let matchResultType = sema.types.make(.classType(ClassType(
-                classSymbol: matchResultSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            if nonNullReceiverType == matchResultType {
-                let nullableMatchResultType = sema.types.makeNullable(matchResultType)
-                let resultType: TypeID? = switch (calleeName, args.count) {
-                case (knownNames.value, 0):
-                    sema.types.stringType
-                case (knownNames.groupValues, 0):
-                    if let listSymbol = sema.symbols.lookupNominal(fqName: [
-                        interner.intern("kotlin"),
-                        interner.intern("collections"),
-                        interner.intern("List"),
-                    ]) {
-                        sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.out(sema.types.stringType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        sema.types.anyType
-                    }
-                case (knownNames.component1, 0), (knownNames.component2, 0):
-                    sema.types.stringType
-                case (knownNames.next, 0):
-                    nullableMatchResultType
-                default:
-                    nil
-                }
-                if let resultType {
-                    let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-                    sema.bindings.bindExprType(id, type: finalType)
-                    return finalType
-                }
-            }
-        }
         return nil
     }
 
