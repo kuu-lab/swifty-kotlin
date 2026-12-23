@@ -276,6 +276,28 @@ extension ExprLowerer {
                 instructions.append(.call(symbol: chosenCallee, callee: loweredCallee, arguments: [receiverExprID], result: result, canThrow: true))
                 return result
             }
+            // The selected declared getter owns its checked ABI on implicit
+            // reads as well. Do not let the name-only collection shortcut
+            // consume it (or discard its exception result channel).
+            if let property = sema.bindings.identifierSymbols[exprID]
+                ?? sema.bindings.callBindings[exprID]?.chosenCallee,
+               let propertySymbol = sema.symbols.symbol(property),
+               propertySymbol.kind == .property,
+               let linkName = sema.symbols.externalLinkName(for: property),
+               declaredExternalPropertyGetterCanThrow(
+                   property: property, linkName: linkName, argumentCount: 1, sema: sema
+               )
+            {
+                let getterReceiver = resolvePropertyOwnerReceiver(
+                    receiverExprID, ownerOf: property, sema: sema,
+                    arena: arena, interner: interner, instructions: &instructions
+                )
+                instructions.append(.call(
+                    symbol: property, callee: interner.intern(linkName),
+                    arguments: [getterReceiver], result: result, canThrow: true
+                ))
+                return result
+            }
             if let enumProperty = driver.callLowerer.tryLowerEnumBasePropertyRead(
                 propertySymbol: sema.bindings.identifierSymbols[exprID]
                     ?? sema.bindings.callBindings[exprID]?.chosenCallee,
@@ -518,7 +540,9 @@ extension ExprLowerer {
                     callee: interner.intern(externalLinkName),
                     arguments: [externalReceiverExprID],
                     result: result,
-                    canThrow: false
+                    canThrow: declaredExternalPropertyGetterCanThrow(
+                        property: symbol, linkName: externalLinkName, argumentCount: 1, sema: sema
+                    )
                 ))
                 return result
             }
@@ -902,7 +926,9 @@ extension ExprLowerer {
                     callee: interner.intern(externalLinkName),
                     arguments: [receiverExprID],
                     result: result,
-                    canThrow: false
+                    canThrow: declaredExternalPropertyGetterCanThrow(
+                        property: symbol, linkName: externalLinkName, argumentCount: 1, sema: sema
+                    )
                 ))
                 return result
             }
