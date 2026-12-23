@@ -9,9 +9,9 @@ public inline fun <T : Comparable<T>> List<T>.sorted(): List<T> {
     return sortedWith(naturalOrder<T>())
 }
 
-public inline fun <T, R : Comparable<R>> List<T>.sortedBy(selector: (T) -> R): List<T> {
+public inline fun <T, R : Comparable<R>> List<T>.sortedBy(crossinline selector: (T) -> R?): List<T> {
     val result = toMutableList()
-    result.stableSortBySelector(selector, false)
+    result.stableSortBySelector({ value -> selector(value) }, false)
     return result
 }
 
@@ -39,12 +39,12 @@ public inline fun <T : Comparable<T>> MutableList<T>.sortDescending() {
     sortWith(reverseOrder<T>())
 }
 
-public inline fun <T, R : Comparable<R>> MutableList<T>.sortBy(selector: (T) -> R) {
-    this.stableSortBySelector(selector, false)
+public inline fun <T, R : Comparable<R>> MutableList<T>.sortBy(crossinline selector: (T) -> R?) {
+    this.stableSortBySelector({ value -> selector(value) }, false)
 }
 
-public inline fun <T, R : Comparable<R>> MutableList<T>.sortByDescending(selector: (T) -> R) {
-    this.stableSortBySelector(selector, true)
+public inline fun <T, R : Comparable<R>> MutableList<T>.sortByDescending(crossinline selector: (T) -> R?) {
+    this.stableSortBySelector({ value -> selector(value) }, true)
 }
 
 public inline fun <T> MutableList<T>.sortWith(comparator: Comparator<in T>) {
