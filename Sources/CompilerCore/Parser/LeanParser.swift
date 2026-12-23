@@ -39,8 +39,6 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadStringToken, Int, Int, UInt64
     ) -> UInt64
     typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
-    typealias ClassifyToken = @convention(c) (UInt8) -> Int32
-    typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
     typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
     typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
@@ -139,10 +137,6 @@ enum LeanParser {
         let defaultValueSeparator: DefaultValueSeparatorScan
         let scanStringLiteral: ScanStringLiteral
         let lookahead: Lookahead
-        let classifyBeforeNewline: ClassifyToken
-        let classifySplitOnNewline: ClassifyToken
-        let classifyStatementStop: ClassifyBoundary
-        let dispatchControlFlowBody: ClassifyToken
         let scan: Scan
         let declarationPrefix: FlaggedScan
         let blockDispatch: FlaggedScan
@@ -463,10 +457,6 @@ enum LeanParser {
                   let defaultValueSeparator = dlsym(handle, "kswiftk_lean_parser_default_value_separator"),
                   let scanStringLiteral = dlsym(handle, "kswiftk_lean_parser_scan_string_literal"),
                   let lookahead = dlsym(handle, "kswiftk_lean_parser_run_lookahead"),
-                  let classifyBeforeNewline = dlsym(handle, "kswiftk_lean_parser_classify_before_newline"),
-                  let classifySplitOnNewline = dlsym(handle, "kswiftk_lean_parser_classify_split_on_newline"),
-                  let classifyStatementStop = dlsym(handle, "kswiftk_lean_parser_classify_statement_stop"),
-                  let dispatchControlFlowBody = dlsym(handle, "kswiftk_lean_parser_dispatch_control_flow_body"),
                   let scan = dlsym(handle, "kswiftk_lean_parser_scan"),
                   let declarationPrefix = dlsym(handle, "kswiftk_lean_parser_declaration_prefix"),
                   let blockDispatch = dlsym(handle, "kswiftk_lean_parser_block_dispatch"),
@@ -502,10 +492,6 @@ enum LeanParser {
                 defaultValueSeparator: unsafeBitCast(defaultValueSeparator, to: DefaultValueSeparatorScan.self),
                 scanStringLiteral: unsafeBitCast(scanStringLiteral, to: ScanStringLiteral.self),
                 lookahead: unsafeBitCast(lookahead, to: Lookahead.self),
-                classifyBeforeNewline: unsafeBitCast(classifyBeforeNewline, to: ClassifyToken.self),
-                classifySplitOnNewline: unsafeBitCast(classifySplitOnNewline, to: ClassifyToken.self),
-                classifyStatementStop: unsafeBitCast(classifyStatementStop, to: ClassifyBoundary.self),
-                dispatchControlFlowBody: unsafeBitCast(dispatchControlFlowBody, to: ClassifyToken.self),
                 scan: unsafeBitCast(scan, to: Scan.self),
                 declarationPrefix: unsafeBitCast(declarationPrefix, to: FlaggedScan.self),
                 blockDispatch: unsafeBitCast(blockDispatch, to: FlaggedScan.self),
@@ -1438,10 +1424,14 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     enum LookaheadOperation: UInt8 {
         case emptyLambdaParamTypeArrow = 48
-        case angles = 0, parens, annotation, defaultTypeArguments, anonymousFunction, leadingPrefix, annotatedEnumEntry
-        case primaryConstructorHeader, propertyTailAccessor, explicitBackingField
-        case objectExpression, ambiguousDeclarationPrefix
-        case afterBlock, afterNewline, recovery, nestingRecovery, qualifiedPath, headerDeclaration
+        case angles = 0
+        // Old standalone parenthesis and annotation scans occupied slots 1 and 2.
+        // Keep the existing wire values after retiring sender-only slots 3, 6, 11 and 16.
+        case anonymousFunction = 4, leadingPrefix
+        case primaryConstructorHeader = 7, propertyTailAccessor, explicitBackingField
+        case objectExpression
+        case afterBlock = 12, afterNewline, recovery, nestingRecovery
+        case headerDeclaration = 17
         case callArgumentPrefix = 41
         case topLevelRecovery = 19, declarationDispatch, declarationPrefixHead
         case labelStart, loopStart, typeNameStart, whenConditionNewline, companionName, bareDeclarationStart
@@ -1635,20 +1625,10 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         lookahead(parser, offset: offset, operation: .angles, reader: readTokenKind).map { $0 - parser.stream.index } ?? offset
     }
 
-    static func offsetPastParens(_ parser: KotlinParser, from offset: Int, maxDistance: Int?) -> Int {
-        let limit = maxDistance.map { UInt(clamping: $0) + 1 } ?? 0
-        return lookahead(parser, offset: offset, operation: .parens, argument: limit)
-            .map { $0 - parser.stream.index } ?? offset
-    }
-
     static func offsetAfterParenthesizedReceiver(_ parser: KotlinParser, from offset: Int, maxDistance: Int?) -> Int? {
         let limit = maxDistance.map { UInt(clamping: $0) + 1 } ?? 0
         return lookahead(parser, offset: offset, operation: .parenthesizedReceiver, argument: limit, reader: readTokenKind)
             .map { $0 - parser.stream.index }
-    }
-
-    static func offsetPastAnnotation(_ parser: KotlinParser, from offset: Int) -> Int? {
-        lookahead(parser, offset: offset, operation: .annotation).map { $0 - parser.stream.index }
     }
 
     static func findWhereKeywordIndex(in tokens: [Token], diagnostics: DiagnosticEngine?) -> Int? {
@@ -1854,17 +1834,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         return result == 2
     }
 
-    static func valueParameterDefaultStartsTypeArguments(_ parser: KotlinParser) -> Bool {
-        let anchored = parser.lastConsumedToken.map { parser.isIdentifierLike($0.kind) } ?? false
-        return lookahead(parser, offset: 0, operation: .defaultTypeArguments, argument: anchored ? 1 : 0) == 1
-    }
-
     static func isAnonymousFunctionExpressionStart(_ parser: KotlinParser, at offset: Int) -> Bool {
         lookahead(parser, offset: offset, operation: .anonymousFunction) == 1
-    }
-
-    static func enumEntryStartsAfterLeadingAnnotations(_ parser: KotlinParser) -> Bool {
-        lookahead(parser, offset: 0, operation: .annotatedEnumEntry) == 1
     }
 
     static func startsPrimaryConstructorHeader(_ parser: KotlinParser) -> Bool {
@@ -1879,13 +1850,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         lookahead(parser, offset: 0, operation: .objectExpression) == 1
     }
 
-    static func isAmbiguousDeclarationPrefix(_ parser: KotlinParser, kind: TokenKind) -> Bool {
-        lookahead(
-            parser, offset: 0, operation: .ambiguousDeclarationPrefix,
-            argument: UInt(tokenCode(kind).rawValue)
-        ) == 1
-    }
-
     static func continuesAfterBlock(_ parser: KotlinParser, sawTry: Bool) -> Bool {
         lookahead(parser, offset: 0, operation: .afterBlock, argument: sawTry ? 1 : 0) == 1
     }
@@ -1898,24 +1862,28 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     }
 
     static func continuesExpressionBeforeNewline(_ token: Token, diagnostics: DiagnosticEngine? = nil) -> Bool {
-        classifyToken(token, diagnostics: diagnostics, using: bindings?.classifyBeforeNewline) ?? false
+        classifyToken(token, diagnostics: diagnostics) { kind in
+            bindings?.scalars.parserBeforeNewline.call(ParserBeforeNewlineInput(kind: kind))?.continues
+        } ?? false
     }
 
     static func shouldSplitStatementOnNewline(_ token: Token, diagnostics: DiagnosticEngine? = nil) -> Bool {
-        classifyToken(token, diagnostics: diagnostics, using: bindings?.classifySplitOnNewline) ?? true
+        classifyToken(token, diagnostics: diagnostics) { kind in
+            bindings?.scalars.parserSplitOnNewline.call(ParserSplitOnNewlineInput(kind: kind))?.splits
+        } ?? true
     }
 
     static func shouldStopStatementBefore(
         _ token: Token, inBlock: Bool, hasLeadingNewline: Bool, diagnostics: DiagnosticEngine
     ) -> Bool {
         let kind = statementBoundaryTokenCode(token.kind)
-        guard let result = bindings?.classifyStatementStop(
-            UInt8(kind.rawValue), inBlock ? 1 : 0, hasLeadingNewline ? 1 : 0
-        ), result >= 0 else {
+        guard let result = bindings?.scalars.parserStatementStop.call(ParserStatementStopInput(
+            kind: UInt8(kind.rawValue), inBlock: inBlock ? 1 : 0, newline: hasLeadingNewline ? 1 : 0
+        )) else {
             reportUnavailable(diagnostics, at: token.rangeIfAvailable)
             return token.kind == .eof || token.kind == .symbol(.rBrace)
         }
-        return result == 1
+        return result.stops
     }
 
     private static let doBodyTokenFactsScalarBinding = DoBodyTokenFactsScalar(resolve: resolveFeatureSymbol)
@@ -1938,8 +1906,9 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     static func controlFlowBodyDispatch(_ token: Token, diagnostics: DiagnosticEngine) -> ControlFlowBodyDispatch {
         let kind = token.kind == .keyword(.try) ? TokenCode.tryKeyword : controlFlowTokenCode(token.kind)
-        guard let result = bindings?.dispatchControlFlowBody(UInt8(kind.rawValue)),
-              let dispatch = ControlFlowBodyDispatch(rawValue: result)
+        guard let result = bindings?.scalars.parserControlFlowBody.call(
+            ParserControlFlowBodyInput(kind: UInt8(kind.rawValue))
+        ), let dispatch = ControlFlowBodyDispatch(rawValue: Int32(result.dispatch))
         else {
             reportUnavailable(diagnostics, at: token.rangeIfAvailable)
             return .inlineBody
@@ -1980,11 +1949,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let plan = StatementRecovery(skippedCount: encoded >> 1, forceAdvance: encoded & 1 != 0)
         let count = plan.skippedCount + (plan.forceAdvance ? 1 : 0)
         return requireLeanResult(count <= parser.stream.tokens.count - parser.stream.index ? plan : nil)
-    }
-
-    static func qualifiedPathCount(_ parser: KotlinParser, allowImportWildcard: Bool, stopAtAs: Bool) -> Int {
-        let options: UInt = (allowImportWildcard ? 1 : 0) | (stopAtAs ? 2 : 0)
-        return statementBoundaryScanCount(parser, operation: .qualifiedPath, argument: options) ?? 0
     }
 
     enum HeaderAlias: Int {
@@ -2090,13 +2054,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     }
 
     private static func classifyToken(
-        _ token: Token, diagnostics: DiagnosticEngine?, using classify: ClassifyToken?
+        _ token: Token, diagnostics: DiagnosticEngine?, using classify: (UInt8) -> Bool?
     ) -> Bool? {
-        guard let result = classify?(UInt8(tokenCode(token.kind).rawValue)), result >= 0 else {
+        guard let result = classify(UInt8(tokenCode(token.kind).rawValue)) else {
             reportUnavailable(diagnostics, at: token.rangeIfAvailable)
             return nil
         }
-        return result == 1
+        return result
     }
 
     private static let runtimeRebuildInstructions = "Build it with Scripts/build_lean.sh and rebuild the compiler."
@@ -2380,7 +2344,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     private enum DeclarationScanMode: UInt8 {
         case verdict = 0
         case boundary = 1
-        case enumBody = 3
         case enumBodyListOpen = 4
         case enumBodyListEnded = 5
     }
@@ -2451,10 +2414,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     static func isGenuineDeclarationBoundary(_ parser: KotlinParser) -> Bool {
         guard let result = scanDeclaration(parser, at: 0, mode: .boundary) else { return true }
         return result == 1
-    }
-
-    static func enumBodyStartsDeclaration(_ parser: KotlinParser) -> Bool {
-        scanDeclaration(parser, at: 0, mode: .enumBody) == 1
     }
 
     static func enumBodyDispatch(_ parser: KotlinParser, entryListEnded: Bool) -> EnumBodyDispatch? {
