@@ -580,11 +580,9 @@ extension CallLowerer {
         args: [CallArgument],
         selectedCallee: SymbolID?,
         sema: SemaModule,
-        arena: KIRArena,
         interner: StringInterner,
         loweredReceiverID: KIRExprID,
         loweredArgIDs: [KIRExprID],
-        normalizedArgIDs: [KIRExprID],
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
@@ -609,18 +607,6 @@ extension CallLowerer {
             return nil
         }
         let memberName = interner.resolve(calleeName)
-        if memberName == "lastIndexOf",
-           args.count == 1,
-           let argument = args.first,
-           sema.types.isSubtype(
-               sema.types.makeNonNullable(
-                   sema.bindings.exprTypes[argument.expr] ?? sema.types.anyType
-               ),
-               sema.types.charType
-           )
-        {
-            return nil
-        }
         let dispatchKey = MemberDispatchKey(
             receiverKind: receiverKind,
             memberName: memberName,
@@ -630,19 +616,11 @@ extension CallLowerer {
             return nil
         }
 
-        let memberArguments = runtimeCall.argumentMode == .normalized ? normalizedArgIDs : loweredArgIDs
-        let thrownResult: KIRExprID? = switch runtimeCall.thrownResultMode {
-        case .none:
-            nil
-        case .nullableAny:
-            arena.appendTemporary(type: sema.types.nullableAnyType)
-        }
         instructions.append(.call(
             callee: interner.intern(runtimeCall.runtimeLinkName),
-            arguments: [loweredReceiverID] + memberArguments,
+            arguments: [loweredReceiverID] + loweredArgIDs,
             result: result,
-            canThrow: runtimeCall.canThrow,
-            thrownResult: thrownResult
+            canThrow: runtimeCall.canThrow
         ))
         return result
     }
