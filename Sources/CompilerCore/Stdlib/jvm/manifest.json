@@ -916,6 +916,12 @@
       "runtimeFacade": "kotlin/collections/SetsKt"
     },
     {
+      "path": "declarations/SequenceIdentity.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-identity.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceElementOperators.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-element-operators.kt",
       "excludeFromStdlibBuild": true,
