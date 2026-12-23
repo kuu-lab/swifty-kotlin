@@ -1173,6 +1173,8 @@
       "consumerIdentifiers": [
         "IntProgression",
         "IntRange",
+        "LongProgression",
+        "LongRange",
         "reversed",
         "step",
         "contains",
