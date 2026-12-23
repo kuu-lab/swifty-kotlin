@@ -344,8 +344,8 @@ struct LayoutSynthesisInheritanceLimitTests {
     }
 }
 
-@Suite("Sema.LayoutKeySlotsLeanMigration")
-struct LayoutKeySlotsLeanMigrationTests {
+@Suite("Sema.LayoutKeySlotAssignment")
+struct LayoutKeySlotAssignmentTests {
     @Test
     func fieldAndInterfaceImportsUsePairsAndReportWarningKinds() throws {
         let phase = DataFlowSemaPhase()
