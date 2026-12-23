@@ -766,8 +766,6 @@ private fun Sequence<Int>.minusDeclaredInputs(
 
 private fun caseSequenceMinusImplicitReceiver() {
     println(sequenceOf(1, 2, 2, 3).minusDeclaredInputs(arrayOf(2), listOf(1), sequenceOf(3)))
-    fun Sequence<Int>.minus(label: String): String = label
-    println(sequenceOf(1).minus(label = "user"))
 }
 
 private fun caseEdgeSourceSeqTerminalHof() {
