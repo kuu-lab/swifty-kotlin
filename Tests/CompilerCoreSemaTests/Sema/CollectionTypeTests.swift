@@ -598,6 +598,62 @@ struct CollectionNaturalSortResolutionTests {
     }
 
     @Test
+    func declaredSelectorSortHonorsLexicalExtensionsAndNullableKeys() throws {
+        let ctx = try semaContext(from: """
+        fun List<String>.sortedBy(other: Int): String = "local:$other"
+        fun shadow(values: List<String>): String = values.sortedBy(7)
+        fun lexical(values: List<String>): String {
+            fun List<String>.sortedBy(other: String): String = other
+            return values.sortedBy(other = "nested")
+        }
+        fun list(values: List<String>): List<String> =
+            values.sortedBy(selector = { if (it.isEmpty()) null else it })
+        fun iterable(values: Iterable<String>): List<String> = values.sortedBy { it.length }
+        fun safe(values: List<String>?): List<String>? = values?.sortedBy { it.length }
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let calls = memberCallExprIDs(
+            named: "sortedBy", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+        )
+        var userCalls = 0
+        var bundledCalls = 0
+        for id in calls {
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let file = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee) ?? symbol.declSite?.start.file)
+            if ctx.sourceManager.origin(of: file) == .user {
+                userCalls += 1
+            } else {
+                bundledCalls += 1
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "sortedBy"])
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            }
+        }
+        #expect(userCalls == 2)
+        #expect(bundledCalls == 3)
+    }
+
+    @Test(arguments: [
+        "fun invalid(values: List<String>) = values.sortedBy(wrong = { it })",
+        "fun invalid(values: List<String>) = values.sortedBy(7)",
+        "class Token; fun invalid(values: List<String>) = values.sortedBy { Token() }",
+    ])
+    func selectorSortRejectsInapplicableArguments(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(!ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test
+    func selectorSortRejectsNonlocalReturn() throws {
+        let ctx = try semaContext(from: """
+        fun invalid(values: List<String>): List<String> = values.sortedBy { return emptyList() }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
+        assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
+    }
+
+    @Test
     func naturalSortsRejectNonComparableReceiversAndInvalidArguments() throws {
         let ctx = try semaContext(from: """
         class NotComparable

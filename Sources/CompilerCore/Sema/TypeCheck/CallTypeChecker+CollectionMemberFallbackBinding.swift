@@ -93,7 +93,7 @@ extension CallTypeChecker {
             }
         }
         let receiverClassification = receiverClassifier.classify(receiverID: receiverID)
-        if prefersDeclaredEagerNaturalSort(
+        if prefersDeclaredEagerSort(
             named: calleeName, receiverID: receiverID, receiverType: receiverType,
             ctx: ctx, locals: locals
         ) {
