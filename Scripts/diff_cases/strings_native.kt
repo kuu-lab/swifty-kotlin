@@ -4569,6 +4569,12 @@ private fun caseStringBuilderEditingOperations() {
     val chars = CharArray(6) { '.' }
     StringBuilder("wxyz").toCharArray(chars, 1, 1, 3)
     println(chars.concatToString())
+    println(chars.concatToString(startIndex = 1))
+    println(chars.concatToString(endIndex = 3))
+    println(chars.concatToString(endIndex = 4, startIndex = 1))
+    println(charArrayOf().concatToString(endIndex = 0))
+    try { chars.concatToString(startIndex = -1) } catch (e: IndexOutOfBoundsException) { println("bad start") }
+    try { chars.concatToString(endIndex = 7) } catch (e: IndexOutOfBoundsException) { println("bad end") }
     val self = StringBuilder("ab")
     self.append(self)
     println(self)
