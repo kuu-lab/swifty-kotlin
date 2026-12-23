@@ -140,7 +140,7 @@ extension DataFlowSemaPhase {
             }
             let symbolKind = symbols.symbol(symbol)?.kind
             if (symbolKind == .function || symbolKind == .constructor || symbolKind == .property || symbolKind == .object),
-               let linkName = ksSymbolName.arguments.first.map(annotationStringArgumentValue(_:)),
+               let linkName = ksSymbolName.arguments.first.map(Self.annotationStringArgumentValue(_:)),
                !linkName.isEmpty
             {
                 symbols.setExternalLinkName(linkName, for: symbol)
@@ -185,7 +185,7 @@ extension DataFlowSemaPhase {
         return sourceManager.origin(of: fileID)?.isBundledStdlib == true
     }
 
-    private func annotationStringArgumentValue(_ raw: String) -> String {
+    static func annotationStringArgumentValue(_ raw: String) -> String {
         var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let equals = trimmed.firstIndex(of: "=") {
             let name = trimmed[..<equals].trimmingCharacters(in: .whitespacesAndNewlines)

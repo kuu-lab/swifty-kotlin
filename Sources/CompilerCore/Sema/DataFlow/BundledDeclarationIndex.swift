@@ -10,16 +10,19 @@ package struct BundledDeclarationIndex: Sendable {
     static let empty = BundledDeclarationIndex(keys: [], nominalFQNames: [])
 
     private let keys: Set<BundledMemberKey>
+    private let sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>]
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
 
     init(
         keys: Set<BundledMemberKey> = [],
         nominalFQNames: Set<[InternedString]> = [],
+        sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>] = [:],
         importedMemberIndex: PrecomputedBundledMemberIndex? = nil
     ) {
         self.keys = keys
         self.nominalFQNames = nominalFQNames
+        self.sourceLinkedInterfaceProperties = sourceLinkedInterfaceProperties
         self.importedMemberIndex = importedMemberIndex
     }
 
@@ -45,10 +48,18 @@ package struct BundledDeclarationIndex: Sendable {
         nominalFQNames.contains(fqName)
     }
 
+    // A shape-only index cannot distinguish a property from a zero-argument
+    // function or extension. Only the actual bundled abstract member can own
+    // the external getter ABI; old artifacts still use their existing bridge.
+    func containsSourceLinkedInterfaceProperty(owner: [InternedString], name: InternedString, link: String) -> Bool {
+        sourceLinkedInterfaceProperties[BundledMemberKey(ownerFQName: owner, name: name, arity: 0)] == [link]
+    }
+
     mutating func insert(_ key: BundledMemberKey) {
         self = BundledDeclarationIndex(
             keys: keys.union([key]),
             nominalFQNames: nominalFQNames,
+            sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
             importedMemberIndex: importedMemberIndex
         )
     }
@@ -63,6 +74,7 @@ package struct BundledDeclarationIndex: Sendable {
         self = BundledDeclarationIndex(
             keys: merged,
             nominalFQNames: nominalFQNames,
+            sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
             importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
         )
     }
@@ -106,7 +118,8 @@ package struct BundledDeclarationIndex: Sendable {
         addListIterableAliases(to: &keys, interner: interner)
         return BundledDeclarationIndex(
             keys: keys,
-            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager)
+            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager),
+            sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
         )
     }
 
@@ -123,8 +136,41 @@ package struct BundledDeclarationIndex: Sendable {
         addListIterableAliases(to: &keys, interner: interner)
         return BundledDeclarationIndex(
             keys: keys,
-            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, extraFiles: extraFiles)
+            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, extraFiles: extraFiles),
+            sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
         )
+    }
+
+    private static func buildSourceLinkedInterfaceProperties(
+        ast: ASTModule, sourceManager: SourceManager
+    ) -> [BundledMemberKey: Set<String>] {
+        let bundled = bundledFileIDs(in: sourceManager)
+        var result: [BundledMemberKey: Set<String>] = [:]
+        for file in ast.sortedFiles where bundled.contains(file.fileID) {
+            for id in file.topLevelDecls {
+                guard case let .interfaceDecl(interface)? = ast.arena.decl(id) else { continue }
+                let owner = file.packageFQName + [interface.name]
+                for propertyID in interface.memberProperties {
+                    guard case let .propertyDecl(property)? = ast.arena.decl(propertyID),
+                          property.receiverType == nil,
+                          property.getter == nil,
+                          property.setter == nil,
+                          property.initializer == nil,
+                          property.delegateExpression == nil,
+                          property.delegateBody == nil,
+                          let annotation = property.annotations.first(where: {
+                              KnownCompilerAnnotation.ksSymbolName.matches($0.name)
+                          }),
+                          let argument = annotation.arguments.first
+                    else { continue }
+                    let link = DataFlowSemaPhase.annotationStringArgumentValue(argument)
+                    guard !link.isEmpty else { continue }
+                    let key = BundledMemberKey(ownerFQName: owner, name: property.name, arity: 0)
+                    result[key, default: []].insert(link)
+                }
+            }
+        }
+        return result
     }
 
     static func build(sourceManager: SourceManager, symbols: SymbolTable, types: TypeSystem) -> BundledDeclarationIndex {
