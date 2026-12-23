@@ -439,13 +439,11 @@ public fun <T, R> Sequence<T>.maxOfWithOrNull(comparator: Comparator<in R>, sele
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
 public inline fun <T> Sequence<T>.minOf(selector: (T) -> Double): Double {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var result = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        result = comparisonMinOf(result, selector(elements[i]))
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = comparisonMinOf(result, selector(iterator.next()))
     }
     return result
 }
@@ -455,13 +453,11 @@ public inline fun <T> Sequence<T>.minOf(selector: (T) -> Double): Double {
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
 public inline fun <T> Sequence<T>.minOf(selector: (T) -> Float): Float {
-    val elements = this.toList()
-    if (elements.isEmpty()) throw NoSuchElementException("Sequence is empty.")
-    var result = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        result = comparisonMinOf(result, selector(elements[i]))
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = comparisonMinOf(result, selector(iterator.next()))
     }
     return result
 }
@@ -471,13 +467,11 @@ public inline fun <T> Sequence<T>.minOf(selector: (T) -> Float): Float {
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
 public inline fun <T> Sequence<T>.minOfOrNull(selector: (T) -> Double): Double? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var result = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        result = comparisonMinOf(result, selector(elements[i]))
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = comparisonMinOf(result, selector(iterator.next()))
     }
     return result
 }
@@ -487,13 +481,11 @@ public inline fun <T> Sequence<T>.minOfOrNull(selector: (T) -> Double): Double? 
 @OverloadResolutionByLambdaReturnType
 @kotlin.internal.InlineOnly
 public inline fun <T> Sequence<T>.minOfOrNull(selector: (T) -> Float): Float? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var result = selector(elements[0])
-    var i = 1
-    while (i < elements.size) {
-        result = comparisonMinOf(result, selector(elements[i]))
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = comparisonMinOf(result, selector(iterator.next()))
     }
     return result
 }
