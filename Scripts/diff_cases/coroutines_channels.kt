@@ -31,6 +31,12 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
+import java.lang.Runnable
+import java.util.concurrent.Executor
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.asExecutor
 
 private fun caseNonpositiveDurationTimeout() = runBlocking {
     println("[nonpositive_duration_timeout]")
@@ -74,6 +80,77 @@ private fun caseStoredSuspendReceiverTimeout() = runBlocking {
     val block: suspend CoroutineScope.() -> Int = { bonus }
     println(withTimeout(1000L, block))
 }
+private val completion = object : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) {}
+}
+
+private fun builder(block: suspend String.() -> Unit) {
+    block.startCoroutine("OK", completion)
+}
+
+private fun <T> builder(receiver: T, block: suspend T.() -> Unit) {
+    block.startCoroutine(receiver, completion)
+}
+
+private interface Holder {
+    var result: String
+    fun test(): String {
+        builder { result = this }
+        return result
+    }
+}
+
+private interface GenericHolder<T> {
+    var result: T
+    fun test(receiver: T): T {
+        builder(receiver) { result = this }
+        return result
+    }
+}
+
+private fun caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendLambda() {
+    println(object : Holder { override var result = "Fail" }.test())
+    println(object : GenericHolder<String> { override var result = "Fail" }.test("OK"))
+}
+
+private fun caseDeepRecursiveTrampolineKeepsStoredCapturedEntry() {
+    val step = 3
+    val body: suspend DeepRecursiveScope<Int, Int>.(Int) -> Int = { n ->
+        if (n <= 0) 0 else callRecursive(n - step) + 1
+    }
+    val countDown = DeepRecursiveFunction<Int, Int>(body)
+    println(countDown(9))
+}
+
+private suspend fun invokeBody(receiver: String, body: suspend String.() -> Unit) {
+    body(receiver)
+}
+
+private suspend fun invokeValue(receiver: Int, body: suspend Int.(Int) -> String): String {
+    return body(receiver, 3)
+}
+
+private fun caseStoredReceiverValueRetainsCapturesThroughSuspendParameter() {
+    val label = "v"
+    val body: suspend String.() -> Unit = {
+        println("$label:$this")
+        delay(1)
+        println("$label:$this")
+    }
+    val number = 7
+    val value: suspend Int.(Int) -> String = { extra ->
+        delay(1)
+        "$label:$number:${this + extra}"
+    }
+    runBlocking {
+        body("direct")
+        invokeBody("forwarded", body)
+        println(invokeValue(10, value))
+    }
+    println("done")
+}
+
 private suspend fun <T> doWork(action: () -> T): T = action()
 
 private suspend fun caseChannelAndStructuredConcurrency(): String = coroutineScope {
@@ -408,7 +485,56 @@ private fun caseCoroutineScopeMemberLaunchCollects() = runBlocking {
     flowOf(7).receiverScopedLaunchIn(this).join()
 }
 
+private fun caseNestedDispatcherResults() {
+    runBlocking {
+        println(withContext(Dispatchers.Default) {
+            withContext(Dispatchers.IO) { "nested" }
+        })
+        val prefix = "captured"
+        val value = 40
+        println(withContext(Dispatchers.Default) {
+            withContext(Dispatchers.IO) {
+                delay(1)
+                "$prefix:${value + 2}"
+            }
+        })
+        println("resumed")
+    }
+}
+
+private class RecordingExecutor : Executor {
+    var executions: Int = 0
+    override fun execute(command: Runnable) {
+        executions += 1
+        command.run()
+    }
+}
+
+private class RecordingDispatcher : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        println("dispatcher dispatched")
+        block.run()
+    }
+}
+
+private fun caseCoroutineExecutorAdapters() {
+    val executor = RecordingExecutor()
+    val dispatcher = executor.asCoroutineDispatcher()
+    runBlocking {
+        println(withContext(dispatcher) { "executor dispatched" })
+    }
+    println(executor.executions > 0)
+
+    RecordingDispatcher().asExecutor().execute(Runnable {
+        println("adapter ran")
+    })
+}
+
 fun main() {
+    println("[nested_dispatcher_results]")
+    caseNestedDispatcherResults()
+    println("[coroutine_executor_adapters]")
+    caseCoroutineExecutorAdapters()
     caseLaunchThisIsCoroutineScope()
     caseCoroutineThisSurvivesSuspension()
     caseCoroutineScopeMemberLaunchCollects()
@@ -419,6 +545,12 @@ fun main() {
     caseProduceLaunchInsideBlock()
     caseProducerFlowFromSuspendStateMachine()
     caseStoredSuspendReceiverTimeout()
+    println("[interface_default_method_assigns_through_captured_receiver_from_suspend_lambda]")
+    caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendLambda()
+    println("[deep_recursive_trampoline_keeps_stored_captured_entry]")
+    caseDeepRecursiveTrampolineKeepsStoredCapturedEntry()
+    println("[stored_receiver_value_retains_captures_through_suspend_parameter]")
+    caseStoredReceiverValueRetainsCapturesThroughSuspendParameter()
     caseNonpositiveDurationTimeout()
     caseCoroutineContextEmptyIdentity()
     runChannelCases()
