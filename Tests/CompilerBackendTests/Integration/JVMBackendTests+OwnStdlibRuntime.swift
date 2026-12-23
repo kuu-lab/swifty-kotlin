@@ -192,7 +192,6 @@ extension JVMBackendTests {
         "boundedNestedGenericOverloads",
         "reifiedCapturedCollectionChecks",
         "arrayConstructorInlineAndReifiedContracts",
-        "m10DelegatedPropertiesAndProvideDelegate",
         "m10LateinitFieldsLocalsAndInitializationQuery",
         "m10ProvideDelegateReturningLazyReceivesPropertyToken",
         "m11AliasesAndCallableReflection",

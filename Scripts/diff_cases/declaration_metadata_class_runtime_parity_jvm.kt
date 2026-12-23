@@ -240,10 +240,10 @@ private fun caseOwnedM13ArrayValueClasses() {
 }
 
 var calls = 0
-val top: Int by lazy { calls += 1; 10 }
+val ownedLazyTop: Int by lazy { calls += 1; 10 }
 class LazyBox(val seed: Int) { val value: Int by lazy { calls += 1; seed * 2 } }
 private fun caseOwnedM10LazyInitializationAndRetry() {
-    println(calls); println(top); println(top); println(calls)
+    println(calls); println(ownedLazyTop); println(ownedLazyTop); println(calls)
     val first = LazyBox(5); val second = LazyBox(7)
     println(first.value); println(first.value); println(second.value); println(calls)
     var attempts = 0
@@ -577,6 +577,23 @@ private fun caseOwnedM12ExplicitRepeatableContainer() {
     println(javaTags.size); println(javaTags[1].value)
 }
 
+class OwnedDelegateValue(private var stored: Int) {
+    operator fun getValue(owner: Any?, property: KProperty<*>): Int { println(property.name); return stored }
+    operator fun setValue(owner: Any?, property: KProperty<*>, value: Int) { println(property.name); stored = value }
+}
+class OwnedDelegateProvider {
+    operator fun provideDelegate(owner: Any?, property: KProperty<*>): OwnedDelegateValue { println(property.name); return OwnedDelegateValue(10) }
+}
+var top: Int by OwnedDelegateValue(1)
+class OwnedDelegateBox { var number: Int by OwnedDelegateProvider() }
+private fun caseOwnedM10DelegatedPropertiesAndProvideDelegate() {
+    println(top); top = 2; println(top)
+    val box = OwnedDelegateBox(); println(box.number); box.number += 5; println(box.number)
+    var local: Int by OwnedDelegateValue(3)
+    val change = { local += 4; local }
+    println(change()); println(change())
+}
+
 fun main() {
     println("[annotated_function_parameters]")
     caseAnnotatedFunctionParameters()
@@ -632,4 +649,6 @@ fun main() {
     caseOwnedM12RepeatableAnnotationsAndReflection()
     println("[owned_m12_explicit_repeatable_container]")
     caseOwnedM12ExplicitRepeatableContainer()
+    println("[owned_m10_delegated_properties_and_provide_delegate]")
+    caseOwnedM10DelegatedPropertiesAndProvideDelegate()
 }
