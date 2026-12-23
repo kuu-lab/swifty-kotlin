@@ -4346,6 +4346,61 @@ private fun caseEdgeUnsignedPrimitiveArrayCopyOfRangeReturnsUnsignedArrays() {
     println(ulongCopy[1])
 }
 
+private class UnsignedFlatMapDest(
+    private val inner: MutableList<String?> = mutableListOf()
+) : MutableCollection<String?> by inner {
+    val events = StringBuilder()
+    override fun add(element: String?): Boolean {
+        events.append("add:").append(element).append(";")
+        return inner.add(element)
+    }
+    override fun addAll(elements: Collection<String?>): Boolean {
+        events.append("all:").append(elements).append(";")
+        return inner.addAll(elements)
+    }
+    fun values(): String = inner.toString()
+}
+private class UnsignedFlatMapIterable(private val data: List<String?>) : Iterable<String?> {
+    override fun iterator(): Iterator<String?> = data.iterator()
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedFlatMapReturn(a: UIntArray, destination: MutableList<String>): String {
+    a.flatMapIndexedTo(destination) { index, value ->
+        if (index == 1) return "exit:$value"
+        listOf(value.toString())
+    }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayFlatMapDestinations() {
+    println(ubyteArrayOf(255u, 1u).flatMapIndexed { i, v -> listOf("$i:$v") })
+    println(ushortArrayOf(65535u, 2u).flatMapIndexed { i, v -> listOf("$i:$v") })
+    println(uintArrayOf(UInt.MAX_VALUE, 3u).flatMapIndexed { i, v -> listOf("$i:$v") })
+    println(ulongArrayOf(ULong.MAX_VALUE, 4uL).flatMapIndexed { i, v -> listOf("$i:$v") })
+    val a = UnsignedFlatMapDest()
+    val b = UnsignedFlatMapDest()
+    println(ubyteArrayOf(255u, 1u).flatMapTo(a) { listOf(it.toString(), null) } === a)
+    println(ushortArrayOf(65535u).flatMapTo(a) { UnsignedFlatMapIterable(listOf(it.toString())) } === a)
+    println(uintArrayOf(UInt.MAX_VALUE).flatMapTo(a) { listOf(it.toString()) } === a)
+    println(ulongArrayOf(ULong.MAX_VALUE).flatMapTo(a) { listOf(it.toString()) } === a)
+    println(ubyteArrayOf(255u, 1u).flatMapIndexedTo(b) { i, v -> listOf("$i:$v", null) } === b)
+    println(ushortArrayOf(65535u).flatMapIndexedTo(b) { i, v -> UnsignedFlatMapIterable(listOf("$i:$v")) } === b)
+    println(uintArrayOf(UInt.MAX_VALUE).flatMapIndexedTo(b) { i, v -> listOf("$i:$v") } === b)
+    println(ulongArrayOf(ULong.MAX_VALUE).flatMapIndexedTo(b) { i, v -> listOf("$i:$v") } === b)
+    println(a.values())
+    println(a.events)
+    println(b.values())
+    println(b.events)
+    val output = mutableListOf("seed")
+    println(unsignedFlatMapReturn(uintArrayOf(2u, 3u, 4u), output))
+    println(output)
+    var visited = 0
+    println(uintArrayOf().flatMapTo(output) { visited++; listOf(it.toString()) } === output)
+    println(visited)
+    try { uintArrayOf(1u, 2u).flatMapTo(output) { if (it == 2u) throw IllegalArgumentException("callback"); listOf(it.toString()) } } catch(e: IllegalArgumentException) { println(e.message) }
+    println(output)
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 private fun caseUnsignedArrayElementAtOrNull() {
     val bytes = ubyteArrayOf(0.toUByte(), 255.toUByte())
@@ -5226,6 +5281,8 @@ fun main() {
     caseEdgeUnsignedPrimitiveArrayCopyOfNewSizeAndInit()
     println("[edge_unsigned_primitive_array_copy_of_range_returns_unsigned_arrays]")
     caseEdgeUnsignedPrimitiveArrayCopyOfRangeReturnsUnsignedArrays()
+    println("[unsigned_array_flat_map_destinations]")
+    caseUnsignedArrayFlatMapDestinations()
     println("[unsigned_array_element_at_or_null]")
     caseUnsignedArrayElementAtOrNull()
     println("[edge_list_to_int_array_round_trip]")
