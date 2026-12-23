@@ -1,4 +1,4 @@
-import ParserProofs.ConstructorFunctionConflict
+import ParserProofs.ConstructorResolutionPlans
 
 namespace ParserProofs.Runtime.ConstructorFunctionConflict
 
