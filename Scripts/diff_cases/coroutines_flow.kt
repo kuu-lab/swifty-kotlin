@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.retry
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.asFlow
@@ -230,6 +233,215 @@ suspend fun flowParityRunCapturingFlow() {
 private fun caseLoweringFlowCapture() {
     runBlocking { flowParityRunCapturingFlow() }
     return
+}
+
+// Former testSuspendFunctionValuesInFlowCallbacksPreserveClosureEnvironment output contract.
+suspend fun flowParityRunFilter(pred: suspend (Int) -> Boolean) {
+    flow { emit(1) }.collect { v ->
+        try { pred(v) } catch (e: Throwable) { }
+    }
+    println("filter done")
+}
+
+suspend fun flowParityRunMultiStatementCollector() {
+    val scale = 2
+    val op = { value: Int -> println(value * scale) }
+    var n = 0
+    flow { emit(1) }.collect { v -> op(v); n += 1 }
+    println(n)
+}
+
+suspend fun <T> Flow<T>.flowParityOnCompletionX(action: suspend (Throwable?) -> Unit): Flow<T> {
+    return flow {
+        this@flowParityOnCompletionX.collect { emit(it) }
+        action(null)
+    }
+}
+
+private fun caseLoweringSuspendFlowEnvironment() {
+    runBlocking {
+        flowParityRunFilter { println("predicate"); true }
+        flowParityRunMultiStatementCollector()
+        flow { emit(1) }.flowParityOnCompletionX { cause ->
+            if (cause == null) println("completion")
+        }.collect { }
+    }
+}
+
+// Former testTransformLatestPreservesColdStreamingAndDownstreamFailures output contract.
+private fun caseLoweringTransformLatestColdStreaming() = runBlocking {
+    val transformed = flow<Int> {
+        println("start")
+        emit(1)
+        println("unreachable")
+        emit(2)
+    }.transformLatest<Int, String> { value ->
+        emit("value=$value")
+        println("unreachable transform")
+    }
+    println("constructed")
+    try {
+        transformed.collect { value ->
+            println(value)
+            throw IllegalStateException("downstream")
+        }
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    try {
+        transformed.collect { value ->
+            println(value)
+            throw IllegalStateException("downstream")
+        }
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
+// Former testTransformLatestFailureDropsBufferedValues output contract.
+private fun caseLoweringTransformLatestFailureDrop() = runBlocking {
+    try {
+        flowOf(1, 2, 3).transformLatest<Int, String> { value ->
+            if (value == 2) throw IllegalStateException("transform blew up")
+            emit("v$value")
+        }.collect { println(it) }
+    } catch (e: IllegalStateException) {
+        println("caught:${e.message}")
+    }
+    try {
+        flowOf(1, 2, 3).transformLatest<Int, String> { value ->
+            if (value == 3) throw IllegalStateException("last blew up")
+            emit("p$value")
+        }.collect { println(it) }
+    } catch (e: IllegalStateException) {
+        println("caught:${e.message}")
+    }
+}
+
+// Former testRunBlockingResolvesMaterializedSuspendCallable output contract.
+fun flowParityRunCollect(source: Flow<Int>, collector: suspend (Int) -> Unit) = runBlocking {
+    source.collect(collector)
+}
+
+private fun caseLoweringSuspendCallableLauncher() {
+    flowParityRunCollect(flowOf(1, 2, 3)) { delay(1); println(it) }
+}
+
+// Former testSuspendCallableValuesPreserveCapturesResultsAndExceptions output contract.
+suspend fun flowParityZero(block: suspend () -> String): String = block()
+suspend fun flowParityOne(block: suspend (Int) -> Int): Int = block(4)
+suspend fun flowParityTwo(block: suspend (Int, Int) -> Int): Int = block(4, 5)
+suspend fun flowParityThree(block: suspend (Int, Int, Int) -> Int): Int = block(4, 5, 6)
+suspend fun flowParityFour(block: suspend (Int, Int, Int, Int) -> Int): Int = block(4, 5, 6, 7)
+suspend fun flowParityFive(block: suspend (Int, Int, Int, Int, Int) -> Int): Int = block(4, 5, 6, 7, 8)
+suspend fun flowParityReceiver(block: suspend String.(Int) -> String): String = "value".block(6)
+suspend fun flowParityReferenced(): String { delay(1); return "ref" }
+
+fun flowParityMakeReceiver(prefix: String, suffix: String): suspend String.(Int) -> String = {
+    delay(1)
+    "$prefix$this:$it$suffix"
+}
+
+private fun caseLoweringSuspendCallableValues() {
+    runBlocking {
+        val prefix = "capture"
+        println(flowParityZero { delay(1); prefix })
+        println(flowParityOne { delay(1); it + 3 })
+        println(flowParityTwo { a, b -> delay(1); a + b })
+        println(flowParityThree { a, b, c -> delay(1); a + b + c })
+        println(flowParityFour { a, b, c, d -> delay(1); a + b + c + d })
+        println(flowParityFive { a, b, c, d, e -> delay(1); a + b + c + d + e })
+        println(flowParityReceiver(flowParityMakeReceiver("[", "]")))
+        try { flowParityZero { delay(1); throw IllegalStateException("delayed") } }
+        catch (e: IllegalStateException) { println(e.message) }
+        try { flowParityZero { throw IllegalStateException("immediate") } }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(flowParityZero(::flowParityReferenced))
+    }
+}
+
+// Former testSuspendBlocksPreserveCapturesInContextAndTimeout output contract.
+private fun caseLoweringSuspendBlockCaptures() = runBlocking {
+    val captured = 40
+    println(withTimeout(1000) { delay(1); captured + 1 })
+    println(withTimeoutOrNull(1000) { delay(1); captured + 2 })
+    println(withContext(Dispatchers.Default) { delay(1); captured + 3 })
+    println(withTimeout(1000.milliseconds) { delay(1.milliseconds); captured + 4 })
+    println(withTimeoutOrNull(1000.milliseconds) { delay(1L); captured + 5 })
+}
+
+// Former testSuspendPredicatesPreserveBooleanResultsAndCallerContext output contract.
+suspend fun flowParityPredicate(block: suspend (Int) -> Boolean): Boolean = block(2)
+
+private fun caseLoweringSuspendPredicates() = runBlocking {
+    val limit = 30
+    println(flowParityPredicate { delay(1); it <= limit })
+    println(flowParityPredicate { delay(1); it > limit })
+    println(flowOf(1, 2, 3, 4).map { it * 10 }
+        .takeWhile { delay(1); it <= limit }.dropWhile { delay(1); it < 20 }.toList())
+    println(coroutineContext.job.isActive)
+}
+
+// Former testSuspendReceiverCallableUnwindsBeforeJoin output contract.
+suspend fun flowParityInvokeReceiver(block: suspend String.(Int) -> Unit) {
+    "receiver".block(7)
+}
+
+private fun caseLoweringSuspendReceiverUnwind() {
+    runBlocking {
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            flowParityInvokeReceiver {
+                try {
+                    println(this)
+                    delay(1000)
+                    println("not cancelled")
+                } finally {
+                    println("finally $it")
+                }
+            }
+        }
+        println("cancel")
+        job.cancel()
+        job.join()
+        println("joined")
+    }
+}
+
+// Former testSuspendSupervisorScopeKeepsHandledFailuresIsolated output contract.
+private fun caseLoweringSuspendSupervisorScope() = runBlocking {
+    supervisorScope {
+        val child = async {
+            delay(1)
+            throw IllegalStateException("child")
+        }
+        try {
+            child.await()
+        } catch (error: IllegalStateException) {
+            println(error.message)
+        }
+    }
+    delay(1)
+    println("finished")
+}
+
+// Former testFailedBlockingCoroutineDoesNotCancelLaterLaunches output contract.
+private fun caseLoweringFailedBlockingCoroutine() {
+    try {
+        runBlocking {
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                delay(1)
+                throw IllegalStateException("child")
+            }
+        }
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    runBlocking {
+        val child = launch(start = CoroutineStart.UNDISPATCHED) {
+            println("next")
+        }
+        child.join()
+    }
 }
 
 private fun caseCoroutineContextGetQueriesRightmostElementFirst() {
@@ -903,6 +1115,26 @@ fun main() {
     caseLoweringAsFlow()
     println("[lowering_flow_capture]")
     caseLoweringFlowCapture()
+    println("[lowering_suspend_flow_environment]")
+    caseLoweringSuspendFlowEnvironment()
+    println("[lowering_transform_latest_cold_streaming]")
+    caseLoweringTransformLatestColdStreaming()
+    println("[lowering_transform_latest_failure_drop]")
+    caseLoweringTransformLatestFailureDrop()
+    println("[lowering_suspend_callable_launcher]")
+    caseLoweringSuspendCallableLauncher()
+    println("[lowering_suspend_callable_values]")
+    caseLoweringSuspendCallableValues()
+    println("[lowering_suspend_block_captures]")
+    caseLoweringSuspendBlockCaptures()
+    println("[lowering_suspend_predicates]")
+    caseLoweringSuspendPredicates()
+    println("[lowering_suspend_receiver_unwind]")
+    caseLoweringSuspendReceiverUnwind()
+    println("[lowering_suspend_supervisor_scope]")
+    caseLoweringSuspendSupervisorScope()
+    println("[lowering_failed_blocking_coroutine]")
+    caseLoweringFailedBlockingCoroutine()
     println("[coroutine_yield_fifo_order]")
     caseCoroutineYieldFifoOrder()
     println("[async_waits_for_nested_children]")
