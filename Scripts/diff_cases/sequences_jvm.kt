@@ -646,7 +646,27 @@ private fun case_sequence_views_laziness_and_once() {
     println(rejectSecond(adapted))
 }
 
+private fun <T> Sequence<T>.identityThroughReceiver(): Sequence<T> = asSequence()
+private fun case_sequence_identity_view() {
+    val source = sequenceOf<Int?>(1, null, 3)
+    val direct = source.asSequence()
+    println(source === direct)
+    println(source === source.identityThroughReceiver())
+    println(direct.toList())
+    var reads = 0
+    val lazy = sequenceOf(4, 5).map { reads++; it }
+    val view = lazy.asSequence()
+    println(lazy === view)
+    println(reads)
+    println(view.toList())
+    println(reads)
+    val iteratorSequence = listOf(7, 8).iterator().asSequence()
+    println(iteratorSequence.toList())
+}
+
 fun main() {
+    println("[sequence_identity_view]")
+    case_sequence_identity_view()
     println("[sequence_views_laziness_and_once]")
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
