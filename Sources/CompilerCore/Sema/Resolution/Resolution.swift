@@ -504,7 +504,7 @@ extension OverloadResolver {
             defaultArgumentOwners: defaultArgumentOwners
         )
         if captureCount == ctx.types.captureAllocationCount,
-           let cached = cache.cachedCallResolution(for: key, symbols: ctx.symbols),
+           let cached = cache.cachedCallResolution(for: key, ctx: ctx),
            captureCount == ctx.types.captureAllocationCount
         {
             cache.recordCallResolutionHit()
@@ -533,7 +533,7 @@ extension OverloadResolver {
            key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion,
            key.bindingDependencyVersions == ctx.symbols.overloadBindingVersions(for: key.bindingDependencySymbols)
         {
-            cache.cacheCallResolution(result, for: key, reads: reads, symbols: ctx.symbols)
+            cache.cacheCallResolution(result, for: key, reads: reads, ctx: ctx)
         }
         return result
     }

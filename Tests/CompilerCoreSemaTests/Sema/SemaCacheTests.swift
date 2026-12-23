@@ -1113,6 +1113,75 @@ struct SemaCacheContextTests {
         #expect(stableCache.callResolutionHits == 2)
     }
 
+    @Test func callResolutionCacheTracksBundledMemberFacts() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols, types = setup.types
+        let ctx = SemaModule(symbols: symbols, types: types, bindings: BindingTable(),
+                             diagnostics: DiagnosticEngine(), interner: setup.interner)
+        types.symbolTable = symbols
+        func symbol(_ path: [String], kind: SymbolKind) -> SymbolID {
+            let names = path.map(setup.interner.intern)
+            return symbols.define(kind: kind, name: names.last!, fqName: names,
+                                  declSite: nil, visibility: .public, flags: [])
+        }
+        let list = symbol(["kotlin", "collections", "List"], kind: .interface)
+        let mutable = symbol(["kotlin", "collections", "MutableList"], kind: .interface)
+        types.setNominalTypeParameterVariances([.out], for: list)
+        types.setNominalTypeParameterVariances([.invariant], for: mutable)
+        let lt = types.make(.classType(ClassType(classSymbol: list, args: [.invariant(types.intType)])))
+        let mt = types.make(.classType(ClassType(classSymbol: mutable, args: [.invariant(types.intType)])))
+        let fn = symbol(["java", "util", "Collections", "checkedList"], kind: .function)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [mt, types.intType], returnType: mt), for: fn)
+        let key = BundledMemberKey(ownerFQName: ["java", "util", "Collections"].map(setup.interner.intern),
+                                  name: setup.interner.intern("checkedList"), arity: 2)
+        let unrelated = BundledMemberKey(ownerFQName: key.ownerFQName, name: key.name, arity: 3)
+        let call = CallExpr(range: makeRange(), calleeName: key.name, args: [CallArg(type: lt), CallArg(type: types.intType)])
+
+        ctx.bundledIndex.insert(key)
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        #expect(resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx).chosenCallee == fn)
+        #expect(resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx).chosenCallee == fn)
+        ctx.bundledIndex.insert(unrelated)
+        #expect(resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx).chosenCallee == fn)
+        #expect(cache.callResolutionHits == 2)
+        ctx.bundledIndex = .empty
+        let expected = OverloadResolver().resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
+        let observed = resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
+        #expect(expected.chosenCallee == nil)
+        #expect(observed.chosenCallee == expected.chosenCallee)
+        #expect(observed.diagnostic == expected.diagnostic)
+        #expect(cache.callResolutionHits == 2)
+        #expect(cache.callResolutionMisses == 2)
+
+        // A missing registration is also a dependency: adding it can cause
+        // the previously rejected checkedList overload to beat a fallback.
+        let fallback = symbol(["user", "checkedList"], kind: .function)
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [types.anyType, types.intType], returnType: types.intType
+        ), for: fallback)
+        let candidates = [fn, fallback]
+        let negativeResolver = OverloadResolver()
+        let negativeCache = SemaCacheContext()
+        negativeResolver.cacheContext = negativeCache
+        #expect(negativeResolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx).chosenCallee == fallback)
+        #expect(negativeResolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx).chosenCallee == fallback)
+        ctx.bundledIndex.insert(unrelated)
+        #expect(negativeResolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx).chosenCallee == fallback)
+        #expect(negativeCache.callResolutionHits == 2)
+        ctx.bundledIndex.insert(key)
+        let newExpected = OverloadResolver().resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx)
+        let newObserved = negativeResolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx)
+        #expect(newExpected.chosenCallee == fn)
+        #expect(newObserved.chosenCallee == newExpected.chosenCallee)
+        #expect(newObserved.parameterMapping == newExpected.parameterMapping)
+        #expect(newObserved.substitutedTypeArguments == newExpected.substitutedTypeArguments)
+        #expect(newObserved.diagnostic == newExpected.diagnostic)
+        #expect(negativeCache.callResolutionHits == 2)
+        #expect(negativeCache.callResolutionMisses == 2)
+    }
+
     @Test func testCallResolutionCacheKeyDistinguishesDifferentCandidates() {
         let setup = makeSemaModule()
         let interner = setup.interner
