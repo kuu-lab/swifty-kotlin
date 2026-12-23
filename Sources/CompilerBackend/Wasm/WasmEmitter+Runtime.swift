@@ -4,8 +4,15 @@ import CompilerCore
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
 
+    static let wasiMonotonicClockBridgeArities = [
+        "__kk_time_source_monotonic_mark_now": 1,
+        "__kk_time_mark_now_reading_nanos": 0,
+    ]
+
     static let functionCalleeNames: Set<String> = [
+        "$__kk_wasm_monotonic_now",
         "$__kk_wasm_alloc",
+        "$__kk_wasm_string_slice_bytes",
         "$__kk_wasm_vtable",
         "$__kk_wasm_is_assignable",
         "__kk_wasm_itable_lookup",
@@ -35,8 +42,10 @@ enum WasmRuntimeHelpers {
         "__kk_uShortArray_size",
         "__kk_uIntArray_size",
         "__kk_uLongArray_size",
-        "kk_any_to_string",
+        "kk_any_to_string", "__kk_any_to_string_throwing",
         "kk_any_to_string_nullable",
+        "kk_op_floor_div", "kk_op_lfloor_div",
+        "kk_op_floor_mod", "kk_op_lfloor_mod",
         "kk_structural_eq",
         "kk_structural_ne",
         "kk_nullable_primitive_eq",
@@ -81,7 +90,8 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_list_modcount",
         "__kk_wasm_view_check",
         "__kk_list_get",
-        "__kk_mutable_list_add",
+        "__kk_mutable_list_add", "__kk_wasm_mutable_list_add_storage",
+        "__kk_mutable_list_set", "__kk_wasm_mutable_list_set_storage",
         "__kk_list_to_list",
         "__kk_intArray_toList", "__kk_longArray_toList",
         "__kk_shortArray_toList", "__kk_byteArray_toList",
@@ -148,7 +158,7 @@ enum WasmRuntimeHelpers {
         "__kk_map_keys",
         "__kk_map_values",
         "__kk_map_entries",
-        "__kk_mutable_map_put",
+        "__kk_mutable_map_put", "__kk_wasm_mutable_map_put_storage",
         "__kk_mutable_map_remove",
         "__kk_mutable_map_clear",
         "__kk_mutable_map_entry_setValue",
@@ -178,6 +188,8 @@ enum WasmRuntimeHelpers {
         "__kk_ktype_with_nullability",
         "__kk_ktype_component_descriptor",
         "__kk_kparameter_create_typed",
+        "__kk_kparameter_set_type",
+        "__kk_kparameter_get_type",
         "__kk_kparameter_set_array_component",
         "__kk_kproperty_stub_create",
         "__kk_kfunction_create",
@@ -215,7 +227,7 @@ enum WasmRuntimeHelpers {
         "kk_runtime_register_data_class",
         "kk_runtime_register_data_class_fields",
         "kk_array_set_typed",
-        "kk_bitwise_and", "kk_bitwise_or",
+        "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor",
         "kk_any_hashCode",
         "__kk_string_builder_new_from_string_flat",
         "__kk_string_builder_append_obj",
@@ -304,6 +316,7 @@ enum WasmRuntimeHelpers {
         "__kk_function_set_enclosing_class",
         "kk_iterable_iterator", "__kk_collection_size",
         "kk_string_from_flat", "kk_string_to_flat",
+        "kk_char_code",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
         // Floating-point boxes and sentinel-colliding Long/ULong boxes carry
         // nominal type IDs; other primitive boxes keep the raw i64 ABI.
@@ -319,6 +332,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_double_ulp", "__kk_float_ulp",
         "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
         "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits",
         "__kk_float_toBits", "__kk_float_toRawBits",
@@ -357,6 +371,7 @@ enum WasmRuntimeHelpers {
         "__kk_char_titlecase_string",
         "__kk_char_uppercase_code", "__kk_char_lowercase_code",
         "__kk_char_titlecase_code",
+        "kk_char_code", "__kk_char_digit_value",
         "__kk_wasm_compare_values",
         "__kk_wasm_string_compare",
         "__kk_wasm_invoke_comparator",
@@ -396,12 +411,14 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_iterable_element_at", "__kk_wasm_iterable_element_at_or_null",
         "__kk_wasm_prim_array_sum_int", "__kk_wasm_prim_array_sum_fp",
         "__kk_wasm_int_array_sorted", "__kk_wasm_int_array_sorted_desc",
+        "__kk_wasm_println_int", "__kk_wasm_print_int",
         "__kk_println_any", "__kk_print_any", "__kk_wasm_println_empty",
         "__kk_wasm_noop",
         "__kk_wasm_list_to_string", "__kk_wasm_map_to_string",
         "__kk_wasm_pair_to_string", "__kk_wasm_entry_to_string",
         "__kk_wasm_range_to_string", "__kk_wasm_indexed_value_to_string",
         "__kk_wasm_char_to_string", "__kk_wasm_array_identity_to_string",
+        "__kk_math_sqrt",
         "__kk_wasm_string_to_int", "__kk_wasm_string_to_long",
         "__kk_wasm_string_to_int_or_null", "__kk_wasm_string_to_long_or_null",
         "__kk_wasm_string_to_boolean",
@@ -431,7 +448,8 @@ enum WasmRuntimeHelpers {
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
-        functionCalleeNames.contains(name) || throwableHelperKind(for: name) != nil
+        functionCalleeNames.contains(name) || wasiMonotonicClockBridgeArities[name] != nil
+            || throwableHelperKind(for: name) != nil
     }
 
     static func emittedBody(
@@ -488,18 +506,98 @@ enum WasmRuntimeHelpers {
             code.i64Const(0)
             emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
         case "kk_array_of_nulls":
-            extraLocals = 0
+            extraLocals = 2
+            let addressLimit: Int64 = 1 << 32
+            func rejectAllocation() {
+                code.i64Const(1)
+                code.globalSet(ctx.thrownGlobal)
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+            }
+            // The common bump allocator does not report allocation failure.
+            // Verify this array's full range before it writes a header, and
+            // before the fill can wrap an element address in wasm32.
             code.localGet(0)
-            code.i64Const(0)
-            code.op(WasmOpcode.i64LtS)
+            code.i64Const((addressLimit - 16) / 8)
+            code.op(WasmOpcode.i64GtU) // Rejects negative lengths as well.
+            code.openIf()
+            rejectAllocation()
+            code.end()
+            code.globalGet(ctx.heapGlobal)
+            code.op(WasmOpcode.i64Eqz)
             code.openIf(result: .i64)
-            code.i64Const(1)
-            code.globalSet(ctx.thrownGlobal)
-            code.i64Const(0)
+            code.globalGet(ctx.dataEndGlobal)
             code.elseBranch()
+            code.globalGet(ctx.heapGlobal)
+            code.end()
+            code.localGet(0)
+            code.i64Const(8)
+            code.op(WasmOpcode.i64Mul)
+            code.i64Const(16)
+            code.op(WasmOpcode.i64Add)
+            code.op(WasmOpcode.i64Add)
+            code.localTee(2)
+            code.i64Const(addressLimit)
+            code.op(WasmOpcode.i64GeU)
+            code.openIf()
+            rejectAllocation()
+            code.end()
+            code.op(WasmOpcode.memorySize)
+            code.u(0)
+            code.i64ExtendFromComparison()
+            code.i64Const(16)
+            code.op(WasmOpcode.i64Shl)
+            code.localTee(1)
+            code.localGet(2)
+            code.op(WasmOpcode.i64LtU)
+            code.openIf()
+            code.localGet(2)
+            code.localGet(1)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(65_535)
+            code.op(WasmOpcode.i64Add)
+            code.i64Const(16)
+            code.op(WasmOpcode.i64ShrU)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.memoryGrow)
+            code.u(0)
+            code.i32Const(-1)
+            code.op(WasmOpcode.i32Eq)
+            code.openIf()
+            rejectAllocation()
+            code.end()
+            code.end()
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.localSet(1)
+            // The zeroed allocator is correct for primitive array
+            // constructors, not for an erased nullable object-array slot.
+            // Store the same null word that ordinary erased values use.
+            code.i64Const(0)
+            code.localSet(2)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(2)
+            code.localGet(0)
+            code.op(WasmOpcode.i64GeU)
+            code.brIf(1)
+            code.localGet(1)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(2)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            code.i64Const(L.nullSentinel)
+            code.i64Store(offset: 0)
+            code.localGet(2)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(2)
+            code.br(0)
             code.end()
+            code.end()
+            code.localGet(1)
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
@@ -523,11 +621,19 @@ enum WasmRuntimeHelpers {
             emitLoadMetaBody(&code)
             code.op(WasmOpcode.i64Eqz)
             code.i64ExtendFromComparison()
+        case "kk_op_floor_div", "kk_op_lfloor_div",
+             "kk_op_floor_mod", "kk_op_lfloor_mod":
+            extraLocals = 1
+            emitSignedFloorDivMod(&code, ctx: ctx, remainder: name.hasSuffix("_mod"))
         case "kk_any_to_string", "kk_any_to_string_nullable":
             // Body uses fixed locals 2...9; extras must cover index 9 for
             // whatever arity was requested first.
             extraLocals = max(0, 10 - argumentCount)
             emitAnyToStringBody(&code, ctx: ctx)
+        case "__kk_any_to_string_throwing":
+            guard argumentCount == 2 else { return nil }
+            extraLocals = 1
+            emitCheckedAnyToStringBody(&code, ctx: ctx)
         case "kk_structural_eq", "kk_structural_ne":
             extraLocals = 0
             emitStructuralEqBody(
@@ -674,7 +780,27 @@ enum WasmRuntimeHelpers {
             extraLocals = 2
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_mutable_list_set":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 1,
+                storageHelper: "__kk_wasm_mutable_list_set_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+                missingThrowable: "__kk_throwable_new"
+            )
+        case "__kk_wasm_mutable_list_set_storage":
+            extraLocals = 1
+            emitMutableListSetBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_list_add":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 2,
+                storageHelper: "__kk_wasm_mutable_list_add_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
+            )
+        case "__kk_wasm_mutable_list_add_storage":
             extraLocals = 5
             emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_list_to_list":
@@ -908,6 +1034,18 @@ enum WasmRuntimeHelpers {
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .entries, argumentCount: argumentCount)
         case "__kk_mutable_map_put":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableMap", methodSlot: 0,
+                storageHelper: "__kk_wasm_mutable_map_put_storage", missingResult: L.nullSentinel,
+                unregisteredStorageTypes: [
+                    stableNominalTypeID("kotlin.collections.Map"),
+                    stableNominalTypeID("kotlin.collections.HashMap"),
+                    stableNominalTypeID("kotlin.collections.LinkedHashMap"),
+                ]
+            )
+        case "__kk_wasm_mutable_map_put_storage":
             extraLocals = 8
             emitMutableMapPutBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_map_remove":
@@ -938,6 +1076,35 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_reglist_add":
             extraLocals = 1
             emitReglistAddBody(&code, ctx: ctx)
+        case let name where wasiMonotonicClockBridgeArities[name] != nil:
+            guard ctx.monotonicClockImport != nil,
+                  wasiMonotonicClockBridgeArities[name] == argumentCount
+            else { return nil }
+            extraLocals = 0
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_monotonic_now", 0)
+        case "$__kk_wasm_monotonic_now":
+            guard let clockImport = ctx.monotonicClockImport, argumentCount == 0 else { return nil }
+            extraLocals = 1
+            // WASI hosts may reject an unaligned pointer to the u64 timestamp.
+            let storage = ctx.dataOffset(for: Array(repeating: 0, count: 15))
+            let address = Int32(truncatingIfNeeded: (storage + 7) & ~7)
+            code.i32Const(1) // WASI CLOCKID_MONOTONIC
+            code.i64Const(1)
+            code.i32Const(address)
+            code.call(clockImport)
+            code.openIf()
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            code.i32Const(address)
+            code.i64Load(offset: 0)
+            code.localTee(0)
+            code.i64Const(Int64.max)
+            code.op(WasmOpcode.i64GtU)
+            code.openIf(result: .i64)
+            code.i64Const(Int64.max)
+            code.elseBranch()
+            code.localGet(0)
+            code.end()
         case "__kk_kclass_create":
             extraLocals = 2
             emitKClassCreateBody(&code, ctx: ctx)
@@ -972,10 +1139,13 @@ enum WasmRuntimeHelpers {
         case "__kk_kparameter_create_typed":
             extraLocals = 1
             emitSmallBoxBody(
-                &code, ctx: ctx, typeID: L.kparameterTypeID, slots: 10,
+                &code, ctx: ctx, typeID: L.kparameterTypeID, slots: 11,
                 fields: [16: 0, 24: 1, 32: 2, 40: 3, 48: 4, 56: 5, 64: 6],
                 boxLocal: argumentCount
             )
+        case "__kk_kparameter_set_type", "__kk_kparameter_get_type":
+            extraLocals = 0
+            emitKParameterReflectedTypeBody(&code, ctx: ctx, set: name == "__kk_kparameter_set_type")
         case "__kk_kparameter_set_array_component":
             extraLocals = 0
             emitStoreAt(&code, baseLocal: 0, byteOffset: 72, valueLocal: 1)
@@ -1105,11 +1275,16 @@ enum WasmRuntimeHelpers {
         case "kk_runtime_register_data_class_fields":
             extraLocals = 2
             emitDataClassRegisterBody(&code, ctx: ctx, argumentCount: argumentCount, withMask: true)
-        case "kk_bitwise_and", "kk_bitwise_or":
+        case "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor":
             extraLocals = 0
             code.localGet(0)
             code.localGet(1)
-            code.op(name == "kk_bitwise_and" ? WasmOpcode.i64And : WasmOpcode.i64Or)
+            let opcode = switch name {
+            case "kk_bitwise_and": WasmOpcode.i64And
+            case "kk_bitwise_or": WasmOpcode.i64Or
+            default: WasmOpcode.i64Xor
+            }
+            code.op(opcode)
         case "kk_any_hashCode":
             extraLocals = 0
             code.localGet(0)
@@ -1545,6 +1720,11 @@ enum WasmRuntimeHelpers {
         case "__kk_collection_size":
             extraLocals = 2
             emitCollectionSizeBody(&code, ctx: ctx)
+        case "kk_char_code":
+            // The Wasm Char ABI carries a raw UTF-16 unit even through its
+            // primitive boxing lane. No text decoding or heap read is needed.
+            extraLocals = 0
+            code.localGet(0)
         case "kk_string_from_flat", "kk_string_to_flat":
             // Flat string aggregates already carry the boxed-handle layout on
             // wasm — `{typeID@-16, data@0, len@8, byteLen@16}` — so the
@@ -1687,6 +1867,9 @@ enum WasmRuntimeHelpers {
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
+        case "__kk_double_ulp", "__kk_float_ulp":
+            extraLocals = 1
+            emitUlpBody(&code, exponentLocal: argumentCount, fractionBits: name == "__kk_double_ulp" ? 52 : 23)
         case "__kk_double_toBits":
             extraLocals = 0
             code.localGet(0)
@@ -1766,7 +1949,10 @@ enum WasmRuntimeHelpers {
                                upper: name == "__kk_wasm_string_upper" || name == "kk_string_uppercase")
         case "__kk_wasm_string_substring", "__kk_wasm_string_substring_to":
             extraLocals = 3
-            emitSubstringBody(&code, ctx: ctx, argumentCount: argumentCount)
+            emitStringByteSliceBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "$__kk_wasm_string_slice_bytes":
+            extraLocals = 3
+            emitStringByteSliceBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_repeat":
             extraLocals = 7
             emitStringRepeatBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -1816,6 +2002,12 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitStringCapitalizeBody(&code, ctx: ctx, argumentCount: argumentCount,
                                      upper: name.hasSuffix("capitalize"))
+        case "kk_char_code":
+            extraLocals = 0
+            code.localGet(0)
+        case "__kk_char_digit_value":
+            extraLocals = 0
+            emitCharDigitValueBody(&code)
         case "__kk_wasm_char_upper", "__kk_wasm_char_lower",
              "__kk_char_uppercase_code", "__kk_char_lowercase_code",
              "__kk_char_titlecase_code":
@@ -2052,12 +2244,15 @@ enum WasmRuntimeHelpers {
             extraLocals = 5
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sortedCopyDesc,
                                   argumentCount: argumentCount)
-        case "__kk_println_any", "__kk_print_any":
+        case "__kk_println_any", "__kk_print_any", "__kk_wasm_println_int", "__kk_wasm_print_int":
             guard ctx.isWASI else { return nil }
             ctx.module.addDataSegment(offset: L.newlineAddress, bytes: [0x0A])
             extraLocals = 1
-            emitPrintAnyBody(&code, ctx: ctx,
-                             newline: name == "__kk_println_any")
+            emitPrintAnyBody(
+                &code, ctx: ctx,
+                newline: name == "__kk_println_any" || name == "__kk_wasm_println_int",
+                stringificationTag: name.hasSuffix("_int") ? 14 : 1
+            )
         case "__kk_wasm_noop":
             extraLocals = 0
             code.i64Const(0)
@@ -2092,6 +2287,12 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_array_identity_to_string":
             extraLocals = 7
             emitArrayIdentityToStringBody(&code, ctx: ctx)
+        case "__kk_math_sqrt":
+            extraLocals = 0
+            code.localGet(0)
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.op(WasmOpcode.f64Sqrt)
+            code.op(WasmOpcode.i64ReinterpretF64)
         case "__kk_wasm_string_to_int", "__kk_string_toInt_flat":
             extraLocals = 6
             emitStringParseIntBody(&code, ctx: ctx, wide: false, orNull: false,
@@ -2169,6 +2370,70 @@ enum WasmRuntimeHelpers {
         return finish(code: &code, extraLocals: extraLocals)
     }
 
+    /// Floor division/remainder over signed runtime words. Int results are
+    /// narrowed by KIR as on Native; Long retains all 64 bits.
+    private static func emitSignedFloorDivMod(
+        _ code: inout WasmCode, ctx: WasmModuleContext, remainder: Bool
+    ) {
+        let lhs = 0, rhs = 1, rawRemainder = 2
+        code.localGet(rhs)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "/ by zero")
+        emitHelperCall(&code, ctx: ctx, "__kk_arithmetic_exception_new_message", 1)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // rem_s handles MIN/-1 (returns zero), but div_s traps.
+        if !remainder {
+            code.localGet(lhs)
+            code.i64Const(.min)
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(rhs)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32And)
+            code.openIf()
+            code.localGet(lhs)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+
+        code.localGet(lhs)
+        code.localGet(rhs)
+        code.op(WasmOpcode.i64RemS)
+        code.localSet(rawRemainder)
+
+        if remainder {
+            code.localGet(rawRemainder)
+        } else {
+            code.localGet(lhs)
+            code.localGet(rhs)
+            code.op(WasmOpcode.i64DivS)
+        }
+        code.localGet(lhs)
+        code.localGet(rhs)
+        code.op(WasmOpcode.i64Xor)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(rawRemainder)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i64)
+        if remainder {
+            code.localGet(rhs)
+        } else {
+            code.i64Const(-1)
+        }
+        code.elseBranch()
+        code.i64Const(0)
+        code.end()
+        code.op(WasmOpcode.i64Add)
+    }
+
     static func finish(code: inout WasmCode, extraLocals: Int) -> [UInt8] {
         var body = WasmCode()
         if extraLocals > 0 {
@@ -2241,5 +2506,58 @@ enum WasmRuntimeHelpers {
         emitAddress(&code, baseLocal: baseLocal, byteOffset: byteOffset)
         code.i64Const(value)
         code.i64Store(offset: 0)
+    }
+}
+
+extension WasmRuntimeHelpers {
+    /// Compute positive spacing from the unbiased magnitude, keeping the raw-bit ABI.
+    static func emitUlpBody(_ code: inout WasmCode, exponentLocal: Int, fractionBits: Int) {
+        let maxExponent: Int64 = fractionBits == 52 ? 2047 : 255
+        code.localGet(0)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64ShrU)
+        code.i64Const(maxExponent)
+        code.op(WasmOpcode.i64And)
+        code.localTee(exponentLocal)
+        code.i64Const(maxExponent)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        // Infinity has infinite spacing; NaN remains NaN.
+        code.localGet(0)
+        code.i64Const((Int64(1) << fractionBits) - 1)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(maxExponent << fractionBits)
+        code.elseBranch()
+        code.i64Const((maxExponent << fractionBits) | (1 << (fractionBits - 1)))
+        code.end()
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(exponentLocal)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64LeU)
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(exponentLocal)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64LeU)
+        code.openIf(result: .i64)
+        code.i64Const(1)
+        code.localGet(exponentLocal)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64Shl)
+        code.elseBranch()
+        code.localGet(exponentLocal)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64Sub)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64Shl)
+        code.end()
     }
 }

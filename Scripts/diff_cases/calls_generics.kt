@@ -1,3 +1,8 @@
+import kotlin.Int.Companion.MAX_VALUE
+import kotlin.Long.Companion.MIN_VALUE as longMin
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.INFINITE
+import kotlin.time.Duration.Companion.ZERO as zeroDuration
 import kotlin.coroutines.*
 import kotlin.reflect.*
 import kotlin.reflect.KCallable
@@ -744,6 +749,33 @@ private class Containing {
     context(_: Context) fun Extended.foo(obj: Any? = null) {}
 }
 @OptIn(kotlin.ExperimentalContextParameters::class)
+private fun <A, R> withNamedContextFixture(ctx: A, block: context(A) () -> R): R = block(ctx)
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(a: Int)
+private fun namedContextFixtureRead() = a
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseNamedContextFunctionParameter() {
+    println(withNamedContextFixture(3) { namedContextFixtureRead() })
+}
+
+private open class ContextSamFixtureReceiver { fun foo(s: String) = s }
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(ctx: T)
+private fun <T> contextSamFixtureGet(): T = ctx
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun interface ContextSamFixture { context(i: ContextSamFixtureReceiver) fun accept(s: String): String }
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private val contextSamFixture = ContextSamFixture { s: String -> contextSamFixtureGet<ContextSamFixtureReceiver>().foo(s) }
+@OptIn(kotlin.ExperimentalContextParameters::class)
+context(i: ContextSamFixtureReceiver)
+private fun invokeContextSamFixture() { println(contextSamFixture.accept("OK")) }
+private fun <T, R> withContextSamFixtureValue(value: T, block: T.() -> R): R = block(value)
+@OptIn(kotlin.ExperimentalContextParameters::class)
+private fun caseContextParameterSamLambda() { withContextSamFixtureValue(ContextSamFixtureReceiver()) { invokeContextSamFixture() } }
+
+@OptIn(kotlin.ExperimentalContextParameters::class)
 private fun caseContextualMemberExtensionDefault() {
     with(Containing()) { with(Context()) { Extended().foo(); println("OK") } }
 }
@@ -1269,6 +1301,36 @@ private fun caseNullableFunctionTypedLocalInvoke() {
     println(z?.invoke(3))
 }
 
+class UnitReceiver { fun touch() {} }
+
+fun emptyUnit(): Unit? = null
+fun presentUnit(): Unit? = Unit
+private fun caseBundledNullableUnitValues() {
+    var unit: Unit? = null
+    println(unit)
+    println(emptyUnit())
+    println(unit?.toString())
+    println(unit ?: Unit)
+    val erased: Any? = unit
+    println(erased)
+    unit = Unit
+    println(unit)
+    println(unit?.toString())
+    println(presentUnit())
+    val boxed: Any? = unit
+    println(boxed)
+    unit = null
+    println(unit)
+    val absent: UnitReceiver? = null
+    val present: UnitReceiver? = UnitReceiver()
+    println(absent?.touch())
+    println(present?.touch())
+    val callback: () -> Unit? = { null }
+    println(callback())
+    println(typeOf<Unit?>().isMarkedNullable)
+    println(typeOf<Unit>().isMarkedNullable)
+}
+
 abstract class Acc<T> { abstract fun add(a: T, b: T): T; fun sumAll(xs: List<T>, zero: T): T { var acc = zero; for (x in xs) acc = add(acc, x); return acc } }
 private class VtableBridgeUnboxParamsDblAcc : Acc<Double>() { override fun add(a: Double, b: Double) = a + b }
 private class VtableBridgeUnboxParamsFltAcc : Acc<Float>() { override fun add(a: Float, b: Float) = a + b }
@@ -1393,9 +1455,38 @@ private fun caseInlineDependentReturnCarrier() {
     println(primitive)
 }
 
+private fun caseDirectImportsCallSingletonExtensionGetters() {
+    println(MAX_VALUE)
+    println(longMin)
+    println(INFINITE)
+    println(zeroDuration)
+    println(MAX_VALUE == Int.MAX_VALUE)
+    println(INFINITE == Duration.INFINITE)
+    println(zeroDuration == Duration.ZERO)
+}
+
+private fun String.maximum(): Int = MAX_VALUE
+private class CompanionImportReceiverReader {
+    fun minimum(): Long = longMin
+    fun printZero() { with("receiver") { println(zeroDuration) } }
+}
+private fun caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes() {
+    println("receiver".maximum())
+    println(CompanionImportReceiverReader().minimum())
+    CompanionImportReceiverReader().printZero()
+    val MAX_VALUE = 7
+    println(MAX_VALUE)
+}
+
 fun main() {
     println("[inline_dependent_return_carrier]")
     caseInlineDependentReturnCarrier()
+    println("[bundled_nullable_unit]")
+    caseBundledNullableUnitValues()
+    println("[DirectImportsCallSingletonExtensionGetters]")
+    caseDirectImportsCallSingletonExtensionGetters()
+    println("[DirectImportsKeepSingletonReceiverInOtherReceiverScopes]")
+    caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes()
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
     println("[function_typed_property_unit_return]")
@@ -1510,6 +1601,10 @@ fun main() {
     println("[vararg_upcast] ${caseVarargUpcast()}")
     println("[contextual_member_extension_default]")
     caseContextualMemberExtensionDefault()
+    println("[named_context_function_parameter]")
+    caseNamedContextFunctionParameter()
+    println("[context_parameter_sam_lambda]")
+    caseContextParameterSamLambda()
     println("[contextual_postfix_increment]")
     caseContextualPostfixIncrement()
     println("[second_context_suspend_extension]")

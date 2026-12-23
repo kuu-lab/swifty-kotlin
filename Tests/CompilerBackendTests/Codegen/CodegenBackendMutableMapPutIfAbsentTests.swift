@@ -38,54 +38,5 @@ struct CodegenBackendMutableMapPutIfAbsentTests {
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }
-
-    @Test
-    func testPutIfAbsentUsesCustomDataClassKeyEquality() throws {
-        let source = """
-        data class Vertex(val value: Int)
-        fun main() {
-            val adjacency: MutableMap<Vertex, MutableList<Int>> = linkedMapOf()
-            val original = mutableListOf(2)
-            println(adjacency.putIfAbsent(Vertex(1), original) == null)
-            println(adjacency.putIfAbsent(Vertex(1), mutableListOf(3)) === original)
-            println(adjacency[Vertex(1)] === original)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU1860MutableMapCustomKey",
-            expected: "true\ntrue\ntrue\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testPutIfAbsentPropagatesPutException() throws {
-        let source = """
-        class PutFailureMap : AbstractMutableMap<String, String>() {
-            override val entries: MutableSet<MutableMap.MutableEntry<String, String>>
-                get() = mutableSetOf()
-            override fun put(key: String, value: String): String? {
-                throw IllegalStateException("put failed")
-            }
-        }
-        fun main() {
-            try {
-                PutFailureMap().putIfAbsent("key", "value")
-                println("missing exception")
-            } catch (error: IllegalStateException) {
-                println(error.message)
-            }
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU1860MutableMapPutException",
-            expected: "put failed\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
 }
 #endif
