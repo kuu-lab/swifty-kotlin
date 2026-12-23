@@ -470,6 +470,24 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitIsAssignableBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        // Flat strings carry a storage tag instead of the nominal type ID
+        // used by ordinary objects. Their declared interfaces do not depend
+        // on a constructor adding object type edges.
+        code.localGet(0)
+        code.i64Const(L.stringTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        for (index, nominalType) in ["kotlin.String", "kotlin.CharSequence", "kotlin.Comparable"].enumerated() {
+            code.localGet(1)
+            code.i64Const(stableNominalTypeID(nominalType))
+            code.op(WasmOpcode.i64Eq)
+            if index != 0 { code.op(WasmOpcode.i32Or) }
+        }
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
         code.localGet(0)
         code.localSet(2)
         code.openLoop()
@@ -594,7 +612,18 @@ extension WasmRuntimeHelpers {
         code.localGet(4)
         code.i64Truthy()
         code.openIf()
+        // Enum objects use a shared storage tag, while their Kotlin class
+        // ID lives in the boxed entry payload. Only the checked enum object
+        // tag authorizes this load; an arbitrary scalar is not a box.
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localTee(2)
+        code.i64Const(L.enumEntryTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.elseBranch()
+        code.localGet(2)
+        code.end()
         code.localGet(3)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_is_assignable", 2)
         code.op(WasmOpcode.return)

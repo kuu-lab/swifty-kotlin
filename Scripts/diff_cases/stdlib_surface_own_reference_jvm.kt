@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve the self-hosted JVM stdlib surface with a separate stock-runtime oracle.
 // DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference
 
+import java.nio.charset.Charset
+import kotlin.text.Charsets
 import kotlin.math.*
 
 private val observedStdlibOutput = mutableListOf<String>()
@@ -52,6 +54,11 @@ private fun caseOwnMathSurface() {
     println(max(1uL, 2uL) == 2uL)
 }
 
+private fun caseOwnStringCharsetCallable() {
+    val encode: (String, Charset) -> ByteArray = String::toByteArray
+    println(encode("é", Charsets.UTF_8).contentToString())
+}
+
 private fun caseOwnCharProgressionStep() {
     try {
         val chars: CharRange = 'a'..'e'
@@ -98,6 +105,20 @@ private fun caseBundledTriple() {
     )
 }
 
+var ownAlsoCalls = 0
+fun ownAlsoSource(): String { ownAlsoCalls++; return "value" }
+fun ownAlsoReturned(): Int { 7.also { return it + 1 }; return 0 }
+private fun caseOwnAlsoReceiverAndNonLocalReturn() {
+    val value = ownAlsoSource().also { println(it) }.also { println(it.length) }
+    println(value)
+    println(ownAlsoCalls)
+    val empty: String? = null
+    println(empty.also { println(it == null) } == null)
+    println(ownAlsoReturned())
+    val callback: (Int) -> Unit = { println(it * 2) }
+    println(9.also(callback))
+}
+
 private enum class ArrayQueryChannel { BLOG, VIDEO }
 private fun caseOwnEnumArrayFirstOrNullAndLastIndex() {
     val channels = ArrayQueryChannel.values()
@@ -136,6 +157,24 @@ class Fake {
         val MIN_VALUE: Int = -7
     }
 }
+private fun caseOwnCollectionDestructuring() {
+    val (a, b, c, d, e) = listOf(1, 2, 3, 4, 5)
+    val entry = mapOf("a" to 1).entries.first()
+    val (key, value) = entry
+    println("$a$b$c$d$e$key$value")
+}
+
+data class Reminder(val id: String)
+private fun caseOwnIterableMapToIdentity() {
+    val reminders = listOf(Reminder("one"), Reminder("two"), Reminder("one"))
+    val inferred = reminders.mapTo(mutableSetOf()) { it.id }
+    println(inferred.joinToString())
+    val destination = mutableListOf<CharSequence>("start")
+    val returned = reminders.mapTo(destination) { it.id }
+    println(returned === destination)
+    println(returned.joinToString())
+}
+
 private fun caseOwnScalarCompanionConstants() {
     println(Int.MIN_VALUE)
     println(Int.MAX_VALUE)
@@ -251,6 +290,8 @@ private fun caseOwnRepeat() { repeat(3) { print(it) }; println() }
 fun main() {
     println("[own_math_surface]")
     caseOwnMathSurface()
+    println("[own_string_charset_callable]")
+    caseOwnStringCharsetCallable()
     println("[own_char_progression_step]")
     caseOwnCharProgressionStep()
     println("[own_materialized_long_range]")
@@ -259,10 +300,16 @@ fun main() {
     caseOwnPrimitiveRangeBounds()
     println("[bundled_triple]")
     caseBundledTriple()
+    println("[own_also_receiver_and_non_local_return]")
+    caseOwnAlsoReceiverAndNonLocalReturn()
     println("[own_enum_array_first_or_null_and_last_index]")
     caseOwnEnumArrayFirstOrNullAndLastIndex()
     println("[put_if_absent_reflection]")
     casePutIfAbsentReflection()
+    println("[own_collection_destructuring]")
+    caseOwnCollectionDestructuring()
+    println("[own_iterable_map_to_identity]")
+    caseOwnIterableMapToIdentity()
     println("[own_scalar_companion_constants]")
     caseOwnScalarCompanionConstants()
     println("[precondition_control_flow]")
