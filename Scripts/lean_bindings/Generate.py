@@ -40,6 +40,10 @@ LEGACY_WORD_PLAN_EXPORTS = {
         "kswiftk_lean_parser_wasm_box_unbox_classify",
         "kswiftk_lean_wasm_box_unbox_classify",
     ),
+    "ParserProofs.Runtime.CollectionLiteralOfFFI.run": (
+        "kswiftk_lean_parser_collection_literal_of_targets",
+        "kswiftk_lean_collection_literal_of_targets",
+    ),
     "ParserProofs.Runtime.WasmMemberThunkFFI.run": (
         "kswiftk_lean_parser_wasm_member_thunk",
         "kswiftk_lean_wasm_member_thunk_compute",
