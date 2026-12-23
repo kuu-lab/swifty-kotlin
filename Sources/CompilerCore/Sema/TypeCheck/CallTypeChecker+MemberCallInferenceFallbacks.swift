@@ -93,7 +93,7 @@ extension CallTypeChecker {
     ) -> TypeID? {
         let sema = ctx.sema
         let interner = ctx.interner
-        var candidates = ctx.cachedScopeLookup(calleeName).filter { candidate in
+        let candidates = ctx.cachedScopeLookup(calleeName).filter { candidate in
             isSyntheticStringMemberCandidate(
                 candidate,
                 named: calleeName,
@@ -101,22 +101,6 @@ extension CallTypeChecker {
                 sema: sema,
                 interner: interner
             )
-        }
-        if candidates.isEmpty {
-            let stringMemberFQName = [
-                interner.intern("kotlin"),
-                interner.intern("text"),
-                calleeName,
-            ]
-            candidates = sema.symbols.lookupAll(fqName: stringMemberFQName).filter { candidate in
-                isSyntheticStringMemberCandidate(
-                    candidate,
-                    named: calleeName,
-                    receiverType: receiverType,
-                    sema: sema,
-                    interner: interner
-                )
-            }
         }
         guard !candidates.isEmpty else {
             return nil
@@ -171,6 +155,13 @@ extension CallTypeChecker {
             sema: ctx.sema, interner: ctx.interner
         ) : nil
         if let rangeType { refinedArgTypes[0] = rangeType }
+        let nonNullReceiver = ctx.sema.types.makeNonNullable(receiverType)
+        // Numeric substring on the structural String type has ordinary extension
+        // candidates. Keep the recovery for range arguments and custom nominal
+        // CharSequence receivers, where it still adjusts the argument or member tier.
+        if isSubstring, rangeType == nil, nonNullReceiver == ctx.sema.types.stringType {
+            return nil
+        }
         if isSubstring {
             let nonNullArgs = refinedArgTypes.map(ctx.sema.types.makeNonNullable)
             guard rangeType != nil || nonNullArgs.allSatisfy({ $0 == ctx.sema.types.intType }) else { return nil }
@@ -178,7 +169,6 @@ extension CallTypeChecker {
             return nil
         }
 
-        let nonNullReceiver = ctx.sema.types.makeNonNullable(receiverType)
         let scopedCandidates = ctx.filterByVisibility(ctx.cachedScopeLookup(request.calleeName)).visible.filter { candidate in
             guard let symbol = ctx.cachedSymbol(candidate),
                   symbol.kind == .function,

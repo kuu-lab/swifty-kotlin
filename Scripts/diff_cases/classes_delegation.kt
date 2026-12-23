@@ -971,7 +971,7 @@ interface Holder {
     val value: Int
 }
 
-interface Named {
+interface StoredPropertyNamed {
     val name: String
 }
 
@@ -995,7 +995,7 @@ fun makeObjectComputed(): Holder = object : Holder {
 
 fun readHolder(h: Holder): Int = h.value
 
-fun makeNamed(): Named = object : Named {
+fun makeNamed(): StoredPropertyNamed = object : StoredPropertyNamed {
     override val name: String = "kotlin"
 }
 
@@ -1958,6 +1958,59 @@ class EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(val major: Int, val mi
     override fun toString(): String = "$major.$minor"
 }
 
+private enum class ArtifactReifiedValuesEntry { A, B }
+private enum class ArtifactReifiedValuesOther { X, Y, Z }
+private enum class ArtifactReifiedValuesEmpty
+
+private inline fun <reified T : Enum<T>> artifactReifiedValues(unused: Int = 0): List<T> = enumValues<T>().toList()
+private inline fun <reified T : Enum<T>> artifactReifiedNestedValues(): List<T> = artifactReifiedValues<T>()
+
+private class ArtifactReifiedValueFactory {
+    companion object {
+        inline fun <reified T : Enum<T>> choices(unused: Int = 0): List<T> = enumValues<T>().toList()
+    }
+}
+
+private fun caseArtifactReifiedEnumValues() {
+    println(artifactReifiedValues<ArtifactReifiedValuesEntry>())
+    println(artifactReifiedValues<ArtifactReifiedValuesOther>())
+    println(artifactReifiedNestedValues<ArtifactReifiedValuesEntry>())
+    println(artifactReifiedValues<ArtifactReifiedValuesEmpty>())
+    println(artifactReifiedValues<kotlin.annotation.AnnotationRetention>())
+    println(ArtifactReifiedValueFactory.choices<ArtifactReifiedValuesEntry>())
+    val first = enumValues<ArtifactReifiedValuesEntry>()
+    first[0] = ArtifactReifiedValuesEntry.B
+    println(artifactReifiedValues<ArtifactReifiedValuesEntry>())
+}
+
+private enum class ArtifactReifiedNoinlineEntry { A, B }
+
+private class ArtifactReifiedNoinlineChoice<T>(
+    val variants: List<T>,
+    val toVariant: (String) -> T,
+    val toString: (T) -> String
+)
+
+private inline fun <reified T : Enum<T>> ArtifactReifiedNoinlineChoice(
+    noinline toVariant: ((String) -> T)? = null,
+    noinline toString: (T) -> String = { it.toString().lowercase() }
+): ArtifactReifiedNoinlineChoice<T> {
+    return ArtifactReifiedNoinlineChoice(
+        enumValues<T>().toList(),
+        toVariant ?: {
+            enumValues<T>().find { e -> toString(e).equals(it, ignoreCase = true) }
+                ?: throw IllegalArgumentException("No enum constant $it")
+        },
+        toString
+    )
+}
+
+private fun caseArtifactReifiedEnumValuesNoinline() {
+    val choice = ArtifactReifiedNoinlineChoice<ArtifactReifiedNoinlineEntry>()
+    println(choice.variants)
+    println(choice.toVariant("b"))
+}
+
 private fun caseEdgeComparableMaxOfMinOfUserDefinedCompareTo() {
     val v1 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 2)
     val v2 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 5)
@@ -2017,6 +2070,14 @@ private fun caseCodegenEnumWidenedToAnyAnswersTypeChecks() {
 
 private enum class EnumAnyMixedDirection { NORTH, SOUTH }
 private enum class EnumAnyMixedColor { RED, GREEN }
+
+private enum class ArtifactEnumPropertyReferenceEntry { I }
+
+private fun caseArtifactEnumPropertyReferenceGet() {
+    val name = (ArtifactEnumPropertyReferenceEntry::name).get(ArtifactEnumPropertyReferenceEntry.I)
+    val ordinal = (ArtifactEnumPropertyReferenceEntry::ordinal).get(ArtifactEnumPropertyReferenceEntry.I)
+    print("$name:$ordinal")
+}
 
 private fun caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly() {
     val mixed: List<Any> = listOf(EnumAnyMixedDirection.NORTH, EnumAnyMixedColor.RED, EnumAnyMixedDirection.SOUTH, EnumAnyMixedColor.GREEN)
@@ -2324,12 +2385,19 @@ fun main() {
     caseEdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrder()
     println("[edge_comparable_max_of_min_of_user_defined_compare_to]")
     caseEdgeComparableMaxOfMinOfUserDefinedCompareTo()
+    println("[artifact_reified_enum_values]")
+    caseArtifactReifiedEnumValues()
+    println("[artifact_reified_enum_values_noinline]")
+    caseArtifactReifiedEnumValuesNoinline()
 
     caseGenericOverrideValueClassReturn()
     println("[codegen_enum_widened_to_any_answers_type_checks]")
     caseCodegenEnumWidenedToAnyAnswersTypeChecks()
     println("[codegen_mixed_enum_classes_in_any_collection_filter_correctly]")
     caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly()
+    print("[enum_property_reference_get] ")
+    caseArtifactEnumPropertyReferenceGet()
+    println() // Delimit the original no-newline result from the following case.
     caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()

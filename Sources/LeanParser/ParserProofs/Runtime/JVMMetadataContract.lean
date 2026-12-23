@@ -1,4 +1,4 @@
-import ParserProofs.JVMMetadataContract
+import ParserProofs.JVMMetadataFunctionPlans
 
 namespace ParserProofs.Runtime.JVMMetadataContract
 
