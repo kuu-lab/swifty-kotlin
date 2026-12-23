@@ -272,7 +272,6 @@ extension JVMBackendTests {
         "m21ControlFlowFinallyAndFailure",
         "m21CaptureGenericHelpersAndReceiverFunctions",
         "m21RestrictedReceiverTypesAndFunctionValues",
-        "m21UserFunctionsShadowBuilderNames",
         "classesConstructorsPropertiesAndDynamicDispatch",
         "initializationOrderCustomAccessorsAndConstructorChains",
         "abstractClassesCovariantBridgesAndInterfaceSuper",
