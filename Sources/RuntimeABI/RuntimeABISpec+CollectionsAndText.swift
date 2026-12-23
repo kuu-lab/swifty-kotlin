@@ -307,6 +307,7 @@ public extension RuntimeABISpec {
         collectionSetABI.th("__kk_emptySet"),
         collectionSetABI.nt("__kk_linked_hash_set_init", "setRaw"),
         collectionSetABI.nt("__kk_set_size", "setRaw"),
+        collectionSetABI.th("__kk_set_iterator_checked", "setRaw outThrown"),
         collectionSetABI.nt("__kk_set_contains", "setRaw element", raw: true),
         collectionSetABI.nt("__kk_set_is_empty", "setRaw", raw: true),
         collectionSetABI.nt("__kk_set_to_string", "setRaw", ret: .opaquePointer),

@@ -146,6 +146,44 @@ extension WasmRuntimeHelpers {
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
 
+    /// Resolve the ordinary Iterable iterator method when a Set is source-defined.
+    /// Native-layout sets retain their existing iteration implementation.
+    static func emitCheckedSetIteratorBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        let methodLocal = argumentCount
+        code.localGet(0)
+        code.i64Const(stableNominalTypeID("kotlin.collections.Iterable"))
+        code.i64Const(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
+        code.localTee(methodLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        for fqName in [
+            "kotlin.collections.Set", "kotlin.collections.MutableSet",
+            "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
+        ] {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(stableNominalTypeID(fqName))
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_list_iterator", 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        emitLiteralString(&code, ctx: ctx, "Set.iterator is unavailable")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_state_exception_new_message")
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.localGet(methodLocal)
+        code.op(WasmOpcode.i32WrapI64)
+        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+    }
+
     /// list/set boxes carry `count@24`, map boxes `count@32`; anything else
     /// falls back to the `Collection` itable getter (method slot 4).
     static func emitCollectionSizeBody(
