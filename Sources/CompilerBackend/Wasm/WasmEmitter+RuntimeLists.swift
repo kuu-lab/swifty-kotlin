@@ -309,14 +309,80 @@ extension WasmRuntimeHelpers {
         code.i64Load(offset: 0)
     }
 
+    static func emitListFreezeOrReadOnlyBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        freeze: Bool
+    ) {
+        // Like Native, a non-list is unchanged by freeze and has no local
+        // read-only flag. The list box may itself be a view.
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LtU)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        for (index, typeID) in [L.listTypeID, L.arrayListTypeID, L.listViewTypeID].enumerated() {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(typeID)
+            code.op(WasmOpcode.i64Eq)
+            if index != 0 { code.op(WasmOpcode.i32Or) }
+        }
+        code.openIf()
+        if freeze {
+            emitAddress(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Or)
+            code.i64Store(offset: 0)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64And)
+            code.op(WasmOpcode.return)
+        }
+        code.end()
+        code.end()
+        if freeze {
+            code.localGet(0)
+        } else {
+            code.i64Const(0)
+        }
+    }
+
+    static func emitEffectiveListReadOnly(_ code: inout WasmCode) {
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.openIf(result: .i64)
+        code.i64Const(1)
+        code.elseBranch()
+        // Sublist boxes retain the root (also for nested sublists). Consult
+        // it at the write, since the view could predate the freeze.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listParentOffset)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Load(offset: UInt64(L.listFlagsOffset))
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.elseBranch()
+        code.i64Const(0)
+        code.end()
+        code.end()
+    }
+
     static func emitMutableListSetBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         argumentCount: Int
     ) {
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64And)
+        emitEffectiveListReadOnly(&code)
         code.i64Truthy()
         code.openIf()
         emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
