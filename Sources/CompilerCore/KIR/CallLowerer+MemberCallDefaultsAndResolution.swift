@@ -300,7 +300,8 @@ extension CallLowerer {
             receiver: loweredReceiverID,
             arguments: vcArguments,
             result: result,
-            canThrow: isIteratorNextName(interner.resolve(calleeName))
+            canThrow: isThrowingBootstrapCallableMember(dispatchCallee, sema: sema)
+                || isIteratorNextName(interner.resolve(calleeName))
                 || isIteratorNextName(interner.resolve(virtualCalleeName))
                 || sema.symbols.externalLinkName(for: dispatchCallee).map(isIteratorNextName) == true
                 // `__kk_list_get` and friends declare outThrown in their ABI;
@@ -312,6 +313,17 @@ extension CallLowerer {
                     && needsThrownChannel(calleeName: calleeName, interner: interner)),
             dispatch: dispatchKind
         )
+    }
+
+    /// The bootstrap reflection interface inherits the same throwing
+    /// itable ABI as the runtime-supplied implementation. Use the
+    /// selected declaration, not a short-name match on the source call.
+    func isThrowingBootstrapCallableMember(_ symbol: SymbolID, sema: SemaModule) -> Bool {
+        guard let owner = sema.types.kCallableInterfaceSymbol,
+              sema.symbols.parentSymbol(for: symbol) == owner,
+              sema.symbols.isSyntheticStubSymbol(symbol)
+        else { return false }
+        return sema.symbols.functionSignature(for: symbol)?.canThrow == true
     }
 
     private func usesRangeStepOperatorBridge(
