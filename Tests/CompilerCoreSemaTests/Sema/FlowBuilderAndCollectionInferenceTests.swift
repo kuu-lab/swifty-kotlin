@@ -653,6 +653,42 @@ struct FoldUninferredAccumulatorInferenceTests {
 @Suite
 struct FilterIsInstanceToInferenceTests {
     @Test
+    func explicitReifiedArgumentMustFitDestination() throws {
+        let path = "/filter-is-instance-to/incompatible.kt"
+        let source = """
+        fun reject(mixed: Iterable<Any?>, destination: MutableList<Int>) {
+            mixed.filterIsInstanceTo<String, MutableList<Int>>(destination = destination)
+        }
+        """
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        try runSema(ctx)
+
+        #expect(
+            ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-TYPE-0001" },
+            "Expected String to be rejected by the Int-only destination: \(ctx.diagnostics.diagnostics)"
+        )
+    }
+
+    @Test
+    func bareCollectionTypesDoNotInventTheExtension() throws {
+        let path = "/filter-is-instance-to/unavailable.kt"
+        let source = """
+        fun broken(input: Iterable<Any?>, output: MutableList<Int>) {
+            input.filterIsInstanceTo(output)
+        }
+        """
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        try runSema(ctx)
+
+        #expect(
+            ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" },
+            "Expected an unresolved member diagnostic without a stdlib declaration: \(ctx.diagnostics.diagnostics)"
+        )
+    }
+
+    @Test
     func emptyDestinationWithoutTypeContextFailsInference() throws {
         let path = "/filter-is-instance-to/inference.kt"
         let source = """

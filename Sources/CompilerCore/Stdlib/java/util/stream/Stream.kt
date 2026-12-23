@@ -100,7 +100,7 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
 
     public fun reduce(accumulator: java.util.function.BinaryOperator<T>): Optional<T> {
         val iterator = consume().iterator()
-        if (!iterator.hasNext()) return Optional.empty()
+        if (!iterator.hasNext()) return Optional.emptyForType()
         var result = iterator.next()
         while (iterator.hasNext()) result = accumulator.apply(result, iterator.next())
         return streamOptionalOf(result)
@@ -108,7 +108,7 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
 
     public fun max(comparator: Comparator<in T>): Optional<T> {
         val iterator = consume().iterator()
-        if (!iterator.hasNext()) return Optional.empty()
+        if (!iterator.hasNext()) return Optional.emptyForType()
         var best = iterator.next()
         while (iterator.hasNext()) {
             val candidate = iterator.next()
@@ -119,7 +119,7 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
 
     public fun min(comparator: Comparator<in T>): Optional<T> {
         val iterator = consume().iterator()
-        if (!iterator.hasNext()) return Optional.empty()
+        if (!iterator.hasNext()) return Optional.emptyForType()
         var best = iterator.next()
         while (iterator.hasNext()) {
             val candidate = iterator.next()
@@ -130,12 +130,21 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
 
     public fun findFirst(): Optional<T> {
         val iterator = consume().iterator()
-        return if (iterator.hasNext()) streamOptionalOf(iterator.next()) else Optional.empty()
+        return if (iterator.hasNext()) streamOptionalOf(iterator.next()) else Optional.emptyForType()
     }
 
     public fun findAny(): Optional<T> = findFirst()
 
-    public fun toArray(): Array<T> = consume().toList().toTypedArray()
+    // The no-generator JDK overload returns Object[], not an array reified to T.
+    public fun toArray(): Array<Any?> {
+        val items = consume().toList()
+        val result = arrayOfNulls<Any?>(items.size)
+        var index = 0
+        for (item in items) {
+            result[index++] = item
+        }
+        return result
+    }
 
     public fun iterator(): Iterator<T> = consume().iterator()
 
