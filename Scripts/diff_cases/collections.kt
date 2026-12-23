@@ -5849,7 +5849,16 @@ private fun caseCollectionZip() {
     }
 }
 
+private fun caseMigratedDeferredStdlibInline() {
+    println(lazy { 5 }.value)
+    println(listOf(1, 2, 3).map { it * 2 })
+    println(run { 7 })
+}
+
 fun main() {
+    println("[migrated_deferred_stdlib_inline]")
+    caseMigratedDeferredStdlibInline()
+
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")
