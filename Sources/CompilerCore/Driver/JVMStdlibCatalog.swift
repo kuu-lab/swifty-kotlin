@@ -38,6 +38,17 @@ package enum JVMStdlibCatalog {
         return try Data(contentsOf: resourceRoot().appendingPathComponent(commonSource ? path : "jvm/" + path))
     }
 
+    static func readDeclaration(_ declaration: Declaration) throws -> Data {
+        let source = try read(declaration.path, commonSource: declaration.commonSource == true)
+        guard declaration.path.hasSuffix(BundledStdlibTemplate.fileSuffix) else { return source }
+        let expanded = try BundledStdlibTemplate.expand(source, at: declaration.path)
+        // Each JVM manifest entry owns one virtual path and one facade.
+        guard expanded.count == 1, let expansion = expanded.first else {
+            throw JVMFrontendError(message: "JVM declaration template must expand to one source: " + declaration.path)
+        }
+        return expansion.contents
+    }
+
     package static func runtimeSourceFingerprint() throws -> String {
         let root = try resourceRoot()
         let jvm = root.appendingPathComponent("jvm")
@@ -86,7 +97,7 @@ package enum JVMStdlibCatalog {
             }
             if let identifiers = declaration.consumerIdentifiers,
                !ctx.options.stdlibOnly, identifiers.isDisjoint(with: referencedIdentifiers) { continue }
-            var source = try read(declaration.path, commonSource: declaration.commonSource == true)
+            var source = try readDeclaration(declaration)
             if !ctx.options.stdlibOnly, let extra = declaration.appendForConsumers {
                 let content = String(decoding: try read(extra), as: UTF8.self)
                 source.append(Data(content.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().joined(separator: "\n").utf8))

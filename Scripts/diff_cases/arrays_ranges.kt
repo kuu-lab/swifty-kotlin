@@ -5581,6 +5581,25 @@ private fun readonlyVarargArraySearch(vararg values: String) {
     println(values.all { it == "present" })
 }
 
+private fun nativePrimitiveArrayFindExit(input: IntArray): Int {
+    input.find { if (it > 0) return it; false }
+    return -1
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun nativePrimitiveArrayFindLastExit(input: ULongArray): ULong? {
+    input.findLast { if (it > 0uL) return it; false }
+    return null
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayFindInlineReturns() {
+    println(nativePrimitiveArrayFindExit(intArrayOf(-4, 3, 7)))
+    println(nativePrimitiveArrayFindExit(intArrayOf(-4, 0)))
+    println(nativePrimitiveArrayFindLastExit(ulongArrayOf(1uL, ULong.MAX_VALUE, 0uL)))
+    println(nativePrimitiveArrayFindLastExit(ulongArrayOf(0uL)))
+}
+
 private fun caseNullableReferenceArrayEmptiness() {
     fun summarize(value: Array<out Number>?) {
         println(value.isNullOrEmpty().toString())
@@ -5596,6 +5615,8 @@ fun main() {
     caseNullableReferenceArrayEmptiness()
     println("[readonly_vararg_array_search]")
     readonlyVarargArraySearch("present", "other", "present", "prefix")
+    println("[primitive_array_find_inline_returns]")
+    casePrimitiveArrayFindInlineReturns()
     println("[array_index_of_first_short_circuit]")
     caseArrayIndexOfFirstShortCircuit()
     println("[artifact_range_hof_reduce]")
