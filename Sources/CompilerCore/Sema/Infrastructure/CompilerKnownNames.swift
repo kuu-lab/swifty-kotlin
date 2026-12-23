@@ -1528,10 +1528,6 @@ package struct KnownCompilerNames {
             "toList",
             "toCollection",
             "toByteArray",
-            "toUByteArray",
-            "toUShortArray",
-            "toUIntArray",
-            "toULongArray",
             "reversed",
             "asReversed",
             "sorted",
@@ -1589,7 +1585,6 @@ package struct KnownCompilerNames {
         // bundled declarations and their exact result types.
         mapMembers = Set([
             "contains",
-            "count",
             "iterator",
             "filter",
             "firstNotNullOf",
@@ -1784,9 +1779,7 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "takeWhile",
             "takeLastWhile",
-            "dropWhile",
             "dropLastWhile",
             "distinctBy",
             "zipWithNext",
@@ -1886,8 +1879,6 @@ package struct KnownCompilerNames {
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
-            "map",
-            "mapIndexed",
             "mapNotNull",
             "flatMap",
             "find",
@@ -2100,7 +2091,6 @@ package struct KnownCompilerNames {
         builtinFlowMemberNames = Set([
             "map",
             "filter",
-            "take",
             "collect",
             "collectLatest",
             "toList",
@@ -2145,7 +2135,6 @@ package struct KnownCompilerNames {
         arrayFallbackMemberNames = Set([
             "toMutableList",
             "copyOf",
-            "copyOfRange",
             "fill",
             "get",
             "contains",

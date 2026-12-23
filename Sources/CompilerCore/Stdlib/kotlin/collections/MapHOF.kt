@@ -65,19 +65,6 @@ public inline fun <K, V> Map<K, V>.none(predicate: (Map.Entry<K, V>) -> Boolean)
     return true
 }
 
-@kotlin.internal.InlineOnly
-public inline fun <K, V> Map<out K, V>.count(): Int {
-    return this.size
-}
-
-public inline fun <K, V> Map<out K, V>.count(predicate: (Map.Entry<K, V>) -> Boolean): Int {
-    var count = 0
-    for (entry in this.entries) {
-        if (predicate(entry)) count++
-    }
-    return count
-}
-
 public inline fun <K, V, R : Any> Map<out K, V>.firstNotNullOf(
     transform: (Map.Entry<K, V>) -> R?
 ): R {
@@ -232,26 +219,6 @@ public inline fun <K, V, R> Map<K, V>.mapValues(transform: (Map.Entry<K, V>) -> 
         result[entry.key] = transform(entry)
     }
     return result as Map<K, R>
-}
-
-public inline fun <K, V, R, M : MutableMap<in R, in V>> Map<out K, V>.mapKeysTo(
-    destination: M,
-    transform: (Map.Entry<K, V>) -> R
-): M {
-    for (entry in this.entries) {
-        destination.put(transform(entry), entry.value)
-    }
-    return destination
-}
-
-public inline fun <K, V, R, M : MutableMap<in K, in R>> Map<out K, V>.mapValuesTo(
-    destination: M,
-    transform: (Map.Entry<K, V>) -> R
-): M {
-    for (entry in this.entries) {
-        destination.put(entry.key, transform(entry))
-    }
-    return destination
 }
 
 public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.mapTo(

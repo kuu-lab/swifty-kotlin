@@ -637,6 +637,10 @@ private fun case_sequence_views_laziness_and_once() {
     val once = source.constrainOnce()
     println("${source.iteratorCalls}/${source.nextCalls}")
     val first = once.iterator()
+    println("${source.iteratorCalls}/${source.nextCalls}")
+    println(first.hasNext())
+    println(first.hasNext())
+    println("${source.iteratorCalls}/${source.nextCalls}")
     println(first.next())
     println(rejectSecond(once))
     println("${source.iteratorCalls}/${source.nextCalls}")
@@ -644,6 +648,14 @@ private fun case_sequence_views_laziness_and_once() {
     val adapted = raw.asSequence()
     println(adapted.toList())
     println(rejectSecond(adapted))
+
+    val shortSource = CountingSequence(listOf("x", "y", "z"))
+    val shortOnce = shortSource.constrainOnce()
+    val mapped = shortOnce.map { it.uppercase() }.take(1)
+    println("${shortSource.iteratorCalls}/${shortSource.nextCalls}")
+    println(mapped.toList())
+    println("${shortSource.iteratorCalls}/${shortSource.nextCalls}")
+    println(rejectSecond(shortOnce))
 }
 
 private fun <T> Sequence<T>.identityThroughReceiver(): Sequence<T> = asSequence()

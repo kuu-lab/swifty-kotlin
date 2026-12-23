@@ -5539,7 +5539,19 @@ private fun readonlyVarargArraySearch(vararg values: String) {
     println(values.all { it == "present" })
 }
 
+private fun caseNullableReferenceArrayEmptiness() {
+    fun summarize(value: Array<out Number>?) {
+        println(value.isNullOrEmpty().toString())
+        if (!value.isNullOrEmpty()) println(value.size.toString())
+    }
+    summarize(null)
+    summarize(emptyArray<Int>())
+    summarize(arrayOf(1, 2))
+}
+
 fun main() {
+    println("[nullable_reference_array_emptiness]")
+    caseNullableReferenceArrayEmptiness()
     println("[readonly_vararg_array_search]")
     readonlyVarargArraySearch("present", "other", "present", "prefix")
     println("[array_index_of_first_short_circuit]")
