@@ -161,6 +161,63 @@ private fun caseCompanionConstructorArgumentInitializationOrder() {
 }
 
 enum class MigrationEnumCompanionD { A, B; companion object { fun f(): Int = 1 } }
+// KUU-2037: abstract Enum receivers must read tagged enum boxes, not stored fields.
+fun <T : Enum<T>> enumName(value: T): String = value.name
+fun <T : Enum<T>> enumOrdinal(value: T): Int = value.ordinal
+fun <T : Enum<T>> names(values: Array<T>): String = values.joinToString { it.name }
+fun <T : Enum<T>> ordinals(values: Array<T>): String = values.joinToString { it.ordinal.toString() }
+fun <T : Enum<T>> T.implicitName(): String = name
+fun <T : Enum<T>> T.implicitOrdinal(): Int = ordinal
+fun <T : Enum<T>> T.same(other: T): Boolean = this == other
+fun <T : Enum<T>> safeName(value: T?): String? = value?.name
+fun <T : Enum<T>> safeOrdinal(value: T?): Int? = value?.ordinal
+fun baseName(value: Enum<*>): String = value.name
+fun baseOrdinal(value: Enum<*>): Int = value.ordinal
+fun Enum<*>.baseImplicitName(): String = name
+fun Enum<*>.baseImplicitOrdinal(): Int = ordinal
+inline fun <T : Enum<T>> inlineName(value: T): String = value.name
+inline fun inlineBaseName(value: Enum<*>): String = value.name
+inline fun <T : Enum<T>> T.inlineImplicitName(): String = name
+class Named(val name: String, val ordinal: Int)
+enum class E { A, B }
+enum class Other { A, C; override fun toString(): String = "override" }
+private fun caseGenericEnumBaseProperties() {
+    println(enumName(E.A))
+    println(enumName(E.B))
+    println(enumOrdinal(E.A))
+    println(enumOrdinal(E.B))
+    println(names(E.values()))
+    println(ordinals(E.values()))
+    println(E.B.implicitName())
+    println(E.B.implicitOrdinal())
+    println(safeName(E.B))
+    println(safeName<E>(null))
+    println(safeOrdinal(E.A))
+    println(safeOrdinal<E>(null))
+    println(baseName(Other.C))
+    println(baseOrdinal(Other.C))
+    println(enumName(Other.C))
+    println(Other.C.toString())
+    val boxed: Any = E.B
+    println(enumName(boxed as E))
+    println(E.B.name)
+    println(E.B.ordinal)
+    val named = Named("field", 7)
+    println(named.name)
+    println(named.ordinal)
+    println(inlineName(E.A))
+    println(inlineBaseName(E.B))
+    println(E.B.inlineImplicitName())
+    val otherBoxed: Any = Other.C
+    println(otherBoxed)
+    println(names(Other.values()))
+    println(E.A.baseImplicitName())
+    println(Other.C.baseImplicitOrdinal())
+    println((boxed as E).same(E.B))
+    println((otherBoxed as Other).same(Other.C))
+    println(E.B.same(E.B))
+}
+
 private fun case_enum_companion_class_name() {
     println(MigrationEnumCompanionD.f())
 }
@@ -203,6 +260,19 @@ enum class MigrationEnumSquare(override val side: Int) : MigrationEnumShape {
     override fun area(scale: Int): Int = side * side * scale
 }
 fun migrationEnumShapeTotal(vararg shapes: MigrationEnumShape): Int = shapes.sumOf { it.area(1) }
+
+private enum class DiffEnumPropertyColor { RED, GREEN, BLUE }
+
+private fun case_concrete_enum_name_and_ordinal() {
+    println(DiffEnumPropertyColor.RED.name)
+    println(DiffEnumPropertyColor.RED.ordinal)
+    println(DiffEnumPropertyColor.GREEN.name)
+    println(DiffEnumPropertyColor.GREEN.ordinal)
+}
+
+private interface DiffBuiltinEnumOrdinal { val ordinal: Int }
+private enum class DiffBuiltinEnumOrdinalEntry : DiffBuiltinEnumOrdinal { X }
+private fun case_builtin_enum_ordinal_through_interface() { println((DiffBuiltinEnumOrdinalEntry.X as DiffBuiltinEnumOrdinal).ordinal) }
 
 private fun case_enum_interface_dispatch_collections_vararg() {
     val shapes: List<MigrationEnumShape> = listOf(MigrationEnumSquare.SMALL, MigrationEnumSquare.BIG)
@@ -914,7 +984,7 @@ interface Holder {
     val value: Int
 }
 
-interface Named {
+interface StoredPropertyNamed {
     val name: String
 }
 
@@ -938,7 +1008,7 @@ fun makeObjectComputed(): Holder = object : Holder {
 
 fun readHolder(h: Holder): Int = h.value
 
-fun makeNamed(): Named = object : Named {
+fun makeNamed(): StoredPropertyNamed = object : StoredPropertyNamed {
     override val name: String = "kotlin"
 }
 
@@ -1224,6 +1294,72 @@ val extensionDelegate5_value2: String by ::extensionDelegate5_TOP_LEVEL_PROPERTY
 fun extensionDelegate5_box(): String {
     if (extensionDelegate5_sideEffect != "OK") return "Object initialization failed"
     return extensionDelegate5_value1 + extensionDelegate5_value2
+}
+
+private fun conditionalDelegateFoo(): Int = 1
+private fun conditionalDelegateBar(): Int = 2
+private class ConditionalCallableDelegateTest(b: Boolean) {
+    val test_1 by lazy { val a = if (b) { ::conditionalDelegateFoo } else { ::conditionalDelegateBar }; a }
+    val test_2 by lazy { val a = if (b) ::conditionalDelegateFoo else ::conditionalDelegateBar; a }
+    val test_3 by lazy { val a = when { b -> { ::conditionalDelegateFoo } else -> { ::conditionalDelegateBar } }; a }
+}
+private fun caseCallableReferencesInConditionalLazyDelegates() {
+    println(ConditionalCallableDelegateTest(true).test_1())
+    println(ConditionalCallableDelegateTest(false).test_1())
+    println(ConditionalCallableDelegateTest(true).test_2())
+    println(ConditionalCallableDelegateTest(false).test_2())
+    println(ConditionalCallableDelegateTest(true).test_3())
+    println(ConditionalCallableDelegateTest(false).test_3())
+}
+
+private class StringProp {
+    operator fun getValue(thisRef: Any?, property: Any?): String = "hello"
+}
+private fun caseLocalCustomDelegateReturnsString() {
+    val x by StringProp()
+    println(x)
+}
+
+private class IntProp {
+    operator fun getValue(thisRef: Any?, property: Any?): Int = 42
+}
+private fun caseLocalCustomDelegateReturnsUnboxedInt() {
+    val x by IntProp()
+    println(x)
+    println(x + 1)
+}
+
+private class MyLazy<T>(private val initializer: () -> T) {
+    private var cached: Any? = null
+    private var done: Boolean = false
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): T {
+        if (!done) { cached = initializer(); done = true }
+        @Suppress("UNCHECKED_CAST")
+        return cached as T
+    }
+}
+private fun <T> myLazy(initializer: () -> T): MyLazy<T> = MyLazy(initializer)
+private var trailingLambdaEvaluations = 0
+private val trailingLambdaTop: String by MyLazy { val value = "top"; value }
+private val trailingLambdaEvaluated: Int by myLazy { trailingLambdaEvaluations = trailingLambdaEvaluations + 1; trailingLambdaEvaluations }
+private val trailingLambdaParenthesizedCtor: String by MyLazy({ "parenthesized-ctor" })
+private val trailingLambdaParenthesizedFactory: String by myLazy({ "parenthesized-factory" })
+private class TrailingLambdaDelegateBox(val prefix: String) {
+    val member: String by myLazy { val value = prefix; value + "-member" }
+}
+private fun trailingLambdaLocal(prefix: String): String {
+    val value: String by myLazy { val localValue = prefix; localValue + "-local" }
+    return value
+}
+private fun caseTrailingLambdaDelegatesAcrossPropertyScopes() {
+    println(trailingLambdaTop)
+    println(trailingLambdaEvaluated)
+    println(trailingLambdaEvaluated)
+    println(trailingLambdaEvaluations)
+    println(TrailingLambdaDelegateBox("member").member)
+    println(trailingLambdaLocal("capture"))
+    println(trailingLambdaParenthesizedCtor)
+    println(trailingLambdaParenthesizedFactory)
 }
 
 private fun case_migrated_constant_property_reference_delegate() {
@@ -1636,6 +1772,49 @@ class EdgeLocalProvideDelegateStringStrDelegate(private val v: String) {
 class EdgeLocalProvideDelegateStringStrFactory(private val v: String) {
     operator fun provideDelegate(thisRef: Any?, prop: KProperty<*>): EdgeLocalProvideDelegateStringStrDelegate = EdgeLocalProvideDelegateStringStrDelegate(v.uppercase())
 }
+private open class DelegatedStorageBase
+private object DelegatedStorageO : DelegatedStorageBase()
+private object DelegatedStorageK : DelegatedStorageBase()
+
+private class DelegatedStorageValue(private val value: String) {
+    operator fun getValue(thisRef: DelegatedStorageBase, property: Any): String = value
+}
+
+private val DelegatedStorageO.prop by DelegatedStorageValue("O")
+private val DelegatedStorageK.prop by DelegatedStorageValue("K")
+
+private fun caseSameNamedExtensionDelegatesSeparateStorage() {
+    print(DelegatedStorageO.prop + DelegatedStorageK.prop)
+}
+
+private val delegatedReferenceTopLevel: String.() -> String = { this }
+private val String.delegatedReferenceGetter: String.() -> String
+    get() = { this + this@delegatedReferenceGetter }
+
+private val String.delegatedReferenceExtension: String.() -> String by String::delegatedReferenceGetter
+private val String.delegatedReferenceFunction: (String) -> String by String::delegatedReferenceGetter
+
+private fun caseDelegatedExtensionPropertyReferenceDelegate() {
+    val a: (String) -> String by ::delegatedReferenceTopLevel
+    val b: String.() -> String by ::delegatedReferenceTopLevel
+    print(a("1") + "2".b() + "4".delegatedReferenceExtension("3") + "6".delegatedReferenceFunction("5"))
+}
+
+private class MutablePropertyRefReceiver { var x: String = "Fail" }
+
+private class MutablePropertyRefOwner {
+    var MutablePropertyRefReceiver.y: String by MutablePropertyRefReceiver::x
+
+    fun setAndRead(a: MutablePropertyRefReceiver): String {
+        a.y = "OK"
+        return a.y
+    }
+}
+
+private fun caseMemberExtensionDelegateMutablePropertyRef() {
+    print(MutablePropertyRefOwner().setAndRead(MutablePropertyRefReceiver()))
+}
+
 private fun caseEdgeLocalProvideDelegateString() {
     val name by EdgeLocalProvideDelegateStringStrFactory("hello")
     println(name)
@@ -1901,6 +2080,59 @@ class EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(val major: Int, val mi
     override fun toString(): String = "$major.$minor"
 }
 
+private enum class ArtifactReifiedValuesEntry { A, B }
+private enum class ArtifactReifiedValuesOther { X, Y, Z }
+private enum class ArtifactReifiedValuesEmpty
+
+private inline fun <reified T : Enum<T>> artifactReifiedValues(unused: Int = 0): List<T> = enumValues<T>().toList()
+private inline fun <reified T : Enum<T>> artifactReifiedNestedValues(): List<T> = artifactReifiedValues<T>()
+
+private class ArtifactReifiedValueFactory {
+    companion object {
+        inline fun <reified T : Enum<T>> choices(unused: Int = 0): List<T> = enumValues<T>().toList()
+    }
+}
+
+private fun caseArtifactReifiedEnumValues() {
+    println(artifactReifiedValues<ArtifactReifiedValuesEntry>())
+    println(artifactReifiedValues<ArtifactReifiedValuesOther>())
+    println(artifactReifiedNestedValues<ArtifactReifiedValuesEntry>())
+    println(artifactReifiedValues<ArtifactReifiedValuesEmpty>())
+    println(artifactReifiedValues<kotlin.annotation.AnnotationRetention>())
+    println(ArtifactReifiedValueFactory.choices<ArtifactReifiedValuesEntry>())
+    val first = enumValues<ArtifactReifiedValuesEntry>()
+    first[0] = ArtifactReifiedValuesEntry.B
+    println(artifactReifiedValues<ArtifactReifiedValuesEntry>())
+}
+
+private enum class ArtifactReifiedNoinlineEntry { A, B }
+
+private class ArtifactReifiedNoinlineChoice<T>(
+    val variants: List<T>,
+    val toVariant: (String) -> T,
+    val toString: (T) -> String
+)
+
+private inline fun <reified T : Enum<T>> ArtifactReifiedNoinlineChoice(
+    noinline toVariant: ((String) -> T)? = null,
+    noinline toString: (T) -> String = { it.toString().lowercase() }
+): ArtifactReifiedNoinlineChoice<T> {
+    return ArtifactReifiedNoinlineChoice(
+        enumValues<T>().toList(),
+        toVariant ?: {
+            enumValues<T>().find { e -> toString(e).equals(it, ignoreCase = true) }
+                ?: throw IllegalArgumentException("No enum constant $it")
+        },
+        toString
+    )
+}
+
+private fun caseArtifactReifiedEnumValuesNoinline() {
+    val choice = ArtifactReifiedNoinlineChoice<ArtifactReifiedNoinlineEntry>()
+    println(choice.variants)
+    println(choice.toVariant("b"))
+}
+
 private fun caseEdgeComparableMaxOfMinOfUserDefinedCompareTo() {
     val v1 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 2)
     val v2 = EdgeComparableMaxOfMinOfUserDefinedCompareToVersion(1, 5)
@@ -1960,6 +2192,14 @@ private fun caseCodegenEnumWidenedToAnyAnswersTypeChecks() {
 
 private enum class EnumAnyMixedDirection { NORTH, SOUTH }
 private enum class EnumAnyMixedColor { RED, GREEN }
+
+private enum class ArtifactEnumPropertyReferenceEntry { I }
+
+private fun caseArtifactEnumPropertyReferenceGet() {
+    val name = (ArtifactEnumPropertyReferenceEntry::name).get(ArtifactEnumPropertyReferenceEntry.I)
+    val ordinal = (ArtifactEnumPropertyReferenceEntry::ordinal).get(ArtifactEnumPropertyReferenceEntry.I)
+    print("$name:$ordinal")
+}
 
 private fun caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly() {
     val mixed: List<Any> = listOf(EnumAnyMixedDirection.NORTH, EnumAnyMixedColor.RED, EnumAnyMixedDirection.SOUTH, EnumAnyMixedColor.GREEN)
@@ -2134,7 +2374,40 @@ private fun caseGenericCovariantAbstractBridge(): Any {
     return value.foo()
 }
 
+open class GenericDelegatedContent { override fun toString() = "OK" }
+interface GenericDelegatedBox<E> { fun get(): E }
+interface GenericDelegatedContentBox<T : GenericDelegatedContent> : GenericDelegatedBox<T>
+object GenericDelegatedContentImpl : GenericDelegatedContentBox<GenericDelegatedContent> { override fun get(): GenericDelegatedContent = GenericDelegatedContent() }
+class GenericDelegatedContentUser<T : GenericDelegatedContent> : GenericDelegatedContentBox<T> by (GenericDelegatedContentImpl as GenericDelegatedContentBox<T>)
+private fun caseGenericDelegatePreservesReturnDispatch() { println(GenericDelegatedContentUser<GenericDelegatedContent>().get().toString()) }
+
+// KUU-3282: context member extensions retain dispatch, extension, and context receivers through interface dispatch.
+class ContextExtensionReceiver(val a: String)
+interface ContextExtensionInterface<T> { context(a: ContextExtensionReceiver) fun T.foo(): String }
+object ContextExtensionObject : ContextExtensionInterface<ContextExtensionReceiver> { context(a: ContextExtensionReceiver) override fun ContextExtensionReceiver.foo() = a.a }
+
+fun contextExtensionThroughInterface(i: ContextExtensionInterface<ContextExtensionReceiver>): String = with(ContextExtensionReceiver("OK")) {
+    with(i) { ContextExtensionReceiver("x").foo() }
+}
+
+private fun caseContextMemberExtensionKeepsReceivers() {
+    with(ContextExtensionReceiver("OK")) {
+        with(ContextExtensionObject as ContextExtensionInterface<ContextExtensionReceiver>) {
+            println(ContextExtensionReceiver("x").foo())
+        }
+    }
+    println(contextExtensionThroughInterface(ContextExtensionObject))
+}
+
 fun main() {
+    println("[callable_references_in_conditional_lazy_delegates]")
+    caseCallableReferencesInConditionalLazyDelegates()
+    println("[local_custom_delegate_returns_string]")
+    caseLocalCustomDelegateReturnsString()
+    println("[local_custom_delegate_returns_unboxed_int]")
+    caseLocalCustomDelegateReturnsUnboxedInt()
+    println("[trailing_lambda_delegates_across_property_scopes]")
+    caseTrailingLambdaDelegatesAcrossPropertyScopes()
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
     println("[object_literal_lambda_super_ctor_capture]")
@@ -2235,6 +2508,15 @@ fun main() {
     caseEdgeMemberLazyDelegateUsesTypedInstanceState()
     println("[edge_member_lazy_delegate_per_instance_storage]")
     caseEdgeMemberLazyDelegatePerInstanceStorage()
+    println("[same_named_extension_delegates_separate_storage]")
+    caseSameNamedExtensionDelegatesSeparateStorage()
+    println() // Delimit the original print-only observation.
+    println("[delegated_extension_property_reference_delegate]")
+    caseDelegatedExtensionPropertyReferenceDelegate()
+    println() // Delimit the original print-only observation.
+    println("[member_extension_delegate_mutable_property_reference]")
+    caseMemberExtensionDelegateMutablePropertyRef()
+    println() // Delimit the original print-only observation.
     println("[edge_local_provide_delegate_string]")
     caseEdgeLocalProvideDelegateString()
     println("[edge_local_provide_delegate_var_set_value]")
@@ -2267,12 +2549,19 @@ fun main() {
     caseEdgeComparisonOperatorsCompareToInterfaceDefaultSwappedDeclarationOrder()
     println("[edge_comparable_max_of_min_of_user_defined_compare_to]")
     caseEdgeComparableMaxOfMinOfUserDefinedCompareTo()
+    println("[artifact_reified_enum_values]")
+    caseArtifactReifiedEnumValues()
+    println("[artifact_reified_enum_values_noinline]")
+    caseArtifactReifiedEnumValuesNoinline()
 
     caseGenericOverrideValueClassReturn()
     println("[codegen_enum_widened_to_any_answers_type_checks]")
     caseCodegenEnumWidenedToAnyAnswersTypeChecks()
     println("[codegen_mixed_enum_classes_in_any_collection_filter_correctly]")
     caseCodegenMixedEnumClassesInAnyCollectionFilterCorrectly()
+    print("[enum_property_reference_get] ")
+    caseArtifactEnumPropertyReferenceGet()
+    println() // Delimit the original no-newline result from the following case.
     caseGenericValueClassErasedRead()
     println("[kuu_2914_virtual_call_during_super_init]")
     case_codegen_kuu_2914_virtual_call_during_super_init()
@@ -2286,6 +2575,14 @@ fun main() {
     case_codegen_anonymous_object_interface_delegation_members()
     println("[migrated_object_literal_override_dispatches_through_base_typed_static_type]")
     caseMigratedObjectLiteralOverrideDispatchesThroughBaseTypedStaticType()
+    println("[object_literal_multiline_after_equals]")
+    caseObjectLiteralMultilineAfterEquals()
+    println("[object_literal_bare_lambda_override]")
+    caseObjectLiteralBareLambdaOverride()
+    println("[object_literal_empty_body_constructor_args]")
+    caseObjectLiteralEmptyBodyConstructorArgs()
+    println("[object_literal_apply_outer_capture]")
+    caseObjectLiteralApplyOuterCapture()
     println("[migrated_object_literal_runs_superclass_constructor_with_arguments]")
     caseMigratedObjectLiteralRunsSuperclassConstructorWithArguments()
     println("[migrated_object_literal_superclass_constructor_argument_resolves_generic_outer_parameter]")
@@ -2383,10 +2680,20 @@ fun main() {
     caseInterfacePropertyOverriddenByConstructorPropertyThroughInterface()
     println("[enum_companion_class_name]")
     case_enum_companion_class_name()
+    println("[generic_enum_base_properties]")
+    caseGenericEnumBaseProperties()
     println("[enum_companion_and_synthetic_members]")
     case_enum_companion_and_synthetic_members()
+    println("[concrete_enum_name_and_ordinal]")
+    case_concrete_enum_name_and_ordinal()
+    println("[builtin_enum_ordinal_through_interface]")
+    case_builtin_enum_ordinal_through_interface()
     println("[enum_interface_dispatch_collections_vararg]")
     case_enum_interface_dispatch_collections_vararg()
+    println("[generic_delegate_return_dispatch]")
+    caseGenericDelegatePreservesReturnDispatch()
+    println("[context_member_extension_interface_dispatch]")
+    caseContextMemberExtensionKeepsReceivers()
 }
 
 data class LoweredDouble(val value: Double)
@@ -2523,4 +2830,38 @@ private fun caseBundledMemberFieldCompoundAssignConvertsPrimitiveAndClassRHS() {
     val nf: BundledCompoundFoo? = null
     h4.s += nf
     println(h4.s)
+}
+
+open class MultilineObjectBase { open fun describe(): String = "base" }
+fun makeMultilineObject(): MultilineObjectBase =
+    object : MultilineObjectBase() {
+        override fun describe(): String = "anon"
+    }
+private fun caseObjectLiteralMultilineAfterEquals() { println(makeMultilineObject().describe()) }
+
+open class BareLambdaObjectBase { open fun f(): String = "base" }
+fun makeBareLambdaObject(): () -> BareLambdaObjectBase = { object : BareLambdaObjectBase() { override fun f(): String = "anon" } }
+private fun caseObjectLiteralBareLambdaOverride() { println(makeBareLambdaObject()().f()) }
+
+open class EmptyBodyObjectBase(val v: Int)
+fun makeEmptyBodyObject(x: Int): EmptyBodyObjectBase = object : EmptyBodyObjectBase(x) {}
+private fun caseObjectLiteralEmptyBodyConstructorArgs() { println(makeEmptyBodyObject(7).v) }
+
+abstract class ApplyCaptureBase(val lambda: () -> Boolean) { abstract fun fun1(): Int }
+class ApplyCaptureOwner(initial: Int) {
+    val num = initial
+    val discarded: Int = 1.apply {
+        object : ApplyCaptureBase({ true }) { override fun fun1(): Int = num }
+    }
+    val map: Int = 1.apply {
+        val obj = object : ApplyCaptureBase({ true }) {
+            override fun fun1(): Int = num
+        }
+        println(obj.fun1())
+    }
+}
+private fun caseObjectLiteralApplyOuterCapture() {
+    val x = ApplyCaptureOwner(42)
+    println(x.map)
+    println(x.discarded)
 }
