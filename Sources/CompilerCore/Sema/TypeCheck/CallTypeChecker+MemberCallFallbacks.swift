@@ -288,7 +288,7 @@ extension CallTypeChecker {
             sema.types.stringType
         case (knownNames.ifBlank, 1), (knownNames.ifEmpty, 1):
             sema.types.stringType
-        case (knownNames.matches, 1), (knownNames.contains, 1):
+        case (knownNames.matches, 1):
             sema.types.booleanType
         case (knownNames.split, 1):
             listStringType
@@ -347,7 +347,7 @@ extension CallTypeChecker {
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
         }
         if args.indices.contains(0), let regexType {
-            let expectedType = calleeName == knownNames.contains || calleeName == knownNames.matches || calleeName == knownNames.split
+            let expectedType = calleeName == knownNames.matches || calleeName == knownNames.split
                 ? regexType
                 : nil
             if let expectedType {
