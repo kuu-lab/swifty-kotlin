@@ -256,35 +256,6 @@ extension CallTypeChecker {
         }
 
         let knownNames = KnownCompilerNames(interner: interner)
-        if calleeName == knownNames.replace, args.count == 2 {
-            let firstType = sema.bindings.exprType(for: args[0].expr)
-                ?? driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let secondType = sema.bindings.exprType(for: args[1].expr)
-                ?? driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals)
-            let firstIsCharLiteral: Bool
-            if case .charLiteral? = ctx.ast.arena.expr(args[0].expr) {
-                firstIsCharLiteral = true
-            } else {
-                firstIsCharLiteral = false
-            }
-            let secondIsCharLiteral: Bool
-            if case .charLiteral? = ctx.ast.arena.expr(args[1].expr) {
-                secondIsCharLiteral = true
-            } else {
-                secondIsCharLiteral = false
-            }
-            let firstIsChar = sema.types.makeNonNullable(firstType) == sema.types.charType
-                || firstIsCharLiteral
-            let secondIsChar = sema.types.makeNonNullable(secondType) == sema.types.charType
-                || secondIsCharLiteral
-            if firstIsChar || secondIsChar {
-                guard firstType == sema.types.charType,
-                      secondType == sema.types.charType
-                else {
-                    return nil
-                }
-            }
-        }
         let regexType = sema.symbols.lookup(fqName: [
             interner.intern("kotlin"),
             interner.intern("text"),
@@ -396,10 +367,6 @@ extension CallTypeChecker {
             sema.types.booleanType
         case (knownNames.split, 1):
             listStringType
-        case (knownNames.replace, 2):
-            sema.types.stringType
-        case (knownNames.replaceFirst, 2):
-            sema.types.stringType
         case (knownNames.chunked, 1):
             listStringType
         case (knownNames.windowed, 1):
@@ -455,8 +422,7 @@ extension CallTypeChecker {
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
         }
         if args.indices.contains(0), let regexType {
-            let expectedType = calleeName == knownNames.replace || calleeName == knownNames.replaceFirst
-                || calleeName == knownNames.contains || calleeName == knownNames.matches || calleeName == knownNames.split
+            let expectedType = calleeName == knownNames.contains || calleeName == knownNames.matches || calleeName == knownNames.split
                 ? regexType
                 : nil
             if let expectedType {
@@ -478,9 +444,6 @@ extension CallTypeChecker {
                 }
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
-        }
-        if calleeName == knownNames.replace || calleeName == knownNames.replaceFirst, args.indices.contains(1) {
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.stringType)
         }
         if calleeName == knownNames.ifBlank || calleeName == knownNames.ifEmpty, args.indices.contains(0) {
             let expectedType = sema.types.make(.functionType(FunctionType(
