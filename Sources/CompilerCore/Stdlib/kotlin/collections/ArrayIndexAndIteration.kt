@@ -1,12 +1,18 @@
 package kotlin.collections
 
+public inline fun <T> Array<out T>.isEmpty(): Boolean = this.size == 0
+
 public fun <T> Array<out T>.lastIndex(): Int = this.size - 1
 
 public fun <T> Array<out T>.indices(): IntRange = 0..this.lastIndex()
 
+public inline fun IntArray.isEmpty(): Boolean = this.size == 0
+
 public fun IntArray.lastIndex(): Int = this.size - 1
 
 public fun IntArray.indices(): IntRange = 0..this.lastIndex()
+
+public inline fun LongArray.isEmpty(): Boolean = this.size == 0
 
 public fun LongArray.lastIndex(): Int = this.size - 1
 
@@ -16,23 +22,33 @@ public fun ByteArray.lastIndex(): Int = this.size - 1
 
 public fun ByteArray.indices(): IntRange = 0..this.lastIndex()
 
+public inline fun ShortArray.isEmpty(): Boolean = this.size == 0
+
 public fun ShortArray.lastIndex(): Int = this.size - 1
 
 public fun ShortArray.indices(): IntRange = 0..this.lastIndex()
 
 public fun ByteArray.isEmpty(): Boolean = this.size == 0
 
+public inline fun CharArray.isEmpty(): Boolean = this.size == 0
+
 public fun CharArray.lastIndex(): Int = this.size - 1
 
 public fun CharArray.indices(): IntRange = 0..this.lastIndex()
+
+public inline fun BooleanArray.isEmpty(): Boolean = this.size == 0
 
 public fun BooleanArray.lastIndex(): Int = this.size - 1
 
 public fun BooleanArray.indices(): IntRange = 0..this.lastIndex()
 
+public inline fun FloatArray.isEmpty(): Boolean = this.size == 0
+
 public fun FloatArray.lastIndex(): Int = this.size - 1
 
 public fun FloatArray.indices(): IntRange = 0..this.lastIndex()
+
+public inline fun DoubleArray.isEmpty(): Boolean = this.size == 0
 
 public fun DoubleArray.lastIndex(): Int = this.size - 1
 
