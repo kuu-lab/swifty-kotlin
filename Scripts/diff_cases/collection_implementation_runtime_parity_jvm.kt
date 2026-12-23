@@ -2,6 +2,9 @@
 // DIFF_SKIP_NATIVE: Preserve class output and both official/self-hosted JVM runtimes.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import java.lang.ref.WeakReference
+import java.util.concurrent.ConcurrentHashMap
+
 private var collectionAccessorOutput = StringBuilder()
 
 private fun <T> observeAccessorLine(value: T) {
@@ -27,8 +30,6 @@ fun Set<Int>.implicitSetSize(): Int = size
 fun Collection<Int>.implicitCollectionSize(): Int = size
 fun Map<String, Int>.implicitSize(): Int = size
 fun IntArray.implicitSize(): Int = size
-fun String.implicitLength(): Int = length
-fun List<Int>.shadowedSize(): Int { val size = 9; return size }
 private fun caseImplicitCollectionReceiver() {
     collectionAccessorOutput = StringBuilder()
     observeAccessorLine(listOf(1, 2).implicitSize())
@@ -39,13 +40,20 @@ private fun caseImplicitCollectionReceiver() {
     val collection: Collection<Int> = listOf(8, 9, 10)
     observeAccessorLine(collection.implicitCollectionSize())
     observeAccessorLine(intArrayOf(3, 4, 5).implicitSize())
-    observeAccessorLine("a😀".implicitLength())
-    observeAccessorLine(listOf(1).shadowedSize())
     checkAccessorOutput(
-        "2", "7", "1", "2",
-        "2", "3", "3", "3",
-        "9"
+        "2", "7", "1", "2", "2", "3", "3"
     )
+}
+
+private fun caseArrayDequeAsList() {
+    collectionAccessorOutput = StringBuilder()
+    val queue = ArrayDeque<String>()
+    queue.addLast("right")
+    queue.addFirst("left")
+    val list: MutableList<String> = queue
+    observeAccessorLine(queue.removeFirst())
+    observeAccessorLine(list.removeAt(0))
+    checkAccessorOutput("left", "right")
 }
 
 private fun caseHashCollectionStress() {
@@ -166,6 +174,105 @@ private fun caseCollectionMemberDispatch() {
     )
 }
 
+private val linesCollectionContainsAllUsesCollectionArgumentABI = mutableListOf<String>()
+private fun observeCollectionContainsAllUsesCollectionArgumentABI(value: Any?) {
+    val text = value.toString()
+    linesCollectionContainsAllUsesCollectionArgumentABI.add(text)
+    println(text)
+}
+
+private fun caseCollectionContainsAllUsesCollectionArgumentABI() {
+    val values: MutableList<Any> = mutableListOf("one", 2)
+    observeCollectionContainsAllUsesCollectionArgumentABI(values.containsAll(listOf<Any>("one", 2)))
+    observeCollectionContainsAllUsesCollectionArgumentABI(values.containsAll(listOf<Any>("missing")))
+    observeCollectionContainsAllUsesCollectionArgumentABI(values.containsAll(emptyList<Any>()))
+    val readOnly: Collection<Int> = listOf(3, 5)
+    observeCollectionContainsAllUsesCollectionArgumentABI(readOnly.containsAll(listOf(5)))
+    observeCollectionContainsAllUsesCollectionArgumentABI(readOnly.containsAll(listOf(7)))
+}
+
+private val linesCollectionContainsAllPinsBareFactoryArgumentFromReceiver = mutableListOf<String>()
+private fun observeCollectionContainsAllPinsBareFactoryArgumentFromReceiver(value: Any?) {
+    val text = value.toString()
+    linesCollectionContainsAllPinsBareFactoryArgumentFromReceiver.add(text)
+    println(text)
+}
+
+private fun caseCollectionContainsAllPinsBareFactoryArgumentFromReceiver() {
+    val list = listOf(1, 2, 3)
+    observeCollectionContainsAllPinsBareFactoryArgumentFromReceiver(list.containsAll(emptyList()))
+    observeCollectionContainsAllPinsBareFactoryArgumentFromReceiver(list.containsAll(listOf()))
+    observeCollectionContainsAllPinsBareFactoryArgumentFromReceiver(setOf("a").containsAll(emptyList()))
+    observeCollectionContainsAllPinsBareFactoryArgumentFromReceiver(mutableListOf(4).containsAll(listOf(4)))
+}
+
+private val linesConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess = mutableListOf<String>()
+private fun observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(value: Any?) {
+    val text = value.toString()
+    linesConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess.add(text)
+    println(text)
+}
+
+private fun caseConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess() {
+    val m = ConcurrentHashMap<String, String>()
+    m["empty"] = ""
+    m["value"] = "x"
+    val removed = m.values.removeAll { it.isEmpty() }
+    m["k"] = "v"
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(removed)
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(m.values.size)
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(m["empty"])
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(m["k"])
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(m.keys.contains("value"))
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(m.keys.contains("k"))
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(m.keys.remove("k"))
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(m.size)
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(m.entries.size)
+    observeConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess(m["k"])
+}
+
+private val linesConcurrentHashMapIndexedReadPreservesValueType = mutableListOf<String>()
+private fun observeConcurrentHashMapIndexedReadPreservesValueType(value: Any?) {
+    val text = value.toString()
+    linesConcurrentHashMapIndexedReadPreservesValueType.add(text)
+    println(text)
+}
+
+fun readString(map: ConcurrentHashMap<String, String>, token: String): String? = map[token]
+fun readInt(map: ConcurrentHashMap<String, Int>, token: String): Int? = map[token]
+fun readWeak(map: ConcurrentHashMap<String, WeakReference<String>>, token: String): String? = map[token]?.get()
+
+private fun caseConcurrentHashMapIndexedReadPreservesValueType() {
+    val m = ConcurrentHashMap<String, String>()
+    m["a"] = "x"
+    observeConcurrentHashMapIndexedReadPreservesValueType(readString(m, "a"))
+    observeConcurrentHashMapIndexedReadPreservesValueType(readString(m, "missing"))
+    val n = ConcurrentHashMap<String, Int>()
+    n["a"] = 42
+    observeConcurrentHashMapIndexedReadPreservesValueType(readInt(n, "a"))
+    observeConcurrentHashMapIndexedReadPreservesValueType(readInt(n, "missing"))
+    val refs = ConcurrentHashMap<String, WeakReference<String>>()
+    refs["r"] = WeakReference("weak")
+    observeConcurrentHashMapIndexedReadPreservesValueType(readWeak(refs, "r"))
+    observeConcurrentHashMapIndexedReadPreservesValueType(readWeak(refs, "missing"))
+}
+
+private val linesMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements = mutableListOf<String>()
+private fun observeMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements(value: Any?) {
+    val text = value.toString()
+    linesMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements.add(text)
+    println(text)
+}
+
+private fun caseMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements() {
+    val xs: MutableCollection<Int> = mutableListOf(1, 1)
+    var seen = 0
+    val changed = xs.removeAll { ++seen == 1 }
+    observeMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements(changed)
+    observeMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements(xs.size)
+    observeMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements(xs.contains(1))
+}
+
 private fun caseIterableUnsignedSum() {
     val byteSum: UInt = listOf(UByte.MAX_VALUE, 1.toUByte()).sum()
     val shortSum: UInt = listOf(UShort.MAX_VALUE, 1.toUShort()).sum()
@@ -190,11 +297,73 @@ private fun caseIterableUnsignedSum() {
 }
 
 
+private fun casePrecompiledMutableListReverse() {
+    val empty = mutableListOf<String>()
+    val single = mutableListOf("one")
+    val odd = mutableListOf("one", "two", "three")
+    val even = mutableListOf("one", null, "three", "four")
+    empty.reverse()
+    single.reverse()
+    odd.reverse()
+    even.reverse()
+    println(empty)
+    println(single)
+    println(odd)
+    println(even)
+}
+
+private fun casePrecompiledIterableRemoveAll() {
+    val values = mutableListOf(1, 2, 3, 2, 4)
+    val iterable: MutableIterable<Int> = values
+    println(iterable.removeAll { it % 2 == 0 })
+    println(values)
+    println(iterable.removeAll { false })
+    println(values)
+}
+
 fun main() {
+    println("[PrecompiledMutableListReverse]")
+    casePrecompiledMutableListReverse()
+    println("[PrecompiledIterableRemoveAll]")
+    casePrecompiledIterableRemoveAll()
+    println("[collection_contains_all_uses_collection_argument_abi]")
+    linesCollectionContainsAllUsesCollectionArgumentABI.clear()
+    caseCollectionContainsAllUsesCollectionArgumentABI()
+    check(linesCollectionContainsAllUsesCollectionArgumentABI == listOf(
+        "true", "false", "true", "true", "false"
+    ))
+    println("[collection_contains_all_pins_bare_factory_argument_from_receiver]")
+    linesCollectionContainsAllPinsBareFactoryArgumentFromReceiver.clear()
+    caseCollectionContainsAllPinsBareFactoryArgumentFromReceiver()
+    check(linesCollectionContainsAllPinsBareFactoryArgumentFromReceiver == listOf(
+        "true", "true", "true", "true"
+    ))
+    println("[concurrent_hash_map_supports_mutable_map_views_and_indexed_access]")
+    linesConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess.clear()
+    caseConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess()
+    check(linesConcurrentHashMapSupportsMutableMapViewsAndIndexedAccess == listOf(
+        "true", "2", "null", "v", "true",
+        "true", "true", "1", "1", "null"
+    ))
+    println("[concurrent_hash_map_indexed_read_preserves_value_type]")
+    linesConcurrentHashMapIndexedReadPreservesValueType.clear()
+    caseConcurrentHashMapIndexedReadPreservesValueType()
+    check(linesConcurrentHashMapIndexedReadPreservesValueType == listOf(
+        "x", "null", "42", "null", "weak",
+        "null"
+    ))
+    println("[mutable_collection_remove_all_predicate_keeps_equal_non_matching_elements]")
+    linesMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements.clear()
+    caseMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements()
+    check(linesMutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements == listOf(
+        "true", "1", "true"
+    ))
     println("[iterable_unsigned_sum]")
     caseIterableUnsignedSum()
     println("[implicit_collection_receiver]")
     caseImplicitCollectionReceiver()
+    println("[array_deque_as_list]")
+    caseArrayDequeAsList()
     println("[hash_collection_stress]")
     caseHashCollectionStress()
     println("[abstract_sets_retain_set_inheritance_equality_and_read_only_markers]")

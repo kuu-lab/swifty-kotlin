@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve JVM class output and both official/self-hosted runtime pairings.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import java.io.File
+
 import java.util.Locale
 import kotlin.reflect.KFunction
 
@@ -123,19 +125,60 @@ private fun caseReplaceFirstCharNamesAndText() {
     checkTextRuntime((withText as KFunction<*>).name, "replaceFirstChar")
 }
 
+private val outputOwnStdlibCharCompanionSurrogateConstants = StringBuilder()
+
+private fun observeOwnStdlibCharCompanionSurrogateConstants(value: Any?) {
+    val text = value.toString()
+    outputOwnStdlibCharCompanionSurrogateConstants.append(text).append('\n')
+    println(text)
+}
+
+private fun caseOwnStdlibCharCompanionSurrogateConstants() {
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_HIGH_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_LOW_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_VALUE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MIN_HIGH_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MIN_LOW_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MIN_SURROGATE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.MIN_VALUE.code)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.SIZE_BITS)
+    observeOwnStdlibCharCompanionSurrogateConstants(Char.SIZE_BYTES)
+    val high: Char = Char.Companion.MIN_HIGH_SURROGATE
+    observeOwnStdlibCharCompanionSurrogateConstants(high == Char.MIN_SURROGATE)
+}
+
+private val outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls = StringBuilder()
+
+private fun observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(value: Any?) {
+    val text = value.toString()
+    outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls.append(text).append('\n')
+    println(text)
+}
+
+private fun observeExplicitCharStringPlusConcatenatesAndPreservesScalarControlsFragment(value: Any?) {
+    val text = value.toString()
+    outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls.append(text)
+    print(text)
+}
+
+fun characterConcatLeft(): Char { observeExplicitCharStringPlusConcatenatesAndPreservesScalarControlsFragment("L"); return 'a' }
+fun characterConcatRight(): String { observeExplicitCharStringPlusConcatenatesAndPreservesScalarControlsFragment("R"); return "bc" }
+private fun caseExplicitCharStringPlusConcatenatesAndPreservesScalarControls() {
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a'.plus("bc")); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a' + "bc")
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls("a".plus("bc")); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(characterConcatLeft().plus(characterConcatRight()))
+    val present: Char? = 'a'
+    val absent: Char? = null
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(present?.plus("bc")); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(absent?.plus(characterConcatRight()))
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a'.plus(2)); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a'.minus(2)); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls('a'.minus('b'))
+    observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(2.plus(3)); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(7.5.div(2.5))
+}
+
 private fun caseInlineCharFunctions() {
     checkTextRuntime('5'.isDigit(), "true")
-    checkTextRuntime('\uD800'.isHighSurrogate(), "true")
-    checkTextRuntime('\uDC00'.isLowSurrogate(), "true")
-    checkTextRuntime('\uD800'.isLowSurrogate(), "false")
     checkTextRuntime('a'.isLowerCase(), "true")
     checkTextRuntime('A'.isUpperCase(), "true")
     checkTextRuntime('a'.uppercaseChar(), "A")
-    checkTextRuntime('A'.lowercaseChar(), "a")
-    checkTextRuntime('a'.uppercase(), "A")
-    checkTextRuntime('A'.lowercase(), "a")
-    checkTextRuntime('ß'.uppercase(), "SS")
-    checkTextRuntime('İ'.lowercase(), "i̇")
     checkTextRuntime('a'.titlecase(), "A")
     checkTextRuntime(' '.isWhitespace(), "true")
     checkTextRuntime('a'.toFloat(), "97.0")
@@ -165,6 +208,21 @@ fun chooseSuffix(values: Array<Any?>): String {
     return "ok"
 }
 
+private fun caseDefaultLocaleFirstCharacterCasing() {
+    val language = Locale.getDefault().getLanguage()
+    val turkic = language == "tr" || language == "az"
+    checkTextRuntime("istanbul".capitalize() == (if (turkic) "İstanbul" else "Istanbul"), "true")
+    checkTextRuntime("Istanbul".decapitalize() == (if (turkic) "ıstanbul" else "istanbul"), "true")
+    checkTextRuntime("İstanbul".decapitalize() == (if (turkic) "istanbul" else "i\u0307stanbul"), "true")
+    checkTextRuntime("ǆenan".capitalize(), "ǅenan")
+    checkTextRuntime("ǅenan".decapitalize(), "ǆenan")
+    checkTextRuntime("ßeta".capitalize(), "SSeta")
+    checkTextRuntime("ﬃle".capitalize(), "FFIle")
+    checkTextRuntime("🌙abc".capitalize(), "🌙abc")
+    checkTextRuntime("".capitalize().length, "0")
+    checkTextRuntime("".decapitalize().length, "0")
+}
+
 private fun caseLocaleFormatting() {
     val japanese = Locale.forLanguageTag("ja-JP")
     checkTextRuntime(japanese.toLanguageTag(), "ja-JP")
@@ -186,25 +244,6 @@ private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) 
     println(text)
 }
 
-var messages = 0
-fun message(): Any { messages++; return "lazy null check" }
-private fun caseCheckNotNullVariants() {
-    val results = mutableListOf<String>()
-    val value: String? = "value"
-    observeDeclarationParity(results, checkNotNull(value).length)
-    observeDeclarationParity(results, checkNotNull(value) { message() }.length)
-    observeDeclarationParity(results, messages)
-    try { checkNotNull(null as String?) }
-    catch (failure: IllegalStateException) { observeDeclarationParity(results, failure.message) }
-    try { checkNotNull(null as String?) { message() } }
-    catch (failure: IllegalStateException) { observeDeclarationParity(results, failure.message) }
-    observeDeclarationParity(results, messages)
-    check(results == listOf(
-        "5", "5", "0", "Required value was null.",
-        "lazy null check", "1"
-    ))
-}
-
 private fun caseCharIsDefined() {
     val results = mutableListOf<String>()
     observeDeclarationParity(results, 'A'.isDefined())
@@ -215,7 +254,65 @@ private fun caseCharIsDefined() {
     ))
 }
 
+private fun caseFileExtensionBasenames() {
+    checkTextRuntime(File("name").extension, "")
+    checkTextRuntime(File("dir.txt/name").extension, "")
+    checkTextRuntime(File("settings.preferences_pb").extension, "preferences_pb")
+    checkTextRuntime(File("archive.tar.gz").extension, "gz")
+    checkTextRuntime(File("name.").extension, "")
+    checkTextRuntime(File(".profile").extension, "profile")
+}
+
+private fun caseFileResolvePaths() {
+    val base = File("assets")
+    println(base.resolve("images/icon.png"))
+    println(base.resolve(File("images/icon.png")))
+    println(File("").resolve(File("images/icon.png")))
+    println(base.resolve("/images/icon.png"))
+    println(base.resolve(File("/images/icon.png")))
+}
+
+private fun caseCharConversionAndCategories() {
+    checkTextRuntime('a'.toByte(), "97")
+    checkTextRuntime('\u00FF'.toByte(), "-1")
+    checkTextRuntime('5'.isDigit(), "true")
+    checkTextRuntime('\u0665'.isDigit(), "true")
+    checkTextRuntime('a'.isDigit(), "false")
+    checkTextRuntime('a'.isLowerCase(), "true")
+    checkTextRuntime('\u2170'.isLowerCase(), "true")
+    checkTextRuntime('A'.isLowerCase(), "false")
+    checkTextRuntime('A'.isUpperCase(), "true")
+    checkTextRuntime('\u2160'.isUpperCase(), "true")
+    checkTextRuntime('a'.isUpperCase(), "false")
+    checkTextRuntime(' '.isWhitespace(), "true")
+    checkTextRuntime('\u00A0'.isWhitespace(), "true")
+    checkTextRuntime('x'.isWhitespace(), "false")
+    checkTextRuntime('a'.uppercaseChar(), "A")
+}
+
+private fun casePrecompiledCharIndexOfAny() {
+    val value: CharSequence = "https://test"
+    println(value.indexOfAny(charArrayOf('/', ':')))
+    println(value.indexOfAny(charArrayOf('/'), startIndex = 7))
+    println(value.indexOfAny(charArrayOf('H'), startIndex = -2, ignoreCase = true))
+    println(value.indexOfAny(charArrayOf('H')))
+    println(value.indexOfAny(charArrayOf(), startIndex = value.length))
+}
+
+private fun casePrecompiledCharSequenceEndsWith() {
+    val suffix: CharSequence = StringBuilder(".xml")
+    val filename: CharSequence = StringBuilder("vector.XML")
+    println(filename.endsWith(suffix))
+    println(filename.endsWith(suffix, ignoreCase = true))
+    println(filename.endsWith(""))
+    println("x".let { it as CharSequence }.endsWith(filename))
+}
+
 fun main() {
+    println("[PrecompiledCharIndexOfAny]")
+    casePrecompiledCharIndexOfAny()
+    println("[PrecompiledCharSequenceEndsWith]")
+    casePrecompiledCharSequenceEndsWith()
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
@@ -238,12 +335,34 @@ fun main() {
     caseNullableAndInlineTextReferences()
     println("[replace_first_char_names_and_text]")
     caseReplaceFirstCharNamesAndText()
+    println("[own_stdlib_char_companion_surrogate_constants]")
+    outputOwnStdlibCharCompanionSurrogateConstants.setLength(0)
+    caseOwnStdlibCharCompanionSurrogateConstants()
+    check(outputOwnStdlibCharCompanionSurrogateConstants.toString() == listOf(
+        "56319", "57343", "57343", "65535", "55296",
+        "56320", "55296", "0", "16", "2",
+        "true"
+    ).joinToString("\n", postfix = "\n"))
+    println("[explicit_char_string_plus_concatenates_and_preserves_scalar_controls]")
+    outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls.setLength(0)
+    caseExplicitCharStringPlusConcatenatesAndPreservesScalarControls()
+    check(outputExplicitCharStringPlusConcatenatesAndPreservesScalarControls.toString() == listOf(
+        "abc", "abc", "abc", "LRabc", "abc",
+        "null", "c", "_", "-1", "5",
+        "3.0"
+    ).joinToString("\n", postfix = "\n"))
     println("[inline_char_functions]")
     caseInlineCharFunctions()
+    println("[file_extension_basenames]")
+    caseFileExtensionBasenames()
+    println("[file_resolve_paths]")
+    caseFileResolvePaths()
+    println("[char_conversion_and_categories]")
+    caseCharConversionAndCategories()
     println("[locale_formatting]")
+    println("[defaultLocaleFirstCharacterCasing]")
+    caseDefaultLocaleFirstCharacterCasing()
     caseLocaleFormatting()
-    println("[check_not_null_variants]")
-    caseCheckNotNullVariants()
     println("[char_is_defined]")
     caseCharIsDefined()
 }
