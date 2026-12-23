@@ -2165,8 +2165,6 @@ package struct KnownCompilerNames {
         forEachLine = interner.intern("forEachLine")
         useLines = interner.intern("useLines")
         resultMemberNames = Set([
-            "onSuccess",
-            "onFailure",
             "getOrElse",
             "map",
             "fold",
