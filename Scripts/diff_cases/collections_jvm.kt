@@ -465,6 +465,16 @@ private fun case_list_iterator() {
     println()
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun case_unsigned_array_index_properties() {
+    println(ubyteArrayOf(7u, 8u).indices.toList())
+    println(ushortArrayOf(9u).indices.toList())
+    println(uintArrayOf(10u, 11u, 12u).indices.toList())
+    println(ulongArrayOf(13u, 14u).indices.toList())
+    println(ulongArrayOf().indices.toList())
+    println(with(ubyteArrayOf(15u, 16u)) { indices.toList() })
+}
+
 fun nonLocalReturnFromLastPredicate(): Int {
     listOf(0, 2).last { value ->
         if (value == 2) return 42
@@ -1144,6 +1154,8 @@ fun main() {
     caseIterableFirstPredicate()
     println("[generic_array_find_last_inline]")
     caseGenericArrayFindLastInline()
+    println("[unsigned_array_index_properties]")
+    case_unsigned_array_index_properties()
     println("[list_join_to_string]")
     case_list_join_to_string()
     println("[list_ksp429_safe_join_defaults]")
