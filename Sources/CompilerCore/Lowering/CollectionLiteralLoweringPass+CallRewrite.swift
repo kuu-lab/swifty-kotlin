@@ -151,20 +151,6 @@ extension CollectionLiteralConstructionLoweringPass {
             return
         }
 
-        if rewriteRuntimeAdapterCall(
-            callee: callee,
-            arguments: arguments,
-            result: result,
-            canThrow: canThrow,
-            thrownResult: thrownResult,
-            module: module,
-            lookup: lookup,
-            state: &state,
-            loweredBody: &loweredBody
-        ) {
-            return
-        }
-
         loweredBody.append(instruction)
     }
 }
