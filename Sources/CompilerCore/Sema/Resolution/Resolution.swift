@@ -492,8 +492,7 @@ extension OverloadResolver {
             call: call,
             expectedType: expectedType,
             implicitReceiverType: implicitReceiverType,
-            symbols: ctx.symbols,
-            types: ctx.types,
+            ctx: ctx,
             defaultArgumentOwners: defaultArgumentOwners
         )
         if let cached = cache.cachedCallResolution(for: key) {
@@ -515,7 +514,8 @@ extension OverloadResolver {
         if key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
            key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion,
            key.nominalGenericMetadataVersion == ctx.types.nominalGenericMetadataVersion,
-           key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion
+           key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion,
+           key.bindingDependencyVersions == ctx.symbols.overloadBindingVersions(for: key.bindingDependencySymbols)
         {
             cache.cacheCallResolution(result, for: key)
         }
