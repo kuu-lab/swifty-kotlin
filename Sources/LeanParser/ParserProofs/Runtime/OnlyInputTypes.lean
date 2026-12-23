@@ -1,4 +1,4 @@
-import ParserProofs.OnlyInputTypes
+import ParserProofs.OverloadInferencePlans
 
 namespace ParserProofs.Runtime.OnlyInputTypes
 

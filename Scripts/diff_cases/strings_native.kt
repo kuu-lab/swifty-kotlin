@@ -10,6 +10,97 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.text.Appendable
 
+import kotlin.math.*
+
+private fun caseMathAbsSignMinMaxExecuteThroughBundledKotlin() {
+    println(abs(-4.5))
+    println(abs(-3.5f))
+    println(abs(-7))
+    println(abs(Int.MIN_VALUE))
+    println(abs(Long.MIN_VALUE))
+    println((-4.5).absoluteValue)
+    println(1.0 / abs(-0.0))
+    println(abs(Double.NaN).isNaN())
+    println(sign(-2.5))
+    println(sign(0.0f))
+    println((-9L).sign)
+    println(sign(Double.NaN).isNaN())
+    println(max(2, 3))
+    println(min(-2L, 3L))
+    println(max(1.5f, 2.5f))
+    println(min(1u, 2u))
+    println(max(1uL, 2uL))
+    println(max(Double.NaN, 1.0).isNaN())
+    println(1.0 / max(-0.0, 0.0))
+    println(1.0 / min(-0.0, 0.0))
+    println(PI)
+    println(E)
+}
+
+private fun caseMathTranscendentalFunctionsExecuteThroughBundledKotlin() {
+    println(sin(0.0) == 0.0)
+    println(cos(0.0) == 1.0)
+    println(atan2(1.0, 0.0) > 1.57 && atan2(1.0, 0.0) < 1.58)
+    println(exp(0.0) == 1.0)
+    println(ln(1.0) == 0.0)
+    println(log(8.0, 2.0) == 3.0)
+    println(sinh(0.0) == 0.0)
+    println(acosh(1.0) == 0.0)
+    println(cbrt(-8.0) == -2.0)
+    println(hypot(3.0, 4.0) == 5.0)
+    println(sqrt(9.0f) == 3.0f)
+    println(2.0.pow(3) == 8.0)
+    println(7.0.IEEErem(2.5) == -0.5)
+    println(1.0.nextTowards(2.0) > 1.0)
+    println(sin(Double.POSITIVE_INFINITY).isNaN())
+    println(log(-1.0, 2.0).isNaN())
+    println(atanh(1.0).isInfinite())
+}
+
+private fun caseFloatingPointPredicatesExecuteThroughBundledKotlin() {
+    println(Double.NaN.isNaN())
+    println((0.0 / 0.0).isNaN())
+    println(Double.fromBits(0x7FF0000000000001L).isNaN())
+    println(1.0.isNaN())
+    println(Double.POSITIVE_INFINITY.isNaN())
+    println(Double.POSITIVE_INFINITY.isInfinite())
+    println(Double.NEGATIVE_INFINITY.isInfinite())
+    println(Double.MAX_VALUE.isInfinite())
+    println(Double.NaN.isInfinite())
+    println((-0.0).isFinite())
+    println(Double.MIN_VALUE.isFinite())
+    println(Double.POSITIVE_INFINITY.isFinite())
+    println(Double.NaN.isFinite())
+    println(Float.NaN.isNaN())
+    println(Float.fromBits(0x7F800001).isNaN())
+    println(1.0f.isNaN())
+    println(Float.POSITIVE_INFINITY.isInfinite())
+    println(Float.MAX_VALUE.isInfinite())
+    println((-0.0f).isFinite())
+    println(Float.MIN_VALUE.isFinite())
+    println(Float.NEGATIVE_INFINITY.isFinite())
+}
+
+private fun caseFloatingPointBitConversionsExecuteThroughBundledKotlin() {
+    val doublePayloadBits = 0x7FF0000000000123L
+    val doublePayload = Double.fromBits(doublePayloadBits)
+    println(doublePayload.toRawBits() == doublePayloadBits)
+    println(doublePayload.toBits() == 0x7FF8000000000000L)
+    println(doublePayload.toRawBits() != doublePayload.toBits())
+    println(Double.fromBits(doublePayload.toRawBits()).toRawBits() == doublePayloadBits)
+    println((-0.0).toRawBits() == Long.MIN_VALUE)
+    println(Double.fromBits(0x7FF0000000000000L).toRawBits() == 0x7FF0000000000000L)
+
+    val floatPayloadBits = 0x7F800123
+    val floatPayload = Float.fromBits(floatPayloadBits)
+    println(floatPayload.toRawBits() == floatPayloadBits)
+    println(floatPayload.toBits() == 0x7FC00000)
+    println(floatPayload.toRawBits() != floatPayload.toBits())
+    println(Float.fromBits(floatPayload.toRawBits()).toRawBits() == floatPayloadBits)
+    println((-0.0f).toRawBits() == Int.MIN_VALUE)
+    println(Float.fromBits(0x7F800000).toRawBits() == 0x7F800000)
+}
+
 private fun case_negative_zero_double_member_render() {
     println((-0.0).toString())
     val z: Double = -0.0
@@ -4404,6 +4495,14 @@ fun main() {
     case_tagged_any_sentinel_equality()
     println("[negative_zero_return_value]")
     case_negative_zero_return_value()
+    println("[bundled_math_abs_sign_min_max]")
+    caseMathAbsSignMinMaxExecuteThroughBundledKotlin()
+    println("[bundled_math_transcendentals]")
+    caseMathTranscendentalFunctionsExecuteThroughBundledKotlin()
+    println("[bundled_float_predicates]")
+    caseFloatingPointPredicatesExecuteThroughBundledKotlin()
+    println("[bundled_float_bit_conversions]")
+    caseFloatingPointBitConversionsExecuteThroughBundledKotlin()
 }
 
 private fun printConcrete(decimal: java.math.BigDecimal) {

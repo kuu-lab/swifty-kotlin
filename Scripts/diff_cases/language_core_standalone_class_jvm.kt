@@ -1539,7 +1539,175 @@ private fun caseStringToBigDecimalResolvesAndExecutes() {
     observeCaseLine("1.5".toBigDecimal() > "1.4".toBigDecimal())
 }
 
+interface StandaloneM4Named {
+    val name: String
+    fun label(): String = name
+}
+open class StandaloneM4Base(val start: Int) {
+    protected fun adjusted(value: Int): Int = value + start
+    open fun score(): Int = start
+}
+class StandaloneM4Counter(var count: Int): StandaloneM4Base(count), StandaloneM4Named {
+    override val name: String = "counter"
+    val doubled: Int get() = count * 2
+    init { count += 1 }
+    constructor(): this(10) { count += 2 }
+    override fun score(): Int = super.score() + count
+    fun add(n: Int): Int { count += n; return count }
+    fun protectedCall(): Int = adjusted(count)
+    private fun secret(): Int = 3
+    fun privateCall(): Int = secret()
+}
+fun standaloneM4Show(x: StandaloneM4Named): String = x.label()
+private fun caseClassesConstructorsPropertiesAndDynamicDispatch() {
+    val c = StandaloneM4Counter()
+    println(c.count)
+    c.count = 20
+    println(c.add(2))
+    println(c.doubled)
+    println(c.score())
+    println(standaloneM4Show(c))
+    val b: StandaloneM4Base = c
+    println(b.score())
+    println(c.protectedCall())
+    println(c.privateCall())
+}
+
+fun Int.standaloneM6Twice(): Int = this * 2
+fun Int.withOperation(block: Int.() -> Int): Int = block()
+fun String?.orFallback(): String = if (this == null) "fallback" else this!!
+fun <T> T.standaloneM6Pipe(block: (T) -> T): T = block(this)
+class StandaloneM6Counter(var value: Int) {
+    private fun add(n: Int): Int { value += n; return value }
+    fun make(): (Int) -> Int = { n -> add(n) }
+    fun Int.shift(): Int = this + value
+    fun run(): Int = 2.shift()
+}
+class StandaloneM6Outer(val n: Int) { fun score(): Int = n }
+class StandaloneM6Inner
+class StandaloneM6MemberPriority { fun pick(): Int = 5 }
+fun standaloneM6Exercise(): Int {
+    val f: StandaloneM6Outer.() -> Int = outer@ {
+        val g: StandaloneM6Inner.() -> Int = { score() + this@outer.n }
+        g(StandaloneM6Inner())
+    }
+    return f(StandaloneM6Outer(7))
+}
+private fun caseExtensionFunctionsReceiverLambdasAndNestedReceivers() {
+    println(21.standaloneM6Twice())
+    println(20.withOperation { this + 22 })
+    println((null as String?).orFallback())
+    val c = StandaloneM6Counter(1)
+    val change = c.make()
+    println(change(2))
+    println(c.run())
+    val receiver: Int.(Int) -> Int = { other -> this + other }
+    println(20.receiver(22))
+    println(standaloneM6Exercise())
+    println(21.standaloneM6Pipe { it * 2 })
+    val pick: StandaloneM6MemberPriority.() -> Int = { 99 }
+    println(StandaloneM6MemberPriority().pick())
+    val increment: Int.() -> Int = { this + 1 }
+    val escaped = { 41.increment() }
+    println(escaped())
+    val outer: Int.() -> Int = {
+        val callback: Int.() -> Int = { this * 2 }
+        val inner: StandaloneM6Inner.() -> Int = { callback() }
+        inner(StandaloneM6Inner())
+    }
+    println(outer(21))
+}
+
+open class StandaloneM6Parent(val block: () -> Int) { fun result(): Int = block() }
+class StandaloneM6Child(start: Int): StandaloneM6Parent({ start + 1 })
+interface StandaloneM6Source {
+    fun base(): Int
+    fun callback(): () -> Int = { base() }
+}
+class StandaloneM6Impl: StandaloneM6Source { override fun base(): Int = 11 }
+interface StandaloneM6Extension<T> { fun T.score(): Int; fun run(value: T): Int = value.score() }
+class StandaloneM6IntExtension: StandaloneM6Extension<Int> { override fun Int.score(): Int = this * 2 }
+class StandaloneM6Accessor {
+    var value: Int = 7
+        get() { val read = { val nested = { field }; nested() }; return read() }
+        set(value) { val write = { val nested = { field = value }; nested() }; write() }
+}
+class StandaloneM6Owner(private var number: Int) {
+    private fun plus(value: Int): Int { number += value; return number }
+    val callback: (Int) -> Int = { value -> plus(value) }
+    fun action(): () -> Int = { number += 1; number }
+}
+private fun caseClosuresInMembersInterfacesAndConstructorArguments() {
+    println(StandaloneM6Child(41).result())
+    println(StandaloneM6Impl().callback()())
+    val owner = StandaloneM6Owner(10)
+    println(owner.callback(2))
+    println(owner.action()())
+    val accessor = StandaloneM6Accessor()
+    println(accessor.value)
+    accessor.value = 9
+    println(accessor.value)
+    val extension: StandaloneM6Extension<Int> = StandaloneM6IntExtension()
+    println(extension.run(21))
+}
+
+fun standaloneM6Operate(block: (Int) -> Int): Int = block(2)
+private fun caseLambdaLocalReturnsAndExceptionsPreserveCapturedCells() {
+    var total = 0
+    val change: (Int) -> Int = action@ { n ->
+        try {
+            total += n
+            if (n < 0) throw IllegalStateException("negative")
+            if (n == 0) return@action total
+            total
+        } finally { println("finally") }
+    }
+    println(change(3))
+    try { change(-1) } catch(e: IllegalStateException) { println(e.message) }
+    println(change(0))
+    println(standaloneM6Operate { value -> if (value == 2) return@standaloneM6Operate 42; 0 })
+    var index = 0
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) { callbacks.add { i } }
+    while (index < callbacks.size) { println(callbacks[index]()); index++ }
+}
+
+fun standaloneM6Later(callback: (Int) -> Int): () -> Int = { callback(21) }
+private fun caseClosuresPreserveLexicalBindingsAndCallableCaptures() {
+    val outer = 7
+    val read = { outer }
+    println(({ val outer = 100; read() + outer })())
+    val typed = { left: Int, right: Int -> left + right }
+    val callback = standaloneM6Later { typed(it, it) }
+    println(callback())
+    var operation: ((Int) -> Int)? = null
+    val replace = { operation = { it * 2 } }
+    replace()
+    println(operation!!(21))
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) {
+        var value = i
+        callbacks.add { value += 10; value }
+    }
+    println(callbacks[0]())
+    println(callbacks[1]())
+    println(callbacks[0]())
+    val wide = 20L
+    val decimal = 0.5
+    println(({ wide + decimal })())
+}
+
 fun main() {
+    println("[classes_constructors_properties_and_dynamic_dispatch]")
+    caseClassesConstructorsPropertiesAndDynamicDispatch()
+    println("[extension_functions_receiver_lambdas_and_nested_receivers]")
+    caseExtensionFunctionsReceiverLambdasAndNestedReceivers()
+    println("[closures_in_members_interfaces_and_constructor_arguments]")
+    caseClosuresInMembersInterfacesAndConstructorArguments()
+    println("[lambda_local_returns_and_exceptions_preserve_captured_cells]")
+    caseLambdaLocalReturnsAndExceptionsPreserveCapturedCells()
+    println("[closures_preserve_lexical_bindings_and_callable_captures]")
+    caseClosuresPreserveLexicalBindingsAndCallableCaptures()
     println("[anonymous_object_inside_member_is_emitted_and_runs]")
     standaloneOutput = ""
     caseAnonymousObjectInsideMemberIsEmittedAndRuns()

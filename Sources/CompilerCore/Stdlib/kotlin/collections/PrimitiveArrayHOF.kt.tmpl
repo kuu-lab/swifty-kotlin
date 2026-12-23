@@ -185,7 +185,11 @@ public inline fun <R> {{T}}Array.map(transform: ({{T}}) -> R): List<R> {
 //@ except Int
 
 //@ end
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.mapIndexed(transform: (Int, {{T}}) -> R): List<R> {
+//@ else
 public fun <R> {{T}}Array.mapIndexed(transform: (Int, {{T}}) -> R): List<R> {
+//@ end
     val result = mutableListOf<R>()
     var i = 0
     while (i < this.size) {
@@ -206,7 +210,11 @@ public fun <R : Any> {{T}}Array.mapNotNull(transform: ({{T}}) -> R?): List<R> {
     return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.flatMap(transform: ({{T}}) -> Iterable<R>): List<R> {
+//@ else
 public fun <R> {{T}}Array.flatMap(transform: ({{T}}) -> Iterable<R>): List<R> {
+//@ end
     val result = mutableListOf<R>()
     var i = 0
     while (i < this.size) {
@@ -237,7 +245,11 @@ public inline fun {{T}}Array.onEach(action: ({{T}}) -> Unit): {{T}}Array {
 }
 
 //@ end
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+//@ else
 public fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+//@ end
     val result = mutableListOf<{{T}}>()
     var i = 0
     while (i < this.size) {
@@ -248,7 +260,11 @@ public fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
     return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
+//@ else
 public fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
+//@ end
     val result = mutableListOf<{{T}}>()
     var i = 0
     while (i < this.size) {
@@ -259,7 +275,11 @@ public fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{
     return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+//@ else
 public fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+//@ end
     val result = mutableListOf<{{T}}>()
     var i = 0
     while (i < this.size) {
@@ -270,7 +290,11 @@ public fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
     return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.reduce(operation: ({{T}}, {{T}}) -> {{T}}): {{T}} {
+//@ else
 public fun {{T}}Array.reduce(operation: ({{T}}, {{T}}) -> {{T}}): {{T}} {
+//@ end
     if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
     var acc = this[0]
     var i = 1
@@ -281,7 +305,11 @@ public fun {{T}}Array.reduce(operation: ({{T}}, {{T}}) -> {{T}}): {{T}} {
     return acc
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.reduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}} {
+//@ else
 public fun {{T}}Array.reduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}} {
+//@ end
     if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
     var acc = this[0]
     var i = 1
@@ -309,7 +337,11 @@ public inline fun {{T}}Array.reduceRight(operation: ({{T}}, acc: {{T}}) -> {{T}}
 }
 
 //@ end
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.reduceOrNull(operation: ({{T}}, {{T}}) -> {{T}}): {{T}}? {
+//@ else
 public fun {{T}}Array.reduceOrNull(operation: ({{T}}, {{T}}) -> {{T}}): {{T}}? {
+//@ end
     if (this.size == 0) return null
     var acc = this[0]
     var i = 1
@@ -337,7 +369,11 @@ public inline fun {{T}}Array.reduceRightOrNull(operation: ({{T}}, acc: {{T}}) ->
 }
 
 //@ end
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
+//@ else
 public fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
+//@ end
     var acc = initial
     var i = 0
     while (i < this.size) {
@@ -347,7 +383,11 @@ public fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
     return acc
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.foldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): R {
+//@ else
 public fun <R> {{T}}Array.foldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): R {
+//@ end
     var acc = initial
     var i = 0
     while (i < this.size) {
@@ -357,7 +397,11 @@ public fun <R> {{T}}Array.foldIndexed(initial: R, operation: (Int, R, {{T}}) -> 
     return acc
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
+//@ else
 public fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
+//@ end
     val result = mutableListOf<R>()
     var accumulator = initial
     result.add(accumulator)
@@ -370,10 +414,18 @@ public fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> 
     return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.scan(initial: R, operation: (R, {{T}}) -> R): List<R> =
+//@ else
 public fun <R> {{T}}Array.scan(initial: R, operation: (R, {{T}}) -> R): List<R> =
+//@ end
     runningFold(initial, operation)
 
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.runningFold(initial: R, operation: (R, {{T}}) -> R): List<R> {
+//@ else
 public fun <R> {{T}}Array.runningFold(initial: R, operation: (R, {{T}}) -> R): List<R> {
+//@ end
     val result = mutableListOf<R>()
     var accumulator = initial
     result.add(accumulator)
@@ -386,7 +438,11 @@ public fun <R> {{T}}Array.runningFold(initial: R, operation: (R, {{T}}) -> R): L
     return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.runningFoldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
+//@ else
 public fun <R> {{T}}Array.runningFoldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
+//@ end
     val result = mutableListOf<R>()
     var accumulator = initial
     result.add(accumulator)
@@ -399,7 +455,11 @@ public fun <R> {{T}}Array.runningFoldIndexed(initial: R, operation: (Int, R, {{T
     return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.runningReduce(operation: ({{T}}, {{T}}) -> {{T}}): List<{{T}}> {
+//@ else
 public fun {{T}}Array.runningReduce(operation: ({{T}}, {{T}}) -> {{T}}): List<{{T}}> {
+//@ end
     if (this.size == 0) return emptyList()
     val result = mutableListOf<{{T}}>()
     var accumulator = this[0]
@@ -413,7 +473,11 @@ public fun {{T}}Array.runningReduce(operation: ({{T}}, {{T}}) -> {{T}}): List<{{
     return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.runningReduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): List<{{T}}> {
+//@ else
 public fun {{T}}Array.runningReduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): List<{{T}}> {
+//@ end
     if (this.size == 0) return emptyList()
     val result = mutableListOf<{{T}}>()
     var accumulator = this[0]
@@ -444,7 +508,11 @@ public inline fun {{T}}Array.reduceRightIndexed(operation: (index: Int, {{T}}, a
 }
 
 //@ end
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.reduceIndexedOrNull(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}}? {
+//@ else
 public fun {{T}}Array.reduceIndexedOrNull(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}}? {
+//@ end
     if (this.size == 0) return null
     var accumulator = this[0]
     var i = 1
@@ -472,7 +540,11 @@ public inline fun {{T}}Array.reduceRightIndexedOrNull(operation: (index: Int, {{
 }
 
 //@ end
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.find(predicate: ({{T}}) -> Boolean): {{T}}? {
+//@ else
 public fun {{T}}Array.find(predicate: ({{T}}) -> Boolean): {{T}}? {
+//@ end
     var i = 0
     while (i < this.size) {
         val element = this[i]
@@ -482,7 +554,11 @@ public fun {{T}}Array.find(predicate: ({{T}}) -> Boolean): {{T}}? {
     return null
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.findLast(predicate: ({{T}}) -> Boolean): {{T}}? {
+//@ else
 public fun {{T}}Array.findLast(predicate: ({{T}}) -> Boolean): {{T}}? {
+//@ end
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -521,7 +597,11 @@ public fun {{T}}Array.first(): {{T}} {
     return this[0]
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
+//@ else
 public fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
+//@ end
     var i = 0
     while (i < this.size) {
         val element = this[i]
@@ -536,7 +616,11 @@ public fun {{T}}Array.firstOrNull(): {{T}}? {
     return this[0]
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
+//@ else
 public fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
+//@ end
     var i = 0
     while (i < this.size) {
         val element = this[i]
@@ -577,7 +661,11 @@ public fun {{T}}Array.last(): {{T}} {
     return this[this.size - 1]
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
+//@ else
 public fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
+//@ end
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -592,7 +680,11 @@ public fun {{T}}Array.lastOrNull(): {{T}}? {
     return this[this.size - 1]
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
+//@ else
 public fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
+//@ end
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -669,7 +761,11 @@ public inline fun <R, C : MutableCollection<in R>> {{T}}Array.mapIndexedTo(
 //@ end
 public fun {{T}}Array.any(): Boolean = this.size != 0
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.any(predicate: ({{T}}) -> Boolean): Boolean {
+//@ else
 public fun {{T}}Array.any(predicate: ({{T}}) -> Boolean): Boolean {
+//@ end
     var i = 0
     while (i < this.size) {
         if (predicate(this[i])) return true
@@ -678,7 +774,11 @@ public fun {{T}}Array.any(predicate: ({{T}}) -> Boolean): Boolean {
     return false
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.all(predicate: ({{T}}) -> Boolean): Boolean {
+//@ else
 public fun {{T}}Array.all(predicate: ({{T}}) -> Boolean): Boolean {
+//@ end
     var i = 0
     while (i < this.size) {
         if (!predicate(this[i])) return false
@@ -717,7 +817,11 @@ public inline fun <R> {{T}}Array.foldRightIndexed(initial: R, operation: (index:
 //@ end
 public fun {{T}}Array.none(): Boolean = this.size == 0
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.none(predicate: ({{T}}) -> Boolean): Boolean {
+//@ else
 public fun {{T}}Array.none(predicate: ({{T}}) -> Boolean): Boolean {
+//@ end
     var i = 0
     while (i < this.size) {
         if (predicate(this[i])) return false
@@ -728,7 +832,11 @@ public fun {{T}}Array.none(predicate: ({{T}}) -> Boolean): Boolean {
 
 public fun {{T}}Array.count(): Int = this.size
 
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
+//@ else
 public fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
+//@ end
     var count = 0
     var i = 0
     while (i < this.size) {
