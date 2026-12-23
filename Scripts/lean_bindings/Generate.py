@@ -1064,6 +1064,19 @@ def swift_operation(name, inputs, outputs, key):
     return swift
 
 
+# Keep both shipped raw KLIB compatibility exports, including the variable
+# length success/failure wire conventions of the old manifest-version parser.
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.KlibCompatibility.run": (
+        "kswiftk_lean_parser_klib_compatibility",
+        "kswiftk_lean_klib_compatibility_compute",
+    ),
+    "ParserProofs.Runtime.KlibManifestVersion.run": (
+        "kswiftk_lean_parser_klib_manifest_version",
+        "kswiftk_lean_klib_manifest_version_compute",
+    ),
+})
+
 DISPATCH_SHARDS = 8
 
 
