@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve the self-hosted JVM stdlib surface with a separate stock-runtime oracle.
 // DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference
 
+import java.nio.charset.Charset
+import kotlin.text.Charsets
 import kotlin.math.*
 
 private val observedStdlibOutput = mutableListOf<String>()
@@ -52,6 +54,11 @@ private fun caseOwnMathSurface() {
     println(max(1uL, 2uL) == 2uL)
 }
 
+private fun caseOwnStringCharsetCallable() {
+    val encode: (String, Charset) -> ByteArray = String::toByteArray
+    println(encode("é", Charsets.UTF_8).contentToString())
+}
+
 private fun caseOwnCharProgressionStep() {
     try {
         val chars: CharRange = 'a'..'e'
@@ -96,6 +103,20 @@ private fun caseBundledTriple() {
     checkStdlibOutput(
         "(1, a, 2.0)", "2.0", "[1, a, 2.0]", "a"
     )
+}
+
+var ownAlsoCalls = 0
+fun ownAlsoSource(): String { ownAlsoCalls++; return "value" }
+fun ownAlsoReturned(): Int { 7.also { return it + 1 }; return 0 }
+private fun caseOwnAlsoReceiverAndNonLocalReturn() {
+    val value = ownAlsoSource().also { println(it) }.also { println(it.length) }
+    println(value)
+    println(ownAlsoCalls)
+    val empty: String? = null
+    println(empty.also { println(it == null) } == null)
+    println(ownAlsoReturned())
+    val callback: (Int) -> Unit = { println(it * 2) }
+    println(9.also(callback))
 }
 
 private enum class ArrayQueryChannel { BLOG, VIDEO }
@@ -224,6 +245,18 @@ private fun casePreconditionControlFlow() {
         "3", "4", "2", "missing", "41", "7", "finally",
         "43", "local", "reference"
     )
+}
+
+private fun caseLongProgressionStep() {
+    println((1L..10L step 4L).toList())
+    println((Long.MAX_VALUE - 4L..Long.MAX_VALUE step 2L).toList())
+    println((Long.MIN_VALUE..Long.MIN_VALUE + 4L step 2L).toList())
+    println((3L..2L step 2L).toList())
+    println((7L..7L step Long.MAX_VALUE).toList())
+    try { (1L..3L step 0L).toList() }
+    catch (failure: IllegalArgumentException) { println(failure.message) }
+    try { (1L..3L step Long.MIN_VALUE).toList() }
+    catch (failure: IllegalArgumentException) { println(failure.message) }
 }
 
 private fun caseOwnNumericRadixConversions() {
@@ -495,9 +528,45 @@ private fun caseUnsignedFloatingPointBoundaries() {
     println(4294967295u.toDouble())
 }
 
+data class OwnBooleanRow(val visible: Boolean)
+class OwnBooleanCustom { fun not(): String = "custom" }
+fun ownBooleanNegate(value: Boolean?): Boolean? = value?.not()
+private fun caseOwnBooleanNotMemberMatchesUnaryNot() {
+    println(OwnBooleanRow(false).visible.not())
+    println(OwnBooleanRow(true).visible.not())
+    println(ownBooleanNegate(true))
+    println(ownBooleanNegate(null))
+    println(OwnBooleanCustom().not())
+}
+
+private fun longDownToFirst(): Long { print("first "); return 9L }
+private fun longDownToLast(): Long { println("last"); return 1L }
+private class DownToBox(val number: Int)
+private infix fun DownToBox.downTo(other: Int): String = "custom:" + (number - other)
+
+private fun caseLongDownTo() {
+    val selected: LongProgression = longDownToFirst() downTo longDownToLast()
+    println(selected.toList())
+    println(selected.first)
+    println(selected.last)
+    println(selected.step)
+    println((7 downTo 4L step 2L).toList())
+    println((7L downTo 4 step 2L).toList())
+    println((Long.MAX_VALUE downTo Long.MAX_VALUE - 2L).toList())
+    println((Long.MIN_VALUE + 2L downTo Long.MIN_VALUE).toList())
+    println((1L downTo 3L).toList())
+    println((5 downTo 2).toList())
+    println(DownToBox(9) downTo 2)
+    println(DownToBox(9).downTo(other = 2))
+}
+
 fun main() {
+    println("[own_boolean_not_member_matches_unary_not]")
+    caseOwnBooleanNotMemberMatchesUnaryNot()
     println("[own_math_surface]")
     caseOwnMathSurface()
+    println("[own_string_charset_callable]")
+    caseOwnStringCharsetCallable()
     println("[own_char_progression_step]")
     caseOwnCharProgressionStep()
     println("[own_materialized_long_range]")
@@ -506,6 +575,8 @@ fun main() {
     caseOwnPrimitiveRangeBounds()
     println("[bundled_triple]")
     caseBundledTriple()
+    println("[own_also_receiver_and_non_local_return]")
+    caseOwnAlsoReceiverAndNonLocalReturn()
     println("[own_enum_array_first_or_null_and_last_index]")
     caseOwnEnumArrayFirstOrNullAndLastIndex()
     println("[put_if_absent_reflection]")
@@ -518,6 +589,10 @@ fun main() {
     caseOwnScalarCompanionConstants()
     println("[precondition_control_flow]")
     casePreconditionControlFlow()
+    println("[long_progression_step]")
+    caseLongProgressionStep()
+    println("[long_down_to]")
+    caseLongDownTo()
     println("[nullable_scalar_object_methods]")
     caseNullableScalarObjectMethods()
     println("[inferred_int_range_receiver]")
