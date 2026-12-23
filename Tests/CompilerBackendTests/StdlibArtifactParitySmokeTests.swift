@@ -136,7 +136,7 @@ struct StdlibArtifactParitySmokeTests {
     func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("chararray_concat_to_string_safe_call.kt", file: #filePath),
-            expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n",
+            expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n🚀界\n\n",
             moduleName: "NullableCharArrayConcat",
             allowDefaultStdlibLibrary: fromArtifact,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),

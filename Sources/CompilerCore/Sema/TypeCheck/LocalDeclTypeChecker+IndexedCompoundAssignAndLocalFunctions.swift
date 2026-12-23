@@ -397,12 +397,13 @@ extension LocalDeclTypeChecker {
             || sema.types.makeNonNullable(valueType) == sema.types.charType
         {
             let name = ctx.interner.resolve(names[0])
-            let binaryOp: BinaryOp? = switch name {
-            case "plus": .add
-            case "minus": .subtract
-            case "times": .multiply
-            case "div": .divide
-            case "rem": .modulo
+            let knownNames = KnownCompilerNames(interner: ctx.interner)
+            let binaryOp: BinaryOp? = switch names[0] {
+            case knownNames.plus: .add
+            case knownNames.minus: .subtract
+            case knownNames.times: .multiply
+            case knownNames.div: .divide
+            case knownNames.rem: .modulo
             default: nil
             }
             let needsExtension = binaryOp.map {
