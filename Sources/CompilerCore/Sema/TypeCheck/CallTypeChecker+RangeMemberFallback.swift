@@ -754,6 +754,7 @@ extension CallTypeChecker {
                   argumentTypes: argumentTypesForSourceLookup,
                   argumentLabels: argumentLabelsForSourceLookup,
                   preferredCandidates: Set(scopedRangeUserCandidates),
+                  ctx: ctx,
                   sema: sema,
                   interner: interner
               ),
@@ -929,6 +930,7 @@ extension CallTypeChecker {
         argumentTypes: [TypeID]? = nil,
         argumentLabels: [InternedString?]? = nil,
         preferredCandidates: Set<SymbolID> = [],
+        ctx: TypeInferenceContext,
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
@@ -936,6 +938,8 @@ extension CallTypeChecker {
             return nil
         }
 
+        let scopedCandidates = Set(ctx.scope.lookupMergingChain(calleeName))
+        let rangesPackage = KnownCompilerNames(interner: interner).kotlinRangesPackage
         let candidates = sema.symbols.lookupByShortName(calleeName).filter { candidate in
             guard let symbolInfo = sema.symbols.symbol(candidate),
                   symbolInfo.kind == .function,
@@ -984,7 +988,22 @@ extension CallTypeChecker {
                 return false
             }
 
-            return receiverSymbol.fqName == expectedReceiverFQ
+            guard receiverSymbol.fqName == expectedReceiverFQ,
+                  !ctx.isImportedSymbolShadowedBySource(candidate),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                  ctx.visibilityChecker.isAccessible(
+                      symbolInfo, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                  )
+            else { return false }
+
+            let declarationOwner = Array(symbolInfo.fqName.dropLast())
+            let isReceiverMember = declarationOwner == expectedReceiverFQ
+                && sema.symbols.parentSymbol(for: candidate) == classType.classSymbol
+            let isBundledRangeExtension = declarationOwner == rangesPackage
+                && isBundledRangePackageExtension(candidate, sema: sema)
+            // An extension's semantic parent can be its receiver even when
+            // another package owns the declaration. That does not import it.
+            return isReceiverMember || isBundledRangeExtension || scopedCandidates.contains(candidate)
         }
 
         func hasLink(_ candidate: SymbolID) -> Bool {
