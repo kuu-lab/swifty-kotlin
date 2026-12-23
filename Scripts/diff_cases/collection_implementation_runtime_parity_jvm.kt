@@ -598,7 +598,31 @@ private fun caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI() {
     collectionCopyOracleMutation(emptyMap<String, Int>() + mapOf("a" to 1))
 }
 
+private fun caseReferenceArrayAsIterable() {
+    val source = arrayOf<String?>("a", null)
+    val iterable = source.asIterable()
+    println(iterable.joinToString(","))
+    source[0] = "changed"
+    println(iterable.joinToString(","))
+    println(emptyArray<String>().asIterable().joinToString(","))
+    println(emptyArray<String>().asIterable() is List<*>)
+}
+
+private fun caseReferenceArrayAsList() {
+    val source = arrayOf<String?>("ready", null)
+    val view = source.asList()
+    println(view)
+    source[0] = "changed"
+    println(view)
+    println(emptyArray<String>().asList())
+    println(arrayOf(arrayOf("nested")).asList()[0][0])
+}
+
 fun main() {
+    println("[referenceArrayAsIterable]")
+    caseReferenceArrayAsIterable()
+    println("[referenceArrayAsList]")
+    caseReferenceArrayAsList()
     println("[collection_operators_preserve_copies_and_official_runtime_abi]")
     caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI()
     println("[mutable_collection_bulk_calls_preserve_user_extensions]")
