@@ -1,4 +1,4 @@
-import ParserProofs.LoopOperatorResolution
+import ParserProofs.IterationResolutionPlans
 
 namespace ParserProofs.Runtime.LoopOperatorEligibility
 
