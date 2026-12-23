@@ -1,6 +1,49 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
+    /// The synthetic declaration owns the intrinsic only when it is the
+    /// visible extension in the ordinary lexical tier. An absent import or a
+    /// user-declared overload must not acquire the intrinsic from spelling.
+    private func hasVisibleUseContentsIntrinsic(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID,
+        locals: LocalBindings
+    ) -> Bool {
+        let name = request.calleeName
+        let builtinName = request.knownNames.useContents
+        let aliasImport = name == builtinName ? nil : request.ctx.currentASTFile?.imports.first {
+            $0.alias == name && $0.path.last == builtinName
+        }
+        guard name == builtinName || aliasImport != nil else { return false }
+        let fqName = ["kotlinx", "cinterop"].map(request.interner.intern) + [builtinName]
+        if let aliasImport, aliasImport.path != fqName { return false }
+        guard extractCValueCStructContentType(
+            receiverType, sema: request.sema, interner: request.interner
+        ) != nil else { return false }
+
+        func matchesShape(_ candidate: SymbolID) -> Bool {
+            guard let signature = request.sema.symbols.functionSignature(for: candidate) else {
+                return false
+            }
+            return parameterMappingForCallArguments(
+                request.args, in: signature, callRange: request.range, ctx: request.ctx
+            ) != nil
+        }
+
+        let scoped = Set(request.ctx.scope.lookupMergingChain(name))
+        let extensions = collectExtensionCallCandidates(
+            named: name, memberLookupType: receiverType,
+            isSuperCall: false, supertypeSymbols: [], ctx: request.ctx,
+            locals: locals, sema: request.sema, interner: request.interner,
+            callShapeMatches: matchesShape
+        )
+        let (visible, _) = request.ctx.filterByVisibility(extensions.filter(matchesShape))
+        guard visible.count == 1, let candidate = visible.first, scoped.contains(candidate),
+              request.sema.symbols.isSyntheticStubSymbol(candidate)
+        else { return false }
+        return request.sema.symbols.symbol(candidate)?.fqName == fqName
+    }
+
     func tryInferMemberCallScopeResultAndFileSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -14,7 +57,7 @@ extension CallTypeChecker {
         if request.args.count == 1 {
             let scopeKind: ScopeFunctionKind? = switch request.calleeName {
             case request.knownNames.usePinned: .scopeUsePinned
-            case request.knownNames.useContents where extractCValueCStructContentType(receiverType, sema: request.sema, interner: request.interner) != nil:
+            case _ where hasVisibleUseContentsIntrinsic(request, receiverType: receiverType, locals: locals):
                 .scopeUseContents
             default: nil
             }
@@ -137,45 +180,8 @@ extension CallTypeChecker {
                let resultElementType = extractResultElementType(receiverType, sema: request.sema, interner: request.interner)
             {
                 let throwableType = driver.helpers.throwableType(sema: request.sema, interner: request.interner) ?? request.sema.types.anyType
-                let nonNullReceiverType = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
 
                 switch request.calleeName {
-                case request.knownNames.onSuccess where request.args.count == 1:
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [resultElementType],
-                        returnType: request.sema.types.unitType
-                    )))
-                    _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                    if let onSuccessSymbol = lookupResultMember("onSuccess", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: onSuccessSymbol,
-                            substitutedTypeArguments: [resultElementType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(nonNullReceiverType) : nonNullReceiverType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
-                case request.knownNames.onFailure where request.args.count == 1:
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [throwableType],
-                        returnType: request.sema.types.unitType
-                    )))
-                    _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                    if let onFailureSymbol = lookupResultMember("onFailure", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: onFailureSymbol,
-                            substitutedTypeArguments: [resultElementType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(nonNullReceiverType) : nonNullReceiverType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
                 case request.knownNames.getOrElse where request.args.count == 1:
                     // Kotlin's getOrElse is `<R, T : R>`: the fallback may
                     // return any supertype of the Result element, so the
@@ -198,25 +204,6 @@ extension CallTypeChecker {
                     }
                     let inferredFallbackType = inferredLambdaReturnType(argExpr: request.args[0].expr, ast: request.ast, sema: request.sema)
                     let returnType = request.sema.types.lub([resultElementType, inferredFallbackType])
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
-                case request.knownNames.getOrDefault where request.args.count == 1:
-                    let defaultExpectedType: TypeID? = if case .nothing = request.sema.types.kind(of: resultElementType) {
-                        request.expectedType
-                    } else {
-                        resultElementType
-                    }
-                    let defaultType = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: defaultExpectedType)
-                    let returnType = request.sema.types.lub([resultElementType, defaultType])
-                    if let getOrDefaultSymbol = lookupResultMember("getOrDefault", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: getOrDefaultSymbol,
-                            substitutedTypeArguments: [returnType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
                     let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
@@ -371,7 +358,7 @@ extension CallTypeChecker {
             let isReaderForEachLine = !isFileReceiver
                 && request.calleeName == request.knownNames.forEachLine
                 && isBufferedReader
-            if (isFileReceiver && (request.calleeName == request.knownNames.forEachLine || request.calleeName == request.knownNames.useLines))
+            if (isFileReceiver && request.calleeName == request.knownNames.useLines)
                 || isReaderUseLines
                 || isReaderForEachLine
             {
@@ -435,7 +422,7 @@ extension CallTypeChecker {
                     finalReturnType = callReturnType
                 }
 
-                // File.forEachLine/useLines are bundled Kotlin source functions.
+                // File.useLines is a bundled Kotlin source function.
                 // This special path owns lambda inference, so it must also bind the
                 // call to the source symbol; otherwise lowering leaves a raw
                 // `forEachLine`/`useLines` linker name instead of inlining the body.
