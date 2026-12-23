@@ -25,8 +25,6 @@ extension JVMBackendTests {
         #expect(try java(["-jar", reference]).stdout == expected)
     }
 
-
-
     @Test
     func m10LateinitFieldsLocalsAndInitializationQuery() throws {
         try withWorkspace { root in
@@ -51,7 +49,6 @@ extension JVMBackendTests {
             """, expected: "false\nfalse\nlateinit property top has not been initialized\nlateinit property text has not been initialized\ntrue\ntrue\ntop\nmember\nlateinit property local has not been initialized\nlocal\n", mode: .jvmClass, root: root)
         }
     }
-
     @Test
     func m10JavaAndKotlinConsumersAndConcurrentLazy() throws {
         try withWorkspace { root in
@@ -130,8 +127,6 @@ extension JVMBackendTests {
         }
     }
 
-
-
     @Test(arguments: [
         "lateinit val value: String; fun main() {}",
         "lateinit var value: Int; fun main() {}",
@@ -171,7 +166,6 @@ extension JVMBackendTests {
             """, expected: "top\ninitialize\n42\n42\nnumber\ninitialize\n42\n42\nlocal\ninitialize\n42\n42\n", mode: .jvmClass, root: root)
         }
     }
-
 
 }
 #endif
