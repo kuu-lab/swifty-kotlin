@@ -17,6 +17,16 @@ private fun firstNegativeMapKeyFromInlineMap(): Int {
     return 0
 }
 
+private fun case_map_sequence_view() {
+    val source = linkedMapOf<Int, String?>(7 to null)
+    val view = source.asSequence()
+    source[8] = "eight"
+    val first = view.iterator()
+    val second = view.iterator()
+    println("${first.next().key}:${first.next().value}")
+    println(second.next().key)
+}
+
 private fun caseSetBackedInterfaceDispatch(): String {
     val collection: Collection<Int> = setOf(1, 2, 3)
     var sum = 0
@@ -1138,6 +1148,8 @@ fun main() {
     case_list_transforms()
     println("[list_unbound_property_reference]")
     case_list_unbound_property_reference()
+    println("[map_sequence_view]")
+    case_map_sequence_view()
     println("[list_unzip]")
     case_list_unzip()
     println("[list_zip]")

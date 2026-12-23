@@ -4061,6 +4061,27 @@ private fun lexicalMapAsSequenceControl(mutable: Map<Int, String?>): String {
     return mutable.asSequence("custom")
 }
 
+private class SequenceViewTraceMap(private val backing: MutableMap<Int, String?>) : Map<Int, String?> by backing {
+    var reads: Int = 0
+    override val entries: Set<Map.Entry<Int, String?>>
+        get() {
+            reads += 1
+            return backing.entries
+        }
+}
+
+private fun caseDeclaredMapSequenceEntryReads() {
+    val backing: MutableMap<Int, String?> = linkedMapOf(7 to null)
+    val source = SequenceViewTraceMap(backing)
+    val sequence = source.asSequence()
+    println(source.reads)
+    backing[8] = "eight"
+    val first = sequence.iterator()
+    println("${first.next().key}:${first.next().value}")
+    val second = sequence.iterator()
+    println("${second.next().key}:${source.reads}")
+}
+
 private fun caseDeclaredMapAsSequence() {
     val mutable = linkedMapOf<Int, String?>(1 to "one")
     val map: Map<out Number, String?> = mutable
@@ -6807,6 +6828,8 @@ fun main() {
     caseMapGetOrDefaultEmptyMap()
     println("[declared_map_as_sequence]")
     caseDeclaredMapAsSequence()
+    println("[declared_map_sequence_entry_reads]")
+    caseDeclaredMapSequenceEntryReads()
     println("[MapFlatMapTransformsAllEntries]")
     caseMapFlatMapTransformsAllEntries()
     println("[MapFlatMapEmptyMap]")
