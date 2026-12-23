@@ -7,7 +7,29 @@ name: CI
 on:
   pull_request:
   merge_group:
+  push:
+    branches:
+      - master
+    paths:
+      - 'Package.swift'
+      - 'Package.resolved'
+      - 'Sources/**'
+      - '!Sources/CompilerCore/Stdlib/**'
+      - '!Sources/CompilerCore/LeanParserResources/**'
+      - 'Scripts/build_lean.sh'
+      - 'Scripts/lean_bindings/**'
+      - 'Scripts/build_swift_tests.sh'
+      - 'Scripts/lib/common.sh'
+      - '.github/actions/setup-swift/**'
+      - '.github/actions/setup-lean/**'
+      - '.github/actions/setup-lean-cache/**'
+      - '.github/actions/setup-swift-compilation-cache/**'
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.event_name == 'push' && format('ci-cache-{0}', github.ref) || format('ci-{0}-{1}', github.event_name, github.run_id) }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -59,7 +81,7 @@ jobs:
       - name: Setup Lean parser cache
         uses: ./.github/actions/setup-lean-cache
         with:
-          save: "false"
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
           use-restore-keys: "true"
       - name: Build bundled Lean parser
         run: |
@@ -76,6 +98,7 @@ jobs:
       - name: Run script regression tests
         run: bash Scripts/test_all.sh
       - name: Restore Swift compilation CAS
+        if: github.event_name != 'push'
         uses: ./.github/actions/setup-swift-compilation-cache
       - name: Configure build and test parallelism
         run: |
@@ -98,7 +121,13 @@ jobs:
             echo 'CI_TEST_SOURCE_JSON'
           } >> "$GITHUB_ENV"
       - name: Build compiler, Runtime, and PR test targets
+        id: build
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      - name: Publish Swift compilation CAS
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.build.outcome == 'success'
+        uses: ./.github/actions/setup-swift-compilation-cache
+        with:
+          publish: "true"
       - name: Free disk space before running tests
         run: rm -rf -- "$SWIFT_CAS_PATH"
       - name: Verify stdlib-free compiler guard
