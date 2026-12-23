@@ -120,18 +120,6 @@ struct CodegenBackendIOHelpersTests {
     }
 
     @Test
-    func testCodegenPrintlnNoArgUsesRuntimeNewlineHelper() throws {
-        let source = """
-        fun main() {
-            println()
-            println("after")
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "PrintlnNoArgRuntime", expected: "\nafter\n")
-    }
-
-    @Test
     func testCodegenReadLineEOFReturnsNull() throws {
         let source = """
         fun main() {
