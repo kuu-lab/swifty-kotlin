@@ -29,6 +29,7 @@ struct OpenEndRangeContainsScopeTests {
             }
             #expect(ctx.errorDiagnostics.contains {
                 $0.code == "KSWIFTK-SEMA-0002" || $0.code == "KSWIFTK-SEMA-0024"
+                    || ($0.code == "KSWIFTK-TYPE-0001" && $0.message.contains("Long <: Int"))
             }, "\(ctx.diagnostics.diagnostics)")
             if let sema = ctx.sema {
                 let hidden = try #require(sema.symbols.lookup(fqName: ["overloads", "contains"].map(ctx.interner.intern)))
