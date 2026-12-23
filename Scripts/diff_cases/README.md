@@ -121,6 +121,10 @@ inputs into executable suites.
   other case in that domain in.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
+- `coroutines_flow_builder_inference.kt` is the exact shared source for Sema
+  builder inference and a distinct producer/consumer library test that splits
+  its top-level declarations from its main; retain this standalone source so
+  the import aliases and module boundary remain isolated.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
 - `annotation_instances.kt` retains `package annotationmethods` because
