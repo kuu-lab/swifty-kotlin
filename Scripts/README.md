@@ -249,3 +249,58 @@ bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Te
 bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel \
   --target-prefix RuntimeTests
 ```
+
+### Record a reproducible Native stdlib benchmark
+
+`benchmark_native_stdlib.py` is a manual measurement tool, not a CI gate or a
+replacement for the existing producer. Use the compiler binary and its **actual**
+resource files (a macOS bundle's `Contents/Resources`, or the equivalent Linux
+SwiftPM resource directory). For example:
+
+```bash
+python3 Scripts/benchmark_native_stdlib.py \
+  --compiler "$KSWIFTC" --compiler-revision "$(git rev-parse HEAD)" \
+  --compiler-build release --package-root "$PWD" \
+  --stdlib-root "$COMPILER_RESOURCES/Stdlib" \
+  --lean-library "$COMPILER_LEAN_LIBRARY" \
+  --profile full --jobs 8 --opt O0 \
+  --output-dir "$SCRATCH/native-j8-serial-codegen"
+```
+
+Use the revision of the **binary**, not automatically the checkout revision
+if reusing a binary from a different checkout. The compiler, declared stdlib
+source tree and Lean library are hashed; the declared resource paths must
+belong to the supplied compiler. This is input provenance, not an inspection
+of dynamically loaded libraries. Specify `--llvm-library` if overriding LLVM
+discovery (including when `KSWIFTK_LLVM_DYLIB` is already set). Otherwise LLVM
+discovery is left to the compiler.
+
+Each run creates a previously nonexistent directory, with `receipt.json`,
+`stdout.log`, `stderr.log`, a fresh runtime cache, and the measured artifact.
+The tool does not remove pre-existing files or caches. Use
+`--warm-runtime-cache PATH` deliberately to reuse an existing runtime cache.
+Fresh runtime cache does not mean cold OS page cache; it also does not clear
+unrelated process or system caches. All runs disable incremental compilation.
+A failed compile retains its entry and exit status in the receipt; a zero exit
+without an artifact (or without phase timing when requested) is not reported
+as a successful measurement.
+
+For a small instrumentation check without building the stdlib, use the same
+arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
+enables the stdlib-build prohibition. To compare against the existing packaged
+producer, leave `--codegen-parallel` off; add it for the explicitly parallel
+Native backend. The frontend worker count is explicit; `--sema-serial` disables
+eligible Sema workers, but Lex/Parse are not controlled by that flag. Use
+`--no-phase-timing` for an otherwise identical untimed comparison. The phase
+summary is saved verbatim in stderr; nested/accumulated subphases overlap and
+must not be summed as independent wall times. Whole-process wall time includes
+work outside the driver's phase timer. CPU and peak RSS use the child resource
+usage (RSS normalized to bytes on macOS/Linux); peak RSS is the maximum
+process RSS, not a sum of simultaneously live process RSS.
+
+Compare repeated successful runs on the same host/runner and same revision,
+compiler build, resource hashes, target/profile, optimization, cache condition
+and jobs. Report wall/user/system CPU and peak RSS alongside phase timings.
+Do not compare failed producers, different machine types, or mixed release/debug
+binaries as an optimization result. The tool deliberately does not dump the
+process environment or credentials.
