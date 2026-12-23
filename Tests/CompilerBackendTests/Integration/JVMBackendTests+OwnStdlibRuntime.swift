@@ -257,7 +257,6 @@ extension JVMBackendTests {
         "suspendSAMAndSynchronousSafeContinuation",
         "samConstructorsConversionsGenericsAndDefaultMethods",
         "inlineFunctionsExpandCallbacksAndNonLocalReturns",
-        "m9DataObjectsAndDataConstructorDefaults",
         "m9SuspendDefaultCallsUseContinuationBeforeMasks",
         "m9NamedArrayAndHigherOrderArguments",
     ]

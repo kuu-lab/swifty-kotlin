@@ -110,6 +110,9 @@ inputs into executable suites.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
+- `data_objects_package_jvm.kt` uses the original package demo and adjacent
+  M22 oracle, because the data-object hash output depends on its fully
+  qualified class name. A default-package domain would change the contract.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
