@@ -772,8 +772,34 @@ public func kk_map_size(_ mapRaw: Int) -> Int {
     return map.count
 }
 
+@_cdecl("__kk_map_size_checked")
+public func kk_map_size_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have attached native backing storage. Its virtual
+    // size getter still owns the property read (including thrown exceptions).
+    if let sourceSize = runtimeSourceMapSize(mapRaw, outThrown: outThrown) {
+        return sourceSize
+    }
+    return runtimeMapBox(from: mapRaw)?.count ?? 0
+}
+
 @_cdecl("__kk_map_get")
 public func kk_map_get(_ mapRaw: Int, _ key: Int) -> Int {
+    runtimeMapGet(mapRaw, key: key)
+}
+
+@_cdecl("__kk_map_get_checked")
+public func kk_map_get_checked(_ mapRaw: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have an attached native backing store (e.g. a
+    // TreeMap subclass). Its registered getter still owns virtual lookup.
+    if let sourceValue = runtimeSourceMapGet(mapRaw, key: key, outThrown: outThrown) {
+        return sourceValue
+    }
+    return runtimeMapGet(mapRaw, key: key)
+}
+
+private func runtimeMapGet(_ mapRaw: Int, key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
         return runtimeSourceMapGet(mapRaw, key: key) ?? runtimeNullSentinelInt
     }
@@ -918,6 +944,24 @@ public func kk_map_entries(_ mapRaw: Int) -> Int {
         return runtimeSourceMapEntries(mapRaw)
             ?? registerRuntimeObject(RuntimeSetBox(elements: []))
     }
+    return runtimeMapEntriesView(mapRaw)
+}
+
+@_cdecl("__kk_map_entries_checked")
+public func kk_map_entries_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map may also own a native backing box. The source getter
+    // still owns the property read and its exception result.
+    if let sourceEntries = runtimeSourceMapEntries(mapRaw, outThrown: outThrown) {
+        return sourceEntries
+    }
+    guard runtimeMapBox(from: mapRaw) != nil else {
+        return registerRuntimeObject(RuntimeSetBox(elements: []))
+    }
+    return runtimeMapEntriesView(mapRaw)
+}
+
+private func runtimeMapEntriesView(_ mapRaw: Int) -> Int {
     // MutableMap.entries is a mutable view. Keep this set handle connected to
     // the map so MutableIterable.removeAll/retainAll can remove through its
     // iterator rather than mutating a detached entry snapshot.

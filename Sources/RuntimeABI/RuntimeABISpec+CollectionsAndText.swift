@@ -199,8 +199,6 @@ private let collectionHOFABI = RuntimeABISectionBuilder("Collection")
 public extension RuntimeABISpec {
     static let listSortedBySpec = collectionHOFABI.th("kk_list_sortedBy", "listRaw fnPtr closureRaw outThrown")
 
-    static let listZipTransformSpec = collectionHOFABI.th("kk_list_zip_transform", "listRaw otherRaw fnPtr closureRaw outThrown")
-
     static let listSortedWithSpec = collectionHOFABI.th("kk_list_sortedWith", "listRaw fnPtr closureRaw outThrown")
 
     static let listMaxBySpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxBy", "listRaw fnPtr closureRaw outThrown")
@@ -219,7 +217,6 @@ public extension RuntimeABISpec {
         collectionHOFABI.th("__kk_iterable_any", "iterableRaw fnPtr closureRaw outThrown"),
         collectionHOFABI.th("__kk_iterable_last", "iterableRaw outThrown"),
         listSortedBySpec,
-        listZipTransformSpec,
         collectionHOFABI.th("__kk_list_chunked", "listRaw size outThrown"),
         collectionHOFABI.th("__kk_list_chunked_transform", "listRaw size fnPtr closureRaw outThrown"),
         collectionHOFABI.th("__kk_list_windowed", "listRaw size step partialWindows outThrown"),
@@ -270,7 +267,9 @@ public extension RuntimeABISpec {
         collectionMapABI.nt("__kk_identity_hash_map_init", "mapRaw"),
         collectionMapABI.nt("__kk_hash_map_storage", "mapRaw"),
         collectionMapABI.nt("__kk_map_size", "mapRaw"),
+        collectionMapABI.th("__kk_map_size_checked", "mapRaw outThrown"),
         collectionMapABI.nt("__kk_map_get", "mapRaw key"),
+        collectionMapABI.th("__kk_map_get_checked", "mapRaw key outThrown"),
         collectionMapABI.nt("__kk_map_contains_key", "mapRaw key", raw: true),
         collectionMapABI.nt("__kk_map_contains_value", "mapRaw value", raw: true),
         collectionMapABI.nt("__kk_map_is_empty", "mapRaw", raw: true),
@@ -278,6 +277,7 @@ public extension RuntimeABISpec {
         collectionMapABI.th("__kk_map_implicit_default", "mapRaw key outThrown"),
         collectionMapABI.nt("__kk_map_has_default", "mapRaw"),
         collectionMapABI.nt("__kk_map_entries", "mapRaw"),
+        collectionMapABI.th("__kk_map_entries_checked", "mapRaw outThrown"),
         collectionMapABI.nt("__kk_map_keys", "mapRaw"),
         collectionMapABI.nt("__kk_map_values", "mapRaw"),
         collectionMapABI.nt("__kk_map_iterator", "mapRaw"),
@@ -711,9 +711,9 @@ public extension RuntimeABISpec {
         stringABI.th("kk_char_isIdentifierIgnorable", "value"),
         stringABI.th("__kk_char_uppercase_string", "code"),
         stringABI.th("__kk_char_lowercase_string", "code"),
-        stringABI.th("__kk_char_uppercase_code", "code"),
-        stringABI.th("__kk_char_lowercase_code", "code"),
-        stringABI.th("__kk_char_titlecase_code", "code"),
+        stringABI.nt("__kk_char_uppercase_code", "code"),
+        stringABI.nt("__kk_char_lowercase_code", "code"),
+        stringABI.nt("__kk_char_titlecase_code", "code"),
         stringABI.nt("__kk_char_uppercase_locale", "code localeRaw"),
         stringABI.nt("__kk_char_lowercase_locale", "code localeRaw"),
         stringABI.th("__kk_char_digit_value", "code"),
