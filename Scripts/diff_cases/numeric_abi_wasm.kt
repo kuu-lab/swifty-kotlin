@@ -387,6 +387,26 @@ private fun caseFloatingUlp() {
     }
 }
 
+private fun caseMathScalb() {
+    println("[floating_scalb]")
+    for (value in doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE,
+        Double.fromBits(3L), Double.fromBits(5L), Double.fromBits(0x0010_0000_0000_0000L),
+        Double.fromBits(0x0010_0000_0000_0001L), 1.0, -1.5, Double.MAX_VALUE,
+        -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
+        for (scale in intArrayOf(Int.MIN_VALUE, -2098, -1075, -1074, -1023, -1022, -54, -2, -1, 0, 1, 2, 52, 1023, 1024, 2098, Int.MAX_VALUE)) {
+            println(java.lang.Math.scalb(value, scale).toBits())
+        }
+    }
+    for (value in floatArrayOf(0.0f, -0.0f, Float.MIN_VALUE, -Float.MIN_VALUE,
+        Float.fromBits(3), Float.fromBits(5), Float.fromBits(0x0080_0000),
+        Float.fromBits(0x0080_0001), 1.0f, -1.5f, Float.MAX_VALUE,
+        -Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (scale in intArrayOf(Int.MIN_VALUE, -278, -150, -149, -127, -126, -25, -2, -1, 0, 1, 2, 23, 127, 128, 278, Int.MAX_VALUE)) {
+            println(java.lang.Math.scalb(value, scale).toBits())
+        }
+    }
+}
+
 private fun caseNextTowards() {
     println("[floating_next_towards]")
     for (a in doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 1.0, -1.0, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
@@ -404,6 +424,7 @@ private fun caseNextTowards() {
 fun main() {
     caseBooleanNotABI()
     caseNextTowards()
+    caseMathScalb()
     caseFloatingUlp()
     caseFloatAdjacentValues()
     caseBitwiseXorABI()
