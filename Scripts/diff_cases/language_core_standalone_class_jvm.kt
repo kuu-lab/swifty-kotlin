@@ -3,7 +3,10 @@
 // DIFF_JVM_RUNTIME_PARITY: standalone-class
 
 import java.lang.ref.WeakReference
+import java.nio.charset.Charset
+import java.util.SortedMap
 import java.util.ArrayDeque
+import java.util.HashMap
 import java.util.HashMap as JavaHashMap
 import java.util.ArrayList
 import java.util.LinkedList
@@ -43,6 +46,20 @@ fun absolute(n: Int): Int {
     if (n < 0) { return -n } else { return n }
 }
 fun shadow(x: Int): Int { val x = x + 1; return x }
+private fun caseJdkAvailableCharsets() {
+    val available: SortedMap<String, Charset> = Charset.availableCharsets()
+    println(available.containsKey("UTF-8"))
+    println(available["ISO-8859-1"]?.name())
+}
+
+// KUU-4649: Charset.defaultCharset() must resolve against the JVM JDK
+// declaration of java.nio.charset.Charset, not just Charset.forName().
+private fun caseJdkDefaultCharset() {
+    println(Charset.defaultCharset().name())
+    val charset: Charset = Charset.defaultCharset()
+    println(charset.name() == Charset.forName("UTF-8").name())
+}
+
 private fun caseVariablesFunctionsRecursionAndBranches() {
     val greeting: String = "M2"
     observeCaseLine(greeting)
@@ -61,6 +78,76 @@ private fun caseVariablesFunctionsRecursionAndBranches() {
     if (false) observeCaseLine("wrong")
     if (true) { val count = 100; observeCaseLine(count) }
     observeCaseLine(count)
+}
+
+private fun caseCollectionPredicateIndicesMatchTraversalAndFailure() {
+    val values = listOf(1, 2, 3, 2)
+    val iterable: Iterable<Int> = values
+    observeCaseLine(values.indexOfFirst { it == 2 })
+    observeCaseLine(values.indexOfLast { it == 2 })
+    observeCaseLine(values.indexOfFirst { it == 5 })
+    observeCaseLine(iterable.indexOfFirst { it > 2 })
+    observeCaseLine(iterable.indexOfLast { it == 2 })
+    val empty: List<Int> = java.util.ArrayList<Int>()
+    observeCaseLine(empty.indexOfLast { true })
+}
+
+interface SecondaryInitializerListener { fun signal() }
+class SecondaryInitializerEntry {
+    constructor()
+    constructor(other: String, extra: String) { if (other == extra) changes = 8 }
+    var changes = 0
+    val callback = object : SecondaryInitializerListener {
+        override fun signal() { changes += 1 }
+    }
+}
+private fun caseObjectInitializerIgnoresUnrelatedSecondaryConstructorParameters() {
+    val first = SecondaryInitializerEntry()
+    val second = SecondaryInitializerEntry("a", "b")
+    first.callback.signal()
+    second.callback.signal()
+    second.callback.signal()
+    observeCaseLine(first.changes)
+    observeCaseLine(second.changes)
+}
+
+class Inspector {
+    fun direct() = javaClass.simpleName
+    fun sameClass() = javaClass == this.javaClass
+    fun String.extension() = javaClass.simpleName
+    fun wrapped() = "text".extension()
+    fun shadowed(): String {
+        val javaClass = "local"
+        return javaClass
+    }
+}
+private fun caseImplicitJavaClassUsesTheActiveReceiver() {
+    val inspector = Inspector()
+    observeCaseLine(inspector.direct())
+    observeCaseLine(inspector.sameClass())
+    observeCaseLine(inspector.wrapped())
+    observeCaseLine(inspector.shadowed())
+}
+
+fun primitiveElvisLeft(): Boolean { observeCaseLine("left"); return true }
+fun primitiveElvisRight(): Boolean { observeCaseLine("right"); return false }
+fun primitiveElvisMaybe(value: Boolean?): Boolean = value ?: primitiveElvisRight()
+private fun caseElvisOnNonNullPrimitiveSkipsFallback() {
+    observeCaseLine(primitiveElvisLeft() ?: primitiveElvisRight())
+    observeCaseLine(primitiveElvisMaybe(null))
+    observeCaseLine(primitiveElvisMaybe(true))
+}
+
+class SafeStoreItem(var text: String)
+class SafeStoreOuter(val item: SafeStoreItem?)
+fun safeStoreValue(): String { observeCaseLine("rhs"); return "set" }
+fun safeStoreOuter(item: SafeStoreItem?): SafeStoreOuter { observeCaseLine("receiver"); return SafeStoreOuter(item) }
+fun safeStoreWrite(item: SafeStoreItem?) { safeStoreOuter(item).item?.text = safeStoreValue() }
+private fun caseSafePropertyAssignmentSkipsRightHandSideForNull() {
+    safeStoreWrite(null)
+    val item = SafeStoreItem("start")
+    safeStoreWrite(item)
+    observeCaseLine(item.text)
 }
 
 fun twice(x: Double): Double = x * 2.0
@@ -240,6 +327,28 @@ fun iterator(block: () -> Int): Int = block()
 private fun caseUserFunctionsShadowBuilderNames() {
     observeCaseLine(sequence { 42 })
     observeCaseLine(iterator { 43 })
+}
+
+private fun multilineIdentity(x: Int): Int = x
+private fun caseMultilineDelimitedBinaryExpressions() {
+    println(if (1
+        == 1) 7 else 9)
+    println((2
+        + 3
+        * 4))
+    println(multilineIdentity(10
+        - 3))
+    val values = intArrayOf(10, 20)
+    println(values[0
+        + 1])
+    val n = 1
+    + 2
+    println(n)
+    println(multilineIdentity({
+        val x = 4
+        + 5
+        x
+    }()))
 }
 
 private fun caseTailrecExplicitReturnsInsideExpressionChildren() {
@@ -1107,6 +1216,13 @@ class M4NominalOwner {
 class M4NominalBox<T>(val action: T)
 fun owner(): M4NominalOwner { m4NominalTrace += "r"; return M4NominalOwner() }
 fun argument(): Int { m4NominalTrace += "a"; return 2 }
+private fun caseConcreteJavaMapGetOrElse() {
+    val map = HashMap<Int, String>()
+    map.put(1, "stored")
+    println(map.getOrElse(1, { "unexpected" }))
+    println(map.getOrElse(2, { "missing" }))
+}
+
 private fun caseConcreteHashMapGetOrDefault() {
     val hm: kotlin.collections.HashMap<String, Int> = JavaHashMap()
     hm.put("present", 10)
@@ -1423,7 +1539,175 @@ private fun caseStringToBigDecimalResolvesAndExecutes() {
     observeCaseLine("1.5".toBigDecimal() > "1.4".toBigDecimal())
 }
 
+interface StandaloneM4Named {
+    val name: String
+    fun label(): String = name
+}
+open class StandaloneM4Base(val start: Int) {
+    protected fun adjusted(value: Int): Int = value + start
+    open fun score(): Int = start
+}
+class StandaloneM4Counter(var count: Int): StandaloneM4Base(count), StandaloneM4Named {
+    override val name: String = "counter"
+    val doubled: Int get() = count * 2
+    init { count += 1 }
+    constructor(): this(10) { count += 2 }
+    override fun score(): Int = super.score() + count
+    fun add(n: Int): Int { count += n; return count }
+    fun protectedCall(): Int = adjusted(count)
+    private fun secret(): Int = 3
+    fun privateCall(): Int = secret()
+}
+fun standaloneM4Show(x: StandaloneM4Named): String = x.label()
+private fun caseClassesConstructorsPropertiesAndDynamicDispatch() {
+    val c = StandaloneM4Counter()
+    println(c.count)
+    c.count = 20
+    println(c.add(2))
+    println(c.doubled)
+    println(c.score())
+    println(standaloneM4Show(c))
+    val b: StandaloneM4Base = c
+    println(b.score())
+    println(c.protectedCall())
+    println(c.privateCall())
+}
+
+fun Int.standaloneM6Twice(): Int = this * 2
+fun Int.withOperation(block: Int.() -> Int): Int = block()
+fun String?.orFallback(): String = if (this == null) "fallback" else this!!
+fun <T> T.standaloneM6Pipe(block: (T) -> T): T = block(this)
+class StandaloneM6Counter(var value: Int) {
+    private fun add(n: Int): Int { value += n; return value }
+    fun make(): (Int) -> Int = { n -> add(n) }
+    fun Int.shift(): Int = this + value
+    fun run(): Int = 2.shift()
+}
+class StandaloneM6Outer(val n: Int) { fun score(): Int = n }
+class StandaloneM6Inner
+class StandaloneM6MemberPriority { fun pick(): Int = 5 }
+fun standaloneM6Exercise(): Int {
+    val f: StandaloneM6Outer.() -> Int = outer@ {
+        val g: StandaloneM6Inner.() -> Int = { score() + this@outer.n }
+        g(StandaloneM6Inner())
+    }
+    return f(StandaloneM6Outer(7))
+}
+private fun caseExtensionFunctionsReceiverLambdasAndNestedReceivers() {
+    println(21.standaloneM6Twice())
+    println(20.withOperation { this + 22 })
+    println((null as String?).orFallback())
+    val c = StandaloneM6Counter(1)
+    val change = c.make()
+    println(change(2))
+    println(c.run())
+    val receiver: Int.(Int) -> Int = { other -> this + other }
+    println(20.receiver(22))
+    println(standaloneM6Exercise())
+    println(21.standaloneM6Pipe { it * 2 })
+    val pick: StandaloneM6MemberPriority.() -> Int = { 99 }
+    println(StandaloneM6MemberPriority().pick())
+    val increment: Int.() -> Int = { this + 1 }
+    val escaped = { 41.increment() }
+    println(escaped())
+    val outer: Int.() -> Int = {
+        val callback: Int.() -> Int = { this * 2 }
+        val inner: StandaloneM6Inner.() -> Int = { callback() }
+        inner(StandaloneM6Inner())
+    }
+    println(outer(21))
+}
+
+open class StandaloneM6Parent(val block: () -> Int) { fun result(): Int = block() }
+class StandaloneM6Child(start: Int): StandaloneM6Parent({ start + 1 })
+interface StandaloneM6Source {
+    fun base(): Int
+    fun callback(): () -> Int = { base() }
+}
+class StandaloneM6Impl: StandaloneM6Source { override fun base(): Int = 11 }
+interface StandaloneM6Extension<T> { fun T.score(): Int; fun run(value: T): Int = value.score() }
+class StandaloneM6IntExtension: StandaloneM6Extension<Int> { override fun Int.score(): Int = this * 2 }
+class StandaloneM6Accessor {
+    var value: Int = 7
+        get() { val read = { val nested = { field }; nested() }; return read() }
+        set(value) { val write = { val nested = { field = value }; nested() }; write() }
+}
+class StandaloneM6Owner(private var number: Int) {
+    private fun plus(value: Int): Int { number += value; return number }
+    val callback: (Int) -> Int = { value -> plus(value) }
+    fun action(): () -> Int = { number += 1; number }
+}
+private fun caseClosuresInMembersInterfacesAndConstructorArguments() {
+    println(StandaloneM6Child(41).result())
+    println(StandaloneM6Impl().callback()())
+    val owner = StandaloneM6Owner(10)
+    println(owner.callback(2))
+    println(owner.action()())
+    val accessor = StandaloneM6Accessor()
+    println(accessor.value)
+    accessor.value = 9
+    println(accessor.value)
+    val extension: StandaloneM6Extension<Int> = StandaloneM6IntExtension()
+    println(extension.run(21))
+}
+
+fun standaloneM6Operate(block: (Int) -> Int): Int = block(2)
+private fun caseLambdaLocalReturnsAndExceptionsPreserveCapturedCells() {
+    var total = 0
+    val change: (Int) -> Int = action@ { n ->
+        try {
+            total += n
+            if (n < 0) throw IllegalStateException("negative")
+            if (n == 0) return@action total
+            total
+        } finally { println("finally") }
+    }
+    println(change(3))
+    try { change(-1) } catch(e: IllegalStateException) { println(e.message) }
+    println(change(0))
+    println(standaloneM6Operate { value -> if (value == 2) return@standaloneM6Operate 42; 0 })
+    var index = 0
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) { callbacks.add { i } }
+    while (index < callbacks.size) { println(callbacks[index]()); index++ }
+}
+
+fun standaloneM6Later(callback: (Int) -> Int): () -> Int = { callback(21) }
+private fun caseClosuresPreserveLexicalBindingsAndCallableCaptures() {
+    val outer = 7
+    val read = { outer }
+    println(({ val outer = 100; read() + outer })())
+    val typed = { left: Int, right: Int -> left + right }
+    val callback = standaloneM6Later { typed(it, it) }
+    println(callback())
+    var operation: ((Int) -> Int)? = null
+    val replace = { operation = { it * 2 } }
+    replace()
+    println(operation!!(21))
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) {
+        var value = i
+        callbacks.add { value += 10; value }
+    }
+    println(callbacks[0]())
+    println(callbacks[1]())
+    println(callbacks[0]())
+    val wide = 20L
+    val decimal = 0.5
+    println(({ wide + decimal })())
+}
+
 fun main() {
+    println("[classes_constructors_properties_and_dynamic_dispatch]")
+    caseClassesConstructorsPropertiesAndDynamicDispatch()
+    println("[extension_functions_receiver_lambdas_and_nested_receivers]")
+    caseExtensionFunctionsReceiverLambdasAndNestedReceivers()
+    println("[closures_in_members_interfaces_and_constructor_arguments]")
+    caseClosuresInMembersInterfacesAndConstructorArguments()
+    println("[lambda_local_returns_and_exceptions_preserve_captured_cells]")
+    caseLambdaLocalReturnsAndExceptionsPreserveCapturedCells()
+    println("[closures_preserve_lexical_bindings_and_callable_captures]")
+    caseClosuresPreserveLexicalBindingsAndCallableCaptures()
     println("[anonymous_object_inside_member_is_emitted_and_runs]")
     standaloneOutput = ""
     caseAnonymousObjectInsideMemberIsEmittedAndRuns()
@@ -1468,6 +1752,10 @@ fun main() {
     standaloneOutput = ""
     caseStringToBigDecimalResolvesAndExecutes()
     if (!standaloneOutput.equals("1.5\n42\ntrue\n")) throw IllegalStateException("Unexpected string_to_big_decimal_resolves_and_executes output")
+    println("[jdk_available_charsets]")
+    caseJdkAvailableCharsets()
+    println("[jdk_default_charset]")
+    caseJdkDefaultCharset()
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
     caseVariablesFunctionsRecursionAndBranches()
@@ -1500,6 +1788,8 @@ fun main() {
     standaloneOutput = ""
     caseUserFunctionsShadowBuilderNames()
     if (!standaloneOutput.equals("42\n43\n")) throw IllegalStateException("Unexpected user_functions_shadow_builder_names output")
+    println("[multiline_delimited_binary_expressions]")
+    caseMultilineDelimitedBinaryExpressions()
     println("[tailrec_explicit_returns_inside_expression_children]")
     standaloneOutput = ""
     caseTailrecExplicitReturnsInsideExpressionChildren()
@@ -1652,6 +1942,26 @@ fun main() {
     standaloneOutput = ""
     caseSamConstructorsConversionsGenericsAndDefaultMethods()
     if (!standaloneOutput.equals("42\n9\n42\n63\nsam\n7\n")) throw IllegalStateException("Unexpected sam_constructors_conversions_generics_and_default_methods output")
+    println("[collection_predicate_indices_match_traversal_and_failure]")
+    standaloneOutput = ""
+    caseCollectionPredicateIndicesMatchTraversalAndFailure()
+    if (!standaloneOutput.equals("1\n3\n-1\n2\n3\n-1\n")) throw IllegalStateException("Unexpected collection_predicate_indices_match_traversal_and_failure output")
+    println("[object_initializer_ignores_unrelated_secondary_constructor_parameters]")
+    standaloneOutput = ""
+    caseObjectInitializerIgnoresUnrelatedSecondaryConstructorParameters()
+    if (!standaloneOutput.equals("1\n2\n")) throw IllegalStateException("Unexpected object_initializer_ignores_unrelated_secondary_constructor_parameters output")
+    println("[implicit_java_class_uses_the_active_receiver]")
+    standaloneOutput = ""
+    caseImplicitJavaClassUsesTheActiveReceiver()
+    if (!standaloneOutput.equals("Inspector\ntrue\nString\nlocal\n")) throw IllegalStateException("Unexpected implicit_java_class_uses_the_active_receiver output")
+    println("[elvis_on_non_null_primitive_skips_fallback]")
+    standaloneOutput = ""
+    caseElvisOnNonNullPrimitiveSkipsFallback()
+    if (!standaloneOutput.equals("left\ntrue\nright\nfalse\ntrue\n")) throw IllegalStateException("Unexpected elvis_on_non_null_primitive_skips_fallback output")
+    println("[safe_property_assignment_skips_right_hand_side_for_null]")
+    standaloneOutput = ""
+    caseSafePropertyAssignmentSkipsRightHandSideForNull()
+    if (!standaloneOutput.equals("receiver\nreceiver\nrhs\nset\n")) throw IllegalStateException("Unexpected safe_property_assignment_skips_right_hand_side_for_null output")
     println("[implicit_text_length_properties_use_their_bound_receivers]")
     standaloneOutput = ""
     caseImplicitTextLengthPropertiesUseTheirBoundReceivers()
@@ -1662,6 +1972,8 @@ fun main() {
     standaloneOutput = ""
     casePropertyIncrementDecrementUsesCachedReadsAndSetterResults()
     if (!standaloneOutput.equals("10\n1,1,11\n12\n3,2,12\n12\n4,3,11\n10\n6,4,10\n22\n2\n22\n3\n0\n1,1,1,1\n2\n2,3,2,2\n7,5,11\n")) throw IllegalStateException("Unexpected property_increment_decrement_uses_cached_reads_and_setter_results output")
+    println("[concrete_java_map_get_or_else]")
+    caseConcreteJavaMapGetOrElse()
     println("[concrete_hash_map_get_or_default]")
     caseConcreteHashMapGetOrDefault()
     println("[nominal_property_invocations_read_getter_before_arguments]")
