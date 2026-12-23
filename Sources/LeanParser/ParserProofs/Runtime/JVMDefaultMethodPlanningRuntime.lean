@@ -20,7 +20,7 @@ structure ScanResult where
   nameSize : UInt64
   signature : Array UInt64
 
--- @describe word
+-- @describe word ParserProofs.Runtime.JVMClasspathDefault.run
 def run (input : ScanInput) : ScanResult := Id.run do
   let continuationCount := if input.isSuspend then 1 else 0
   if (input.isSuspend && !input.isStatic) || input.hasContext || !input.hasDefault ||
@@ -65,3 +65,30 @@ def run (input : ScanInput) : ScanResult := Id.run do
   return ⟨0⟩
 
 end ParserProofs.Runtime.JVMClasspathDefaultMatch
+
+namespace ParserProofs.Runtime.JVMDefaultMethodLayout
+
+structure Input where
+  parameterCount : UInt64
+  parameterSlots : UInt64
+  valueParameterCount : UInt64
+  hasReceiver : Bool
+  hasContinuation : Bool
+
+structure Result where
+  valid : Bool
+  parameterStart : UInt64
+  maskStart : UInt64
+  markerIndex : UInt64
+
+-- @describe word ParserProofs.Runtime.JVMDefaultMethodLayout.run
+def run (input : Input) : Result :=
+  let receiverCount : Nat := if input.hasReceiver then 1 else 0
+  let continuationSlots : Nat := if input.hasContinuation then 1 else 0
+  let maskCount := ParserProofs.maskWordCount input.valueParameterCount.toNat
+  let maskStart := receiverCount + input.parameterCount.toNat
+  let slots := receiverCount + input.parameterSlots.toNat + continuationSlots + maskCount + 1
+  ⟨slots ≤ 255, receiverCount.toUInt64, maskStart.toUInt64,
+    (maskStart + maskCount).toUInt64⟩
+
+end ParserProofs.Runtime.JVMDefaultMethodLayout
