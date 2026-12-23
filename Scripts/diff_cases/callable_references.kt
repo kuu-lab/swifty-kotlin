@@ -14,6 +14,58 @@ private fun combine(value: Int, offset: Int): Int = value + offset
 
 private fun combine(value: String, suffix: String): String = value + suffix
 
+private class MemberReflectionEqualityProbe {
+    fun foo() {}
+    fun quux(x: Int) {}
+    suspend fun susp() {}
+    operator fun plus(other: MemberReflectionEqualityProbe): MemberReflectionEqualityProbe = this
+    val bar = 42
+    var mutableProp = "m"
+}
+
+private fun caseMemberReflectionHandleEqualsUnboundCallableReference() {
+    val c = MemberReflectionEqualityProbe()
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "foo" } == MemberReflectionEqualityProbe::foo)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "quux" } == MemberReflectionEqualityProbe::quux)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "susp" } == MemberReflectionEqualityProbe::susp)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "plus" } == MemberReflectionEqualityProbe::plus)
+    println(MemberReflectionEqualityProbe::class.memberProperties.find { it.name == "bar" } == MemberReflectionEqualityProbe::bar)
+    println(MemberReflectionEqualityProbe::class.memberProperties.find { it.name == "mutableProp" } == MemberReflectionEqualityProbe::mutableProp)
+    println(MemberReflectionEqualityProbe::class.members.find { it.name == "foo" } == MemberReflectionEqualityProbe::foo)
+    println(MemberReflectionEqualityProbe::class.members.find { it.name == "bar" } == MemberReflectionEqualityProbe::bar)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "foo" } != c::foo)
+    println(MemberReflectionEqualityProbe::class.memberProperties.find { it.name == "bar" } != c::bar)
+    println(c::foo == c::foo)
+    println(c::bar == c::bar)
+    println(MemberReflectionEqualityProbe::foo != MemberReflectionEqualityProbe::quux)
+    println(MemberReflectionEqualityProbe::foo == MemberReflectionEqualityProbe::foo)
+    println(c::foo != MemberReflectionEqualityProbe()::foo)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "foo" }?.hashCode() == MemberReflectionEqualityProbe::foo.hashCode())
+    println(MemberReflectionEqualityProbe::class.memberProperties.find { it.name == "bar" }?.hashCode() == MemberReflectionEqualityProbe::bar.hashCode())
+}
+
+private class MemberExtensionReflectionProbe {
+    var String.ext: Int
+        get() = length
+        set(value) {}
+    fun String.extFn(): Int = length
+    val normal: Int = 1
+    fun normalFn() = 0
+}
+
+private fun caseMemberExtensionsAreExcludedFromOrdinaryMemberAccessors() {
+    println(MemberExtensionReflectionProbe::class.memberProperties.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.declaredMemberProperties.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.memberProperties.any { it.name == "normal" })
+    println(MemberExtensionReflectionProbe::class.declaredMemberExtensionProperties.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.memberExtensionProperties.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.members.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.memberFunctions.any { it.name == "extFn" })
+    println(MemberExtensionReflectionProbe::class.memberFunctions.any { it.name == "normalFn" })
+    println(MemberExtensionReflectionProbe::class.memberExtensionFunctions.any { it.name == "extFn" })
+    println(MemberExtensionReflectionProbe::class.members.any { it.name == "extFn" })
+}
+
 fun typedAdapterIdentity(value: Int): Int = value
 fun typedAdapterDefault(value: Int = 42): Int = value
 fun launchTypedAdapter(block: suspend () -> Int) {
@@ -705,6 +757,10 @@ fun main() {
     caseInheritedCallableDefaults()
     caseNonSuspendReferenceToSuspendParameter()
     caseTypedConstructorReferences()
+    println("[member_reflection_handle_callable_equality]")
+    caseMemberReflectionHandleEqualsUnboundCallableReference()
+    println("[member_extension_reflection_accessor_visibility]")
+    caseMemberExtensionsAreExcludedFromOrdinaryMemberAccessors()
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")
     println("[callable_reference_sam_conversion] ${caseCallableReferenceSamConversion()}")
