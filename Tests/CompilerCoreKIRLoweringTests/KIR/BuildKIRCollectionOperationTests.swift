@@ -96,7 +96,7 @@ extension BuildKIRRegressionTests {
         let callees = extractCallees(from: body, interner: ctx.interner)
 
         #expect(callees.contains("minus"), "Expected Map.minus(key) to lower to bundled source minus, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.mapMinus)), "Map.minus(key) must not use legacy kk_map_minus, got: \(callees)")
+        #expect(!callees.contains("kk_map_minus"), "Map.minus(key) must not use legacy kk_map_minus, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opSub)), "Map.minus(key) must not fall back to generic subtraction, got: \(callees)")
     }
 
@@ -117,7 +117,7 @@ extension BuildKIRRegressionTests {
         let sourceMinusCalls = callees.filter { $0 == "minus" }
 
         #expect(sourceMinusCalls.count >= 2, "Expected Sequence and Array Map.minus calls to remain source-backed, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.mapMinus)), "Map.minus(Sequence/Array) must not use legacy kk_map_minus, got: \(callees)")
+        #expect(!callees.contains("kk_map_minus"), "Map.minus(Sequence/Array) must not use legacy kk_map_minus, got: \(callees)")
     }
 }
 
@@ -227,10 +227,10 @@ extension BuildKIRRegressionTests {
     @Test
     func testLongRangeExpressionIteratorUsesDirectDispatch() throws {
         let ctx = try kirContext(from: """
-        fun rangeIterator(): LongIterator =
+        fun rangeIterator(): Iterator<Long> =
             (Long.MAX_VALUE - 1L..Long.MAX_VALUE).iterator()
 
-        fun typedRangeIterator(range: LongRange): LongIterator = range.iterator()
+        fun typedRangeIterator(range: LongRange): Iterator<Long> = range.iterator()
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)

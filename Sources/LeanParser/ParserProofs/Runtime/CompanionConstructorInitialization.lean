@@ -1,4 +1,4 @@
-import ParserProofs.CompanionConstructorInitialization
+import ParserProofs.ClassInitializationPlans
 
 namespace ParserProofs.Runtime.CompanionConstructorInitialization
 
