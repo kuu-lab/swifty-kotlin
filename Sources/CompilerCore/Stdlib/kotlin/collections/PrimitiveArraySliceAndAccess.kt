@@ -41,13 +41,13 @@ public inline fun IntArray.indexOfFirst(predicate: (Int) -> Boolean): Int =
 public inline fun IntArray.indexOfLast(predicate: (Int) -> Boolean): Int =
     asList().indexOfLast(predicate)
 
-public fun IntArray.fill(value: Int, fromIndex: Int = 0, toIndex: Int = size) {
+public fun IntArray.fill(element: Int, fromIndex: Int = 0, toIndex: Int = size) {
     if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
     if (fromIndex < 0) throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
     if (toIndex > size) throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
     var index = fromIndex
     while (index < toIndex) {
-        this[index] = value
+        this[index] = element
         index++
     }
 }
@@ -105,13 +105,13 @@ public inline fun LongArray.indexOfFirst(predicate: (Long) -> Boolean): Int =
 public inline fun LongArray.indexOfLast(predicate: (Long) -> Boolean): Int =
     asList().indexOfLast(predicate)
 
-public fun LongArray.fill(value: Long, fromIndex: Int = 0, toIndex: Int = size) {
+public fun LongArray.fill(element: Long, fromIndex: Int = 0, toIndex: Int = size) {
     if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
     if (fromIndex < 0) throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
     if (toIndex > size) throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
     var index = fromIndex
     while (index < toIndex) {
-        this[index] = value
+        this[index] = element
         index++
     }
 }
@@ -169,13 +169,13 @@ public inline fun ByteArray.indexOfFirst(predicate: (Byte) -> Boolean): Int =
 public inline fun ByteArray.indexOfLast(predicate: (Byte) -> Boolean): Int =
     asList().indexOfLast(predicate)
 
-public fun ByteArray.fill(value: Byte, fromIndex: Int = 0, toIndex: Int = size) {
+public fun ByteArray.fill(element: Byte, fromIndex: Int = 0, toIndex: Int = size) {
     if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
     if (fromIndex < 0) throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
     if (toIndex > size) throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
     var index = fromIndex
     while (index < toIndex) {
-        this[index] = value
+        this[index] = element
         index++
     }
 }
@@ -233,13 +233,13 @@ public inline fun ShortArray.indexOfFirst(predicate: (Short) -> Boolean): Int =
 public inline fun ShortArray.indexOfLast(predicate: (Short) -> Boolean): Int =
     asList().indexOfLast(predicate)
 
-public fun ShortArray.fill(value: Short, fromIndex: Int = 0, toIndex: Int = size) {
+public fun ShortArray.fill(element: Short, fromIndex: Int = 0, toIndex: Int = size) {
     if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
     if (fromIndex < 0) throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
     if (toIndex > size) throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
     var index = fromIndex
     while (index < toIndex) {
-        this[index] = value
+        this[index] = element
         index++
     }
 }
@@ -297,13 +297,13 @@ public inline fun CharArray.indexOfFirst(predicate: (Char) -> Boolean): Int =
 public inline fun CharArray.indexOfLast(predicate: (Char) -> Boolean): Int =
     asList().indexOfLast(predicate)
 
-public fun CharArray.fill(value: Char, fromIndex: Int = 0, toIndex: Int = size) {
+public fun CharArray.fill(element: Char, fromIndex: Int = 0, toIndex: Int = size) {
     if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
     if (fromIndex < 0) throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
     if (toIndex > size) throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
     var index = fromIndex
     while (index < toIndex) {
-        this[index] = value
+        this[index] = element
         index++
     }
 }
@@ -361,13 +361,13 @@ public inline fun BooleanArray.indexOfFirst(predicate: (Boolean) -> Boolean): In
 public inline fun BooleanArray.indexOfLast(predicate: (Boolean) -> Boolean): Int =
     asList().indexOfLast(predicate)
 
-public fun BooleanArray.fill(value: Boolean, fromIndex: Int = 0, toIndex: Int = size) {
+public fun BooleanArray.fill(element: Boolean, fromIndex: Int = 0, toIndex: Int = size) {
     if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
     if (fromIndex < 0) throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
     if (toIndex > size) throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
     var index = fromIndex
     while (index < toIndex) {
-        this[index] = value
+        this[index] = element
         index++
     }
 }
@@ -430,13 +430,13 @@ public inline fun FloatArray.indexOfFirst(predicate: (Float) -> Boolean): Int =
 public inline fun FloatArray.indexOfLast(predicate: (Float) -> Boolean): Int =
     asList().indexOfLast(predicate)
 
-public fun FloatArray.fill(value: Float, fromIndex: Int = 0, toIndex: Int = size) {
+public fun FloatArray.fill(element: Float, fromIndex: Int = 0, toIndex: Int = size) {
     if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
     if (fromIndex < 0) throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
     if (toIndex > size) throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
     var index = fromIndex
     while (index < toIndex) {
-        this[index] = value
+        this[index] = element
         index++
     }
 }
@@ -499,13 +499,13 @@ public inline fun DoubleArray.indexOfFirst(predicate: (Double) -> Boolean): Int 
 public inline fun DoubleArray.indexOfLast(predicate: (Double) -> Boolean): Int =
     asList().indexOfLast(predicate)
 
-public fun DoubleArray.fill(value: Double, fromIndex: Int = 0, toIndex: Int = size) {
+public fun DoubleArray.fill(element: Double, fromIndex: Int = 0, toIndex: Int = size) {
     if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
     if (fromIndex < 0) throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
     if (toIndex > size) throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
     var index = fromIndex
     while (index < toIndex) {
-        this[index] = value
+        this[index] = element
         index++
     }
 }

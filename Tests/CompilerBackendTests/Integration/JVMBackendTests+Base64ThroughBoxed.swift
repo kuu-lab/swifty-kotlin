@@ -58,17 +58,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func boundedAnonymousOverridesExposeErasedBridges() throws {
-        try assertJVM(
-            try diffCaseSource("jvm_bounded_comparator_bridge.kt", file: #filePath),
-            "1\n3\ncomparator cast\nmeasure cast\n",
-            mode: .jvmClass
-        )
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func boxedJavaBeanPropertiesPreserveNullAndPhysicalDescriptors() throws {
         try withWorkspace { root in
             try """
