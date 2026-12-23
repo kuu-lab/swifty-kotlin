@@ -633,34 +633,6 @@ public inline fun {{T}}Array.reduceRightIndexedOrNull(operation: (index: Int, {{
 
 //@ end
 //@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.find(predicate: ({{T}}) -> Boolean): {{T}}? {
-//@ else
-public fun {{T}}Array.find(predicate: ({{T}}) -> Boolean): {{T}}? {
-//@ end
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i++
-    }
-    return null
-}
-
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.findLast(predicate: ({{T}}) -> Boolean): {{T}}? {
-//@ else
-public fun {{T}}Array.findLast(predicate: ({{T}}) -> Boolean): {{T}}? {
-//@ end
-    var i = this.size - 1
-    while (i >= 0) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i--
-    }
-    return null
-}
-
-//@ only UByte UShort UInt ULong
 @SinceKotlin("1.4")
 @ExperimentalUnsignedTypes
 @kotlin.internal.InlineOnly
