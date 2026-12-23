@@ -1067,6 +1067,13 @@ def swift_operation(name, inputs, outputs, key):
 DISPATCH_SHARDS = 8
 
 
+# Preserve the shipped raw stdlib compatibility word-plan export.
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.StdlibArtifactCompatibilityFFI.run"] = (
+    "kswiftk_lean_parser_stdlib_artifact_compatibility",
+    "kswiftk_lean_stdlib_artifact_compatibility_compute",
+)
+
+
 def generate(operations, out):
     # File moves must preserve the generated binding order and ABI identifiers.
     operations = sorted(operations, key=lambda operation: operation["signature"]["function"])
