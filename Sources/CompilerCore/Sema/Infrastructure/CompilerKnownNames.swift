@@ -2275,7 +2275,6 @@ package struct KnownCompilerNames {
             "copyOf",
             "copyOfRange",
             "copyInto",
-            "fill",
             "size",
             "get",
             "contains",
