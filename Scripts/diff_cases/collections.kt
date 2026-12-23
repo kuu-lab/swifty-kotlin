@@ -6368,7 +6368,21 @@ private fun caseMapContainsValueThroughDeclaration() {
     println(optional?.containsValue(value = 7))
 }
 
+private class CollectionMarkerImpl : RandomAccess
+private class CollectionMarkerPlain
+private fun acceptsCollectionMarker(value: RandomAccess): Boolean = value is CollectionMarkerImpl
+private fun isCollectionMarker(value: Any): Boolean = value is RandomAccess
+
+private fun caseRandomAccessMarkerNominalDeclaration() {
+    println(acceptsCollectionMarker(CollectionMarkerImpl()))
+    println(isCollectionMarker(CollectionMarkerImpl()))
+    println(isCollectionMarker(CollectionMarkerPlain()))
+    println(isCollectionMarker(arrayListOf(1, 2)))
+}
+
 fun main() {
+    println("[random_access_marker_nominal_declaration]")
+    caseRandomAccessMarkerNominalDeclaration()
     println("[map_null_aware_lookup_2_4]")
     caseMapNullAwareNativeDirect()
     println("[list_binary_search_overloads]")

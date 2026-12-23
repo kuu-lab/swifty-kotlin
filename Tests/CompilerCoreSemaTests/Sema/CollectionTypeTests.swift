@@ -6,6 +6,23 @@ import Testing
 import RuntimeABI
 
 @Suite
+struct CollectionMarkerDeclarationTests {
+    @Test
+    func randomAccessIsNotSynthesizedInBareMode() {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        DataFlowSemaPhase().registerSyntheticCollectionStubs(
+            symbols: symbols, types: types, interner: interner, bundledIndex: .empty
+        )
+        #expect(symbols.lookupNominal(fqName: ["kotlin", "collections", "RandomAccess"].map(interner.intern)) == nil)
+        // The marker is not a compiler primitive, unlike the collection
+        // nominal anchors that remain needed by compiler bootstrap.
+        #expect(symbols.lookupNominal(fqName: ["kotlin", "collections", "List"].map(interner.intern)) != nil)
+    }
+}
+
+@Suite
 struct CollectionBulkRangeArgumentConformanceTests {
     @Test
     func rangeAndNonCollectionArgumentsAreRejected() throws {

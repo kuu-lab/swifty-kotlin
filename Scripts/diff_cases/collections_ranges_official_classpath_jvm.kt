@@ -421,7 +421,20 @@ private fun caseArrayIsEmptyPreservesExtensionAndMemberPrecedence() {
     println(UIntArray(0).isEmpty())
 }
 
+private class JvmCollectionMarker : RandomAccess
+private fun markerToJava(value: RandomAccess): java.util.RandomAccess = value
+private fun markerFromJava(value: java.util.RandomAccess): RandomAccess = value
+
+private fun caseJvmRandomAccessTypealias() {
+    val marker: RandomAccess = JvmCollectionMarker()
+    println(markerToJava(marker) is JvmCollectionMarker)
+    println(markerFromJava(java.util.ArrayList<Int>()) is java.util.ArrayList<*>)
+    println((java.util.LinkedList<Int>() as Any) is RandomAccess)
+}
+
 fun main() {
+    println("[random_access_jdk_typealias]")
+    caseJvmRandomAccessTypealias()
     println("[array_is_empty_preserves_extension_and_member_precedence]")
     caseArrayIsEmptyPreservesExtensionAndMemberPrecedence()
     println("[collection_aggregates]")
