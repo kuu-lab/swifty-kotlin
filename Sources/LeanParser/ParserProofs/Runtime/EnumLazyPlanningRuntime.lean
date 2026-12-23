@@ -1,3 +1,4 @@
+
 set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
@@ -163,3 +164,30 @@ theorem keepsOriginalCall : (run ⟨false, false, false, false⟩).target = .unc
 
 end ParserProofs.Runtime.EnumStringConversion
 end
+
+namespace ParserProofs.Runtime.EnumLazyInitGuardDecision
+
+open ParserProofs.Runtime.EnumLazyInitGuard
+
+structure Input where
+  enumEnsureInit : Option UInt32
+  localCompanionInit : Option UInt32
+  importedCompanionInit : Option UInt32
+  entryMarker : Option UInt32
+
+structure Result where
+  route : UInt8
+  symbol : UInt32
+
+-- @describe scalar ParserProofs.Runtime.EnumLazyInitGuardDecision.run
+def run (input : Input) : Result :=
+  let candidates : Candidates := {
+    enumEnsureInit := input.enumEnsureInit
+    localCompanionInit := input.localCompanionInit
+    importedCompanionInit := input.importedCompanionInit
+    entryMarker := input.entryMarker
+  }
+  let choice := select candidates
+  ⟨choice.route, choice.symbol⟩
+
+end ParserProofs.Runtime.EnumLazyInitGuardDecision
