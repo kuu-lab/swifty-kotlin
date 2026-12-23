@@ -518,7 +518,6 @@ package struct KnownCompilerNames {
     let single: InternedString
     let singleOrNull: InternedString
     let slice: InternedString
-    let sort: InternedString
     let sortBy: InternedString
     let sortByDescending: InternedString
     let sorted: InternedString
@@ -1204,7 +1203,6 @@ package struct KnownCompilerNames {
         single = interner.intern("single")
         singleOrNull = interner.intern("singleOrNull")
         slice = interner.intern("slice")
-        sort = interner.intern("sort")
         sortBy = interner.intern("sortBy")
         sortByDescending = interner.intern("sortByDescending")
         sorted = interner.intern("sorted")
@@ -1584,7 +1582,6 @@ package struct KnownCompilerNames {
             "lastOrNull",
         ].map { interner.intern($0) })
         mutableListOnlyMembers = Set([
-            "sort",
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
@@ -1833,7 +1830,6 @@ package struct KnownCompilerNames {
             "average",
             "reversed",
             "asReversed",
-            "sort",
             "sortBy",
             "sortByDescending",
             "sortWith",
@@ -1884,7 +1880,6 @@ package struct KnownCompilerNames {
             "filterNotTo",
         ].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set([
-            "sort",
             "sortBy",
             "sortByDescending",
             "sortWith",
