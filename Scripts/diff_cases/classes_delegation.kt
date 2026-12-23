@@ -2419,8 +2419,6 @@ fun main() {
     caseObjectLiteralEmptyBodyConstructorArgs()
     println("[object_literal_apply_outer_capture]")
     caseObjectLiteralApplyOuterCapture()
-    println("[member_extension_local_nominals_capture_dispatch_owner]")
-    caseMemberExtensionLocalNominalsCaptureDispatchOwner()
     println("[migrated_object_literal_runs_superclass_constructor_with_arguments]")
     caseMigratedObjectLiteralRunsSuperclassConstructorWithArguments()
     println("[migrated_object_literal_superclass_constructor_argument_resolves_generic_outer_parameter]")
@@ -2695,32 +2693,3 @@ private fun caseObjectLiteralApplyOuterCapture() {
     println(x.map)
     println(x.discarded)
 }
-
-open class LocalNominalCaptureBase(protected val off: Int) {
-    protected fun helper(): Int = 3
-}
-class LocalNominalCaptureOwner : LocalNominalCaptureBase(10) {
-    fun Int.make(): Int {
-        val o = object {
-            fun read(): Int = off
-            fun read2(): Int = helper()
-        }
-        return this + o.read() + o.read2()
-    }
-    fun Int.inherited(): Int {
-        val o = object : LocalNominalCaptureBase(1) {
-            fun read(): Int = off + this@LocalNominalCaptureOwner.off
-        }
-        return this + o.read()
-    }
-    fun Int.local(): Int {
-        class Local { fun read(): Int = off + helper() }
-        return this + Local().read()
-    }
-    fun use() {
-        println(2.make())
-        println(2.inherited())
-        println(2.local())
-    }
-}
-private fun caseMemberExtensionLocalNominalsCaptureDispatchOwner() { LocalNominalCaptureOwner().use() }

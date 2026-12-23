@@ -270,6 +270,23 @@ struct ResultFoldLambdaInferenceTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
+    @Test func testFoldDeclaresOfficialArgumentLabels() throws {
+        let ctx = try semaContext(from: """
+        fun folded(value: Result<Int>): Any =
+            value.fold(onSuccess = { it + 1 }, onFailure = { "fallback" })
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let foldName = ["kotlin", "Result", "fold"].map(ctx.interner.intern)
+        let binding = try #require(sema.bindings.callBindings.values.first {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == foldName
+        })
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        let labels = signature.valueParameterSymbols.compactMap {
+            sema.symbols.symbol($0)?.name
+        }.map(ctx.interner.resolve)
+        #expect(labels == ["onSuccess", "onFailure"])
+    }
+
     @Test func testFoldStillRejectsTransformReturnOutsideExpectedType() throws {
         let source = """
         fun main() {
