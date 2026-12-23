@@ -246,18 +246,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesGenericMaxOfTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(maxOf("b", "a") == "b")
-            println(maxOf("d", "b", "a", "c") == "d")
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "GenericComparisonMaxOf", expected: "true\ntrue\n")
-    }
-
-    @Test
     func testCodegenGenericComparableTreatsNaNAsGreaterThanFiniteValues() throws {
         let source = """
         fun <T> pickGreater(a: T, b: T): T where T : Comparable<T> = if (a > b) a else b
@@ -270,71 +258,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "NaNComparable", expected: "NaN\nNaN\n")
-    }
-
-    @Test
-    func testCodegenListOfIndexingUsesListRuntimeGet() throws {
-        let source = """
-        fun main() {
-            val list = listOf(1, 2, 3)
-            println(list.size)
-            println(list.get(0))
-            println(list.get(1))
-            println(list.get(2))
-            println(list.contains(2))
-            println(list.contains(5))
-            println(list.isEmpty())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListGetRuntime", expected: "3\n1\n2\n3\ntrue\nfalse\nfalse\n")
-    }
-
-    @Test
-    func testCodegenEnumNameAndOrdinal() throws {
-        let source = """
-        enum class Color { RED, GREEN, BLUE }
-
-        fun main() {
-            println(Color.RED.name)
-            println(Color.RED.ordinal)
-            println(Color.GREEN.name)
-            println(Color.GREEN.ordinal)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "EnumNameOrdinal", expected: "RED\n0\nGREEN\n1\n")
-    }
-
-    @Test
-    func testEnumBuiltInOrdinalImplementsInterfaceProperty() throws {
-        let source = """
-        interface Ordinaled { val ordinal: Int }
-        enum class A : Ordinaled { X }
-        fun main() { println((A.X as Ordinaled).ordinal) }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "EnumOrdinalInterface",
-            expected: "0\n"
-        )
-    }
-
-    @Test
-    func testCodegenListComponentNUsesRuntimeAccessors() throws {
-        let source = """
-        fun main() {
-            val values = listOf("a", "b", "c", "d", "e")
-            println(values.component1())
-            println(values.component2())
-            println(values.component3())
-            println(values.component4())
-            println(values.component5())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListComponentNRuntime", expected: "a\nb\nc\nd\ne\n")
     }
 
     @Test
@@ -391,24 +314,6 @@ import Testing
     }
 
     @Test
-    func testCodegenIterableFirstNotNullOfReturnsFirstValueAndThrowsWhenMissing() throws {
-        let source = """
-        fun main() {
-            val result: String = listOf(1, 2, 3).firstNotNullOf { if (it > 1) "hit" else null }
-            println(result)
-            try {
-                listOf(1, 3, 5).firstNotNullOf { if (it % 2 == 0) it else null }
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "IterableFirstNotNullOfRuntime", expected: "hit\nempty\n")
-    }
-
-    @Test
     func testCodegenHashMapOfFactoryUsesMutableRuntimeMap() throws {
         let source = """
         fun main() {
@@ -429,19 +334,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "HashMapOfFactoryRuntime", expected: "{a=1, b=2}\n1\n{a=3, b=2}\n{z=9}\n{c=4, d=5}\n")
-    }
-
-    @Test
-    func testCodegenListMaxOfOrNullReturnsLargestTransformedValueOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(-3, 1, 2)
-            println(values.maxOfOrNull { it * it })
-            println(emptyList<Int>().maxOfOrNull { it * it })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxOfOrNullRuntime", expected: "9\nnull\n")
     }
 
     @Test

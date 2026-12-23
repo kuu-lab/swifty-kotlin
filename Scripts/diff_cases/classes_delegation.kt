@@ -261,6 +261,19 @@ enum class MigrationEnumSquare(override val side: Int) : MigrationEnumShape {
 }
 fun migrationEnumShapeTotal(vararg shapes: MigrationEnumShape): Int = shapes.sumOf { it.area(1) }
 
+private enum class DiffEnumPropertyColor { RED, GREEN, BLUE }
+
+private fun case_concrete_enum_name_and_ordinal() {
+    println(DiffEnumPropertyColor.RED.name)
+    println(DiffEnumPropertyColor.RED.ordinal)
+    println(DiffEnumPropertyColor.GREEN.name)
+    println(DiffEnumPropertyColor.GREEN.ordinal)
+}
+
+private interface DiffBuiltinEnumOrdinal { val ordinal: Int }
+private enum class DiffBuiltinEnumOrdinalEntry : DiffBuiltinEnumOrdinal { X }
+private fun case_builtin_enum_ordinal_through_interface() { println((DiffBuiltinEnumOrdinalEntry.X as DiffBuiltinEnumOrdinal).ordinal) }
+
 private fun case_enum_interface_dispatch_collections_vararg() {
     val shapes: List<MigrationEnumShape> = listOf(MigrationEnumSquare.SMALL, MigrationEnumSquare.BIG)
     println(shapes.map { it.area(2) })
@@ -1759,6 +1772,49 @@ class EdgeLocalProvideDelegateStringStrDelegate(private val v: String) {
 class EdgeLocalProvideDelegateStringStrFactory(private val v: String) {
     operator fun provideDelegate(thisRef: Any?, prop: KProperty<*>): EdgeLocalProvideDelegateStringStrDelegate = EdgeLocalProvideDelegateStringStrDelegate(v.uppercase())
 }
+private open class DelegatedStorageBase
+private object DelegatedStorageO : DelegatedStorageBase()
+private object DelegatedStorageK : DelegatedStorageBase()
+
+private class DelegatedStorageValue(private val value: String) {
+    operator fun getValue(thisRef: DelegatedStorageBase, property: Any): String = value
+}
+
+private val DelegatedStorageO.prop by DelegatedStorageValue("O")
+private val DelegatedStorageK.prop by DelegatedStorageValue("K")
+
+private fun caseSameNamedExtensionDelegatesSeparateStorage() {
+    print(DelegatedStorageO.prop + DelegatedStorageK.prop)
+}
+
+private val delegatedReferenceTopLevel: String.() -> String = { this }
+private val String.delegatedReferenceGetter: String.() -> String
+    get() = { this + this@delegatedReferenceGetter }
+
+private val String.delegatedReferenceExtension: String.() -> String by String::delegatedReferenceGetter
+private val String.delegatedReferenceFunction: (String) -> String by String::delegatedReferenceGetter
+
+private fun caseDelegatedExtensionPropertyReferenceDelegate() {
+    val a: (String) -> String by ::delegatedReferenceTopLevel
+    val b: String.() -> String by ::delegatedReferenceTopLevel
+    print(a("1") + "2".b() + "4".delegatedReferenceExtension("3") + "6".delegatedReferenceFunction("5"))
+}
+
+private class MutablePropertyRefReceiver { var x: String = "Fail" }
+
+private class MutablePropertyRefOwner {
+    var MutablePropertyRefReceiver.y: String by MutablePropertyRefReceiver::x
+
+    fun setAndRead(a: MutablePropertyRefReceiver): String {
+        a.y = "OK"
+        return a.y
+    }
+}
+
+private fun caseMemberExtensionDelegateMutablePropertyRef() {
+    print(MutablePropertyRefOwner().setAndRead(MutablePropertyRefReceiver()))
+}
+
 private fun caseEdgeLocalProvideDelegateString() {
     val name by EdgeLocalProvideDelegateStringStrFactory("hello")
     println(name)
@@ -2452,6 +2508,15 @@ fun main() {
     caseEdgeMemberLazyDelegateUsesTypedInstanceState()
     println("[edge_member_lazy_delegate_per_instance_storage]")
     caseEdgeMemberLazyDelegatePerInstanceStorage()
+    println("[same_named_extension_delegates_separate_storage]")
+    caseSameNamedExtensionDelegatesSeparateStorage()
+    println() // Delimit the original print-only observation.
+    println("[delegated_extension_property_reference_delegate]")
+    caseDelegatedExtensionPropertyReferenceDelegate()
+    println() // Delimit the original print-only observation.
+    println("[member_extension_delegate_mutable_property_reference]")
+    caseMemberExtensionDelegateMutablePropertyRef()
+    println() // Delimit the original print-only observation.
     println("[edge_local_provide_delegate_string]")
     caseEdgeLocalProvideDelegateString()
     println("[edge_local_provide_delegate_var_set_value]")
@@ -2619,6 +2684,10 @@ fun main() {
     caseGenericEnumBaseProperties()
     println("[enum_companion_and_synthetic_members]")
     case_enum_companion_and_synthetic_members()
+    println("[concrete_enum_name_and_ordinal]")
+    case_concrete_enum_name_and_ordinal()
+    println("[builtin_enum_ordinal_through_interface]")
+    case_builtin_enum_ordinal_through_interface()
     println("[enum_interface_dispatch_collections_vararg]")
     case_enum_interface_dispatch_collections_vararg()
     println("[generic_delegate_return_dispatch]")
