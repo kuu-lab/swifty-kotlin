@@ -860,6 +860,7 @@ extension OverloadResolver {
             }
         } else {
             let constraintReceiver: TypeID?
+            let nullableReceiverRequirements: [VariableConstraint]
             if let actualReceiver = candidateImplicitReceiverType,
                let declaredReceiver = signature.receiverType,
                !isNominalMemberFunction(candidate, typeSystem: ctx.types)
@@ -871,8 +872,16 @@ extension OverloadResolver {
                     typeVarBySymbol: typeVarBySymbol,
                     typeSystem: ctx.types
                 )
+                nullableReceiverRequirements = nullableInvariantExtensionReceiverRequirements(
+                    constraintReceiver ?? actualReceiver,
+                    declaredReceiver: declaredReceiver,
+                    typeVarBySymbol: typeVarBySymbol,
+                    typeSystem: ctx.types,
+                    blameRange: call.range
+                )
             } else {
                 constraintReceiver = candidateImplicitReceiverType
+                nullableReceiverRequirements = []
             }
             guard let receiverConstraints = buildReceiverConstraints(
                 signature: signature,
@@ -884,7 +893,7 @@ extension OverloadResolver {
             ) else {
                 return .rejected
             }
-            constraints = receiverConstraints
+            constraints = receiverConstraints + nullableReceiverRequirements
         }
 
         // An alias may use type parameters from the enclosing class even though
