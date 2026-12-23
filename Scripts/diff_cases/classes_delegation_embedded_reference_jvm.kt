@@ -4,9 +4,9 @@
 // Uses the runM10 embedded-reference classpath, unlike the cross-backend suite.
 
 import kotlin.properties.Delegates
-import kotlin.reflect.KMutableProperty
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
+import kotlin.reflect.KMutableProperty
 
 interface Counter { var value: Int; fun next(step: Int = 1): Int; fun twice(): Int = next(2) }
 class Store(override var value: Int): Counter { override fun next(step: Int): Int { value += step; return value } }
@@ -73,21 +73,153 @@ fun caseGenericClassDelegationAndPropertyOperators() {
     for (line in observed) println(line)
 }
 
-class EmbeddedM100Value(private var stored: Int) {
-    operator fun getValue(owner: Any?, property: KProperty<*>): Int { println(property.name); return stored }
-    operator fun setValue(owner: Any?, property: KProperty<*>, value: Int) { println(property.name); stored = value }
+private val provideDelegateTrace = mutableListOf<String>()
+
+class Value(private var stored: Int) {
+    operator fun getValue(owner: Any?, property: KProperty<*>): Int {
+        provideDelegateTrace.add(property.name)
+        return stored
+    }
+
+    operator fun setValue(owner: Any?, property: KProperty<*>, value: Int) {
+        provideDelegateTrace.add(property.name)
+        stored = value
+    }
 }
-class EmbeddedM100Provider {
-    operator fun provideDelegate(owner: Any?, property: KProperty<*>): EmbeddedM100Value { println(property.name); return EmbeddedM100Value(10) }
+class Provider {
+    operator fun provideDelegate(owner: Any?, property: KProperty<*>): Value {
+        provideDelegateTrace.add(property.name)
+        return Value(10)
+    }
 }
-var top: Int by EmbeddedM100Value(1)
-class EmbeddedM100Box { var number: Int by EmbeddedM100Provider() }
-private fun caseM10DelegatedPropertiesAndProvideDelegate() {
-    println(top); top = 2; println(top)
-    val box = EmbeddedM100Box(); println(box.number); box.number += 5; println(box.number)
-    var local: Int by EmbeddedM100Value(3)
-    val change = { local += 4; local }
-    println(change()); println(change())
+var top: Int by Value(1)
+class Box { var number: Int by Provider() }
+
+private val namedFactoriesTrace = mutableListOf<String>()
+
+interface Extensions { fun Int.doubled(): Int }
+class Implementation: Extensions { override fun Int.doubled(): Int = this * 2 }
+class MemberExtensionForward(delegate: Extensions): Extensions by delegate {
+    fun run(): Int = 21.doubled()
+}
+class Delegate(val value: Int)
+class Owner {
+    operator fun Delegate.getValue(thisRef: Owner, p: KProperty<*>): Int = value
+    val number: Int by Delegate(42)
+}
+var computed: Int = 1
+    get() = field + 1
+    private set(value) { field += value }
+
+fun caseDelegatedPropertiesAndProvideDelegate() {
+    provideDelegateTrace.add(top.toString())
+    top = 2
+    provideDelegateTrace.add(top.toString())
+    val box = Box()
+    provideDelegateTrace.add(box.number.toString())
+    box.number += 5
+    provideDelegateTrace.add(box.number.toString())
+    var local: Int by Value(3)
+    val change = {
+        local += 4
+        local
+    }
+    provideDelegateTrace.add(change().toString())
+    provideDelegateTrace.add(change().toString())
+    check(provideDelegateTrace == listOf(
+        "top", "1", "top", "top", "2",
+        "number", "number", "10", "number", "number", "number", "15",
+        "local", "local", "local", "7", "local", "local", "local", "11",
+    ))
+    for (line in provideDelegateTrace) println(line)
+}
+
+fun caseMemberExtensionDelegationAndNamedFactories() {
+    namedFactoriesTrace.add(MemberExtensionForward(Implementation()).run().toString())
+    namedFactoriesTrace.add(Owner().number.toString())
+    var observed: Int by Delegates.observable(
+        onChange = { p, old, new -> namedFactoriesTrace.add(new.toString()) },
+        initialValue = 1,
+    )
+    observed = 2
+    namedFactoriesTrace.add(observed.toString())
+    var limited: Int by Delegates.vetoable(onChange = { p, old, new -> new > old }, initialValue = 10)
+    limited = 5
+    namedFactoriesTrace.add(limited.toString())
+    computed = 3
+    namedFactoriesTrace.add(computed.toString())
+    check(namedFactoriesTrace == listOf(
+        "42", "42", "2", "2", "10", "5",
+    ))
+    for (line in namedFactoriesTrace) println(line)
+}
+
+private val initializationTrace = mutableListOf<String>()
+
+fun mark(n: Int): Int { initializationTrace.add(n.toString()); return n }
+interface I { fun read(): Int }
+class Impl(val n: Int): I { override fun read(): Int = n }
+open class Base { init { initializationTrace.add(1.toString()) } }
+class Wrapper: Base(), I by Impl(mark(2)) {
+    val value: Int by lazy { mark(5) }
+    val initial = mark(3)
+    init { initializationTrace.add(4.toString()) }
+}
+
+fun caseStandardDelegatesAndInitializationOrder() {
+    val wrapper = Wrapper()
+    initializationTrace.add(wrapper.read().toString())
+    initializationTrace.add(wrapper.value.toString())
+    initializationTrace.add(wrapper.value.toString())
+    var observed: Int by Delegates.observable(1) { p, old, new ->
+        initializationTrace.add(p.name)
+        initializationTrace.add(old.toString())
+        initializationTrace.add(new.toString())
+    }
+    observed = 2
+    initializationTrace.add(observed.toString())
+    var accepted: Int by Delegates.vetoable(10) { p, old, new -> new > old }
+    accepted = 5
+    initializationTrace.add(accepted.toString())
+    accepted = 20
+    initializationTrace.add(accepted.toString())
+    var required: String by Delegates.notNull()
+    try { initializationTrace.add(required) } catch (e: IllegalStateException) { initializationTrace.add("missing") }
+    required = "ready"
+    initializationTrace.add(required)
+    check(initializationTrace == listOf(
+        "1", "2", "3", "4", "2", "5", "5", "5",
+        "observed", "1", "2", "2",
+        "10", "20", "missing", "ready",
+    ))
+    for (line in initializationTrace) println(line)
+}
+
+interface Operation { operator fun invoke(n: Int = 21): Int }
+class DoubleOperation: Operation { override fun invoke(n: Int): Int = n * 2 }
+class OperationForward(delegate: Operation): Operation by delegate
+class Immediate: Lazy<Int> {
+    override val value: Int get() = 42
+    override fun isInitialized(): Boolean = true
+}
+class LazyForward(delegate: Lazy<Int>): Lazy<Int> by delegate
+
+fun caseDelegatedInvokeAndLazyInterfaceBridges() {
+    val observed = mutableListOf<String>()
+    val operation = OperationForward(DoubleOperation())
+    observed.add(operation().toString())
+    observed.add(OperationForward(DoubleOperation())(20).toString())
+    val direct: Lazy<Int> = Immediate()
+    observed.add(direct.value.toString())
+    val forwarded: Lazy<Int> = LazyForward(direct)
+    observed.add(forwarded.value.toString())
+    observed.add(forwarded.isInitialized().toString())
+    val delegated: Int by Immediate()
+    observed.add(delegated.toString())
+    check(observed == listOf(
+        "42", "40", "42", "42", "true", "42",
+    ))
+    for (line in observed) println(line)
 }
 
 var embeddedM101Calls = 0
@@ -105,26 +237,6 @@ private fun caseM10LazyInitializationAndRetry() {
     println(nullable); println(nullable); println(embeddedM101Calls)
     val state = lazy(lock = null) { 8 }
     println(state.isInitialized()); println(state.value); println(state.isInitialized())
-}
-
-fun embeddedM102Mark(n: Int): Int { println(n); return n }
-interface EmbeddedM102I { fun read(): Int }
-class EmbeddedM102Impl(val n: Int): EmbeddedM102I { override fun read(): Int = n }
-open class EmbeddedM102Base { init { println(1) } }
-class EmbeddedM102Wrapper: EmbeddedM102Base(), EmbeddedM102I by EmbeddedM102Impl(embeddedM102Mark(2)) {
-    val value: Int by lazy { embeddedM102Mark(5) }
-    val initial = embeddedM102Mark(3)
-    init { println(4) }
-}
-private fun caseM10StandardDelegatesAndInitializationOrder() {
-    val wrapper = EmbeddedM102Wrapper(); println(wrapper.read()); println(wrapper.value); println(wrapper.value)
-    var observed: Int by Delegates.observable(1) { p, old, new -> println(p.name); println(old); println(new) }
-    observed = 2; println(observed)
-    var accepted: Int by Delegates.vetoable(10) { p, old, new -> new > old }
-    accepted = 5; println(accepted); accepted = 20; println(accepted)
-    var required: String by Delegates.notNull()
-    try { println(required) } catch (e: IllegalStateException) { println("missing") }
-    required = "ready"; println(required)
 }
 
 private lateinit var embeddedM103Top: String
@@ -152,59 +264,21 @@ private fun caseM10PrivateFieldsDelegateOrderAndMutableTokens() {
     var local: Int by EmbeddedM103Value(); println(local); local = 1
 }
 
-interface EmbeddedM104Extensions { fun Int.doubled(): Int }
-class EmbeddedM104Implementation: EmbeddedM104Extensions { override fun Int.doubled(): Int = this * 2 }
-class EmbeddedM104Forward(delegate: EmbeddedM104Extensions): EmbeddedM104Extensions by delegate { fun run(): Int = 21.doubled() }
-class EmbeddedM104Delegate(val value: Int)
-class EmbeddedM104Owner {
-    operator fun EmbeddedM104Delegate.getValue(thisRef: EmbeddedM104Owner, p: KProperty<*>): Int = value
-    val number: Int by EmbeddedM104Delegate(42)
-}
-var embeddedM104Computed: Int = 1
-    get() = field + 1
-    private set(value) { field += value }
-private fun caseM10MemberExtensionDelegationAndNamedFactories() {
-    println(EmbeddedM104Forward(EmbeddedM104Implementation()).run()); println(EmbeddedM104Owner().number)
-    var observed: Int by Delegates.observable(onChange = { p, old, new -> println(new) }, initialValue = 1)
-    observed = 2; println(observed)
-    var limited: Int by Delegates.vetoable(onChange = { p, old, new -> new > old }, initialValue = 10)
-    limited = 5; println(limited)
-    embeddedM104Computed = 3; println(embeddedM104Computed)
-}
-
-interface EmbeddedM105Operation { operator fun invoke(n: Int = 21): Int }
-class EmbeddedM105Implementation: EmbeddedM105Operation { override fun invoke(n: Int): Int = n * 2 }
-class EmbeddedM105Forward(delegate: EmbeddedM105Operation): EmbeddedM105Operation by delegate
-class EmbeddedM105Immediate: Lazy<Int> {
-    override val value: Int get() = 42
-    override fun isInitialized(): Boolean = true
-}
-class EmbeddedM105LazyForward(delegate: Lazy<Int>): Lazy<Int> by delegate
-private fun caseM10DelegatedInvokeAndLazyInterfaceBridges() {
-    val operation = EmbeddedM105Forward(EmbeddedM105Implementation())
-    println(operation()); println(EmbeddedM105Forward(EmbeddedM105Implementation())(20))
-    val direct: Lazy<Int> = EmbeddedM105Immediate()
-    println(direct.value)
-    val forwarded: Lazy<Int> = EmbeddedM105LazyForward(direct)
-    println(forwarded.value); println(forwarded.isInitialized())
-    val delegated: Int by EmbeddedM105Immediate(); println(delegated)
-}
-
 fun main() {
-    println("[m10_delegated_properties_and_provide_delegate]")
-    caseM10DelegatedPropertiesAndProvideDelegate()
-    println("[m10_lazy_initialization_and_retry]")
-    caseM10LazyInitializationAndRetry()
-    println("[m10_standard_delegates_and_initialization_order]")
-    caseM10StandardDelegatesAndInitializationOrder()
-    println("[m10_private_fields_delegate_order_and_mutable_tokens]")
-    caseM10PrivateFieldsDelegateOrderAndMutableTokens()
-    println("[m10_member_extension_delegation_and_named_factories]")
-    caseM10MemberExtensionDelegationAndNamedFactories()
-    println("[m10_delegated_invoke_and_lazy_interface_bridges]")
-    caseM10DelegatedInvokeAndLazyInterfaceBridges()
     println("[class_delegation_and_overrides]")
     caseClassDelegationAndOverrides()
     println("[generic_class_delegation_and_property_operators]")
     caseGenericClassDelegationAndPropertyOperators()
+    println("[delegated_properties_and_provide_delegate]")
+    caseDelegatedPropertiesAndProvideDelegate()
+    println("[member_extension_delegation_and_named_factories]")
+    caseMemberExtensionDelegationAndNamedFactories()
+    println("[standard_delegates_and_initialization_order]")
+    caseStandardDelegatesAndInitializationOrder()
+    println("[delegated_invoke_and_lazy_interface_bridges]")
+    caseDelegatedInvokeAndLazyInterfaceBridges()
+    println("[m10_lazy_initialization_and_retry]")
+    caseM10LazyInitializationAndRetry()
+    println("[m10_private_fields_delegate_order_and_mutable_tokens]")
+    caseM10PrivateFieldsDelegateOrderAndMutableTokens()
 }
