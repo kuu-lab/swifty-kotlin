@@ -132,8 +132,6 @@ extension CallTypeChecker {
         let resultType: TypeID? = switch (calleeName, args.count) {
         case (knownNames.indexOfFirst, 1), (knownNames.indexOfLast, 1):
             sema.types.intType
-        case (knownNames.ifBlank, 1), (knownNames.ifEmpty, 1):
-            sema.types.stringType
         case (knownNames.matches, 1):
             sema.types.booleanType
         case (knownNames.split, 1):
@@ -167,18 +165,6 @@ extension CallTypeChecker {
                 }
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
-        }
-        if calleeName == knownNames.ifBlank || calleeName == knownNames.ifEmpty, args.indices.contains(0) {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [],
-                returnType: sema.types.stringType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            if let lambdaExpr = ctx.ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
         }
 
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
