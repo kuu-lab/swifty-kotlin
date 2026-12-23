@@ -230,6 +230,27 @@ private fun caseMigratedIterableJoinToAppendsToStringBuilder() {
     println(third.toString())
 }
 
+private class AbstractEmptyDiffCollection : AbstractCollection<String?>() {
+    override val size: Int get() = 1
+    override fun iterator(): Iterator<String?> = emptyList<String?>().iterator()
+}
+
+private fun abstractEmptyDiffIsEmpty(value: Collection<String?>): Boolean = value.isEmpty()
+
+private fun caseAbstractCollectionIsEmptyDispatch() {
+    println(abstractEmptyDiffIsEmpty(AbstractEmptyDiffCollection()))
+}
+
+private fun caseSequenceJoinIntoStringBuilder() {
+    val first = StringBuilder("seed:")
+    sequenceOf(1, 2, 3).joinTo(first, "|", "<", ">")
+    println(first.toString())
+
+    val second = StringBuilder()
+    sequenceOf("a", "b", "c").joinTo(second)
+    println(second.toString())
+}
+
 private fun case_list_array_join_ksp620() {
     val list: List<Int?> = listOf(1, null, 3)
     val array: Array<Int?> = arrayOf(1, null, 3)
@@ -6294,6 +6315,10 @@ fun main() {
     caseListSortExtremaPreserveComparatorSelectorAndEqualRankOrder()
     println("[migrated_iterable_join_to_appends_to_string_builder]")
     caseMigratedIterableJoinToAppendsToStringBuilder()
+    println("[AbstractCollectionIsEmptyDispatch]")
+    caseAbstractCollectionIsEmptyDispatch()
+    println("[SequenceJoinIntoStringBuilder]")
+    caseSequenceJoinIntoStringBuilder()
     println("[generic_list_sorting_boxes_callable_reference_keys]")
     caseGenericListSortingBoxesCallableReferenceKeys()
     println("[migrated_list_sortedwith_standard_comparators]")
