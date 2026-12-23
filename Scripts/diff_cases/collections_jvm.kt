@@ -883,6 +883,26 @@ private fun case_list_take_drop_last() {
 
 // The entrySet loop must not replace a user-declared iterator() operator
 // that Sema selected for the concrete map type.
+private class LocalMapMembership(private val backing: Map<Int, String?>) : Map<Int, String?> by backing {
+    override fun containsKey(key: Int): Boolean = key == 42
+}
+
+private fun caseMapMembership() {
+    val map: Map<out Number, String?> = linkedMapOf(2 to null, 7 to "seven")
+    println(2 in map)
+    println(7 !in map)
+    println(map.contains(key = 9))
+
+    val nullableKey: Map<Number?, String?> = mapOf(null to null, 3 to "three")
+    println(null in nullableKey)
+    val optional: Map<Int, String?>? = null
+    println(optional?.contains(key = 2))
+
+    val overridden: Map<Int, String?> = LocalMapMembership(mapOf(2 to "backing"))
+    println(42 in overridden)
+    println(2 !in overridden)
+}
+
 operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
     listOf("x", "y", "z").iterator()
 
@@ -1394,6 +1414,8 @@ fun main() {
     case_list_take_drop_last()
     println("[list_take_last_while]")
     case_list_take_last_while()
+    println("[map_membership]")
+    caseMapMembership()
     println("[map_operator_shadowing]")
     caseMapOperatorShadowing()
     println("[list_to_map]")
