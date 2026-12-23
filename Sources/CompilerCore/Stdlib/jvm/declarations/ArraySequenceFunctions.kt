@@ -1,4 +1,14 @@
 package kotlin.collections
+
+fun kotlin.IntArray.toMutableList(): MutableList<Int> = null!!
+fun kotlin.LongArray.toMutableList(): MutableList<Long> = null!!
+fun kotlin.FloatArray.toMutableList(): MutableList<Float> = null!!
+fun kotlin.DoubleArray.toMutableList(): MutableList<Double> = null!!
+fun kotlin.BooleanArray.toMutableList(): MutableList<Boolean> = null!!
+fun kotlin.CharArray.toMutableList(): MutableList<Char> = null!!
+fun kotlin.ByteArray.toMutableList(): MutableList<Byte> = null!!
+fun kotlin.ShortArray.toMutableList(): MutableList<Short> = null!!
+
 fun <T> kotlin.Array<out T>.asSequence(): kotlin.sequences.Sequence<T> = null!!
 fun <T> kotlin.Array<out T>.asIterable(): Iterable<T> = null!!
 fun <T> kotlin.Array<out T>.joinToString(separator: CharSequence = ", ", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "...", transform: ((T) -> CharSequence)? = null): String = null!!
