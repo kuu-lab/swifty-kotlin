@@ -2715,6 +2715,16 @@ private fun case_list_search_predicates() {
     println(6 !in nums)
 }
 
+private fun caseMutableListRemoveAtChecksBounds() {
+    val values = mutableListOf(1, 2)
+    try {
+        values.removeAt(5)
+        println("not thrown")
+    } catch (e: IndexOutOfBoundsException) {
+        println("caught")
+    }
+}
+
 private fun caseCodegenCollectionRemoveLastOrNullMutatesMutableList() {
     val values = mutableListOf(10, 20)
     println(values.removeLastOrNull() ?: -1)
@@ -6412,6 +6422,8 @@ fun main() {
     case_list_slice()
     println("[codegen_collection_remove_last_or_null_mutates_mutable_list]")
     caseCodegenCollectionRemoveLastOrNullMutatesMutableList()
+    println("[mutable_list_remove_at_checks_bounds]")
+    caseMutableListRemoveAtChecksBounds()
     println("[codegen_collection_require_no_nulls_checks_iterable_receivers]")
     caseCodegenCollectionRequireNoNullsChecksIterableReceivers()
     println("[codegen_collection_running_fold_uses_list_runtime]")
