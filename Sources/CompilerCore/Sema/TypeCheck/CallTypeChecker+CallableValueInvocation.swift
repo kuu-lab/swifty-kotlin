@@ -56,13 +56,13 @@ extension CallTypeChecker {
         }
 
         if let (_, symbol) = resolveClassTypeSymbol(returnType, sema: sema) {
-            let className = interner.resolve(symbol.name)
-            switch className {
-            case "UIntRange", "UIntProgression":
+            let knownNames = KnownCompilerNames(interner: interner)
+            switch symbol.name {
+            case knownNames.uintRange, knownNames.uintProgression:
                 sema.bindings.markUIntRangeExpr(id)
-            case "ULongRange", "ULongProgression":
+            case knownNames.ulongRange, knownNames.ulongProgression:
                 sema.bindings.markULongRangeExpr(id)
-            case "CharRange", "CharProgression":
+            case knownNames.charRange, knownNames.charProgression:
                 sema.bindings.markCharRangeExpr(id)
             default:
                 break
@@ -87,6 +87,20 @@ extension CallTypeChecker {
                 sema.bindings.markULongRangeExpr(id)
             }
         }
+    }
+
+    func markResolvedMemScopedIntrinsic(
+        _ id: ExprID, chosen: SymbolID, args: [CallArgument], sema: SemaModule
+    ) {
+        guard args.count == 1,
+              sema.symbols.isSyntheticStubSymbol(chosen),
+              sema.symbols.symbol(chosen)?.fqName == ["kotlinx", "cinterop", "memScoped"].map(driver.interner.intern),
+              let signature = sema.symbols.functionSignature(for: chosen), signature.receiverType == nil
+        else { return }
+        // Ordinary resolution owns the declaration. Only the selected shim
+        // needs arena lowering and its exception-aware closure convention.
+        sema.bindings.markScopeFunctionExpr(id, kind: .scopeMemScoped)
+        sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
     }
 
     func bindCallAndResolveReturnType(
@@ -121,6 +135,10 @@ extension CallTypeChecker {
             )
         )
         sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+        if sema.wellKnownSymbols.enumIntrinsic(for: chosen) == .enumValues {
+            sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumValues)
+            sema.bindings.markCollectionExpr(id)
+        }
         maybeRecordPowerAssertCall(callExprID: id, chosenCallee: chosen, sema: sema)
         if sema.symbols.symbol(chosen)?.fqName == ["kotlin", "reflect", "full", "findAnnotation"].map(driver.interner.intern),
            let searchType = sema.bindings.callBindings[id]?.substitutedTypeArguments.first {
@@ -167,6 +185,7 @@ extension CallTypeChecker {
                 sema.bindings.markScopeFunctionExpr(id, kind: .scopeUsePinned)
                 sema.bindings.markCollectionHOFLambdaExpr(arguments[0].expr)
             }
+            markResolvedMemScopedIntrinsic(id, chosen: chosen, args: arguments, sema: sema)
             for (index, argument) in arguments.enumerated() where !argument.isSpread {
                 guard let parameterIndex = resolved.parameterMapping[index],
                       signature.parameterTypes.indices.contains(parameterIndex),

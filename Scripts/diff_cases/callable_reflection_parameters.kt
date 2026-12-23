@@ -2,6 +2,7 @@ import kotlin.reflect.*
 import kotlin.reflect.full.memberExtensionFunctions
 import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
+import kotlin.reflect.typeOf as reflectedType
 import kotlin.reflect.full.starProjectedType
 
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
@@ -143,7 +144,7 @@ class MemberExtensionHost {
 private fun caseTypeOfNothingKotlinName() {
     println(typeOf<Nothing?>())
     println(typeOf<List<Nothing>>())
-    println(typeOf<List<Nothing?>>())
+    println(reflectedType<List<Nothing?>>())
     println(typeOf<Map<String, Nothing>>())
     val classifier = typeOf<List<Nothing>>().arguments[0].type!!.classifier as KClass<*>
     println(classifier)
@@ -252,7 +253,22 @@ private fun caseKClassSupertypesAndCallableFlags() {
     observed.forEach { println(it) }
 }
 
+private fun caseKClassExplicitEquality() {
+    val a: KClass<String> = String::class
+    val b: KClass<*> = String::class
+    val erased: Any = a
+    println(String::class.equals(String::class))
+    println(a.equals(b))
+    println(a == b)
+    println(erased.equals(b))
+    println(a.equals(Int::class))
+    println(a.equals(null))
+    println(a.equals("String"))
+}
+
 fun main() {
+    println("[kclass_explicit_equality]")
+    caseKClassExplicitEquality()
     caseCallByToTypedArray()
     caseKClassSupertypesAndCallableFlags()
     val extension = String::decorate

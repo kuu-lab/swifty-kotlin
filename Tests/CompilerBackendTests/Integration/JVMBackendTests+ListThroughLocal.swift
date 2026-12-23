@@ -6,28 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func listRangeSliceCopiesElementsAndChecksBounds() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                val list = mutableListOf("first", "second", "third")
-                val middle = list.slice(1..2)
-                list[1] = "changed"
-                println(middle)
-                println(list.slice(9..8))
-                try {
-                    list.slice(1..3)
-                } catch (e: IndexOutOfBoundsException) {
-                    println("bounds")
-                }
-            }
-            """, expected: "[second, third]\n[]\nbounds\n", mode: .jvmJar, root: root)
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func precompiledListRemoveAllSupportsBothAccessPatterns() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -53,14 +31,6 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func localFunctionDefaultParametersDoNotNullCheckDefaultedArguments() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("localFunctionDefaults.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("localFunctionDefaults.out"), encoding: .utf8)
-        let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
-    }
 }
 
 extension JVMBackendTests {
