@@ -1,4 +1,4 @@
-import ParserProofs.NestedClassifierCompanionInvoke
+import ParserProofs.QualifiedClassifierPlans
 
 namespace ParserProofs.Runtime.NestedClassifierCompanionInvoke
 
