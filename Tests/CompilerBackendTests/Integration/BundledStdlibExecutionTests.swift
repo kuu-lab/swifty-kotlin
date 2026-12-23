@@ -194,25 +194,6 @@ struct BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testLazyPublicationKeepsPublishedValue() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                var count = 0
-                val value = lazy(LazyThreadSafetyMode.PUBLICATION) {
-                    count += 1
-                    count
-                }
-                println(value.isInitialized())
-                println(value.value)
-                println(value.value)
-                println(count)
-            }
-            """,
-            expectedOutput: "false\n1\n1\n1\n"
-        )
-    }
 
     @Test
     func testConsolePrintOverloadsAreKotlinBacked() throws {
@@ -768,28 +749,6 @@ struct BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testImplicitReceiverSizeReadsUserDefinedProperty() throws {
-        try compileAndRunKotlin(
-            """
-            class Box {
-                val size: Int
-                    get() = 5
-                val isEmpty: Boolean
-                    get() = false
-                fun readSize(): Int = size
-                fun readIsEmpty(): Boolean = isEmpty
-            }
-            fun main() {
-                val box = Box()
-                println(box.readSize())
-                println(box.size)
-                println(box.readIsEmpty())
-            }
-            """,
-            expectedOutput: "5\n5\nfalse\n"
-        )
-    }
 
     @Test
     func testRotateExecutesThroughBundledKotlin() throws {

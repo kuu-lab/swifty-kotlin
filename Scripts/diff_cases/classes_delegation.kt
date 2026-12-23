@@ -2252,7 +2252,38 @@ private fun caseGenericCovariantAbstractBridge(): Any {
     return value.foo()
 }
 
+private fun caseLazyPublicationKeepsPublishedValue() {
+    var count = 0
+    val value = lazy(LazyThreadSafetyMode.PUBLICATION) {
+        count += 1
+        count
+    }
+    println(value.isInitialized())
+    println(value.value)
+    println(value.value)
+    println(count)
+}
+
+private class UserSizePropertyBox {
+    val size: Int
+        get() = 5
+    val isEmpty: Boolean
+        get() = false
+    fun readSize(): Int = size
+    fun readIsEmpty(): Boolean = isEmpty
+}
+private fun caseImplicitReceiverSizeReadsUserDefinedProperty() {
+    val box = UserSizePropertyBox()
+    println(box.readSize())
+    println(box.size)
+    println(box.readIsEmpty())
+}
+
 fun main() {
+    println("[lazy_publication_keeps_published_value]")
+    caseLazyPublicationKeepsPublishedValue()
+    println("[implicit_receiver_size_reads_user_property]")
+    caseImplicitReceiverSizeReadsUserDefinedProperty()
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
     println("[object_literal_lambda_super_ctor_capture]")
