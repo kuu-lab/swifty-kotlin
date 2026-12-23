@@ -2685,7 +2685,7 @@ final class JVMClasspathIndex {
         "java/io/BufferedReader", "java/io/BufferedWriter",
         "java/io/Reader", "java/io/SequenceInputStream", "java/io/Writer",
         // java.lang compatibility anchors.
-        "java/lang/AutoCloseable", "java/lang/ClassLoader",
+        "java/lang/ClassLoader",
         // java.util anchor from the String/Char stub registrations.
         "java/util/Locale",
         // java.util.concurrent.atomic scalar/reference/array family
@@ -3969,7 +3969,9 @@ private extension JVMForeignMethod {
     var sourceParameters: [JVMValueType] {
         kotlinSuspendFunction == nil ? parameters : Array(parameters.dropLast())
     }
+}
 
+extension JVMForeignMethod {
     var logicalSuspendMethod: JVMForeignMethod? {
         guard let suspend = kotlinSuspendFunction else { return nil }
         // Coroutine lowering supplies the continuation and restores the physical descriptor.

@@ -527,11 +527,23 @@ extension CallLowerer {
             ))
             propertyValue = result
         } else {
-            propertyValue = lowerStoredMemberPropertyReadValue(
+            let stored = lowerStoredMemberPropertyReadValue(
                 propertySymbol: property.property, callExprID: exprID, receiverExpr: receiverExpr, loweredReceiverID: receiver,
                 resultType: property.propertyType, ast: shared.ast, sema: sema, arena: arena, interner: shared.interner,
                 propertyConstantInitializers: shared.propertyConstantInitializers, instructions: &instructions.instructions
             )
+            if let stored {
+                propertyValue = stored
+            } else if let propertyInfo = sema.symbols.symbol(property.property), propertyInfo.kind == .property {
+                propertyValue = tryLowerExternalMemberPropertyRead(
+                    exprID, loweredReceiverID: receiver, receiverExpr: receiverExpr, calleeName: propertyInfo.name,
+                    args: args, ast: shared.ast, sema: sema, arena: arena, interner: shared.interner,
+                    instructions: &instructions.instructions,
+                    invocationProperty: (property.property, property.propertyType)
+                )
+            } else {
+                propertyValue = nil
+            }
         }
         guard let value = propertyValue else { return nil }
         let loweredArgs = args.enumerated().map { index, argument in
@@ -580,11 +592,9 @@ extension CallLowerer {
         args: [CallArgument],
         selectedCallee: SymbolID?,
         sema: SemaModule,
-        arena: KIRArena,
         interner: StringInterner,
         loweredReceiverID: KIRExprID,
         loweredArgIDs: [KIRExprID],
-        normalizedArgIDs: [KIRExprID],
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
@@ -609,18 +619,6 @@ extension CallLowerer {
             return nil
         }
         let memberName = interner.resolve(calleeName)
-        if memberName == "lastIndexOf",
-           args.count == 1,
-           let argument = args.first,
-           sema.types.isSubtype(
-               sema.types.makeNonNullable(
-                   sema.bindings.exprTypes[argument.expr] ?? sema.types.anyType
-               ),
-               sema.types.charType
-           )
-        {
-            return nil
-        }
         let dispatchKey = MemberDispatchKey(
             receiverKind: receiverKind,
             memberName: memberName,
@@ -630,19 +628,11 @@ extension CallLowerer {
             return nil
         }
 
-        let memberArguments = runtimeCall.argumentMode == .normalized ? normalizedArgIDs : loweredArgIDs
-        let thrownResult: KIRExprID? = switch runtimeCall.thrownResultMode {
-        case .none:
-            nil
-        case .nullableAny:
-            arena.appendTemporary(type: sema.types.nullableAnyType)
-        }
         instructions.append(.call(
             callee: interner.intern(runtimeCall.runtimeLinkName),
-            arguments: [loweredReceiverID] + memberArguments,
+            arguments: [loweredReceiverID] + loweredArgIDs,
             result: result,
-            canThrow: runtimeCall.canThrow,
-            thrownResult: thrownResult
+            canThrow: runtimeCall.canThrow
         ))
         return result
     }
