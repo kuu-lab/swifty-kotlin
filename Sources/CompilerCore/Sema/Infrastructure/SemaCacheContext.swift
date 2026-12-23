@@ -70,6 +70,8 @@ final class SemaCacheContext {
         let candidateLowPriority: [Bool]
         let nominalDirectSupertypesVersion: UInt64
         let nominalLinkVersion: UInt64
+        let nominalGenericMetadataVersion: UInt64
+        let symbolGenericMetadataVersion: UInt64
         let calleeName: InternedString
         let argTypes: [TypeID]
         let argLabels: [InternedString?]
@@ -141,6 +143,8 @@ final class SemaCacheContext {
             },
             nominalDirectSupertypesVersion: types.nominalDirectSupertypesVersion,
             nominalLinkVersion: symbols.nominalLinkMutationVersion,
+            nominalGenericMetadataVersion: types.nominalGenericMetadataVersion,
+            symbolGenericMetadataVersion: symbols.genericMetadataMutationVersion,
             calleeName: call.calleeName,
             argTypes: call.args.map(\.type),
             argLabels: call.args.map(\.label),

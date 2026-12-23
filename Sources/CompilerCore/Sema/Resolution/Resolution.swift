@@ -513,7 +513,9 @@ extension OverloadResolver {
             ctx: ctx
         )
         if key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
-           key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion
+           key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion,
+           key.nominalGenericMetadataVersion == ctx.types.nominalGenericMetadataVersion,
+           key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion
         {
             cache.cacheCallResolution(result, for: key)
         }
