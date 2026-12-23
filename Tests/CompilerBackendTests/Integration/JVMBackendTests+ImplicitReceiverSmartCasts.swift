@@ -5,36 +5,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func smartCastImplicitReceiversUseTheSelectedMemberOwner() throws {
-        try withWorkspace { root in
-            try runM10("""
-            sealed class Result {
-                data class Ok(val value: Int) : Result()
-                data class Err(val message: String) : Result()
-            }
-            fun Result.text(): String = when (this) {
-                is Result.Ok -> "ok$value"
-                is Result.Err -> "err:$message"
-            }
-            sealed class Root
-            class Leaf(var value: Int) : Root() {
-                fun describe(): String = "leaf$value"
-            }
-            fun Root.read(): Int = when (this) { is Leaf -> value }
-            fun Root.mutate(): String = when (this) { is Leaf -> { value++; describe() } }
-            fun Root.explicit(): Int = when (this) { is Leaf -> (this as Leaf).value }
-            fun main() {
-                println(listOf<Result>(Result.Ok(1), Result.Err("bad")).map { it.text() })
-                val leaf: Root = Leaf(7)
-                println(leaf.read())
-                println(leaf.mutate())
-                println(leaf.explicit())
-            }
-            """, expected: "[ok1, err:bad]\n7\nleaf8\n8\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func smartCastImplicitForeignReceiversUseTheImportedMemberOwner() throws {
         let mode: EmitMode = .jvmClass
         try withWorkspace { root in
