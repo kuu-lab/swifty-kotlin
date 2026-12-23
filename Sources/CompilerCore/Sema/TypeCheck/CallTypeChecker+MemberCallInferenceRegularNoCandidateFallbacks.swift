@@ -432,20 +432,6 @@ extension CallTypeChecker {
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
         }
-        if request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
-           request.calleeStr == "code"
-        {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if receiverTypeForCheck == request.sema.types.charType {
-                let resultType = request.sema.types.intType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
         if request.args.isEmpty {
             let receiverTypeForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
