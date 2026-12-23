@@ -4,12 +4,6 @@ package kotlin.collections
 public fun <T> Collection<T>.random(): T = null!!
 public fun <T> Collection<T>.random(random: kotlin.random.Random): T = null!!
 
-operator fun <T> List<T>.component1(): T = null!!
-operator fun <T> List<T>.component2(): T = null!!
-operator fun <T> List<T>.component3(): T = null!!
-operator fun <T> List<T>.component4(): T = null!!
-operator fun <T> List<T>.component5(): T = null!!
-
 fun <T> Iterable<T>.first(): T = null!!
 fun <T> List<T>.first(): T = null!!
 fun <T> Iterable<T>.last(): T = null!!
@@ -94,3 +88,4 @@ fun <T> Iterable<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T = n
 fun <T> Iterable<T>.elementAtOrNull(index: Int): T? = null!!
 
 fun <T> List<T>.slice(indices: IntRange): List<T> = null!!
+fun <T> List<T>.slice(indices: Iterable<Int>): List<T> = null!!

@@ -271,8 +271,7 @@ extension CallTypeChecker {
             return sema.types.make(.primitive(.boolean, .nonNull))
         }
 
-        if memberName == knownNames.sort ||
-            memberName == knownNames.sortBy ||
+        if memberName == knownNames.sortBy ||
             memberName == knownNames.sortByDescending ||
             memberName == knownNames.clear
         {
@@ -364,8 +363,7 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.getOrNull
-            || memberName == knownNames.elementAtOrNull
+        if memberName == knownNames.elementAtOrNull
             || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
         {
             return sema.types.makeNullable(receiverElementType)
@@ -484,18 +482,9 @@ extension CallTypeChecker {
             )))
         }
         if memberName == knownNames.toList
-            || memberName == knownNames.slice
-            || memberName == knownNames.minusElement,
+            || memberName == knownNames.slice,
            let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName)
         {
-            if memberName == knownNames.minusElement, isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: receiverElementType
-                )
-            }
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
                 args: [.invariant(receiverElementType)],
@@ -545,33 +534,6 @@ extension CallTypeChecker {
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
                 args: [.invariant(accumulatorType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if isListReceiver || isSetReceiver,
-           isSetReturningCollectionBinaryMember(memberName, interner: interner),
-           let setSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsSetFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: setSymbol,
-                args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.withIndex,
-           let iterableSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsIterableFQName),
-           let indexedValueSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIndexedValueFQName)
-        {
-            let indexedValueType = sema.types.make(.classType(ClassType(
-                classSymbol: indexedValueSymbol,
-                args: [.out(receiverElementType)],
-                nullability: .nonNull
-            )))
-            return sema.types.make(.classType(ClassType(
-                classSymbol: iterableSymbol,
-                args: [.out(indexedValueType)],
                 nullability: .nonNull
             )))
         }
