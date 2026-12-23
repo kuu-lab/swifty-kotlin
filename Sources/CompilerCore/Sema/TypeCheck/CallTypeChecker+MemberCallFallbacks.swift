@@ -2,7 +2,6 @@
 extension CallTypeChecker {
     private enum CommonMemberCallFallback {
         case collection
-        case kFunction
         case string
         case file
         case array
@@ -17,8 +16,8 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> TypeID? {
         let fallbackOrder: [CommonMemberCallFallback] = collectionFallbackFirst
-            ? [.collection, .kFunction, .string, .file, .array, .range]
-            : [.kFunction, .string, .file, .collection, .array, .range]
+            ? [.collection, .string, .file, .array, .range]
+            : [.string, .file, .collection, .array, .range]
 
         for fallback in fallbackOrder {
             let fallbackType: TypeID?
@@ -34,17 +33,6 @@ extension CallTypeChecker {
                     ctx: request.ctx,
                     expectedType: request.expectedType,
                     admitNominalIterableReceiver: admitNominalIterableReceiver,
-                    locals: &locals
-                )
-            case .kFunction:
-                fallbackType = tryKFunctionMemberFallback(
-                    request.id,
-                    calleeName: request.calleeName,
-                    isClassNameReceiver: isClassNameReceiver,
-                    safeCall: request.safeCall,
-                    receiverID: request.receiverID,
-                    args: request.args,
-                    ctx: request.ctx,
                     locals: &locals
                 )
             case .string:
@@ -144,8 +132,6 @@ extension CallTypeChecker {
         let resultType: TypeID? = switch (calleeName, args.count) {
         case (knownNames.indexOfFirst, 1), (knownNames.indexOfLast, 1):
             sema.types.intType
-        case (knownNames.ifBlank, 1), (knownNames.ifEmpty, 1):
-            sema.types.stringType
         case (knownNames.matches, 1):
             sema.types.booleanType
         case (knownNames.split, 1):
@@ -179,18 +165,6 @@ extension CallTypeChecker {
                 }
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
-        }
-        if calleeName == knownNames.ifBlank || calleeName == knownNames.ifEmpty, args.indices.contains(0) {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [],
-                returnType: sema.types.stringType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            if let lambdaExpr = ctx.ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
         }
 
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
