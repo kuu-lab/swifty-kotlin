@@ -7,6 +7,16 @@ import kotlin.math.roundToLong
 import kotlin.math.ulp
 import kotlin.math.IEEErem
 
+private fun caseCurrentKotlinVersionABI() {
+    println("[kotlin_version_current_abi]")
+    val current = KotlinVersion.CURRENT
+    println(current.major)
+    println(current.minor)
+    println(current.patch)
+    println(current.isAtLeast(2, 4))
+    println(current.isAtLeast(2, 5))
+}
+
 private fun printBits(bits: Int) {
     println(Float.fromBits(bits).toRawBits())
 }
@@ -330,6 +340,7 @@ fun main() {
     caseFloatAdjacentValues()
     caseBitwiseXorABI()
     caseFloatSignalingNaNPayload()
+    caseCurrentKotlinVersionABI()
     caseDoubleAdjacentValues()
     caseFloatingRoundingABI()
     caseDoubleSignalingNaNPayload()
