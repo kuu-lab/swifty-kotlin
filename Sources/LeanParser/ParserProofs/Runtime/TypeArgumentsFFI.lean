@@ -226,19 +226,6 @@ def followingByteFromCode (code : UInt8) : ParserProofs.MultiDollarInterpolation
   | 2 => .identifierStart
   | _ => .other
 
-def interpolationKindCode : ParserProofs.MultiDollarInterpolation.InterpolationKind → Nat
-  | .literal => 0
-  | .expression => 1
-  | .simpleName => 2
-
-def encodeInterpolationDecision (decision : ParserProofs.MultiDollarInterpolation.Decision) : UInt64 :=
-  (decision.literalDollars * 4 + interpolationKindCode decision.kind).toUInt64
-
-@[export kswiftk_lean_multi_dollar_interpolation]
-def multiDollarInterpolationFrom (requiredWidth runLength : USize) (following : UInt8) : UInt64 :=
-  encodeInterpolationDecision <| ParserProofs.MultiDollarInterpolation.decideInterpolation
-    requiredWidth.toNat runLength.toNat (followingByteFromCode following)
-
 @[export kswiftk_lean_balanced_group]
 def scanGroupFrom (context count start : USize) (opening closing options : UInt8)
     (workLimit : UInt32) : IO UInt64 := do
@@ -276,3 +263,21 @@ def supertypeHeaderScanFFI (context count start limit : USize) (mode operation :
     | some index => return index.toUInt64 * 2 + 1
 
 end TypeArguments.FFI
+
+namespace ParserProofs.Runtime.MultiDollarScan
+
+structure Input where
+  requiredWidth : UInt64
+  runLength : UInt64
+  following : UInt8
+
+structure Result where
+  kind : MultiDollarInterpolation.InterpolationKind
+
+-- @describe scalar ParserProofs.Runtime.MultiDollarScan.run
+def run (input : Input) : Result :=
+  ⟨(MultiDollarInterpolation.decideInterpolation
+      input.requiredWidth.toNat input.runLength.toNat
+      (TypeArguments.FFI.followingByteFromCode input.following)).kind⟩
+
+end ParserProofs.Runtime.MultiDollarScan
