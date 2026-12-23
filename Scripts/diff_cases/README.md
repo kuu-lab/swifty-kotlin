@@ -115,12 +115,22 @@ inputs into executable suites.
   coverage with official and self-hosted runtimes. Inlined grouping
   operations and entry-to-pair output live in `collections_jvm.kt`;
   the strict suites still cover concrete grouping destinations, collection
-  runtime overloads, backed views, and boxed and unboxed iterator entry points.
+  runtime overloads, backed views, and boxed and unboxed iterator entry points. The JAR lane
+  also covers stdlib calls (including deferred coroutine creation and one-shot
+  resume) whose original JAR/runtime pairing must not become class emission.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
+- `suspend_entry_official_runtime_jvm.kt` groups JVM suspend-main cases
+  compiled without an explicit candidate classpath and launched with official
+  Kotlin jars. Neither a regular main nor the owned or embedded-reference
+  runtime profile preserves this launcher contract.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
+- `coroutines_flow_builder_inference.kt` is the exact shared source for Sema
+  builder inference and a distinct producer/consumer library test that splits
+  its top-level declarations from its main; retain this standalone source so
+  the import aliases and module boundary remain isolated.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
 - `annotation_instances.kt` retains `package annotationmethods` because
