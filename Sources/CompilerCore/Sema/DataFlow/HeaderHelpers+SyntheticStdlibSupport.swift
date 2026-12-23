@@ -260,8 +260,11 @@ extension DataFlowSemaPhase {
             ("toDouble", types.doubleType, "kk_int_to_double_bits"),
         ]
         let conversions: [(String, TypeID, [PrimitiveConversion])] = [
-            ("Byte", types.byteType, narrowSigned),
-            ("Short", types.shortType, narrowSigned),
+            ("Byte", types.byteType, narrowSigned + [("toByte", types.byteType, "kk_primitive_identity")]),
+            ("Short", types.shortType, narrowSigned + [("toShort", types.shortType, "kk_primitive_identity")]),
+            ("Char", types.charType, [("toChar", types.charType, "kk_primitive_identity")]),
+            ("Int", types.intType, [("toInt", types.intType, "kk_primitive_identity")]),
+            ("Long", types.longType, [("toLong", types.longType, "kk_primitive_identity")]),
             ("Float", types.floatType, [
                 ("toInt", types.intType, "__kk_float_to_int"),
                 ("toLong", types.longType, "__kk_float_to_long"),
@@ -275,7 +278,14 @@ extension DataFlowSemaPhase {
                 ("toDouble", types.doubleType, "kk_primitive_identity"),
             ]),
         ]
-        for (name, receiver, members) in conversions {
+        let unsignedIdentities: [(String, TypeID)] = [
+            ("UByte", types.ubyteType), ("UShort", types.ushortType),
+            ("UInt", types.uintType), ("ULong", types.ulongType),
+        ]
+        let unsignedConversions: [(String, TypeID, [PrimitiveConversion])] = unsignedIdentities.map { name, receiver in
+            (name, receiver, [("to\(name)", receiver, "kk_primitive_identity")])
+        }
+        for (name, receiver, members) in conversions + unsignedConversions {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
             for (conversion, result, link) in members {
                 registerSyntheticFunctionStub(
