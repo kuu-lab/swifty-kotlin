@@ -96,6 +96,30 @@ struct CollectionBulkRangeArgumentConformanceTests {
 }
 
 @Suite
+struct MutableListShuffleDeclarationTests {
+    @Test(arguments: [false, true])
+    func rejectsInvalidDeclaredRandomArgument(wrongLabel: Bool) throws {
+        let argument = wrongLabel ? "wrong = Random(7)" : "random = 7"
+        let code = wrongLabel ? "KSWIFTK-SEMA-0002" : "KSWIFTK-SEMA-0473"
+        _ = try semaContext(from: """
+        import kotlin.random.Random
+        fun invalid(values: MutableList<Int>) {
+            values.shuffle(\(argument))
+        }
+        """, expecting: [.error(code)], includeStdlib: true)
+    }
+
+    @Test
+    func exposesNoUndeclaredBareShuffle() throws {
+        _ = try semaContext(from: """
+        fun invalid(values: MutableList<Int>) {
+            values.shuffle()
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "shuffle")], includeStdlib: false)
+    }
+}
+
+@Suite
 struct CollectionShuffledRandomArgumentConformanceTests {
     @Test
     func nonRandomArgumentsAreRejected() throws {
@@ -541,5 +565,68 @@ struct PairTripleNominalAnchorTests {
         let passThroughCharsetSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("passThroughCharset")]).first)
         let charsetReturnType = try #require(sema.symbols.functionSignature(for: passThroughCharsetSymbol)?.returnType)
         #expect(resolveClassTypeSymbol(charsetReturnType, sema: sema)?.symbol.id == javaCharsetSymbol)
+    }
+}
+
+@Suite
+struct CollectionNaturalSortResolutionTests {
+    @Test
+    func declaredNaturalSortsAndLexicalExtensionsUseNormalResolution() throws {
+        let ctx = try semaContext(from: """
+        fun list(values: List<Int>): List<Int> = values.sorted()
+        fun set(values: Set<Int>): List<Int> = values.sortedDescending()
+        fun iterable(values: Iterable<Int>): List<Int> = values.sorted()
+        fun localList(): String {
+            fun List<Int>.sorted(): String = "local"
+            return listOf(1, 2).sorted()
+        }
+        fun localSet(): String {
+            fun Set<Int>.sortedDescending(): String = "local"
+            return setOf(1, 2).sortedDescending()
+        }
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        var bundledCalls = 0
+        var userCalls = 0
+        for name in ["sorted", "sortedDescending"] {
+            let ids = memberCallExprIDs(
+                named: name, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+            )
+            for id in ids {
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let callee = binding.chosenCallee
+                #expect(sema.symbols.isSourceBackedSymbol(callee))
+                #expect(!sema.symbols.isSyntheticStubSymbol(callee))
+                let symbol = try #require(sema.symbols.symbol(callee))
+                let candidateFile = sema.symbols.sourceFileID(for: callee) ?? symbol.declSite?.start.file
+                let file = try #require(candidateFile)
+                if ctx.sourceManager.origin(of: file) == .user {
+                    userCalls += 1
+                } else {
+                    bundledCalls += 1
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", name])
+                }
+            }
+        }
+        #expect(bundledCalls == 3)
+        #expect(userCalls == 2)
+    }
+
+    @Test
+    func naturalSortsRejectNonComparableReceiversAndInvalidArguments() throws {
+        let ctx = try semaContext(from: """
+        class NotComparable
+        fun invalidList(values: List<NotComparable>) = values.sorted()
+        fun invalidSet(values: Set<NotComparable>) = values.sortedDescending()
+        fun invalidIterable(values: Iterable<NotComparable>) = values.sorted()
+        fun invalidLabel(values: List<Int>) = values.sorted(other = 1)
+        """, expecting: [
+            .anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true),
+            .anySeverity("KSWIFTK-SEMA-0002", atLeast: true),
+        ], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }.count == 3)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 1)
     }
 }
