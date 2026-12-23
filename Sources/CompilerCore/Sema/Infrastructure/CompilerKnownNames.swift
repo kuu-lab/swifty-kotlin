@@ -1570,7 +1570,6 @@ package struct KnownCompilerNames {
             "toMutableList",
             "sum",
             "average",
-            "minusElement",
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
@@ -1666,7 +1665,6 @@ package struct KnownCompilerNames {
             "runningReduce",
             "runningReduceIndexed",
             "toMutableList",
-            "minusElement",
         ].map { interner.intern($0) })
         intReturningMembers = Set([
             "indexOf",

@@ -484,18 +484,9 @@ extension CallTypeChecker {
             )))
         }
         if memberName == knownNames.toList
-            || memberName == knownNames.slice
-            || memberName == knownNames.minusElement,
+            || memberName == knownNames.slice,
            let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName)
         {
-            if memberName == knownNames.minusElement, isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: receiverElementType
-                )
-            }
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
                 args: [.invariant(receiverElementType)],

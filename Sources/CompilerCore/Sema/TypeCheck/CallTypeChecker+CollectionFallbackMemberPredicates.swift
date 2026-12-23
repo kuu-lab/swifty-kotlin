@@ -257,8 +257,7 @@ extension CallTypeChecker {
              knownNames.maxOfOrNull, knownNames.minOfOrNull,
              knownNames.maxOf, knownNames.minOf,
              knownNames.maxWith, knownNames.maxWithOrNull,
-             knownNames.minWith, knownNames.minWithOrNull,
-             knownNames.minusElement:
+             knownNames.minWith, knownNames.minWithOrNull:
             if memberName == knownNames.binarySearch {
                 return (1...4).contains(argCount)
             }
