@@ -594,7 +594,18 @@ extension WasmRuntimeHelpers {
         code.localGet(4)
         code.i64Truthy()
         code.openIf()
+        // Enum objects use a shared storage tag, while their Kotlin class
+        // ID lives in the boxed entry payload. Only the checked enum object
+        // tag authorizes this load; an arbitrary scalar is not a box.
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localTee(2)
+        code.i64Const(L.enumEntryTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.elseBranch()
+        code.localGet(2)
+        code.end()
         code.localGet(3)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_is_assignable", 2)
         code.op(WasmOpcode.return)
