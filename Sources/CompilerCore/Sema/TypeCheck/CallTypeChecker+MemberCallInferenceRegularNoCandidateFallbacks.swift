@@ -524,12 +524,20 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
-                if request.calleeStr == "and" || request.calleeStr == "or" || request.calleeStr == "xor", request.args.count == 1 {
-                    _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: request.sema.types.booleanType)
-                    let resultType = request.sema.types.booleanType
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
+                if request.calleeName == request.knownNames.and
+                    || request.calleeName == request.knownNames.or
+                    || request.calleeName == request.knownNames.xor,
+                   request.args.count == 1
+                {
+                    let booleanType = request.sema.types.booleanType
+                    let argumentType = driver.inferExpr(
+                        request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: booleanType
+                    )
+                    if request.sema.types.isSubtype(argumentType, booleanType) {
+                        let finalType = request.safeCall ? request.sema.types.makeNullable(booleanType) : booleanType
+                        request.sema.bindings.bindExprType(request.id, type: finalType)
+                        return finalType
+                    }
                 }
             }
         }
