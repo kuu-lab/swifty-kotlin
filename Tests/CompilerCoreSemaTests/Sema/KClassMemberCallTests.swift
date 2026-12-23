@@ -3,7 +3,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct KClassMemberCallLeanMigrationTests {
+struct KClassMemberCallTests {
     @Test func resolvesKnownMembersUsingTheCurrentInterner() {
         let interner = StringInterner()
         _ = interner.intern("unrelated")
