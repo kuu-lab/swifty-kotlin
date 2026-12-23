@@ -1460,6 +1460,7 @@ final class ExprTypeChecker {
                 argCount: 1,
                 argumentTypes: [sema.types.makeNonNullable(resolvedElementType)],
                 argumentLabels: [nil],
+                ctx: ctx,
                 sema: sema,
                 interner: interner
             ) {
@@ -1529,6 +1530,7 @@ final class ExprTypeChecker {
                 argCount: 1,
                 argumentTypes: [sema.types.makeNonNullable(resolvedElementType)],
                 argumentLabels: [nil],
+                ctx: ctx,
                 sema: sema,
                 interner: interner
             ) {
@@ -1565,6 +1567,7 @@ final class ExprTypeChecker {
                 argCount: 1,
                 argumentTypes: [sema.types.makeNonNullable(elementType)],
                 argumentLabels: [nil],
+                ctx: ctx,
                 sema: sema,
                 interner: interner
             ) {
@@ -1815,19 +1818,18 @@ final class ExprTypeChecker {
         } else {
             false
         }
+        let knownNames = KnownCompilerNames(interner: interner)
         let allowedOnPrimitive = names.contains { name in
-            switch interner.resolve(name) {
-            case "downTo", "rangeTo", "rangeUntil", "step":
+            switch name {
+            case knownNames.downTo, knownNames.rangeTo, knownNames.rangeUntil, knownNames.step:
                 return true
-            case "unaryPlus", "unaryMinus":
+            case knownNames.unaryPlus, knownNames.unaryMinus:
                 return sema.types.isUnsigned(receiverType)
             default:
                 return false
             }
         }
         guard !isNonNullablePrimitive || allowedOnPrimitive else { return [] }
-
-        let knownNames = KnownCompilerNames(interner: interner)
 
         var candidates: [SymbolID] = []
         var seen: Set<SymbolID> = []
@@ -1934,7 +1936,7 @@ final class ExprTypeChecker {
         }
 
         for name in names {
-            let scopedCandidates = ctx.scope.lookup(name, matching: { candidate in
+            func matchesScopedOperator(_ candidate: SymbolID) -> Bool {
                 guard let symbol = ctx.cachedSymbol(candidate),
                       symbol.kind == .function,
                       symbol.flags.contains(.operatorFunction),
@@ -1956,7 +1958,29 @@ final class ExprTypeChecker {
                     ).viableCandidates.isEmpty
                 }
                 return true
-            })
+            }
+            // The raw scope chain visits file/package before explicit
+            // imports. Visit those tiers in Kotlin order and move outward
+            // if the imported operator cannot handle this operand pair.
+            let hasExplicitImport = ctx.currentASTFile?.imports.contains {
+                !$0.isWildcard && ($0.alias ?? $0.path.last) == name
+            } == true
+            let applicable: [SymbolID] = hasExplicitImport
+                ? ctx.valueScopeLookup(name, matching: { candidate in
+                    guard matchesScopedOperator(candidate), let symbol = ctx.cachedSymbol(candidate),
+                          ctx.visibilityChecker.isAccessible(
+                              symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                          )
+                    else { return false }
+                    return !ctx.resolver.probeCall(
+                        candidates: [candidate], call: call, expectedType: nil,
+                        implicitReceiverType: receiverType, ctx: sema
+                    ).viableCandidates.isEmpty
+                }).matches
+                : []
+            let scopedCandidates = applicable.isEmpty
+                ? ctx.scope.lookup(name, matching: matchesScopedOperator)
+                : applicable
             for candidate in scopedCandidates where seen.insert(candidate).inserted {
                 candidates.append(candidate)
             }
@@ -2406,6 +2430,8 @@ final class ExprTypeChecker {
         interner: StringInterner
     ) -> Bool {
         guard sema.requiresResolvedLibraryCalls else { return false }
+        let knownNames = KnownCompilerNames(interner: interner)
+        let builtinNames = BuiltinTypeNames(interner: interner)
 
         func isKotlinNumber(_ type: TypeID) -> Bool {
             guard case let .classType(classType) = sema.types.kind(of: type),
@@ -2413,7 +2439,7 @@ final class ExprTypeChecker {
             else {
                 return false
             }
-            return symbol.fqName == [interner.intern("kotlin"), interner.intern("Number")]
+            return symbol.fqName == [knownNames.kotlin, knownNames.number]
         }
 
         func isJvmNumericType(_ type: TypeID) -> Bool {
@@ -2428,12 +2454,13 @@ final class ExprTypeChecker {
             case let .classType(classType):
                 guard let symbol = sema.symbols.symbol(classType.classSymbol),
                       symbol.fqName.count == 2,
-                      [interner.intern("kotlin"), interner.intern("java")].contains(symbol.fqName[0])
+                      [knownNames.kotlin, knownNames.java].contains(symbol.fqName[0])
                 else {
                     return false
                 }
-                switch interner.resolve(symbol.fqName[1]) {
-                case "Byte", "Short", "Int", "Integer", "Long", "Float", "Double":
+                switch symbol.fqName[1] {
+                case builtinNames.byte, builtinNames.short, builtinNames.int, knownNames.javaInteger,
+                     builtinNames.long, builtinNames.float, builtinNames.double:
                     return true
                 default:
                     return false
