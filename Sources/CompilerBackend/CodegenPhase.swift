@@ -870,11 +870,15 @@ public final class CodegenPhase: CompilerPhase {
         var companionInitializerLinkNames: [SymbolID: String] = [:]
         var objectLazyInitializerLinkNames: [SymbolID: String] = [:]
         var enumStaticInitLinkNames: [SymbolID: String] = [:]
+        var emittedSourceBodySymbols: Set<SymbolID> = []
         for decl in module.arena.declarations {
             guard case let .function(function) = decl,
                   let linkName = functionLinkNamesBySymbol[function.symbol]
             else {
                 continue
+            }
+            if ctx.options.stdlibOnly, !function.isInlineOnly, !function.body.isEmpty {
+                emittedSourceBodySymbols.insert(function.symbol)
             }
             let functionName = ctx.interner.resolve(function.name)
             if let ownerID = Self.objectInitializerOwnerSymbolID(from: functionName) {
@@ -902,6 +906,9 @@ public final class CodegenPhase: CompilerPhase {
             interner: ctx.interner,
             functionLinkNames: functionLinkNamesBySymbol,
             inlineFunctionSymbols: inlineFunctionSymbols,
+            callableBodyOrigins: ctx.options.stdlibOnly ? MetadataEncoder.callableBodyOrigins(
+                ast: ctx.ast, sema: sema, emittedFunctions: emittedSourceBodySymbols
+            ) : [:],
             includeNonPublic: ctx.options.stdlibOnly,
             requiredNonPublicSymbols: requiredNonPublicSymbols,
             includeSynthetic: false,
