@@ -114,7 +114,6 @@ package enum JVMStdlibCatalog {
     private static func isKotlinPathDeclaration(_ path: String) -> Bool {
         path.hasPrefix("kotlin/io/path/")
             || path == "declarations/KotlinIoPath.kt"
-            || path == "declarations/PathPredicates.kt"
     }
 
     private static func sourceReferences(to identifiers: Set<String>, in ctx: CompilationContext) -> Set<String> {

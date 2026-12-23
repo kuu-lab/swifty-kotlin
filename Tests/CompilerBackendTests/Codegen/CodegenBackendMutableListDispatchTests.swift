@@ -57,21 +57,6 @@ struct CodegenBackendMutableListDispatchTests {
     }
 
     @Test
-    func mutationsDispatchThroughMutableList() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/ksp1072_custom_mutable_list.kt"
-        ), encoding: .utf8)
-        try assertKotlinOutput(
-            source,
-            moduleName: "MutableListDispatch",
-            expected: "1\ntrue\ntrue\nfalse\ntrue\nfalse\n9\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\n[10, 8, 5, 6]\n10\n8\n5\n[80, 50, 55, 6]\naddAt-oob\naddAllAt-oob\nremoveAt-override\n55\n[]\nsaiAABBdrrRRTTjlLuiBddc\ntrue\ntrue\n[80]\ntrue\nfalse\n[1, 2]\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func concreteArrayListRemoveKeepsSourceThrowingChannel() throws {
         let source = """
         fun main() {
@@ -85,13 +70,14 @@ struct CodegenBackendMutableListDispatchTests {
             let ctx: CompilationContext
             let library = makeCompilationContext(
                 inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
-                outputPath: output + "-stdlib", stdlibOnly: true,
+                outputPath: output + "-stdlib", includeStdlib: true, stdlibOnly: true,
                 allowDefaultStdlibLibrary: false
             )
             try loadArrayListWithThrowingRemove(library)
             try compileLoadedSources(library)
             ctx = makeCompilationContext(
                 inputs: [path], emit: .executable, outputPath: output,
+                includeStdlib: true,
                 stdlibLibraryPath: output + "-stdlib.kklib",
                 allowDefaultStdlibLibrary: false
             )

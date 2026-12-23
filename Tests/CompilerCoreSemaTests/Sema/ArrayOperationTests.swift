@@ -459,3 +459,70 @@ struct ArrayWithIndexTests {
         }
     }
 }
+
+#if canImport(Testing)
+@Suite
+struct PrimitiveArrayForEachResolutionTests {
+    @Test(arguments: [false, true])
+    func choosesDeclaredForEachInOrdinaryScope(useLocal: Bool) throws {
+        let declaration = "inline fun IntArray.forEach(action: (Int) -> Unit) { action(this[0]) }"
+        let local = useLocal ? declaration : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declaration)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray) { values.forEach(action = { _: Int -> }) }
+            fun safe(values: IntArray?) { values?.forEach { _: Int -> } }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("forEach")
+        let selected = sema.bindings.callBindings.values.compactMap {
+            sema.symbols.symbol($0.chosenCallee)
+        }.filter { $0.name == name }
+        #expect(selected.count == 2)
+        let expected = (useLocal ? ["witness", "forEach"] : ["kotlin", "collections", "forEach"])
+            .map(ctx.interner.intern)
+        #expect(selected.allSatisfy { $0.fqName == expected })
+    }
+}
+
+@Suite
+struct PrimitiveArrayFilterResolutionTests {
+    @Test(arguments: [false, true])
+    func choosesDeclaredFiltersInOrdinaryScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.filter(predicate: (Int) -> Boolean): Int = 1
+        fun IntArray.filterIndexed(predicate: (Int, Int) -> Boolean): Int = 2
+        fun IntArray.filterNot(predicate: (Int) -> Boolean): Int = 3
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray): Int = values.filter(predicate = { it > 0 })
+            fun indexed(values: IntArray): Int = values.filterIndexed { i, x -> x > i }
+            fun safe(values: IntArray?): Int? = values?.filterNot { it > 0 }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["filter", "filterIndexed", "filterNot"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+}
+#endif
