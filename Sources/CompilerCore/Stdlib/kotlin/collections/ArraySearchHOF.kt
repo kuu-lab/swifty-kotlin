@@ -2,7 +2,7 @@ package kotlin.collections
 
 import kotlin.internal.__valuesEqual
 
-public operator fun <T> Array<T>.contains(element: T): Boolean {
+public operator fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.contains(element: T): Boolean {
     var i = 0
     val sz = this.size
     while (i < sz) {
