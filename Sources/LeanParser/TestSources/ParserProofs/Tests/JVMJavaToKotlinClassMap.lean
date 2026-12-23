@@ -1,4 +1,4 @@
-import ParserProofs.JVMJavaToKotlinClassMap
+import ParserProofs.JVMJavaNominalTypePlanning
 import ParserProofs.Runtime.JVMJavaToKotlinClassMap
 
 namespace ParserProofs.Tests.JVMJavaToKotlinClassMap
