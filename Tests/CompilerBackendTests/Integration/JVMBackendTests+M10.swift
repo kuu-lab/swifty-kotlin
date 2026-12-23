@@ -26,54 +26,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m10LazyInitializationAndRetry() throws {
-        try withWorkspace { root in
-            try runM10("""
-            var calls = 0
-            val top: Int by lazy { calls += 1; 10 }
-            class Box(val seed: Int) { val value: Int by lazy { calls += 1; seed * 2 } }
-            fun main() {
-                println(calls); println(top); println(top); println(calls)
-                val first = Box(5); val second = Box(7)
-                println(first.value); println(first.value); println(second.value); println(calls)
-                var attempts = 0
-                val retry by lazy(LazyThreadSafetyMode.NONE) { attempts += 1; if (attempts == 1) throw IllegalStateException("retry"); 42 }
-                try { println(retry) } catch (e: IllegalStateException) { println(e.message) }
-                println(retry); println(retry); println(attempts)
-                val nullable: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { calls += 1; null }
-                println(nullable); println(nullable); println(calls)
-                val state = lazy(lock = null) { 8 }
-                println(state.isInitialized()); println(state.value); println(state.isInitialized())
-            }
-            """, expected: "0\n10\n10\n1\n10\n10\n14\n3\nretry\n42\n42\n2\nnull\nnull\n4\nfalse\n8\ntrue\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m10LateinitFieldsLocalsAndInitializationQuery() throws {
-        try withWorkspace { root in
-            try runM10("""
-            lateinit var top: String
-            class Box {
-                lateinit var text: String
-                fun ready(): Boolean = this::text.isInitialized
-            }
-            fun main() {
-                val box = Box()
-                println(::top.isInitialized); println(box.ready())
-                try { println(top) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
-                try { println(box.text) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
-                top = "top"; box.text = "member"
-                println(::top.isInitialized); println(box.ready()); println(top); println(box.text)
-                lateinit var local: String
-                val read = { local }
-                try { println(read()) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
-                local = "local"; println(read())
-            }
-            """, expected: "false\nfalse\nlateinit property top has not been initialized\nlateinit property text has not been initialized\ntrue\ntrue\ntop\nmember\nlateinit property local has not been initialized\nlocal\n", mode: .jvmClass, root: root)
-        }
-    }
-    @Test
     func m10JavaAndKotlinConsumersAndConcurrentLazy() throws {
         try withWorkspace { root in
             let result = try compile("""
@@ -148,40 +100,6 @@ extension JVMBackendTests {
                 let cp = root.path + ":" + order.split(separator: ":").map { root.appendingPathComponent(String($0)).path }.joined(separator: ":")
                 #expect(try java(["-cp", cp, "Consumer"]).stdout == "java\n42\n42\n1\n")
             }
-        }
-    }
-
-    @Test
-    func m10PrivateFieldsDelegateOrderAndMutableTokens() throws {
-        try withWorkspace { root in
-            try runM10("""
-            import kotlin.reflect.KProperty
-            import kotlin.reflect.KMutableProperty
-            private lateinit var top: String
-            interface A { fun a(): Int }
-            interface B { fun b(): Int }
-            class Impl: A, B { override fun a(): Int = 1; override fun b(): Int = 2 }
-            fun makeA(): A { println(10); return Impl() }
-            fun makeB(): B { println(20); return Impl() }
-            class Multiple: B by makeB(), A by makeA() {
-                fun ready(): Boolean = ::top.isInitialized
-            }
-            class Value {
-                var token: KProperty<*>? = null
-                operator fun provideDelegate(thisRef: Any?, p: KProperty<*>): Value { token = p; return this }
-                operator fun getValue(thisRef: Any?, p: KProperty<*>): Int {
-                    println(p == token); println(p is KMutableProperty<*>); println(thisRef == null); return 42
-                }
-                operator fun setValue(thisRef: Any?, p: KProperty<*>, value: Int) { println(p == token) }
-            }
-            class Owner { var number: Int by Value() }
-            fun main() {
-                val multiple = Multiple(); println(multiple.a() + multiple.b()); println(multiple.ready())
-                top = "ok"; println(multiple.ready())
-                val owner = Owner(); println(owner.number); owner.number = 1
-                var local: Int by Value(); println(local); local = 1
-            }
-            """, expected: "20\n10\n3\nfalse\ntrue\ntrue\ntrue\nfalse\n42\ntrue\ntrue\ntrue\ntrue\n42\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 

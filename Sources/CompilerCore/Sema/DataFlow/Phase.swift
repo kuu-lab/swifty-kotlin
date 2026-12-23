@@ -167,7 +167,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
 
         if ctx.options.emit.isJVM && ctx.options.stdlibOnly {
@@ -242,7 +243,8 @@ final class DataFlowSemaPhase: CompilerPhase {
                 initializeSourceBackedCloseableTypes(
                     symbols: symbols,
                     types: types,
-                    interner: ctx.interner
+                    interner: ctx.interner,
+                    jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
                 )
             }
         }
@@ -317,7 +319,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]

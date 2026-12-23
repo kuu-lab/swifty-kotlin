@@ -36,4 +36,16 @@ struct SequenceDestinationOverloadResolutionTests {
             values.toCollection(\(label) = destination)
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
     }
+
+    @Test(arguments: ["List", "Sequence"])
+    func rejectsInapplicableBundledDestinationsEvenForNestedFactories(receiver: String) throws {
+        _ = try semaContext(from: """
+        fun wrongLabel(values: \(receiver)<Int>) =
+            values.toCollection(wrong = mutableListOf<Int>())
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        _ = try semaContext(from: """
+        fun incompatible(values: \(receiver)<Int>) =
+            values.toCollection(destination = mutableListOf<String>())
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
 }

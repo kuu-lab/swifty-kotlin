@@ -825,7 +825,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = listResultType
             }
 
-        case knownNames.sortedWith, knownNames.sortedArrayWith:
+        case knownNames.sortedWith where isSequenceReceiver, knownNames.sortedArrayWith:
             guard args.count == 1 else {
                 let failedType = sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
@@ -860,59 +860,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 } else {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
                 }
-            } else if calleeName == knownNames.sortedWith,
-                      receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
-            {
-                let argExpr = ast.arena.expr(args[0].expr)
-                if argExpr?.isLambdaOrCallableRef == true {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: functionExpectedType)
-                    _ = bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType],
-                        matchingParameterType: functionExpectedType
-                    )
-                } else if case .nameRef = argExpr {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
-                    let argType = sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType
-                    let argKind = sema.types.kind(of: argType)
-                    if case .functionType = argKind {
-                        _ = bindBundledListSourceFunction(
-                            typeArguments: [collectionElementType],
-                            matchingParameterType: functionExpectedType
-                        )
-                    } else {
-                        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-                        _ = bindBundledListSourceFunction(
-                            typeArguments: [collectionElementType],
-                            matchingParameterType: comparatorExpectedType ?? sema.types.nothingType
-                        )
-                    }
-                } else {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-                    _ = bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType],
-                        matchingParameterType: comparatorExpectedType ?? sema.types.nothingType
-                    )
-                }
-            } else if calleeName == knownNames.sortedWith, !isSequenceReceiver {
-                let argExpr = ast.arena.expr(args[0].expr)
-                if argExpr?.isLambdaOrCallableRef == true {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-                } else {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
-                }
-                if isComparatorTypedArgument(args[0].expr) {
-                    sourceBackedIterableAggregateTypeArguments = [collectionElementType]
-                }
-            } else {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
             }
-            if calleeName == knownNames.sortedArrayWith {
-                resultType = receiverType
-            } else if isSequenceReceiver {
-                resultType = receiverType
-            } else {
-                resultType = listResultType
-            }
+            resultType = receiverType
             if isSequenceReceiver {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }

@@ -1,9 +1,9 @@
 extension CallTypeChecker {
-    /// Eager natural sorting has complete library declarations. Keep the
+    /// Natural sorting has complete library declarations. Keep the
     /// old inference path only where the declarations are unavailable, not
     /// when an argument is invalid or a nearer extension has a different
     /// signature.
-    func prefersDeclaredEagerNaturalSort(
+    func prefersDeclaredNaturalSort(
         named calleeName: InternedString,
         receiverID: ExprID,
         receiverType: TypeID,
@@ -19,8 +19,8 @@ extension CallTypeChecker {
         let classification = ReceiverClassifier(sema: sema, interner: ctx.interner).classify(
             receiverID: receiverID, receiverType: receiverType, ast: ctx.ast
         )
-        guard !classification.isSequenceReceiver, !classification.isArrayReceiver,
-              classification.isIterableReceiver || classification.isCollectionReceiver
+        guard !classification.isArrayReceiver,
+              classification.isSequenceReceiver || classification.isIterableReceiver || classification.isCollectionReceiver
         else { return false }
         let candidates = collectExtensionCallCandidates(
             named: calleeName, memberLookupType: receiverType, isSuperCall: false,

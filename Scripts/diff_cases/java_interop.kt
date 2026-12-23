@@ -209,6 +209,66 @@ private fun caseJavaGenericStreamArrayMaterialization() {
     println(materializeStream(Stream.empty<String>()).size)
 }
 
+open class JavaClassBase {
+    fun inheritedVisible(): String = "base"
+    private fun inheritedHidden(): String = "hidden"
+}
+
+class JavaClassDerived : JavaClassBase() {
+    fun declaredVisible(): String = "derived"
+    private fun declaredHidden(): String = "hidden"
+}
+
+class JavaClassUnrelated
+
+private fun hasJavaClassMethod(methods: Array<java.lang.reflect.Method>, name: String): Boolean {
+    for (method in methods) {
+        if (method.getName() == name) return true
+    }
+    return false
+}
+
+private fun caseJavaClassAssignabilityAndInheritedMethods() {
+    println(JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java))
+    println(JavaClassDerived::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(JavaClassBase::class.java.isAssignableFrom(JavaClassUnrelated::class.java))
+    println(Any::class.java.isAssignableFrom(JavaClassDerived::class.java))
+
+    val methods = JavaClassDerived::class.java.getMethods()
+    println(hasJavaClassMethod(methods, "declaredVisible"))
+    println(hasJavaClassMethod(methods, "inheritedVisible"))
+    println(!hasJavaClassMethod(methods, "declaredHidden"))
+    println(!hasJavaClassMethod(methods, "inheritedHidden"))
+
+    println("x".javaClass.isInstance("y"))
+    println("x".javaClass.simpleName)
+    println("x".javaClass.getSimpleName())
+}
+
+private class JavaClassAssignabilityShadow {
+    fun isAssignableFrom(other: JavaClassAssignabilityShadow): Int = if (other === this) 7 else 9
+}
+private fun typedJavaClassAssignable(base: java.lang.Class<*>, derived: java.lang.Class<*>): kotlin.Boolean = base.isAssignableFrom(derived)
+private fun nullableJavaClassAssignable(base: java.lang.Class<*>?, derived: java.lang.Class<*>): kotlin.Boolean? = base?.isAssignableFrom(derived)
+private fun caseJavaClassAssignabilityBooleanType() {
+    val a: kotlin.Boolean = JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java)
+    val b: kotlin.Boolean = JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java)
+    println(a)
+    println(b)
+    println(typedJavaClassAssignable(JavaClassBase::class.java, JavaClassDerived::class.java))
+    println(typedJavaClassAssignable(JavaClassBase::class.java, JavaClassUnrelated::class.java))
+    println(!b && a)
+    println(if (a) "yes" else "no")
+    println(nullableJavaClassAssignable(null, JavaClassBase::class.java))
+    println(nullableJavaClassAssignable(JavaClassBase::class.java, JavaClassDerived::class.java))
+    val boxed: Any = a
+    println(boxed)
+    val shadow = JavaClassAssignabilityShadow()
+    println(shadow.isAssignableFrom(shadow))
+    println(shadow.isAssignableFrom(JavaClassAssignabilityShadow()))
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -357,6 +417,10 @@ fun main() {
     caseJavaStreamOptionalBounds()
     println("[java_generic_stream_array_materialization]")
     caseJavaGenericStreamArrayMaterialization()
+    println("[java_class_assignability_and_inherited_methods]")
+    caseJavaClassAssignabilityAndInheritedMethods()
+    println("[java_class_assignability_boolean_type]")
+    caseJavaClassAssignabilityBooleanType()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
     println("[artifact_java_illegal_argument_alias]")

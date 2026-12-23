@@ -93,7 +93,7 @@ extension CallTypeChecker {
             }
         }
         let receiverClassification = receiverClassifier.classify(receiverID: receiverID)
-        if prefersDeclaredEagerNaturalSort(
+        if prefersDeclaredNaturalSort(
             named: calleeName, receiverID: receiverID, receiverType: receiverType,
             ctx: ctx, locals: locals
         ) {
@@ -159,8 +159,8 @@ extension CallTypeChecker {
             && receiverClassification.isIterableReceiver
         let isCollectionReceiver = receiverClassification.isCollectionReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
-        if calleeName == knownNames.toCollection, isSequenceReceiver,
-           canResolveNamedSequenceDestinationNormally(args, ctx: ctx) {
+        if calleeName == knownNames.toCollection,
+           hasBundledToCollectionDeclaration(isSequenceReceiver: isSequenceReceiver, ctx: ctx) {
             return nil
         }
         let admitIterableReceiver = admitNominalIterableReceiver
@@ -186,12 +186,6 @@ extension CallTypeChecker {
 
         let isIterableReceiver = receiverClassification.isIterableReceiver
         let isMapReceiver = receiverClassification.isMapReceiver
-        if isMapReceiver, calleeName == interner.intern("containsValue"),
-           hasDeclaredMapMember(calleeName, arity: 1, sema: sema, knownNames: knownNames) {
-            // An actual member owns value type and named-argument applicability.
-            // The legacy map handler uses arity alone to commit an overload.
-            return nil
-        }
         let isSetReceiver = receiverClassification.isSetReceiver
         let isMutableCollectionReceiverFlag = receiverClassification.isMutableCollectionReceiver
         let isMutableListReceiver = receiverClassification.isMutableListReceiver
@@ -312,6 +306,14 @@ extension CallTypeChecker {
             interner: interner
         )
         guard isSupportedLegacyCollectionFallback else {
+            return nil
+        }
+
+        if args.isEmpty, hasApplicableScopedZeroParameterExtension(
+            callID: id, named: calleeName, receiverType: receiverType, safeCall: safeCall, ctx: ctx
+        ) {
+            // The applicable declaration must go through ordinary resolution;
+            // do not let a receiver-only runtime fallback bind ahead of it.
             return nil
         }
 
@@ -1019,6 +1021,50 @@ extension CallTypeChecker {
         return mapping
     }
 
+    func hasApplicableScopedZeroParameterExtension(
+        callID: ExprID,
+        named name: InternedString,
+        receiverType: TypeID,
+        safeCall: Bool,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let range: SourceRange
+        switch ctx.ast.arena.expr(callID) {
+        case let .memberCall(receiver, _, typeArgs, _, site),
+             let .safeMemberCall(receiver, _, typeArgs, _, site):
+            guard typeArgs.isEmpty, !ctx.ast.arena.isInfixCall(callID) else { return false }
+            if case .superRef = ctx.ast.arena.expr(receiver) { return false }
+            range = site
+        default:
+            return false
+        }
+        let sema = ctx.sema
+        let candidates = ctx.filterByVisibility(ctx.scope.lookupMergingChain(name)).visible.filter { candidate in
+            sema.symbols.isSourceBackedSymbol(candidate)
+                && !sema.symbols.isSyntheticStubSymbol(candidate)
+                && !ctx.isCandidateBlockedByDslMarker(candidate)
+                && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                && isScopeExtensionCandidate(candidate, ctx: ctx)
+        }
+        func isCurrentSourceZeroParameter(_ candidate: SymbolID) -> Bool {
+            guard let source = ctx.cachedSymbol(candidate)?.declSite,
+                  driver.sourceManager?.origin(of: source.start.file) == .user,
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else { return false }
+            return signature.parameterTypes.isEmpty
+        }
+        guard candidates.contains(where: isCurrentSourceZeroParameter) else { return false }
+        let call = CallExpr(range: range, calleeName: name, args: [], explicitTypeArgs: [])
+        let viable = Set(ctx.resolver.probeCall(
+            candidates: candidates, call: call, expectedType: nil,
+            implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema
+        ).viableCandidates.map(\.symbol))
+        let nearest = ctx.valueScopeLookup(name, matching: viable.contains).matches
+        // A separately compiled override can still require legacy lowering.
+        // Never let a lower current-source extension change that decision.
+        return !nearest.isEmpty && nearest.allSatisfy(isCurrentSourceZeroParameter)
+    }
+
     private func resolveCollectionFallbackCallee(
         memberName: InternedString,
         receiverID: ExprID,
@@ -1554,20 +1600,5 @@ extension CallTypeChecker {
             }
         }
         return true
-    }
-
-    private func hasDeclaredMapMember(
-        _ name: InternedString,
-        arity: Int,
-        sema: SemaModule,
-        knownNames: KnownCompilerNames
-    ) -> Bool {
-        let owner = knownNames.kotlinCollectionsMapFQName
-        guard let parent = sema.symbols.lookupNominal(fqName: owner) else { return false }
-        return sema.symbols.lookupAll(fqName: owner + [name]).contains { candidate in
-            sema.symbols.isSourceBackedSymbol(candidate)
-                && sema.symbols.parentSymbol(for: candidate) == parent
-                && sema.symbols.functionSignature(for: candidate)?.parameterTypes.count == arity
-        }
     }
 }

@@ -1771,7 +1771,260 @@ private fun caseClosuresPreserveLexicalBindingsAndCallableCaptures() {
     println(({ wide + decimal })())
 }
 
+class StandaloneM50Box<T>(var value: T) { fun get(): T = value }
+fun <T> standaloneM50Identity(value: T): T = value
+fun <T: Any> standaloneM50Bounded(value: T): T = value
+fun <T: Any> standaloneM50Maybe(value: T?): T? = value
+private fun caseGenericClassesAndFunctionsExecute() {
+    val text = StandaloneM50Box<String>("hello")
+    println(text.get())
+    text.value = "changed"
+    println(text.value)
+    val number = StandaloneM50Box(21)
+    println(number.get() * 2)
+    println(standaloneM50Identity<Int>(7))
+    println(standaloneM50Identity("inferred"))
+    println(standaloneM50Bounded("bound"))
+    println(standaloneM50Maybe<String>(null))
+    val optional: Int? = 8
+    println(optional!! + 1)
+    println(optional == 8)
+    println(standaloneM50Maybe<Int>(null) ?: 7)
+    val nan: Double? = 0.0 / 0.0
+    val zero: Double? = -0.0
+    println(nan == nan)
+    println(zero == 0.0)
+    val erased: Any? = nan
+    println(erased == nan)
+}
+
+fun standaloneM51Sum(values: IntArray): Int { var total = 0; for (value in values) { total += value }; return total }
+private fun casePrimitiveAndReferenceArraysExecute() {
+    val values = intArrayOf(2, 3, 4)
+    values[1] = 8
+    values[2] += 1
+    println(values.size)
+    println(standaloneM51Sum(values))
+    val zero = LongArray(2)
+    zero[0] = 9L
+    println(zero[0] + zero[1])
+    val words = arrayOf("one", "two")
+    words[1] = "three"
+    for (word in words) { println(word) }
+    val nullable = arrayOfNulls<String>(2)
+    nullable[0] = "ok"
+    println(nullable[0])
+    println(nullable[1])
+    val nested = arrayOf(intArrayOf(6))
+    println(nested[0][0])
+    println(booleanArrayOf(true, false)[1])
+    println(doubleArrayOf(1.5, 2.5)[0])
+}
+
+class StandaloneM52Failure(message: String): RuntimeException(message)
+fun standaloneM52Returning(): Int {
+    try { return 7 } finally { println("return-finally") }
+}
+fun standaloneM52Nested(): Int {
+    try {
+        try { throw IllegalArgumentException("inner") }
+        finally { println("inner-finally") }
+    } catch (e: RuntimeException) { println(e.message); return 9 }
+    finally { println("outer-finally") }
+}
+private fun caseExceptionsCatchFinallyAndEscapingControlFlow() {
+    val result = try { throw StandaloneM52Failure("failure"); 0 }
+        catch (e: IllegalArgumentException) { 1 }
+        catch (e: StandaloneM52Failure) { println(e.message); 42 }
+        finally { println("finally") }
+    println(result)
+    println(standaloneM52Returning())
+    println(standaloneM52Nested())
+    for (i in 1..3) {
+        try { if (i == 1) continue; if (i == 2) break }
+        finally { println(i) }
+    }
+    try { println(intArrayOf(1)[5]) }
+    catch (e: IndexOutOfBoundsException) { println("bounds") }
+    try { val n = 0; println(10 / n) }
+    catch (e: ArithmeticException) { println("divide") }
+}
+
+interface StandaloneM53Transform<T> { fun apply(value: T): T }
+class StandaloneM53Increment: StandaloneM53Transform<Int> { override fun apply(value: Int): Int = value + 1 }
+class StandaloneM53Echo: StandaloneM53Transform<String> { override fun apply(value: String): String = value }
+interface StandaloneM53Source<T> { fun get(): T }
+class StandaloneM53IntSource: StandaloneM53Source<Int> { override fun get(): Int = 12 }
+interface StandaloneM53Named { fun name(): String }
+class StandaloneM53Name: StandaloneM53Named { override fun name(): String = "bounded" }
+fun <T: StandaloneM53Named> standaloneM53Same(value: T): T = value
+fun <T: Number> standaloneM53Number(value: T): Int = value.toInt()
+private fun caseGenericInterfaceBridgesAndBounds() {
+    val increment: StandaloneM53Transform<Int> = StandaloneM53Increment()
+    println(increment.apply(41))
+    val echo: StandaloneM53Transform<String> = StandaloneM53Echo()
+    println(echo.apply("bridge"))
+    val source: StandaloneM53Source<Int> = StandaloneM53IntSource()
+    println(source.get())
+    println(standaloneM53Same(StandaloneM53Name()).name())
+    println(standaloneM53Number(42L))
+}
+
+class StandaloneM54Box(val number: Int)
+open class StandaloneM54Parent(val number: Int)
+class StandaloneM54Child(): StandaloneM54Parent(try { val zero = 0; 10 / zero } catch(e: ArithmeticException) { 11 })
+fun standaloneM54Shadow(): Int {
+    val x = 1
+    try { val x = 2; return x } finally { println(x) }
+}
+fun standaloneM54Replace(): Int { try { return 7 } finally { return 8 } }
+fun standaloneM54ReplaceException(flag: Boolean): Int {
+    try {
+        try { return 1 }
+        finally { println("inner"); if (flag) throw IllegalStateException("replacement"); return 2 }
+    } finally { println("outer") }
+}
+fun standaloneM54LexicalBreak(): Int {
+    var n = 0
+    while (n < 2) {
+        try { while (n < 2) { n++; return 7 } }
+        finally { break }
+    }
+    return 9
+}
+private fun caseFinallyLexicalScopesOverridesAndPendingConstructors() {
+    println(standaloneM54Shadow())
+    println(standaloneM54Replace())
+    println(standaloneM54ReplaceException(false))
+    try { println(standaloneM54ReplaceException(true)) } catch(e: IllegalStateException) { println(e.message) }
+    println(standaloneM54LexicalBreak())
+    val box = StandaloneM54Box(try { throw IllegalArgumentException("arg"); 0 } catch(e: IllegalArgumentException) { 42 })
+    println(box.number)
+    println(StandaloneM54Child().number)
+    try {
+        try { throw IllegalArgumentException("first") }
+        catch(e: IllegalArgumentException) { throw IllegalStateException("catch") }
+        finally { println("catch-finally") }
+    } catch(e: IllegalStateException) { println(e.message) }
+    val erased: Any = 42
+    println(erased is Int)
+    println(erased as? String)
+    try { println(erased as String) } catch(e: ClassCastException) { println("cast") }
+}
+
+interface StandaloneM80Provider {
+    fun get(): Int
+    companion object { fun answer(): Int = 42 }
+}
+open class StandaloneM80Base(protected val n: Int) { init { println("base") }; open fun value(): Int = n }
+object StandaloneM80Answer: StandaloneM80Base(20), StandaloneM80Provider {
+    init { println("answer") }
+    override fun value(): Int = n + 22
+    override fun get(): Int = value()
+}
+private fun caseObjectsInheritClassesAndInterfaces() { println(StandaloneM80Answer.get()); println(StandaloneM80Answer.value()); println(StandaloneM80Provider.answer()) }
+
+object StandaloneM81Counter {
+    var value = 1
+    val self = StandaloneM81Counter
+    val delayed: Int
+    init { println("counter"); value += 1; delayed = 42 }
+    fun add(n: Int): Int { value += n; return value }
+}
+class StandaloneM81Factory private constructor(private val value: Int) {
+    private fun read(): Int = value
+    companion object Named {
+        private val offset: Int
+        init { offset = 20 }
+        fun create(n: Int): StandaloneM81Factory = StandaloneM81Factory(n + offset)
+        fun read(factory: StandaloneM81Factory): Int = factory.read()
+    }
+}
+private fun caseObjectsCompanionsInitializationAndPrivateAccess() {
+    println(StandaloneM81Counter.add(40))
+    println(StandaloneM81Counter.value)
+    println(StandaloneM81Counter.delayed)
+    println(StandaloneM81Counter == StandaloneM81Counter.self)
+    println(StandaloneM81Factory.read(StandaloneM81Factory.create(22)))
+    println(StandaloneM81Factory.Named.read(StandaloneM81Factory.create(1)))
+}
+
+class StandaloneReceiver0Converter(private val action: Int.() -> String) {
+    fun lexical(value: Int): String = value.action()
+    fun explicit(value: Int): String = action.invoke(value)
+    fun snapshot(value: Int): String { val callback = action; return callback(value) }
+}
+class StandaloneReceiver0Holder(val action: Int.() -> String)
+var standaloneReceiver0Reads = 0
+val standaloneReceiver0Tracked: String.(Int) -> String
+    get() { standaloneReceiver0Reads += 1; return { n -> this + n.toString() } }
+inline fun standaloneReceiver0InlineReceiver(value: Int, action: Int.() -> String): String = value.action()
+private fun caseCallablePropertiesSeparateDispatchAndFunctionReceivers() {
+    val converter = StandaloneReceiver0Converter { "n=" + this.toString() }
+    println(converter.lexical(7))
+    println(converter.explicit(8))
+    println(converter.snapshot(9))
+    val holder = StandaloneReceiver0Holder { "h=" + this.toString() }
+    println(holder.action(10))
+    println(holder.action.invoke(11))
+    println(standaloneReceiver0InlineReceiver(12) { "i=" + this.toString() })
+    val absent: String? = null
+    println(absent?.standaloneReceiver0Tracked(1)); println(standaloneReceiver0Reads)
+    println("x".standaloneReceiver0Tracked(2)); println(standaloneReceiver0Reads)
+    val present: String? = "y"
+    println(present?.standaloneReceiver0Tracked(3)); println(standaloneReceiver0Reads)
+}
+
+open class StandaloneReceiver2Base(protected val value: Int) {
+    fun read(): Int = value
+}
+open class StandaloneReceiver2Owner(value: Int) : StandaloneReceiver2Base(value) {
+    fun StandaloneReceiver2Owner.direct(): Int = read() + this@StandaloneReceiver2Owner.read()
+    fun StandaloneReceiver2Owner.capture(): () -> Int = { read() + this@StandaloneReceiver2Owner.read() }
+    fun <T : StandaloneReceiver2Owner> T.generic(): Int = read() + this@StandaloneReceiver2Owner.read()
+    fun StandaloneReceiver2Owner.peer(): Int = read() + this@StandaloneReceiver2Owner.read()
+    fun StandaloneReceiver2Owner.forward(): Int = this.peer()
+    fun run(other: StandaloneReceiver2Owner) {
+        println(other.direct())
+        println(other.capture()())
+        println(other.generic())
+        println(other.forward())
+    }
+}
+class StandaloneReceiver2Offset(private val offset: Int) {
+    fun StandaloneReceiver2Offset.direct(): Int = offset + this@StandaloneReceiver2Offset.offset
+    fun readOffset(): Int = offset
+    fun StandaloneReceiver2Offset.method(): Int = readOffset() + this@StandaloneReceiver2Offset.offset
+    fun StandaloneReceiver2Offset.capture(): () -> Int = { offset + this@StandaloneReceiver2Offset.offset }
+    fun StandaloneReceiver2Offset.defaulted(extra: Int = offset): Int = extra + this@StandaloneReceiver2Offset.offset
+    fun run(other: StandaloneReceiver2Offset) {
+        println(other.direct())
+        println(other.method())
+        println(other.capture()())
+        println(other.defaulted())
+    }
+}
+private fun caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers() { StandaloneReceiver2Offset(10).run(StandaloneReceiver2Offset(4)); StandaloneReceiver2Owner(10).run(StandaloneReceiver2Owner(4)) }
+
 fun main() {
+    println("[callable_properties_separate_dispatch_and_function_receivers]")
+    caseCallablePropertiesSeparateDispatchAndFunctionReceivers()
+    println("[member_extensions_prefer_their_own_receiver_for_unqualified_members]")
+    caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers()
+    println("[objects_inherit_classes_and_interfaces]")
+    caseObjectsInheritClassesAndInterfaces()
+    println("[objects_companions_initialization_and_private_access]")
+    caseObjectsCompanionsInitializationAndPrivateAccess()
+    println("[generic_classes_and_functions_execute]")
+    caseGenericClassesAndFunctionsExecute()
+    println("[primitive_and_reference_arrays_execute]")
+    casePrimitiveAndReferenceArraysExecute()
+    println("[exceptions_catch_finally_and_escaping_control_flow]")
+    caseExceptionsCatchFinallyAndEscapingControlFlow()
+    println("[generic_interface_bridges_and_bounds]")
+    caseGenericInterfaceBridgesAndBounds()
+    println("[finally_lexical_scopes_overrides_and_pending_constructors]")
+    caseFinallyLexicalScopesOverridesAndPendingConstructors()
     println("[classes_constructors_properties_and_dynamic_dispatch]")
     caseClassesConstructorsPropertiesAndDynamicDispatch()
     println("[extension_functions_receiver_lambdas_and_nested_receivers]")
