@@ -434,6 +434,37 @@ private fun case_migrated_property_reference_sam_conversion_dispatch() {
     println(callableBatch6_useSupplier(callableBatch6_Sample(3)::v))
 }
 
+// STDLIB-REFLECT-064: KConstructor complete implementation
+
+class PrimaryConstructorCaseSimple
+
+data class PrimaryConstructorCasePerson(val name: String, val age: Int)
+
+class PrimaryConstructorCaseWithSecondary(val x: Int) {
+    constructor() : this(0)
+}
+
+private fun caseMigratedPrimaryConstructor() {
+    // KClass.constructors returns a collection
+    val personClass = PrimaryConstructorCasePerson::class
+    val constructors = personClass.constructors
+    println("Person constructors count: ${constructors.size}")
+
+    // KClass.primaryConstructor
+    val primaryCtor = personClass.primaryConstructor
+    println("Person has primary constructor: ${primaryCtor != null}")
+
+    // PrimaryConstructorCaseSimple class constructors
+    val simpleClass = PrimaryConstructorCaseSimple::class
+    val simpleCtors = simpleClass.constructors
+    println("Simple constructors count: ${simpleCtors.size}")
+
+    // PrimaryConstructorCaseWithSecondary has both primary and secondary constructors
+    val wsClass = PrimaryConstructorCaseWithSecondary::class
+    val wsCtors = wsClass.constructors
+    println("WithSecondary constructors count: ${wsCtors.size}")
+}
+
 private fun caseMemberMutableProperty() {
     println("[member_mutable_property]")
     val p = MutablePropertyOwner::class.memberProperties.first { it.name == "c2" }
@@ -739,6 +770,8 @@ fun main() {
     caseKUU2341BooleanNotReference()
     println("[kuu_4137_qualified_primitive_callable_reference]")
     caseKUU4137QualifiedPrimitiveCallableReference()
+    println("[migrated_primary_constructor]")
+    caseMigratedPrimaryConstructor()
     caseBoundCrossinlineReference()
     caseVarargAndDefaultReferenceAdaptation()
     println("[migrated_virtual_vararg_callable_reference]")
