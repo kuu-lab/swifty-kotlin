@@ -8,4 +8,7 @@ public open class BufferedWriter : Writer {
 
     @KsSymbolName("__kk_writer_buffered")
     public constructor(out: Writer, size: Int)
+
+    @KsSymbolName("__kk_buffered_writer_new_line")
+    public external fun newLine(): Unit
 }
