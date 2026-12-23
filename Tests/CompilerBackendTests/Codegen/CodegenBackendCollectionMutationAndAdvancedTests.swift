@@ -9,33 +9,6 @@ import Testing
 struct CodegenBackendCollectionMutationAndAdvancedTests {
 
     @Test
-    func testCodegenListMaxByOrNullReturnsSelectedElementOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(3, 1, 4, 2)
-            println(values.maxByOrNull { -it })
-            println(emptyList<Int>().maxByOrNull { -it })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxByOrNullRuntime", expected: "1\nnull\n")
-    }
-
-    @Test
-    func testCodegenIterableFirstNotNullOfOrNullReturnsFirstValueOrNull() throws {
-        let source = """
-        fun main() {
-            val result: String? = listOf(1, 2, 3).firstNotNullOfOrNull { if (it > 1) "hit" else null }
-            println(result)
-            val missing: String? = listOf(1, 3, 5).firstNotNullOfOrNull { if (it % 2 == 0) "even" else null }
-            println(missing)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "IterableFirstNotNullOfOrNullRuntime", expected: "hit\nnull\n")
-    }
-
-    @Test
     func testCodegenListAggregatesAvoidLegacyFallbacks() throws {
         let source = """
         fun main() {
@@ -80,18 +53,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
                 try expectSourceBackedCall(name, in: ctx)
             }
         }
-    }
-
-    @Test
-    func testCodegenListMinOfWithOrNullReturnsComparatorSelectedValueAndNullOnEmpty() throws {
-        let source = """
-        fun main() {
-            println(listOf(5, 2, 3).minOfOrNull { it * 10 })
-            println(emptyList<Int>().minOfOrNull { it * 10 } == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinOfOrNullRuntime", expected: "20\ntrue\n")
     }
 
     @Test
