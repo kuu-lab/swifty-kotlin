@@ -2062,6 +2062,25 @@ private fun caseOrderedComparisonUnsignedComparisonMinOf() {
     println(minOf(1u, 3u, 4000000000u) == 1u)
 }
 
+private fun caseIntegralVarargMinMaxOfLongVararg() {
+    println(maxOf(5L, 2L, 8L, 1L))
+    println(minOf(5L, 2L, 8L, 1L))
+    val a = 100L
+    val b = 400L
+    val c = 200L
+    val d = 300L
+    println(maxOf(a, b, c, d, 50L))
+    println(minOf(a, b, c, d, 50L))
+}
+
+private fun caseIntegralVarargMinOfByteVararg() {
+    val a: Byte = 5
+    val b: Byte = 2
+    val c: Byte = 8
+    val d: Byte = 1
+    println(minOf(a, b, c, d))
+}
+
 private fun <T : Double> squareGenericDouble(value: T) = value * value
 
 private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
@@ -2072,7 +2091,34 @@ private fun caseGenericDoubleUpperBoundArithmetic() {
     println(scaleGenericDouble(2.0))
 }
 
+private fun caseGenericStringEmptyBlankExtensions() {
+    var calls = 0
+    val empty = ""
+    val nonempty = "ok"
+    val absent: String? = null
+    val present: String? = ""
+    val space: CharSequence = " "
+    val occupied: CharSequence = "word"
+    val fromEmpty: Any = empty.ifEmpty { calls++; 41 }
+    val fromNonempty: Any = nonempty.ifEmpty { calls++; 42 }
+    val fromPresent: Any? = present?.ifEmpty { calls++; 43 }
+    val fromAbsent: Any? = absent?.ifEmpty { calls++; 44 }
+    val fromSpace: Any = space.ifBlank { calls++; 45 }
+    val fromOccupied: Any = occupied.ifBlank { calls++; 46 }
+    println(fromEmpty)
+    println(fromNonempty)
+    println(fromPresent)
+    println(fromAbsent)
+    println(fromSpace)
+    println(fromOccupied)
+    println(fromNonempty is String)
+    println(fromOccupied is String)
+    println(calls)
+}
+
 fun main() {
+    println("[generic_string_empty_blank_extensions]")
+    caseGenericStringEmptyBlankExtensions()
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
     println("[edge_math_float_pure_kotlin_overloads]")
@@ -2111,6 +2157,11 @@ fun main() {
     caseOrderedComparisonUnsignedComparisonMaxOf()
     println("[ordered_comparison_unsigned_comparison_min_of]")
     caseOrderedComparisonUnsignedComparisonMinOf()
+    println("[integral_vararg_min_max_of_long_vararg]")
+    caseIntegralVarargMinMaxOfLongVararg()
+    println("[integral_vararg_min_of_byte_vararg]")
+    caseIntegralVarargMinOfByteVararg()
+
     caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")
     case_java_util_locale_calendar_timezone()

@@ -59,6 +59,7 @@ enum WasmOpcode {
     static let i32And: UInt8 = 0x71
     static let i32Or: UInt8 = 0x72
     static let i32Shl: UInt8 = 0x74
+    static let i32ShrS: UInt8 = 0x75
     static let i32ShrU: UInt8 = 0x76
     static let i64Eqz: UInt8 = 0x50
     static let i64Eq: UInt8 = 0x51
@@ -110,6 +111,8 @@ enum WasmOpcode {
     static let f64Le: UInt8 = 0x65
     static let f64Ge: UInt8 = 0x66
     static let f64Trunc: UInt8 = 0x9D
+    static let f64Nearest: UInt8 = 0x9E
+    static let f64Ceil: UInt8 = 0x9B
     static let f64Floor: UInt8 = 0x9C
     static let f64Sqrt: UInt8 = 0x9F
     static let f64Add: UInt8 = 0xA0
@@ -174,6 +177,9 @@ struct WasmCode {
     }
     mutating func i32Load8U(offset: UInt64 = 0) {
         op(0x2D); u(0); u(offset)
+    }
+    mutating func i32Load16U(offset: UInt64 = 0) {
+        op(0x2F); u(0); u(offset)
     }
     mutating func i32Store8(offset: UInt64 = 0) {
         op(0x3A); u(0); u(offset)

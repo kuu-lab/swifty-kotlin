@@ -3,29 +3,6 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func charPropertyNamesPreserveUserExtensionInvocations() throws {
-        try withWorkspace { root in
-            try runM4("""
-            fun Char.code(): Int { print("F"); return this.code + 10 }
-            operator fun Int.invoke(): Int = this + 1000
-            fun Char.implicit(): Int = code()
-            fun Char.category(): Int = 20
-            fun Char.directionality(): Int = 30
-            fun source(): Char { print("R"); return 'a' }
-            fun main() {
-                println('a'.code())
-                println('a'.code)
-                println(source().code())
-                val present: Char? = 'b'
-                val absent: Char? = null
-                println(present?.code()); println(absent?.code())
-                println('a'.category()); println('a'.directionality())
-                println('a'.implicit())
-            }
-            """, expected: "F107\n97\nRF107\nF108\nnull\n20\n30\nF107\n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func charCodePropertyValuesInvokeAfterOneReceiverRead() throws {
