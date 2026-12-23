@@ -67,6 +67,26 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func optInUsesTheSameSourceForConsumerAndProducer() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let path = "kotlin/OptIn.kt"
+        #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+        let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/opt-in.kt" })
+        #expect(declaration.path == path)
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        for stdlib in [false, true] {
+            let options = CompilerOptions(moduleName: "Catalog", inputs: stdlib ? [] : ["main.kt"], outputPath: "/private/tmp/catalog-opt-in.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: stdlib)
+            let context = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try JVMPreparationPhase().run(context)
+            #expect(!context.diagnostics.hasError)
+            let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
+            #expect(paths.filter { $0 == declaration.virtualPath }.count == (stdlib ? 0 : 1))
+            #expect(paths.filter { $0.hasSuffix("/Stdlib/kotlin/OptIn.kt") }.count == (stdlib ? 1 : 0))
+        }
+    }
+
+    @Test
     func declarationsArePackagedSeparatelyFromCompiledBodies() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         #expect(manifest.commonSources.contains("kotlin/Function.kt"))
@@ -89,6 +109,7 @@ struct JVMStdlibCatalogTests {
             #expect(paths.contains("<kswiftk-jvm>/string-count-slices.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/string-nullable-floating-parsers.kt") == !stdlib)
             // The producer builds the physical Closeable.kt; consumers use the same
             // source through the facade without compiling a second copy of its body.
             #expect(paths.contains("<kswiftk-jvm>/closeable.kt") == !stdlib)
@@ -359,6 +380,29 @@ struct JVMStdlibCatalogTests {
         #expect(declaration.path == "kotlin/text/TextWindows.kt")
         #expect(declaration.runtimeFacade == "kotlin/text/StringsKt")
         #expect(declaration.excludeFromStdlibBuild)
+    }
+
+    @Test(arguments: [
+        ("fun test() = ('a'..'g').reversed()", "<kswiftk-jvm>/char-progression-functions.kt", true),
+        ("fun test() = (1..5L).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = listOf(1, 2).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", false),
+        ("fun test() = ('a'..'g').toString()", "<kswiftk-jvm>/char-progression-functions.kt", false),
+    ])
+    func rangeLiteralContextLoadsOnlyReferencedProgressionDeclarations(
+        source: String, declarationPath: String, expected: Bool
+    ) throws {
+        let options = CompilerOptions(
+            moduleName: "Catalog", inputs: ["main.kt"], outputPath: "/private/tmp/catalog.jar",
+            emit: .jvmJar, target: .hostDefault(), stdlibOnly: false
+        )
+        let context = CompilationContext(
+            options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        _ = context.sourceManager.addFile(
+            path: "main.kt", contents: Data(source.utf8), origin: .user
+        )
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        #expect(context.sourceManager.containsFile(path: declarationPath) == expected)
     }
 
     @Test
