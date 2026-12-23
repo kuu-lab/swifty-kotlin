@@ -78,6 +78,59 @@ struct FrontendParallelBenchmarkTests {
 
     // MARK: - Correctness: per-file frontend results
 
+    private final class WorkerObservation: @unchecked Sendable {
+        private let lock = NSLock()
+        private var active = 0
+        private var peak = 0
+        private var started: [FileID] = []
+
+        func enter(_ fileID: FileID) {
+            lock.lock()
+            active += 1
+            peak = max(peak, active)
+            started.append(fileID)
+            lock.unlock()
+        }
+
+        func leave() {
+            lock.lock()
+            active -= 1
+            lock.unlock()
+        }
+
+        func snapshot() -> (peak: Int, started: [FileID]) {
+            lock.lock()
+            defer { lock.unlock() }
+            return (peak, started)
+        }
+    }
+
+    @Test(arguments: [1, 2, 4])
+    func perFileCollectorHonorsJobsAndPreservesResultOrder(jobs: Int) {
+        let files = (0 ..< 16).reversed().map { FileID(rawValue: Int32($0)) }
+        let observations = WorkerObservation()
+        let caller = ObjectIdentifier(Thread.current)
+        let results = collectPerFileResultsInParallel(fileIDs: files, jobs: jobs) { file in
+            observations.enter(file)
+            defer { observations.leave() }
+            // Encourage overlapping work without relying on a minimum
+            // concurrency level or wall-clock timing for correctness.
+            Thread.sleep(forTimeInterval: 0.001)
+            return (file.rawValue, ObjectIdentifier(Thread.current) == caller)
+        }
+        let snapshot = observations.snapshot()
+        #expect(snapshot.peak <= jobs)
+        #expect(snapshot.started.count == files.count)
+        #expect(Set(snapshot.started) == Set(files))
+        #expect(results.map { $0.0.rawValue } == Array(0 ..< 16).map(Int32.init))
+        #expect(results.map { $0.1.0 } == Array(0 ..< 16).map(Int32.init))
+        if jobs == 1 {
+            #expect(snapshot.peak == 1)
+            #expect(snapshot.started == files)
+            #expect(results.allSatisfy { $0.1.1 })
+        }
+    }
+
     @Test func testPerFileFrontendResultsPopulatedForAllFiles() throws {
         let sources = generateSources(count: 5)
         let (ctx, _) = try runFrontendTimed(sources: sources, jobs: 1, includeStdlib: true)

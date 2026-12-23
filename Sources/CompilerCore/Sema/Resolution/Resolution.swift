@@ -870,9 +870,33 @@ extension OverloadResolver {
                 }
             }
         } else {
+            let constraintReceiver: TypeID?
+            let nullableReceiverRequirements: [VariableConstraint]
+            if let actualReceiver = candidateImplicitReceiverType,
+               let declaredReceiver = signature.receiverType,
+               !isNominalMemberFunction(candidate, typeSystem: ctx.types)
+                   || ctx.symbols.memberExtensionOwnerSymbol(for: candidate) != nil
+            {
+                constraintReceiver = captureInvariantExtensionReceiver(
+                    actualReceiver,
+                    declaredReceiver: declaredReceiver,
+                    typeVarBySymbol: typeVarBySymbol,
+                    typeSystem: ctx.types
+                )
+                nullableReceiverRequirements = nullableInvariantExtensionReceiverRequirements(
+                    constraintReceiver ?? actualReceiver,
+                    declaredReceiver: declaredReceiver,
+                    typeVarBySymbol: typeVarBySymbol,
+                    typeSystem: ctx.types,
+                    blameRange: call.range
+                )
+            } else {
+                constraintReceiver = candidateImplicitReceiverType
+                nullableReceiverRequirements = []
+            }
             guard let receiverConstraints = buildReceiverConstraints(
                 signature: signature,
-                implicitReceiverType: candidateImplicitReceiverType,
+                implicitReceiverType: constraintReceiver,
                 explicitTypeArgs: call.explicitTypeArgs,
                 typeVarBySymbol: typeVarBySymbol,
                 range: call.range,
@@ -880,7 +904,7 @@ extension OverloadResolver {
             ) else {
                 return .rejected
             }
-            constraints = receiverConstraints
+            constraints = receiverConstraints + nullableReceiverRequirements
         }
 
         // An alias may use type parameters from the enclosing class even though
@@ -2092,6 +2116,97 @@ extension OverloadResolver {
             typeSystem: typeSystem,
             blameRange: range
         )
+    }
+
+    // Opening a projected receiver for an invariant extension gives its
+    // argument an existential identity. Using only the readable upper bound
+    // would let an invariant result such as Box<T> escape as Box<String>.
+    private func captureInvariantExtensionReceiver(
+        _ receiver: TypeID,
+        declaredReceiver: TypeID,
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        typeSystem: TypeSystem
+    ) -> TypeID {
+        guard case let .classType(actual) = typeSystem.kind(of: receiver),
+              case let .classType(declared) = typeSystem.kind(of: declaredReceiver)
+        else { return receiver }
+
+        let actualArgs = typeSystem.allTypeArguments(for: actual)
+        guard actualArgs.contains(where: { argument in
+            if case .invariant = argument { return false }
+            return true
+        }) else { return receiver }
+        let declaredArgs = typeSystem.allTypeArguments(for: declared)
+        let declaredVariances = typeSystem.allTypeParameterVariances(for: declared.classSymbol)
+        let inferredSlots = declaredArgs.indices.filter { index in
+            guard declaredVariances.indices.contains(index), declaredVariances[index] == .invariant,
+                  case let .invariant(declaredArg) = declaredArgs[index]
+            else { return false }
+            // Invariance also matters when a type variable is inside this
+            // slot (for example Box<Nested<T>>). The capture must not be
+            // flattened to Nested<T> merely because its upper bound is.
+            return containsTypeVariable(
+                declaredArg, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem
+            )
+        }
+        guard !inferredSlots.isEmpty else { return receiver }
+        let isDirectReceiver = actual.classSymbol == declared.classSymbol
+        guard isDirectReceiver || typeSystem.isNominalSubtypeSymbol(actual.classSymbol, of: declared.classSymbol)
+        else { return receiver }
+
+        let parameters = typeSystem.allTypeParameterSymbols(for: actual.classSymbol)
+        let variances = typeSystem.allTypeParameterVariances(for: actual.classSymbol)
+        var arguments = actualArgs
+        for index in actualArgs.indices {
+            // An inherited receiver may carry a child argument into a different
+            // or nested slot. Capture it before the nominal lift substitutes
+            // the supertype template, not after its projection has widened.
+            guard !isDirectReceiver || inferredSlots.contains(index),
+                  parameters.indices.contains(index),
+                  variances.indices.contains(index), variances[index] == .invariant
+            else { continue }
+
+            let lower: TypeID
+            let upper: TypeID
+            let writeForbidden: Bool
+            switch actualArgs[index] {
+            case .invariant:
+                continue
+            case let .out(type):
+                lower = typeSystem.nothingType
+                upper = type
+                writeForbidden = true
+            case .in, .star:
+                let bounds = typeSystem.declaredUpperBounds(for: parameters[index])
+                guard !bounds.contains(where: { bound in
+                    parameters.contains { typeSystem.typeContainsTypeParam(bound, symbol: $0) }
+                }) else { continue }
+                if case let .in(type) = actualArgs[index] {
+                    lower = type
+                    writeForbidden = false
+                } else {
+                    lower = typeSystem.nothingType
+                    writeForbidden = true
+                }
+                upper = switch bounds.count {
+                case 0: typeSystem.nullableAnyType
+                case 1: bounds[0]
+                default: typeSystem.make(.intersection(bounds))
+                }
+            }
+            // The extension call opens this particular receiver. Do not
+            // reuse another receiver's capture just because its type matches.
+            arguments[index] = .invariant(typeSystem.makeCapturedType(
+                parameter: parameters[index],
+                lower: lower,
+                upper: upper,
+                writeForbidden: writeForbidden
+            ))
+        }
+        guard arguments != actualArgs else { return receiver }
+        return typeSystem.make(.classType(typeSystem.classType(
+            for: actual.classSymbol, arguments: arguments, nullability: actual.nullability
+        )))
     }
 
     private func receiverBoundMatches(

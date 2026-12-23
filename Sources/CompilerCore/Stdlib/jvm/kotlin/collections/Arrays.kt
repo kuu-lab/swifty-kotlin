@@ -5,10 +5,6 @@ import kotlin.sequences.*
 import kotlin.sequences.emptySequence
 import kotlin.sequences.joinToString
 
-public val Array<*>.lastIndex: Int get() = size - 1
-public val FloatArray.lastIndex: Int get() = size - 1
-public val LongArray.lastIndex: Int get() = size - 1
-
 public operator fun <T> Array<out T>.contains(element: T): Boolean = indexOf(element) >= 0
 
 public operator fun CharArray.contains(element: Char): Boolean {
@@ -357,8 +353,10 @@ fun <T> Array<out T>.arrayIndices(): kotlin.ranges.IntRange = kotlin.ranges.IntR
 @kotlin.jvm.JvmName("getIndices")
 fun IntArray.arrayIndices(): kotlin.ranges.IntRange = kotlin.ranges.IntRange(0, this.size - 1)
 
-@kotlin.jvm.JvmName("getLastIndex")
-fun IntArray.arrayLastIndex(): Int = this.size - 1
+// Preserve the old producer spelling for Kotlin consumers of the owned stdlib.
+// Its inline body calls the stable getLastIndex getter, and javac sees only that getter.
+@kotlin.jvm.JvmSynthetic
+public inline fun IntArray.arrayLastIndex(): Int = lastIndex
 
 fun IntArray.toList(): List<Int> = this.asSequence().toList()
 public fun IntArray.toMutableList(): MutableList<Int> = this.asSequence().toMutableList()

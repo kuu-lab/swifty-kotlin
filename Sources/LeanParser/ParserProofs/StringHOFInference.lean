@@ -51,23 +51,13 @@ def transformPlan (kind : CallKind) (parameters : LambdaParameters) (result : Ca
 
 def plan (name : String) (argumentCount : Nat) (isString isStringLike : Bool)
     (typeArgumentCount : Nat) (hasExplicitType hasExpectedType : Bool) : Option CallPlan :=
-  if isStringLike && 2 <= argumentCount && argumentCount <= 4 then
-    match name with
-    | "windowed" =>
-      some (transformPlan .windowed .charSequence .list typeArgumentCount hasExplicitType)
-    | "windowedSequence" =>
-      some (transformPlan .windowed .charSequence .sequence typeArgumentCount hasExplicitType)
-    | _ => none
-  else if argumentCount != 1 then none
+  if argumentCount != 1 then none
   else if name == "zipWithNext" && (isString || isStringLike) then
     some (transformPlan .zipWithNext .charPair .list typeArgumentCount hasExplicitType)
   else if isString then
     match name with
     | "indexOfFirst" | "indexOfLast" => some ⟨.overload, .char, .boolean, .int, .none, false, false, false⟩
-    | "trim" | "trimStart" | "trimEnd" =>
-      some ⟨.overload, .char, .boolean, .string, .none, false, false, false⟩
     | "map" => some (mapPlan .char false typeArgumentCount hasExplicitType hasExpectedType)
-    | "mapNotNull" => some (mapPlan .char true typeArgumentCount hasExplicitType hasExpectedType)
     | _ => none
   else none
 
@@ -88,10 +78,10 @@ theorem excessiveExplicitTypesNeverSupplyMapElement (parameters : LambdaParamete
     (mapPlan parameters nonNull count true hasExpectedType).element = .none := by
   simp [mapPlan, tooMany]
 
-theorem charSequenceUsesZipAndWindowedSpecials :
+theorem charSequenceUsesZipButNotWindowedSpecials :
     plan "map" 1 false true 0 false false = none ∧
     (plan "zipWithNext" 1 false true 0 false false).map (·.parameters) = some .charPair ∧
-    (plan "windowedSequence" 2 false true 0 false false).map (·.result) = some .sequence := by
+    plan "windowedSequence" 2 false true 0 false false = none := by
   decide
 
 end ParserProofs.StringHOFInference

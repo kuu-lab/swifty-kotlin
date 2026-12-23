@@ -1007,7 +1007,9 @@ extension CallLowerer {
                 callee: interner.intern(extLink),
                 arguments: [loweredReceiverID],
                 result: memberResult,
-                canThrow: false
+                canThrow: declaredExternalPropertyGetterCanThrow(
+                    property: propSym, linkName: extLink, argumentCount: 1, sema: sema
+                )
             ))
             if memberResult != result {
                 instructions.append(.copy(from: memberResult, to: result))
@@ -1439,8 +1441,9 @@ extension CallLowerer {
                     // declare the outThrown channel in their ABI; the virtual
                     // call must append it so the looked-up implementation's
                     // exception path stays intact.
-                    canThrow: (usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
-                        && needsThrownChannel(calleeName: virtualCalleeName, interner: interner),
+                    canThrow: isThrowingBootstrapCallableMember(chosen, sema: sema)
+                        || ((usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
+                            && needsThrownChannel(calleeName: virtualCalleeName, interner: interner)),
                     dispatch: dispatchKind
                 )
                 if let probeEndLabel = emitFloatingPointRangeMemberProbe(

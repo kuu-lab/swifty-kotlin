@@ -15,7 +15,7 @@ extension CallTypeChecker {
         if request.args.isEmpty, !request.ast.arena.isExplicitCall(request.id) {
             return nil
         }
-        if prefersDeclaredEagerNaturalSort(
+        if prefersDeclaredSort(
             named: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
             ctx: request.ctx, locals: locals
         ) {
@@ -141,6 +141,9 @@ extension CallTypeChecker {
                 return false
             }
             if !isSequenceReceiver {
+                if request.knownNames.collectionSpecificMembers.contains(request.calleeName) {
+                    return false
+                }
                 if request.calleeName == request.knownNames.flatMapIndexed,
                    (!isIterableReceiver
                        || receiverClassification.isListReceiver
@@ -275,7 +278,7 @@ extension CallTypeChecker {
             "filterIndexedTo",
             "filterNotNullTo", "filterNotTo", "filterTo",
         ].contains(calleeStr)
-            && (!isMapReceiver || request.knownNames.mapFilterFamilyHOFNames.contains(request.calleeName))
+            && !isMapReceiver
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
             && (isCollectionReceiver
                 || isSequenceReceiver
@@ -297,15 +300,19 @@ extension CallTypeChecker {
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
 
+        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedZeroParameterExtension(
+            callID: request.id, named: request.calleeName, receiverType: receiverType,
+            safeCall: request.safeCall, ctx: request.ctx
+        ) {
+            return nil
+        }
+
         let isSourceBackedGenericOnEach = !isSequenceReceiver
             && !isArrayReceiver
             && !isListReceiver
             && !isStringReceiver
             && (isCollectionReceiver || isIterableReceiver || isMapReceiver)
             && (calleeStr == "onEach" || calleeStr == "onEachIndexed")
-        let isIterableDropFamily = !isSequenceReceiver
-            && (calleeStr == "drop" || calleeStr == "dropWhile")
-            && (isCollectionReceiver || isIterableReceiver)
         let flow = MemberCallCollectionFlowContext(
             checker: self,
             driver: driver,
@@ -328,12 +335,9 @@ extension CallTypeChecker {
             calleeStr: calleeStr,
             isIterableFilterFamilyHOF: isIterableFilterFamilyHOF,
             isCollectionHOF: isCollectionHOF,
-            isSourceBackedGenericOnEach: isSourceBackedGenericOnEach,
-            isIterableDropFamily: isIterableDropFamily
+            isSourceBackedGenericOnEach: isSourceBackedGenericOnEach
         )
 
-        if let inferredType = flow.inferIterableDropFamilySpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
         if let inferredType = flow.inferIterableElementFamilySpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
 
