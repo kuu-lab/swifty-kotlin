@@ -277,49 +277,38 @@ extension CallLowerer {
             return nullableResult
         }
 
-        if sema.types.isSubtype(nonNullSafeReceiverType, sema.types.booleanType) {
-            let boolCallee: InternedString? = switch calleeStr {
-            case "not" where args.isEmpty:
-                interner.intern("kk_op_not")
-            case "and" where args.count == 1:
-                interner.intern("kk_bitwise_and")
-            case "or" where args.count == 1:
-                interner.intern("kk_bitwise_or")
-            case "xor" where args.count == 1:
-                interner.intern("kk_bitwise_xor")
-            default:
-                nil
+        if let boolCallee = primitiveBooleanMemberCallee(
+            name: calleeStr, receiverType: nonNullSafeReceiverType, argumentCount: args.count,
+            selected: sema.bindings.callBinding(for: exprID)?.chosenCallee, sema: sema, interner: interner
+        ) {
+            let nonNullLabel = driver.ctx.makeLoopLabel()
+            let endLabel = driver.ctx.makeLoopLabel()
+            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
+            let nullableBooleanType = sema.types.makeNullable(sema.types.booleanType)
+            let nullValue = arena.appendExpr(.unit, type: nullableBooleanType)
+            instructions.append(.constValue(result: nullValue, value: .null))
+            let nullableResult = arena.appendTemporary(type: nullableBooleanType)
+            instructions.append(.copy(from: nullValue, to: nullableResult))
+            instructions.append(.jump(endLabel))
+            instructions.append(.label(nonNullLabel))
+            let nonNullReceiver = arena.appendTemporary(type: sema.types.booleanType)
+            instructions.append(.copy(from: loweredReceiverID, to: nonNullReceiver))
+            let nonNullResult = arena.appendTemporary(type: sema.types.booleanType)
+            let argumentIDs: [KIRExprID]
+            if args.isEmpty {
+                argumentIDs = []
+            } else {
+                argumentIDs = [
+                    driver.lowerExpr(
+                        args[0].expr,
+                        shared: shared, emit: &instructions
+                    ),
+                ]
             }
-            if let boolCallee {
-                let nonNullLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-                let nullableBooleanType = sema.types.makeNullable(sema.types.booleanType)
-                let nullValue = arena.appendExpr(.unit, type: nullableBooleanType)
-                instructions.append(.constValue(result: nullValue, value: .null))
-                let nullableResult = arena.appendTemporary(type: nullableBooleanType)
-                instructions.append(.copy(from: nullValue, to: nullableResult))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
-                let nonNullReceiver = arena.appendTemporary(type: sema.types.booleanType)
-                instructions.append(.copy(from: loweredReceiverID, to: nonNullReceiver))
-                let nonNullResult = arena.appendTemporary(type: sema.types.booleanType)
-                let argumentIDs: [KIRExprID]
-                if args.isEmpty {
-                    argumentIDs = []
-                } else {
-                    argumentIDs = [
-                        driver.lowerExpr(
-                            args[0].expr,
-                            shared: shared, emit: &instructions
-                        ),
-                    ]
-                }
-                instructions.append(.call(callee: boolCallee, arguments: [nonNullReceiver] + argumentIDs, result: nonNullResult, canThrow: false))
-                instructions.append(.copy(from: nonNullResult, to: nullableResult))
-                instructions.append(.label(endLabel))
-                return nullableResult
-            }
+            instructions.append(.call(callee: boolCallee, arguments: [nonNullReceiver] + argumentIDs, result: nonNullResult, canThrow: false))
+            instructions.append(.copy(from: nonNullResult, to: nullableResult))
+            instructions.append(.label(endLabel))
+            return nullableResult
         }
 
         if calleeStr == "inv",

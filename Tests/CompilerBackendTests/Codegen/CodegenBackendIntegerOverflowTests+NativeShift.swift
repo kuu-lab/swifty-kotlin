@@ -3,7 +3,8 @@
 import Foundation
 import Testing
 
-extension CodegenBackendIntegerOverflowTests {
+@Suite
+struct CodegenBackendIntegerOverflowTests {
     @Test(arguments: [
         ("kk_op_shl", "shl"),
         ("kk_op_shr", "ashr"),

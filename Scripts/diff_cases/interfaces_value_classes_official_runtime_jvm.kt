@@ -10,6 +10,59 @@ private fun <T> observeNominalOfficial(actual: T) {
     println(text)
 }
 
+object M12ValueBounds {
+    @JvmInline value class Box<T>(val value: T) {
+        fun get(): T = value
+        fun <R> replace(other: R): Box<R> = Box(other)
+    }
+    @JvmInline value class NonNull<T: Any>(val value: T)
+    @JvmInline value class Numeric<T: Number>(val value: T)
+    @JvmInline value class Text<T: String>(val value: T)
+}
+
+fun m98Echo(v: M12ValueBounds.Box<Int>): M12ValueBounds.Box<Int> = v
+fun m98Optional(v: M12ValueBounds.Box<Int>?): M12ValueBounds.Box<Int>? = v
+fun m98NonNull(v: M12ValueBounds.NonNull<String>?): M12ValueBounds.NonNull<String>? = v
+fun m98Number(v: M12ValueBounds.Numeric<Int>?): M12ValueBounds.Numeric<Int>? = v
+fun m98Text(v: M12ValueBounds.Text<String>?): M12ValueBounds.Text<String>? = v
+fun <T> m98Identity(v: M12ValueBounds.Box<T>): M12ValueBounds.Box<T> = v
+private fun caseM12GenericValueClassesAndBounds() {
+    val box = M12ValueBounds.Box(21)
+    observeNominalOfficial(m98Echo(box).value); observeNominalOfficial(box.get()); observeNominalOfficial(box.replace("text"))
+    observeNominalOfficial(M12ValueBounds.Box<String?>(null)); observeNominalOfficial(m98Optional(null)); observeNominalOfficial(m98Optional(box))
+    observeNominalOfficial(m98NonNull(null)); observeNominalOfficial(m98NonNull(M12ValueBounds.NonNull("nonnull")))
+    observeNominalOfficial(m98Number(null)); observeNominalOfficial(m98Number(M12ValueBounds.Numeric(42)))
+    observeNominalOfficial(m98Text(null)); observeNominalOfficial(m98Text(M12ValueBounds.Text("bounded")))
+    val any: Any = box; observeNominalOfficial(any); observeNominalOfficial(any == M12ValueBounds.Box(21)); observeNominalOfficial(box.hashCode())
+    val list = listOf(box); observeNominalOfficial(list[0].value); observeNominalOfficial(m98Identity(M12ValueBounds.Box(9L)).value)
+    val array = M12ValueBounds.Box(intArrayOf(4, 5)); val raw: IntArray = array.value; observeNominalOfficial(raw[1])
+    val read = { box.value }; observeNominalOfficial(read())
+}
+
+fun observeM14Finally() = observeNominalOfficial("finally")
+
+object M14InlineCarriers {
+    @JvmInline value class V(val value: Int) {
+        inline fun apply(other: V, block: (V) -> V): V = block(other)
+    }
+    @JvmInline value class Wide(val value: Long)
+    @JvmInline value class Box<T>(val value: T)
+}
+
+inline fun m102Transform(v: M14InlineCarriers.V = M14InlineCarriers.V(21), block: (M14InlineCarriers.V) -> M14InlineCarriers.V = { it }): M14InlineCarriers.V = block(v)
+inline fun M14InlineCarriers.V.m102Plus(other: M14InlineCarriers.V = M14InlineCarriers.V(1)): M14InlineCarriers.V = M14InlineCarriers.V(value + other.value)
+inline fun <T> m102Identity(v: M14InlineCarriers.Box<T>): M14InlineCarriers.Box<T> = v
+inline fun m102Wide(v: M14InlineCarriers.Wide, block: (M14InlineCarriers.Wide) -> M14InlineCarriers.Wide): M14InlineCarriers.Wide = block(v)
+inline fun m102Guarded(v: M14InlineCarriers.V, block: (M14InlineCarriers.V) -> M14InlineCarriers.V): M14InlineCarriers.V {
+    try { return block(v) } finally { observeM14Finally() }
+}
+fun m102Early(): M14InlineCarriers.V { m102Guarded(M14InlineCarriers.V(7)) { return it }; return M14InlineCarriers.V(0) }
+private fun caseM14InlineValueClassesAndNonLocalReturns() {
+    observeNominalOfficial(m102Transform()); observeNominalOfficial(m102Transform(M14InlineCarriers.V(20)) { it.m102Plus(M14InlineCarriers.V(2)) })
+    observeNominalOfficial(M14InlineCarriers.V(1).apply(M14InlineCarriers.V(42)) { it }); observeNominalOfficial(m102Identity(M14InlineCarriers.Box("generic")))
+    observeNominalOfficial(m102Wide(M14InlineCarriers.Wide(20L)) { M14InlineCarriers.Wide(it.value + 2L) }); observeNominalOfficial(m102Early())
+}
+
 private fun caseM11LocalClassAndDataClassDeclarations() {
     class Local(val v: Int)
     data class D(val x: Int)
@@ -206,6 +259,22 @@ fun main() {
         "1", "Meter(value=20)", "1", "20", "20", "Meter(value=40)",
         "Meter(value=10)", "Meter(value=21)", "Meter(value=23)", "Meter(value=22)", "20", "null",
         "Meter(value=20)", "true", "20", "20", "20"
+    ))
+    println("[m12_generic_value_classes_and_bounds]")
+    officialNominalResults.clear()
+    caseM12GenericValueClassesAndBounds()
+    check(officialNominalResults == listOf(
+        "21", "21", "Box(value=text)", "Box(value=null)", "null",
+        "Box(value=21)", "null", "NonNull(value=nonnull)", "null", "Numeric(value=42)",
+        "null", "Text(value=bounded)", "Box(value=21)", "true", "21",
+        "21", "9", "5", "21"
+    ))
+    println("[m14_inline_value_classes_and_non_local_returns]")
+    officialNominalResults.clear()
+    caseM14InlineValueClassesAndNonLocalReturns()
+    check(officialNominalResults == listOf(
+        "V(value=21)", "V(value=22)", "V(value=42)", "Box(value=generic)", "Wide(value=22)",
+        "finally", "V(value=7)"
     ))
     println("[m11ReferenceAndWideValueClasses]")
     officialNominalResults.clear()

@@ -267,37 +267,24 @@ extension CallTypeChecker {
         }
         if let calleeName, let receiverType = ctx.implicitReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(receiverType)
-            let name = interner.resolve(calleeName)
-            if receiverType == nonNullReceiver,
-               sema.types.isSubtype(nonNullReceiver, sema.types.charType),
-               args.isEmpty,
-               let member = syntheticCharMemberSpec(named: name)
-            {
-                let resultType = member.returnKind.typeID(
-                    in: sema.types,
-                    symbols: sema.symbols,
-                    interner: interner
-                )
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
-            }
-
             if receiverType == nonNullReceiver,
                sema.types.isSubtype(nonNullReceiver, sema.types.booleanType)
             {
                 let resultType = sema.types.booleanType
-                switch name {
-                case "not" where args.isEmpty:
+                switch calleeName {
+                case knownNames.not where args.isEmpty:
                     sema.bindings.bindExprType(id, type: resultType)
                     return resultType
-                case "and" where args.count == 1,
-                     "or" where args.count == 1,
-                     "xor" where args.count == 1:
-                    for arg in args {
-                        _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: sema.types.booleanType)
+                case knownNames.and where args.count == 1,
+                     knownNames.or where args.count == 1,
+                     knownNames.xor where args.count == 1:
+                    let argumentType = driver.inferExpr(
+                        args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.booleanType
+                    )
+                    if sema.types.isSubtype(argumentType, resultType) {
+                        sema.bindings.bindExprType(id, type: resultType)
+                        return resultType
                     }
-                    sema.bindings.bindExprType(id, type: resultType)
-                    return resultType
                 default:
                     break
                 }
