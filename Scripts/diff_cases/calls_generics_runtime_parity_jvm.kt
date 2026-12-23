@@ -36,7 +36,7 @@ private fun caseNestedInlineAlso() {
 fun mark(n: Int): Int { println(n); return n }
 fun combine(a: Int = mark(1), b: Int = a + mark(2), c: Int = mark(3)): Int = a * 100 + b * 10 + c
 fun Int.decorate(left: Int = this, right: Int = 2): Int = this + left + right
-class Box(val a: Int = mark(4), val b: Int = a + mark(5)) {
+class OwnedArgumentBox(val a: Int = mark(4), val b: Int = a + mark(5)) {
     constructor(text: String, n: Int = 5): this(b = n, a = 0)
     fun result(offset: Int = a): Int = a + b + offset
 }
@@ -44,9 +44,9 @@ private fun caseOwnedM9NamedAndDefaultArgumentsPreserveEvaluationOrder() {
     println(combine(c = mark(9), a = mark(7)))
     println(combine())
     println(2.decorate(right = 4))
-    println(Box(b = mark(6)).result())
-    println(Box("hello").result(offset = 2))
-    println(Box().result())
+    println(OwnedArgumentBox(b = mark(6)).result())
+    println(OwnedArgumentBox("hello").result(offset = 2))
+    println(OwnedArgumentBox().result())
 }
 
 interface Value { fun value(n: Int = 21): Int }
@@ -175,7 +175,7 @@ private fun caseOwnedLambdasClosuresHigherOrderAndSharedMutation() {
     println(wide(10L, 0.5))
 }
 
-fun Int.twice(): Int = this * 2
+fun Int.ownedReceiverTwice(): Int = this * 2
 fun Int.withOperation(block: Int.() -> Int): Int = block()
 fun String?.orFallback(): String = if (this == null) "fallback" else this!!
 fun <T> T.pipe(block: (T) -> T): T = block(this)
@@ -196,7 +196,7 @@ fun exercise(): Int {
     return f(Outer(7))
 }
 private fun caseOwnedExtensionFunctionsReceiverLambdasAndNestedReceivers() {
-    println(21.twice())
+    println(21.ownedReceiverTwice())
     println(20.withOperation { this + 22 })
     println((null as String?).orFallback())
     val c = Counter(1)
@@ -299,7 +299,7 @@ private fun caseOwnedClosuresPreserveLexicalBindingsAndCallableCaptures() {
     println(({ wide + decimal })())
 }
 
-inline fun twice(value: Int, block: (Int) -> Int): Int = block(value) + block(value)
+inline fun ownedInlineTwice(value: Int, block: (Int) -> Int): Int = block(value) + block(value)
 inline fun guarded(block: () -> Int): Int {
     try { return block() } finally { println("guard") }
 }
@@ -310,7 +310,7 @@ fun ownedInlineEarly(): Int { guarded { return 42 }; return 0 }
 fun local(): Int = guarded { if (true) return@guarded 7; 0 }
 private fun caseOwnedInlineFunctionsExpandCallbacksAndNonLocalReturns() {
     var calls = 0
-    println(twice(10) { calls += 1; it + calls })
+    println(ownedInlineTwice(10) { calls += 1; it + calls })
     println(calls)
     println(ownedInlineEarly())
     println(local())
@@ -601,6 +601,24 @@ private fun caseOwnedM10LateinitFieldsLocalsAndInitializationQuery() {
     local = "local"; println(read())
 }
 
+typealias Count = Int
+typealias Numbers<T> = List<T>
+var ownedAliasTop: Count = 2
+class Box(var value: Count) { fun add(n: Count): Count = value + n }
+fun twice(n: Count): Count = n * 2
+private fun caseOwnedM11AliasesAndCallableReflection() {
+    println(Box::class.simpleName); println(Box::class.qualifiedName)
+    val b = Box(20); println(b::class.isInstance(b))
+    val f = ::twice; println(f.name); println(f(21)); println(f.call(3))
+    val bound = b::add; println(bound(4)); println(bound.parameters.size)
+    val p = Box::value; println(p.name); println(p.get(b)); p.set(b, 30)
+    val bp = b::value; println(bp.get()); bp.set(40); println(b.value)
+    val t = ::ownedAliasTop; println(t.get()); t.set(5); println(ownedAliasTop)
+    val ctor = ::Box; println(ctor(7).value)
+    val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
+    println(Int::class.simpleName); println(Box::class.java.name)
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -654,4 +672,6 @@ fun main() {
     caseOwnedM21UserFunctionsShadowBuilderNames()
     println("[owned_m10_lateinit_fields_locals_and_initialization_query]")
     caseOwnedM10LateinitFieldsLocalsAndInitializationQuery()
+    println("[owned_m11_aliases_and_callable_reflection]")
+    caseOwnedM11AliasesAndCallableReflection()
 }
