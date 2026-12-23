@@ -2,12 +2,264 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import kotlin.coroutines.*
+import kotlin.text.lastIndex
+import kotlin.text.lastIndex as textLastIndex
+import kotlin.text.compareTo
+import kotlin.text.compareTo as compareText
+
+private fun caseStringComparisonThroughAlias() {
+    println("É".compareText("é", ignoreCase = true))
+    println("Z".compareText("a"))
+    println("prefix".compareText("pre"))
+    println("a".compareTo("b"))
+    println("a" < "b")
+}
+
+private var m18TextOfficialOutput = ""
+private fun observeM18TextOfficial(value: Any?) {
+    val text = value.toString()
+    m18TextOfficialOutput += text + "\n"
+    println(text)
+}
+
+private fun caseM18TextOperationsUnicodeAndDefaults() {
+    val text = "A😀界"; observeM18TextOfficial(text.length); observeM18TextOfficial(text.lastIndex)
+    observeM18TextOfficial(text[1].code); observeM18TextOfficial(text[2].code); observeM18TextOfficial(text.get(3))
+    for (c in "界A") { observeM18TextOfficial(c.code) }
+    val sequence: CharSequence = "abc"; observeM18TextOfficial(sequence.length); observeM18TextOfficial(sequence[1]); observeM18TextOfficial(sequence.subSequence(1, 3))
+    observeM18TextOfficial("hello".substring(1)); observeM18TextOfficial("hello".substring(endIndex = 4, startIndex = 1))
+    observeM18TextOfficial("hello".take(2)); observeM18TextOfficial("hello".drop(2)); observeM18TextOfficial("hello".takeLast(2)); observeM18TextOfficial("hello".dropLast(2))
+    observeM18TextOfficial("\u00a0\u202f hi \t".trim()); observeM18TextOfficial("xyhelloxy".trim('x', 'y'))
+    observeM18TextOfficial("  hi ".trimStart()); observeM18TextOfficial(" hi  ".trimEnd())
+    observeM18TextOfficial("\u00a0\u202f".isBlank()); observeM18TextOfficial("".isEmpty()); observeM18TextOfficial("x".isNotEmpty()); observeM18TextOfficial("x".isNotBlank())
+    observeM18TextOfficial("Straße".uppercase()); observeM18TextOfficial("İΣ".lowercase()); observeM18TextOfficial("A😀B".reversed())
+    observeM18TextOfficial("AbCd".startsWith("ab", ignoreCase = true)); observeM18TextOfficial("AbCd".endsWith('D', true))
+    observeM18TextOfficial("AbCd".contains("BC", true)); observeM18TextOfficial("AbCd".indexOf("bc", ignoreCase = true))
+    observeM18TextOfficial("abc".lastIndexOf("")); observeM18TextOfficial("ababa".lastIndexOf('a', startIndex = 3))
+    observeM18TextOfficial("abc".replace("", "-")); observeM18TextOfficial("AaA".replace('a', 'x', true)); observeM18TextOfficial("AaA".replaceFirst("a", "x", true))
+    observeM18TextOfficial("a,,".split(",")); observeM18TextOfficial("a;b,c".split(';', ',')); observeM18TextOfficial("a;b,c".split(*arrayOf(";", ","), limit = 2))
+    observeM18TextOfficial("abc".split("")); observeM18TextOfficial("x".repeat(3)); observeM18TextOfficial("x".padStart(3, '0')); observeM18TextOfficial("x".padEnd(3))
+    observeM18TextOfficial("a:b:c".substringBeforeLast(':')); observeM18TextOfficial("a:b:c".substringAfter(':')); observeM18TextOfficial("abc".substringBefore(':', "missing"))
+    observeM18TextOfficial("<abc>".removePrefix("<")); observeM18TextOfficial("<abc>".removeSuffix(">")); observeM18TextOfficial("<abc>".removeSurrounding("<", ">"))
+    observeM18TextOfficial("ab" < "ac"); observeM18TextOfficial("ABC".equals("abc", true)); observeM18TextOfficial("abc".compareTo("ABC", true))
+    observeM18TextOfficial("".firstOrNull()); observeM18TextOfficial("abc".first()); observeM18TextOfficial("abc".last())
+    val chars = "A界Z".toCharArray(1, 3); observeM18TextOfficial(chars.concatToString()); observeM18TextOfficial(chars.concatToString(0, 1))
+    val missing: String? = null; observeM18TextOfficial(missing.orEmpty()); observeM18TextOfficial(missing.isNullOrEmpty()); observeM18TextOfficial(missing.isNullOrBlank()); observeM18TextOfficial(missing.toString())
+}
+
+private fun caseM18StringNumericConversionsAndFailures() {
+    observeM18TextOfficial("7f".toByte(16)); observeM18TextOfficial("32767".toShort()); observeM18TextOfficial("ff".toInt(16)); observeM18TextOfficial("9223372036854775807".toLong())
+    observeM18TextOfficial("１２".toInt()); observeM18TextOfficial("-0.5".toDouble()); observeM18TextOfficial("1.5".toFloat())
+    observeM18TextOfficial("2147483648".toIntOrNull()); observeM18TextOfficial("bad".toLongOrNull()); observeM18TextOfficial("128".toByteOrNull()); observeM18TextOfficial("7fff".toShortOrNull(16))
+    observeM18TextOfficial("NaN".toDoubleOrNull()); observeM18TextOfficial("bad".toFloatOrNull()); observeM18TextOfficial("TRUE".toBoolean()); observeM18TextOfficial("true".toBooleanStrict())
+    observeM18TextOfficial("TRUE".toBooleanStrictOrNull()); val missing: String? = null; observeM18TextOfficial(missing.toBoolean())
+    try { "1".toInt(1) } catch (e: IllegalArgumentException) { observeM18TextOfficial("radix") }
+    try { "overflow".toInt() } catch (e: NumberFormatException) { observeM18TextOfficial("number") }
+    try { "x".repeat(-1) } catch (e: IllegalArgumentException) { observeM18TextOfficial("repeat") }
+    try { "x".take(-1) } catch (e: IllegalArgumentException) { observeM18TextOfficial("take") }
+    try { observeM18TextOfficial("x"[1]) } catch (e: IndexOutOfBoundsException) { observeM18TextOfficial("index") }
+    try { observeM18TextOfficial("x".substring(2)) } catch (e: IndexOutOfBoundsException) { observeM18TextOfficial("substring") }
+    try { "x".split(",", limit = -1) } catch (e: IllegalArgumentException) { observeM18TextOfficial("limit") }
+}
+
+private fun caseUnsignedStringParsing() {
+    println("+4294967295".toUInt())
+    println("ffffffff".toUInt(radix = 16))
+    println("4294967296".toUIntOrNull())
+    println("100000000".toUIntOrNull(radix = 16))
+    println("18446744073709551615".toULong())
+    println("ffffffffffffffff".toULong(radix = 16))
+    println("18446744073709551616".toULongOrNull())
+    println("10000000000000000".toULongOrNull(radix = 16))
+    println("255".toUByte())
+    println("ff".toUByte(radix = 16))
+    println("256".toUByteOrNull())
+    println("100".toUByteOrNull(radix = 16))
+    println("65535".toUShort())
+    println("ffff".toUShort(radix = 16))
+    println("65536".toUShortOrNull())
+    println("10000".toUShortOrNull(radix = 16))
+    println("-1".toUIntOrNull())
+    println("+".toULongOrNull())
+    println("a".toUByteOrNull(radix = 2))
+    try {
+        "x".toUInt()
+        println("not rejected")
+    } catch (expected: NumberFormatException) {
+        println("number rejected")
+    }
+    try {
+        "1".toULongOrNull(radix = 1)
+        println("not rejected")
+    } catch (expected: IllegalArgumentException) {
+        println("radix rejected")
+    }
+}
+
+private class M18MutationBox {
+    var text = "A"
+        get() { observeM18TextOfficial("get"); return field }
+        set(value) { observeM18TextOfficial("set:$value"); field = value }
+    fun fieldAdd(value: Any?) { fieldText += value }
+    var fieldText = "F"
+}
+private fun m18MutationBox(value: M18MutationBox): M18MutationBox { observeM18TextOfficial("receiver"); return value }
+private fun m18MutationRhs(value: M18MutationBox): Int { observeM18TextOfficial("rhs"); value.text = "changed"; return 2 }
+private fun m18MutationEffect() { observeM18TextOfficial("unit") }
+private fun m18MutationIndex(n: Int): Int { observeM18TextOfficial("index$n"); return n }
+private fun m18MutationMutate(array: Array<String>): Boolean { array[0] = ";"; return false }
+private fun m18MutationMutateChar(array: CharArray): Char { array[0] = 'y'; return 'z' }
+private fun m18MutationMutateString(array: Array<String>): String { array[0] = ";"; return "|" }
+private class M18ThrowingText { override fun toString(): String { throw IllegalStateException("render") } }
+private class M18MutationPlus { operator fun plus(n: Int): String = "custom:$n" }
+private fun m18MutationEarly(): String { return "before${return "early"}after" }
+private fun m18MutationShort(flag: Boolean): String { return "${flag && (return "early")}" }
+private fun m18MutationShortOr(flag: Boolean): String { return "${flag || (return "early")}" }
+private fun m18MutationLoop(flag: Boolean): String {
+    do { if (flag) break } while ("${return "early"}" == "x")
+    return "done"
+}
+private fun m18MutationFromBody(): String { do { return "body" } while ("${throw IllegalStateException("bad")}" == "x") }
+private fun m18MutationChoose(flag: Boolean): String {
+    val value = when { flag -> "chosen"; ("${return "early"}" == "x") -> "bad"; else -> "bad" }
+    return "when:$value"
+}
+private fun m18MutationChooseMulti(value: String): String {
+    val result = when (value) { "a", "${return "early"}" -> "chosen"; else -> "bad" }
+    return "multi:$result"
+}
+private fun caseM18StringMutationTemplatesCaptureAndEscapes() {
+    var text = "x"; text += 1; text += null; text += m18MutationEffect(); observeM18TextOfficial(text)
+    val box = M18MutationBox(); m18MutationBox(box).text += m18MutationRhs(box); observeM18TextOfficial(box.text)
+    box.fieldAdd(3); observeM18TextOfficial(box.fieldText)
+    val array = arrayOf("a"); array[0] += 2; observeM18TextOfficial(array[0])
+    val list = mutableListOf("l"); list[0] += true; observeM18TextOfficial(list[0])
+    val map = mutableMapOf(1 to "m"); map[1] += 3; map[2] += "x"; observeM18TextOfficial(map[1]); observeM18TextOfficial(map[2])
+    var captured = "C"; val read = { captured += "!"; "$captured" }; observeM18TextOfficial(read()); observeM18TextOfficial(read())
+    val obj = object { fun show(): String = "object:$captured" }; observeM18TextOfficial(obj.show())
+    try { observeM18TextOfficial("${M18ThrowingText()}${m18MutationEffect()}") } catch (e: IllegalStateException) { observeM18TextOfficial(e.message) }
+    try { observeM18TextOfficial("${throw IllegalStateException("throw")}bad") } catch (e: IllegalStateException) { observeM18TextOfficial(e.message) }
+    observeM18TextOfficial(m18MutationEarly()); observeM18TextOfficial(m18MutationShort(false)); observeM18TextOfficial(m18MutationShort(true)); observeM18TextOfficial(m18MutationShortOr(true)); observeM18TextOfficial(m18MutationShortOr(false)); observeM18TextOfficial(m18MutationLoop(true)); observeM18TextOfficial(m18MutationLoop(false)); observeM18TextOfficial(m18MutationFromBody()); observeM18TextOfficial(m18MutationChoose(true)); observeM18TextOfficial(m18MutationChoose(false)); observeM18TextOfficial(m18MutationChooseMulti("a")); observeM18TextOfficial(m18MutationChooseMulti("b")); observeM18TextOfficial(M18MutationPlus() + 2)
+    val any: Any? = "x"; observeM18TextOfficial("x".equals(any)); observeM18TextOfficial("x".equals(null)); observeM18TextOfficial("x".equals("x"))
+    observeM18TextOfficial("hello".substring(endIndex = m18MutationIndex(4), startIndex = m18MutationIndex(1)))
+    val delimiters = arrayOf(",")
+    observeM18TextOfficial("a,b;c".split(*delimiters, ignoreCase = m18MutationMutate(delimiters)))
+    observeM18TextOfficial("a,b;c".split(delimiters = arrayOf(";"), limit = 2))
+    val named = arrayOf(",")
+    observeM18TextOfficial("a,b;c".split(delimiters = named, ignoreCase = m18MutationMutate(named)))
+    val chars = charArrayOf('x'); observeM18TextOfficial("xyz".trim(*chars, m18MutationMutateChar(chars)))
+    val strings = arrayOf(","); observeM18TextOfficial("a,b;c|d".split(*strings, m18MutationMutateString(strings)))
+}
+
+private fun caseM18RawTemplatesAndUTF16() {
+    val name = "界"; val n = 42
+    observeM18TextOfficial("""
+        hello $name
+        value=${n + 1}
+    """.trimIndent())
+    observeM18TextOfficial("""|a
+        |b=$n""".trimMargin())
+    observeM18TextOfficial($$"""$name $$name $${n + 1}""")
+    val high = "\uD83D"; val text = "${high}\uDE00"
+    observeM18TextOfficial(high.length); observeM18TextOfficial(text.length); observeM18TextOfficial(text[0].code); observeM18TextOfficial(text[1].code)
+    observeM18TextOfficial(text.uppercase()[0].code)
+    observeM18TextOfficial("\u0000x".length); observeM18TextOfficial("${"\u0000"}x"[0].code)
+    observeM18TextOfficial("${if (true) "yes" else "no"}")
+    observeM18TextOfficial("quoted \"$name\"")
+}
+
+private class M18SuspendingText(val n: Int) {
+    override fun toString(): String { observeM18TextOfficial("str$n"); return "T$n" }
+}
+private fun m18SuspensionMake(n: Int): M18SuspendingText { observeM18TextOfficial("arg$n"); return M18SuspendingText(n) }
+private class M18SuspendingTextGate {
+    var pending: Continuation<M18SuspendingText>? = null
+    suspend fun await(): M18SuspendingText = suspendCoroutine { pending = it }
+    fun release() { pending!!.resume(M18SuspendingText(2)) }
+}
+private inline fun <reified T> m18SuspensionRenderer(): (Any?) -> String = { "${T::class.simpleName}:${it is T}:$it" }
+private fun caseM18TemplatesPreserveSuspensionAndReifiedCaptures() {
+    val gate = M18SuspendingTextGate()
+    val work: suspend () -> String = { "${m18SuspensionMake(1)}:${gate.await()}:${m18SuspensionMake(3)}" }
+    work.startCoroutine(object: Continuation<String> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<String>) { observeM18TextOfficial(result.getOrThrow()) }
+    })
+    observeM18TextOfficial("paused"); gate.release()
+    observeM18TextOfficial(m18SuspensionRenderer<UInt>()(4294967295u))
+}
+
 private fun <T> checkTextOfficial(actual: T, expected: String) {
     val rendered = actual.toString()
     check(rendered == expected) { "Expected [$expected], got [$rendered]" }
     println(rendered)
 }
 
+private val m19TextOutput = mutableListOf<String>()
+private fun <T> observeM19TextOfficial(value: T) {
+    val rendered = value.toString()
+    m19TextOutput.add(rendered)
+    println(rendered)
+}
+
+fun early(): Int { "abc".map { if (it == 'b') return 42; it }; return 0 }
+private fun caseM19BuilderAndInlineText() {
+    val b = StringBuilder("ab"); b.append(charArrayOf('界', 'Z')).append(42).append(true)
+    observeM19TextOfficial(b); observeM19TextOfficial(b.length); b[0] = 'A'; observeM19TextOfficial(b[0])
+    b.deleteRange(2, 99); b.insert(1, "!"); observeM19TextOfficial(b.reverse()); b.clear(); b.appendLine("x"); observeM19TextOfficial(b.length)
+    observeM19TextOfficial(buildString { append("hello"); append('界'); append(42) })
+    observeM19TextOfficial("abc".map { it.code }); observeM19TextOfficial("abc".mapIndexed { i, c -> i + c.code })
+    observeM19TextOfficial("abc".filter { it != 'b' }); observeM19TextOfficial("abc".filterNot { it == 'b' })
+    observeM19TextOfficial("abc".fold(0) { n, c -> n + c.code }); observeM19TextOfficial("abc".foldRight("") { c, n -> n + c })
+    observeM19TextOfficial("abc".any { it == 'b' }); observeM19TextOfficial("abc".count { it != 'b' })
+    observeM19TextOfficial("abc".takeWhile { it != 'c' }); observeM19TextOfficial("abc".dropWhile { it != 'b' })
+    observeM19TextOfficial("abcd".windowed(2)); observeM19TextOfficial("abcde".chunked(2)); observeM19TextOfficial("abc".zipWithNext { a, b -> "" + a + b })
+    observeM19TextOfficial(early())
+}
+
+private fun caseM19RegexAndSequences() {
+    val r = Regex("(?<word>[a-z]+)([0-9]+)?", RegexOption.IGNORE_CASE)
+    observeM19TextOfficial(r.pattern); observeM19TextOfficial(r.matches("ABC12")); observeM19TextOfficial(r.containsMatchIn("!ab!"))
+    val m = r.find("!Ab12!")!!; observeM19TextOfficial(m.value); observeM19TextOfficial(m.range.first); observeM19TextOfficial(m.range.last)
+    observeM19TextOfficial(m.groups["word"]!!.value); observeM19TextOfficial(m.groupValues); observeM19TextOfficial(m.groups[2]!!.value)
+    observeM19TextOfficial(r.findAll("a1 b2").map { it.value }.toList())
+    observeM19TextOfficial(Regex("[0-9]+").replace("a12b3") { "[${it.value}]" })
+    observeM19TextOfficial("a12b3".replace(Regex("[0-9]+"), "!"))
+    observeM19TextOfficial(",a,,".split(",".toRegex())); observeM19TextOfficial(Regex.escape("a.b"))
+    observeM19TextOfficial(Regex("a").matchAt("ba", 0)); observeM19TextOfficial(Regex("a").matchAt("ba", 1)!!.value)
+    for (m in Regex("").findAll("aa")) observeM19TextOfficial(m.range.first)
+    observeM19TextOfficial(Regex("a").find("bb")); observeM19TextOfficial("ABC".matches(Regex("abc", RegexOption.IGNORE_CASE)))
+}
+
+fun effect() { observeM19TextOfficial("effect") }
+fun input(n: Int): Int { observeM19TextOfficial("arg$n"); return n }
+private fun caseM19BuilderRangesDefaultsAndExceptions() {
+    val special = StringBuilder("abc")
+    observeM19TextOfficial(special.get(index = 0)); special.set(index = 0, value = 'A')
+    observeM19TextOfficial(special.subSequence(startIndex = 0, endIndex = 2)); observeM19TextOfficial(special.substring(startIndex = 1))
+    observeM19TextOfficial(special.indexOf(string = "B", startIndex = 0, ignoreCase = true)); observeM19TextOfficial(special.lastIndexOf('c'))
+    observeM19TextOfficial(special.isNotEmpty()); observeM19TextOfficial(special.last()); observeM19TextOfficial(special.lastIndex)
+    val chars = charArrayOf('A', 'B', 'C', 'D'); val nullable: CharArray? = chars
+    val b = StringBuilder(2); b.append(nullable); observeM19TextOfficial(b)
+    val any: Any? = chars; b.clear().append(any); observeM19TextOfficial(b.toString().startsWith("[C@"))
+    b.clear().appendRange(chars, 1, 3).appendRange("wxyz", 1, 3); observeM19TextOfficial(b)
+    b.insertRange(1, chars, 1, 3).insertRange(0, "wxyz", 2, 4); observeM19TextOfficial(b)
+    b.setRange(0, 2, "!"); observeM19TextOfficial(b.substring(0, 3)); observeM19TextOfficial(b.indexOf("C")); observeM19TextOfficial(b.lastIndexOf("y"))
+    b.clear().append(effect()); observeM19TextOfficial(b)
+    b.clear().appendLine('A').appendLine(42).appendLine(); observeM19TextOfficial(b.toString().replace("\n", "/"))
+    b.clear().appendCodePoint(0x1f600); observeM19TextOfficial(b); observeM19TextOfficial(b.length)
+    b.clear().append("x"); b.setLength(3); observeM19TextOfficial(b[1].code); b.setLength(1); observeM19TextOfficial(b)
+    try { val a: CharArray? = null; b.append(a) } catch (e: NullPointerException) { observeM19TextOfficial("nullarray") }
+    try { b[9] = 'a' } catch (e: IndexOutOfBoundsException) { observeM19TextOfficial("set") }
+    try { b.deleteAt(9) } catch (e: IndexOutOfBoundsException) { observeM19TextOfficial("delete") }
+    try { b.appendRange(chars, 3, 2) } catch (e: IndexOutOfBoundsException) { observeM19TextOfficial("range") }
+    observeM19TextOfficial(buildString(capacity = input(1), builderAction = { append('a'); append(length) }))
+    try { buildString(-1) { append('x') } } catch (e: NegativeArraySizeException) { observeM19TextOfficial("capacity") }
+}
+
+fun limit(): Int { observeM19TextOfficial("limit"); return 2 }
+fun input(): String { observeM19TextOfficial("input"); return "a,b,c" }
 private fun caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase() {
     val nullableNull: String? = null
     val nullableA: String? = "abc"
@@ -41,6 +293,20 @@ private fun caseIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
     checkTextOfficial("abc".indexOfAny(listOf("x", "bc"), 0, false), "1")
     checkTextOfficial("abc".indexOfAny(listOf(""), 2, false), "2")
     checkTextOfficial("abc".indexOfAny(listOf("a"), 5, false), "-1")
+}
+
+var messages = 0
+fun message(): Any { messages++; return "lazy null check" }
+private fun caseCheckNotNullVariants() {
+    val value: String? = "value"
+    println(checkNotNull(value).length)
+    println(checkNotNull(value) { message() }.length)
+    println(messages)
+    try { checkNotNull(null as String?) }
+    catch (failure: IllegalStateException) { println(failure.message) }
+    try { checkNotNull(null as String?) { message() } }
+    catch (failure: IllegalStateException) { println(failure.message) }
+    println(messages)
 }
 
 private fun caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
@@ -81,6 +347,17 @@ private fun caseJavaLangStringExposesJDKStaticAndInstanceMembers() {
     checkTextOfficial(java.lang.String("abc").regionMatches(1, "bc", 0, 2), "true")
     val kotlinString: String = "kotlin"
     checkTextOfficial(kotlinString.length, "6")
+}
+
+private fun caseJvmCharSurrogatesAndCaseMapping() {
+    println('\uD800'.isHighSurrogate())
+    println('\uDC00'.isLowSurrogate())
+    println('\uD800'.isLowSurrogate())
+    println('A'.lowercaseChar())
+    println('a'.uppercase())
+    println('A'.lowercase())
+    println('ß'.uppercase())
+    println('İ'.lowercase())
 }
 
 private fun caseKuu2911StringSliceAndCodePointAt() {
@@ -125,23 +402,186 @@ private fun caseKotlinStringInternUsesJDKMethod() {
     checkTextOfficial("already".intern() === "already", "true")
 }
 
+private fun caseDeclaredCharSequenceLastIndex() {
+    val sequence: CharSequence = StringBuilder("a😀")
+    println("[char_sequence_last_index] " + sequence.lastIndex + ":" + "".lastIndex)
+    var visits = 0
+    fun read(value: CharSequence?): CharSequence? {
+        visits++
+        return value
+    }
+    println("[char_sequence_last_index_safe] " + read(sequence)?.textLastIndex + ":" + read(null)?.textLastIndex + ":" + visits)
+    fun String.lastIndex(): Int = 87
+    println("[char_sequence_last_index_local] " + "abc".lastIndex())
+}
+
+private fun caseCharSequenceRangeSlices() {
+    val receiver: CharSequence = StringBuilder("abcdef")
+    val missing: CharSequence? = null
+    val range = 1..3
+    println(receiver.substring(range = range))
+    println(receiver.subSequence(range = range))
+    println(receiver.substring(2 until 2))
+    println(missing?.subSequence(range))
+    println(lexicalRangeSlice(receiver, range))
+}
+private fun lexicalRangeSlice(receiver: CharSequence, range: IntRange): String {
+    fun CharSequence.substring(range: IntRange): String = "local:" + range.first
+    return receiver.substring(range)
+}
+
 fun main() {
+    caseDeclaredCharSequenceLastIndex()
+    println("[char_sequence_range_slices]")
+    caseCharSequenceRangeSlices()
+    println("[stringComparisonThroughAlias]")
+    caseStringComparisonThroughAlias()
+    println("[m19BuilderAndInlineText]")
+    m19TextOutput.clear()
+    caseM19BuilderAndInlineText()
+    check(m19TextOutput.joinToString(separator = "\n", postfix = "\n") == "ab界Z42true\n10\nA\nb!A\n2\nhello界42\n[97, 98, 99]\n[97, 99, 101]\nac\nac\n294\ncba\ntrue\n2\nab\nbc\n[ab, bc, cd]\n[ab, cd, e]\n[ab, bc]\n42\n")
+    println("[m19RegexAndSequences]")
+    m19TextOutput.clear()
+    caseM19RegexAndSequences()
+    check(m19TextOutput.joinToString(separator = "\n", postfix = "\n") == "(?<word>[a-z]+)([0-9]+)?\ntrue\ntrue\nAb12\n1\n4\nAb\n[Ab12, Ab, 12]\n12\n[a1, b2]\na[12]b[3]\na!b!\n[, a, , ]\n\\Qa.b\\E\nnull\na\n0\n1\n2\nnull\ntrue\n")
+    println("[m19BuilderRangesDefaultsAndExceptions]")
+    m19TextOutput.clear()
+    caseM19BuilderRangesDefaultsAndExceptions()
+    check(m19TextOutput.joinToString(separator = "\n", postfix = "\n") == "a\nAb\nbc\n1\n2\ntrue\nc\n2\nABCD\ntrue\nBCxy\nyzBBCCxy\n!BB\n3\n6\neffect\nkotlin.Unit\nA/42//\n😀\n2\n0\nx\nnullarray\nset\ndelete\nrange\narg1\na1\ncapacity\n")
     println("[charSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase]")
     caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase()
     println("[indexOfAnyResolvesOnExplicitCharSequenceReceiver]")
     caseIndexOfAnyResolvesOnExplicitCharSequenceReceiver()
+    println("[m18_text_operations_unicode_and_defaults]")
+    m18TextOfficialOutput = ""
+    caseM18TextOperationsUnicodeAndDefaults()
+    check(m18TextOfficialOutput == listOf(
+        "4", "3", "55357", "56832", "界",
+        "30028", "65", "3", "b", "bc",
+        "ello", "ell", "he", "llo", "lo",
+        "hel", "hi", "hello", "hi ", " hi",
+        "true", "true", "true", "true", "STRASSE",
+        "i̇ς", "B😀A", "true", "true", "true",
+        "1", "2", "2", "-a-b-c-", "xxx",
+        "xaA", "[a, , ]", "[a, b, c]", "[a, b,c]", "[, a, b, c, ]",
+        "xxx", "00x", "x  ", "a:b", "b:c",
+        "missing", "abc>", "<abc", "abc", "true",
+        "true", "0", "null", "a", "c",
+        "界Z", "界", "", "true", "true",
+        "null"
+    ).joinToString("\n", postfix = "\n"))
+    println("[m18_string_numeric_conversions_and_failures]")
+    m18TextOfficialOutput = ""
+    caseM18StringNumericConversionsAndFailures()
+    check(m18TextOfficialOutput == listOf(
+        "127", "32767", "255", "9223372036854775807", "12",
+        "-0.5", "1.5", "null", "null", "null",
+        "32767", "NaN", "null", "true", "true",
+        "null", "false", "radix", "number", "repeat",
+        "take", "index", "substring", "limit"
+    ).joinToString("\n", postfix = "\n"))
+    println("[unsigned_string_parsing]")
+    caseUnsignedStringParsing()
+    println("[m18_string_mutation_templates_capture_and_escapes]")
+    m18TextOfficialOutput = ""
+    caseM18StringMutationTemplatesCaptureAndEscapes()
+    check(m18TextOfficialOutput == listOf(
+        "unit", "x1nullkotlin.Unit", "receiver", "get", "rhs",
+        "set:changed", "set:A2", "get", "A2", "F3",
+        "a2", "ltrue", "m3", "nullx", "C!",
+        "C!!", "object:C!!", "render", "throw", "early",
+        "false", "early", "true", "early", "done",
+        "early", "body", "when:chosen", "early", "multi:chosen",
+        "early", "custom:2", "true", "false", "true",
+        "index4", "index1", "ell", "[a, b;c]", "[a,b, c]",
+        "[a, b;c]", "x", "[a, b;c, d]"
+    ).joinToString("\n", postfix = "\n"))
+    println("[m18_raw_templates_and_utf16]")
+    m18TextOfficialOutput = ""
+    caseM18RawTemplatesAndUTF16()
+    check(m18TextOfficialOutput == listOf(
+        "hello 界", "value=43", "a", "b=42", "\$name 界 43",
+        "1", "2", "55357", "56832", "55357",
+        "2", "0", "yes", "quoted \"界\""
+    ).joinToString("\n", postfix = "\n"))
+    println("[m18_templates_preserve_suspension_and_reified_captures]")
+    m18TextOfficialOutput = ""
+    caseM18TemplatesPreserveSuspensionAndReifiedCaptures()
+    check(m18TextOfficialOutput == listOf(
+        "arg1", "str1", "paused", "str2", "arg3",
+        "str3", "T1:T2:T3", "UInt:true:4294967295"
+    ).joinToString("\n", postfix = "\n"))
     println("[lastIndexOfAnyResolvesOnExplicitCharSequenceReceiver]")
     caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver()
     println("[findAnyOfAndFindLastAnyOfMatchKotlinRuntime]")
     caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime()
     println("[javaLangStringExposesJDKStaticAndInstanceMembers]")
     caseJavaLangStringExposesJDKStaticAndInstanceMembers()
+    println("[check_not_null_variants]")
+    caseCheckNotNullVariants()
     println("[kuu2911StringSliceAndCodePointAt]")
     caseKuu2911StringSliceAndCodePointAt()
+    println("[jvm_char_surrogates_and_case_mapping]")
+    caseJvmCharSurrogatesAndCaseMapping()
     println("[stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments]")
     caseStringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments()
     println("[stringCompanionFormatDoesNotCaptureUserFormatFunctions]")
     caseStringCompanionFormatDoesNotCaptureUserFormatFunctions()
     println("[kotlinStringInternUsesJDKMethod]")
     caseKotlinStringInternUsesJDKMethod()
+
+    println("[m18_concat_templates_and_order]")
+    caseM18ConcatenationTemplatesAndEvaluationOrder()
+    println("[m19_regex_boundaries_and_callbacks]")
+    caseM19RegexBoundariesAndCallbacks()
+}
+
+private class M18ConcatText(val n: Int) {
+    override fun toString(): String { println("str$n"); return "T$n" }
+}
+private fun m18Make(n: Int): M18ConcatText { println("arg$n"); return M18ConcatText(n) }
+private fun m18Effect() { println("effect") }
+@JvmInline value class U(val value: UInt)
+private fun <T> m18Render(value: T): String = "<$value>"
+private fun caseM18ConcatenationTemplatesAndEvaluationOrder() {
+    val name = "界"; val n = 42
+    println("hello $name: ${n + 1}")
+    println("" + m18Make(1) + m18Make(2))
+    println("${m18Make(3)}:${m18Make(4)}")
+    println("unit=${m18Effect()}")
+    val missing: String? = null; println(missing + "x"); println("$missing")
+    println("$n/${1.5}/${true}/${'界'}/${255u.toUByte()}/${ULong.MAX_VALUE}")
+    println(m18Render(U(4294967295u)))
+    println("escape\n\t\"\$name")
+    println("${"nested=$n"}")
+    val chars = charArrayOf('A', 'B'); val ints = intArrayOf(1, 2)
+    println("$chars".startsWith("[C@")); println(("" + ints).startsWith("[I@"))
+    println('A' + "BC")
+    var x = 1; val text = "${x++}/${x++}/$x"; println(text)
+}
+
+private fun m19Limit(): Int { println("limit"); return 2 }
+private fun m19Input(): String { println("input"); return "a,b,c" }
+private fun caseM19RegexBoundariesAndCallbacks() {
+    val empty = Regex(""); println(empty.findAll("😀").map { it.range.first }.toList())
+    val m = Regex(".").find("😀")!!; println(m.range.first); println(m.range.last); println(m.range.start); println(m.range.endInclusive)
+    println(empty.split("aa")); println(empty.replace("aa", "-"))
+    println(Regex("a*").findAll("aa").map { "${it.value}:${it.range.first}:${it.range.last}" }.toList())
+    val r = Regex("(?<letter>[a-z])([0-9])?"); val match = r.find("a")!!
+    println(match.groups.size); println(match.groups[2]); println(match.groupValues[2]); println(match.groups["letter"]!!.value)
+    val (letter, number) = match.destructured; println("$letter/$number"); println(match.destructured.toList())
+    println(Regex("([a-z])").replace("ab", "$1$1"))
+    println(Regex("([a-z])").replace("ab") { "$1" })
+    var n = 0; val seq = Regex("[a-z]").findAll("a b c").filter { n++; it.value != "b" }.map { it.value.uppercase() }
+    println(n); println(seq.toList()); println(n); println(seq.first()); println(n)
+    println(Regex(",").split(limit = m19Limit(), input = m19Input()))
+    println("a,b,c".split(regex = Regex(","), limit = 2)); println("a,b,".splitToSequence(Regex(",")).toList())
+    println("ABC" matches Regex("abc", setOf(RegexOption.IGNORE_CASE)))
+    println(Regex.fromLiteral("a.b").matches("a.b")); println(Regex.escapeReplacement("$1"))
+    println(Regex("a").find("aa")!!.next()!!.value); println(Regex("a").findAll("bbb").firstOrNull())
+    try { Regex("[") } catch (e: IllegalArgumentException) { println("pattern") }
+    try { Regex("a").find("a", -1) } catch (e: IndexOutOfBoundsException) { println("index") }
+    try { Regex(",").split("a", -1) } catch (e: IllegalArgumentException) { println("split") }
+    try { "abc".windowed(0) } catch (e: IllegalArgumentException) { println("window") }
+    try { "abc".windowed(1, step = 0) } catch (e: IllegalArgumentException) { println("step") }
 }

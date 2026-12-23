@@ -26,7 +26,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, interner: interner) else {
+        guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, knownNames: knownNames) else {
             if calleeName == knownNames.findAssociatedObjectName {
                 return bindKClassFindAssociatedObjectCall(
                     id,
@@ -51,6 +51,7 @@ extension CallTypeChecker {
 
         switch plan.action {
         case .java:
+            guard !ast.arena.isExplicitCall(id) else { return nil }
             let javaTypeArgument = javaClassTypeArgument(
                 from: classRefTargetType,
                 sema: sema,
@@ -140,7 +141,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, interner: interner) else {
+        guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, knownNames: knownNames) else {
             if calleeName == knownNames.findAssociatedObjectName {
                 return bindKClassFindAssociatedObjectCall(
                     id,
@@ -189,6 +190,7 @@ extension CallTypeChecker {
                 id, action: plan.action, name: calleeName, argument: argumentType, sema: sema, interner: interner
             )
         case .java:
+            guard !ctx.ast.arena.isExplicitCall(id) else { return nil }
             return bindKClassJavaPropertyAccess(
                 id,
                 typeArgument: kClassArgumentType,
