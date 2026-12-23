@@ -1,11 +1,17 @@
+import java.util.ArrayDeque
+import java.lang.IllegalArgumentException as JavaIllegalArgumentException
+import java.lang.IllegalArgumentException
 import java.util.NoSuchElementException
 import java.util.NoSuchElementException as JavaNoSuchElementException
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
 import java.util.Collections
+import java.util.Comparator
+import java.util.Optional
 import java.util.Random
 import java.util.stream.IntStream
+import java.util.stream.Stream
 import java.util.UUID
 import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
@@ -135,6 +141,42 @@ fun caseJavaStreamPipelineSingleUse(): String {
     return "$result|$secondUse"
 }
 
+private fun <T> streamFirst(s: Stream<T>): Optional<T> = s.findFirst()
+private fun <T> streamAny(s: Stream<T>): Optional<T> = s.findAny()
+private fun <T> streamReduce(s: Stream<T>, op: java.util.function.BinaryOperator<T>): Optional<T> = s.reduce(op)
+private fun <T> streamMax(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.max(comparator)
+private fun <T> streamMin(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.min(comparator)
+
+private fun streamTerminalNpe(label: String, f: () -> Unit) {
+    try { f(); println("$label: missed") }
+    catch (e: NullPointerException) { println("$label: NPE") }
+}
+private fun caseJavaStreamOptionalBounds() {
+    val nullsFirst = Comparator<String?> { a, b ->
+        if (a == null) { if (b == null) 0 else -1 }
+        else if (b == null) 1 else a.compareTo(b)
+    }
+    println(streamFirst(Stream.of<String?>("x", null)).get())
+    println(streamAny(Stream.empty<String?>()).isEmpty())
+    println(Stream.ofNullable<String?>(null).count())
+    println(Stream.of<String?>(null, "x").map { it ?: "fallback" }.toList())
+    println(streamReduce(Stream.of("x", "y")) { a, b -> a + b }.get())
+    println(streamReduce(Stream.empty<String?>()) { a, _ -> a }.isEmpty())
+    println(streamMax(Stream.of<String?>("a", null), nullsFirst).get())
+    println(streamMin(Stream.empty<String?>(), nullsFirst).isEmpty())
+    streamTerminalNpe("first") { streamFirst(Stream.of<String?>(null, "x")) }
+    streamTerminalNpe("any") { streamAny(Stream.of<String?>(null)) }
+    streamTerminalNpe("reduce") { streamReduce(Stream.of<String?>("x", "y")) { _, _ -> null } }
+    streamTerminalNpe("max") { streamMax(Stream.of<String?>(null), nullsFirst) }
+    streamTerminalNpe("min") { streamMin(Stream.of<String?>("a", null), nullsFirst) }
+    val present = streamFirst(Stream.of<String?>("x", null))
+    println(present.filter { it == "x" }.get())
+    println(present.filter { false }.isEmpty())
+    println(streamFirst(Stream.empty<String?>()).filter { error("empty predicate") }.isEmpty())
+    println(Optional.empty<String>().isEmpty())
+    println(Optional.ofNullable<String>(null).isEmpty())
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -208,8 +250,14 @@ fun main() {
     println("[JavaUtilRandomMembers]")
     caseJavaUtilRandomMembers()
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
+    println("[java_stream_optional_bounds]")
+    caseJavaStreamOptionalBounds()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+    println("[artifact_java_illegal_argument_alias]")
+    caseArtifactJavaIllegalArgumentAlias()
+    println("[artifact_java_array_deque]")
+    caseArtifactJavaArrayDeque()
 }
 
 private fun caseJavaUtilRandomMembers() {
@@ -222,4 +270,62 @@ private fun caseJavaUtilRandomMembers() {
     println(Random(42).nextDouble())
     println(Random(42).nextBoolean())
     println(Random(42).nextInt(5, 10))
+}
+
+
+private fun caseArtifactJavaIllegalArgumentAlias() {
+    val cause = Throwable("cause")
+    val noArgument = IllegalArgumentException()
+    check(noArgument.message == null)
+
+    val messageOnly = IllegalArgumentException("message")
+    check(messageOnly.message == "message")
+
+    val causeOnly = JavaIllegalArgumentException(cause)
+    check(causeOnly.cause === cause)
+    check(causeOnly.message == cause.toString())
+
+    val messageAndCause = JavaIllegalArgumentException("message and cause", cause)
+    val kotlinType: kotlin.IllegalArgumentException = messageAndCause
+    val importedType: IllegalArgumentException = kotlinType
+    val aliasedType: JavaIllegalArgumentException = importedType
+    check(aliasedType.message == "message and cause")
+    check(aliasedType.cause === cause)
+    check(aliasedType is kotlin.IllegalArgumentException)
+    check(aliasedType.toString() == "java.lang.IllegalArgumentException: message and cause")
+
+    try { require(false) { "bad argument" } }
+    catch (e: IllegalArgumentException) { println(e.message) }
+}
+
+fun llvmArtifactHailstone(n: Int): ArrayDeque<Int> {
+    val hails = ArrayDeque<Int>()
+    hails.addFirst(n)
+    return hails
+}
+
+private fun caseArtifactJavaArrayDeque() {
+    val deque = ArrayDeque<Int>()
+    deque.addFirst(2)
+    deque.addLast(3)
+    println(deque.first)
+    println(deque.last)
+    println(deque.peekFirst())
+    println(deque.peekLast())
+    println(deque.offerFirst(1))
+    println(deque.offerLast(4))
+    println(deque)
+    println(deque.pollFirst())
+    println(deque.pollLast())
+    println(deque)
+    println(deque.removeFirstOccurrence(3))
+    println(deque.first)
+    println(deque.removeLastOccurrence(2))
+    println(deque.isEmpty())
+
+    val copied = ArrayDeque<Int>(listOf(5, 6))
+    println("${copied.remove()} ${copied.element()} ${copied.peek()}")
+    copied.push(4)
+    println("${copied.pop()} ${copied.poll()}")
+    println(llvmArtifactHailstone(7).first)
 }
