@@ -1948,6 +1948,26 @@ private fun caseCodegenListSingleUsesRuntimeHelper() {
     println(listOf("only").single())
 }
 
+private fun caseListDirectGetAndContainment() {
+    val list = listOf(1, 2, 3)
+    println(list.size)
+    println(list.get(0))
+    println(list.get(1))
+    println(list.get(2))
+    println(list.contains(2))
+    println(list.contains(5))
+    println(list.isEmpty())
+}
+
+private fun caseListDirectComponentAccessors() {
+    val values = listOf("a", "b", "c", "d", "e")
+    println(values.component1())
+    println(values.component2())
+    println(values.component3())
+    println(values.component4())
+    println(values.component5())
+}
+
 private fun case_list_ksp429_surface() {
     val values = listOf(1, 2, 3)
     println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
@@ -6362,6 +6382,10 @@ fun main() {
     caseMigratedMutableCollectionChecksAndCastsMatchKotlin()
     println("[list_ksp429_surface]")
     case_list_ksp429_surface()
+    println("[ListDirectGetAndContainment]")
+    caseListDirectGetAndContainment()
+    println("[ListDirectComponentAccessors]")
+    caseListDirectComponentAccessors()
     println("[codegen_collection_running_fold_indexed_uses_list_runtime]")
     caseCodegenCollectionRunningFoldIndexedUsesListRuntime()
     println("[codegen_collection_running_reduce_uses_list_runtime_for_parameter_receiver]")
