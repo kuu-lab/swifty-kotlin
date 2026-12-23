@@ -69,6 +69,98 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.supervisorScope
 
+private interface CallbackSuspendProbeCallbacks<T> {
+    fun visit(action: (T) -> Unit)
+    fun nested(action: (List<T>) -> Unit)
+    fun produce(action: () -> T): T
+    fun receiver(action: T.() -> Unit)
+    suspend fun suspended(action: suspend (T) -> Unit)
+}
+
+private class CallbackSuspendProbeIntCallbacks : CallbackSuspendProbeCallbacks<Int> {
+    override fun visit(action: (Int) -> Unit) { action(1) }
+    override fun nested(action: (List<Int>) -> Unit) { action(listOf(2, 3)) }
+    override fun produce(action: () -> Int): Int = action()
+    override fun receiver(action: Int.() -> Unit) { 5.action() }
+    override suspend fun suspended(action: suspend (Int) -> Unit) { action(6) }
+}
+
+private interface CallbackSuspendProbeConcreteCallbacks {
+    fun describe(action: (Int) -> String): String = action(7)
+}
+
+private interface CallbackSuspendProbeStringCallbacks : CallbackSuspendProbeConcreteCallbacks {
+    fun describe(action: (String, String) -> String): String
+}
+
+private class CallbackSuspendProbeStringImpl : CallbackSuspendProbeStringCallbacks {
+    override fun describe(action: (String, String) -> String): String = action("text", "!")
+}
+
+private fun caseGenericCallbackOverridesDispatchThroughInterfaces() = runBlocking {
+    val callbacks: CallbackSuspendProbeCallbacks<Int> = CallbackSuspendProbeIntCallbacks()
+    callbacks.visit { println(it) }
+    callbacks.nested { println(it) }
+    println(callbacks.produce { 4 })
+    callbacks.receiver { println(this) }
+    callbacks.suspended { println(it) }
+    val concrete: CallbackSuspendProbeConcreteCallbacks = CallbackSuspendProbeStringImpl()
+    println(concrete.describe { "base=$it" })
+    val strings: CallbackSuspendProbeStringCallbacks = CallbackSuspendProbeStringImpl()
+    println(strings.describe { a, b -> a + b })
+}
+
+@JvmInline
+private value class CallbackSuspendProbeIC(val s: Int?)
+
+private var CallbackSuspendProbec: Continuation<Any>? = null
+
+private suspend fun <T> CallbackSuspendProbesuspendMe(): T = suspendCoroutine {
+    @Suppress("UNCHECKED_CAST")
+    CallbackSuspendProbec = it as Continuation<Any>
+}
+
+private interface CallbackSuspendProbeIBar {
+    suspend fun bar(): CallbackSuspendProbeIC?
+}
+
+private fun Int?.CallbackSuspendProbetoResultString() =
+    if (this == null) "OK" else "!!! ${'$'}this"
+
+private class CallbackSuspendProbeTest : CallbackSuspendProbeIBar {
+    override suspend fun bar(): CallbackSuspendProbeIC = CallbackSuspendProbesuspendMe()
+
+    suspend fun test1(): String {
+        val b: CallbackSuspendProbeIBar = this
+        return b.bar()!!.s.CallbackSuspendProbetoResultString()
+    }
+
+    suspend fun test2(): String {
+        return bar()!!.s.CallbackSuspendProbetoResultString()
+    }
+}
+
+private fun CallbackSuspendProbebuilder(f: suspend () -> Unit) {
+    f.startCoroutine(object : Continuation<Unit> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) {
+            result.getOrThrow()
+        }
+    })
+}
+
+private fun caseNullAssertOnSuspendDeliveredValueClassChecksBox() {
+    var result = "FAIL"
+    CallbackSuspendProbebuilder { result = CallbackSuspendProbeTest().test1() }
+    CallbackSuspendProbec?.resume(CallbackSuspendProbeIC(null))
+    println(result)
+
+    result = "FAIL2"
+    CallbackSuspendProbebuilder { result = CallbackSuspendProbeTest().test2() }
+    CallbackSuspendProbec?.resume(CallbackSuspendProbeIC(null))
+    println(result)
+}
+
 private suspend fun caseFlowTransformOrder(): String {
     val events = mutableListOf<String>()
     flow {
@@ -1236,6 +1328,10 @@ fun main() {
     caseResumeWithExceptionPropagatesForValueClassFromSupertype()
     println("[coroutine_start_undispatched]")
     caseCoroutineStartUndispatched()
+    println("[generic_callback_interface_dispatch]")
+    caseGenericCallbackOverridesDispatchThroughInterfaces()
+    println("[suspend_delivered_value_class_null_assert]")
+    caseNullAssertOnSuspendDeliveredValueClassChecksBox()
     println("[flow_flatten_and_merge_operators]")
     caseFlowFlattenAndMergeOperators()
     println("[flow_combine_transform_operators]")
