@@ -39,6 +39,7 @@ private fun caseFloatBitABI() {
 
 private fun printShifts(value: Int, count: Int) {
     println(value shl count)
+    println(value shr count)
     println(value ushr count)
 }
 
