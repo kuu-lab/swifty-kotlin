@@ -1,4 +1,27 @@
+/-
+Record-shaped safe member call strategy for the generated scalar binding.
+-/
 import ParserProofs.SafeMemberLoweringPlans
+
+namespace ParserProofs.Runtime.SafeMemberCall
+
+structure StrategyInput where
+  lateinitForm : Bool
+  scopeFunction : Bool
+  noArgs : Bool
+  constCallee : Bool
+  receiverNonNullable : Bool
+
+structure StrategyResult where
+  strategy : ParserProofs.SafeCallStrategy
+
+-- @describe scalar ParserProofs.Runtime.SafeMemberCall.run
+def run (input : StrategyInput) : StrategyResult :=
+  ⟨ParserProofs.selectStrategy
+      input.lateinitForm input.scopeFunction input.noArgs
+      input.constCallee input.receiverNonNullable⟩
+
+end ParserProofs.Runtime.SafeMemberCall
 
 namespace ParserProofs.Runtime.SafeMemberExpressionPlan
 
@@ -17,7 +40,7 @@ structure Result where
   materializesNull : Bool
   materializesUnitFallback : Bool
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.SafeMemberExpressionPlan.run
 def run (input : Input) : Result :=
   let plan := ParserProofs.safeMemberExpressionPlan {
     receiverIsPrimitive := input.receiverIsPrimitive
