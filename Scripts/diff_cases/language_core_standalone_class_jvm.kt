@@ -8,13 +8,20 @@ import java.util.HashMap
 import java.util.HashMap as JavaHashMap
 import java.util.ArrayList
 import java.util.LinkedList
+import java.util.Locale
 import java.util.PriorityQueue
 import java.util.Queue
+import java.util.concurrent.atomic.AtomicReference
 import java.util.function.ToDoubleFunction
 import java.util.function.ToLongFunction
 import java.util.stream.Collectors
 import java.util.stream.IntStream
 import java.util.stream.StreamSupport
+import java.util.function.DoublePredicate
+import java.util.function.IntFunction
+import java.util.function.IntPredicate
+import java.util.function.Predicate
+import java.util.stream.Stream
 import kotlin.text.Charsets
 
 private var standaloneOutput = ""
@@ -229,6 +236,13 @@ tailrec fun template(n:Int):Int {
     val value="${if(n>0) return template(n-1) else 0}"
     return value.length - 1
 }
+fun sequence(block: () -> Int): Int = block()
+fun iterator(block: () -> Int): Int = block()
+private fun caseUserFunctionsShadowBuilderNames() {
+    observeCaseLine(sequence { 42 })
+    observeCaseLine(iterator { 43 })
+}
+
 private fun caseTailrecExplicitReturnsInsideExpressionChildren() {
     observeCaseLine(whileCondition(100000))
     observeCaseLine(doCondition(100000))
@@ -1033,6 +1047,30 @@ class M4IncrementHolder {
 var receiverCalls = 0
 val holder = M4IncrementHolder()
 fun makeHolder(): M4IncrementHolder { receiverCalls++; return holder }
+private fun <T : Comparable<T>> boundedDescending(): Comparator<T> = object : Comparator<T> {
+    override fun compare(a: T, b: T): Int = b.compareTo(a)
+}
+
+private interface BoundedMeasure<T> { fun size(value: T): Int }
+private fun <T : CharSequence> boundedMeasure(): BoundedMeasure<T> = object : BoundedMeasure<T> {
+    override fun size(value: T): Int = value.length
+}
+private class BoundedWrong
+
+private fun caseBoundedAnonymousOverridesExposeErasedBridges() {
+    val comparator = boundedDescending<String>()
+    println(comparator.compare("a", "b"))
+    println(boundedMeasure<String>().size("abc"))
+    @Suppress("UNCHECKED_CAST")
+    val wrongComparator = comparator as Comparator<Any>
+    try { wrongComparator.compare(BoundedWrong(), BoundedWrong()); println("unexpected") }
+    catch (e: ClassCastException) { println("comparator cast") }
+    @Suppress("UNCHECKED_CAST")
+    val wrongMeasure = boundedMeasure<String>() as BoundedMeasure<Any>
+    try { wrongMeasure.size(BoundedWrong()); println("unexpected") }
+    catch (e: ClassCastException) { println("measure cast") }
+}
+
 private fun casePropertyIncrementDecrementUsesCachedReadsAndSetterResults() {
     observeCaseLine(value++); observeCaseLine("$reads,$writes,$stored")
     observeCaseLine(++value); observeCaseLine("$reads,$writes,$stored")
@@ -1147,6 +1185,23 @@ private fun caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder() {
     observeCaseLine(SecondaryOnly.SECOND.ordinal)
 }
 
+private enum class M8SecondaryColor(val code: Int) {
+    RED, NAMED("ab"), BLUE(2);
+    constructor() : this(1)
+    constructor(label: String, offset: Int = 0) : this(label.length + offset)
+}
+private fun caseM8SecondaryEnumConstructors() {
+    println(M8SecondaryColor.RED.code)
+    println(M8SecondaryColor.RED.name)
+    println(M8SecondaryColor.RED.ordinal)
+    println(M8SecondaryColor.NAMED.code)
+    println(M8SecondaryColor.NAMED.name)
+    println(M8SecondaryColor.NAMED.ordinal)
+    println(M8SecondaryColor.BLUE.code)
+    println(M8SecondaryColor.BLUE.name)
+    println(M8SecondaryColor.BLUE.ordinal)
+}
+
 open class M4SuperDefaultBase(val a: Int = 20, val b: Int = 22)
 object M4SuperDefaultChild: M4SuperDefaultBase(b = 42)
 enum class Entry(val value: Int = 42) { FIRST, SECOND(value = 21) { override fun read(): Int = value * 2 }; open fun read(): Int = value }
@@ -1195,6 +1250,12 @@ fun nullableSamCreate(present: Boolean): (() -> Unit)? {
     return if (present) ({ nullableSamCalls++ }) else null
 }
 fun nullableSamAccept(action: NullableSamAction?): Boolean { action?.run(); return action == null }
+private fun caseJavaSystemCurrentTimeMillis() {
+    val before: Long = System.currentTimeMillis()
+    val after: Long = java.lang.System.currentTimeMillis()
+    println(before > 0L && after > 0L)
+}
+
 private fun caseNullableSAMConversionsPreserveNullAndEvaluateOnce() {
     observeCaseLine(nullableSamAccept(nullableSamCreate(false)))
     observeCaseLine(nullableSamAccept(nullableSamCreate(true)))
@@ -1250,6 +1311,12 @@ private fun caseJavaCollectionSizeProperty() {
     observeCaseLine(heap.size)
 }
 
+private fun caseJavaLocaleLanguageFields() {
+    println(Locale.ENGLISH.language)
+    println(Locale.JAPANESE.language)
+    println(Locale.JAPAN.language)
+}
+
 private fun caseJavaLangDefaultImportIllegalAccessError() { observeCaseLine(IllegalAccessError() != null) }
 
 private fun caseKuu3473CharSequenceAndStringBuilderCodePointMethods() {
@@ -1263,6 +1330,41 @@ private fun caseKuu3473CharSequenceAndStringBuilderCodePointMethods() {
     observeCaseLine(builder.codePointBefore(3))
     observeCaseLine(builder.codePointCount(0, builder.length))
     observeCaseLine(builder.codePointCount(1, 3))
+}
+
+private fun caseJavaCharacterUppercaseOverloads() {
+    println(Character.toUpperCase('é'))
+    println(Character.toUpperCase(0x10428))
+}
+
+private fun caseJavaLangStaticsAndQualifiedArrayList() {
+    println(System.getProperty("java.specification.version") != null)
+    println(java.lang.System.getProperty("KSWIFTK_KUU2895_MISSING", "fallback"))
+    println(Math.max(3, 4))
+    println(Math.max(3L, 4L))
+    println(Math.max(3.0, 4.0))
+    println(Math.max(3.0f, 4.0f))
+    println(Integer.parseInt("42"))
+    println(Character.isDigit('5'))
+    println(Character.isDigit(53))
+    val list = java.util.ArrayList<Int>()
+    println(list.size)
+}
+
+class JdkAtomicSourceConfig(val value: String)
+
+class JdkAtomicHolder(val sourceConfig: AtomicReference<JdkAtomicSourceConfig>) {
+    fun currentValue(): String? = sourceConfig.get()?.value
+}
+
+private fun caseJavaAtomicReferenceMemberCalls() {
+    val holder = JdkAtomicHolder(AtomicReference<JdkAtomicSourceConfig>(JdkAtomicSourceConfig("a")))
+    println(holder.currentValue())
+    holder.sourceConfig.set(JdkAtomicSourceConfig("c"))
+    println(holder.currentValue())
+    val previous = holder.sourceConfig.getAndSet(JdkAtomicSourceConfig("e"))
+    println(previous?.value)
+    println(holder.currentValue())
 }
 
 private fun caseCollectionJavaStreamBridgeMatchesJDK() {
@@ -1282,6 +1384,47 @@ private fun caseCollectionJavaStreamBridgeMatchesJDK() {
     observeCaseLine(values.stream().mapToDouble(ToDoubleFunction<Int> { it.toDouble() }).findFirst().getAsDouble())
 }
 
+private fun caseCharSequenceStreamCallbacksAndShortCircuit() {
+    val charsBuilder = StringBuilder("A")
+    var intCalls = 0
+    var objectCalls = 0
+    var objectFilterCalls = 0
+    var doubleCalls = 0
+    var doubleFilterCalls = 0
+    val charsPipeline = (charsBuilder as CharSequence).chars()
+        .filter(IntPredicate { intCalls++; it > 65 })
+        .mapToObj(IntFunction<Int> { objectCalls++; it })
+        .filter(Predicate<Int> { objectFilterCalls++; it > 0 })
+        .mapToDouble(ToDoubleFunction<Int> { doubleCalls++; it.toDouble() })
+        .filter(DoublePredicate { doubleFilterCalls++; it >= 66.0 })
+    charsBuilder.append("BC")
+    println("chars-before=$intCalls,$objectCalls,$objectFilterCalls,$doubleCalls,$doubleFilterCalls")
+    println("chars-first=" + charsPipeline.findFirst().getAsDouble())
+    println("chars-after=$intCalls,$objectCalls,$objectFilterCalls,$doubleCalls,$doubleFilterCalls")
+
+    val pointsBuilder = StringBuilder("A")
+    var pointsCalls = 0
+    val pointsPipeline = (pointsBuilder as CharSequence).codePoints()
+        .filter(IntPredicate { pointsCalls++; it > 65 })
+        .mapToObj(IntFunction<Int> { it })
+        .filter(Predicate<Int> { it >= 66 })
+        .mapToDouble(ToDoubleFunction<Int> { it.toDouble() })
+        .filter(DoublePredicate { it > 0.0 })
+    pointsBuilder.append("😀B")
+    println("points-before=$pointsCalls")
+    println("points-sum=" + pointsPipeline.sum())
+    println("points-after=$pointsCalls")
+}
+
+private fun caseImportedStreamPrimitiveResultTypes() {
+    val values = ArrayList<Int>()
+    values.add(7)
+    val longValues: Stream<Int> = values.stream()
+    val doubleValues: Stream<Int> = values.stream()
+    println(longValues.mapToLong { it.toLong() }.findFirst().getAsLong())
+    println(doubleValues.mapToDouble { it.toDouble() }.findFirst().getAsDouble())
+}
+
 private fun caseStringToBigDecimalResolvesAndExecutes() {
     observeCaseLine("1.5".toBigDecimal().toString())
     observeCaseLine("42".toBigDecimal().toString())
@@ -1297,6 +1440,8 @@ fun main() {
     standaloneOutput = ""
     caseUtf32beCharsetReadsResolveForKotlinSource()
     if (!standaloneOutput.equals("UTF-32BE\n")) throw IllegalStateException("Unexpected utf32be_charset_reads_resolve_for_kotlin_source output")
+    println("[java_locale_language_fields]")
+    caseJavaLocaleLanguageFields()
     println("[weak_reference_get_preserves_class_type_argument]")
     standaloneOutput = ""
     caseWeakReferenceGetPreservesClassTypeArgument()
@@ -1313,10 +1458,20 @@ fun main() {
     standaloneOutput = ""
     caseKuu3473CharSequenceAndStringBuilderCodePointMethods()
     if (!standaloneOutput.equals("4\n3\n128643\n128512\n128512\n3\n1\n")) throw IllegalStateException("Unexpected kuu3473_char_sequence_and_string_builder_code_point_methods output")
+    println("[java_character_uppercase_overloads]")
+    caseJavaCharacterUppercaseOverloads()
+    println("[java_lang_statics_and_qualified_arraylist]")
+    caseJavaLangStaticsAndQualifiedArrayList()
+    println("[java_atomic_reference_member_calls]")
+    caseJavaAtomicReferenceMemberCalls()
     println("[collection_java_stream_bridge_matches_jdk]")
     standaloneOutput = ""
     caseCollectionJavaStreamBridgeMatchesJDK()
     if (!standaloneOutput.equals("12\n2\n[1, 2, 3]\n3\n6\n1\n1\n1\n1.0\n")) throw IllegalStateException("Unexpected collection_java_stream_bridge_matches_jdk output")
+    println("[char_sequence_stream_callbacks_and_short_circuit]")
+    caseCharSequenceStreamCallbacksAndShortCircuit()
+    println("[imported_stream_primitive_result_types]")
+    caseImportedStreamPrimitiveResultTypes()
     println("[string_to_big_decimal_resolves_and_executes]")
     standaloneOutput = ""
     caseStringToBigDecimalResolvesAndExecutes()
@@ -1349,6 +1504,10 @@ fun main() {
     standaloneOutput = ""
     caseTailrecLoopsAndOrdinaryMemberDefaultCalls()
     if (!standaloneOutput.equals("0\n0\n0\n7\n42\n")) throw IllegalStateException("Unexpected tailrec_loops_and_ordinary_member_default_calls output")
+    println("[user_functions_shadow_builder_names]")
+    standaloneOutput = ""
+    caseUserFunctionsShadowBuilderNames()
+    if (!standaloneOutput.equals("42\n43\n")) throw IllegalStateException("Unexpected user_functions_shadow_builder_names output")
     println("[tailrec_explicit_returns_inside_expression_children]")
     standaloneOutput = ""
     caseTailrecExplicitReturnsInsideExpressionChildren()
@@ -1505,6 +1664,8 @@ fun main() {
     standaloneOutput = ""
     caseImplicitTextLengthPropertiesUseTheirBoundReceivers()
     if (!standaloneOutput.equals("3\n4\n5\n7\n4\n")) throw IllegalStateException("Unexpected implicit_text_length_properties_use_their_bound_receivers output")
+    println("[bounded_anonymous_overrides_and_erased_bridges]")
+    caseBoundedAnonymousOverridesExposeErasedBridges()
     println("[property_increment_decrement_uses_cached_reads_and_setter_results]")
     standaloneOutput = ""
     casePropertyIncrementDecrementUsesCachedReadsAndSetterResults()
@@ -1521,6 +1682,8 @@ fun main() {
     standaloneOutput = ""
     caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder()
     if (!standaloneOutput.equals("extra\ncode\nbase:1\nbody-code\nprimary-default\nbase:3\nprimary-body\nsecondary-default\nplain\nbase:30\nsecondary:plain\nsecondary-default\nchild\nbase:30\nsecondary:child\nsecondary-body\nbonus\nexplicit\nbase:4\nsecondary:explicit\nexplicit-body\nPLAIN:0:3\nPRIMARY_BODY:1:123\nSECONDARY:2:30\nSECONDARY_BODY:3:230\nSECONDARY_EXPLICIT:4:4\nonly:1\nonly-body\nonly-delegated\nonly:2\n0\n1\n")) throw IllegalStateException("Unexpected enum_entry_initialization_preserves_argument_body_and_ordinal_order output")
+    println("[m8_secondary_enum_constructors]")
+    caseM8SecondaryEnumConstructors()
     println("[m9_object_enum_super_defaults_and_explicit_noarg]")
     standaloneOutput = ""
     caseM9ObjectEnumSuperDefaultsAndExplicitNoarg()
@@ -1529,12 +1692,40 @@ fun main() {
     standaloneOutput = ""
     caseM9MultipleMasksWideValuesAndThrowingDefaults()
     if (!standaloneOutput.equals("100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n")) throw IllegalStateException("Unexpected m9_multiple_masks_wide_values_and_throwing_defaults output")
+    println("[java_system_current_time_millis]")
+    caseJavaSystemCurrentTimeMillis()
     println("[singleton_and_enum_initialization_failures_are_cached_by_j_v_m]")
     standaloneOutput = ""
     caseSingletonAndEnumInitializationFailuresAreCachedByJVM()
     if (!standaloneOutput.equals("1\n1\n2\n2\n")) throw IllegalStateException("Unexpected singleton_and_enum_initialization_failures_are_cached_by_j_v_m output")
+    println("[nullable_assertion_messages_before_unboxing]")
+    caseNullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing()
+    println("[nullable_numeric_bounds_keep_non_null_evidence]")
+    caseNullableNumericBoundsUseNonNullEvidence()
     println("[nullable_s_a_m_conversions_preserve_null_and_evaluate_once]")
     standaloneOutput = ""
     caseNullableSAMConversionsPreserveNullAndEvaluateOnce()
     if (!standaloneOutput.equals("true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n2\n15\n")) throw IllegalStateException("Unexpected nullable_s_a_m_conversions_preserve_null_and_evaluate_once output")
+}
+
+private fun caseNullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing() {
+    val n: Int? = null
+    val s: String? = null
+    try { println(n!!) }
+    catch (e: Exception) { println("${e.javaClass.simpleName}: ${e.message}") }
+    try { println(s!!.length) }
+    catch (e: Exception) { println("${e.javaClass.simpleName}: ${e.message}") }
+}
+
+fun <T : Double?> numericNullAsserted(v: T): Double = v!! * v!!
+fun <T : Double?> numericNullChecked(v: T): Double = if (v != null) v * v else 0.0
+fun <T : Double?, U : T?> numericNullTransitive(v: U): Double = v!! * v!!
+fun <T : Double?, U : T?> numericNullTransitiveChecked(v: U): Double = if (v != null) v * v else 0.0
+private fun caseNullableNumericBoundsUseNonNullEvidence() {
+    println(numericNullAsserted(2.0)); println(numericNullChecked(2.0)); println(numericNullChecked<Double?>(null))
+    try { println(numericNullAsserted<Double?>(null)) } catch (e: NullPointerException) { println("null") }
+    println(numericNullTransitive<Double?, Double?>(2.0))
+    try { println(numericNullTransitive<Double?, Double?>(null)) } catch (e: NullPointerException) { println("null") }
+    println(numericNullTransitiveChecked<Double?, Double?>(2.0))
+    println(numericNullTransitiveChecked<Double?, Double?>(null))
 }

@@ -1,4 +1,4 @@
-import ParserProofs.LazyDelegateArguments
+import ParserProofs.DelegatedPropertyPlanning
 
 namespace ParserProofs.Runtime.LazyDelegateArguments
 
