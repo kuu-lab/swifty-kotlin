@@ -70,17 +70,21 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        isJVMTarget: Bool
+        isJVMTarget: Bool,
+        bundledIndex: BundledDeclarationIndex
     ) {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
         let javaIOCloseableSymbol = ensureJavaIOCloseableCompatibilityAnchor(
             symbols: symbols,
             interner: interner
         )
-        _ = ensureJavaLangAutoCloseableCompatibilityAnchor(
-            symbols: symbols,
-            interner: interner
-        )
+        let autoCloseable = ["java", "lang", "AutoCloseable"].map(interner.intern)
+        if !bundledIndex.containsNominal(fqName: autoCloseable) {
+            _ = ensureJavaLangAutoCloseableCompatibilityAnchor(
+                symbols: symbols,
+                interner: interner
+            )
+        }
         let javaIOPkgSymbol = symbols.lookup(fqName: javaIOPkg)
 
         let fileSymbol = ensureClassSymbol(
@@ -636,20 +640,33 @@ extension DataFlowSemaPhase {
             symbols.setPropertyType(ownerType, for: owner)
             symbols.setDirectSupertypes([outputStreamSymbol], for: owner)
             types.setNominalDirectSupertypes([outputStreamSymbol], for: owner)
-            registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [],
-                externalLinkName: "__kk_bytearray_output_stream_new_default", symbols: symbols, interner: interner)
-            registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [("size", intType)],
-                externalLinkName: "__kk_bytearray_output_stream_new", symbols: symbols, interner: interner)
-            for (name, link, result) in [
-                ("toByteArray", "__kk_bytearray_output_stream_to_byte_array", arrayType),
-                ("reset", "__kk_bytearray_output_stream_reset", types.unitType),
-                ("size", "__kk_bytearray_output_stream_size", intType),
-                ("toString", "__kk_bytearray_output_stream_to_string", types.stringType),
-            ] {
-                registerFileMemberFunction(named: name, externalLinkName: link,
-                    ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: result,
-                    symbols: symbols, interner: interner)
+            // Keep the source-free bootstrap rows, but not duplicate members
+            // of the nominal Native stdlib declaration.
+            if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
+                fqName: javaIOPkg + [interner.intern("ByteArrayOutputStream")]
+            ) {
+                registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [],
+                    externalLinkName: "__kk_bytearray_output_stream_new_default", symbols: symbols, interner: interner)
+                registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [("size", intType)],
+                    externalLinkName: "__kk_bytearray_output_stream_new", symbols: symbols, interner: interner)
+                for (name, link, result) in [
+                    ("toByteArray", "__kk_bytearray_output_stream_to_byte_array", arrayType),
+                    ("reset", "__kk_bytearray_output_stream_reset", types.unitType),
+                    ("size", "__kk_bytearray_output_stream_size", intType),
+                ] {
+                    registerFileMemberFunction(named: name, externalLinkName: link,
+                        ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: result,
+                        symbols: symbols, interner: interner)
+                }
             }
+            // The bootstrap OutputStream hierarchy currently exposes a final
+            // toString. Keep the existing ByteArrayOutputStream compatibility
+            // member until the source override can legally replace it.
+            registerFileMemberFunction(
+                named: "toString", externalLinkName: "__kk_bytearray_output_stream_to_string",
+                ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: types.stringType,
+                symbols: symbols, interner: interner
+            )
         }
 
         let kotlinIOPkg = ensureSyntheticPackageHierarchy(
@@ -827,19 +844,23 @@ extension DataFlowSemaPhase {
         outputStreamMembers.fn("buffered", "__kk_output_stream_buffered", ret: outputStreamType)
         outputStreamMembers.fn("buffered", "__kk_output_stream_buffered_sized", [("bufferSize", intType)], ret: outputStreamType)
 
-        let classLoaderMembers = fileMemberRows(of: classLoaderSymbol, type: classLoaderType, symbols: symbols, interner: interner)
-        classLoaderMembers.fn("getResource", "__kk_classloader_getResource", [("name", types.stringType)], ret: nullableStringType)
-        classLoaderMembers.fn("getResourceAsStream", "__kk_classloader_getResourceAsStream", [("name", types.stringType)], ret: nullableInputStreamType)
+        if !bundledIndex.containsNominal(fqName: javaLangPkg + [interner.intern("ClassLoader")]) {
+            let classLoaderMembers = fileMemberRows(of: classLoaderSymbol, type: classLoaderType, symbols: symbols, interner: interner)
+            classLoaderMembers.fn("getResource", "__kk_classloader_getResource", [("name", types.stringType)], ret: nullableStringType)
+            classLoaderMembers.fn("getResourceAsStream", "__kk_classloader_getResourceAsStream", [("name", types.stringType)], ret: nullableInputStreamType)
+        }
 
-        registerTopLevelResourceFunction(
-            packageFQName: javaLangPkg,
-            name: "getSystemClassLoader",
-            parameters: [],
-            returnType: classLoaderType,
-            externalLinkName: "__kk_classloader_getSystemClassLoader",
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(owner: javaLangPkg, name: interner.intern("getSystemClassLoader"), arity: 0) {
+            registerTopLevelResourceFunction(
+                packageFQName: javaLangPkg,
+                name: "getSystemClassLoader",
+                parameters: [],
+                returnType: classLoaderType,
+                externalLinkName: "__kk_classloader_getSystemClassLoader",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         if !bundledIndex.contains(owner: kotlinIOPkg, name: interner.intern("resourceExists"), arity: 1) {
             registerTopLevelResourceFunction(
@@ -968,7 +989,7 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerFilePackageExtensionFunction(
+        registerKotlinIOExtensionFunction(
             named: "buffered",
             packageFQName: kotlinIOPkg,
             receiverType: writerType,
@@ -978,7 +999,7 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        registerFilePackageExtensionFunction(
+        registerKotlinIOExtensionFunction(
             named: "buffered",
             packageFQName: kotlinIOPkg,
             receiverType: writerType,
@@ -1459,89 +1480,5 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(returnType, for: propertySymbol)
     }
 
-    private func registerFilePackageExtensionFunction(
-        named name: String,
-        packageFQName: [InternedString],
-        receiverType: TypeID,
-        parameters: [(name: String, type: TypeID)],
-        returnType: TypeID,
-        externalLinkName: String,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        let functionName = interner.intern(name)
-        let functionFQName = packageFQName + [functionName]
-        let parameterTypes = parameters.map(\.type)
-        if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
-            registerFilePackageExtensionFunction(
-                named: name,
-                packageFQName: packageFQName,
-                receiverType: receiverType,
-                parameters: parameters,
-                returnType: returnType,
-                externalLinkName: externalLinkName,
-                symbols: symbols,
-                interner: interner
-            )
-        }) {
-            return
-        }
-        if let existing = symbols.lookupAll(fqName: functionFQName).first(where: { symbolID in
-            guard let signature = symbols.functionSignature(for: symbolID) else { return false }
-            return signature.receiverType == receiverType
-                && signature.parameterTypes == parameterTypes
-        }) {
-            symbols.setExternalLinkName(externalLinkName, for: existing)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: receiverType,
-                    parameterTypes: parameterTypes,
-                    returnType: returnType
-                ),
-                for: existing
-            )
-            return
-        }
-
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        if let packageSymbol = symbols.lookup(fqName: packageFQName) {
-            symbols.setParentSymbol(packageSymbol, for: functionSymbol)
-        }
-        symbols.setExternalLinkName(externalLinkName, for: functionSymbol)
-
-        var parameterSymbols: [SymbolID] = []
-        for parameter in parameters {
-            let parameterName = interner.intern(parameter.name)
-            let parameterSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: functionFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(functionSymbol, for: parameterSymbol)
-            parameterSymbols.append(parameterSymbol)
-        }
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: receiverType,
-                parameterTypes: parameterTypes,
-                returnType: returnType,
-                valueParameterSymbols: parameterSymbols,
-                valueParameterHasDefaultValues: Array(repeating: false, count: parameters.count),
-                valueParameterIsVararg: Array(repeating: false, count: parameters.count)
-            ),
-            for: functionSymbol
-        )
-    }
 
 }

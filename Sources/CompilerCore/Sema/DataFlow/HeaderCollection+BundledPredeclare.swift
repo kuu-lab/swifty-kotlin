@@ -69,6 +69,10 @@ extension BundledPredeclareRow {
             firstShellTypeParameter: "T"
         ),
         .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["ByteArrayOutputStream"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "ByteArrayOutputStream"]
+        ),
+        .init(
             paths: ["__bundled_java/nio/charset/Charset.kt", "__bundled_kotlin/text/StringEncoding.kt"],
             skipSweepIfDefined: ["java", "nio", "charset", "Charset"]
         ),
@@ -79,7 +83,15 @@ extension BundledPredeclareRow {
         ),
         .init(packageFQName: ["kotlin", "random"], names: ["Random"]),
         .init(packageFQName: ["java", "util"], names: ["Random"]),
+        .init(
+            packageFQName: ["java", "lang"], kind: .classOnly, names: ["ClassLoader"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "lang", "ClassLoader"]
+        ),
         .init(packageFQName: ["kotlin", "native"], names: ["OsFamily"]),
+        // The native allocation intrinsics attach their signatures to this
+        // interface before ordinary bundled headers are collected.
+        .init(packageFQName: ["kotlinx", "cinterop"], kind: .interfaceOnly,
+              names: ["NativePlacement"], bundledStdlibOnly: true),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["MemoryUsage"]),
         .init(packageFQName: ["kotlin", "native"], names: ["CpuArchitecture"]),
         .init(
@@ -92,6 +104,10 @@ extension BundledPredeclareRow {
             packageFQName: ["kotlin", "time"], names: ["ExperimentalTime"],
             paths: ["__bundled_kotlin/time/ExperimentalTime.kt"], bundledStdlibOnly: true
         ),
+        // Native concurrency registers bridge signatures against this opaque
+        // handle; let the bundled declaration claim its existing nominal.
+        .init(packageFQName: ["kotlin", "native", "internal"], kind: .classOnly,
+              names: ["NativePtr"], bundledStdlibOnly: true),
         .init(packageFQName: ["kotlin", "reflect"], names: ["KVariance"]),
         .init(packageFQName: ["kotlin", "reflect"], names: ["KTypeProjection"]),
         // KSP-1323: annotation classes cannot claim synthetic shells, so AssociatedObjectKey must be
