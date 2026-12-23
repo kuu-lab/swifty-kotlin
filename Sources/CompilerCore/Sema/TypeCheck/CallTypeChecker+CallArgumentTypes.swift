@@ -112,8 +112,9 @@ extension CallTypeChecker {
             }
         case let .memberCall(receiver, callee, typeArgs, args, _):
             guard typeArgs.isEmpty, args.count == 1, args[0].label == nil, !args[0].isSpread else { return false }
-            switch driver.interner.resolve(callee) {
-            case "shl", "shr", "ushr", "and", "or", "xor":
+            let knownNames = KnownCompilerNames(interner: driver.interner)
+            switch callee {
+            case knownNames.shl, knownNames.shr, knownNames.ushr, knownNames.and, knownNames.or, knownNames.xor:
                 return isIntegerLiteralOnlyExpression(receiver, ast: ast)
                     && isIntegerLiteralOnlyExpression(args[0].expr, ast: ast)
             default:
