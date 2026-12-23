@@ -1,11 +1,59 @@
+import ParserProofs.TypeAliasToDisplay
+import Std.Data.HashMap
+
+set_option warningAsError true
+
+-- Sections preserve the source modules' local opens.
+
+section
+namespace ParserProofs.Runtime.TypeAliasEntry
+
+structure Input where
+  visited : Array UInt64
+  symbol : UInt64
+  depth : UInt32
+  limit : UInt32
+
+structure Result where
+  decision : TypeAliasExpansion.EntryDecision
+
+-- @describe word ParserProofs.Runtime.TypeAliasEntry.run
+def run (input : Input) : Result :=
+  ⟨TypeAliasExpansion.enter input.symbol input.visited input.depth.toNat input.limit.toNat⟩
+
+end ParserProofs.Runtime.TypeAliasEntry
+end
+
+section
+namespace ParserProofs.Runtime.TypeAliasTarget
+
+structure Input where
+  isAlias : Bool
+  isExpect : Bool
+  actualKind : TypeAliasExpansion.ActualKind
+  nullable : Bool
+
+structure Result where
+  route : UInt8
+  makeNullable : Bool
+
+-- @describe scalar ParserProofs.Runtime.TypeAliasTarget.run
+def run (input : Input) : Result :=
+  match TypeAliasExpansion.target input.isAlias input.isExpect input.actualKind input.nullable with
+  | .keep => ⟨0, false⟩
+  | .followAlias nullable => ⟨1, nullable⟩
+  | .useActualClass => ⟨2, false⟩
+  | .followActualAlias nullable => ⟨3, nullable⟩
+
+end ParserProofs.Runtime.TypeAliasTarget
+end
+
 /-
 Input: aliasCount, typeCount, then (symbol, root) per alias and
 (symbol, childCount, children...) per reachable type. Type references are
 one-based. A zero child is a star projection or absent receiver. A zero
 symbol marks a non-nominal type. Output: valid flag then cyclic alias indices.
 -/
-import ParserProofs.TypeAliasToDisplay
-import Std.Data.HashMap
 
 open ParserProofs.TypeAliasCycles
 
@@ -85,7 +133,7 @@ private def detectCyclicAliasesFast (graph : Graph) (aliasCount : Nat) : Array U
       cyclic := cyclic.push (UInt64.ofNat u)
   return cyclic
 
--- @describe word
+-- @describe word ParserProofs.Runtime.TypeAliasCycles.run
 def run (input : ScanInput) : ScanResult :=
   let aliasCount := wordAt input.words 0
   match dependencyGraph input.words aliasCount with
