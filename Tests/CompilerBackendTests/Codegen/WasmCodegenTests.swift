@@ -21,6 +21,68 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func tripleAllocationPreservesThreeIndependentSlotsAndNominalType() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func integer(_ value: Int64) -> KIRExprID {
+            let id = arena.appendExpr(.unit)
+            body.append(.constValue(result: id, value: .intLiteral(value)))
+            return id
+        }
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+
+        // Allocate two valid tuple objects and then read all their payload
+        // slots. The second allocation must not overwrite the first's third
+        // component, and both objects must retain Triple's nominal identity.
+        let first = call("__kk_triple_new", [integer(11), integer(22), integer(33)])
+        let second = call("__kk_triple_new", [integer(44), integer(55), integer(66)])
+        let token = integer((WasmRuntimeHelpers.stableNominalTypeID("kotlin.Triple") << 9) | 6)
+        var checks = [
+            call("kk_op_is", [first, token]),
+            call("kk_op_is", [second, token]),
+        ]
+        for (object, expected) in [(first, [11, 22, 33]), (second, [44, 55, 66])] {
+            for (callee, value) in zip(["__kk_triple_first", "__kk_triple_second", "__kk_triple_third"], expected) {
+                checks.append(call("kk_op_eq", [call(callee, [object]), integer(Int64(value))]))
+            }
+        }
+        var result = integer(1)
+        for check in checks {
+            result = call("kk_bitwise_and", [result, check])
+        }
+        body.append(.returnValue(result))
+        let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "checkLayout", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!diagnostics.hasError)
+        try #require(wasm.stubbedCallees.isEmpty)
+        let script = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        const wasi = new WASI({ version: "preview1", args: [], env: {} });
+        const { instance } = await WebAssembly.instantiate(
+          fs.readFileSync(process.argv[2]), { wasi_snapshot_preview1: wasi.wasiImport }
+        );
+        wasi.initialize(instance);
+        console.log(instance.exports.checkLayout().toString());
+        """
+        let output = try runUnderNode(wasm.bytes, script: script)
+        let run = try #require(output)
+        #expect(run.status == 0, Comment(rawValue: run.stderr))
+        #expect(run.stdout == "1\n")
+    }
+
+    @Test
     func stableNominalTypeIDMatchesKnownFNV1aVector() {
         #expect(WasmRuntimeHelpers.stableNominalTypeID("example.Foo") == 9_193_440_343_185_695)
     }
