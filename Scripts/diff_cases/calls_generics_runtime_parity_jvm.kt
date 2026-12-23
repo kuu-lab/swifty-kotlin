@@ -2,6 +2,9 @@
 // DIFF_SKIP_NATIVE: Compare generic calling and inline dispatch in JVM class output with both stdlib implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
+
 import java.io.Closeable
 
 private val outputInlineResult = mutableListOf<String>()
@@ -114,6 +117,16 @@ private fun caseLocalFunctionDefaultArguments() {
     )
 }
 
+private class ConstructorProjectionItem
+
+private fun projectedConstructors(type: KClass<in ConstructorProjectionItem>): Collection<KFunction<Any>> =
+    type.constructors
+
+private fun caseKClassNonNullUpperBound() {
+    val projected: KClass<in ConstructorProjectionItem> = ConstructorProjectionItem::class
+    println(projectedConstructors(projected).size)
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -125,4 +138,6 @@ fun main() {
     caseCloseableUseControlFlow()
     println("[local_function_default_arguments]")
     caseLocalFunctionDefaultArguments()
+    println("[kclass_non_null_upper_bound]")
+    caseKClassNonNullUpperBound()
 }
