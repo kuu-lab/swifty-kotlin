@@ -95,6 +95,7 @@ extension CallTypeChecker {
             return nil
         }
         if isOpenEndRangeReceiver,
+           calleeName == knownNames.contains,
            let sourceType = bindSourceOpenEndRangeContainsCall(
             id,
             receiverID: receiverID,

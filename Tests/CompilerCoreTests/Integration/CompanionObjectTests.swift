@@ -370,13 +370,15 @@ import Testing
             }.first,
             "no __companion_init function was synthesized for kotlin.String.Companion"
         )
-        #expect(initFunction.body.contains { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return interner.resolve(callee) == "kk_object_new"
-        })
-        #expect(initFunction.body.contains { instruction in
-            guard case let .storeGlobal(_, symbol) = instruction else { return false }
-            return symbol == companionSymbol
+        // The initializer must store its produced handle, not just write an
+        // unrelated value into the companion slot.
+        #expect(initFunction.body.enumerated().contains { index, instruction in
+            guard case let .storeGlobal(value, symbol) = instruction,
+                  symbol == companionSymbol else { return false }
+            return initFunction.body.prefix(index).contains { preceding in
+                guard case let .call(_, _, _, result?, _, _, _, _) = preceding else { return false }
+                return result == value
+            }
         })
 
         let mainCallsInitializer = module.arena.declarations.contains { declaration in
