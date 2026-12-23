@@ -183,11 +183,10 @@ extension CallTypeChecker {
             )
         }
         guard !userCandidates.isEmpty || !sourceCandidates.isEmpty else { return [] }
-        let suppressMatchingCharArraySumOf = calleeName == knownNames.sumOf
-            && receiverSymbol.name == knownNames.charArray
+        let suppressMatchingSingleArgumentSignature = calleeName == knownNames.sumOf
             && arguments?.count == 1
             && arguments?.first?.isSpread == false
-        let argumentLabel = suppressMatchingCharArraySumOf ? arguments?.first?.label : nil
+        let argumentLabel = suppressMatchingSingleArgumentSignature ? arguments?.first?.label : nil
         func plannerCandidate(
             _ candidate: SymbolID,
             isUserCandidate: Bool
@@ -218,7 +217,7 @@ extension CallTypeChecker {
         return LeanArraySourceBackedCandidatesPlanner.select(
             userCandidates: userCandidates.map { plannerCandidate($0, isUserCandidate: true) },
             sourceCandidates: sourceCandidates.map { plannerCandidate($0, isUserCandidate: false) },
-            suppressMatchingCharArraySumOf: suppressMatchingCharArraySumOf
+            suppressMatchingSingleArgumentSignature: suppressMatchingSingleArgumentSignature
         )
     }
 
@@ -254,6 +253,13 @@ extension CallTypeChecker {
         {
             return nil
         }
+        // Old libraries without the zero-argument kotlin.text declaration
+        // carry only a CharArray bridge, never an arbitrary array conversion.
+        if calleeName == knownNames.concatToString {
+            guard let receiverType = sema.bindings.exprTypes[receiverID],
+                  resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == knownNames.kotlinCharArrayFQName
+            else { return nil }
+        }
         guard let memberTag = arrayMemberFallbackTag(calleeName, knownNames: knownNames) else {
             return nil
         }
@@ -263,18 +269,8 @@ extension CallTypeChecker {
         ))
         guard fallbackDecision.isSupported, fallbackDecision.hasValidArity else { return nil }
 
-        // KSP-687: primitive-array source members are bundled Kotlin extensions, not
-        // unresolved members. Let ordinary overload resolution select the
-        // source declaration so the legacy raw-array bridge cannot intercept
-        // the call (especially joinToString(transform)).
-        if !collectPrimitiveArraySourceMembers(
-            named: calleeName,
-            receiverType: sema.bindings.exprTypes[receiverID] ?? sema.types.anyType,
-            sema: sema,
-            interner: interner
-        ).isEmpty {
-            return nil
-        }
+        // Raw fallback names do not overlap the primitive-only registry.
+        // Let the shared registry send declared overloads to ordinary resolution.
         if !collectArraySourceBackedCandidates(
             named: calleeName,
             receiverType: sema.bindings.exprTypes[receiverID] ?? sema.types.anyType,
@@ -303,27 +299,6 @@ extension CallTypeChecker {
                 inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
             }
         }
-        if let expectation = arrayMemberLambdaExpectation(
-            calleeName: calleeName,
-            knownNames: knownNames,
-            argCount: args.count,
-            receiverElementType: receiverElementType,
-            sema: sema
-        ),
-            args.indices.contains(expectation.argumentIndex)
-        {
-            let lambdaArgExpr = args[expectation.argumentIndex].expr
-            if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
-            }
-            _ = driver.inferExpr(
-                lambdaArgExpr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: expectation.expectedType
-            )
-        }
-
         if fallbackDecision.returnsCollection {
             sema.bindings.markCollectionExpr(id)
         }
@@ -374,16 +349,12 @@ extension CallTypeChecker {
     ) -> UInt8? {
         guard isSupportedArrayMember(calleeName, knownNames: knownNames) else { return nil }
         return switch calleeName {
-        case knownNames.toList: 1
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
         case knownNames.copyOfRange: 4
-        case knownNames.copyInto: 5
         case knownNames.fill: 6
-        case knownNames.size: 7
         case knownNames.get: 8
         case knownNames.contains: 9
-        case knownNames.isEmpty: 10
         case knownNames.concatToString: 11
         default:
             nil
@@ -434,25 +405,6 @@ extension CallTypeChecker {
         default:
             return sema.types.anyType
         }
-    }
-
-    private func arrayMemberLambdaExpectation(
-        calleeName: InternedString,
-        knownNames: KnownCompilerNames,
-        argCount: Int,
-        receiverElementType: TypeID,
-        sema: SemaModule
-    ) -> (argumentIndex: Int, expectedType: TypeID)? {
-        if calleeName == knownNames.copyOf, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType],
-                returnType: receiverElementType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-        return nil
     }
 
     private func arrayFallbackElementType(
@@ -552,49 +504,31 @@ extension CallTypeChecker {
         guard !isClassNameReceiver else { return nil }
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         guard isKFunctionReceiverType(receiverType, sema: sema) else { return nil }
-        let knownNames = KnownCompilerNames(interner: interner)
-        switch calleeName {
-        case knownNames.call:
-            for arg in args {
-                _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: nil)
-            }
-            let returnType = kFunctionReturnType(receiverType, sema: sema)
-            let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        case knownNames.name:
-            let resultType = sema.types.stringType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        case knownNames.returnType:
-            let kTypeSymbol = sema.symbols.lookup(fqName: [
-                interner.intern("kotlin"),
-                interner.intern("reflect"),
-                interner.intern("KType"),
-            ])
-            let resultType = kTypeSymbol.map { symbol in
-                sema.types.make(.classType(ClassType(
-                    classSymbol: symbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-            } ?? sema.types.anyType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        case knownNames.isSuspend:
-            let resultType = sema.types.booleanType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        case knownNames.parameters:
-            let resultType = sema.types.anyType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        default:
+        // KCallable's reflection values are ordinary properties. In particular,
+        // an explicit invocation of a non-callable property should not succeed
+        // simply because the receiver is a KFunction.
+        guard calleeName == KnownCompilerNames(interner: interner).call else { return nil }
+        // If the actual reflection API is available, its ordinary declaration
+        // owns overload/vararg diagnostics too. Do not turn a rejected call
+        // into an unbound successful expression. The stdlib-free bootstrap
+        // still has a nominal shell but no declared KCallable.call.
+        if let kCallable = sema.types.kCallableInterfaceSymbol,
+           let owner = sema.symbols.symbol(kCallable),
+           sema.symbols.lookupAll(fqName: owner.fqName + [calleeName]).contains(where: { symbol in
+               guard sema.symbols.parentSymbol(for: symbol) == kCallable,
+                     let signature = sema.symbols.functionSignature(for: symbol)
+               else { return false }
+               return signature.parameterTypes.count == 1 && signature.valueParameterIsVararg == [true]
+           })
+        {
             return nil
         }
+        for arg in args {
+            _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: nil)
+        }
+        let returnType = kFunctionReturnType(receiverType, sema: sema)
+        let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
+        sema.bindings.bindExprType(id, type: finalType)
+        return finalType
     }
 }

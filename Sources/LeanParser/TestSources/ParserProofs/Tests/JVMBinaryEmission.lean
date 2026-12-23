@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.JVMBinaryEmission
+import ParserProofs.Runtime.JVMOpcodePlanningRuntime
 
 namespace ParserProofs.Tests.JVMBinaryEmission
 
