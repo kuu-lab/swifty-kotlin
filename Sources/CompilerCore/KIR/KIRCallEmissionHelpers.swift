@@ -1,3 +1,21 @@
+import RuntimeABI
+
+/// Declared Runtime-backed property reads use the ABI's explicit exception
+/// channel, not a hard-coded accessor spelling. Legacy effects without an
+/// outThrown slot do not imply an extra argument.
+func declaredExternalPropertyGetterCanThrow(
+    property: SymbolID,
+    linkName: String,
+    argumentCount: Int,
+    sema: SemaModule
+) -> Bool {
+    guard sema.symbols.isSourceBackedSymbol(property),
+          let spec = RuntimeABISpec.byName[linkName],
+          spec.isThrowing,
+          spec.parameters.last?.isThrownResult == true
+    else { return false }
+    return spec.parameters.count == argumentCount + 1
+}
 func externalGlobalPropertyGetterArguments<C: RangeReplaceableCollection>(
     for property: SymbolID,
     sema: SemaModule,
