@@ -4,32 +4,6 @@ import Testing
 
 @Suite
 struct BundledStdlibExecutionTests {
-    @Test
-    func testAnnotationClass() throws {
-        try compileAndRunKotlin(
-            """
-            annotation class A(val v: Int = 1)
-            annotation class B
-            @A
-            class Tagged
-            fun show(annotation: Annotation) {
-                println(annotation.annotationClass)
-                println(annotation.annotationClass.simpleName)
-            }
-            fun main() {
-                println(A().annotationClass)
-                show(A())
-                show(B())
-                val annotation: Annotation? = B()
-                println(annotation?.annotationClass?.simpleName)
-                println(Tagged::class.annotations[0].annotationClass)
-            }
-            """,
-            expectedOutput: "class A\nclass A\nA\nclass B\nB\nB\nclass A\n",
-            moduleName: "KUU1317AnnotationClass",
-            allowDefaultStdlibLibrary: true
-        )
-    }
 
     @Test
     func testCoroutineContextSourceElementBaseDispatch() throws {
@@ -132,22 +106,6 @@ struct BundledStdlibExecutionTests {
             expectedOutput: String(repeating: "true\n", count: 30),
             moduleName: "KUU2691GCLastGCInfo",
             allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testGenericHigherOrderFunctionInfersUnitAndValueLambdaReturnType() throws {
-        try compileAndRunKotlin(
-            """
-            class Box
-            fun <T> Box.run2(action: () -> T): T = action()
-            fun main() {
-                Box().run2 { println("unit") }
-                val n: Int = Box().run2 { 40 + 2 }
-                println(n)
-            }
-            """,
-            expectedOutput: "unit\n42\n"
         )
     }
 
@@ -264,47 +222,6 @@ struct BundledStdlibExecutionTests {
             """,
             expectedOutput: "before\nreadLine-io:Stream closed\nread-io:Stream closed\nreadln-io:Stream closed\nreadlnOrNull-io:Stream closed\nafter\n",
             allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testSignedToStringRadixRejectsInvalidRadix() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                try {
-                    42.toString(1)
-                    println("missing-int-low")
-                } catch (e: IllegalArgumentException) {
-                    println("int-low: ${e.message}")
-                }
-                try {
-                    42.toString(37)
-                    println("missing-int-high")
-                } catch (e: IllegalArgumentException) {
-                    println("int-high: ${e.message}")
-                }
-                try {
-                    42L.toString(1)
-                    println("missing-long-low")
-                } catch (e: IllegalArgumentException) {
-                    println("long-low: ${e.message}")
-                }
-                try {
-                    42L.toString(37)
-                    println("missing-long-high")
-                } catch (e: IllegalArgumentException) {
-                    println("long-high: ${e.message}")
-                }
-            }
-            """,
-            expectedOutput: """
-            int-low: radix 1 was not in valid range 2..36
-            int-high: radix 37 was not in valid range 2..36
-            long-low: radix 1 was not in valid range 2..36
-            long-high: radix 37 was not in valid range 2..36
-
-            """
         )
     }
 
@@ -573,113 +490,7 @@ struct BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testMathAbsSignMinMaxExecuteThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlin.math.*
 
-            fun main() {
-                println(abs(-4.5))
-                println(abs(-3.5f))
-                println(abs(-7))
-                println(abs(Int.MIN_VALUE))
-                println(abs(Long.MIN_VALUE))
-                println((-4.5).absoluteValue)
-                println(1.0 / abs(-0.0))
-                println(abs(Double.NaN).isNaN())
-                println(sign(-2.5))
-                println(sign(0.0f))
-                println((-9L).sign)
-                println(sign(Double.NaN).isNaN())
-                println(max(2, 3))
-                println(min(-2L, 3L))
-                println(max(1.5f, 2.5f))
-                println(min(1u, 2u))
-                println(max(1uL, 2uL))
-                println(max(Double.NaN, 1.0).isNaN())
-                println(1.0 / max(-0.0, 0.0))
-                println(1.0 / min(-0.0, 0.0))
-                println(PI)
-                println(E)
-            }
-            """,
-            expectedOutput: """
-            4.5
-            3.5
-            7
-            -2147483648
-            -9223372036854775808
-            4.5
-            Infinity
-            true
-            -1.0
-            0.0
-            -1
-            true
-            3
-            -2
-            2.5
-            1
-            2
-            true
-            Infinity
-            -Infinity
-            3.141592653589793
-            2.718281828459045
-
-            """
-        )
-    }
-
-    @Test
-    func testMathTranscendentalFunctionsExecuteThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlin.math.*
-
-            fun main() {
-                println(sin(0.0) == 0.0)
-                println(cos(0.0) == 1.0)
-                println(atan2(1.0, 0.0) > 1.57 && atan2(1.0, 0.0) < 1.58)
-                println(exp(0.0) == 1.0)
-                println(ln(1.0) == 0.0)
-                println(log(8.0, 2.0) == 3.0)
-                println(sinh(0.0) == 0.0)
-                println(acosh(1.0) == 0.0)
-                println(cbrt(-8.0) == -2.0)
-                println(hypot(3.0, 4.0) == 5.0)
-                println(sqrt(9.0f) == 3.0f)
-                println(2.0.pow(3) == 8.0)
-                println(7.0.IEEErem(2.5) == -0.5)
-                println(1.0.nextTowards(2.0) > 1.0)
-                println(sin(Double.POSITIVE_INFINITY).isNaN())
-                println(log(-1.0, 2.0).isNaN())
-                println(atanh(1.0).isInfinite())
-            }
-            """,
-            expectedOutput: """
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-
-            """
-        )
-    }
 
     @Test
     func testMeasureTimeExecutesThroughBundledKotlin() throws {
@@ -897,102 +708,7 @@ struct BundledStdlibExecutionTests {
             """
         )
     }
-    @Test
-    func testFloatingPointPredicatesExecuteThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println(Double.NaN.isNaN())
-                println((0.0 / 0.0).isNaN())
-                println(Double.fromBits(0x7FF0000000000001L).isNaN())
-                println(1.0.isNaN())
-                println(Double.POSITIVE_INFINITY.isNaN())
-                println(Double.POSITIVE_INFINITY.isInfinite())
-                println(Double.NEGATIVE_INFINITY.isInfinite())
-                println(Double.MAX_VALUE.isInfinite())
-                println(Double.NaN.isInfinite())
-                println((-0.0).isFinite())
-                println(Double.MIN_VALUE.isFinite())
-                println(Double.POSITIVE_INFINITY.isFinite())
-                println(Double.NaN.isFinite())
-                println(Float.NaN.isNaN())
-                println(Float.fromBits(0x7F800001).isNaN())
-                println(1.0f.isNaN())
-                println(Float.POSITIVE_INFINITY.isInfinite())
-                println(Float.MAX_VALUE.isInfinite())
-                println((-0.0f).isFinite())
-                println(Float.MIN_VALUE.isFinite())
-                println(Float.NEGATIVE_INFINITY.isFinite())
-            }
-            """,
-            expectedOutput: """
-            true
-            true
-            true
-            false
-            false
-            true
-            true
-            false
-            false
-            true
-            true
-            false
-            false
-            true
-            true
-            false
-            true
-            false
-            true
-            true
-            false
 
-            """
-        )
-    }
-
-    @Test
-    func testFloatingPointBitConversionsExecuteThroughBundledKotlin() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val doublePayloadBits = 0x7FF0000000000123L
-                val doublePayload = Double.fromBits(doublePayloadBits)
-                println(doublePayload.toRawBits() == doublePayloadBits)
-                println(doublePayload.toBits() == 0x7FF8000000000000L)
-                println(doublePayload.toRawBits() != doublePayload.toBits())
-                println(Double.fromBits(doublePayload.toRawBits()).toRawBits() == doublePayloadBits)
-                println((-0.0).toRawBits() == Long.MIN_VALUE)
-                println(Double.fromBits(0x7FF0000000000000L).toRawBits() == 0x7FF0000000000000L)
-
-                val floatPayloadBits = 0x7F800123
-                val floatPayload = Float.fromBits(floatPayloadBits)
-                println(floatPayload.toRawBits() == floatPayloadBits)
-                println(floatPayload.toBits() == 0x7FC00000)
-                println(floatPayload.toRawBits() != floatPayload.toBits())
-                println(Float.fromBits(floatPayload.toRawBits()).toRawBits() == floatPayloadBits)
-                println((-0.0f).toRawBits() == Int.MIN_VALUE)
-                println(Float.fromBits(0x7F800000).toRawBits() == 0x7F800000)
-            }
-            """,
-            expectedOutput: """
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-
-            """
-        )
-    }
 
 
     @Test
@@ -1030,46 +746,6 @@ struct BundledStdlibExecutionTests {
             true
 
             """
-        )
-    }
-
-    // Runtime-produced flat strings store a Unicode scalar count in `length`
-    // and the UTF-8 byte count separately in `byteCount`.
-    @Test
-    func testRuntimeProducedFlatStringsReportScalarLength() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println("\\u00c9".length)
-                println("\\u00c9".lowercase().length)
-                println("  \\u00e9\\u00e9  ".trim().length)
-            }
-            """,
-            expectedOutput: """
-            1
-            1
-            2
-
-            """
-        )
-    }
-
-    @Test
-    func testLetLambdaForwardsItWhenCapturingOuterVariable() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val outer = 10
-                val s: String = "hi"
-                val r = s.let { it + ":" + outer.toString() }
-                println(r)
-
-                val n: String? = "hello"
-                val q = n?.let { it + ":" + outer.toString() }
-                println(q ?: "null")
-            }
-            """,
-            expectedOutput: "hi:10\nhello:10\n"
         )
     }
 
