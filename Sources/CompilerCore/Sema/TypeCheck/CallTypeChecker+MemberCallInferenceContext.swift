@@ -583,6 +583,14 @@ extension CallTypeChecker {
               let signature = request.sema.symbols.functionSignature(for: chosen)
         else { return nil }
 
+        if !validateErasedReifiedTypeArguments(
+            for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments,
+            range: request.range, sema: request.sema
+        ) {
+            request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
+            return request.sema.types.errorType
+        }
+
         if !validateWasmEnumValueOfToken(chosen, resolved: resolved, range: request.range, sema: request.sema) {
             request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
             return request.sema.types.errorType
@@ -607,6 +615,7 @@ extension CallTypeChecker {
             diagnostics: request.ctx.sema.diagnostics
         )
         markSourceBackedCoroutineLauncherArguments(chosen, args: request.args, ctx: request.ctx)
+        markResolvedMemScopedIntrinsic(request.id, chosen: chosen, args: request.args, sema: request.sema)
         request.sema.bindings.markFQNTopLevelCallExpr(request.id)
         if request.args.isEmpty,
            request.sema.wellKnownSymbols.reflectIntrinsic(for: chosen) == .typeOf

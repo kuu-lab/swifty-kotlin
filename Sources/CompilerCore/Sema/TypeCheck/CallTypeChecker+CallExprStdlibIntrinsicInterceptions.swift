@@ -1,68 +1,6 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
-    func inferReflectTypeOfCall(
-        _ id: ExprID,
-        args: [CallArgument],
-        ctx: TypeInferenceContext,
-        explicitTypeArgs: [TypeID],
-        calleeName: InternedString?,
-        calleePath: [InternedString]?,
-        locals: LocalBindings
-    ) -> TypeID? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-
-
-        let typeOfIntrinsicFQName = [
-            interner.intern("kotlin"), interner.intern("reflect"), interner.intern("typeOf"),
-        ]
-        let isQualifiedReflectTypeOf = calleePath == typeOfIntrinsicFQName
-        let isUnqualifiedTypeOf = calleeName.map {
-            $0 == knownNames.typeOf && locals[$0] == nil
-        } ?? false
-        if args.isEmpty, isQualifiedReflectTypeOf || isUnqualifiedTypeOf {
-            // KSP-1323: the bundled kotlin.reflect.typeOf declaration is the
-            // intrinsic owner. A same-named non-synthetic user declaration
-            // still shadows the unqualified special-call path, but the bundled
-            // intrinsic itself no longer counts as shadowing. The qualified
-            // `kotlin.reflect.typeOf` spelling cannot be shadowed.
-            let typeOfName = interner.intern("typeOf")
-            let hasNonSyntheticUserCandidate = isUnqualifiedTypeOf
-                && !isQualifiedReflectTypeOf
-                && ctx.cachedScopeLookup(typeOfName).contains { candidate in
-                    guard let sym = ctx.cachedSymbol(candidate),
-                          !sym.flags.contains(.synthetic)
-                    else { return false }
-                    return sema.wellKnownSymbols.reflectIntrinsic(for: candidate) == nil
-                }
-            let candidates = ctx.filterByVisibility(ctx.cachedScopeLookup(typeOfName)).visible
-            if !hasNonSyntheticUserCandidate,
-               let stubSymbol = candidates.first(where: { candidate in
-                   sema.wellKnownSymbols.reflectIntrinsic(for: candidate) == .typeOf
-               }) ?? candidates.first(where: { candidate in
-                   guard let signature = sema.symbols.functionSignature(for: candidate) else { return false }
-                   return signature.reifiedTypeParameterIndices.contains(0)
-               }), let signature = sema.symbols.functionSignature(for: stubSymbol) {
-                let typeArg = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) ?? sema.types.anyType
-                sema.bindings.bindCall(
-                    id,
-                    binding: CallBinding(
-                        chosenCallee: stubSymbol,
-                        substitutedTypeArguments: [typeArg],
-                        parameterMapping: [:]
-                    )
-                )
-                sema.bindings.bindCallableTarget(id, target: .symbol(stubSymbol))
-                sema.bindings.markStdlibSpecialCallExpr(id, kind: .typeOf)
-                sema.bindings.bindExprType(id, type: signature.returnType)
-                return signature.returnType
-            }
-        }
-        return nil
-    }
-
     func inferEnumStdlibSpecialCall(
         _ id: ExprID,
         args: [CallArgument],
