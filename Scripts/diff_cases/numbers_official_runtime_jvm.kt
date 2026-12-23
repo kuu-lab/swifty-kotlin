@@ -230,7 +230,24 @@ private fun caseFloatingPredicateShadowing() {
     println(nullablePredicate)
 }
 
+private enum class OfficialOrderingEntry { A, B, C }
+
+private fun caseEnumAndBooleanOrdering() {
+    println(OfficialOrderingEntry.A < OfficialOrderingEntry.B)
+    println(OfficialOrderingEntry.B <= OfficialOrderingEntry.B)
+    println(OfficialOrderingEntry.C > OfficialOrderingEntry.A)
+    println(OfficialOrderingEntry.C >= OfficialOrderingEntry.C)
+    println(OfficialOrderingEntry.A > OfficialOrderingEntry.B)
+    println(OfficialOrderingEntry.C <= OfficialOrderingEntry.A)
+    println(OfficialOrderingEntry.A.compareTo(OfficialOrderingEntry.C))
+    println(true < false)
+    println(false < true)
+    println(true > false)
+}
+
 fun main() {
+    println("[enumAndBooleanOrdering]")
+    caseEnumAndBooleanOrdering()
     println("[floating_predicate_shadowing]")
     caseFloatingPredicateShadowing()
     println("[m17SignedNarrowTypesAndUnicode]")

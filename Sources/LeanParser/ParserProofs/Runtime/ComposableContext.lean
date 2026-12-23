@@ -2,7 +2,7 @@
 Array-backed composable-context input for the generated typed word binding.
 Each lambda word carries the bit layout defined in ParserProofs.ComposableContext.
 -/
-import ParserProofs.ComposableContext
+import ParserProofs.ComposePlans
 
 namespace ParserProofs.Runtime.ComposableContext
 
