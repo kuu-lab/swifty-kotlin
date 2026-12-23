@@ -27,3 +27,17 @@ public inline fun <T, R : Comparable<R>> MutableList<T>.sortByDescending(crossin
         }
     })
 }
+
+public inline fun <T, R : Comparable<R>> Iterable<T>.sortedBy(crossinline selector: (T) -> R?): List<T> {
+    val result = toMutableList()
+    if (result.size <= 1) return result.toList()
+    result.sortBy(selector)
+    return result
+}
+
+public inline fun <T, R : Comparable<R>> Iterable<T>.sortedByDescending(crossinline selector: (T) -> R?): List<T> {
+    val result = toMutableList()
+    if (result.size <= 1) return result.toList()
+    result.sortByDescending(selector)
+    return result
+}

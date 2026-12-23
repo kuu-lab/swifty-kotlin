@@ -616,7 +616,6 @@ package struct KnownCompilerNames {
     let concatToString: InternedString
     let copyOf: InternedString
     let copyOfRange: InternedString
-    let copyInto: InternedString
     let fill: InternedString
     let call: InternedString
     let name: InternedString
@@ -1316,7 +1315,6 @@ package struct KnownCompilerNames {
         concatToString = interner.intern("concatToString")
         copyOf = interner.intern("copyOf")
         copyOfRange = interner.intern("copyOfRange")
-        copyInto = interner.intern("copyInto")
         fill = interner.intern("fill")
         call = interner.intern("call")
         name = interner.intern("name")
@@ -1523,26 +1521,17 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "unzip",
-            "withIndex",
             "min",
             "maxOrNull",
             "minOrNull",
             "asSequence",
             "toList",
             "toCollection",
-            "toCharArray",
-            "toBooleanArray",
-            "toShortArray",
-            "toDoubleArray",
-            "toFloatArray",
-            "toIntArray",
-            "toLongArray",
             "toByteArray",
             "toUByteArray",
             "toUShortArray",
             "toUIntArray",
             "toULongArray",
-            "take",
             "reversed",
             "asReversed",
             "sorted",
@@ -1554,7 +1543,6 @@ package struct KnownCompilerNames {
             "firstNotNullOfOrNull",
             "sortedDescending",
             "sortedByDescending",
-            "sortedWith",
             "joinToString",
             "toMutableList",
             "sum",
@@ -1570,6 +1558,7 @@ package struct KnownCompilerNames {
         collectionSpecificMembers = Set([
             "firstOrNull",
             "lastOrNull",
+            "sortedWith",
         ].map { interner.intern($0) })
         mutableListOnlyMembers = Set([
             "sortBy",
@@ -1585,7 +1574,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         mapOnlyMembers = Set([
             "containsKey",
-            "containsValue",
             "getValue",
             "getOrDefault",
             "plus",
@@ -1606,13 +1594,11 @@ package struct KnownCompilerNames {
             "filter",
             "firstNotNullOf",
             "firstNotNullOfOrNull",
-            "asIterable",
             "toList",
             "plus",
             "minus",
             "getOrElse",
             "containsKey",
-            "containsValue",
             "getValue",
             "getOrDefault",
             "getOrPut",
@@ -1625,14 +1611,12 @@ package struct KnownCompilerNames {
             "reduceTo",
             "zip",
             "toList",
-            "take",
             "reversed",
             "asReversed",
             "sorted",
             "distinctBy",
             "chunked",
             "windowed",
-            "withIndex",
             "shuffled",
             "sortedDescending",
             "sortedByDescending",
@@ -1781,7 +1765,6 @@ package struct KnownCompilerNames {
             "mapValuesTo",
             "onEach",
             "onEachIndexed",
-            "withIndex",
             "requireNoNulls",
             "sumOf",
             "sumBy",
@@ -1825,8 +1808,6 @@ package struct KnownCompilerNames {
             "mapNotNull",
             "mapKeys",
             "mapValues",
-            "mapTo",
-            "mapNotNullTo",
             "filterKeys",
             "filterValues",
             "flatMap",
@@ -1909,9 +1890,6 @@ package struct KnownCompilerNames {
             "mapIndexed",
             "mapNotNull",
             "flatMap",
-            "filter",
-            "filterIndexed",
-            "filterNot",
             "reduce",
             "reduceIndexed",
             "reduceOrNull",
@@ -2174,7 +2152,6 @@ package struct KnownCompilerNames {
             "toMutableList",
             "copyOf",
             "copyOfRange",
-            "copyInto",
             "fill",
             "get",
             "contains",

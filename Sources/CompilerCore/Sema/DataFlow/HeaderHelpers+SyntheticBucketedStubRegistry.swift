@@ -8,6 +8,7 @@ private struct SyntheticStubRegistryEntry {
 struct SyntheticDelegateStubRegistryContext {
     let kotlinPkg: [InternedString]
     let bundledIndex: BundledDeclarationIndex
+    let importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)?
     let nativeSourceIndex: BundledDeclarationIndex
     let skipStats: SyntheticStubSkipStatsCollector
     let projectsCoroutineContextIsActive: Bool
@@ -44,6 +45,7 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 types: types,
                 interner: interner,
                 bundledIndex: context.bundledIndex,
+                importedStdlibTopLevelFunctionExtension: context.importedStdlibTopLevelFunctionExtension,
                 skipStats: context.skipStats
             )
         },

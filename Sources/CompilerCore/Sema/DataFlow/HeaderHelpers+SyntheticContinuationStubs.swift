@@ -38,36 +38,42 @@ extension DataFlowSemaPhase {
         let illegalStateExceptionSymbol = context.illegalStateExceptionSymbol
         let exceptionSymbol = context.exceptionSymbol!
 
-        let resultOfContinuationFactoryTType = types.make(.classType(ClassType(
-            classSymbol: kotlinResultSymbol,
-            args: [.invariant(continuationFactoryTType)],
-            nullability: .nonNull
-        )))
-        let continuationFactoryResumeWithType = types.make(.functionType(FunctionType(
-            params: [resultOfContinuationFactoryTType],
-            returnType: types.unitType,
-            isSuspend: false,
-            nullability: .nonNull
-        )))
-        let continuationFactoryReturnType = types.make(.classType(ClassType(
-            classSymbol: continuationSymbol,
-            args: [.invariant(continuationFactoryTType)],
-            nullability: .nonNull
-        )))
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "Continuation",
-            packageFQName: kotlinCoroutinesPkg,
-            parameters: [
-                (name: "context", type: kotlinCoroutineContextType),
-                (name: "resumeWith", type: continuationFactoryResumeWithType),
-            ],
-            returnType: continuationFactoryReturnType,
-            externalLinkName: "kk_coroutine_continuation_factory",
-            explicitTypeParameterSymbols: [continuationFactoryTypeParamSymbol],
-            valueParameterFQNameSuffixes: ["$factoryContext", "$factoryResumeWith"],
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(
+            ownerFQName: kotlinCoroutinesPkg,
+            name: interner.intern("Continuation"),
+            arity: 2
+        ) {
+            let resultOfContinuationFactoryTType = types.make(.classType(ClassType(
+                classSymbol: kotlinResultSymbol,
+                args: [.invariant(continuationFactoryTType)],
+                nullability: .nonNull
+            )))
+            let continuationFactoryResumeWithType = types.make(.functionType(FunctionType(
+                params: [resultOfContinuationFactoryTType],
+                returnType: types.unitType,
+                isSuspend: false,
+                nullability: .nonNull
+            )))
+            let continuationFactoryReturnType = types.make(.classType(ClassType(
+                classSymbol: continuationSymbol,
+                args: [.invariant(continuationFactoryTType)],
+                nullability: .nonNull
+            )))
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "Continuation",
+                packageFQName: kotlinCoroutinesPkg,
+                parameters: [
+                    (name: "context", type: kotlinCoroutineContextType),
+                    (name: "resumeWith", type: continuationFactoryResumeWithType),
+                ],
+                returnType: continuationFactoryReturnType,
+                externalLinkName: "kk_coroutine_continuation_factory",
+                explicitTypeParameterSymbols: [continuationFactoryTypeParamSymbol],
+                valueParameterFQNameSuffixes: ["$factoryContext", "$factoryResumeWith"],
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         if !bundledIndex.contains(
             ownerFQName: kotlinCoroutinesPkg + [interner.intern("Continuation")],
