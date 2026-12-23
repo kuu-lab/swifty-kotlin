@@ -1008,7 +1008,48 @@ private fun caseMapPlusPairCollections() {
     println(empty.plus(pairs = emptySequence<Pair<Int, String?>>()))
 }
 
+private fun caseJvmArrayComponents() {
+    val refs = arrayOf<String?>("a", null, "c", "d", "e")
+    println(listOf(refs.component1(), refs.component2(), refs.component3(), refs.component4(), refs.component5()))
+    val (refs1, refs2, refs3, refs4, refs5) = refs
+    println(listOf(refs1, refs2, refs3, refs4, refs5))
+    val bytes = byteArrayOf(1,2,3,4,5)
+    println(listOf(bytes.component1(), bytes.component2(), bytes.component3(), bytes.component4(), bytes.component5()))
+    val (bytes1, bytes2, bytes3, bytes4, bytes5) = bytes
+    println(listOf(bytes1, bytes2, bytes3, bytes4, bytes5))
+    val shorts = shortArrayOf(6,7,8,9,10)
+    println(listOf(shorts.component1(), shorts.component2(), shorts.component3(), shorts.component4(), shorts.component5()))
+    val (shorts1, shorts2, shorts3, shorts4, shorts5) = shorts
+    println(listOf(shorts1, shorts2, shorts3, shorts4, shorts5))
+    val ints = intArrayOf(11,12,13,14,15)
+    println(listOf(ints.component1(), ints.component2(), ints.component3(), ints.component4(), ints.component5()))
+    val (ints1, ints2, ints3, ints4, ints5) = ints
+    println(listOf(ints1, ints2, ints3, ints4, ints5))
+    val longs = longArrayOf(4294967296L, 2L,3L,4L,5L)
+    println(listOf(longs.component1(), longs.component2(), longs.component3(), longs.component4(), longs.component5()))
+    val (longs1, longs2, longs3, longs4, longs5) = longs
+    println(listOf(longs1, longs2, longs3, longs4, longs5))
+    val floats = floatArrayOf(1f,2.5f,3f,4f,5f)
+    println(listOf(floats.component1(), floats.component2(), floats.component3(), floats.component4(), floats.component5()))
+    val (floats1, floats2, floats3, floats4, floats5) = floats
+    println(listOf(floats1, floats2, floats3, floats4, floats5))
+    val doubles = doubleArrayOf(1.0,2.25,3.0,4.0,5.0)
+    println(listOf(doubles.component1(), doubles.component2(), doubles.component3(), doubles.component4(), doubles.component5()))
+    val (doubles1, doubles2, doubles3, doubles4, doubles5) = doubles
+    println(listOf(doubles1, doubles2, doubles3, doubles4, doubles5))
+    val bools = booleanArrayOf(true,false,true,false,true)
+    println(listOf(bools.component1(), bools.component2(), bools.component3(), bools.component4(), bools.component5()))
+    val (bools1, bools2, bools3, bools4, bools5) = bools
+    println(listOf(bools1, bools2, bools3, bools4, bools5))
+    val chars = charArrayOf('a','b','c','d','e')
+    println(listOf(chars.component1(), chars.component2(), chars.component3(), chars.component4(), chars.component5()))
+    val (chars1, chars2, chars3, chars4, chars5) = chars
+    println(listOf(chars1, chars2, chars3, chars4, chars5))
+}
+
 fun main() {
+    println("[array_components]")
+    caseJvmArrayComponents()
     println("[primitive_array_index_properties]")
     case_primitive_array_index_properties()
     println("[map_plus_pair_collections]")

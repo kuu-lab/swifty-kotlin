@@ -15,7 +15,7 @@ extension CallTypeChecker {
         if request.args.isEmpty, !request.ast.arena.isExplicitCall(request.id) {
             return nil
         }
-        if prefersDeclaredEagerSort(
+        if prefersDeclaredSort(
             named: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
             ctx: request.ctx, locals: locals
         ) {

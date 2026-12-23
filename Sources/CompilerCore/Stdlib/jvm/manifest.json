@@ -707,6 +707,12 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "declarations/ArrayComponents.kt",
+      "virtualPath": "<kswiftk-jvm>/array-components.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
       "path": "declarations/ArrayWithIndex.kt",
       "virtualPath": "<kswiftk-jvm>/array-with-index.kt",
       "excludeFromStdlibBuild": true,
@@ -1140,6 +1146,19 @@
       "virtualPath": "<kswiftk-jvm>/map-builders.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt"
+    },
+    {
+      "path": "kotlin/ExperimentalStdlibApi.kt",
+      "virtualPath": "<kswiftk-jvm>/experimental-stdlib-api.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/MapNullAwareLookup.kt",
+      "virtualPath": "<kswiftk-jvm>/map-null-aware-lookup.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/MapHigherOrderFunctions.kt",

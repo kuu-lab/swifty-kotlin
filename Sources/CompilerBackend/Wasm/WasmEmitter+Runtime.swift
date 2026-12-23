@@ -258,6 +258,15 @@ enum WasmRuntimeHelpers {
         "__kk_op_rangeTo",
         "__kk_long_rangeTo",
         "__kk_char_rangeTo",
+        "__kk_double_rangeTo", "__kk_double_rangeUntil",
+        "__kk_float_rangeTo", "__kk_float_rangeUntil",
+        "__kk_double_range_start", "__kk_double_range_endInclusive",
+        "__kk_float_range_start", "__kk_float_range_endInclusive",
+        "__kk_double_range_contains", "__kk_float_range_contains",
+        "__kk_double_range_isEmpty", "__kk_float_range_isEmpty",
+        "__kk_double_range_lessThanOrEquals", "__kk_float_range_lessThanOrEquals",
+        "__kk_floating_range_endpoint_or_null", "__kk_floating_range_contains_or_null",
+        "__kk_floating_range_isEmpty_or_null", "__kk_floating_range_lessThanOrEquals_or_null",
         "__kk_uint_rangeTo",
         "__kk_ulong_rangeTo",
         "__kk_op_rangeUntil",
@@ -381,6 +390,7 @@ enum WasmRuntimeHelpers {
         "__kk_char_uppercase_code", "__kk_char_lowercase_code",
         "__kk_char_titlecase_code",
         "kk_char_code", "__kk_char_digit_value",
+        "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase",
         "__kk_wasm_compare_values",
         "__kk_wasm_string_compare",
         "__kk_wasm_invoke_comparator",
@@ -1526,6 +1536,22 @@ enum WasmRuntimeHelpers {
         case "kk_iterator_next":
             extraLocals = 1
             emitGenericIteratorDispatch(&code, ctx: ctx, methodSlot: 1)
+        case "__kk_double_rangeTo", "__kk_double_rangeUntil",
+             "__kk_float_rangeTo", "__kk_float_rangeUntil":
+            extraLocals = 1
+            emitFloatingRangeConstructor(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                wide: name.contains("double"), exclusive: name.hasSuffix("Until")
+            )
+        case "__kk_double_range_start", "__kk_double_range_endInclusive",
+             "__kk_float_range_start", "__kk_float_range_endInclusive",
+             "__kk_double_range_contains", "__kk_float_range_contains",
+             "__kk_double_range_isEmpty", "__kk_float_range_isEmpty",
+             "__kk_double_range_lessThanOrEquals", "__kk_float_range_lessThanOrEquals",
+             "__kk_floating_range_endpoint_or_null", "__kk_floating_range_contains_or_null",
+             "__kk_floating_range_isEmpty_or_null", "__kk_floating_range_lessThanOrEquals_or_null":
+            extraLocals = 2
+            emitFloatingRangeQuery(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "__kk_op_rangeTo", "__kk_long_rangeTo", "__kk_char_rangeTo",
              "__kk_uint_rangeTo", "__kk_ulong_rangeTo":
             extraLocals = 1
@@ -2067,6 +2093,9 @@ enum WasmRuntimeHelpers {
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
+        case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
+            extraLocals = 0
+            emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
         case "__kk_wasm_char_upper", "__kk_wasm_char_lower",
              "__kk_char_uppercase_code", "__kk_char_lowercase_code",
              "__kk_char_titlecase_code":
