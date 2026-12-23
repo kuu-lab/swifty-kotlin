@@ -117,3 +117,7 @@ inputs into executable suites.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
+- `value_classes_runtime_parity_jvm.kt` groups strict owned/official JVM
+  value-class carrier and constructor cases with observed generated simple
+  names (Box, Text, V, Wide). Keep the official-only declaration route and
+  separate observed names rather than silently changing expected output.
