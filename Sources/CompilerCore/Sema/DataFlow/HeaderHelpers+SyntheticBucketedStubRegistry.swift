@@ -125,8 +125,10 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
             ) else { return }
             phase.patchKMutableProperty1FunctionSupertype(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticJavaIOStreamStubs(symbols: symbols, types: types, interner: interner)
+        SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, context in
+            phase.registerSyntheticJavaIOStreamStubs(
+                symbols: symbols, types: types, interner: interner, isJVMTarget: context.isJVMTarget
+            )
         },
         SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, context in
             phase.registerSyntheticCoercionStubs(
