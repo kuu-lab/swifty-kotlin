@@ -451,6 +451,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.NativeVTableRootABIFFI.run"] = (
 )
 
 
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.LibraryManifestSchemaFFI.run": (
+        "kswiftk_lean_parser_library_manifest_schema",
+        "kswiftk_lean_library_manifest_schema_compute",
+    ),
+    "ParserProofs.Runtime.LinkPhaseObjectSelectionFFI.run": (
+        "kswiftk_lean_parser_link_phase_object_selection",
+        "kswiftk_lean_link_phase_object_selection_compute",
+    ),
+})
+
+
 def register_shard_enum(table, prefix, spec):
     name = spec["name"]
     entry = table.get(name)
