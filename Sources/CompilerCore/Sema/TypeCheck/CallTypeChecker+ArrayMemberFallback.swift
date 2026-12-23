@@ -347,7 +347,6 @@ extension CallTypeChecker {
         return switch calleeName {
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
-        case knownNames.fill: 6
         case knownNames.get: 8
         case knownNames.contains: 9
         case knownNames.concatToString: 11
