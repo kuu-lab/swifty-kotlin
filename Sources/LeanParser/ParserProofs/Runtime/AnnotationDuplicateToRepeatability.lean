@@ -1,4 +1,4 @@
-import ParserProofs.AnnotationRepeatability
+import ParserProofs.AnnotationApplicationPlans
 
 set_option warningAsError true
 

@@ -639,26 +639,26 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private def readUnits (context : USize) (start count : Nat) : Option (List Nat) := do
+private def readUnits (read : UInt64 → UInt64) (start count : Nat) : Option (List Nat) := do
   let mut units : List Nat := []
   for index in List.range count do
-    let unit := readInput context (UInt64.ofNat (start + index))
+    let unit := read (UInt64.ofNat (start + index))
     if unit > 65535 then
       none
     units := unit.toNat :: units
   return units.reverse
 
-private def readOptionalUnits (context : USize) (inputCount start : Nat) :
+private def readOptionalUnits (read : UInt64 → UInt64) (inputCount start : Nat) :
     Option (Option (List Nat) × Nat) := do
   if start > inputCount || inputCount - start < 2 then
     none
-  let present := readInput context (UInt64.ofNat start)
+  let present := read (UInt64.ofNat start)
   if present > 1 then
     none
-  let count := (readInput context (UInt64.ofNat (start + 1))).toNat
+  let count := (read (UInt64.ofNat (start + 1))).toNat
   if count > inputCount - start - 2 then
     none
-  let units ← readUnits context (start + 2) count
+  let units ← readUnits read (start + 2) count
   return (if present == 1 then some units else none, start + 2 + count)
 
 private def rejectionCode : Rejection → Nat
@@ -675,59 +675,85 @@ private def profileCode : Profile → Nat
   | .full => 0
   | .minimal => 1
 
-private def writeDecision (context : USize) (decision : Decision) : IO UInt64 := do
+private def decisionWords (decision : Decision) : UInt64 × UInt64 × UInt64 :=
   let (code, version, profile) := match decision with
     | .compatible formatVersion declaredProfile =>
       (formatVersion - 1, formatVersion, declaredProfile)
     | .rejected reason declaredProfile =>
       (rejectionCode reason, 0, declaredProfile)
-  writeOutput context 0 (UInt64.ofNat code)
-  writeOutput context 1 (UInt64.ofNat version)
-  writeOutput context 2 (UInt64.ofNat (profileCode profile))
+  (code.toUInt64, version.toUInt64, (profileCode profile).toUInt64)
+
+private def writeDecision (context : USize) (decision : Decision) : IO UInt64 := do
+  let (code, version, profile) := decisionWords decision
+  writeOutput context 0 code
+  writeOutput context 1 version
+  writeOutput context 2 profile
   return 3
 
-@[export kswiftk_lean_stdlib_artifact_compatibility_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  let count := inputCount.toNat
-  if count < 2 then return failure
-  let versionPresent := readInput context 0
-  if versionPresent > 1 then return failure
-  let rawVersion := (readInput context 1).toNat
+private def decodeDecision (read : UInt64 → UInt64) (count : Nat) : Option Decision := do
+  if count < 2 then none
+  let versionPresent := read 0
+  if versionPresent > 1 then none
+  let rawVersion := (read 1).toNat
   let version := if versionPresent == 1 then some rawVersion else none
   let mut cursor := 2
-  let some (moduleName, afterModuleName) := readOptionalUnits context count cursor | return failure
+  let some (moduleName, afterModuleName) := readOptionalUnits read count cursor | none
   cursor := afterModuleName
-  let some (libraryKind, afterLibraryKind) := readOptionalUnits context count cursor | return failure
+  let some (libraryKind, afterLibraryKind) := readOptionalUnits read count cursor | none
   cursor := afterLibraryKind
-  let some (kotlinVersion, afterKotlinVersion) := readOptionalUnits context count cursor | return failure
+  let some (kotlinVersion, afterKotlinVersion) := readOptionalUnits read count cursor | none
   cursor := afterKotlinVersion
-  let some (expectedKotlinVersion, afterExpectedKotlinVersion) := readOptionalUnits context count cursor | return failure
+  let some (expectedKotlinVersion, afterExpectedKotlinVersion) := readOptionalUnits read count cursor | none
   cursor := afterExpectedKotlinVersion
-  let some (compilerVersion, afterCompilerVersion) := readOptionalUnits context count cursor | return failure
+  let some (compilerVersion, afterCompilerVersion) := readOptionalUnits read count cursor | none
   cursor := afterCompilerVersion
-  let some (expectedCompilerVersion, afterExpectedCompilerVersion) := readOptionalUnits context count cursor | return failure
+  let some (expectedCompilerVersion, afterExpectedCompilerVersion) := readOptionalUnits read count cursor | none
   cursor := afterExpectedCompilerVersion
-  let some (target, afterTarget) := readOptionalUnits context count cursor | return failure
+  let some (target, afterTarget) := readOptionalUnits read count cursor | none
   cursor := afterTarget
-  let some (expectedTarget, afterExpectedTarget) := readOptionalUnits context count cursor | return failure
+  let some (expectedTarget, afterExpectedTarget) := readOptionalUnits read count cursor | none
   cursor := afterExpectedTarget
-  let some (rawProfile, afterProfile) := readOptionalUnits context count cursor | return failure
+  let some (rawProfile, afterProfile) := readOptionalUnits read count cursor | none
   cursor := afterProfile
-  let some (requestedProfile, afterRequestedProfile) := readOptionalUnits context count cursor | return failure
+  let some (requestedProfile, afterRequestedProfile) := readOptionalUnits read count cursor | none
   cursor := afterRequestedProfile
-  let some (stdlibManifestHash, afterHash) := readOptionalUnits context count cursor | return failure
+  let some (stdlibManifestHash, afterHash) := readOptionalUnits read count cursor | none
   cursor := afterHash
-  let some (expectedManifestHash, afterExpectedHash) := readOptionalUnits context count cursor | return failure
-  if afterExpectedHash != count then return failure
-  let some expectedKotlinVersion := expectedKotlinVersion | return failure
-  let some expectedCompilerVersion := expectedCompilerVersion | return failure
-  let some expectedTarget := expectedTarget | return failure
-  let some requestedProfile := requestedProfile | return failure
-  let some expectedManifestHash := expectedManifestHash | return failure
-  writeDecision context (compatibilityDecision version moduleName libraryKind kotlinVersion compilerVersion
+  let some (expectedManifestHash, afterExpectedHash) := readOptionalUnits read count cursor | none
+  if afterExpectedHash != count then none
+  let some expectedKotlinVersion := expectedKotlinVersion | none
+  let some expectedCompilerVersion := expectedCompilerVersion | none
+  let some expectedTarget := expectedTarget | none
+  let some requestedProfile := requestedProfile | none
+  let some expectedManifestHash := expectedManifestHash | none
+  return (compatibilityDecision version moduleName libraryKind kotlinVersion compilerVersion
     target rawProfile stdlibManifestHash expectedKotlinVersion expectedCompilerVersion expectedTarget
     requestedProfile expectedManifestHash)
+
+
+-- Kept by the generated legacy word-plan wrapper for the original C ABI.
+@[export kswiftk_lean_stdlib_artifact_compatibility_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let some decision := decodeDecision (readInput context) inputCount.toNat
+    | return 18446744073709551615
+  writeDecision context decision
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  code : UInt64
+  version : UInt64
+  profile : UInt64
+
+-- @describe word ParserProofs.Runtime.StdlibArtifactCompatibilityFFI.run
+def run (input : Input) : Result :=
+  match decodeDecision (fun index => input.words.getD index.toNat 18446744073709551615) input.words.size with
+  | none => ⟨false, 0, 0, 0⟩
+  | some decision =>
+    let (code, version, profile) := decisionWords decision
+    ⟨true, code, version, profile⟩
 
 end ParserProofs.Runtime.StdlibArtifactCompatibilityFFI
 
