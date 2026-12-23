@@ -6,3 +6,7 @@ inline fun <R> runCatching(block: () -> R): Result<R> =
     try { Result.success(block()) } catch (exception: Throwable) { Result.failure(exception) }
 inline fun <T, R> T.runCatching(block: T.() -> R): Result<R> =
     try { Result.success(block()) } catch (exception: Throwable) { Result.failure(exception) }
+
+@Suppress("UNCHECKED_CAST")
+inline fun <R, T : R> Result<T>.getOrDefault(defaultValue: R): R =
+    if (this.isFailure) defaultValue else this.getOrNull() as T
