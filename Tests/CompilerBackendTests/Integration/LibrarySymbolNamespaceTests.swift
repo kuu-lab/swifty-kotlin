@@ -20,9 +20,10 @@ struct LibrarySymbolNamespaceTests {
             let output = directory.appendingPathComponent(module).path
             try "package \(packageName)\nfun libraryValue(): \(returnType) = \(value)"
                 .write(toFile: sourcePath, atomically: true, encoding: .utf8)
-            let context = makeCompilationContext(
+            let context = CompilerTestSupport.makeCompilationContext(
                 inputs: [sourcePath], moduleName: module, emit: .library,
-                outputPath: output, includeStdlib: false
+                outputPath: output, includeStdlib: false,
+                allowDefaultStdlibLibrary: true
             )
             try runToLowering(context)
             try assertNoDiagnosticErrors(context)
