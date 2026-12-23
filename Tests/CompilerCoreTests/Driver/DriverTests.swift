@@ -52,7 +52,8 @@ struct DriverTests {
             inputs: [],
             outputPath: NSTemporaryDirectory() + "test_out_\(UUID().uuidString)",
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         let result = driver.runForTesting(options: options)
         #expect(result.exitCode == 1)
@@ -67,7 +68,8 @@ struct DriverTests {
             inputs: ["/nonexistent/path.kt"],
             outputPath: NSTemporaryDirectory() + "test_out_\(UUID().uuidString)",
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         let result = driver.runForTesting(options: options)
         #expect(result.exitCode == 1)
@@ -82,7 +84,8 @@ struct DriverTests {
                 inputs: [path],
                 outputPath: NSTemporaryDirectory() + "test_out_\(UUID().uuidString)",
                 emit: .kirDump,
-                target: defaultTargetTriple()
+                target: defaultTargetTriple(),
+                includeStdlib: false
             )
             let result = driver.runForTesting(options: options)
             // KIR dump should succeed without LLVM
@@ -99,7 +102,8 @@ struct DriverTests {
                 inputs: [path],
                 outputPath: NSTemporaryDirectory() + "test_out_\(UUID().uuidString)",
                 emit: .kirDump,
-                target: defaultTargetTriple()
+                target: defaultTargetTriple(),
+                includeStdlib: false
             )
             let result = driver.runForTesting(options: options)
             // Should have diagnostics for the type mismatch

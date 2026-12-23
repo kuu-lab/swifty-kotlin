@@ -51,6 +51,7 @@ struct InlineCopyTargetTypeTests {
         let expansion = try #require(pass.expandInlineCall(
             inlineTarget: target,
             arguments: [argument],
+            resultType: nil,
             allFunctionsBySymbol: [:],
             module: module,
             ctx: ctx,
