@@ -20,4 +20,7 @@ class LongRange: LongProgression {
     override fun isEmpty(): Boolean = false
     operator fun contains(value: Long): Boolean = false
     override fun toString(): String = null!!
+    companion object {
+        val EMPTY: LongRange get() = null!!
+    }
 }

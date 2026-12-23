@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.JVMDefaultMethodLayout
+import ParserProofs.Runtime.JVMDefaultMethodPlanningRuntime
 
 namespace ParserProofs.Runtime.JVMDefaultMethodLayout
 
