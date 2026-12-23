@@ -24,27 +24,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 sema.types.anyType
             }
-            let didBindSource: Bool
-            if calleeName == knownNames.drop {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-                didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                    || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            } else {
-                let predicateType = sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: sema.types.booleanType
-                )))
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-                }
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: predicateType)
-                didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                    || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-                if didBindSource,
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
-                {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
+            let predicateType = sema.types.make(.functionType(FunctionType(
+                params: [collectionElementType],
+                returnType: sema.types.booleanType
+            )))
+            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
+                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
+            }
+            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: predicateType)
+            let didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
+                || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
+            if didBindSource,
+               let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
+            {
+                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
             }
             guard didBindSource else {
                 didReturnNil = true
@@ -138,7 +131,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            [
                knownNames.asReversed, knownNames.remove, knownNames.removeFirst, knownNames.removeFirstOrNull,
                knownNames.removeLast, knownNames.removeLastOrNull, knownNames.removeAll, knownNames.retainAll,
-               knownNames.reverse, knownNames.shuffle,
+               knownNames.reverse,
            ].contains(calleeName)
         {
             let elementType = resolvedCollectionElementType(
@@ -214,82 +207,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     requireMutableListReceiver: true
                 )
                 resultType = sema.types.unitType
-            case knownNames.shuffle where args.isEmpty || args.count == 1:
-                if let randomArg = args.first {
-                    _ = driver.inferExpr(randomArg.expr, ctx: ctx, locals: &locals)
-                }
-                bound = bindBundledListSourceFunction(
-                    typeArguments: mutableSourceArguments,
-                    requireMutableListReceiver: true
-                )
-                resultType = sema.types.unitType
             default:
                 didReturnNil = true
                 return nil
             }
 
             guard bound else { didReturnNil = true; return nil }
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-        return nil
-    }
-
-    func inferAsFlowMemberSpecial(locals _: inout LocalBindings) -> TypeID? {
-        if calleeName == knownNames.asFlow,
-           args.isEmpty,
-           !isMapReceiver,
-           isCollectionReceiver || isSequenceReceiver
-        {
-            let elementType = if isCollectionReceiver {
-                resolvedCollectionElementType(
-                    receiverID: receiverID,
-                    receiverType: receiverType,
-                    sema: sema,
-                    interner: interner,
-                    ctx: ctx)
-            } else {
-                sema.types.anyType
-            }
-            let asFlowFQName = [
-                interner.intern("kotlinx"),
-                interner.intern("coroutines"),
-                interner.intern("flow"),
-                calleeName,
-            ]
-            if isCollectionReceiver || isSequenceReceiver,
-               let chosenCallee = sema.symbols.lookupAll(fqName: asFlowFQName).first(where: { candidate in
-                   guard let symbol = sema.symbols.symbol(candidate),
-                         symbol.kind == .function,
-                         sema.symbols.isSourceBackedSymbol(candidate),
-                         let signature = sema.symbols.functionSignature(for: candidate),
-                         signature.parameterTypes.isEmpty,
-                         let declaredReceiver = signature.receiverType
-                   else {
-                       return false
-                   }
-                   return extensionSyntheticFallbackReceiverMatches(
-                       callSiteReceiver: receiverType,
-                       declaredReceiver: declaredReceiver,
-                       sema: sema
-                   )
-               })
-            {
-                sema.bindings.bindCall(id, binding: CallBinding(
-                    chosenCallee: chosenCallee,
-                    substitutedTypeArguments: [elementType],
-                    parameterMapping: [:]
-                ))
-                sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-            }
-            sema.bindings.markFlowExpr(id)
-            sema.bindings.bindFlowElementType(elementType, forExpr: id)
-            let resultType = driver.helpers.makeFlowType(
-                elementType: elementType,
-                sema: sema,
-                interner: interner
-            ) ?? sema.types.anyType
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
@@ -441,6 +364,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isMapReceiver,
            isCollectionReceiver || isSequenceReceiver
         {
+            if isSequenceReceiver,
+               checker.canResolveNamedSequenceDestinationNormally(args, ctx: ctx) {
+                return nil
+            }
             let destinationExpectedType = mutableCollectionDestinationExpectedType(
                 argumentExpr: args[0].expr,
                 elementType: resolvedCollectionElementType(
@@ -461,87 +388,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 locals: &locals,
                 expectedType: destinationExpectedType
             )
-            sema.bindings.markCollectionExpr(id)
-            let finalType = safeCall ? sema.types.makeNullable(destinationType) : destinationType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-        return nil
-    }
-
-    func inferFilterIsInstanceToSpecial(locals: inout LocalBindings) -> TypeID? {
-        if calleeName == knownNames.filterIsInstanceTo,
-           args.count == 1,
-           !isMapReceiver,
-           isCollectionReceiver || isIterableReceiver || isSequenceReceiver
-        {
-            let destinationExpectedType: TypeID? = if let expectedType,
-                                                        case let .classType(expectedClassType) = sema.types.kind(
-                                                            of: sema.types.makeNonNullable(expectedType)
-                                                        ),
-                                                        let expectedClassSymbol = sema.symbols.symbol(expectedClassType.classSymbol),
-                                                        expectedClassSymbol.fqName == [
-                                                            interner.intern("kotlin"),
-                                                            interner.intern("collections"),
-                                                            interner.intern("MutableList"),
-                                                        ]
-            {
-                expectedType
-            } else {
-                nil
-            }
-            let destinationType = driver.inferExpr(
-                args[0].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: destinationExpectedType
-            )
-            let nonNullableDestinationType = sema.types.makeNonNullable(destinationType)
-            let destinationElementType: TypeID = if case let .classType(destinationClassType) = sema.types.kind(of: nonNullableDestinationType),
-                                                    let firstArg = destinationClassType.args.first
-            {
-                switch firstArg {
-                case let .invariant(id), let .out(id), let .in(id): id
-                case .star: sema.types.anyType
-                }
-            } else {
-                sema.types.anyType
-            }
-            let isUntypedEmptyMutableListFactory: Bool = if case let .call(calleeID, typeArgs, callArgs, _) = ast.arena.expr(args[0].expr),
-                                                           typeArgs.isEmpty,
-                                                           callArgs.isEmpty,
-                                                           case let .nameRef(calleeName, _) = ast.arena.expr(calleeID)
-            {
-                calleeName == knownNames.mutableListOf
-            } else {
-                false
-            }
-            if destinationElementType == sema.types.nothingType,
-               isUntypedEmptyMutableListFactory
-            {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-INFER",
-                    "Cannot infer type parameter 'R' for 'filterIsInstanceTo' from an untyped empty destination.",
-                    range: ast.arena.exprRange(args[0].expr) ?? range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
-            }
-            if isSequenceReceiver {
-                _ = bindBundledSequenceDestinationSourceFunction(
-                    typeArguments: [destinationElementType, nonNullableDestinationType],
-                    parameterMapping: [0: 0]
-                )
-            } else if receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver {
-                bindBundledListSourceFunction(
-                    typeArguments: [destinationElementType, nonNullableDestinationType],
-                    parameterMapping: [0: 0]
-                )
-            } else {
-                _ = bindBundledIterableSourceFunction(
-                    typeArguments: [destinationElementType, nonNullableDestinationType]
-                )
-            }
             sema.bindings.markCollectionExpr(id)
             let finalType = safeCall ? sema.types.makeNullable(destinationType) : destinationType
             sema.bindings.bindExprType(id, type: finalType)

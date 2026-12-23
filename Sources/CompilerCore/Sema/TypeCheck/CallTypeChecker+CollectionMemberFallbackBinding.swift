@@ -28,7 +28,8 @@ extension CallTypeChecker {
         // super-call marker. Without it KIR lowering emits a virtual
         // dispatch that re-invokes the override on `this` instead of the
         // selected supertype implementation (KUU-3220).
-        if !safeCall, case .superRef = ctx.ast.arena.expr(receiverID) {
+        let isSuperReceiver = if case .superRef = ctx.ast.arena.expr(receiverID) { true } else { false }
+        if !safeCall, isSuperReceiver {
             sema.bindings.markSuperCall(id)
         }
         guard calleeName != knownNames.contains else { return nil }
@@ -92,6 +93,12 @@ extension CallTypeChecker {
             }
         }
         let receiverClassification = receiverClassifier.classify(receiverID: receiverID)
+        if prefersDeclaredEagerNaturalSort(
+            named: calleeName, receiverID: receiverID, receiverType: receiverType,
+            ctx: ctx, locals: locals
+        ) {
+            return nil
+        }
         // Once List.slice has source declarations, argument labels and
         // receiver/parameter applicability belong to normal overload resolution.
         // The legacy range-vs-indices shortcut otherwise binds even an unknown
@@ -152,6 +159,10 @@ extension CallTypeChecker {
             && receiverClassification.isIterableReceiver
         let isCollectionReceiver = receiverClassification.isCollectionReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
+        if calleeName == knownNames.toCollection, isSequenceReceiver,
+           canResolveNamedSequenceDestinationNormally(args, ctx: ctx) {
+            return nil
+        }
         let admitIterableReceiver = admitNominalIterableReceiver
             && receiverClassification.isIterableReceiver
         guard !isClassNameReceiver,
@@ -162,7 +173,7 @@ extension CallTypeChecker {
                 // collection-expression marker so List-only extensions do not
                 // receive an Array runtime representation. Keep the safe
                 // conversion members available from their static Array type.
-                || (isArrayReceiver && (memberName == "asSequence" || memberName == "asIterable" || memberName == "joinToString"))
+                || (isArrayReceiver && (memberName == "asSequence" || memberName == "joinToString"))
                 || admitIterableReceiver
                 || isIterableWindowedTransformCall
                 || isIterableChunkedTransformCall
@@ -175,6 +186,12 @@ extension CallTypeChecker {
 
         let isIterableReceiver = receiverClassification.isIterableReceiver
         let isMapReceiver = receiverClassification.isMapReceiver
+        if isMapReceiver, calleeName == interner.intern("containsValue"),
+           hasDeclaredMapMember(calleeName, arity: 1, sema: sema, knownNames: knownNames) {
+            // An actual member owns value type and named-argument applicability.
+            // The legacy map handler uses arity alone to commit an overload.
+            return nil
+        }
         let isSetReceiver = receiverClassification.isSetReceiver
         let isMutableCollectionReceiverFlag = receiverClassification.isMutableCollectionReceiver
         let isMutableListReceiver = receiverClassification.isMutableListReceiver
@@ -255,6 +272,14 @@ extension CallTypeChecker {
             return sourceType
         }
 
+        if calleeName == knownNames.add, !isSuperReceiver, args.count == 1, args[0].label != nil,
+           hasDeclaredExactMutableListElementAdd(
+               receiverType: receiverType, sema: sema, knownNames: knownNames
+           ) {
+            // Do not let the legacy element-add path erase an unknown label.
+            // Concrete user receivers and super dispatch keep their own routes.
+            return nil
+        }
         let isSupportedLegacyCollectionFallback = isSupportedCollectionFallbackMember(
             calleeName,
             isIterableReceiver: isIterableReceiver,
@@ -1399,6 +1424,22 @@ extension CallTypeChecker {
         return genericMatch
     }
 
+    private func hasDeclaredExactMutableListElementAdd(
+        receiverType: TypeID,
+        sema: SemaModule,
+        knownNames: KnownCompilerNames
+    ) -> Bool {
+        let ownerFQName = knownNames.kotlinCollectionsMutableListFQName
+        guard let (_, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
+              owner.fqName == ownerFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: ownerFQName + [knownNames.add]).contains { candidate in
+            sema.symbols.isSourceBackedSymbol(candidate)
+                && sema.symbols.parentSymbol(for: candidate) == owner.id
+                && sema.symbols.functionSignature(for: candidate)?.parameterTypes.count == 1
+        }
+    }
+
     private func isCollectionFallbackSelectorArgFunctionTyped(
         _ expr: ExprID,
         ctx: TypeInferenceContext,
@@ -1513,5 +1554,20 @@ extension CallTypeChecker {
             }
         }
         return true
+    }
+
+    private func hasDeclaredMapMember(
+        _ name: InternedString,
+        arity: Int,
+        sema: SemaModule,
+        knownNames: KnownCompilerNames
+    ) -> Bool {
+        let owner = knownNames.kotlinCollectionsMapFQName
+        guard let parent = sema.symbols.lookupNominal(fqName: owner) else { return false }
+        return sema.symbols.lookupAll(fqName: owner + [name]).contains { candidate in
+            sema.symbols.isSourceBackedSymbol(candidate)
+                && sema.symbols.parentSymbol(for: candidate) == parent
+                && sema.symbols.functionSignature(for: candidate)?.parameterTypes.count == arity
+        }
     }
 }

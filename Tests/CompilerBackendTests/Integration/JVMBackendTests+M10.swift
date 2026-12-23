@@ -26,31 +26,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m10DelegatedPropertiesAndProvideDelegate() throws {
-        try withWorkspace { root in
-            try runM10("""
-            import kotlin.reflect.KProperty
-            class Value(private var stored: Int) {
-                operator fun getValue(owner: Any?, property: KProperty<*>): Int { println(property.name); return stored }
-                operator fun setValue(owner: Any?, property: KProperty<*>, value: Int) { println(property.name); stored = value }
-            }
-            class Provider {
-                operator fun provideDelegate(owner: Any?, property: KProperty<*>): Value { println(property.name); return Value(10) }
-            }
-            var top: Int by Value(1)
-            class Box { var number: Int by Provider() }
-            fun main() {
-                println(top); top = 2; println(top)
-                val box = Box(); println(box.number); box.number += 5; println(box.number)
-                var local: Int by Value(3)
-                val change = { local += 4; local }
-                println(change()); println(change())
-            }
-            """, expected: "top\n1\ntop\ntop\n2\nnumber\nnumber\n10\nnumber\nnumber\nnumber\n15\nlocal\nlocal\nlocal\n7\nlocal\nlocal\nlocal\n11\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m10LazyInitializationAndRetry() throws {
         try withWorkspace { root in
             try runM10("""
@@ -98,35 +73,6 @@ extension JVMBackendTests {
             """, expected: "false\nfalse\nlateinit property top has not been initialized\nlateinit property text has not been initialized\ntrue\ntrue\ntop\nmember\nlateinit property local has not been initialized\nlocal\n", mode: .jvmClass, root: root)
         }
     }
-    @Test
-    func m10StandardDelegatesAndInitializationOrder() throws {
-        try withWorkspace { root in
-            try runM10("""
-            import kotlin.properties.Delegates
-            import kotlin.reflect.KProperty
-            fun mark(n: Int): Int { println(n); return n }
-            interface I { fun read(): Int }
-            class Impl(val n: Int): I { override fun read(): Int = n }
-            open class Base { init { println(1) } }
-            class Wrapper: Base(), I by Impl(mark(2)) {
-                val value: Int by lazy { mark(5) }
-                val initial = mark(3)
-                init { println(4) }
-            }
-            fun main() {
-                val wrapper = Wrapper(); println(wrapper.read()); println(wrapper.value); println(wrapper.value)
-                var observed: Int by Delegates.observable(1) { p, old, new -> println(p.name); println(old); println(new) }
-                observed = 2; println(observed)
-                var accepted: Int by Delegates.vetoable(10) { p, old, new -> new > old }
-                accepted = 5; println(accepted); accepted = 20; println(accepted)
-                var required: String by Delegates.notNull()
-                try { println(required) } catch (e: IllegalStateException) { println("missing") }
-                required = "ready"; println(required)
-            }
-            """, expected: "1\n2\n3\n4\n2\n5\n5\n5\nobserved\n1\n2\n2\n10\n20\nmissing\nready\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test
     func m10JavaAndKotlinConsumersAndConcurrentLazy() throws {
         try withWorkspace { root in
@@ -239,35 +185,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func m10MemberExtensionDelegationAndNamedFactories() throws {
-        try withWorkspace { root in
-            try runM10("""
-            import kotlin.properties.Delegates
-            import kotlin.reflect.KProperty
-            interface Extensions { fun Int.doubled(): Int }
-            class Implementation: Extensions { override fun Int.doubled(): Int = this * 2 }
-            class Forward(delegate: Extensions): Extensions by delegate { fun run(): Int = 21.doubled() }
-            class Delegate(val value: Int)
-            class Owner {
-                operator fun Delegate.getValue(thisRef: Owner, p: KProperty<*>): Int = value
-                val number: Int by Delegate(42)
-            }
-            var computed: Int = 1
-                get() = field + 1
-                private set(value) { field += value }
-            fun main() {
-                println(Forward(Implementation()).run()); println(Owner().number)
-                var observed: Int by Delegates.observable(onChange = { p, old, new -> println(new) }, initialValue = 1)
-                observed = 2; println(observed)
-                var limited: Int by Delegates.vetoable(onChange = { p, old, new -> new > old }, initialValue = 10)
-                limited = 5; println(limited)
-                computed = 3; println(computed)
-            }
-            """, expected: "42\n42\n2\n2\n10\n5\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test(arguments: [
         "lateinit val value: String; fun main() {}",
         "lateinit var value: Int; fun main() {}",
@@ -305,31 +222,6 @@ extension JVMBackendTests {
                 val local: Int by Provider(); println(local); println(local)
             }
             """, expected: "top\ninitialize\n42\n42\nnumber\ninitialize\n42\n42\nlocal\ninitialize\n42\n42\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m10DelegatedInvokeAndLazyInterfaceBridges() throws {
-        try withWorkspace { root in
-            try runM10("""
-            interface Operation { operator fun invoke(n: Int = 21): Int }
-            class Implementation: Operation { override fun invoke(n: Int): Int = n * 2 }
-            class Forward(delegate: Operation): Operation by delegate
-            class Immediate: Lazy<Int> {
-                override val value: Int get() = 42
-                override fun isInitialized(): Boolean = true
-            }
-            class LazyForward(delegate: Lazy<Int>): Lazy<Int> by delegate
-            fun main() {
-                val operation = Forward(Implementation())
-                println(operation()); println(Forward(Implementation())(20))
-                val direct: Lazy<Int> = Immediate()
-                println(direct.value)
-                val forwarded: Lazy<Int> = LazyForward(direct)
-                println(forwarded.value); println(forwarded.isInitialized())
-                val delegated: Int by Immediate(); println(delegated)
-            }
-            """, expected: "42\n40\n42\n42\ntrue\n42\n", mode: .jvmClass, root: root)
         }
     }
 

@@ -248,6 +248,27 @@ private fun caseMigratedIterableJoinToAppendsToStringBuilder() {
     println(third.toString())
 }
 
+private class AbstractEmptyDiffCollection : AbstractCollection<String?>() {
+    override val size: Int get() = 1
+    override fun iterator(): Iterator<String?> = emptyList<String?>().iterator()
+}
+
+private fun abstractEmptyDiffIsEmpty(value: Collection<String?>): Boolean = value.isEmpty()
+
+private fun caseAbstractCollectionIsEmptyDispatch() {
+    println(abstractEmptyDiffIsEmpty(AbstractEmptyDiffCollection()))
+}
+
+private fun caseSequenceJoinIntoStringBuilder() {
+    val first = StringBuilder("seed:")
+    sequenceOf(1, 2, 3).joinTo(first, "|", "<", ">")
+    println(first.toString())
+
+    val second = StringBuilder()
+    sequenceOf("a", "b", "c").joinTo(second)
+    println(second.toString())
+}
+
 private fun case_list_array_join_ksp620() {
     val list: List<Int?> = listOf(1, null, 3)
     val array: Array<Int?> = arrayOf(1, null, 3)
@@ -318,6 +339,37 @@ inline fun <reified T : Comparable<T>> sortThree(x: T, y: T, z: T): Triple<T, T,
 private fun caseReifiedInlineGenericSortOnLocallyCreatedMutableList() {
     println(sortThree(3, 1, 2))
 }
+
+private fun caseTripleComponents() {
+    println("[triple_components]")
+    val value = Triple(1, "two", 3L)
+    println(value.first)
+    println(value.second)
+    println(value.third)
+    val (a, b, c) = value
+    println(a)
+    println(b)
+    println(c)
+    val changed = value.copy(first = 1, second = "changed", third = 3L)
+    println(changed.first)
+    println(changed.second)
+    println(changed.third)
+    val nullable = Triple(null, false, 0)
+    println(nullable.first == null)
+    println(nullable.second)
+    println(nullable.third)
+    println(value == Triple(1, "two", 3L))
+    println(value != changed)
+    println(value.hashCode())
+    val parts = value.toList()
+    println(parts.size)
+    println(parts[0])
+    println(parts[1])
+    println(parts[2])
+    val erased: Any = value
+    println(erased is Triple<*, *, *>)
+}
+
 
 private fun casePreservesEmptyCapacityAndCopyConstructors() {
     val empty = ArrayList<Int>()
@@ -775,6 +827,51 @@ private fun case_list_binary_search() {
     println(list.binarySearch(5))
 }
 
+// KUU-1306: source-backed selectors use the erased function-value ABI.
+private data class SearchEntry(val key: Int)
+
+private fun entryKey(entry: SearchEntry): Int = entry.key
+
+private fun caseListBinarySearchGenericSelectors() {
+    val numbers = listOf(1, 3, 5, 7)
+    println(numbers.binarySearchBy(5) { it })
+    println(numbers.binarySearchBy(4) { it })
+    println(numbers.binarySearchBy(5, 1) { it })
+    println(numbers.binarySearchBy(5, 1, 3) { it })
+    println(numbers.binarySearchBy(5, fromIndex = 0, toIndex = 2, selector = { it }))
+    val offset = 10
+    println(numbers.binarySearchBy(15) { it + offset })
+    val selector: (Int) -> Int = { it + offset }
+    println(numbers.binarySearchBy(15, selector = selector))
+    println(listOf(SearchEntry(1), SearchEntry(3), SearchEntry(5)).binarySearchBy(3, selector = ::entryKey))
+    println(listOf(1L, 3L, 5L).binarySearchBy(3L) { it })
+    println(listOf(1.0, 3.0, 5.0).binarySearchBy(3.0) { it })
+    println(listOf("a", "bb", "ccc").binarySearchBy("bb") { it })
+    println(listOf("a", "bb", "ccc").binarySearchBy(2) { it.length })
+    println(emptyList<Int>().binarySearchBy(5) { it })
+    println(numbers.binarySearchBy(5, 2, 2) { it })
+    try {
+        numbers.binarySearchBy(5) { throw IllegalStateException("selector") }
+    } catch (e: IllegalStateException) {
+        println("selector threw")
+    }
+}
+
+private fun caseListBinarySearchOverloads() {
+    val nums = listOf(1, 3, 5, 7, 9)
+    println(nums.binarySearch(5))
+    println(nums.binarySearch(4))
+    println(nums.binarySearch(5, 1, 4))
+    println(nums.binarySearch { it - 7 })
+    println(nums.binarySearchBy(7) { it })
+    val natural = naturalOrder<Int>()
+    println(nums.binarySearch(6, natural))
+    println(nums.binarySearch(3, natural, fromIndex = 2))
+    println(nums.binarySearch(9, natural, toIndex = 4))
+    println(nums.binarySearch(6, natural, toIndex = 4))
+    println(nums.binarySearch(6, natural, fromIndex = 1, toIndex = 4))
+}
+
 private fun caseIteratorNextPastEnd() {
     val listIt = listOf(1).iterator()
     println("first=${listIt.next()}")
@@ -1185,7 +1282,7 @@ private fun case_list_comparator_consumers() {
     })
 
     val mutableValues = mutableListOf("a", "bb", "ccc", "dddd")
-    mutableValues.sortWith(comparator)
+    mutableValues.sortWith(comparator = comparator)
     println(mutableValues)
 }
 
@@ -1269,6 +1366,20 @@ private fun case_list_filter_is_instance() {
     println(values.filterIsInstance<Int>())
 }
 
+private fun caseReifiedFilterDestinationUsesDeclaredTypeArguments() {
+    val mixed: Iterable<Any?> = listOf("a", 7, null, "b")
+    val destination = mutableListOf("start")
+    println(mixed.filterIsInstanceTo(destination = destination) === destination)
+    println(destination)
+    val indexed = mixed.asSequence()
+    val destination2 = mutableListOf<Int>()
+    println(indexed.filterIsInstanceTo(destination = destination2) === destination2)
+    println(destination2)
+    val destination3 = mutableListOf<Any>()
+    println(mixed.filterIsInstanceTo<String, MutableList<Any>>(destination = destination3) === destination3)
+    println(destination3)
+}
+
 private fun caseCodegenCollectionPlusHandlesListAndMapVariants() {
     val values = listOf(1, 2)
     println(values + 3)
@@ -1284,6 +1395,23 @@ private fun caseCodegenCollectionPlusHandlesListAndMapVariants() {
 private fun caseCodegenCollectionPlusElementAppendsElementToIterableAsList() {
     println(listOf(1, 2).plusElement(3))
     println(setOf("a", "b").plusElement("c"))
+}
+
+private fun caseDeclaredMutableListShuffle() {
+    val values = mutableListOf(1, 2, 3, 4, 5)
+    values.shuffle(random = kotlin.random.Random(7))
+    println(values)
+    val another = mutableListOf(1, 2, 3, 4, 5)
+    another.shuffle(kotlin.random.Random(7))
+    println(another == values)
+    val single = mutableListOf("same")
+    single.shuffle()
+    println(single)
+    val empty = mutableListOf<Int>()
+    empty.shuffle()
+    println(empty)
+    val nullable: MutableList<Int>? = null
+    println(nullable?.shuffle(random = kotlin.random.Random(8)))
 }
 
 private fun caseCodegenCollectionRandomReadsCollectionReceivers() {
@@ -1897,6 +2025,26 @@ private fun printSingle(values: List<Int>) {
 private fun caseCodegenListSingleUsesRuntimeHelper() {
     printSingle(listOf(42))
     println(listOf("only").single())
+}
+
+private fun caseListDirectGetAndContainment() {
+    val list = listOf(1, 2, 3)
+    println(list.size)
+    println(list.get(0))
+    println(list.get(1))
+    println(list.get(2))
+    println(list.contains(2))
+    println(list.contains(5))
+    println(list.isEmpty())
+}
+
+private fun caseListDirectComponentAccessors() {
+    val values = listOf("a", "b", "c", "d", "e")
+    println(values.component1())
+    println(values.component2())
+    println(values.component3())
+    println(values.component4())
+    println(values.component5())
 }
 
 private fun case_list_ksp429_surface() {
@@ -2711,6 +2859,16 @@ private fun case_list_search_predicates() {
     println(6 !in nums)
 }
 
+private fun caseMutableListRemoveAtChecksBounds() {
+    val values = mutableListOf(1, 2)
+    try {
+        values.removeAt(5)
+        println("not thrown")
+    } catch (e: IndexOutOfBoundsException) {
+        println("caught")
+    }
+}
+
 private fun caseCodegenCollectionRemoveLastOrNullMutatesMutableList() {
     val values = mutableListOf(10, 20)
     println(values.removeLastOrNull() ?: -1)
@@ -2815,6 +2973,13 @@ private fun caseTestCodegenListSumByUsesListRuntime() {
     println(emptyList<Int>().sumBy { it * 10 })
 }
 
+private fun caseNaturalSortLexicalExtensions() {
+    fun List<Int>.sorted(): String = "list-local"
+    fun Set<Int>.sortedDescending(): String = "set-local"
+    println(listOf(1, 2, 3).sorted())
+    println(setOf(1, 2, 3).sortedDescending())
+}
+
 private fun case_list_sorted_variants() {
     val list = listOf(3, 1, 4, 1, 5, 9, 2, 6)
 
@@ -2852,6 +3017,28 @@ private fun case_list_sorted_variants() {
     // sortedWith stability: equal elements keep original order
     val pairs = listOf("b2", "a1", "a2", "b1")
     println(pairs.sortedWith(compareBy { it[0] }))
+}
+
+private fun caseTopLevelGenericMaxOf() {
+    println(maxOf("b", "a") == "b")
+    println(maxOf("d", "b", "a", "c") == "d")
+}
+
+private fun caseIntListMaxOfOrNull() {
+    val values = listOf(-3, 1, 2)
+    println(values.maxOfOrNull { it * it })
+    println(emptyList<Int>().maxOfOrNull { it * it })
+}
+
+private fun caseIterableFirstNotNullOfMiss() {
+    val result: String = listOf(1, 2, 3).firstNotNullOf { if (it > 1) "hit" else null }
+    println(result)
+    try {
+        listOf(1, 3, 5).firstNotNullOf { if (it % 2 == 0) it else null }
+        println("missing")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
 }
 
 private fun case_list_sumof_maxby_minby() {
@@ -3117,6 +3304,7 @@ private fun caseCollectionWindowedNamedArgumentsAndCallableValues() {
     })
     printTransformedWindows(numbers, transform)
     println(numbers.windowed(size = 3) { window -> window.sum() })
+    println(numbers.windowed(size = 3, transform = transform))
 }
 
 fun printTransformedWindows(numbers: Iterable<Int>, transform: (List<Int>) -> Int) {
@@ -3860,6 +4048,27 @@ private fun caseMapGetOrDefaultEmptyMap() {
     println(empty.getOrDefault("key", 42))
 }
 
+private fun lexicalMapAsSequenceControl(mutable: Map<Int, String?>): String {
+    fun Map<Int, String?>.asSequence(tag: String): String = tag + ":" + size
+    return mutable.asSequence("custom")
+}
+
+private fun caseDeclaredMapAsSequence() {
+    val mutable = linkedMapOf<Int, String?>(1 to "one")
+    val map: Map<out Number, String?> = mutable
+    val seq: Sequence<Map.Entry<Number, String?>> = map.asSequence()
+    mutable[2] = null
+    println(seq.map { it.key.toInt() to it.value }.toList())
+    mutable[3] = "three"
+    println(seq.map { it.key.toInt() to it.value }.toList())
+    println(lexicalMapAsSequenceControl(mutable))
+    val empty: Map<Int, String?> = emptyMap()
+    println(empty.asSequence().toList())
+    val absent: Map<out Number, String?>? = null
+    println(absent?.asSequence()?.count())
+    println(listOf(3, 7).asSequence().toList())
+}
+
 private fun caseMapFlatMapTransformsAllEntries() {
     val map = mapOf("a" to 1, "b" to 2)
     val result = map.flatMap { listOf("${it.key}:${it.value}") }
@@ -4228,6 +4437,63 @@ private fun case_set_hof_for_each() {
     var sum = 0
     setOf(1, 2, 3).forEach { sum += it }
     println(sum)
+}
+
+private fun case_set_factory_deduplication_and_mutation() {
+    val set = setOf(1, 2, 2, 3)
+    println(set)
+    println(set.size)
+    println(set.contains(2))
+    println(set.isEmpty())
+
+    val mutable = mutableSetOf(1, 2)
+    println(mutable.add(2))
+    println(mutable.add(3))
+    println(mutable.remove(1))
+    println(mutable)
+    println(emptySet<Int>().isEmpty())
+}
+
+private fun case_set_of_not_null_deduplication() {
+    val values = setOfNotNull("a", null, "b", null, "a")
+    println(values)
+    println(values.size)
+
+    val empty = setOfNotNull<String>(null)
+    println(empty)
+    println(empty.isEmpty())
+}
+
+private var singletonSetFactoryEvaluations = 0
+
+private fun nextSingletonSetFactoryValue(): String {
+    singletonSetFactoryEvaluations += 1
+    return "a"
+}
+
+private fun case_singleton_set_factory_evaluation() {
+    val singleton = setOf(nextSingletonSetFactoryValue())
+    val nullable: Set<String?> = setOf(null)
+    val nonNull = setOfNotNull(nextSingletonSetFactoryValue())
+    val empty = setOfNotNull<String>(null)
+
+    println(singleton)
+    println(singleton.contains("a"))
+    println(singleton.size)
+    println(nullable.contains(null))
+    println(nonNull)
+    println(empty.isEmpty())
+    println(singletonSetFactoryEvaluations)
+}
+
+private fun case_mutable_set_add_all_collections() {
+    val values = mutableSetOf(1, 2)
+    println(values.addAll(listOf(2, 3, 4)))
+    println(values)
+    println(values.addAll(setOf(4, 5)))
+    println(values)
+    values.clear()
+    println(values)
 }
 
 private fun case_stdlib_kotlin_collections_Set_n() {
@@ -5570,6 +5836,12 @@ private fun caseIterableZipTransformPreservesNonLocalReturn() {
     println(returnFromCollectionZip(listOf(1, 2, 3)))
 }
 
+private fun caseComparableMaxOfThroughNativeArtifact() {
+    println(maxOf("banana", "apple"))
+    println(maxOf("cherry", "apple", "banana"))
+    println(maxOf("date", "banana", "apple", "cherry"))
+}
+
 private fun caseCodegenCompilesComparableMinOfEdgeCases() {
     // 2-arg Comparable minOf
     println(minOf("banana", "apple"))
@@ -5916,7 +6188,57 @@ private fun caseCollectionZip() {
     }
 }
 
+private fun toList(values: List<Int>): Int = 91 + values.size
+private fun toList(values: Sequence<Int>): Int = 41 + values.count()
+private fun toList(values: IntRange): Int = 71 + values.first
+private fun caseDeclaredTopLevelToListCalls() {
+    println(toList(listOf(1, 2)))
+    println(toList((1..5).filter { it > 3 }))
+    println(toList(sequenceOf(1, 2, 3)))
+    println(toList(1..4))
+    println((1..4).toList())
+}
+
+private fun asSequence(values: List<Int>): Int = 100 + values.size
+private fun map(values: Sequence<Int>, transform: (Int) -> Int): Int = transform(20) + values.count()
+private fun filter(values: List<Int>, predicate: (Int) -> Boolean): Int =
+    if (predicate(7)) 39 + values.size else -1
+private fun constrainOnce(values: Sequence<Int>): Int = 60 + values.count()
+private fun contains(values: IntRange, value: Int): String = if (value in values) "yes" else "no"
+private fun caseExplicitCollectionArguments() {
+    println(asSequence(listOf(1, 2)))
+    println(map(sequenceOf(1, 2, 3)) { it * 2 })
+    println(filter(listOf(4, 5)) { it == 7 })
+    println(constrainOnce(sequenceOf(1, 2)))
+    println(contains(1..5, 4))
+    println(listOf(1, 2).asSequence().map { it + 1 }.toList())
+}
+
+private fun iterator(values: List<Int>): String = "user:" + values.size
+private fun listIterator(values: List<Int>): Int = 700 + values.size
+private fun hasPrevious(values: ListIterator<Int>): String = "user:" + values.nextIndex()
+private fun iterator(values: UIntRange): UInt = values.last
+private fun caseExplicitIteratorArguments() {
+    println(iterator(listOf(1, 2)))
+    println(listIterator(listOf(1, 2, 3)))
+    println(hasPrevious(listOf(1, 2).listIterator()))
+    println(iterator(2u..5u))
+    val values = listOf(4, 5).listIterator(1)
+    println(values.previous())
+    println(values.next())
+}
+
 fun main() {
+    println("[list_binary_search_overloads]")
+    caseListBinarySearchOverloads()
+    println("[list_binary_search_generic_selectors]")
+    caseListBinarySearchGenericSelectors()
+    println("[declared_top_level_to_list_calls]")
+    caseDeclaredTopLevelToListCalls()
+    println("[explicit_collection_arguments]")
+    caseExplicitCollectionArguments()
+    println("[explicit_iterator_arguments]")
+    caseExplicitIteratorArguments()
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")
@@ -5982,6 +6304,7 @@ fun main() {
     caseCodegenMutableListSortMutatesPrimitiveAndObjectListsInPlace()
     println("[reified_inline_generic_sort_on_locally_created_mutable_list]")
     caseReifiedInlineGenericSortOnLocallyCreatedMutableList()
+    caseTripleComponents()
     println("[preserves_empty_capacity_and_copy_constructors]")
     casePreservesEmptyCapacityAndCopyConstructors()
     println("[migrated_mutable_list_fill_uses_runtime_helper]")
@@ -6016,10 +6339,16 @@ fun main() {
     caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite()
     println("[filter_and_transform_preserve_insertion_order]")
     caseFilterAndTransformPreserveInsertionOrder()
+    println("[declared_map_filter_destinations]")
+    caseDeclaredMapFilterDestinations()
     println("[map_and_flat_map_return_lists_in_iteration_order_while_filter_and_transform_return_maps]")
     caseMapAndFlatMapReturnListsInIterationOrderWhileFilterAndTransformReturnMaps()
+    println("[declared_map_count]")
+    caseDeclaredMapCount()
     println("[lambda_exceptions_propagate_out_of_map_values_and_filter]")
     caseLambdaExceptionsPropagateOutOfMapValuesAndFilter()
+    println("[declared_map_transform_destinations]")
+    caseDeclaredMapTransformDestinations()
     println("[list_binary_search]")
     case_list_binary_search()
     println("[codegen_collection_constructors_copy_source_elements]")
@@ -6128,12 +6457,16 @@ fun main() {
     case_list_indexed_foreach_map_filter()
     println("[list_filter_is_instance]")
     case_list_filter_is_instance()
+    println("[filter_destination_uses_declared_reified_type]")
+    caseReifiedFilterDestinationUsesDeclaredTypeArguments()
     println("[list_fold_right]")
     case_list_fold_right()
     println("[codegen_collection_plus_handles_list_and_map_variants]")
     caseCodegenCollectionPlusHandlesListAndMapVariants()
     println("[codegen_collection_plus_element_appends_element_to_iterable_as_list]")
     caseCodegenCollectionPlusElementAppendsElementToIterableAsList()
+    println("[declared_mutable_list_shuffle]")
+    caseDeclaredMutableListShuffle()
     println("[codegen_collection_random_reads_collection_receivers]")
     caseCodegenCollectionRandomReadsCollectionReceivers()
     println("[codegen_collection_random_or_null_reads_collection_receivers]")
@@ -6192,6 +6525,10 @@ fun main() {
     caseMigratedMutableCollectionChecksAndCastsMatchKotlin()
     println("[list_ksp429_surface]")
     case_list_ksp429_surface()
+    println("[ListDirectGetAndContainment]")
+    caseListDirectGetAndContainment()
+    println("[ListDirectComponentAccessors]")
+    caseListDirectComponentAccessors()
     println("[codegen_collection_running_fold_indexed_uses_list_runtime]")
     caseCodegenCollectionRunningFoldIndexedUsesListRuntime()
     println("[codegen_collection_running_reduce_uses_list_runtime_for_parameter_receiver]")
@@ -6216,6 +6553,10 @@ fun main() {
     caseListSortExtremaPreserveComparatorSelectorAndEqualRankOrder()
     println("[migrated_iterable_join_to_appends_to_string_builder]")
     caseMigratedIterableJoinToAppendsToStringBuilder()
+    println("[AbstractCollectionIsEmptyDispatch]")
+    caseAbstractCollectionIsEmptyDispatch()
+    println("[SequenceJoinIntoStringBuilder]")
+    caseSequenceJoinIntoStringBuilder()
     println("[generic_list_sorting_boxes_callable_reference_keys]")
     caseGenericListSortingBoxesCallableReferenceKeys()
     println("[migrated_list_sortedwith_standard_comparators]")
@@ -6309,6 +6650,8 @@ fun main() {
     case_list_slice()
     println("[codegen_collection_remove_last_or_null_mutates_mutable_list]")
     caseCodegenCollectionRemoveLastOrNullMutatesMutableList()
+    println("[mutable_list_remove_at_checks_bounds]")
+    caseMutableListRemoveAtChecksBounds()
     println("[codegen_collection_require_no_nulls_checks_iterable_receivers]")
     caseCodegenCollectionRequireNoNullsChecksIterableReceivers()
     println("[codegen_collection_running_fold_uses_list_runtime]")
@@ -6319,6 +6662,8 @@ fun main() {
     case_list_sort_max_min()
     println("[list_sorted_variants]")
     case_list_sorted_variants()
+    println("[natural_sort_lexical_extensions]")
+    caseNaturalSortLexicalExtensions()
     println("[codegen_list_sorted_by_descending_uses_primitive_and_object_selector_paths]")
     caseTestCodegenListSortedByDescendingUsesPrimitiveAndObjectSelectorPaths()
     println("[codegen_list_sorted_by_uses_primitive_and_object_selector_paths]")
@@ -6331,6 +6676,12 @@ fun main() {
     caseTestCodegenListSumByUsesListRuntime()
     println("[list_sumof_maxby_minby]")
     case_list_sumof_maxby_minby()
+    println("[TopLevelGenericMaxOf]")
+    caseTopLevelGenericMaxOf()
+    println("[IntListMaxOfOrNull]")
+    caseIntListMaxOfOrNull()
+    println("[IterableFirstNotNullOfMiss]")
+    caseIterableFirstNotNullOfMiss()
     println("[CollectionWindowedEdgeCases]")
     caseCollectionWindowedEdgeCases()
     println("[CollectionChunkedEdgeCases]")
@@ -6417,6 +6768,8 @@ fun main() {
     caseMapGetOrDefaultKeyAbsent()
     println("[MapGetOrDefaultEmptyMap]")
     caseMapGetOrDefaultEmptyMap()
+    println("[declared_map_as_sequence]")
+    caseDeclaredMapAsSequence()
     println("[MapFlatMapTransformsAllEntries]")
     caseMapFlatMapTransformsAllEntries()
     println("[MapFlatMapEmptyMap]")
@@ -6462,6 +6815,14 @@ fun main() {
     case_mutable_to_readonly_map_cast()
     println("[stdlib_kotlin_collections_MutableMap_n]")
     case_stdlib_kotlin_collections_MutableMap_n()
+    println("[set_factory_deduplication_and_mutation]")
+    case_set_factory_deduplication_and_mutation()
+    println("[set_of_not_null_deduplication]")
+    case_set_of_not_null_deduplication()
+    println("[singleton_set_factory_evaluation]")
+    case_singleton_set_factory_evaluation()
+    println("[mutable_set_add_all_collections]")
+    case_mutable_set_add_all_collections()
     println("[stdlib_kotlin_collections_Set_n]")
     case_stdlib_kotlin_collections_Set_n()
     println("[set_hof_filter]")
@@ -6610,10 +6971,26 @@ fun main() {
     caseIterableZipTransformPreservesNonLocalReturn()
     println("[codegen_compiles_comparable_min_of_edge_cases]")
     caseCodegenCompilesComparableMinOfEdgeCases()
+    println("[comparable_max_of_through_native_artifact]")
+    caseComparableMaxOfThroughNativeArtifact()
     println("[stdlib_kotlin_collections_n_linked]")
     case_stdlib_kotlin_collections_n_linked()
     println("[stdlib_kotlin_collections_n_on]")
     case_stdlib_kotlin_collections_n_on()
+}
+
+private fun caseDeclaredMapFilterDestinations() {
+    val source: Map<out Number, String?> = linkedMapOf(2 to "ok", 7 to null, 11 to "keep")
+    val keep = linkedMapOf<Any, Any?>("existing" to "x")
+    val rejected = linkedMapOf<Any, Any?>("existing" to "x")
+    val kept = source.filterTo(predicate = { it.value != null }, destination = keep)
+    val dropped = source.filterNotTo(predicate = { it.value != null }, destination = rejected)
+    println(kept === keep)
+    println(dropped === rejected)
+    println(kept)
+    println(dropped)
+    println(source.filterTo(mutableMapOf()) { it.key.toInt() >= 7 })
+    println(source.filterNotTo(mutableMapOf()) { it.value == null })
 }
 
 private fun caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite() {
@@ -6628,6 +7005,26 @@ private fun caseFilterAndTransformPreserveInsertionOrder() {
     println(m.filterKeys { it != 1 }.keys.joinToString(","))
     println(m.filterValues { it != "a" }.keys.joinToString(","))
     println(m.mapValues { it.value.uppercase() }.keys.joinToString(","))
+}
+
+private fun positiveMapCountEntry(entry: Map.Entry<Number, String?>): Boolean = entry.key.toInt() > 0 && entry.value != null
+private fun caseDeclaredMapCount() {
+    val source: Map<out Number, String?> = linkedMapOf(2 to "ok", -1 to "negative", 7 to null, 11 to "keep")
+    println(source.count())
+    val observed = mutableListOf<Number>()
+    println(source.count(predicate = { observed.add(it.key); positiveMapCountEntry(it) }))
+    println(observed)
+    println(source.count(::positiveMapCountEntry))
+    println(emptyMap<Int, String>().count())
+    val custom = object : AbstractMap<Int, String>() {
+        override val entries: Set<Map.Entry<Int, String>> get() = emptySet()
+        override val size: Int get() = 41
+    }
+    println(custom.count())
+    val widened: Map<Int, String> = custom
+    println(widened.count())
+    println(listOf(2,7,11).count { it > 5 })
+    println(sequenceOf(2,7,11).count { it > 5 })
 }
 
 private fun caseMapAndFlatMapReturnListsInIterationOrderWhileFilterAndTransformReturnMaps() {
@@ -6658,4 +7055,20 @@ private fun caseLambdaExceptionsPropagateOutOfMapValuesAndFilter() {
     } catch (e: RuntimeException) {
         println("filter-caught: ${e.message}")
     }
+}
+
+private fun caseDeclaredMapTransformDestinations() {
+    val source: Map<out Number, Int> = linkedMapOf(2 to 3, 7 to 11)
+    val keys = linkedMapOf<Any, Number>("old" to 0)
+    val values = linkedMapOf<Number, Any>(0 to "old")
+    val names = source.mapKeysTo(transform = { "key:${it.key}" }, destination = keys)
+    val mapped = source.mapValuesTo(transform = { it.value.toString() }, destination = values)
+    println(names === keys)
+    println(mapped === values)
+    println(names)
+    println(mapped)
+
+    val nullable: Map<Int, String?> = linkedMapOf(2 to "ok", 7 to null)
+    println(nullable.mapKeysTo(transform = { "key:${it.key}" }, destination = mutableMapOf()))
+    println(nullable.mapValuesTo(mutableMapOf()) { it.value?.length })
 }
