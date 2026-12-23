@@ -407,6 +407,64 @@ private fun caseSequenceConversionsAfterSorting() {
     println(sequence.sortedWith(descending).toList())
 }
 
+private class SequenceComparatorReplayItem(val key: Int, val name: String)
+
+private fun caseSequenceComparatorSortReplay() {
+    var reads = 0
+    var comparisons = 0
+    val values = mutableListOf(3, 1, 2)
+    val ordered = values.asSequence().map {
+        reads++
+        it
+    }.sortedWith(Comparator { a, b ->
+        comparisons++
+        a.compareTo(b)
+    })
+    println("create:$reads:$comparisons")
+    val first = ordered.iterator()
+    println("iterator:$reads:${comparisons > 0}")
+    println("first:${first.next()}:$reads")
+    val previous = comparisons
+    values.add(0)
+    val second = ordered.iterator()
+    println("replay:$reads:${comparisons > previous}:${second.next()}")
+    println("original:${first.next()}:${first.next()}:${first.hasNext()}")
+
+    val items = sequenceOf(
+        SequenceComparatorReplayItem(2, "a"), SequenceComparatorReplayItem(1, "b"),
+        SequenceComparatorReplayItem(2, "c"), SequenceComparatorReplayItem(1, "d")
+    )
+    val comparator: Comparator<SequenceComparatorReplayItem> = Comparator { a, b -> a.key.compareTo(b.key) }
+    val stable = items.sortedWith(comparator)
+    println(stable.map { it.name }.toList())
+    println(stable.map { it.name }.toList())
+    println(emptySequence<Int>().sortedWith(Comparator { a, b -> a.compareTo(b) }).toList())
+
+    var attempts = 0
+    val failing = sequenceOf(2, 1).sortedWith(Comparator { a, b ->
+        attempts++
+        if (attempts == 1) throw IllegalStateException("first")
+        a.compareTo(b)
+    })
+    println("attempts-at-create:$attempts")
+    try {
+        failing.iterator()
+        println("unexpected")
+    } catch (e: IllegalStateException) {
+        println("caught:${e.message}")
+    }
+    println("retry:${failing.toList()}:${attempts > 1}")
+
+    val once = sequenceOf(2, 1).constrainOnce().sortedWith(Comparator { a, b -> a.compareTo(b) })
+    println(once.toList())
+    try {
+        once.iterator()
+        println("unexpected-once")
+    } catch (e: IllegalStateException) {
+        println("once-rejected")
+    }
+}
+
 private fun caseSequenceIdentityLazyIterator() {
     val iterable = sequenceOf(1, 2, 3).asIterable()
     println(iterable.toList())
@@ -2335,6 +2393,8 @@ fun main() {
     caseArtifactSequenceReduceSharedPath()
     println("[SequenceConversionsAfterSorting]")
     caseSequenceConversionsAfterSorting()
+    println("[sequence_comparator_sort_replay]")
+    caseSequenceComparatorSortReplay()
     println("[SequenceIdentityLazyIterator]")
     caseSequenceIdentityLazyIterator()
     println("[SequenceAsIterableConsumer]")

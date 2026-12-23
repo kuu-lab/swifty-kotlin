@@ -11,9 +11,9 @@ import kotlin.internal.mergeSortWith
 // Migration source:
 //   Sources/Runtime/RuntimeSequence.swift
 
-// Natural sorting is stateful but lazy: a fresh sorted buffer is created
+// Sequence sorting is stateful but lazy: a fresh sorted buffer is created
 // when each iterator is requested, not when the sequence is constructed.
-private fun <T> Sequence<T>.naturalSortedSequence(comparator: Comparator<in T>): Sequence<T> {
+private fun <T> Sequence<T>.sortedSequenceWith(comparator: Comparator<in T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> {
@@ -25,7 +25,7 @@ private fun <T> Sequence<T>.naturalSortedSequence(comparator: Comparator<in T>):
 }
 
 public fun <T : Comparable<T>> Sequence<T>.sorted(): Sequence<T> =
-    naturalSortedSequence(naturalOrder())
+    sortedSequenceWith(naturalOrder())
 
 public fun <T, R : Comparable<R>> Sequence<T>.sortedBy(selector: (T) -> R): Sequence<T> {
     val decorated = mutableListOf<Pair<R, T>>()
@@ -54,22 +54,7 @@ public fun <T, R : Comparable<R>> Sequence<T>.sortedByDescending(selector: (T) -
 }
 
 public fun <T : Comparable<T>> Sequence<T>.sortedDescending(): Sequence<T> =
-    naturalSortedSequence(reverseOrder())
+    sortedSequenceWith(reverseOrder())
 
-public fun <T> Sequence<T>.sortedWith(comparator: Comparator<in T>): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        var sorted: MutableList<T>? = null
-
-        override fun iterator(): Iterator<T> {
-            val existing = sorted
-            if (existing != null) {
-                return existing.iterator()
-            }
-            val fresh = source.toMutableList()
-            fresh.mergeSortWith(comparator)
-            sorted = fresh
-            return fresh.iterator()
-        }
-    }
-}
+public fun <T> Sequence<T>.sortedWith(comparator: Comparator<in T>): Sequence<T> =
+    sortedSequenceWith(comparator)
