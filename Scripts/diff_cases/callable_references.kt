@@ -3,6 +3,7 @@ import kotlin.reflect.KCallable
 import kotlin.reflect.KMutableProperty
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty
+import kotlin.reflect.KProperty0
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.*
 import kotlin.reflect.full.primaryConstructor
@@ -659,6 +660,55 @@ class Tagged
 
 class Plain
 
+private annotation class A(val v: Int = 1)
+private annotation class B
+@A
+private class AnnotationIdentityTagged
+private fun AnnotationIdentityshow(annotation: Annotation) {
+    println(annotation.annotationClass)
+    println(annotation.annotationClass.simpleName)
+}
+private fun caseAnnotationClass() {
+    println(A().annotationClass)
+    AnnotationIdentityshow(A())
+    AnnotationIdentityshow(B())
+    val annotation: Annotation? = B()
+    println(annotation?.annotationClass?.simpleName)
+    println(AnnotationIdentityTagged::class.annotations[0].annotationClass)
+}
+
+private class CompanionRefProbeSample {
+    companion object {
+        const val maxValue = 1
+        val ordinary = 2
+    }
+}
+
+private class CompanionRefProbeHolder(val value: Int)
+
+private fun CompanionRefProbetake(property: KProperty0<Int>): Int = property.get()
+private fun CompanionRefProbetakeInstance(property: KProperty1<CompanionRefProbeHolder, Int>): Int = property.get(CompanionRefProbeHolder(1))
+
+private abstract class CompanionRefProbeChecker {
+    fun check(): String = run(CompanionRefProbeSample::maxValue, { value -> value == 1 })
+    abstract fun <T1> run(method: KProperty0<T1>, fn: (T1) -> Boolean): String
+}
+
+private fun CompanionRefProbebox(): String {
+    val original = object : CompanionRefProbeChecker() {
+        override fun <T1> run(method: KProperty0<T1>, fn: (T1) -> Boolean): String =
+            if (fn(method.get())) "OK" else "FAIL"
+    }.check()
+    val minimal = CompanionRefProbetake(CompanionRefProbeSample::maxValue)
+    val direct = CompanionRefProbeSample.maxValue + CompanionRefProbeSample.ordinary
+    val instance = CompanionRefProbetakeInstance(CompanionRefProbeHolder::value)
+    return if (original == "OK" && minimal == 1 && direct == 3 && instance == 1) "OK" else "FAIL"
+}
+
+private fun caseCompanionPropertyCallableReference() {
+    println(CompanionRefProbebox())
+}
+
 private fun caseAnnotationReflectionHidesCompilerMetadata() {
     println(Tagged::class.annotations.size)
     println(Plain::class.annotations.size)
@@ -667,6 +717,10 @@ private fun caseAnnotationReflectionHidesCompilerMetadata() {
 fun main() {
     println("[annotation_reflection_hides_compiler_metadata]")
     caseAnnotationReflectionHidesCompilerMetadata()
+    println("[annotation_instance_class_identity]")
+    caseAnnotationClass()
+    println("[companion_property_callable_reference]")
+    caseCompanionPropertyCallableReference()
     println("[kuu_4092_boolean_bitwise_reference]")
     caseKUU4092BooleanBitwiseReference()
     println("[kuu_2341_boolean_not_reference]")
