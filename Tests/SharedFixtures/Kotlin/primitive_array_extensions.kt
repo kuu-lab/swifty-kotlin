@@ -74,7 +74,7 @@ fun main() {
         println(a.average())
         println(a.copyOf(0).average().isNaN())
         a.forEachIndexed { i, v -> println("$i:$v") }
-        a.fill(a[1], 1, 3)
+        a.fill(toIndex = 3, element = a[1], fromIndex = 1)
         println(a.toList())
         a.fill(a[0], fromIndex = 0, toIndex = 0)
         a.fill(a[1])
@@ -124,7 +124,7 @@ fun main() {
         println(a.average())
         println(a.copyOf(0).average().isNaN())
         a.forEachIndexed { i, v -> println("$i:$v") }
-        a.fill(a[1], 1, 3)
+        a.fill(toIndex = 3, element = a[1], fromIndex = 1)
         println(a.toList())
         a.fill(a[0], fromIndex = 0, toIndex = 0)
         a.fill(a[1])
@@ -174,7 +174,7 @@ fun main() {
         println(a.average())
         println(a.copyOf(0).average().isNaN())
         a.forEachIndexed { i, v -> println("$i:$v") }
-        a.fill(a[1], 1, 3)
+        a.fill(toIndex = 3, element = a[1], fromIndex = 1)
         println(a.toList())
         a.fill(a[0], fromIndex = 0, toIndex = 0)
         a.fill(a[1])
@@ -224,7 +224,7 @@ fun main() {
         println(a.average())
         println(a.copyOf(0).average().isNaN())
         a.forEachIndexed { i, v -> println("$i:$v") }
-        a.fill(a[1], 1, 3)
+        a.fill(toIndex = 3, element = a[1], fromIndex = 1)
         println(a.toList())
         a.fill(a[0], fromIndex = 0, toIndex = 0)
         a.fill(a[1])
@@ -272,7 +272,7 @@ fun main() {
         println(a.copyOf(0).minOrNull())
         println(a.copyOf(0).maxOrNull())
         a.forEachIndexed { i, v -> println("$i:$v") }
-        a.fill(a[1], 1, 3)
+        a.fill(toIndex = 3, element = a[1], fromIndex = 1)
         println(a.toList())
         a.fill(a[0], fromIndex = 0, toIndex = 0)
         a.fill(a[1])
@@ -314,7 +314,7 @@ fun main() {
         println(a.indexOf(a[1]))
         println(a.lastIndexOf(a[1]))
         a.forEachIndexed { i, v -> println("$i:$v") }
-        a.fill(a[1], 1, 3)
+        a.fill(toIndex = 3, element = a[1], fromIndex = 1)
         println(a.toList())
         a.fill(a[0], fromIndex = 0, toIndex = 0)
         a.fill(a[1])
@@ -362,7 +362,7 @@ fun main() {
         println(a.average())
         println(a.copyOf(0).average().isNaN())
         a.forEachIndexed { i, v -> println("$i:$v") }
-        a.fill(a[1], 1, 3)
+        a.fill(toIndex = 3, element = a[1], fromIndex = 1)
         println(a.toList())
         a.fill(a[0], fromIndex = 0, toIndex = 0)
         a.fill(a[1])
@@ -410,7 +410,7 @@ fun main() {
         println(a.average())
         println(a.copyOf(0).average().isNaN())
         a.forEachIndexed { i, v -> println("$i:$v") }
-        a.fill(a[1], 1, 3)
+        a.fill(toIndex = 3, element = a[1], fromIndex = 1)
         println(a.toList())
         a.fill(a[0], fromIndex = 0, toIndex = 0)
         a.fill(a[1])

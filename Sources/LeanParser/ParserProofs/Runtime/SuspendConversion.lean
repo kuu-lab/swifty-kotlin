@@ -1,4 +1,4 @@
-import ParserProofs.SuspendConversion
+import ParserProofs.SuspendFunctionPlans
 
 namespace ParserProofs.Runtime.SuspendConversion
 
