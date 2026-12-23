@@ -204,10 +204,6 @@ extension CallTypeChecker {
         let resultType: TypeID? = switch (calleeName, args.count) {
         case (knownNames.indexOfFirst, 1), (knownNames.indexOfLast, 1):
             sema.types.intType
-        case (knownNames.trim, 1),
-             (knownNames.trimStart, 1),
-             (knownNames.trimEnd, 1):
-            sema.types.stringType
         case (knownNames.ifBlank, 1), (knownNames.ifEmpty, 1):
             sema.types.stringType
         case (knownNames.matches, 1):
@@ -230,9 +226,7 @@ extension CallTypeChecker {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
         }
-        if calleeName == knownNames.indexOfFirst || calleeName == knownNames.indexOfLast
-            || calleeName == knownNames.trim || calleeName == knownNames.trimStart || calleeName == knownNames.trimEnd
-        {
+        if calleeName == knownNames.indexOfFirst || calleeName == knownNames.indexOfLast {
             let expectedType = sema.types.make(.functionType(FunctionType(
                 params: [charType],
                 returnType: sema.types.booleanType,
