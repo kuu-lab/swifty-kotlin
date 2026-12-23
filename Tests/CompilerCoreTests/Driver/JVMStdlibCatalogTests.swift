@@ -22,6 +22,10 @@ struct JVMStdlibCatalogTests {
             let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
+            // The producer builds the physical Closeable.kt; consumers use the same
+            // source through the facade without compiling a second copy of its body.
+            #expect(paths.contains("<kswiftk-jvm>/closeable.kt") == !stdlib)
+            #expect(paths.filter { $0.hasSuffix("/Stdlib/jvm/kotlin/io/Closeable.kt") }.count == (stdlib ? 1 : 0))
             #expect(paths.contains("<kswiftk-jvm>/unit.kt") == !stdlib)
             if !stdlib {
                 #expect(!paths.contains("<kswiftk-jvm>/path-functions.kt"))
