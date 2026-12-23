@@ -4763,6 +4763,43 @@ private class UnsignedExtremaProbe : Comparator<Any> {
 private class UnsignedExtremaThrow : Comparator<ULong> {
     override fun compare(a: ULong, b: ULong): Int = throw IllegalArgumentException("compare")
 }
+private class UnsignedArrayMinSelectorKey(val score: Int, val label: String, private val comparisons: StringBuilder): Comparable<UnsignedArrayMinSelectorKey> {
+    override fun compareTo(other: UnsignedArrayMinSelectorKey): Int {
+        comparisons.append(label).append(":").append(other.label).append(";")
+        return score.compareTo(other.score)
+    }
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayMinSelectorNonlocal(values: UIntArray): String {
+    values.minOf { if (it > 5u) return "exit:$it"; it }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArraySelectorMinOf() {
+    println(ubyteArrayOf(255u, 128u, 17u).minOf { it })
+    println(ushortArrayOf(65535u, 32768u, 1u).minOf { it })
+    println(uintArrayOf(UInt.MAX_VALUE, 2147483648u, 23u).minOf(selector = { it }))
+    println(ulongArrayOf(ULong.MAX_VALUE, 9223372036854775808uL, 1uL).minOf { it })
+    var order = ""
+    val comparisons = StringBuilder()
+    val tie = uintArrayOf(2u, 3u, 4u).minOf { order += ":$it"; UnsignedArrayMinSelectorKey(2, it.toString(), comparisons) }
+    println("${tie.label}$order|$comparisons")
+    val d: Double = ulongArrayOf(0uL, 1uL).minOf { if (it == 0uL) Double.NaN else 2.0 }
+    println(d.isNaN())
+    val f: Float = ushortArrayOf(2u, 1u).minOf { if (it == 1.toUShort()) Float.NaN else 2.0f }
+    println(f.isNaN())
+    val zeroD: Double = uintArrayOf(0u, 1u).minOf { if (it == 0u) -0.0 else 0.0 }
+    val zeroF: Float = ubyteArrayOf(1u, 0u).minOf { if (it == 0.toUByte()) -0.0f else 0.0f }
+    println(1.0 / zeroD)
+    println(1.0f / zeroF)
+    var visited = 0
+    println(ulongArrayOf(42uL).minOf { visited++; it.toString() })
+    println(visited)
+    try { uintArrayOf().minOf { visited++; it } } catch (e: NoSuchElementException) { println("empty:$visited") }
+    try { uintArrayOf(1u, 2u, 3u).minOf { if (it == 2u) throw IllegalArgumentException("callback"); it } } catch (e: IllegalArgumentException) { println(e.message) }
+    println(unsignedArrayMinSelectorNonlocal(uintArrayOf(0u, 6u, 7u)))
+}
+
 private fun caseUnsignedArrayComparatorExtrema() {
     val tie = UnsignedExtremaProbe()
     println(ubyteArrayOf(255u, 1u).maxWith(tie))
@@ -5547,6 +5584,8 @@ fun main() {
     println("[edge_random_next_int_range]")
     caseEdgeRandomNextIntRange()
 
+    println("[unsigned_array_selector_min_of]")
+    caseUnsignedArraySelectorMinOf()
     println("[unsigned_array_comparator_extrema]")
     caseUnsignedArrayComparatorExtrema()
     caseSeededAndEmptyRanges()
