@@ -2,6 +2,7 @@
 
 import kotlin.math.nextDown
 import kotlin.math.nextUp
+import kotlin.math.hypot
 import kotlin.math.ulp
 
 private fun printBits(bits: Int) {
@@ -17,6 +18,20 @@ private fun caseFloatBitABI() {
     printBits(combine(0x7F80_0001, 0x0040_0000))
     printBits(combine(Int.MIN_VALUE, 0x7FC1_2345))
     println(combine(0x0123_4500, 0x67))
+}
+
+private fun caseHypot() {
+    println("[floating_hypot]")
+    for (a in doubleArrayOf(0.0, -0.0, 3.0, -3.0, 4.0, 1.0e300, 1.0e-300, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(0.0, 4.0, -4.0, 1.0e300, 1.0e-300, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(hypot(a, b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 4.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, 4.0f, -4.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(hypot(a, b).toBits())
+        }
+    }
 }
 
 private fun printShifts(value: Int, count: Int) {
@@ -134,6 +149,7 @@ fun main() {
     caseDoubleAdjacentValues()
     caseDoubleSignalingNaNPayload()
     caseFloatBitABI()
+    caseHypot()
     caseIntShiftABI()
     caseLongShiftABI()
 }
