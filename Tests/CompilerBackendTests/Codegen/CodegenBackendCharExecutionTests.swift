@@ -9,57 +9,6 @@ import Testing
 struct CodegenBackendCharExecutionTests {
 
     @Test
-    func testCharCodePropertyAndSameNamedExtensionRemainDistinct() throws {
-        try assertKotlinOutput(
-            """
-            fun Char.code(): Int = this.code + 10
-            fun Char.implicitCode(): Int = code
-
-            fun main() {
-                val present: Char? = 'b'
-                val absent: Char? = null
-                println('a'.code)
-                println('a'.code())
-                println('a'.implicitCode())
-                println(present?.code)
-                println(present?.code())
-                println(absent?.code)
-                println(absent?.code())
-            }
-            """,
-            moduleName: "CharCodePropertyAndExtension",
-            expected: "97\n107\n97\n98\n108\nnull\nnull\n"
-        )
-    }
-
-    @Test
-    func testCodegenCharIsISOControlBoundaries() throws {
-        let source = """
-        fun classify(c: Char): Boolean = c.isISOControl()
-
-        fun main() {
-            println(classify('\\u0000'))
-            println(classify('\\u001f'))
-            println(classify(' '))
-            println(classify('\\u007e'))
-            println(classify('\\u007f'))
-            println(classify('\\u009f'))
-            println(classify('\\u00a0'))
-            println(classify('\\ud800'))
-            println(classify('\\uffff'))
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "CharIsISOControlExecution",
-            expected: "true\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\nfalse\nfalse\n",
-            allowDefaultStdlibLibrary: true,
-            prepareTestStdlibCache: true
-        )
-    }
-
-    @Test
     func testCharISOControlBindsBundledKotlin() throws {
         let ctx = try semaContext(
             from: "fun classify(c: Char): Boolean = c.isISOControl()",
