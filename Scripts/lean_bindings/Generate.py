@@ -520,6 +520,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.NativeAssignmentTargetsFFI.run"] 
 )
 
 
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run": (
+        "kswiftk_lean_parser_inline_copy_target_type_update",
+        "kswiftk_lean_inline_copy_target_type_update_compute",
+    ),
+    "ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI.run": (
+        "kswiftk_lean_parser_inline_primitive_invoke_results",
+        "kswiftk_lean_inline_primitive_invoke_results_compute",
+    ),
+})
+
+
 def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
     lean_f = lean_ident(field)
     if typ == "Bool":
