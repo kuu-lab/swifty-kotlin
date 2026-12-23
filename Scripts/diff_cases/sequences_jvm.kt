@@ -418,6 +418,19 @@ private fun case_sequence_sum() {
     println(sequenceOf(1, 2, 3, 4).sum())
     println(emptySequence<Int>().sum())
     println(sequenceOf(-3, 5, -2).sum())
+    println(sequenceOf<Byte>(127, 1).sum())
+    println(sequenceOf<Short>(32767, 1).sum())
+    println(sequenceOf(Int.MAX_VALUE, 1).sum())
+    println(sequenceOf(Long.MAX_VALUE, 1L).sum())
+    println(sequenceOf(1.5f, 2.0f).sum())
+    println(sequenceOf(1.5, 2.0).sum())
+    println(sequenceOf(Float.NaN, 1.0f).sum().isNaN())
+    println(sequenceOf(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY).sum().isNaN())
+    var reads = 0
+    val traced = sequenceOf(1, 2).onEach { reads++ }
+    println(reads)
+    println(traced.sum())
+    println(reads)
 }
 
 private fun case_sequence_sumby() {
