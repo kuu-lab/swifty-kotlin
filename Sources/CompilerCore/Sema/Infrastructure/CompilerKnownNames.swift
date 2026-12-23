@@ -282,6 +282,9 @@ package struct KnownCompilerNames {
     let withTimeoutOrNull: InternedString
     let suspendCoroutineUninterceptedOrReturn: InternedString
     let flow: InternedString
+    let sample: InternedString
+    let combine: InternedString
+    let merge: InternedString
     let buffer: InternedString
     let debounce: InternedString
     let flowOn: InternedString
@@ -515,7 +518,6 @@ package struct KnownCompilerNames {
     let single: InternedString
     let singleOrNull: InternedString
     let slice: InternedString
-    let sort: InternedString
     let sortBy: InternedString
     let sortByDescending: InternedString
     let sorted: InternedString
@@ -771,7 +773,6 @@ package struct KnownCompilerNames {
     let listPreservingMembers: Set<InternedString>
     let boolOneParamMembers: Set<InternedString>
     let oneParamMembers: Set<InternedString>
-    let setReturningCollectionBinaryMembers: Set<InternedString>
     let bundledRangeSourceMemberNames: Set<InternedString>
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
@@ -1202,7 +1203,6 @@ package struct KnownCompilerNames {
         single = interner.intern("single")
         singleOrNull = interner.intern("singleOrNull")
         slice = interner.intern("slice")
-        sort = interner.intern("sort")
         sortBy = interner.intern("sortBy")
         sortByDescending = interner.intern("sortByDescending")
         sorted = interner.intern("sorted")
@@ -1507,7 +1507,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "filterIsInstanceTo",
             "filterNotNullTo",
             "foldRight",
             "foldIndexed",
@@ -1533,7 +1532,6 @@ package struct KnownCompilerNames {
             "maxOrNull",
             "minOrNull",
             "asSequence",
-            "asIterable",
             "toList",
             "toCollection",
             "toTypedArray",
@@ -1574,7 +1572,6 @@ package struct KnownCompilerNames {
             "get",
             "subList",
             "slice",
-            "getOrNull",
             "binarySearch",
             "binarySearchBy",
         ].map { interner.intern($0) })
@@ -1583,7 +1580,6 @@ package struct KnownCompilerNames {
             "lastOrNull",
         ].map { interner.intern($0) })
         mutableListOnlyMembers = Set([
-            "sort",
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
@@ -1635,7 +1631,6 @@ package struct KnownCompilerNames {
             "asSequence",
             "asIterable",
             "requireNoNulls",
-            "filterIsInstanceTo",
             "reduceTo",
             "zip",
             "toList",
@@ -1687,7 +1682,6 @@ package struct KnownCompilerNames {
             "retainAll",
         ].map { interner.intern($0) })
         destinationCollectionReturningMembers = Set([
-            "filterIsInstanceTo",
             "filterNotNullTo",
             "reduceTo",
             "toCollection",
@@ -1719,11 +1713,6 @@ package struct KnownCompilerNames {
             "minOfOrNull",
             "maxOf",
             "minOf",
-        ].map { interner.intern($0) })
-        setReturningCollectionBinaryMembers = Set([
-            "intersect",
-            "union",
-            "subtract",
         ].map { interner.intern($0) })
         bundledRangeSourceMemberNames = Set([
             "contains",
@@ -1831,14 +1820,12 @@ package struct KnownCompilerNames {
             "dropWhile",
             "dropLastWhile",
             "distinctBy",
-            "zip",
             "zipWithNext",
             "asSequence",
             "sum",
             "average",
             "reversed",
             "asReversed",
-            "sort",
             "sortBy",
             "sortByDescending",
             "sortWith",
@@ -1889,16 +1876,12 @@ package struct KnownCompilerNames {
             "filterNotTo",
         ].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set([
-            "sort",
             "sortBy",
             "sortByDescending",
             "sortWith",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
             "dropLastWhile",
-            "intersect",
-            "union",
-            "subtract",
             "takeLastWhile",
             "reversed",
             "reduceRight",
@@ -1947,6 +1930,8 @@ package struct KnownCompilerNames {
             "sumBy",
             "sumByDouble",
         ].map { interner.intern($0) })
+        // Names shared with generic Array are handled by arraySourceBackedNames,
+        // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
             "map",
             "mapIndexed",
@@ -1971,72 +1956,15 @@ package struct KnownCompilerNames {
             "all",
             "none",
             "count",
-            "joinToString",
             "contentEquals",
             "contentHashCode",
             "contentToString",
-            "copyOf",
-            "copyOfRange",
-            "copyInto",
             "indices",
             "lastIndex",
             "iterator",
             "withIndex",
             "sort",
-            "average",
-            "min",
-            "max",
-            "minOrNull",
-            "maxOrNull",
-            "slice",
-            "zip",
-            "drop",
-            "dropLast",
-            "take",
-            "takeLast",
-            "elementAtOrNull",
-            "getOrElse",
-            "indexOf",
-            "lastIndexOf",
-            "fill",
-            "foldRight",
-            "reduceRight",
-            "forEachIndexed",
-            "mapTo",
-            "filterTo",
-            "toCollection",
-            "toHashSet",
-            "toMutableSet",
-            "sortedBy",
-            "sortedByDescending",
-            "sortedWith",
-            "partition",
-            "groupBy",
-            "associate",
-            "associateBy",
-            "elementAt",
-            "elementAtOrElse",
-            "getOrNull",
-            "single",
-            "singleOrNull",
-            "indexOfFirst",
-            "indexOfLast",
-            "toSet",
-            "scan",
-            "scanIndexed",
-            "runningFold",
-            "runningFoldIndexed",
-            "runningReduce",
-            "runningReduceIndexed",
-            "reduceIndexedOrNull",
-            "takeWhile",
-            "dropWhile",
-            "intersect",
-            "union",
-            "subtract",
             "maxOf",
-            "minByOrNull",
-            "joinTo",
         ].map { interner.intern($0) })
         arraySourceBackedNames = Set([
             "sliceArray", "reversedArray", "asList", "toTypedArray",
@@ -2218,6 +2146,9 @@ package struct KnownCompilerNames {
         flatMapConcat = interner.intern("flatMapConcat")
         flatMapMerge = interner.intern("flatMapMerge")
         flatMapLatest = interner.intern("flatMapLatest")
+        sample = interner.intern("sample")
+        combine = interner.intern("combine")
+        merge = interner.intern("merge")
         builtinFlowMemberNames = Set([
             "map",
             "filter",
@@ -2234,7 +2165,6 @@ package struct KnownCompilerNames {
             "flatMapMerge",
             "flatMapLatest",
             "buffer",
-            "conflate",
             "flowOn",
             "debounce",
             "catch",
@@ -2264,19 +2194,16 @@ package struct KnownCompilerNames {
             "onSuccess",
             "onFailure",
             "getOrElse",
-            "getOrDefault",
             "map",
             "fold",
             "recover",
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
-            "toList",
             "toMutableList",
             "copyOf",
             "copyOfRange",
             "copyInto",
             "fill",
-            "size",
             "get",
             "contains",
             "isEmpty",

@@ -7,6 +7,7 @@
 | `build_lean.sh` | ✓ | Build the Lean parser resource bundled by SwiftPM |
 | `check_lean.sh` | ✓ | Run Lean regression checks declared in `lean_checks.tsv` (via `check_lean.py`) |
 | `resolve_ci_test_sources.py` | ✓ | Select Swift test sources and shared helpers for the PR FFI gate |
+| `check_test_growth.py <base> [head]` | ✓ | Advisory review of newly added simple stdout wrappers, literal KIR presence pins, and stdlib opt-in in the FFI smoke file. Existing tests are not reported; the runtime FFI guard remains the enforcement mechanism. |
 | `swift_test.sh` | ✓ | `swift test` wrapper: parallel defaults, grouped failure summary, golden-update hint, GitHub annotations, crash-signal retry |
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
@@ -212,6 +213,18 @@ Nightly CI pins Kotlin 2.4.20 and JDK 21. The two coroutine suites use the
 checksum-verified kotlinx-coroutines 1.11.0 JVM jar, cached under `.build/`.
 The candidate stdlib is built once per runner invocation, or supplied through
 `DIFF_STDLIB_LIBRARY`, `DIFF_JVM_STDLIB_JAR`, or `DIFF_WASM_STDLIB`.
+For repeated local native runs, build an artifact once with the exact
+candidate compiler and its bundled resources, then pass the same explicit
+path on subsequent runs:
+
+```bash
+"$KSWIFTC" --stdlib-only --emit library -o "$scratch/KSwiftKStdlib.kklib"
+DIFF_STDLIB_LIBRARY="$scratch/KSwiftKStdlib.kklib" bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+```
+
+Use a fresh output path whenever the compiler, its bundled resources,
+toolchain, or relevant build settings change. Nightly provides the artifact
+paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
 
@@ -230,6 +243,9 @@ bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^CompilerCore(Fr
   --list-exclude '^CompilerCoreTests\.(FrontendParallelBenchmarkTests|SmokeTests)/' \
   --target-prefix CompilerCoreTests \
   --shard-index 0 --shard-count 6
-bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests \
+# RuntimeTests is one test target, with separate Nightly execution cohorts.
+bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests \
+  --exclude-subdirectory Parallel --target-prefix RuntimeTests -- --no-parallel
+bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel \
   --target-prefix RuntimeTests
 ```
