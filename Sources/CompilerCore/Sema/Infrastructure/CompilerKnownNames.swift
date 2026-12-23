@@ -2204,7 +2204,6 @@ package struct KnownCompilerNames {
             "onSuccess",
             "onFailure",
             "getOrElse",
-            "getOrDefault",
             "map",
             "fold",
             "recover",
