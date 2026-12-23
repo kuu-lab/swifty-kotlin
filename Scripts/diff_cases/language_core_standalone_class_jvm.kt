@@ -3,6 +3,8 @@
 // DIFF_JVM_RUNTIME_PARITY: standalone-class
 
 import java.lang.ref.WeakReference
+import java.nio.charset.Charset
+import java.util.SortedMap
 import java.util.ArrayDeque
 import java.util.HashMap
 import java.util.HashMap as JavaHashMap
@@ -44,6 +46,20 @@ fun absolute(n: Int): Int {
     if (n < 0) { return -n } else { return n }
 }
 fun shadow(x: Int): Int { val x = x + 1; return x }
+private fun caseJdkAvailableCharsets() {
+    val available: SortedMap<String, Charset> = Charset.availableCharsets()
+    println(available.containsKey("UTF-8"))
+    println(available["ISO-8859-1"]?.name())
+}
+
+// KUU-4649: Charset.defaultCharset() must resolve against the JVM JDK
+// declaration of java.nio.charset.Charset, not just Charset.forName().
+private fun caseJdkDefaultCharset() {
+    println(Charset.defaultCharset().name())
+    val charset: Charset = Charset.defaultCharset()
+    println(charset.name() == Charset.forName("UTF-8").name())
+}
+
 private fun caseVariablesFunctionsRecursionAndBranches() {
     val greeting: String = "M2"
     observeCaseLine(greeting)
@@ -1568,6 +1584,10 @@ fun main() {
     standaloneOutput = ""
     caseStringToBigDecimalResolvesAndExecutes()
     if (!standaloneOutput.equals("1.5\n42\ntrue\n")) throw IllegalStateException("Unexpected string_to_big_decimal_resolves_and_executes output")
+    println("[jdk_available_charsets]")
+    caseJdkAvailableCharsets()
+    println("[jdk_default_charset]")
+    caseJdkDefaultCharset()
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
     caseVariablesFunctionsRecursionAndBranches()
