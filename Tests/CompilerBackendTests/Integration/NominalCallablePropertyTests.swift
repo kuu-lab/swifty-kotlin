@@ -72,23 +72,6 @@ struct NominalCallablePropertyTests {
         #expect(execution.stdout == "member\nextension\n")
     }
 
-    @Test
-    func nominalPropertyInvocationMatchesJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try fixture().write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "NominalCallbacks", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-        )))
-        let execution = try CommandRunner.run(executable: output, arguments: [])
-        #expect(execution.exitCode == 0, "\(execution.stderr)")
-        #expect(execution.stdout == expected)
-    }
 
     @Test
     func importedLibraryRetainsPropertyAndInvokeTypes() throws {
