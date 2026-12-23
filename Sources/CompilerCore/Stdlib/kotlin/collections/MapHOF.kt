@@ -24,13 +24,6 @@ public inline fun <K, V> Map<out K, V>.asIterable(): Iterable<Map.Entry<K, V>> {
     return this.entries
 }
 
-public fun <K, V> Map<out K, V>.asSequence(): Sequence<Map.Entry<K, V>> {
-    val source = this
-    return object : Sequence<Map.Entry<K, V>> {
-        override fun iterator(): Iterator<Map.Entry<K, V>> = source.entries.iterator()
-    }
-}
-
 public inline fun <K, V> Map<K, V>.forEach(action: (Map.Entry<K, V>) -> Unit) {
     for (entry in this.entries) {
         action(entry)
@@ -74,10 +67,10 @@ public inline fun <K, V> Map<K, V>.none(predicate: (Map.Entry<K, V>) -> Boolean)
 
 @kotlin.internal.InlineOnly
 public inline fun <K, V> Map<out K, V>.count(): Int {
-    return size
+    return this.size
 }
 
-public inline fun <K, V> Map<K, V>.count(predicate: (Map.Entry<K, V>) -> Boolean): Int {
+public inline fun <K, V> Map<out K, V>.count(predicate: (Map.Entry<K, V>) -> Boolean): Int {
     var count = 0
     for (entry in this.entries) {
         if (predicate(entry)) count++
