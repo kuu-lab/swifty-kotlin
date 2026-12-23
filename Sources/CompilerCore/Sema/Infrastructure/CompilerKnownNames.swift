@@ -1840,7 +1840,6 @@ package struct KnownCompilerNames {
             "filterTo",
             "filterNotTo",
             "flatMap",
-            "count",
             "contains",
             "onEach",
             "onEachIndexed",
