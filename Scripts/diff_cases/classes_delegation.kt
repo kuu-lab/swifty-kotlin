@@ -1283,6 +1283,72 @@ fun extensionDelegate5_box(): String {
     return extensionDelegate5_value1 + extensionDelegate5_value2
 }
 
+private fun conditionalDelegateFoo(): Int = 1
+private fun conditionalDelegateBar(): Int = 2
+private class ConditionalCallableDelegateTest(b: Boolean) {
+    val test_1 by lazy { val a = if (b) { ::conditionalDelegateFoo } else { ::conditionalDelegateBar }; a }
+    val test_2 by lazy { val a = if (b) ::conditionalDelegateFoo else ::conditionalDelegateBar; a }
+    val test_3 by lazy { val a = when { b -> { ::conditionalDelegateFoo } else -> { ::conditionalDelegateBar } }; a }
+}
+private fun caseCallableReferencesInConditionalLazyDelegates() {
+    println(ConditionalCallableDelegateTest(true).test_1())
+    println(ConditionalCallableDelegateTest(false).test_1())
+    println(ConditionalCallableDelegateTest(true).test_2())
+    println(ConditionalCallableDelegateTest(false).test_2())
+    println(ConditionalCallableDelegateTest(true).test_3())
+    println(ConditionalCallableDelegateTest(false).test_3())
+}
+
+private class StringProp {
+    operator fun getValue(thisRef: Any?, property: Any?): String = "hello"
+}
+private fun caseLocalCustomDelegateReturnsString() {
+    val x by StringProp()
+    println(x)
+}
+
+private class IntProp {
+    operator fun getValue(thisRef: Any?, property: Any?): Int = 42
+}
+private fun caseLocalCustomDelegateReturnsUnboxedInt() {
+    val x by IntProp()
+    println(x)
+    println(x + 1)
+}
+
+private class MyLazy<T>(private val initializer: () -> T) {
+    private var cached: Any? = null
+    private var done: Boolean = false
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): T {
+        if (!done) { cached = initializer(); done = true }
+        @Suppress("UNCHECKED_CAST")
+        return cached as T
+    }
+}
+private fun <T> myLazy(initializer: () -> T): MyLazy<T> = MyLazy(initializer)
+private var trailingLambdaEvaluations = 0
+private val trailingLambdaTop: String by MyLazy { val value = "top"; value }
+private val trailingLambdaEvaluated: Int by myLazy { trailingLambdaEvaluations = trailingLambdaEvaluations + 1; trailingLambdaEvaluations }
+private val trailingLambdaParenthesizedCtor: String by MyLazy({ "parenthesized-ctor" })
+private val trailingLambdaParenthesizedFactory: String by myLazy({ "parenthesized-factory" })
+private class TrailingLambdaDelegateBox(val prefix: String) {
+    val member: String by myLazy { val value = prefix; value + "-member" }
+}
+private fun trailingLambdaLocal(prefix: String): String {
+    val value: String by myLazy { val localValue = prefix; localValue + "-local" }
+    return value
+}
+private fun caseTrailingLambdaDelegatesAcrossPropertyScopes() {
+    println(trailingLambdaTop)
+    println(trailingLambdaEvaluated)
+    println(trailingLambdaEvaluated)
+    println(trailingLambdaEvaluations)
+    println(TrailingLambdaDelegateBox("member").member)
+    println(trailingLambdaLocal("capture"))
+    println(trailingLambdaParenthesizedCtor)
+    println(trailingLambdaParenthesizedFactory)
+}
+
 private fun case_migrated_constant_property_reference_delegate() {
     println(extensionDelegate5_box())
 }
@@ -2252,7 +2318,40 @@ private fun caseGenericCovariantAbstractBridge(): Any {
     return value.foo()
 }
 
+open class GenericDelegatedContent { override fun toString() = "OK" }
+interface GenericDelegatedBox<E> { fun get(): E }
+interface GenericDelegatedContentBox<T : GenericDelegatedContent> : GenericDelegatedBox<T>
+object GenericDelegatedContentImpl : GenericDelegatedContentBox<GenericDelegatedContent> { override fun get(): GenericDelegatedContent = GenericDelegatedContent() }
+class GenericDelegatedContentUser<T : GenericDelegatedContent> : GenericDelegatedContentBox<T> by (GenericDelegatedContentImpl as GenericDelegatedContentBox<T>)
+private fun caseGenericDelegatePreservesReturnDispatch() { println(GenericDelegatedContentUser<GenericDelegatedContent>().get().toString()) }
+
+// KUU-3282: context member extensions retain dispatch, extension, and context receivers through interface dispatch.
+class ContextExtensionReceiver(val a: String)
+interface ContextExtensionInterface<T> { context(a: ContextExtensionReceiver) fun T.foo(): String }
+object ContextExtensionObject : ContextExtensionInterface<ContextExtensionReceiver> { context(a: ContextExtensionReceiver) override fun ContextExtensionReceiver.foo() = a.a }
+
+fun contextExtensionThroughInterface(i: ContextExtensionInterface<ContextExtensionReceiver>): String = with(ContextExtensionReceiver("OK")) {
+    with(i) { ContextExtensionReceiver("x").foo() }
+}
+
+private fun caseContextMemberExtensionKeepsReceivers() {
+    with(ContextExtensionReceiver("OK")) {
+        with(ContextExtensionObject as ContextExtensionInterface<ContextExtensionReceiver>) {
+            println(ContextExtensionReceiver("x").foo())
+        }
+    }
+    println(contextExtensionThroughInterface(ContextExtensionObject))
+}
+
 fun main() {
+    println("[callable_references_in_conditional_lazy_delegates]")
+    caseCallableReferencesInConditionalLazyDelegates()
+    println("[local_custom_delegate_returns_string]")
+    caseLocalCustomDelegateReturnsString()
+    println("[local_custom_delegate_returns_unboxed_int]")
+    caseLocalCustomDelegateReturnsUnboxedInt()
+    println("[trailing_lambda_delegates_across_property_scopes]")
+    caseTrailingLambdaDelegatesAcrossPropertyScopes()
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
     println("[object_literal_lambda_super_ctor_capture]")
@@ -2411,6 +2510,14 @@ fun main() {
     case_codegen_anonymous_object_interface_delegation_members()
     println("[migrated_object_literal_override_dispatches_through_base_typed_static_type]")
     caseMigratedObjectLiteralOverrideDispatchesThroughBaseTypedStaticType()
+    println("[object_literal_multiline_after_equals]")
+    caseObjectLiteralMultilineAfterEquals()
+    println("[object_literal_bare_lambda_override]")
+    caseObjectLiteralBareLambdaOverride()
+    println("[object_literal_empty_body_constructor_args]")
+    caseObjectLiteralEmptyBodyConstructorArgs()
+    println("[object_literal_apply_outer_capture]")
+    caseObjectLiteralApplyOuterCapture()
     println("[migrated_object_literal_runs_superclass_constructor_with_arguments]")
     caseMigratedObjectLiteralRunsSuperclassConstructorWithArguments()
     println("[migrated_object_literal_superclass_constructor_argument_resolves_generic_outer_parameter]")
@@ -2514,6 +2621,10 @@ fun main() {
     case_enum_companion_and_synthetic_members()
     println("[enum_interface_dispatch_collections_vararg]")
     case_enum_interface_dispatch_collections_vararg()
+    println("[generic_delegate_return_dispatch]")
+    caseGenericDelegatePreservesReturnDispatch()
+    println("[context_member_extension_interface_dispatch]")
+    caseContextMemberExtensionKeepsReceivers()
 }
 
 data class LoweredDouble(val value: Double)
@@ -2650,4 +2761,38 @@ private fun caseBundledMemberFieldCompoundAssignConvertsPrimitiveAndClassRHS() {
     val nf: BundledCompoundFoo? = null
     h4.s += nf
     println(h4.s)
+}
+
+open class MultilineObjectBase { open fun describe(): String = "base" }
+fun makeMultilineObject(): MultilineObjectBase =
+    object : MultilineObjectBase() {
+        override fun describe(): String = "anon"
+    }
+private fun caseObjectLiteralMultilineAfterEquals() { println(makeMultilineObject().describe()) }
+
+open class BareLambdaObjectBase { open fun f(): String = "base" }
+fun makeBareLambdaObject(): () -> BareLambdaObjectBase = { object : BareLambdaObjectBase() { override fun f(): String = "anon" } }
+private fun caseObjectLiteralBareLambdaOverride() { println(makeBareLambdaObject()().f()) }
+
+open class EmptyBodyObjectBase(val v: Int)
+fun makeEmptyBodyObject(x: Int): EmptyBodyObjectBase = object : EmptyBodyObjectBase(x) {}
+private fun caseObjectLiteralEmptyBodyConstructorArgs() { println(makeEmptyBodyObject(7).v) }
+
+abstract class ApplyCaptureBase(val lambda: () -> Boolean) { abstract fun fun1(): Int }
+class ApplyCaptureOwner(initial: Int) {
+    val num = initial
+    val discarded: Int = 1.apply {
+        object : ApplyCaptureBase({ true }) { override fun fun1(): Int = num }
+    }
+    val map: Int = 1.apply {
+        val obj = object : ApplyCaptureBase({ true }) {
+            override fun fun1(): Int = num
+        }
+        println(obj.fun1())
+    }
+}
+private fun caseObjectLiteralApplyOuterCapture() {
+    val x = ApplyCaptureOwner(42)
+    println(x.map)
+    println(x.discarded)
 }
