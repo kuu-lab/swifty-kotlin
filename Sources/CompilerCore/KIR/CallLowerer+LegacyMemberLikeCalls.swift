@@ -28,7 +28,6 @@ extension CallLowerer {
     ]
 
     static let sourceBackedStringMemberNames: Set<String> = [
-        "split", "replace", "replaceFirst",
         "get", "compareTo", "intern", "equals",
         "first", "firstOrNull", "last", "lastOrNull",
         "single", "singleOrNull", "getOrNull",
