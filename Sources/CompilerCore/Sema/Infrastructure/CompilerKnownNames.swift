@@ -1896,7 +1896,6 @@ package struct KnownCompilerNames {
             "lastIndex",
             "iterator",
             "withIndex",
-            "sort",
             "maxOf",
         ].map { interner.intern($0) })
         arraySourceBackedNames = Set([
