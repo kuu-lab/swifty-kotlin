@@ -1094,6 +1094,19 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.StdlibArtifactCompatibilityFFI.ru
 )
 
 
+# Preserve the raw stdlib artifact lookup exports.
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.StdlibArtifactCandidatePaths.run": (
+        "kswiftk_lean_parser_stdlib_artifact_candidate_paths",
+        "kswiftk_lean_stdlib_artifact_candidate_paths_compute",
+    ),
+    "ParserProofs.Runtime.StdlibArtifactResolutionAction.run": (
+        "kswiftk_lean_parser_stdlib_artifact_resolution",
+        "kswiftk_lean_stdlib_artifact_resolution_compute",
+    ),
+})
+
+
 def generate(operations, out):
     # File moves must preserve the generated binding order and ABI identifiers.
     operations = sorted(operations, key=lambda operation: operation["signature"]["function"])

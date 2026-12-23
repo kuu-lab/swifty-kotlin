@@ -376,10 +376,15 @@ final class WasmFunctionEmission {
         }
     }
 
+    private func isRawNullableScalar(_ value: KIRExprID) -> Bool {
+        guard let types = ctx.types, let type = arena.exprType(value),
+              case let .primitive(primitive, .nullable) = types.kind(of: type)
+        else { return false }
+        return !primitive.rawValueCollidesWithNullSentinel
+    }
+
     private func emitNotNullCondition(_ value: KIRExprID) {
-        if let types = ctx.types, let type = arena.exprType(value),
-           case let .primitive(primitive, .nullable) = types.kind(of: type),
-           !primitive.rawValueCollidesWithNullSentinel {
+        if isRawNullableScalar(value) {
             // These concrete nullable scalar lanes carry their ordinary raw
             // values (including 0 / false), with a disjoint i64 null word.
             resolveValue(value)
@@ -397,6 +402,14 @@ final class WasmFunctionEmission {
         code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
         code.op(WasmOpcode.i64Ne)
         code.op(WasmOpcode.i32And)
+    }
+
+    private func rawNullableScalarComparedWithLiteralNull(
+        _ lhs: KIRExprID, _ rhs: KIRExprID
+    ) -> KIRExprID? {
+        if arena.expr(lhs) == .null, isRawNullableScalar(rhs) { return rhs }
+        if arena.expr(rhs) == .null, isRawNullableScalar(lhs) { return lhs }
+        return nil
     }
 
     private func nullRepresentation(for id: KIRExprID) -> Int64 {
@@ -727,6 +740,20 @@ final class WasmFunctionEmission {
         if arguments.count == 1, let constant = ctx.primitiveCompanionGetterConstant(for: symbol) {
             emitExprValue(constant, for: result ?? arguments[0])
             emitCallResult(result: result, canThrow: false, thrownResult: thrownResult)
+            return
+        }
+
+        if symbol == nil, !canThrow, thrownResult == nil,
+           (name == "kk_structural_eq" || name == "kk_structural_ne"),
+           arguments.count == 2,
+           let nullableScalar = rawNullableScalarComparedWithLiteralNull(arguments[0], arguments[1])
+        {
+            // Structural equality canonicalizes null to a reference zero.
+            // This concrete scalar slot instead uses a disjoint null word.
+            emitNotNullCondition(nullableScalar)
+            if name == "kk_structural_eq" { code.op(WasmOpcode.i32Eqz) }
+            code.i64ExtendFromComparison()
+            emitCallResult(result: result, canThrow: false, thrownResult: nil)
             return
         }
 

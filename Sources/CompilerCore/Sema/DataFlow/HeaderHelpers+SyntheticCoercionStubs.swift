@@ -21,7 +21,12 @@ extension DataFlowSemaPhase {
             if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toLong"), arity: 0) {
                 coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
             }
-            coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toFloat"), arity: 0
+            ) {
+                coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
+            }
 
             coercions.fn("toUByte", "kk_int_to_ubyte", on: types.intType, ret: types.ubyteType)
             coercions.fn("toUShort", "kk_int_to_ushort", on: types.intType, ret: types.ushortType)
@@ -37,8 +42,18 @@ extension DataFlowSemaPhase {
             if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toInt"), arity: 0) {
                 coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
             }
-            coercions.fn("toFloat", "kk_long_to_float", on: types.longType, ret: types.floatType)
-            coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Long")],
+                name: interner.intern("toFloat"), arity: 0
+            ) {
+                coercions.fn("toFloat", "kk_long_to_float", on: types.longType, ret: types.floatType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Long")],
+                name: interner.intern("toDouble"), arity: 0
+            ) {
+                coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
+            }
             coercions.fn("toUByte", "kk_long_to_ubyte", on: types.longType, ret: types.ubyteType)
             coercions.fn("toUShort", "kk_long_to_ushort", on: types.longType, ret: types.ushortType)
             coercions.fn("toUInt", "kk_long_to_uint", on: types.longType, ret: types.uintType)
