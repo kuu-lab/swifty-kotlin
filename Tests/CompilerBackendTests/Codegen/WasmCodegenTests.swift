@@ -1625,6 +1625,66 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func kParameterTypeKeepsTheReflectedValueAndTheLegacyFallbackSeparate() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let entry = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func text(_ value: String) -> KIRExprID { arena.appendExpr(.stringLiteral(interner.intern(value))) }
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func report(_ value: KIRExprID) {
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [value, int(1)])))
+        }
+        func equal(_ a: KIRExprID, _ b: KIRExprID) {
+            report(call("kk_op_eq", [a, b]))
+        }
+        func parameter(_ legacy: KIRExprID, owner: Int64) -> KIRExprID {
+            call("__kk_kparameter_create_typed", [int(0), text("argument"), legacy, int(3), int(3), int(5), int(owner)])
+        }
+        func get(_ parameter: KIRExprID) -> KIRExprID { call("__kk_kparameter_get_type", [parameter]) }
+        let legacy = int(42)
+        let first = parameter(legacy, owner: 1)
+        let otherLegacy = int(84)
+        let second = parameter(otherLegacy, owner: 2)
+        let classifier = call("__kk_kclass_create", [int(5), text("kotlin.Int")])
+        let base = call("__kk_ktype_create", [classifier, int(0), int(0)])
+        let nullable = call("__kk_ktype_with_nullability", [base, int(1)])
+        equal(get(first), legacy)
+        report(call("__kk_kparameter_set_type", [first, base]))
+        equal(get(first), base)
+        _ = call("__kk_kparameter_set_array_component", [first, nullable])
+        equal(get(first), base)
+        equal(get(second), otherLegacy)
+        _ = call("__kk_kparameter_set_type", [first, nullable])
+        equal(get(first), nullable)
+        _ = call("__kk_kparameter_set_type", [first, int(0)])
+        equal(get(first), legacy)
+        report(call("__kk_kparameter_set_type", [classifier, base]))
+        equal(get(classifier), arena.appendExpr(.null))
+        let display = call("__kk_string_concat_flat", [text("display"), text(" fallback")])
+        let legacyStringParameter = parameter(display, owner: 3)
+        body.append(println(interner.intern("__kk_println_raw"), get(legacyStringParameter)))
+        body.append(.returnUnit)
+
+        let main = arena.appendDecl(.function(makeFunction(symbol: entry, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [main])], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: entry,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let result = try runUnderNode(wasm.bytes)
+        let output = try #require(result)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == String(repeating: "1\n", count: 9) + "display fallback\n")
+    }
+
+    @Test
     func dispatchesRegisteredAnyOverridesUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
