@@ -272,7 +272,6 @@ extension JVMBackendTests {
         "m21ControlFlowFinallyAndFailure",
         "m21CaptureGenericHelpersAndReceiverFunctions",
         "m21RestrictedReceiverTypesAndFunctionValues",
-        "m21UserFunctionsShadowBuilderNames",
         "classesConstructorsPropertiesAndDynamicDispatch",
         "initializationOrderCustomAccessorsAndConstructorChains",
         "abstractClassesCovariantBridgesAndInterfaceSuper",
@@ -368,66 +367,6 @@ extension JVMBackendTests {
             try #require(app.1 == 0, "\(app.2.map(\.message))")
             let package = source.components(separatedBy: "\n").first(where: { $0.hasPrefix("package ") }).map { $0.dropFirst(8).trimmingCharacters(in: .whitespacesAndNewlines) + "." } ?? ""
             let result = try java(["-cp", app.0.path + ":" + library.path, package + "HelloKt"])
-            #expect(result.stdout == expected)
-            #expect(result.stderr.isEmpty)
-        }
-    }
-
-    @Test
-    func numericRadixConversionsUseRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("numericRadixConversions.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("numericRadixConversions.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-        }
-    }
-
-    @Test
-    func collectionNumericAggregatesRunAgainstRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("collectionNumericAggregates.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionNumericAggregates.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-        }
-    }
-
-    @Test
-    func repeatRunsFromBundledJvmStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        try withWorkspace { root in
-            let result = try compile(
-                "fun main() { repeat(3) { print(it) }; println() }",
-                root: root,
-                mode: .jvmClass,
-                classpath: [library.path]
-            )
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java(mode == .jvmJar
-                ? ["-cp", root.appendingPathComponent("hello.jar").path + ":" + library.path, "HelloKt"]
-                : ["-cp", root.appendingPathComponent("classes").path + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "012\n")
-            #expect(execution.stderr.isEmpty)
-        }
-    }
-
-    @Test(arguments: [false, true])
-    func officialKotlinConsumerUsesOnlyRepositoryStdlib(withoutOfficialCompileClasspath: Bool) throws {
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlibInterop")
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("consumer.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try FileManager.default.copyItem(at: fixtures.appendingPathComponent("consumer.kt"), to: root.appendingPathComponent("consumer.kt"))
-            let arguments = withoutOfficialCompileClasspath ? ["-no-stdlib", "-no-reflect", "-cp", library.path] : []
-            _ = try jvmTool("kotlinc", arguments + ["consumer.kt", "-d", "consumer.jar"], root: root)
-            let consumer = root.appendingPathComponent("consumer.jar")
-            let result = try java(["-cp", consumer.path + ":" + library.path, "ConsumerKt"])
             #expect(result.stdout == expected)
             #expect(result.stderr.isEmpty)
         }

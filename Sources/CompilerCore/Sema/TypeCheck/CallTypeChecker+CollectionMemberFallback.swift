@@ -364,8 +364,7 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.getOrNull
-            || memberName == knownNames.elementAtOrNull
+        if memberName == knownNames.elementAtOrNull
             || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
         {
             return sema.types.makeNullable(receiverElementType)
@@ -674,17 +673,6 @@ extension CallTypeChecker {
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
                 args: [.invariant(accumulatorType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if isListReceiver || isSetReceiver,
-           isSetReturningCollectionBinaryMember(memberName, interner: interner),
-           let setSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsSetFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: setSymbol,
-                args: [.invariant(receiverElementType)],
                 nullability: .nonNull
             )))
         }
