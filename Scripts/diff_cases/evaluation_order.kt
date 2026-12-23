@@ -356,7 +356,63 @@ private fun caseUnaryPlusLocalSnapshot() {
     println(combine(+p, p++))
 }
 
+// KUU-2934: qualified compound assignments must invoke the selected operator.
+private var assignmentProbeLog = ""
+
+private class AssignmentProbeA(p: String) {
+    var pp = p
+
+    init {
+        assignmentProbeLog += "init($p);"
+    }
+}
+
+private operator fun AssignmentProbeA.plusAssign(s: String) {
+    pp += s
+    assignmentProbeLog += "pp = $pp;"
+}
+
+private class AssignmentProbeD {
+    val a = AssignmentProbeA("D")
+}
+
+private object AssignmentProbeE {
+    val t = AssignmentProbeA("E")
+}
+
+private fun assignmentProbeBox(): String {
+    assignmentProbeLog = ""
+    val d = AssignmentProbeD()
+    d.a += "foo"
+
+    if (assignmentProbeLog != "init(D);pp = Dfoo;") return "1: assignmentProbeLog = \"$assignmentProbeLog\""
+
+    assignmentProbeLog = ""
+    AssignmentProbeE.t += "ET"
+
+    if (assignmentProbeLog != "init(E);pp = EET;") return "2: assignmentProbeLog = \"$assignmentProbeLog\""
+
+    assignmentProbeLog = ""
+    val c = object { val b = object { val a = AssignmentProbeA("xcv") } }
+    c.b.a += "eee"
+
+    if (assignmentProbeLog != "init(xcv);pp = xcveee;") return "3: assignmentProbeLog = \"$assignmentProbeLog\""
+
+    val b = object { val a = AssignmentProbeA("qwe") }
+    b.a.pp += "ui"
+
+    if (b.a.pp != "qweui") return "4: b.a.pp = \"${b.a.pp}\""
+
+    return "OK"
+}
+
+private fun caseObjectQualifiedCompoundAssignment() {
+    println(assignmentProbeBox())
+}
+
 fun main() {
+    println("[object_qualified_compound_assignment]")
+    caseObjectQualifiedCompoundAssignment()
     println("[bitwise_operator_call_derived_operand]")
     caseBitwiseOperatorCallDerivedOperand()
     caseTypedBlockGetterIncrement()
