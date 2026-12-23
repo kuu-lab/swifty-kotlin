@@ -55,15 +55,3 @@ public fun String.toUShortOrNull(radix: Int): UShort? {
     val value = toUIntOrNull(radix) ?: return null
     return if (value <= 65535u) value.toUShort() else null
 }
-
-@kotlin.jvm.JvmName("toString-LxnNnR4")
-internal fun formatUByte(value: UByte, radix: Int): String = value.toString(radix)
-
-@kotlin.jvm.JvmName("toString-olVBNx4")
-internal fun formatUShort(value: UShort, radix: Int): String = value.toString(radix)
-
-@kotlin.jvm.JvmName("toString-V7xB4Y4")
-internal fun formatUInt(value: UInt, radix: Int): String = value.toString(radix)
-
-@kotlin.jvm.JvmName("toString-JSWoG40")
-internal fun formatULong(value: ULong, radix: Int): String = value.toString(radix)

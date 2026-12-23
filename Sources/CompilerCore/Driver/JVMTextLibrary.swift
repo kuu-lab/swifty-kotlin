@@ -434,6 +434,36 @@ extension JVMProgramBuilder {
                 }, path: path)
             }
         }
+
+        // Trust the resolved annotation on catalog-supplied direct class
+        // members, rather than inferring inlining from the owner or filename.
+        // Existing special ABI mappings take precedence.
+        for file in ast.files where context.jvmStdlibDeclarationFiles.contains(file.fileID) {
+            for id in file.topLevelDecls {
+                guard case let .classDecl(declaration) = ast.arena.decl(id),
+                      let owner = sema.bindings.declSymbol(for: id)
+                else { continue }
+                for memberID in declaration.memberFunctions {
+                    guard case let .funDecl(function) = ast.arena.decl(memberID),
+                          function.isInline, function.receiverType == nil,
+                          let symbol = sema.bindings.declSymbol(for: memberID),
+                          inlineDeclarations[symbol] == nil, textLibraryMethods[symbol] == nil,
+                          methods[symbol] == nil, references[symbol] == nil,
+                          sema.symbols.annotations(for: symbol).contains(where: {
+                              $0.annotationFQName == KnownCompilerAnnotation.inlineOnly.qualifiedName
+                          })
+                    else { continue }
+                    if case .unit = function.body { continue }
+                    // Retain metadata for callable references, but emit the
+                    // body for calls rather than invoking the foreign method.
+                    try method(
+                        symbol, owner: className(owner), name: context.interner.resolve(function.name),
+                        declarations: function.valueParams
+                    )
+                    inlineDeclarations[symbol] = function
+                }
+            }
+        }
     }
 }
 
@@ -646,11 +676,9 @@ extension JVMFunctionBuilder {
         if program.textLibraryProperties[symbol] == nil,
            let property = program.sema.symbols.symbol(symbol),
            let site = property.declSite, context.sourceManager.path(of: site.start.file).hasPrefix("<kswiftk-jvm>/text"),
-           ["length", "lastIndex"].contains(context.interner.resolve(property.name)) {
+           context.interner.resolve(property.name) == "length" {
             let object = try receiver.map(requireValue) ?? instance(id)
-            let size = try textLength(object)
-            if context.interner.resolve(property.name) == "length" { return size }
-            let result = try value(.int); instructions.append(.binary(.subtract, size, try constant(.int(1), .int), result)); return result
+            return try textLength(object)
         }
         if let declaration = program.sema.bindings.declSymbols.first(where: { $0.value == symbol })?.key,
            case let .propertyDecl(property) = arena.decl(declaration), property.modifiers.contains(.const),
