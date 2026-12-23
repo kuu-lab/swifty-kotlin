@@ -1,5 +1,3 @@
-import Std
-
 namespace ParserProofs.Runtime.JVMArrayElement
 
 inductive ArrayElementKind where
