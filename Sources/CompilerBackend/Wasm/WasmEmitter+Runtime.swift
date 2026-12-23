@@ -84,6 +84,7 @@ enum WasmRuntimeHelpers {
         // slot3 = element count, slot4 = flags (bit0 = read-only).
         "__kk_list_of",
         "__kk_array_list_of",
+        "__kk_array_list_is_read_only", "__kk_builder_list_freeze",
         "__kk_emptyList",
         "__kk_list_size",
         "__kk_list_check_modification",
@@ -787,6 +788,9 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: nil, objectLocal: 1
             )
             code.localGet(1)
+        case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
+            extraLocals = 0
+            emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
         case "__kk_list_size":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
