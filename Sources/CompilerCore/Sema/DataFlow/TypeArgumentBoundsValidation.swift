@@ -86,7 +86,6 @@ final class TypeArgumentBoundsValidator {
 
         let parameters = types.nominalTypeParameterSymbols(for: symbol)
         let enclosingParameters = types.enclosingTypeParameterSymbols(for: symbol)
-        let checkBoundsEnabled = symbols.symbol(symbol)?.flags.contains(.synthetic) != true
         let resolvedArguments = arguments.map { resolve($0, substitutions: substitutions) }
         let resolvedEnclosingArguments = enclosingArguments.map { resolve($0, substitutions: substitutions) }
         var substitution: [TypeVarID: TypeID] = [:]
@@ -106,13 +105,13 @@ final class TypeArgumentBoundsValidator {
             }
         }
 
-        if checkBoundsEnabled {
+        if symbols.symbol(symbol)?.flags.contains(.synthetic) != true {
             for (parameter, argument) in zip(enclosingParameters, resolvedEnclosingArguments) {
                 let (_, inner) = split(argument)
                 guard let inner else { continue }
                 checkBounds(
                     argumentType: inner,
-                    parameter: parameter,
+                    bounds: types.declaredUpperBounds(for: parameter),
                     substitution: substitution,
                     starParameters: starParameters,
                     typeVarBySymbol: typeVarBySymbol,
@@ -125,10 +124,10 @@ final class TypeArgumentBoundsValidator {
         for (index, argument) in resolvedArguments.enumerated() {
             let (_, inner) = split(argument)
             guard let inner else { continue }
-            if checkBoundsEnabled, index < parameters.count {
+            if index < parameters.count {
                 checkBounds(
                     argumentType: inner,
-                    parameter: parameters[index],
+                    bounds: nominalBounds(owner: symbol, parameter: parameters[index], index: index),
                     substitution: substitution,
                     starParameters: starParameters,
                     typeVarBySymbol: typeVarBySymbol,
@@ -187,24 +186,52 @@ final class TypeArgumentBoundsValidator {
         }
     }
 
+    private func nominalBounds(owner: SymbolID, parameter: SymbolID, index: Int) -> [TypeID] {
+        guard let flags = symbols.symbol(owner)?.flags else { return [] }
+        if !flags.contains(.synthetic) {
+            return types.declaredUpperBounds(for: parameter)
+        }
+        // Imported declarations share the synthetic flag with bootstrap stubs.
+        // A decoded non-null Any bound is complete without resolving external
+        // classes or producer-local type parameter IDs. Consult the owner
+        // record, not the shared synthetic parameter's bounds.
+        guard flags.contains(.importedLibrary),
+              let bounds = types.nominalTypeParameterUpperBounds(for: owner),
+              bounds.indices.contains(index)
+        else { return [] }
+        return bounds[index].filter { $0 == types.anyType }
+    }
+
     private func checkBounds(
         argumentType: TypeID,
-        parameter: SymbolID,
+        bounds: [TypeID],
         substitution: [TypeVarID: TypeID],
         starParameters: Set<SymbolID>,
         typeVarBySymbol: [SymbolID: TypeVarID],
         range: SourceRange?,
         allowsTypeParameterArguments: Bool
     ) {
+        guard !bounds.isEmpty else { return }
         if case .error = types.kind(of: argumentType) { return }
         if allowsTypeParameterArguments, types.typeContainsAnyTypeParam(argumentType) { return }
-        for bound in types.declaredUpperBounds(for: parameter) {
+        for bound in bounds {
             let substitutedBound = types.substituteTypeParameters(
                 in: projectingStarArguments(of: bound, starParameters: starParameters),
                 substitution: substitution,
                 typeVarBySymbol: typeVarBySymbol
             )
-            if !types.isSubtype(argumentType, substitutedBound) {
+            let satisfiesBound: Bool
+            if substitutedBound == types.anyType,
+               case let .typeParam(argument) = types.kind(of: argumentType),
+               argument.capture == nil
+            {
+                // Written T (without ?) still permits null unless its own bounds
+                // rule it out. Ordinary subtyping also uses the written modifier.
+                satisfiesBound = !types.canHoldNull(argumentType)
+            } else {
+                satisfiesBound = types.isSubtype(argumentType, substitutedBound)
+            }
+            if !satisfiesBound {
                 diagnostics.error(
                     "KSWIFTK-SEMA-BOUND",
                     "Type argument does not satisfy upper bound constraint.",
