@@ -130,9 +130,7 @@ extension CallTypeChecker {
             interner: request.interner
         ) != nil
         let isActiveCollectionHOFName: Bool = {
-            guard request.knownNames.collectionHOFNames.contains(request.calleeName),
-                  request.calleeName != request.knownNames.zip
-            else { return false }
+            guard request.knownNames.collectionHOFNames.contains(request.calleeName) else { return false }
             if !isMutableListReceiver, request.knownNames.mutableListOnlyCollectionHOFNames.contains(request.calleeName) {
                 return false
             }

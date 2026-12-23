@@ -1827,7 +1827,6 @@ package struct KnownCompilerNames {
             "dropWhile",
             "dropLastWhile",
             "distinctBy",
-            "zip",
             "zipWithNext",
             "asSequence",
             "sum",
@@ -1892,9 +1891,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
             "dropLastWhile",
-            "intersect",
-            "union",
-            "subtract",
             "takeLastWhile",
             "reversed",
             "reduceRight",
