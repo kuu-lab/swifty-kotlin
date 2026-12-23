@@ -953,6 +953,7 @@ struct LoweringFlowCodegenTests {
                     moduleName: moduleName,
                     emit: .executable,
                     outputPath: outputPath,
+                    includeStdlib: true,
                     allowDefaultStdlibLibrary: false
                 )
             } else {
