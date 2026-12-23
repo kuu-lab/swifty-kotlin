@@ -321,6 +321,66 @@ struct SemaCacheContextTests {
         #expect(result.isEmpty)
     }
 
+    @Test func cachedLookupTracksParentInsertionsAndLocalShadowing() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols
+        let name = setup.interner.intern("foo")
+        let parent = BaseScope(parent: nil, symbols: symbols)
+        let child = BlockScope(parent: parent, symbols: symbols)
+        let cache = SemaCacheContext()
+        func define() -> SymbolID {
+            symbols.define(kind: .function, name: name, fqName: [name],
+                           declSite: nil, visibility: .public, flags: [])
+        }
+
+        #expect(cache.lookupInScope(name, scope: child).isEmpty)
+        let outer = define()
+        parent.insert(outer)
+        #expect(cache.lookupInScope(name, scope: child) == [outer])
+        let inner = define()
+        child.insert(inner)
+        #expect(cache.lookupInScope(name, scope: child) == [inner])
+        let overload = define()
+        child.insert(overload)
+        #expect(cache.lookupInScope(name, scope: child) == [inner, overload])
+
+        let alias = setup.interner.intern("alias")
+        #expect(cache.lookupInScope(alias, scope: child).isEmpty)
+        child.insertWithAlias(inner, asName: alias)
+        #expect(cache.lookupInScope(alias, scope: child) == [inner])
+        let hits = cache.scopeHits
+        #expect(cache.lookupInScope(alias, scope: child) == [inner])
+        #expect(cache.scopeHits == hits + 1)
+    }
+
+    @Test func cachedLookupDoesNotHideDeferredPackageChanges() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols
+        let package = setup.interner.intern("pkg")
+        let name = setup.interner.intern("late")
+        let scope = PackageMembersScope(
+            parent: nil, symbols: symbols, packages: [([package], { _ in true })]
+        )
+        let file = FileScope(parent: scope, symbols: symbols)
+        let cache = SemaCacheContext()
+        #expect(cache.lookupInScope(name, scope: file).isEmpty)
+
+        let late = symbols.define(
+            kind: .function, name: name, fqName: [package, name],
+            declSite: nil, visibility: .public, flags: []
+        )
+        #expect(cache.lookupInScope(name, scope: file) == [late])
+        #expect(cache.lookupInScope(name, scope: file) == file.lookup(name))
+
+        let extraPackage = setup.interner.intern("extra")
+        let extra = symbols.define(
+            kind: .function, name: name, fqName: [extraPackage, name],
+            declSite: nil, visibility: .public, flags: []
+        )
+        scope.addPackage([extraPackage], include: { _ in true })
+        #expect(cache.lookupInScope(name, scope: file) == [late, extra])
+    }
+
     // MARK: - Symbol Lookup Cache
 
     @Test func testSymbolLookupCacheReturnsSameResultAsUncached() {
@@ -354,9 +414,49 @@ struct SemaCacheContextTests {
         let result = cache.symbol(invalidID, in: setup.symbols)
         #expect(result == nil)
 
-        // Second call should also return nil (miss cache)
+        // Repeated lookup still returns nil
         let result2 = cache.symbol(invalidID, in: setup.symbols)
         #expect(result2 == nil)
+    }
+
+    @Test func symbolLookupReadsLiveRecordAndLateDefinition() throws {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols
+        let name = setup.interner.intern("fn")
+        let symbol = symbols.define(
+            kind: .function, name: name, fqName: [name],
+            declSite: nil, visibility: .public, flags: []
+        )
+        let cache = SemaCacheContext()
+        #expect(cache.symbol(symbol, in: symbols)?.visibility == .public)
+        symbols.insertFlags(.inlineFunction, for: symbol)
+        symbols.setVisibility(.private, for: symbol)
+        let location = SourceLocation(file: FileID(rawValue: 1), offset: 0)
+        let site = SourceRange(start: location, end: location)
+        symbols.setDeclSite(site, for: symbol)
+        #expect(cache.symbol(symbol, in: symbols)?.flags.contains(.inlineFunction) == true)
+        #expect(cache.symbol(symbol, in: symbols)?.visibility == .private)
+        #expect(cache.symbol(symbol, in: symbols)?.declSite == site)
+
+        let future = SymbolID(rawValue: Int32(symbols.count))
+        #expect(cache.symbol(future, in: symbols) == nil)
+        let laterName = setup.interner.intern("later")
+        let later = symbols.define(
+            kind: .function, name: laterName, fqName: [laterName],
+            declSite: nil, visibility: .public, flags: []
+        )
+        #expect(later == future)
+        #expect(cache.symbol(future, in: symbols)?.name == laterName)
+
+        let otherTable = SymbolTable()
+        let first = otherTable.define(
+            kind: .function, name: laterName, fqName: [laterName],
+            declSite: nil, visibility: .public, flags: []
+        )
+        // Populate the same raw ID from the original table before reading the other.
+        let sameID = try #require(symbols.symbol(first))
+        _ = cache.symbol(sameID.id, in: symbols)
+        #expect(cache.symbol(first, in: otherTable)?.name == laterName)
     }
 
     // MARK: - Call Resolution Cache
