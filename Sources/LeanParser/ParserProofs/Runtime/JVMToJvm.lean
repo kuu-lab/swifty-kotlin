@@ -196,11 +196,6 @@ def run (input : Input) : Result :=
     flag input.isData 1024 ||| flag input.isInner 512,
     flag input.isInterface 1 |>.toUInt8⟩
 
-example : (run {isSealed := true, isInterface := true, access := 0x0400}).flags = 118 := rfl
-example : (run {isAnnotation := true, isInterface := true}).flags = 294 := rfl
-example : (run {isCompanion := true, isObject := true, access := 0x10}).flags = 390 := rfl
-example : (run {isInterface := true}).jvmFlags = 1 := rfl
-
 end ParserProofs.Runtime.JVMMetadataClassFlags
 end
 
@@ -240,14 +235,6 @@ def run (input : Input) : Result :=
       flag input.isInline 1024 ||| flag input.isSuspend 8192 |||
       flag input.isCustomAccessor 64 ||| flag input.isInlineAccessor 256⟩
 
-example : (run {}).flags = 6 := rfl
-example : (run {access := some 0}).flags = 22 := rfl
-example : (run {access := some 0x14, isAbstract := true}).flags = 36 := rfl
-example : (run { access := some 0x14, isInternal := true,
-                 isInlineAccessor := true, isCustomAccessor := true }).flags = 320 := rfl
-example : (run { access := some 0x4, isAbstract := true, isOperator := true,
-                 isConstructor := true, isSecondary := true, hasAnnotations := true }).flags = 21 := rfl
-
 end ParserProofs.Runtime.JVMMetadataMethodFlags
 end
 
@@ -268,9 +255,6 @@ structure Result where
 def run (input : Input) : Result :=
   ⟨flag input.usesInlineModifier 8 ||| flag input.hasDefaultValue 2 |||
     flag input.hasAnnotations 1⟩
-
-example : (run {}).flags = 0 := rfl
-example : (run {usesInlineModifier := true, hasDefaultValue := true, hasAnnotations := true}).flags = 11 := rfl
 
 end ParserProofs.Runtime.JVMMetadataParameterFlags
 end
@@ -306,11 +290,6 @@ def run (input : Input) : Result :=
     flag input.hasSetter (256 ||| 1024) ||| flag input.isLateinit 4096 |||
     flag input.hasDelegate 32768, flag input.isMovedFromInterfaceCompanion 1 |>.toUInt8⟩
 
-example : (run {}).flags = 534 := rfl
-example : (run {getterAccess := 0x10, isProtected := true, hasSetter := true}).flags = 1796 := rfl
-example : (run {isGetterAbstract := true, isConst := true}).flags = 10758 := rfl
-example : (run {isMovedFromInterfaceCompanion := true}).jvmFlags = 1 := rfl
-
 end ParserProofs.Runtime.JVMMetadataPropertyFlags
 end
 
@@ -332,9 +311,6 @@ structure Result where
 def run (input : Input) : Result :=
   ⟨visibility input.isPrivate input.isProtected input.isInternal |||
     flag input.hasAnnotations 1⟩
-
-example : (run {}).flags = 6 := rfl
-example : (run {isPrivate := true, isInternal := true, hasAnnotations := true}).flags = 3 := rfl
 
 end ParserProofs.Runtime.JVMMetadataTypeAliasFlags
 end

@@ -16,6 +16,7 @@ extension NativeEmitter {
         let typeLowering: LLVMTypeLowering?
         let entryBlock: LLVMCAPIBindings.LLVMBasicBlockRef?
         let allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef?
+        let internalFunctions: InternalFunctionAccess
 
         init(
             builder: LLVMCAPIBindings.LLVMBuilderRef,
@@ -25,7 +26,8 @@ extension NativeEmitter {
             module: LLVMCAPIBindings.LLVMModuleRef? = nil,
             typeLowering: LLVMTypeLowering? = nil,
             entryBlock: LLVMCAPIBindings.LLVMBasicBlockRef? = nil,
-            allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef? = nil
+            allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef? = nil,
+            internalFunctions: InternalFunctionAccess
         ) {
             self.builder = builder
             self.int64Type = int64Type
@@ -35,6 +37,7 @@ extension NativeEmitter {
             self.typeLowering = typeLowering
             self.entryBlock = entryBlock
             self.allocaBuilder = allocaBuilder
+            self.internalFunctions = internalFunctions
         }
 
     }
@@ -370,7 +373,6 @@ extension NativeEmitter {
         expectedType: TypeID? = nil,
         state: EmissionBuilderState,
         parameterValues: [SymbolID: LLVMCAPIBindings.LLVMValueRef],
-        internalFunctions: [SymbolID: LLVMFunction],
         globalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:],
         nameCounter: GeneratedNameCounter,
         declareExternalFunction: (String, Int, Bool) -> LLVMFunction?,
@@ -382,6 +384,7 @@ extension NativeEmitter {
             state: state,
             typeSystem: typeSystem
         )
+        let internalFunctions = state.internalFunctions
 
         func nullStringAggregateIfExpected() -> LLVMCAPIBindings.LLVMValueRef? {
             guard let expectedType,
@@ -486,7 +489,7 @@ extension NativeEmitter {
             }
             return state.zeroValue
         case let .symbolRef(symbol):
-            var hasInternalFunction = internalFunctions[symbol] != nil
+            var hasInternalFunction = internalFunctions.contains(symbol)
             var hasGlobal = globalVariables[symbol] != nil
             var hasExternalFunction = true
             while true {
