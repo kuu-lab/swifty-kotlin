@@ -668,10 +668,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_elementAt")
             case interner.intern("elementAtOrNull"):
                 return interner.intern("kk_sequence_elementAtOrNull")
-            case interner.intern("single"):
-                return interner.intern("kk_sequence_single")
-            case interner.intern("singleOrNull"):
-                return interner.intern("kk_sequence_singleOrNull")
             case interner.intern("any"):
                 return interner.intern("kk_sequence_any")
             case interner.intern("all"):
