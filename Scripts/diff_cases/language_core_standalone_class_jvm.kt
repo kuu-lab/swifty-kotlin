@@ -8,6 +8,7 @@ import java.util.ArrayList
 import java.util.LinkedList
 import java.util.PriorityQueue
 import java.util.Queue
+import java.util.concurrent.atomic.AtomicReference
 import java.util.function.ToDoubleFunction
 import java.util.function.ToLongFunction
 import java.util.stream.Collectors
@@ -1244,6 +1245,41 @@ private fun caseKuu3473CharSequenceAndStringBuilderCodePointMethods() {
     observeCaseLine(builder.codePointCount(1, 3))
 }
 
+private fun caseJavaCharacterUppercaseOverloads() {
+    println(Character.toUpperCase('é'))
+    println(Character.toUpperCase(0x10428))
+}
+
+private fun caseJavaLangStaticsAndQualifiedArrayList() {
+    println(System.getProperty("java.specification.version") != null)
+    println(java.lang.System.getProperty("KSWIFTK_KUU2895_MISSING", "fallback"))
+    println(Math.max(3, 4))
+    println(Math.max(3L, 4L))
+    println(Math.max(3.0, 4.0))
+    println(Math.max(3.0f, 4.0f))
+    println(Integer.parseInt("42"))
+    println(Character.isDigit('5'))
+    println(Character.isDigit(53))
+    val list = java.util.ArrayList<Int>()
+    println(list.size)
+}
+
+class JdkAtomicSourceConfig(val value: String)
+
+class JdkAtomicHolder(val sourceConfig: AtomicReference<JdkAtomicSourceConfig>) {
+    fun currentValue(): String? = sourceConfig.get()?.value
+}
+
+private fun caseJavaAtomicReferenceMemberCalls() {
+    val holder = JdkAtomicHolder(AtomicReference<JdkAtomicSourceConfig>(JdkAtomicSourceConfig("a")))
+    println(holder.currentValue())
+    holder.sourceConfig.set(JdkAtomicSourceConfig("c"))
+    println(holder.currentValue())
+    val previous = holder.sourceConfig.getAndSet(JdkAtomicSourceConfig("e"))
+    println(previous?.value)
+    println(holder.currentValue())
+}
+
 private fun caseCollectionJavaStreamBridgeMatchesJDK() {
     val mutableValues = ArrayList<Int>()
     mutableValues.add(1)
@@ -1292,6 +1328,12 @@ fun main() {
     standaloneOutput = ""
     caseKuu3473CharSequenceAndStringBuilderCodePointMethods()
     if (!standaloneOutput.equals("4\n3\n128643\n128512\n128512\n3\n1\n")) throw IllegalStateException("Unexpected kuu3473_char_sequence_and_string_builder_code_point_methods output")
+    println("[java_character_uppercase_overloads]")
+    caseJavaCharacterUppercaseOverloads()
+    println("[java_lang_statics_and_qualified_arraylist]")
+    caseJavaLangStaticsAndQualifiedArrayList()
+    println("[java_atomic_reference_member_calls]")
+    caseJavaAtomicReferenceMemberCalls()
     println("[collection_java_stream_bridge_matches_jdk]")
     standaloneOutput = ""
     caseCollectionJavaStreamBridgeMatchesJDK()
