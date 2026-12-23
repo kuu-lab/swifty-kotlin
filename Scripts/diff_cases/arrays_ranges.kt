@@ -2497,6 +2497,39 @@ private fun caseSequenceArrayRangeTerminals() {
     println("ulong-endpoint=${(ULong.MAX_VALUE..ULong.MAX_VALUE).toList()}")
 }
 
+private class UnsignedArrayMaxSelectorKey(val score: Int, val label: String): Comparable<UnsignedArrayMaxSelectorKey> {
+    override fun compareTo(other: UnsignedArrayMaxSelectorKey): Int = score.compareTo(other.score)
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayMaxSelectorNonlocal(values: UIntArray): String {
+    values.maxOf { if (it > 5u) return "exit:$it"; it }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArraySelectorMaxOf() {
+    println(ubyteArrayOf(0u, 255u).maxOf { it })
+    println(ushortArrayOf(0u, 65535u).maxOf { it })
+    println(uintArrayOf(0u, UInt.MAX_VALUE).maxOf(selector = { it }))
+    println(ulongArrayOf(0uL, ULong.MAX_VALUE, 1uL).maxOf { it })
+    var order = ""
+    val tie = uintArrayOf(2u, 3u, 4u).maxOf { order += ":$it"; UnsignedArrayMaxSelectorKey(2, it.toString()) }
+    println("${tie.label}$order")
+    val d: Double = ulongArrayOf(0uL, 1uL).maxOf { if (it == 0uL) Double.NaN else 2.0 }
+    println(d.isNaN())
+    val f: Float = ushortArrayOf(2u, 1u).maxOf { if (it == 1.toUShort()) Float.NaN else 2.0f }
+    println(f.isNaN())
+    val zeroD: Double = uintArrayOf(0u, 1u).maxOf { if (it == 0u) -0.0 else 0.0 }
+    val zeroF: Float = ubyteArrayOf(1u, 0u).maxOf { if (it == 0.toUByte()) -0.0f else 0.0f }
+    println(1.0 / zeroD)
+    println(1.0f / zeroF)
+    var visited = 0
+    println(ulongArrayOf(42uL).maxOf { visited++; it.toString() })
+    println(visited)
+    try { uintArrayOf().maxOf { visited++; it } } catch (e: NoSuchElementException) { println("empty:$visited") }
+    try { uintArrayOf(1u, 2u, 3u).maxOf { if (it == 2u) throw IllegalArgumentException("callback"); it } } catch (e: IllegalArgumentException) { println(e.message) }
+    println(unsignedArrayMaxSelectorNonlocal(uintArrayOf(0u, 6u, 7u)))
+}
+
 private fun caseArrayOfElementIsCheck() {
     val values = arrayOf<Any>(1, 'a', true, 1.5, "s")
     println(describe(values[0]))
@@ -5694,6 +5727,8 @@ fun main() {
     caseIntArraySequenceObservesWrites()
     println("[sequence_array_range_terminals]")
     caseSequenceArrayRangeTerminals()
+    println("[unsigned_array_selector_max_of]")
+    caseUnsignedArraySelectorMaxOf()
     println("[array_of_element_is_check]")
     caseArrayOfElementIsCheck()
     println("[array_of_indexed_assign_boxing]")
