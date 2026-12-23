@@ -1,5 +1,11 @@
 package kotlin.text
 
+@KsSymbolName("kk_chararray_concatToString")
+private external fun concatCharArray(array: CharArray): String
+
+@SinceKotlin("1.4")
+public fun CharArray.concatToString(): String = concatCharArray(this)
+
 @SinceKotlin("1.4")
 public fun CharArray.concatToString(startIndex: Int, endIndex: Int): String {
     if (startIndex < 0 || endIndex > this.size) throw IndexOutOfBoundsException()

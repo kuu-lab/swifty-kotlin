@@ -369,6 +369,47 @@ private fun caseFloatingPointRangeMembershipAndStringification() {
     println(floatOpen)
 }
 
+private fun inheritedWideIterator(): Iterator<Long> = object : LateSourceWideIterator() {
+    var available = true
+    override fun hasNext(): Boolean = available
+    override fun read(): Long { available = false; return Long.MIN_VALUE }
+}
+private fun importedWideIterator(a: LongArray): Iterator<Long> = object : LongIterator() {
+    private var index = 0
+    override fun hasNext(): Boolean = index < a.size
+    override fun nextLong(): Long = a[index++]
+}
+private fun inheritedNullableIterator(): Iterator<Long?> = object : LateSourceNullableIterator() {
+    private var index = 0
+    override fun hasNext(): Boolean = index < 3
+    override fun read(): Long? = when (index++) { 0 -> null; 1 -> Long.MIN_VALUE; else -> 35L }
+}
+private fun inheritedIntIterator(): Iterator<Int> = object : LateSourceIntIterator() {
+    var available = true
+    override fun hasNext(): Boolean = available
+    override fun read(): Int { available = false; return 17 }
+}
+private abstract class LateSourceWideIterator : Iterator<Long> {
+    final override fun next(): Long = read()
+    abstract fun read(): Long
+}
+private abstract class LateSourceNullableIterator : Iterator<Long?> {
+    final override fun next(): Long? = read()
+    abstract fun read(): Long?
+}
+private abstract class LateSourceIntIterator : Iterator<Int> {
+    final override fun next(): Int = read()
+    abstract fun read(): Int
+}
+private fun caseInheritedIteratorErasure() {
+    val raw = longArrayOf(Long.MIN_VALUE, 42L)
+    println(Sequence { inheritedWideIterator() }.toList().joinToString())
+    println(Sequence { importedWideIterator(raw) }.toList().joinToString())
+    println(Sequence { inheritedNullableIterator() }.toList().joinToString())
+    println(Sequence { inheritedIntIterator() }.toList().joinToString())
+    println(inheritedWideIterator().next())
+}
+
 private fun caseForInRangePrintSequence() {
     for (i in 1..4) {
         print(i)
@@ -575,14 +616,113 @@ private fun caseCovariantArrayViewStores() {
     tryStore("nested-bad") { (nested as Array<Any?>)[0] = "not-an-array" }
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayGroupBy() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 0u, 2u, UInt.MAX_VALUE)
+    val effects = mutableListOf<String>()
+    val grouped: Map<String?, List<String?>> = source.groupBy(keySelector = {
+        effects.add("k$it")
+        if (it == UInt.MAX_VALUE) source[1] = 1u
+        if (it == UInt.MAX_VALUE) "high" else null
+    }, valueTransform = {
+        effects.add("v$it")
+        if (it == 2u) null else "$it"
+    })
+    println(effects.joinToString())
+    println(grouped.keys.joinToString())
+    println(grouped["high"]?.joinToString())
+    println(grouped[null]?.joinToString())
+    val normal: Map<Boolean, List<UInt>> = source.groupBy { it == UInt.MAX_VALUE }
+    source[0] = 0u
+    println(normal[true]?.joinToString())
+    val bytes = ubyteArrayOf(255u)
+    println(bytes.groupBy { 0 }[0]?.joinToString())
+    println(bytes.groupBy({ 0 }, { "$it" })[0]?.joinToString())
+    val shorts = ushortArrayOf(65535u)
+    println(shorts.groupBy { 0 }[0]?.joinToString())
+    println(shorts.groupBy({ 0 }, { "$it" })[0]?.joinToString())
+    val longs = ulongArrayOf(ULong.MAX_VALUE)
+    println(longs.groupBy { 0 }[0]?.joinToString())
+    println(longs.groupBy({ 0 }, { "$it" })[0]?.joinToString())
+    println(ulongArrayOf().groupBy { 0 }.size)
+    println(unsignedArrayGroupByNonLocal())
+    try {
+        uintArrayOf(1u).groupBy({ "key" }, { throw IllegalArgumentException("transform") })
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayGroupByNonLocal(): String {
+    uintArrayOf(1u).groupBy { return "non-local" }
+    return "missed"
+}
+
 private fun caseIntArrayJoinToString() {
     println(arrayOf(7, 8, 9).joinToString("-"))
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayPlusElement() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u)
+    val added: UIntArray = source + UInt.MAX_VALUE
+    added[1] = 7u
+    println(source.joinToString())
+    source[0] = 0u
+    println(added.joinToString())
+    val bytes: UByteArray = ubyteArrayOf(1u).plus(element = 255u)
+    val shorts: UShortArray = ushortArrayOf(65535u) + 65534u.toUShort()
+    val longs: ULongArray = ulongArrayOf(1uL) + ULong.MAX_VALUE
+    val empty: ULongArray = ulongArrayOf() + ULong.MAX_VALUE
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(empty.joinToString())
 }
 
 private fun caseArrayJoinToStringDefault() {
     val arr = arrayOf(1, 2, 3)
     println(arr.joinToString())
     println(arr.joinToString { (it * 10).toString() })
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayMapDestination() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u)
+    val destination = mutableListOf<Any?>("seed")
+    val mapped: MutableList<Any?> = source.mapTo(destination = destination, transform = {
+        if (it == UInt.MAX_VALUE) source[1] = 9u
+        if (it == 9u) null else it
+    })
+    mapped.add("tail")
+    println(destination.joinToString())
+    val indexed: MutableList<String> = source.mapIndexedTo(mutableListOf<String>()) { i, v -> "$i=$v" }
+    println(indexed.joinToString())
+    println(ubyteArrayOf(255u).mapTo(mutableListOf<String>()) { "$it" }.joinToString())
+    println(ubyteArrayOf(255u).mapIndexedTo(mutableListOf<String>()) { i, v -> "$i:$v" }.joinToString())
+    println(ushortArrayOf(65535u).mapTo(mutableListOf<UShort>()) { it }.joinToString())
+    println(ushortArrayOf(65535u).mapIndexedTo(mutableListOf<String>()) { i, v -> "$i:$v" }.joinToString())
+    println(ulongArrayOf(ULong.MAX_VALUE).mapTo(mutableListOf<ULong>()) { it }.joinToString())
+    println(ulongArrayOf(ULong.MAX_VALUE).mapIndexedTo(mutableListOf<String>()) { i, v -> "$i:$v" }.joinToString())
+    println(ulongArrayOf().mapIndexedTo(mutableListOf("untouched")) { _, _ -> "unexpected" }.joinToString())
+    println(unsignedArrayMapDestinationNonLocal())
+    val prefix = mutableListOf<String>()
+    try {
+        uintArrayOf(1u, 2u).mapTo(prefix) {
+            if (it == 2u) throw IllegalArgumentException("transform")
+            it.toString()
+        }
+    } catch (error: IllegalArgumentException) {
+        println(prefix.joinToString())
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayMapDestinationNonLocal(): String {
+    uintArrayOf(1u).mapIndexedTo(mutableListOf<String>()) { _, _ -> return "non-local" }
+    return "missed"
 }
 
 private fun caseArrayJoinToStringSeparator() {
@@ -629,6 +769,53 @@ private class MutatingArrayIterable(private val array: Array<Int>) : Iterable<In
             return ++index
         }
     }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayAssociateWith() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 1u, UInt.MAX_VALUE)
+    var visits = 0
+    val map: Map<UInt, String?> = source.associateWith(valueSelector = {
+        visits++
+        if (visits == 1) source[1] = 9u
+        if (it == 9u) null else "v$visits"
+    })
+    println(map.keys.joinToString())
+    println(map.values.joinToString())
+    source[0] = 0u
+    val target = linkedMapOf<Any?, String?>("seed" to null)
+    val filled: MutableMap<Any?, String?> = source.associateWithTo(destination = target, valueSelector = { "$it" })
+    filled.put("tail", "end")
+    println(target.keys.joinToString())
+    println(target.values.joinToString())
+    val bytes = ubyteArrayOf(255u)
+    println(bytes.associateWith { "$it" }.keys.joinToString())
+    println(bytes.associateWithTo(linkedMapOf<UByte, String>()) { "$it" }.values.joinToString())
+    val shorts = ushortArrayOf(65535u)
+    println(shorts.associateWith { "$it" }.keys.joinToString())
+    println(shorts.associateWithTo(linkedMapOf<UShort, String>()) { "$it" }.values.joinToString())
+    val longs = ulongArrayOf(ULong.MAX_VALUE)
+    println(longs.associateWith { "$it" }.keys.joinToString())
+    println(longs.associateWithTo(linkedMapOf<ULong, String>()) { "$it" }.values.joinToString())
+    val empty = ulongArrayOf().associateWithTo(linkedMapOf(7uL to "seed")) { "unexpected" }
+    println(empty.values.joinToString())
+    println(unsignedArrayAssociateWithNonLocal())
+    val prefix = linkedMapOf<UInt, String>()
+    try {
+        uintArrayOf(1u, 2u).associateWithTo(prefix) {
+            if (it == 2u) throw IllegalArgumentException("selector")
+            it.toString()
+        }
+    } catch (error: IllegalArgumentException) {
+        println(prefix.keys.joinToString())
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayAssociateWithNonLocal(): String {
+    uintArrayOf(1u).associateWith { return "non-local" }
+    return "missed"
 }
 
 private fun caseArrayIterableExtensions() {
@@ -747,15 +934,86 @@ private fun caseArrayIterableExtensions() {
     println(arrayOf(1.toShort(), 2.toShort()).average())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayRightFolds() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u)
+    val order = mutableListOf<UInt>()
+    val ints: String = source.foldRight(initial = "end", operation = { value, acc ->
+        order.add(value)
+        if (value == 2u) source[0] = UInt.MAX_VALUE - 1u
+        "$value:$acc"
+    })
+    val indexedInts: String = source.foldRightIndexed(initial = "end", operation = { index, value, acc ->
+        "$index=$value:$acc"
+    })
+    val bytes: String = ubyteArrayOf(255u).foldRight("b") { v, a -> "$v$a" }
+    val indexedBytes: String = ubyteArrayOf(255u).foldRightIndexed("b") { i, v, a -> "$i:$v$a" }
+    val shorts: Int = ushortArrayOf(65535u, 1u).foldRight(2) { v, a -> v.toInt() - a }
+    val indexedShorts: Int = ushortArrayOf(65535u, 1u).foldRightIndexed(2) { i, v, a -> v.toInt() - a + i }
+    val longs: String? = ulongArrayOf(ULong.MAX_VALUE, 1uL).foldRight<String?>(null) { v, a -> "$v:${a ?: "nil"}" }
+    val indexedLongs: String = ulongArrayOf(ULong.MAX_VALUE, 1uL).foldRightIndexed("end") { i, v, a -> "$i=$v:$a" }
+    val empty: String? = ulongArrayOf().foldRightIndexed<String?>(null) { _, _, _ -> "unexpected" }
+    println(order.joinToString())
+    println(ints)
+    println(indexedInts)
+    println(bytes)
+    println(indexedBytes)
+    println(shorts)
+    println(indexedShorts)
+    println(longs)
+    println(indexedLongs)
+    println(empty == null)
+    println(unsignedArrayRightFoldNonLocal())
+    try {
+        uintArrayOf(1u).foldRight(0) { _, _ -> throw IllegalArgumentException("operation") }
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayRightFoldNonLocal(): String {
+    uintArrayOf(1u).foldRightIndexed("seed") { _, _, _ -> return "non-local" }
+    return "missed"
+}
+
 private fun caseArrayJoinToStringPrefixPostfix() {
     val arr = arrayOf(1, 2, 3)
     println(arr.joinToString(separator = ":", prefix = "[", postfix = "]"))
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayPlusArray() {
+    val first = uintArrayOf(UInt.MAX_VALUE, 2u)
+    val second = uintArrayOf(3u, UInt.MAX_VALUE)
+    val appended: UIntArray = first + second
+    first[0] = 0u
+    second[0] = 0u
+    appended[1] = 7u
+    println(first.joinToString())
+    println(second.joinToString())
+    println(appended.joinToString())
+    val bytes: UByteArray = ubyteArrayOf(1u) + ubyteArrayOf(255u, 255u)
+    val shortInput = ushortArrayOf(65535u)
+    val shorts: UShortArray = shortInput.plus(elements = ushortArrayOf())
+    shortInput[0] = 0u
+    val longs: ULongArray = ulongArrayOf() + ulongArrayOf(ULong.MAX_VALUE, 1uL)
+    val empty: ULongArray = ulongArrayOf() + ulongArrayOf()
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(empty.size)
 }
 
 private fun caseArrayJoinToStringEmpty() {
     val empty = emptyArray<Int>()
     println(empty.joinToString())
     println(empty.joinToString(prefix = "<", postfix = ">"))
+}
+
+private fun readonlyVarargArrayJoining(vararg values: String) {
+    println(values.joinToString())
+    println(values.joinToString("|", "<", ">", 2, "...") { it.uppercase() })
 }
 
 private fun caseListArrayJoinToStringEdgeCases() {
@@ -831,10 +1089,69 @@ private fun caseArrayAnyAllNoneCapturingAndEmpty() {
     println(empty.none { it > 0 })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRight() {
+    val visits = mutableListOf<String>()
+    val source = uintArrayOf(UInt.MAX_VALUE, 10u, 2u)
+    val reduced: UInt = source.reduceRight(operation = { value, acc ->
+        visits.add("$value:$acc")
+        if (value == 10u) source[0] = UInt.MAX_VALUE - 1u
+        value - acc
+    })
+    val byte: UByte = ubyteArrayOf(255u).reduceRight { _, _ -> 0u }
+    val short: UShort = ushortArrayOf(65535u).reduceRight { _, _ -> 0u }
+    val long: ULong = ulongArrayOf(ULong.MAX_VALUE, 1uL).reduceRight { value, _ -> value }
+    println(visits.joinToString())
+    println(reduced)
+    println(byte)
+    println(short)
+    println(long)
+    println(unsignedArrayReduceRightNonLocal())
+    try {
+        ushortArrayOf().reduceRight { _, _ -> throw IllegalArgumentException("unexpected callback") }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+    try {
+        uintArrayOf(5u, 3u).reduceRight { _, _ -> throw IllegalArgumentException("callback") }
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightNonLocal(): String {
+    uintArrayOf(2u, 1u).reduceRight { _, _ -> return "non-local" }
+    return "missed"
+}
+
 private fun casePortableArrayFlatMap() {
     val arr = arrayOf(1, 2, 3)
     val result = arr.flatMap { x -> listOf(x, x * 10) }
     println(result)
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeCount() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 0u)
+    val prefix: List<UInt> = source.take(n = 2)
+    val all: List<UInt> = source.take(100)
+    source[0] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(255u, 2u).take(1)
+    val shorts: List<UShort> = ushortArrayOf(65535u).take(1)
+    val longs: List<ULong> = ulongArrayOf(ULong.MAX_VALUE, 1uL).take(1)
+    println(prefix.joinToString())
+    println(all.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.take(0).size)
+    println(uintArrayOf().take(1).size)
+    try {
+        source.take(-2)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
 }
 
 private fun casePortableArrayMapIndexed() {
@@ -843,9 +1160,55 @@ private fun casePortableArrayMapIndexed() {
     println(arr.mapIndexed { index, value -> index + value })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeLastCount() {
+    val source = uintArrayOf(2u, UInt.MAX_VALUE, 0u)
+    val suffix: List<UInt> = source.takeLast(n = 2)
+    val all: List<UInt> = source.takeLast(100)
+    source[1] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(2u, 255u).takeLast(1)
+    val shorts: List<UShort> = ushortArrayOf(65535u).takeLast(1)
+    val longs: List<ULong> = ulongArrayOf(1uL, ULong.MAX_VALUE).takeLast(1)
+    println(suffix.joinToString())
+    println(all.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.takeLast(0).size)
+    println(uintArrayOf().takeLast(1).size)
+    try {
+        source.takeLast(-2)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun casePortableArrayFilterIndexed() {
     val arr = arrayOf(10, 20, 30, 40)
     println(arr.filterIndexed { index, value -> index % 2 == 0 })
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropCount() {
+    val source = uintArrayOf(0u, 2u, UInt.MAX_VALUE)
+    val slice: List<UInt> = source.drop(n = 1)
+    val all: List<UInt> = source.drop(0)
+    source[2] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(2u, 255u).drop(1)
+    val shorts: List<UShort> = ushortArrayOf(65535u).drop(0)
+    val longs: List<ULong> = ulongArrayOf(1uL, ULong.MAX_VALUE).drop(1)
+    println(slice.joinToString())
+    println(all.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.drop(Int.MAX_VALUE).size)
+    println(uintArrayOf().drop(0).size)
+    try {
+        source.drop(Int.MIN_VALUE)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
 }
 
 private fun casePortableArrayMapNotNull() {
@@ -853,9 +1216,68 @@ private fun casePortableArrayMapNotNull() {
     println(arr.mapNotNull { if (it % 2 == 0) it * 10 else null })
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropLastCount() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 0u)
+    val slice: List<UInt> = source.dropLast(n = 1)
+    val all: List<UInt> = source.dropLast(0)
+    source[0] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(255u, 2u).dropLast(1)
+    val shorts: List<UShort> = ushortArrayOf(65535u).dropLast(0)
+    val longs: List<ULong> = ulongArrayOf(ULong.MAX_VALUE, 1uL).dropLast(1)
+    println(slice.joinToString())
+    println(all.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.dropLast(Int.MAX_VALUE).size)
+    println(uintArrayOf().dropLast(0).size)
+    try {
+        source.dropLast(Int.MIN_VALUE)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun casePortableArrayFilterNot() {
     val arr = arrayOf(1, 2, 3, 4, 5)
     println(arr.filterNot { it % 2 == 0 })
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightIndexed() {
+    val visits = mutableListOf<String>()
+    val source = uintArrayOf(UInt.MAX_VALUE, 10u, 2u)
+    val reduced: UInt = source.reduceRightIndexed(operation = { index, value, acc ->
+        visits.add("$index:$value:$acc")
+        if (index == 1) source[0] = UInt.MAX_VALUE - 1u
+        value - acc + index.toUInt()
+    })
+    val byte: UByte = ubyteArrayOf(255u).reduceRightIndexed { _, _, _ -> 0u }
+    val short: UShort = ushortArrayOf(65535u).reduceRightIndexed { _, _, _ -> 0u }
+    val long: ULong = ulongArrayOf(ULong.MAX_VALUE, 1uL).reduceRightIndexed { _, value, _ -> value }
+    println(visits.joinToString())
+    println(reduced)
+    println(byte)
+    println(short)
+    println(long)
+    println(unsignedArrayReduceRightIndexedNonLocal())
+    try {
+        ushortArrayOf().reduceRightIndexed { _, _, _ -> throw IllegalArgumentException("unexpected callback") }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+    try {
+        uintArrayOf(5u, 3u).reduceRightIndexed { _, _, _ -> throw IllegalArgumentException("callback") }
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightIndexedNonLocal(): String {
+    uintArrayOf(2u, 1u).reduceRightIndexed { _, _, _ -> return "non-local" }
+    return "missed"
 }
 
 private fun casePortableArrayFilterNotNull() {
@@ -863,9 +1285,59 @@ private fun casePortableArrayFilterNotNull() {
     println(arr.filterNotNull())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArraySliceRange() {
+    val source = uintArrayOf(0u, UInt.MAX_VALUE, 2u)
+    val slice: List<UInt> = source.slice(indices = 1..2)
+    val all: List<UInt> = source.slice(0..2)
+    source[1] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(2u, 255u).slice(1..1)
+    val shorts: List<UShort> = ushortArrayOf(65535u).slice(0..0)
+    val longs: List<ULong> = ulongArrayOf(1uL, ULong.MAX_VALUE).slice(1..1)
+    println(slice.joinToString())
+    println(all.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.slice(10..9).size)
+    println(uintArrayOf().slice(IntRange.EMPTY).size)
+    try {
+        source.slice(2..3)
+    } catch (error: IndexOutOfBoundsException) {
+        println(error.message)
+    }
+}
+
 private fun casePrimitiveArrayFlatMapRangeTransform() {
     println(intArrayOf(1, 2, 3).flatMap { 1..it })
     println(arrayOf(1, 2, 3).flatMap { 1..it })
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArraySliceIndices() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 0u)
+    val order: Iterable<Int> = listOf(2, 0, 2, 1)
+    val slice: List<UInt> = source.slice(indices = order)
+    source[0] = 0u
+    val bytes: List<UByte> = ubyteArrayOf(2u, 255u).slice(listOf(1, 0))
+    val shorts: List<UShort> = ushortArrayOf(65535u).slice(listOf(0, 0))
+    val longs: List<ULong> = ulongArrayOf(1uL, ULong.MAX_VALUE).slice(listOf(1, 1))
+    println(slice.joinToString())
+    println(bytes.joinToString())
+    println(shorts.joinToString())
+    println(longs.joinToString())
+    println(source.slice(emptyList<Int>()).size)
+    println(uintArrayOf().slice(emptyList<Int>()).size)
+    try {
+        source.slice(listOf(0, 3))
+    } catch (error: ArrayIndexOutOfBoundsException) {
+        println(error.message)
+    }
+    try {
+        source.slice(listOf(-1))
+    } catch (error: ArrayIndexOutOfBoundsException) {
+        println(error.message)
+    }
 }
 
 private fun caseCollectionPlusMinusRangeReceiver() {
@@ -1147,6 +1619,27 @@ private fun caseGenericArrayCastFromAny() {
 
 data class GenericArrayCastData(val x: String)
 
+private interface ReadonlyReductionValue {
+    val trace: String
+}
+
+private class ReadonlyReductionItem(override val trace: String) : ReadonlyReductionValue
+private class ReadonlyReductionResult(override val trace: String) : ReadonlyReductionValue
+
+private fun readonlyVarargArrayReductions(vararg values: ReadonlyReductionItem) {
+    val reduced: ReadonlyReductionValue = values.reduce { acc: ReadonlyReductionValue, value ->
+        ReadonlyReductionResult(acc.trace + ":" + value.trace)
+    }
+    val indexed = values.reduceIndexed<ReadonlyReductionValue, ReadonlyReductionItem> { index, acc, value ->
+        ReadonlyReductionResult(acc.trace + ":" + index + "=" + value.trace)
+    }
+    println(reduced.trace)
+    println(indexed.trace)
+    val empty = emptyArray<ReadonlyReductionItem>()
+    println(empty.reduceOrNull { a, _ -> a })
+    println(empty.reduceIndexedOrNull { _, a, _ -> a })
+}
+
 private fun caseCodegenArrayReduceComputesSum() {
     val arr = arrayOf(1, 2, 3)
     println(arr.reduce { acc, x -> acc + x })
@@ -1162,6 +1655,11 @@ private fun caseCodegenArrayReduceIndexedAccumulatesWithIndex() {
     // index=1: acc=1, x=2 → 1+2*1=3
     // index=2: acc=3, x=3 → 3+3*2=9
     println(arr.reduceIndexed { index, acc, x -> acc + x * index })
+}
+
+private fun readonlyVarargArrayFolds(vararg values: String) {
+    println(values.fold("seed") { acc, value -> "$acc:$value" })
+    println(values.foldIndexed(0) { index, acc, value -> acc + value.length * index })
 }
 
 private fun caseCodegenArrayFoldComputesSumWithInitial() {
@@ -1188,6 +1686,14 @@ fun IntArray.arrayReceiverProbeLocalSize(): Int {
 fun String.arrayReceiverProbeBareLength(): Int = length
 class ArrayReceiverProbeBox(val size: Int) {
     fun arrayReceiverProbeBareSize(): Int = size
+}
+
+private fun readonlyVarargArrayPredicates(vararg values: String) {
+    println(values.firstOrNull { it.startsWith("pre") })
+    println(values.last { it.startsWith("pre") })
+    println(values.lastOrNull { it == "missing" })
+    println(values.none { it == "missing" })
+    println(values.count { it.startsWith("pre") })
 }
 
 private fun case_migrated_primitive_array_bare_and_explicit_size() {
@@ -1243,6 +1749,374 @@ private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
     println(values.sumOf { it.length.toDouble() })
     println(values.sumOf { it.length.toUInt() })
     println(values.sumOf { it.length.toULong() })
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseArrayComponentFunctionsAndDestructuring() {
+    run {
+        val values: Array<String?> = arrayOf<String?>("a", null, "c", "d", "e")
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            emptyArray<String?>().component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            arrayOf<String?>("a", "b", "c", "d").component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: IntArray = intArrayOf(1,2,3,4,5)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            IntArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            IntArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: LongArray = longArrayOf(1L,2L,3L,4L,5L)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            LongArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            LongArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: ShortArray = shortArrayOf(1,2,3,4,5)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            ShortArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            ShortArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: ByteArray = byteArrayOf(1,2,3,4,5)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            ByteArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            ByteArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: CharArray = charArrayOf('a','b','c','d','e')
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            CharArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            CharArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: BooleanArray = booleanArrayOf(true,false,true,false,true)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            BooleanArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            BooleanArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: FloatArray = floatArrayOf(1f,2f,3f,4f,5f)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            FloatArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            FloatArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: DoubleArray = doubleArrayOf(1.0,2.0,3.0,4.0,5.0)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            DoubleArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            DoubleArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: UIntArray = uintArrayOf(1u,2u,3u,4u,UInt.MAX_VALUE)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            UIntArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            UIntArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: ULongArray = ulongArrayOf(1uL,2uL,3uL,4uL,ULong.MAX_VALUE)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            ULongArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            ULongArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: UShortArray = ushortArrayOf(1u,2u,3u,4u,65535u)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            UShortArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            UShortArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
+    run {
+        val values: UByteArray = ubyteArrayOf(1u,2u,3u,4u,255u)
+        val (a, b, c, d, e) = values
+        println(a)
+        println(values.component1())
+        println(b)
+        println(values.component2())
+        println(c)
+        println(values.component3())
+        println(d)
+        println(values.component4())
+        println(e)
+        println(values.component5())
+        val (_, _, _, _, last) = values
+        println(last)
+        try {
+            UByteArray(0).component1()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        try {
+            UByteArray(4).component5()
+            println("missing exception")
+        } catch (e: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+    }
 }
 
 private fun caseGenericArrayCastComponentCheck() {
@@ -1481,6 +2355,21 @@ fun describe(x: Any?): String = when (x) {
     is Double -> "Double:$x"
     is String -> "String:$x"
     else -> "Other"
+}
+
+private fun caseIntArraySequenceObservesWrites() {
+    val source = intArrayOf(1, Int.MIN_VALUE)
+    val sequence: Sequence<Int> = source.asSequence()
+    source[0] = 0
+    val first = sequence.iterator()
+    val second = sequence.iterator()
+    println(first.next())
+    println(second.next())
+    source[0] = 4
+    println(first.next())
+    println(second.next())
+    println(sequence.toList().joinToString())
+    println(intArrayOf().asSequence().iterator().hasNext())
 }
 
 private fun caseSequenceArrayRangeTerminals() {
@@ -1887,6 +2776,15 @@ private fun caseEdgeUIntArrayFactoryAndAccess() {
     println(uints.size)
     println(uints[0])
     println(uints[2])
+
+    val arr = UIntArray(3) { (it * 2).toUInt() }
+    arr[1] = 9u
+    val extra = uintArrayOf(4u, 5u)
+    println(arr.size)
+    println(arr[0])
+    println(arr[1])
+    println(arr[2])
+    println(extra[0] + extra[1])
 }
 
 private fun caseEdgeUnsignedArraySizeToListCopyAndAsListView() {
@@ -1934,6 +2832,144 @@ private fun caseEdgeUnsignedPrimitiveArrayCopyOfRange() {
     println(ushortArrayOf(10.toUShort(), 20.toUShort(), 30.toUShort()).copyOfRange(0, 2).toList())
     println(uintArrayOf(100u, 200u, 300u).copyOfRange(1, 3).toList())
     println(ulongArrayOf(1000uL, 2000uL, 3000uL).copyOfRange(0, 1).toList())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseArraySortReverseContracts() {
+    val words: Array<out String> = arrayOf("b", "a", "c")
+    val ascending: List<String> = words.sorted()
+    println(ascending)
+    println(words.sortedDescending())
+    println(words.reversed())
+    println(words.toList())
+    words.sortDescending()
+    println(words.toList())
+    val range: Array<out String> = arrayOf("z", "c", "a", "b", "y")
+    range.sort(1, 4)
+    println(range.toList())
+    range.sort(toIndex = 2)
+    println(range.toList())
+    range.sort(fromIndex = 3)
+    println(range.toList())
+    range.sort(2, 2)
+    println(range.toList())
+    val mutable = arrayOf("b", "a", "c")
+    mutable.reverse()
+    println(mutable.toList())
+    println(arrayOf("bb", "a", "cc", "d").sortedBy { it.length })
+    println(arrayOf("bb", "a", "cc", "d").sortedBy { if (it.length == 1) null else it.length })
+    println(arrayOf("bb", "a", "cc", "d").sortedWith(compareBy { it.length }))
+    println(arrayOf(3, 1, 2).sortedWith(compareBy { -it }))
+    println(emptyArray<String>().sorted())
+    println(emptyArray<String>().reversed())
+    val singleton = arrayOf("x")
+    singleton.reverse()
+    singleton.sortDescending()
+    println(singleton.toList())
+    try { range.sort(3, 2) } catch (e: IllegalArgumentException) { println("invalid range") }
+    try { range.sort(-1, 2) } catch (e: IndexOutOfBoundsException) { println("negative index") }
+    try { range.sort(0, 6) } catch (e: IndexOutOfBoundsException) { println("large index") }
+    val ints = intArrayOf(3, 1, 2)
+    val intsReversed: List<Int> = ints.reversed()
+    println(intsReversed)
+    println(ints.toList())
+    val intsSorted: List<Int> = ints.sortedDescending()
+    println(intsSorted)
+    ints.reverse()
+    println(ints.toList())
+    val longs = longArrayOf(3L, 1L, 2L)
+    val longsReversed: List<Long> = longs.reversed()
+    println(longsReversed)
+    println(longs.toList())
+    val longsSorted: List<Long> = longs.sortedDescending()
+    println(longsSorted)
+    longs.reverse()
+    println(longs.toList())
+    val shorts = shortArrayOf(3, 1, 2)
+    val shortsReversed: List<Short> = shorts.reversed()
+    println(shortsReversed)
+    println(shorts.toList())
+    val shortsSorted: List<Short> = shorts.sortedDescending()
+    println(shortsSorted)
+    shorts.reverse()
+    println(shorts.toList())
+    val bytes = byteArrayOf(3, 1, 2)
+    val bytesReversed: List<Byte> = bytes.reversed()
+    println(bytesReversed)
+    println(bytes.toList())
+    val bytesSorted: List<Byte> = bytes.sortedDescending()
+    println(bytesSorted)
+    bytes.reverse()
+    println(bytes.toList())
+    val chars = charArrayOf('c', 'a', 'b')
+    val charsReversed: List<Char> = chars.reversed()
+    println(charsReversed)
+    println(chars.toList())
+    val charsSorted: List<Char> = chars.sortedDescending()
+    println(charsSorted)
+    chars.reverse()
+    println(chars.toList())
+    val doubles = doubleArrayOf(3.0, 1.0, 2.0)
+    val doublesReversed: List<Double> = doubles.reversed()
+    println(doublesReversed)
+    println(doubles.toList())
+    val doublesSorted: List<Double> = doubles.sortedDescending()
+    println(doublesSorted)
+    doubles.reverse()
+    println(doubles.toList())
+    val floats = floatArrayOf(3.0f, 1.0f, 2.0f)
+    val floatsReversed: List<Float> = floats.reversed()
+    println(floatsReversed)
+    println(floats.toList())
+    val floatsSorted: List<Float> = floats.sortedDescending()
+    println(floatsSorted)
+    floats.reverse()
+    println(floats.toList())
+    val booleans = booleanArrayOf(true, false, false)
+    val booleansReversed: List<Boolean> = booleans.reversed()
+    println(booleansReversed)
+    println(booleans.toList())
+    booleans.reverse()
+    println(booleans.toList())
+    val ubytes = ubyteArrayOf(3u, 1u, 2u)
+    val ubytesReversed: List<UByte> = ubytes.reversed()
+    println(ubytesReversed)
+    println(ubytes.toList())
+    val ubytesSorted: List<UByte> = ubytes.sortedDescending()
+    println(ubytesSorted)
+    ubytes.reverse()
+    println(ubytes.toList())
+    val ushorts = ushortArrayOf(3u, 1u, 2u)
+    val ushortsReversed: List<UShort> = ushorts.reversed()
+    println(ushortsReversed)
+    println(ushorts.toList())
+    val ushortsSorted: List<UShort> = ushorts.sortedDescending()
+    println(ushortsSorted)
+    ushorts.reverse()
+    println(ushorts.toList())
+    val uints = uintArrayOf(3u, 1u, 2u)
+    val uintsReversed: List<UInt> = uints.reversed()
+    println(uintsReversed)
+    println(uints.toList())
+    val uintsSorted: List<UInt> = uints.sortedDescending()
+    println(uintsSorted)
+    uints.reverse()
+    println(uints.toList())
+    val ulongs = ulongArrayOf(3uL, 1uL, 2uL)
+    val ulongsReversed: List<ULong> = ulongs.reversed()
+    println(ulongsReversed)
+    println(ulongs.toList())
+    val ulongsSorted: List<ULong> = ulongs.sortedDescending()
+    println(ulongsSorted)
+    ulongs.reverse()
+    println(ulongs.toList())
+    val empty = intArrayOf()
+    empty.reverse()
+    println(empty.reversed())
+    println(empty.sortedDescending())
+    val one = booleanArrayOf(true)
+    one.reverse()
+    println(one.reversed())
 }
 
 private fun caseEdgeArrayReversedArrayOverloads() {
@@ -2212,6 +3248,21 @@ private fun caseEdgeArraySortedArrayWith() {
     println(words.sortedArrayWith(compareBy<String> { it.length }).toList())
 }
 
+private fun readonlyArraySortedCopy() {
+    val input = arrayOf("zz", "b", "a", "yyy")
+    val projected: Array<out String> = input
+    val comparator: Comparator<CharSequence> = compareBy { it.length }
+    val result: Array<out String> = projected.sortedArrayWith(comparator)
+    println(result.toList())
+    println(input.toList())
+    val empty = emptyArray<String>()
+    println(empty.sortedArrayWith(comparator) === empty)
+    val ascending: Array<String> = input.sortedArray()
+    val descending: Array<String> = input.sortedArrayDescending()
+    println(ascending.toList())
+    println(descending.toList())
+}
+
 private fun caseEdgeArrayOfNulls() {
     val values: Array<String?> = arrayOfNulls<String>(3)
     val first: String? = values[0]
@@ -2235,6 +3286,16 @@ private fun caseEdgeArrayOfBoxesPrimitives() {
     println(mixed.asSequence().filterIsInstance<Double>().toList())
     println(mixed.asSequence().filterIsInstance<Long>().toList())
     println(mixed.asSequence().filterIsInstance<Boolean>().toList())
+}
+
+private fun caseArrayUnzipKeepsOrderAndNullableEntries() {
+    val pairs = arrayOf<Pair<Int, String?>>(Pair(3, "a"), Pair(1, null), Pair(3, "b"))
+    val projected: Array<out Pair<Int, String?>> = pairs
+    val separated: Pair<List<Int>, List<String?>> = projected.unzip()
+    pairs[0] = Pair(9, "replacement")
+    println(separated.first)
+    println(separated.second)
+    println(emptyArray<Pair<Int, String?>>().unzip())
 }
 
 private fun caseEdgeArrayMapFilter() {
@@ -2392,6 +3453,31 @@ private fun caseEdgeULongArrayConstructorSemantics() {
     println("viewAfterWrite=${view[1]}")
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedGetOrElseNonLocalReturn(values: ULongArray): ULong {
+    values.getOrElse(index = -3, defaultValue = { return 1uL shl 63 })
+    return 0uL
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayGetOrElse() {
+    val bytes = ubyteArrayOf(255.toUByte())
+    val shorts = ushortArrayOf(65535.toUShort())
+    val ints = uintArrayOf(UInt.MAX_VALUE)
+    val longs = ulongArrayOf(ULong.MAX_VALUE)
+    var seen = ""
+    println(bytes.getOrElse(index = 0, defaultValue = { seen += "unused"; 0.toUByte() }))
+    println(shorts.getOrElse(index = 0, defaultValue = { seen += "unused"; 0.toUShort() }))
+    println(ints.getOrElse(index = 0, defaultValue = { seen += "unused"; 0u }))
+    println(longs.getOrElse(index = 0, defaultValue = { seen += "unused"; 0uL }))
+    println(bytes.getOrElse(index = -1, defaultValue = { seen += "${it},"; 8.toUByte() }))
+    println(shorts.getOrElse(index = 1, defaultValue = { seen += "${it},"; 9.toUShort() }))
+    println(ints.getOrElse(index = Int.MIN_VALUE, defaultValue = { seen += "${it},"; 12u }))
+    println(ulongArrayOf().getOrElse(index = Int.MAX_VALUE, defaultValue = { seen += it; ULong.MAX_VALUE }))
+    println(seen)
+    println(unsignedGetOrElseNonLocalReturn(longs))
+}
+
 private fun caseEdgeUnsignedCollectionToPrimitiveArrayConversions() {
     val ubytes = listOf(1.toUByte(), 255.toUByte()).toUByteArray()
     println(ubytes.size)
@@ -2462,6 +3548,34 @@ private fun caseEdgePrimitiveArrayToListRoundTrip() {
     println(longList[1])
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedIndexedActionReturn(values: UIntArray): UInt {
+    values.onEachIndexed { index, value -> if (index == 1) return value }
+    return 0u
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayOnEachIndexed() {
+    val bytes = ubyteArrayOf(255.toUByte())
+    val shorts = ushortArrayOf(65535.toUShort())
+    val ints = uintArrayOf(UInt.MAX_VALUE, 69u)
+    val longs = ulongArrayOf(1uL shl 63, ULong.MAX_VALUE)
+    val byteResult = bytes.onEachIndexed(action = { index, value -> println("$index:$value") })
+    val shortResult = shorts.onEachIndexed { index, value -> println("$index:$value") }
+    val intResult = ints.onEachIndexed { index, value -> println("$index:$value") }
+    val longResult = longs.onEachIndexed { index, value ->
+        println("$index:$value")
+        if (index == 0) longs[1] = 2uL
+    }
+    byteResult[0] = 1.toUByte()
+    shortResult[0] = 2.toUShort()
+    intResult[0] = 3u
+    longResult[0] = ULong.MAX_VALUE
+    println("${bytes[0]},${shorts[0]},${ints[0]},${longs[0]}")
+    println(unsignedIndexedActionReturn(ints))
+    println(uintArrayOf().onEachIndexed { _, _ -> println("unexpected") }.size)
+}
+
 private fun caseEdgeUnsignedPrimitiveArrayAsListView() {
     val uints = uintArrayOf(100u, 200u, 300u)
     val uintView = uints.asList()
@@ -2491,6 +3605,36 @@ private fun caseEdgeUnsignedPrimitiveArrayToTypedArray() {
     ulongTyped[0] = 9000uL
     println(ulongs[0])
     println(ulongTyped[0])
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedOnEachReturn(values: ULongArray): ULong {
+    values.onEach { if (it > 0uL) return it }
+    return 0uL
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayOnEach() {
+    val bytes = ubyteArrayOf(255.toUByte())
+    val shorts = ushortArrayOf(65535.toUShort())
+    val ints = uintArrayOf(UInt.MAX_VALUE)
+    val longs = ulongArrayOf(1uL shl 63, ULong.MAX_VALUE)
+    val a: UByteArray = bytes.onEach(action = { print("b:$it,") })
+    val b: UShortArray = shorts.onEach { print("s:$it,") }
+    val c: UIntArray = ints.onEach { print("i:$it,") }
+    var seen = 0
+    val d: ULongArray = longs.onEach {
+        print("l:$it,")
+        if (seen++ == 0) longs[1] = 42uL
+    }
+    println()
+    a[0] = 1.toUByte()
+    b[0] = 2.toUShort()
+    c[0] = 3u
+    d[0] = ULong.MAX_VALUE
+    println("${bytes[0]},${shorts[0]},${ints[0]},${longs[0]}")
+    println(unsignedOnEachReturn(longs))
+    println(ubyteArrayOf().onEach { print("unexpected") }.size)
 }
 
 @OptIn(ExperimentalStdlibApi::class)
@@ -2548,6 +3692,24 @@ private fun caseEdgeUnsignedPrimitiveArrayCopyOfRangeReturnsUnsignedArrays() {
     ulongCopy[1] = 9000uL
     println(ulongs[1])
     println(ulongCopy[1])
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayElementAtOrNull() {
+    val bytes = ubyteArrayOf(0.toUByte(), 255.toUByte())
+    val shorts = ushortArrayOf(0.toUShort(), 65535.toUShort())
+    val ints = uintArrayOf(0u, UInt.MAX_VALUE)
+    val longs = ulongArrayOf(0uL, 1uL shl 63, ULong.MAX_VALUE)
+    println(bytes.elementAtOrNull(index = 1))
+    println(shorts.elementAtOrNull(index = 1))
+    println(ints.elementAtOrNull(index = 1))
+    println(longs.elementAtOrNull(index = 1))
+    println(longs.elementAtOrNull(index = 2))
+    println(bytes.elementAtOrNull(-1))
+    println(shorts.elementAtOrNull(shorts.size))
+    println(ints.elementAtOrNull(Int.MIN_VALUE))
+    println(longs.elementAtOrNull(Int.MAX_VALUE))
+    println(ulongArrayOf().elementAtOrNull(0))
 }
 
 private fun caseEdgeListToIntArrayRoundTrip() {
@@ -2637,6 +3799,22 @@ private fun caseEdgeListToFloatArrayRoundTrip() {
     arr[0] = 9.25f
     println(list[0])
     println(arr[0])
+}
+
+private fun caseArrayReadOnlyEndpointsAcceptWidening() {
+    val concrete = arrayOf(11, 22)
+    val projected: Array<out Int> = concrete
+    val nullable: Array<out Int?> = arrayOf(null, 42)
+    val empty = arrayOf<Int>()
+
+    println(concrete.first<Number>())
+    println(projected.last<Number>())
+    println(nullable.firstOrNull<Number?>())
+    println(nullable.lastOrNull<Number?>())
+    println(empty.lastOrNull<Number>())
+    println(concrete.any<Number>())
+    println(projected.none<Number>())
+    println(concrete.count<Number>())
 }
 
 private fun caseEdgeBoxedIntArrayContentHashCode() {
@@ -2821,6 +3999,19 @@ private class RecordingRandom : Random() {
     override fun nextLong(from: Long, until: Long): Long = from
 }
 
+private fun caseSeededRangeRandomAndRandomOrNull() {
+    println((1..100).random(Random(42)))
+    println((1..100).randomOrNull(Random(42)))
+    println((1L..100L).random(Random(42)))
+    println((1L..100L).randomOrNull(Random(42)))
+    println(('a'..'z').random(Random(42)))
+    println(('a'..'z').randomOrNull(Random(42)))
+    println((1u..100u).random(Random(42)))
+    println((1u..100u).randomOrNull(Random(42)))
+    println((1uL..100uL).random(Random(42)))
+    println((1uL..100uL).randomOrNull(Random(42)))
+}
+
 private fun caseSeededAndEmptyRanges() {
     println("[seeded_and_empty_ranges]")
     val a = Random(42)
@@ -2855,11 +4046,89 @@ private fun caseVirtualDispatch() {
     println(custom.nextLong(Long.MIN_VALUE..Long.MAX_VALUE) == 33L)
 }
 
+private class UnsignedExtremaProbe : Comparator<Any> {
+    val events = StringBuilder()
+    override fun compare(a: Any, b: Any): Int {
+        events.append(a.toString()).append(":").append(b.toString()).append(",")
+        return 0
+    }
+}
+private class UnsignedExtremaThrow : Comparator<ULong> {
+    override fun compare(a: ULong, b: ULong): Int = throw IllegalArgumentException("compare")
+}
+private fun caseUnsignedArrayComparatorExtrema() {
+    val tie = UnsignedExtremaProbe()
+    println(ubyteArrayOf(255u, 1u).maxWith(tie))
+    println(ushortArrayOf(65535u, 1u).minWith(tie))
+    println(uintArrayOf(UInt.MAX_VALUE, 1u).maxWithOrNull(tie))
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u, 9223372036854775808uL).minWithOrNull(tie))
+    println(ubyteArrayOf(255u, 1u).minWithOrNull(tie))
+    println(ushortArrayOf(65535u, 1u).maxWithOrNull(tie))
+    println(uintArrayOf(UInt.MAX_VALUE, 1u).minWith(tie))
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u).maxWith(tie))
+    println(ulongArrayOf().maxWithOrNull(tie))
+    println(ulongArrayOf(ULong.MAX_VALUE).minWith(tie))
+    println(tie.events.toString())
+    val order = Comparator<ULong> { a, b -> a.compareTo(b) }
+    val values = ulongArrayOf(2uL, ULong.MAX_VALUE, 1uL)
+    println(values.maxWith(order))
+    println(values.minWith(order))
+    try {
+        ulongArrayOf().maxWith(order)
+        println("missing maxWith exception")
+    } catch (e: NoSuchElementException) {
+        println("empty maxWith: ${e.message}")
+    }
+    try {
+        ulongArrayOf().minWith(order)
+        println("missing minWith exception")
+    } catch (e: NoSuchElementException) {
+        println("empty minWith: ${e.message}")
+    }
+    try {
+        values.maxWith(UnsignedExtremaThrow())
+        println("missing compare exception")
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
 private fun caseDefaultRangeMaxima() {
     println("[default_range_maxima]")
     val c: Random = Random.Default
     println(c.nextInt(Int.MAX_VALUE..Int.MAX_VALUE) == Int.MAX_VALUE)
     println(c.nextLong(Long.MAX_VALUE..Long.MAX_VALUE) == Long.MAX_VALUE)
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightIndexedOrNull() {
+    val visits = mutableListOf<String>()
+    val source = uintArrayOf(UInt.MAX_VALUE, 10u, 2u)
+    val reduced: UInt? = source.reduceRightIndexedOrNull(operation = { index, value, acc ->
+        visits.add("$index:$value:$acc")
+        if (index == 1) source[0] = UInt.MAX_VALUE - 1u
+        value - acc + index.toUInt()
+    })
+    val byte: UByte? = ubyteArrayOf(255u).reduceRightIndexedOrNull { _, _, _ -> 0u }
+    val short: UShort? = ushortArrayOf().reduceRightIndexedOrNull { _, _, _ -> 65535u }
+    val long: ULong? = ulongArrayOf(ULong.MAX_VALUE, 1uL).reduceRightIndexedOrNull { _, value, _ -> value }
+    println(visits.joinToString())
+    println(reduced?.toString())
+    println(byte?.toString())
+    println(short == null)
+    println(long?.toString())
+    println(unsignedArrayReduceRightIndexedOrNullNonLocal())
+    try {
+        uintArrayOf(5u, 3u).reduceRightIndexedOrNull { _, _, _ -> throw IllegalArgumentException("callback") }
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightIndexedOrNullNonLocal(): String {
+    uintArrayOf(2u, 1u).reduceRightIndexedOrNull { _, _, _ -> return "non-local" }
+    return "missed"
 }
 
 private fun caseEdgeRandomNextLongRange() {
@@ -2874,6 +4143,32 @@ private fun caseEdgeRandomNextLongRange() {
         println("IllegalArgumentException")
         println(true)
     }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightOrNull() {
+    val visits = mutableListOf<UInt>()
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 1u)
+    val reduced: UInt? = source.reduceRightOrNull(operation = { value, acc ->
+        visits.add(value)
+        if (value == 2u) source[0] = UInt.MAX_VALUE - 1u
+        value - acc
+    })
+    val byte: UByte? = ubyteArrayOf(255u).reduceRightOrNull { _, _ -> 0u }
+    val short: UShort? = ushortArrayOf().reduceRightOrNull { _, _ -> 65535u }
+    val long: ULong? = ulongArrayOf(ULong.MAX_VALUE, 1uL).reduceRightOrNull { value, _ -> value }
+    println(visits.joinToString())
+    println(reduced?.toString())
+    println(byte?.toString())
+    println(short == null)
+    println(long?.toString())
+    println(unsignedArrayReduceRightOrNullNonLocal())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayReduceRightOrNullNonLocal(): String {
+    uintArrayOf(2u, 1u).reduceRightOrNull { _, _ -> return "non-local" }
+    return "missed"
 }
 
 private fun caseEdgeRandomNextIntRange() {
@@ -2891,6 +4186,36 @@ private fun caseEdgeRandomNextIntRange() {
         println("IllegalArgumentException")
         println(true)
     }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropWhile() {
+    val visits = mutableListOf<UInt>()
+    val source = uintArrayOf(2u, UInt.MAX_VALUE, 9u, 0u)
+    val suffix: List<UInt> = source.dropWhile(predicate = {
+        visits.add(it)
+        if (it == UInt.MAX_VALUE) {
+            source[1] = 7u
+            source[2] = 8u
+        }
+        it < 3u
+    })
+    val bytes: List<UByte> = ubyteArrayOf(255u).dropWhile { false }
+    val shorts: List<UShort> = ushortArrayOf(65535u).dropWhile { true }
+    val longs: List<ULong> = ulongArrayOf(0uL, ULong.MAX_VALUE, 2uL).dropWhile { it == 0uL }
+    println(visits.joinToString())
+    println(suffix.joinToString())
+    println(bytes.joinToString())
+    println(shorts.size)
+    println(longs.joinToString())
+    println(uintArrayOf().dropWhile { false }.size)
+    println(unsignedArrayDropWhileNonLocal())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropWhileNonLocal(): String {
+    uintArrayOf(1u).dropWhile { return "non-local" }
+    return "missed"
 }
 
 private fun caseEdgeRangeRandomOrNullAndEmptyExceptions() {
@@ -2926,6 +4251,34 @@ private fun caseEdgeRangeRandomOrNullAndEmptyExceptions() {
         println("NoSuchElementException")
         println("empty-uint-caught")
     }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeWhile() {
+    val visits = mutableListOf<UInt>()
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 0u, 3u)
+    val prefix: List<UInt> = source.takeWhile(predicate = {
+        visits.add(it)
+        source[0] = 7u
+        if (it == UInt.MAX_VALUE) source[1] = 9u
+        it != 0u
+    })
+    val bytes: List<UByte> = ubyteArrayOf(255u).takeWhile { true }
+    val shorts: List<UShort> = ushortArrayOf(65535u).takeWhile { false }
+    val longs: List<ULong> = ulongArrayOf(ULong.MAX_VALUE, 2uL, 0uL).takeWhile { it != 0uL }
+    println(visits.joinToString())
+    println(prefix.joinToString())
+    println(bytes.joinToString())
+    println(shorts.size)
+    println(longs.joinToString())
+    println(uintArrayOf().takeWhile { false }.size)
+    println(unsignedArrayTakeWhileNonLocal())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeWhileNonLocal(): String {
+    uintArrayOf(1u).takeWhile { return "non-local" }
+    return "missed"
 }
 
 private fun caseEdgeLongRangeFirstLastOrNull() {
@@ -3027,6 +4380,31 @@ private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
     println(uintArrayOf(1u, 2u).min())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropLastWhile() {
+    val visits = mutableListOf<UInt>()
+    val retained: List<UInt> = uintArrayOf(UInt.MAX_VALUE, 1u, 2u, 4u).dropLastWhile(predicate = {
+        visits.add(it)
+        it > 1u
+    })
+    val bytes: List<UByte> = ubyteArrayOf(255u).dropLastWhile { false }
+    val shorts: List<UShort> = ushortArrayOf(65535u).dropLastWhile { true }
+    val longs: List<ULong> = ulongArrayOf(ULong.MAX_VALUE, 2uL, 0uL).dropLastWhile { it == 0uL }
+    println(visits.joinToString())
+    println(retained.joinToString())
+    println(bytes.joinToString())
+    println(shorts.size)
+    println(longs.joinToString())
+    println(uintArrayOf().dropLastWhile { false }.size)
+    println(unsignedArrayDropLastWhileNonLocal())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayDropLastWhileNonLocal(): String {
+    uintArrayOf(1u).dropLastWhile { return "non-local" }
+    return "missed"
+}
+
 private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact() {
     println((1..5).reduce { acc, value -> acc + value })
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
@@ -3054,9 +4432,21 @@ private fun unsignedArrayTakeLastWhileNonLocal(): String {
     return "missed"
 }
 
+private fun readonlyVarargArraySearch(vararg values: String) {
+    println(values.indexOf("present"))
+    println(values.lastIndexOf("present"))
+    println(values.find { it == "missing" })
+    println(values.findLast { it.startsWith("pre") })
+    println(values.first { it.startsWith("pre") })
+    println(values.any { it == "present" })
+    println(values.all { it == "present" })
+}
+
 fun main() {
     println("[unsigned_array_take_last_while]")
     unsignedArrayTakeLastWhile()
+    println("[readonly_vararg_array_search]")
+    readonlyVarargArraySearch("present", "other", "present", "prefix")
     println("[artifact_range_hof_reduce]")
     caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
     println("[bundled_unsigned_infix]")
@@ -3065,14 +4455,24 @@ fun main() {
     caseBundledUnsignedMemberCompareToAndUIntArrayMax()
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
+    println("[unsigned_array_drop_last_while]")
+    unsignedArrayDropLastWhile()
     println("[migrated_uint_range_hof_execution]")
     caseMigratedUIntRangeHOFExecution()
+    println("[unsigned_array_take_while]")
+    unsignedArrayTakeWhile()
     println("[migrated_ulong_range_hof_execution]")
     caseMigratedULongRangeHOFExecution()
+    println("[unsigned_array_drop_while]")
+    unsignedArrayDropWhile()
     println("[migrated_long_range_hof_execution]")
     caseMigratedLongRangeHOFExecution()
+    println("[unsigned_array_reduce_right_or_null]")
+    unsignedArrayReduceRightOrNull()
     println("[migrated_uint_range_map_filter_hof_execution]")
     caseMigratedUIntRangeMapFilterHOFExecution()
+    println("[unsigned_array_reduce_right_indexed_or_null]")
+    unsignedArrayReduceRightIndexedOrNull()
     println("[migrated_uint_range_iterator_step_and_windowing_execution]")
     caseMigratedUIntRangeIteratorStepAndWindowingExecution()
     println("[migrated_ulong_range_iterator_step_and_windowing_execution]")
@@ -3115,6 +4515,8 @@ fun main() {
     caseEdgeUnsignedPrimitiveArrayCopyOfRange()
     println("[edge_array_reversed_array_overloads]")
     caseEdgeArrayReversedArrayOverloads()
+    println("[array_sort_reverse_contracts]")
+    caseArraySortReverseContracts()
     println("[edge_array_in_place_sorting_and_destructuring]")
     caseEdgeArrayInPlaceSortingAndDestructuring()
     println("[edge_array_sorted_array_overloads]")
@@ -3139,6 +4541,8 @@ fun main() {
     caseEdgeArrayCopyContractBoundariesAndOverlap()
     println("[edge_array_sorted_array_with]")
     caseEdgeArraySortedArrayWith()
+    println("[readonly_array_sorted_copy]")
+    readonlyArraySortedCopy()
     println("[edge_array_of_nulls]")
     caseEdgeArrayOfNulls()
     println("[edge_array_first_not_null_of_or_null]")
@@ -3147,6 +4551,8 @@ fun main() {
     caseEdgeArrayOfBoxesPrimitives()
     println("[edge_array_map_filter]")
     caseEdgeArrayMapFilter()
+    println("[array_unzip_order_and_nullable_entries]")
+    caseArrayUnzipKeepsOrderAndNullableEntries()
     println("[edge_array_for_each]")
     caseEdgeArrayForEach()
     println("[edge_array_fold_reduce]")
@@ -3167,6 +4573,8 @@ fun main() {
     caseEdgeUnsignedArrayViewConversions()
     println("[edge_ulong_array_constructor_semantics]")
     caseEdgeULongArrayConstructorSemantics()
+    println("[unsigned_array_get_or_else]")
+    caseUnsignedArrayGetOrElse()
     println("[edge_unsigned_collection_to_primitive_array_conversions]")
     caseEdgeUnsignedCollectionToPrimitiveArrayConversions()
     println("[edge_primitive_array_fill]")
@@ -3177,14 +4585,20 @@ fun main() {
     caseEdgeBoxedIntArrayContentEquals()
     println("[edge_primitive_array_to_list_round_trip]")
     caseEdgePrimitiveArrayToListRoundTrip()
+    println("[unsigned_array_on_each_indexed]")
+    caseUnsignedArrayOnEachIndexed()
     println("[edge_unsigned_primitive_array_as_list_view]")
     caseEdgeUnsignedPrimitiveArrayAsListView()
     println("[edge_unsigned_primitive_array_to_typed_array]")
     caseEdgeUnsignedPrimitiveArrayToTypedArray()
+    println("[unsigned_array_on_each]")
+    caseUnsignedArrayOnEach()
     println("[edge_unsigned_primitive_array_copy_of_new_size_and_init]")
     caseEdgeUnsignedPrimitiveArrayCopyOfNewSizeAndInit()
     println("[edge_unsigned_primitive_array_copy_of_range_returns_unsigned_arrays]")
     caseEdgeUnsignedPrimitiveArrayCopyOfRangeReturnsUnsignedArrays()
+    println("[unsigned_array_element_at_or_null]")
+    caseUnsignedArrayElementAtOrNull()
     println("[edge_list_to_int_array_round_trip]")
     caseEdgeListToIntArrayRoundTrip()
     println("[edge_list_to_byte_array_round_trip]")
@@ -3199,6 +4613,8 @@ fun main() {
     caseEdgeListToDoubleArrayRoundTrip()
     println("[edge_list_to_float_array_round_trip]")
     caseEdgeListToFloatArrayRoundTrip()
+    println("[array_readonly_endpoints_accept_widening]")
+    caseArrayReadOnlyEndpointsAcceptWidening()
     println("[edge_boxed_int_array_content_hash_code]")
     caseEdgeBoxedIntArrayContentHashCode()
     println("[edge_array_content_and_join_to_string_overloads]")
@@ -3239,22 +4655,36 @@ fun main() {
 
     println("[array_join_to_string_default]")
     caseArrayJoinToStringDefault()
+    println("[unsigned_array_plus_element]")
+    unsignedArrayPlusElement()
     println("[array_join_to_string_separator]")
     caseArrayJoinToStringSeparator()
+    println("[unsigned_array_map_destination]")
+    unsignedArrayMapDestination()
     println("[primitive_array_as_iterable]")
     casePrimitiveArrayAsIterable()
+    println("[unsigned_array_associate_with]")
+    unsignedArrayAssociateWith()
     println("[array_iterable_extensions]")
     caseArrayIterableExtensions()
+    println("[unsigned_array_right_folds]")
+    unsignedArrayRightFolds()
     println("[array_join_to_string_prefix_postfix]")
     caseArrayJoinToStringPrefixPostfix()
+    println("[unsigned_array_plus_array]")
+    unsignedArrayPlusArray()
     println("[array_join_to_string_empty]")
     caseArrayJoinToStringEmpty()
     println("[list_array_join_to_string_edge_cases]")
     caseListArrayJoinToStringEdgeCases()
+    println("[readonly_vararg_array_joining]")
+    readonlyVarargArrayJoining("a", "bc", "def")
     println("[array_random_overloads]")
     caseArrayRandomOverloads()
     println("[primitive_array_user_extensions]")
     casePrimitiveArrayUserExtensions()
+    println("[unsigned_array_group_by]")
+    unsignedArrayGroupBy()
     println("[covariant_array_view_stores]")
     caseCovariantArrayViewStores()
     println("[int_array_join_to_string]")
@@ -3277,40 +4707,64 @@ fun main() {
     caseAsListViewsStorageWhileToMutableListCopiesIt()
     println("[portable_array_flat_map]")
     casePortableArrayFlatMap()
+    println("[unsigned_array_take_count]")
+    unsignedArrayTakeCount()
     println("[portable_array_map_indexed]")
     casePortableArrayMapIndexed()
+    println("[unsigned_array_take_last_count]")
+    unsignedArrayTakeLastCount()
     println("[portable_array_filter_indexed]")
     casePortableArrayFilterIndexed()
+    println("[unsigned_array_drop_count]")
+    unsignedArrayDropCount()
     println("[portable_array_map_not_null]")
     casePortableArrayMapNotNull()
+    println("[unsigned_array_reduce_right]")
+    unsignedArrayReduceRight()
     println("[portable_array_filter_not]")
     casePortableArrayFilterNot()
+    println("[unsigned_array_reduce_right_indexed]")
+    unsignedArrayReduceRightIndexed()
     println("[portable_array_filter_not_null]")
     casePortableArrayFilterNotNull()
+    println("[unsigned_array_drop_last_count]")
+    unsignedArrayDropLastCount()
     println("[primitive_array_flat_map_range_transform]")
     casePrimitiveArrayFlatMapRangeTransform()
+    println("[unsigned_array_slice_range]")
+    unsignedArraySliceRange()
     println("[collection_plus_minus_range_receiver]")
     caseCollectionPlusMinusRangeReceiver()
+    println("[unsigned_array_slice_indices]")
+    unsignedArraySliceIndices()
     println("[array_contains_source]")
     caseArrayContainsSource()
     println("[generic_array_cast_from_any]")
     caseGenericArrayCastFromAny()
     println("[generic_array_cast_component_check]")
     caseGenericArrayCastComponentCheck()
+    println("[array_component_functions_and_destructuring]")
+    caseArrayComponentFunctionsAndDestructuring()
     println("[codegen_array_reduce_computes_sum]")
     caseCodegenArrayReduceComputesSum()
     println("[codegen_array_reduce_or_null_returns_value_for_non_empty_array]")
     caseCodegenArrayReduceOrNullReturnsValueForNonEmptyArray()
     println("[codegen_array_reduce_indexed_accumulates_with_index]")
     caseCodegenArrayReduceIndexedAccumulatesWithIndex()
+    println("[readonly_vararg_array_reductions]")
+    readonlyVarargArrayReductions(ReadonlyReductionItem("a"), ReadonlyReductionItem("bc"), ReadonlyReductionItem("def"))
     println("[codegen_array_fold_computes_sum_with_initial]")
     caseCodegenArrayFoldComputesSumWithInitial()
     println("[codegen_array_fold_indexed_accumulates_with_index_and_initial]")
     caseCodegenArrayFoldIndexedAccumulatesWithIndexAndInitial()
+    println("[readonly_vararg_array_folds]")
+    readonlyVarargArrayFolds("a", "bc", "def")
     println("[codegen_array_as_iterable_and_sum_of_overloads]")
     caseCodegenArrayAsIterableAndSumOfOverloads()
     println("[migrated_primitive_array_bare_and_explicit_size]")
     case_migrated_primitive_array_bare_and_explicit_size()
+    println("[readonly_vararg_array_predicates]")
+    readonlyVarargArrayPredicates("present", "other", "prefix")
     println("[migrated_array_sum_of_double_selector_representations]")
     case_migrated_array_sum_of_double_selector_representations()
     println("[migrated_list_to_typed_array]")
@@ -3347,6 +4801,8 @@ fun main() {
     caseExplicitByteAndShortArrayElements()
     println("[primitive_autoboxing_in_array_of]")
     casePrimitiveAutoboxingInArrayOf()
+    println("[int_array_sequence_observes_writes]")
+    caseIntArraySequenceObservesWrites()
     println("[sequence_array_range_terminals]")
     caseSequenceArrayRangeTerminals()
     println("[array_of_element_is_check]")
@@ -3381,6 +4837,8 @@ fun main() {
     caseUnsignedRangeMembershipOperator()
     println("[floating_point_range_membership_and_stringification]")
     caseFloatingPointRangeMembershipAndStringification()
+    println("[inherited_iterator_erasure]")
+    caseInheritedIteratorErasure()
     println("[for_in_range_print_sequence]")
     caseForInRangePrintSequence()
     println("[range_long_min_erased_iteration]")
@@ -3403,7 +4861,11 @@ fun main() {
     println("[edge_random_next_int_range]")
     caseEdgeRandomNextIntRange()
 
+    println("[unsigned_array_comparator_extrema]")
+    caseUnsignedArrayComparatorExtrema()
     caseSeededAndEmptyRanges()
+    println("[seeded_range_random_and_random_or_null]")
+    caseSeededRangeRandomAndRandomOrNull()
     caseVirtualDispatch()
     caseDefaultRangeMaxima()
 }
