@@ -6,7 +6,6 @@
 AnnotationOptInDiagnosticMarkers.lean	3
 CallableReferenceToReflection.lean	4
 ConstructorThisReceivers.lean	2
-ErasedGenericReturnLambdaClaims.lean	3
 JVMAnnotationsReified.lean	4
 JVMMetadataContract.lean	2
 KotlinStringEscapeDecoding.lean	3
