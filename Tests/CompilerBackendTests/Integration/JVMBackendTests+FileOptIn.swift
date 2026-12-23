@@ -6,6 +6,33 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func bundledContractMarkersRequireTheirIndependentOptIns() {
+        let source = """
+        import kotlin.contracts.ExperimentalContracts
+        import kotlin.contracts.ExperimentalExtendedContracts
+
+        @ExperimentalContracts fun one() = 1
+        @ExperimentalExtendedContracts fun two() = 2
+
+        @OptIn(ExperimentalContracts::class)
+        fun partiallyOptedIn() = one() + two()
+
+        fun noOptIn() = one()
+        """
+        let path = "MarkerNegative.kt"
+        let options = CompilerOptions(
+            moduleName: "ContractMarkerDiagnostics", inputs: [path], outputPath: "/dev/null",
+            emit: .jvmClass, target: .hostDefault(), includeStdlib: false
+        )
+        let frontend = CompilerDriver().runFrontend(options: options, inMemorySources: [path: Data(source.utf8)])
+        let errors = frontend.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 2)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" })
+        #expect(errors.contains { $0.message.contains("'kotlin.contracts.ExperimentalContracts'") })
+        #expect(errors.contains { $0.message.contains("'kotlin.contracts.ExperimentalExtendedContracts'") })
+    }
+
+    @Test
     func fileOptInEnablesExperimentalCalls() throws {
         try withWorkspace { root in
             try runM4("""
