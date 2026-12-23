@@ -388,6 +388,19 @@ extension CallTypeChecker {
                 name: request.calleeName
             )
         } ?? false
+        if isFlowReceiver, request.args.isEmpty, hasBundledFlowDeclaration,
+           let ownerFQName = flowOwnerFQNameForPriorityCheck,
+           hasSourceFlowElementTerminal(
+               name: request.calleeName,
+               ownerFQName: ownerFQName,
+               sema: request.sema
+           )
+        {
+            // A declared suspend terminal returning the receiver's element has
+            // no callback inference to rescue. Keep ordinary visibility,
+            // substitutions, nullability and suspend diagnostics.
+            return nil
+        }
         if isFlowReceiver, hasBundledFlowDeclaration,
            let ownerFQName = flowOwnerFQNameForPriorityCheck,
            hasSourceFlowTransformResult(
@@ -589,6 +602,27 @@ extension CallTypeChecker {
 // swiftlint:enable cyclomatic_complexity file_length function_body_length
 
 extension CallTypeChecker {
+    private func hasSourceFlowElementTerminal(
+        name: InternedString,
+        ownerFQName: [InternedString],
+        sema: SemaModule
+    ) -> Bool {
+        let types = sema.types
+        return sema.symbols.lookupAll(fqName: Array(ownerFQName.dropLast()) + [name]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.isSuspend,
+                  signature.parameterTypes.isEmpty,
+                  let receiver = signature.receiverType,
+                  case let .classType(receiverClass) = types.kind(of: receiver),
+                  case let .typeParam(result) = types.kind(of: signature.returnType),
+                  sema.symbols.symbol(receiverClass.classSymbol)?.fqName == ownerFQName
+            else { return false }
+            return signature.typeParameterSymbols.contains(result.symbol)
+                && types.typeContainsTypeParam(receiver, symbol: result.symbol)
+        }
+    }
+
     private func hasSourceFlowTransformResult(
         name: InternedString,
         ownerFQName: [InternedString],

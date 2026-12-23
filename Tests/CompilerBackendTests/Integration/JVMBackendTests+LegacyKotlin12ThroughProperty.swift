@@ -71,12 +71,23 @@ extension JVMBackendTests {
             public final class Driver {
                 public String getName() { return "test"; }
                 public void setName(String name) {}
+                static final class OverridingReference extends PropertyReference1Impl {
+                    OverridingReference() {
+                        super(Driver.class, "name", "getName()Ljava/lang/String;", 0);
+                    }
+                    @Override public Object get(Object receiver) {
+                        return "override:" + ((Driver) receiver).getName();
+                    }
+                }
                 public static void main(String[] args) {
                     KDeclarationContainer owner = Reflection.getOrCreateKotlinClass(Driver.class);
                     PropertyReference1 reference = new PropertyReference1Impl(owner, "name", "getName()Ljava/lang/String;");
                     var read = Reflection.property1(reference);
                     var write = new MutablePropertyReference1Impl(owner, "name", "getName()Ljava/lang/String;");
                     System.out.println(read.getName() + "/" + write.getName());
+                    var overridden = new OverridingReference();
+                    var receiver = new Driver();
+                    System.out.println(overridden.get(receiver) + "/" + overridden.invoke(receiver));
                 }
             }
             """.write(to: root.appendingPathComponent("Driver.java"), atomically: true, encoding: .utf8)
@@ -84,7 +95,7 @@ extension JVMBackendTests {
             try #require(compile.exitCode == 0, "\(compile.stderr)")
             let run = try java(["-Xverify:all", "-cp", root.path + ":" + stdlib.path, "Driver"])
             #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "name/name\n")
+            #expect(run.stdout == "name/name\noverride:test/override:test\n")
         }
     }
 }
