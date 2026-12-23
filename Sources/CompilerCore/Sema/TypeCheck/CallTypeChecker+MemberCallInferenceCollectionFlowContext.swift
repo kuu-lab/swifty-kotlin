@@ -243,3 +243,28 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         )
     }
 }
+
+
+extension CallTypeChecker {
+    /// A referenced destination already has a declared or inferred type.
+    /// Leave nested factory/lambda contextual inference to the existing path
+    /// until candidate-specific destination inference is shared.
+    func canResolveNamedSequenceDestinationNormally(
+        _ arguments: [CallArgument],
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        guard arguments.count == 1, case .nameRef? = ctx.ast.arena.expr(arguments[0].expr) else { return false }
+        let sema = ctx.sema
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let sequenceFQName = names.kotlinSequencesPackage + [ctx.interner.intern("Sequence")]
+        return sema.symbols.lookupAll(fqName: names.kotlinSequencesPackage + [names.toCollection]).contains { symbol in
+            guard sema.symbols.isSourceBackedSymbol(symbol),
+                  let signature = sema.symbols.functionSignature(for: symbol),
+                  signature.parameterTypes.count == 1,
+                  let recv = signature.receiverType,
+                  let owner = driver.helpers.nominalSymbol(of: recv, types: sema.types)
+            else { return false }
+            return sema.symbols.symbol(owner)?.fqName == sequenceFQName
+        }
+    }
+}
