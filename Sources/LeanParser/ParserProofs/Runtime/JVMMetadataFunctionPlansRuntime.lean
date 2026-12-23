@@ -18,10 +18,35 @@ private def encodeEffect : ParserProofs.JVMMetadataContract.Effect → List UInt
   | .normalReturn parameter => [parameter.toUInt64, 3]
   | .callsInPlace parameter kind => [parameter.toUInt64, kind.toUInt64]
 
--- @describe word
+-- @describe word ParserProofs.Runtime.JVMMetadataContract.run
 def run (input : Input) : Output :=
   let effects := ParserProofs.JVMMetadataContract.plan input.parameterCount.toNat input.condition.toNat
     (decodeCalls input.calls.toList)
   ⟨(effects.flatMap encodeEffect).toArray⟩
 
 end ParserProofs.Runtime.JVMMetadataContract
+
+namespace ParserProofs.Runtime.JVMMetadataFunctionLayout
+
+open ParserProofs.JVMMetadataFunctionLayout
+
+structure LayoutInput where
+  contextCount : UInt64
+  valueCount : UInt64
+  hasReceiver : Bool
+  isSuspend : Bool
+
+structure LayoutResult where
+  arity : UInt64
+  flags : UInt64
+  extensionAnnotation : Bool
+  contextAnnotation : Bool
+  argumentGroups : Array UInt64
+
+-- @describe word ParserProofs.Runtime.JVMMetadataFunctionLayout.run
+def run (input : LayoutInput) : LayoutResult :=
+  ⟨(arity input.contextCount.toNat input.valueCount.toNat input.hasReceiver input.isSuspend).toUInt64,
+   flags input.isSuspend, input.hasReceiver, input.contextCount != 0,
+   ((argumentGroups input.hasReceiver input.isSuspend).map ArgumentGroup.code).toArray⟩
+
+end ParserProofs.Runtime.JVMMetadataFunctionLayout
