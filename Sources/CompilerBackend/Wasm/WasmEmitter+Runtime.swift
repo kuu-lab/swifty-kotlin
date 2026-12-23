@@ -319,6 +319,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_math_nextTowards", "__kk_math_nextTowards_float",
         "__kk_double_ulp", "__kk_float_ulp",
         "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
         "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits",
@@ -1689,6 +1690,9 @@ enum WasmRuntimeHelpers {
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
+        case "__kk_math_nextTowards", "__kk_math_nextTowards_float":
+            extraLocals = 0
+            emitNextTowardsBody(&code, isFloat: name == "__kk_math_nextTowards_float")
         case "__kk_double_ulp", "__kk_float_ulp":
             extraLocals = 1
             emitUlpBody(&code, exponentLocal: argumentCount, fractionBits: name == "__kk_double_ulp" ? 52 : 23)
@@ -2254,6 +2258,88 @@ enum WasmRuntimeHelpers {
 
 extension WasmRuntimeHelpers {
     /// Compute positive spacing from the unbiased magnitude, keeping the raw-bit ABI.
+    /// IEEE nextafter: compare values, then adjust the magnitude by one ULP.
+    static func emitNextTowardsBody(_ code: inout WasmCode, isFloat: Bool) {
+        let signBit: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        let magnitudeMask: Int64 = isFloat ? 0x7FFF_FFFF : Int64.max
+        let infinity: Int64 = isFloat ? 0x7F80_0000 : 0x7FF0_0000_0000_0000
+        let nan: Int64 = isFloat ? 0x7FC0_0000 : 0x7FF8_0000_0000_0000
+
+        // NaN inputs produce NaN.
+        for index in 0..<2 {
+            code.localGet(index)
+            code.i64Const(magnitudeMask)
+            code.op(WasmOpcode.i64And)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64GtU)
+        }
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(nan)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        func emitValue(_ code: inout WasmCode, local: Int) {
+            code.localGet(local)
+            if isFloat {
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.f32ReinterpretI32)
+            } else {
+                code.op(WasmOpcode.f64ReinterpretI64)
+            }
+        }
+        // Equal values include opposite signed zeros: return the target bits.
+        emitValue(&code, local: 0)
+        emitValue(&code, local: 1)
+        code.op(isFloat ? WasmOpcode.f32Eq : WasmOpcode.f64Eq)
+        code.openIf()
+        code.localGet(1)
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // From either zero, take the least subnormal in the target direction.
+        code.localGet(0)
+        code.i64Const(magnitudeMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.localGet(1)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Or)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // The raw representation increases with positive numbers, decreases
+        // with negative numbers. XOR "towards greater" with the sign bit.
+        emitValue(&code, local: 0)
+        emitValue(&code, local: 1)
+        code.op(isFloat ? WasmOpcode.f32Lt : WasmOpcode.f64Lt)
+        code.localGet(0)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Eq)
+        code.openIf(result: .i64)
+        code.localGet(0)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.elseBranch()
+        code.localGet(0)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.end()
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
+    }
+
     static func emitUlpBody(_ code: inout WasmCode, exponentLocal: Int, fractionBits: Int) {
         let maxExponent: Int64 = fractionBits == 52 ? 2047 : 255
         code.localGet(0)

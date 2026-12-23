@@ -1,5 +1,6 @@
 // DIFF_WASM
 
+import kotlin.math.nextTowards
 import kotlin.math.nextDown
 import kotlin.math.nextUp
 import kotlin.math.ulp
@@ -127,7 +128,22 @@ private fun caseFloatingUlp() {
     }
 }
 
+private fun caseNextTowards() {
+    println("[floating_next_towards]")
+    for (a in doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 1.0, -1.0, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(-1.0, -0.0, 0.0, 1.0, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, Float.MIN_VALUE, -Float.MIN_VALUE, 1.0f, -1.0f, Float.MAX_VALUE, -Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(-1.0f, -0.0f, 0.0f, 1.0f, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+}
+
 fun main() {
+    caseNextTowards()
     caseFloatingUlp()
     caseFloatAdjacentValues()
     caseFloatSignalingNaNPayload()
