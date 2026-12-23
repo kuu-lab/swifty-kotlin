@@ -40,6 +40,10 @@ LEGACY_WORD_PLAN_EXPORTS = {
         "kswiftk_lean_parser_wasm_box_unbox_classify",
         "kswiftk_lean_wasm_box_unbox_classify",
     ),
+    "ParserProofs.Runtime.CollectionLiteralOfFFI.run": (
+        "kswiftk_lean_parser_collection_literal_of_targets",
+        "kswiftk_lean_collection_literal_of_targets",
+    ),
     "ParserProofs.Runtime.WasmMemberThunkFFI.run": (
         "kswiftk_lean_parser_wasm_member_thunk",
         "kswiftk_lean_wasm_member_thunk_compute",
@@ -792,6 +796,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ArrayClassLiteralFFI.run"] = (
     "kswiftk_lean_array_class_literal",
     "kswiftk_lean_array_class_literal_compute",
 )
+
+
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.AndroidSDKPlatformFFI.run": (
+        "kswiftk_lean_parser_android_sdk_platform",
+        "kswiftk_lean_android_sdk_platform_compute",
+    ),
+    "ParserProofs.Runtime.AndroidXMLAttributeOrderFFI.run": (
+        "kswiftk_lean_parser_android_xml_attribute_order",
+        "kswiftk_lean_android_xml_attribute_order_compute",
+    ),
+})
 
 
 def swift_word_encode_scalar(typ, expr):

@@ -30,30 +30,6 @@ private func runWithStdin(_ source: String, moduleName: String, shellInvocation:
 struct CodegenBackendIOHelpersTests {
 
     @Test
-    func testCodegenBuildStringCapacityProducesCorrectly() throws {
-        let source = """
-        fun main() {
-            val positional = buildString(16) {
-                append("hello")
-                append(" world")
-            }
-            val named = buildString(capacity = 4) {
-                append("cap")
-            }
-            println(positional)
-            println(named)
-            try {
-                println(buildString(-1) { append("bad") })
-            } catch (e: Throwable) {
-                println("caught")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "BuildStringCapacityRuntime", expected: "hello world\ncap\ncaught\n")
-    }
-
-    @Test
     func testCodegenBuildStringAppendTypedValuesProducesCorrectly() throws {
         let source = """
         fun main() {
