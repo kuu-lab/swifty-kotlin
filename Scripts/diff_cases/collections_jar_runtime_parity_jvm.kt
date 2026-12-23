@@ -329,7 +329,45 @@ private fun caseUnsignedStringConversions() {
     ))
 }
 
+private fun caseLongCoerceInLinksPrecompiledKotlin() {
+    println((-9000000000000000000L).coerceIn(-5L, 5L))
+    println(0L.coerceIn(-5L, 5L))
+    println(9000000000000000000L.coerceIn(-5L, 5L))
+    try {
+        println(0L.coerceIn(5L, -5L))
+    } catch (failure: IllegalArgumentException) {
+        println("empty range")
+    }
+}
+
+private fun caseNullableListRemovalMatchesPrecompiledKotlin() {
+    val items = mutableListOf<String?>(null, "left", "right")
+    println(items.removeFirstOrNull())
+    println(items.size)
+    println(items.removeLastOrNull())
+    println(items.removeFirstOrNull())
+    println(items.removeFirstOrNull())
+    println(items.removeLastOrNull())
+}
+
+fun render(value: CharSequence): String {
+    val lines = value.lines()
+    return lines.size.toString() + ":" + lines.joinToString("|")
+}
+private fun caseCharSequenceLinesMatchesPrecompiledKotlinConsumer() {
+    println(render(StringBuilder("a\r\nb\nc\rd\n")))
+    println(render(""))
+    println(render("\r\n\n"))
+    println("hello".lines().single())
+}
+
 fun main() {
+    println("[longCoerceInLinksPrecompiledKotlin]")
+    caseLongCoerceInLinksPrecompiledKotlin()
+    println("[nullableListRemovalMatchesPrecompiledKotlin]")
+    caseNullableListRemovalMatchesPrecompiledKotlin()
+    println("[charSequenceLinesMatchesPrecompiledKotlinConsumer]")
+    caseCharSequenceLinesMatchesPrecompiledKotlinConsumer()
     println("[unsigned_string_conversions]")
     caseUnsignedStringConversions()
     println("[nested_array_flatten]")
