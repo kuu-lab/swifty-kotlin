@@ -1252,6 +1252,23 @@ private fun caseCodegenCollectionPlusElementAppendsElementToIterableAsList() {
     println(setOf("a", "b").plusElement("c"))
 }
 
+private fun caseDeclaredMutableListShuffle() {
+    val values = mutableListOf(1, 2, 3, 4, 5)
+    values.shuffle(random = kotlin.random.Random(7))
+    println(values)
+    val another = mutableListOf(1, 2, 3, 4, 5)
+    another.shuffle(kotlin.random.Random(7))
+    println(another == values)
+    val single = mutableListOf("same")
+    single.shuffle()
+    println(single)
+    val empty = mutableListOf<Int>()
+    empty.shuffle()
+    println(empty)
+    val nullable: MutableList<Int>? = null
+    println(nullable?.shuffle(random = kotlin.random.Random(8)))
+}
+
 private fun caseCodegenCollectionRandomReadsCollectionReceivers() {
     println(setOf("solo").random())
     val values: Collection<Int> = setOf(7)
@@ -6057,6 +6074,8 @@ fun main() {
     caseCodegenCollectionPlusHandlesListAndMapVariants()
     println("[codegen_collection_plus_element_appends_element_to_iterable_as_list]")
     caseCodegenCollectionPlusElementAppendsElementToIterableAsList()
+    println("[declared_mutable_list_shuffle]")
+    caseDeclaredMutableListShuffle()
     println("[codegen_collection_random_reads_collection_receivers]")
     caseCodegenCollectionRandomReadsCollectionReceivers()
     println("[codegen_collection_random_or_null_reads_collection_receivers]")
