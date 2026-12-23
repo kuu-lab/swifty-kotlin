@@ -1,43 +1,5 @@
 extension CallLowerer {
 
-    func lowerLegacyZeroArgStringMemberCall(
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        if args.isEmpty {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if sema.types.isSubtype(nonNullReceiverType, sema.types.stringType) {
-                let knownNames = KnownCompilerNames(interner: interner)
-                let firstName = knownNames.first
-                let lastName = knownNames.last
-                let singleName = interner.intern("single")
-                if calleeName == firstName || calleeName == lastName || calleeName == singleName {
-                    let thrownExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                    instructions.append(.constValue(result: thrownExpr, value: .intLiteral(0)))
-                    let kkName = calleeName == firstName ? "__kk_string_first_flat"
-                        : calleeName == lastName ? "__kk_string_last_flat"
-                        : "__kk_string_single_flat"
-                    instructions.append(.call(
-                        callee: interner.intern(kkName),
-                        arguments: [loweredReceiverID, thrownExpr],
-                        result: result,
-                        canThrow: true
-                    ))
-                    return result
-                }
-            }
-        }
-        return nil
-    }
-
     func lowerLegacySingleArgStringMemberCall(
         receiverExpr: ExprID,
         calleeName: InternedString,
@@ -134,77 +96,6 @@ extension CallLowerer {
                     arguments: [loweredReceiverID] + normalizedArgIDs,
                     result: result,
                     canThrow: false
-                ))
-                return result
-            }
-        }
-        return nil
-    }
-
-    func lowerLegacyStringFormatCall(
-        _ exprID: ExprID,
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        loweredReceiverID: KIRExprID,
-        loweredArgIDs: [KIRExprID],
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        if calleeName == interner.intern("format"),
-           let chosenCallee = sema.bindings.callBindings[exprID]?.chosenCallee,
-           sema.symbols.externalLinkName(for: chosenCallee) == "__kk_string_format_flat"
-        {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if sema.types.isSubtype(nonNullReceiverType, sema.types.stringType) {
-                let intType = sema.types.make(.primitive(.int, .nonNull))
-                func boxedFormatArgument(_ argExpr: ExprID, loweredArgID: KIRExprID) -> KIRExprID {
-                    let argType = sema.bindings.exprTypes[argExpr] ?? sema.types.anyType
-                    let nonNullArgType = sema.types.makeNonNullable(argType)
-                    return boxValueForAnySlot(
-                        loweredArgID,
-                        sourceType: nonNullArgType,
-                        types: sema.types,
-                        symbols: sema.symbols,
-                        interner: interner,
-                        arena: arena,
-                        resultType: sema.types.nullableAnyType,
-                        sema: sema,
-                        into: &instructions
-                    )
-                }
-
-                let boxedArgIDs = zip(args, loweredArgIDs).map { arg, loweredArgID in
-                    boxedFormatArgument(arg.expr, loweredArgID: loweredArgID)
-                }
-
-                let packedArgs: KIRExprID
-                if boxedArgIDs.count == 1, args.first?.isSpread == true {
-                    packedArgs = boxedArgIDs[0]
-                } else {
-                    packedArgs = driver.callSupportLowerer.packVarargArguments(
-                        argIndices: Array(boxedArgIDs.indices),
-                        providedArguments: boxedArgIDs,
-                        spreadFlags: args.map(\.isSpread),
-                        arena: arena,
-                        interner: interner,
-                        intType: intType,
-                        anyType: sema.types.nullableAnyType,
-                        types: sema.types,
-                        symbols: sema.symbols,
-                        sema: sema,
-                        instructions: &instructions
-                    )
-                }
-                instructions.append(.call(
-                    callee: interner.intern("__kk_string_format_flat"),
-                    arguments: [loweredReceiverID, packedArgs],
-                    result: result,
-                    canThrow: true
                 ))
                 return result
             }
