@@ -1,4 +1,33 @@
-import ParserProofs.Runtime.InPlaceParameter
+
+namespace ParserProofs.Runtime.InPlaceParameter
+
+structure InPlaceParameterInput where
+  hasParameter : Bool
+  isInline : Bool
+  allowsNonLocalReturn : Bool
+  hasCallsInPlaceEffect : Bool
+
+structure InPlaceParameterResult where
+  isInPlace : Bool
+
+def isInPlaceParameter (input : InPlaceParameterInput) : Bool :=
+  input.hasParameter &&
+    ((input.isInline && input.allowsNonLocalReturn) || input.hasCallsInPlaceEffect)
+
+-- @describe scalar ParserProofs.Runtime.InPlaceParameter.run
+def run (input : InPlaceParameterInput) : InPlaceParameterResult :=
+  ⟨isInPlaceParameter input⟩
+
+theorem missingParameterIsNotInPlace (input : InPlaceParameterInput)
+    (missing : input.hasParameter = false) : isInPlaceParameter input = false := by
+  simp [isInPlaceParameter, missing]
+
+theorem matchingContractIsInPlace (input : InPlaceParameterInput)
+    (resolved : input.hasParameter = true) (matching : input.hasCallsInPlaceEffect = true) :
+    isInPlaceParameter input = true := by
+  simp [isInPlaceParameter, resolved, matching]
+
+end ParserProofs.Runtime.InPlaceParameter
 
 namespace ParserProofs.Runtime.DeferredMutation
 
@@ -38,7 +67,7 @@ private def decodeScope (word : UInt64) : ScopeEvidence :=
   let bit := fun (index : UInt64) => ((word >>> index) &&& 1) != 0
   ⟨bit 0, bit 1, ⟨bit 2, bit 3, bit 4, bit 5⟩⟩
 
--- @describe word
+-- @describe word ParserProofs.Runtime.DeferredMutation.run
 def run (input : DeferredMutationInput) : DeferredMutationResult :=
   ⟨isDeferredMutation (input.words.toList.map decodeScope)⟩
 
