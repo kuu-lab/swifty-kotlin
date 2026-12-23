@@ -527,11 +527,23 @@ extension CallLowerer {
             ))
             propertyValue = result
         } else {
-            propertyValue = lowerStoredMemberPropertyReadValue(
+            let stored = lowerStoredMemberPropertyReadValue(
                 propertySymbol: property.property, callExprID: exprID, receiverExpr: receiverExpr, loweredReceiverID: receiver,
                 resultType: property.propertyType, ast: shared.ast, sema: sema, arena: arena, interner: shared.interner,
                 propertyConstantInitializers: shared.propertyConstantInitializers, instructions: &instructions.instructions
             )
+            if let stored {
+                propertyValue = stored
+            } else if let propertyInfo = sema.symbols.symbol(property.property), propertyInfo.kind == .property {
+                propertyValue = tryLowerExternalMemberPropertyRead(
+                    exprID, loweredReceiverID: receiver, receiverExpr: receiverExpr, calleeName: propertyInfo.name,
+                    args: args, ast: shared.ast, sema: sema, arena: arena, interner: shared.interner,
+                    instructions: &instructions.instructions,
+                    invocationProperty: (property.property, property.propertyType)
+                )
+            } else {
+                propertyValue = nil
+            }
         }
         guard let value = propertyValue else { return nil }
         let loweredArgs = args.enumerated().map { index, argument in

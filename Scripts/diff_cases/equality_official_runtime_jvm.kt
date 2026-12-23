@@ -3,6 +3,7 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
 import kotlin.coroutines.*
+import kotlin.contracts.contract
 
 private val officialEqualityResults = mutableListOf<String>()
 
@@ -292,7 +293,27 @@ private fun caseEnumAndBooleanRelationalOperators() {
     )
 }
 
+@kotlin.contracts.ExperimentalContracts
+private fun contractMarkerFirst(): Int = 17
+@kotlin.contracts.ExperimentalExtendedContracts
+private fun contractMarkerSecond(): Int = 25
+
+@OptIn(kotlin.contracts.ExperimentalContracts::class)
+private fun String?.isContractMarkerAbsent(): Boolean {
+    contract { returns(false) implies (this@isContractMarkerAbsent != null) }
+    return this == null
+}
+
+@OptIn(kotlin.contracts.ExperimentalContracts::class, kotlin.contracts.ExperimentalExtendedContracts::class)
+private fun caseBundledExperimentalContractMarkers() {
+    println(contractMarkerFirst() + contractMarkerSecond())
+    val message: String? = "ordinary"
+    if (!message.isContractMarkerAbsent()) println(message.length)
+}
+
 fun main() {
+    println("[bundled_experimental_contract_markers]")
+    caseBundledExperimentalContractMarkers()
     println("[enum_and_boolean_relational_operators]")
     caseEnumAndBooleanRelationalOperators()
     println("[identityEqualityBoxesPrimitiveAgainstReferenceOperand]")
