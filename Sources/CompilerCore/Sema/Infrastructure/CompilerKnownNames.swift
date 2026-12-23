@@ -1933,7 +1933,6 @@ package struct KnownCompilerNames {
             "mapIndexed",
             "mapNotNull",
             "flatMap",
-            "forEach",
             "filter",
             "filterIndexed",
             "filterNot",
