@@ -26,6 +26,14 @@ example : resolve #[1, 2, 3, 1, 4] 0 = 1 := by
 example : resolve #[1, 2, 3, 1, 4] 2 = 2 := by
   decide +kernel
 
+-- Guarded calls keep their local exception slot. A terminal rethrow,
+-- even in nested cleanup, must be routed to the enclosing caller.
+example :
+    routeScan [.beginGuard, .callUnprotected, .beginGuard, .rethrow, .endGuard,
+      .virtualUnprotected, .endGuard, .callUnprotected] 0 =
+      [.pass, .pass, .pass, .routeRethrow, .pass, .pass, .pass, .routeCall] := by
+  decide +kernel
+
 end ParserProofs.Tests.InlineLoweringExamples
 
 namespace ParserProofs.Tests.InlinePrimitiveInvokeResultsWire
