@@ -769,6 +769,22 @@ private fun primitiveArrayCountNonLocal(): String {
     return "wrong"
 }
 
+private fun <T> primitiveCollectionCount(values: Collection<T>): Int = values.count()
+private fun caseCollectionScalarCount() {
+    println(listOf(1, 2, 3).count())
+    println(emptyList<Int>().count())
+    println(setOf("one", "two", "two").count())
+    println(primitiveCollectionCount(listOf(1, 2, 3, 4)))
+    println(primitiveCollectionCount(setOf("x", "x")))
+    val missing: Collection<Int>? = null
+    println(missing?.count())
+    val present: Collection<Int>? = listOf(3, 1)
+    println(present?.count())
+    var visits = 0
+    println(listOf(1, 2, 3).count { visits++; it > 1 })
+    println(visits)
+}
+
 private fun case_list_zip() {
     // Basic zip
     val a = listOf(1, 2, 3)
@@ -997,6 +1013,8 @@ fun main() {
     casePrimitiveArrayScalarQuantifiers()
     println("[primitive_array_count]")
     casePrimitiveArrayCount()
+    println("[collection_scalar_count]")
+    caseCollectionScalarCount()
     println("[list_zip]")
     case_list_zip()
 }

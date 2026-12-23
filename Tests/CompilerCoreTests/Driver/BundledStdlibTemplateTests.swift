@@ -227,6 +227,22 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testCollectionScalarCountSharesNativeAndConsumerDeclarationsOnly() throws {
+        let path = "kotlin/collections/CollectionCount.kt"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(!manifest.commonSources.contains(path))
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let shared = try #require(native.first { $0.path == "__bundled_kotlin/collections/CollectionCount.kt" })
+        #expect(source == shared.contents)
+        let nativeText = native.map { String(decoding: $0.contents, as: UTF8.self) }.joined()
+        #expect(nativeText.components(separatedBy: "public inline fun <T> Collection<T>.count(): Int = size").count == 2)
+    }
+
+    @Test
     func testSignedArrayScalarCountSharesNativeAndConsumerDeclarationsOnly() throws {
         let path = "kotlin/collections/SignedArrayCount.kt.tmpl"
         let manifest = try JVMStdlibCatalog.manifest()
