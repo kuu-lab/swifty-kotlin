@@ -156,7 +156,7 @@ sema	^CompilerCoreKIRLoweringTests\.CollectionCallPropagationTests/
 sema	^CompilerCoreKIRLoweringTests\.CollectionHOFRewriteLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.CompanionConstructorInitializationTests/
 sema	^CompilerCoreKIRLoweringTests\.ComparableCharLoweringTests/
-sema	^CompilerCoreKIRLoweringTests\.ComparableCharComponentsLeanMigrationTests/
+sema	^CompilerCoreKIRLoweringTests\.ComparableCharComponentDispatchTests/
 sema	^CompilerCoreKIRLoweringTests\.ConsolePrintRewriteTests/
 sema	^CompilerCoreKIRLoweringTests\.FloatingPointRangeContainsTests/
 sema	^CompilerCoreKIRLoweringTests\.StringRuntimeDispatchTests/
@@ -170,7 +170,7 @@ sema	^CompilerCoreKIRLoweringTests\.EnumEntryConstructorInitializationLoweringTe
 sema	^CompilerCoreKIRLoweringTests\.EnumLazyInitGuardTests/
 sema	^CompilerCoreKIRLoweringTests\.EnumLazyInitTriggerTests/
 sema	^CompilerCoreKIRLoweringTests\.EnumStringConversionSelectionTests/
-sema	^CompilerCoreKIRLoweringTests\.ErasedBridgeChecksLeanMigrationTests/
+sema	^CompilerCoreKIRLoweringTests\.KIRErasedBridgeChecksTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSelectorTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSignaturePlannerTests/
 sema	^CompilerCoreKIRLoweringTests\.FlowArgumentClosureLoweringTests/
