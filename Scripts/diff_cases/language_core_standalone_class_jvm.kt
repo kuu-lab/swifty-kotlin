@@ -1046,6 +1046,30 @@ class M4IncrementHolder {
 var receiverCalls = 0
 val holder = M4IncrementHolder()
 fun makeHolder(): M4IncrementHolder { receiverCalls++; return holder }
+private fun <T : Comparable<T>> boundedDescending(): Comparator<T> = object : Comparator<T> {
+    override fun compare(a: T, b: T): Int = b.compareTo(a)
+}
+
+private interface BoundedMeasure<T> { fun size(value: T): Int }
+private fun <T : CharSequence> boundedMeasure(): BoundedMeasure<T> = object : BoundedMeasure<T> {
+    override fun size(value: T): Int = value.length
+}
+private class BoundedWrong
+
+private fun caseBoundedAnonymousOverridesExposeErasedBridges() {
+    val comparator = boundedDescending<String>()
+    println(comparator.compare("a", "b"))
+    println(boundedMeasure<String>().size("abc"))
+    @Suppress("UNCHECKED_CAST")
+    val wrongComparator = comparator as Comparator<Any>
+    try { wrongComparator.compare(BoundedWrong(), BoundedWrong()); println("unexpected") }
+    catch (e: ClassCastException) { println("comparator cast") }
+    @Suppress("UNCHECKED_CAST")
+    val wrongMeasure = boundedMeasure<String>() as BoundedMeasure<Any>
+    try { wrongMeasure.size(BoundedWrong()); println("unexpected") }
+    catch (e: ClassCastException) { println("measure cast") }
+}
+
 private fun casePropertyIncrementDecrementUsesCachedReadsAndSetterResults() {
     observeCaseLine(value++); observeCaseLine("$reads,$writes,$stored")
     observeCaseLine(++value); observeCaseLine("$reads,$writes,$stored")
@@ -1626,6 +1650,8 @@ fun main() {
     standaloneOutput = ""
     caseImplicitTextLengthPropertiesUseTheirBoundReceivers()
     if (!standaloneOutput.equals("3\n4\n5\n7\n4\n")) throw IllegalStateException("Unexpected implicit_text_length_properties_use_their_bound_receivers output")
+    println("[bounded_anonymous_overrides_and_erased_bridges]")
+    caseBoundedAnonymousOverridesExposeErasedBridges()
     println("[property_increment_decrement_uses_cached_reads_and_setter_results]")
     standaloneOutput = ""
     casePropertyIncrementDecrementUsesCachedReadsAndSetterResults()
