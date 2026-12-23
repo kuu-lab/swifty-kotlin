@@ -17,6 +17,16 @@ private fun firstNegativeMapKeyFromInlineMap(): Int {
     return 0
 }
 
+private fun case_map_sequence_view() {
+    val source = linkedMapOf<Int, String?>(7 to null)
+    val view = source.asSequence()
+    source[8] = "eight"
+    val first = view.iterator()
+    val second = view.iterator()
+    println("${first.next().key}:${first.next().value}")
+    println(second.next().key)
+}
+
 private fun caseSetBackedInterfaceDispatch(): String {
     val collection: Collection<Int> = setOf(1, 2, 3)
     var sum = 0
@@ -278,6 +288,26 @@ private fun case_list_element_at() {
     println(list.elementAtOrElse(99) { it * 100 })  // 9900
 }
 
+private fun case_primitive_array_last_index() {
+    println(byteArrayOf(4).lastIndex)
+    println(shortArrayOf(1, 2).lastIndex)
+    println(longArrayOf(1, 2, 3).lastIndex)
+    println(floatArrayOf(1f, 2f, 3f, 4f).lastIndex)
+    println(doubleArrayOf(1.0, 2.0, 3.0, 4.0, 5.0).lastIndex)
+    println(charArrayOf('a', 'b', 'c', 'd', 'e', 'f').lastIndex)
+    println(booleanArrayOf().lastIndex)
+    println(arrayOf("x").lastIndex)
+    println(intArrayOf(1, 2).lastIndex)
+    var reads = 0
+    fun read(value: ByteArray?): ByteArray? {
+        reads++
+        return value
+    }
+    println(read(byteArrayOf(1, 2))?.lastIndex)
+    println(read(null)?.lastIndex)
+    println(reads)
+}
+
 private fun case_primitive_array_index_properties() {
     println(byteArrayOf(3, 2).indices.toList())
     println(shortArrayOf(3).indices.toList())
@@ -433,6 +463,16 @@ private fun case_list_iterator() {
     val mutableFromMiddle: MutableListIterator<Int> = mutable.listIterator(1)
     print("${mutableFromMiddle.next()} ")
     println()
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun case_unsigned_array_index_properties() {
+    println(ubyteArrayOf(7u, 8u).indices.toList())
+    println(ushortArrayOf(9u).indices.toList())
+    println(uintArrayOf(10u, 11u, 12u).indices.toList())
+    println(ulongArrayOf(13u, 14u).indices.toList())
+    println(ulongArrayOf().indices.toList())
+    println(with(ubyteArrayOf(15u, 16u)) { indices.toList() })
 }
 
 fun nonLocalReturnFromLastPredicate(): Int {
@@ -882,6 +922,16 @@ private fun case_list_zip() {
     }
 }
 
+private fun case_iterable_sorted_with_comparator() {
+    val values = mutableListOf("bb0", "a0", "bb1", "c0")
+    val input: Iterable<String> = values
+    val order: Comparator<Any> = Comparator { left, right ->
+        left.toString()[0].compareTo(right.toString()[0])
+    }
+    println(input.sortedWith(comparator = order).joinToString(","))
+    println(values.joinToString(","))
+}
+
 private fun case_list_sort_by_nullable_stable_keys() {
     val keys = mutableListOf("bad", "22", "2", "1", "xx", "02")
     val selector: (String) -> Int? = { it.toIntOrNull() }
@@ -894,6 +944,12 @@ private fun case_list_sort_by_nullable_stable_keys() {
     one.sortBy { _: String -> calls += 1; 42 }
     one.sortByDescending { _: String -> calls += 1; 42 }
     println(calls)
+
+    val unsorted = mutableListOf("bad", "22", "2", "1", "xx", "02")
+    val iterable: Iterable<String> = unsorted
+    println(iterable.sortedBy(selector = selector).joinToString(","))
+    println(iterable.sortedByDescending(selector = selector).joinToString(","))
+    println(unsorted.joinToString(","))
 }
 
 private fun caseGroupingAggregate() {
@@ -1015,7 +1071,48 @@ private fun caseMapPlusPairCollections() {
     println(empty.plus(pairs = emptySequence<Pair<Int, String?>>()))
 }
 
+private fun caseJvmArrayComponents() {
+    val refs = arrayOf<String?>("a", null, "c", "d", "e")
+    println(listOf(refs.component1(), refs.component2(), refs.component3(), refs.component4(), refs.component5()))
+    val (refs1, refs2, refs3, refs4, refs5) = refs
+    println(listOf(refs1, refs2, refs3, refs4, refs5))
+    val bytes = byteArrayOf(1,2,3,4,5)
+    println(listOf(bytes.component1(), bytes.component2(), bytes.component3(), bytes.component4(), bytes.component5()))
+    val (bytes1, bytes2, bytes3, bytes4, bytes5) = bytes
+    println(listOf(bytes1, bytes2, bytes3, bytes4, bytes5))
+    val shorts = shortArrayOf(6,7,8,9,10)
+    println(listOf(shorts.component1(), shorts.component2(), shorts.component3(), shorts.component4(), shorts.component5()))
+    val (shorts1, shorts2, shorts3, shorts4, shorts5) = shorts
+    println(listOf(shorts1, shorts2, shorts3, shorts4, shorts5))
+    val ints = intArrayOf(11,12,13,14,15)
+    println(listOf(ints.component1(), ints.component2(), ints.component3(), ints.component4(), ints.component5()))
+    val (ints1, ints2, ints3, ints4, ints5) = ints
+    println(listOf(ints1, ints2, ints3, ints4, ints5))
+    val longs = longArrayOf(4294967296L, 2L,3L,4L,5L)
+    println(listOf(longs.component1(), longs.component2(), longs.component3(), longs.component4(), longs.component5()))
+    val (longs1, longs2, longs3, longs4, longs5) = longs
+    println(listOf(longs1, longs2, longs3, longs4, longs5))
+    val floats = floatArrayOf(1f,2.5f,3f,4f,5f)
+    println(listOf(floats.component1(), floats.component2(), floats.component3(), floats.component4(), floats.component5()))
+    val (floats1, floats2, floats3, floats4, floats5) = floats
+    println(listOf(floats1, floats2, floats3, floats4, floats5))
+    val doubles = doubleArrayOf(1.0,2.25,3.0,4.0,5.0)
+    println(listOf(doubles.component1(), doubles.component2(), doubles.component3(), doubles.component4(), doubles.component5()))
+    val (doubles1, doubles2, doubles3, doubles4, doubles5) = doubles
+    println(listOf(doubles1, doubles2, doubles3, doubles4, doubles5))
+    val bools = booleanArrayOf(true,false,true,false,true)
+    println(listOf(bools.component1(), bools.component2(), bools.component3(), bools.component4(), bools.component5()))
+    val (bools1, bools2, bools3, bools4, bools5) = bools
+    println(listOf(bools1, bools2, bools3, bools4, bools5))
+    val chars = charArrayOf('a','b','c','d','e')
+    println(listOf(chars.component1(), chars.component2(), chars.component3(), chars.component4(), chars.component5()))
+    val (chars1, chars2, chars3, chars4, chars5) = chars
+    println(listOf(chars1, chars2, chars3, chars4, chars5))
+}
+
 fun main() {
+    println("[array_components]")
+    caseJvmArrayComponents()
     println("[primitive_array_index_properties]")
     case_primitive_array_index_properties()
     println("[map_plus_pair_collections]")
@@ -1040,6 +1137,8 @@ fun main() {
     case_list_associate_by()
     println("[list_associate_with]")
     case_list_associate_with()
+    println("[primitive_array_last_index]")
+    case_primitive_array_last_index()
     println("[list_average_overflow]")
     case_list_average_overflow()
     println("[list_chunked_invalid_size]")
@@ -1068,6 +1167,8 @@ fun main() {
     caseIterableFirstPredicate()
     println("[generic_array_find_last_inline]")
     caseGenericArrayFindLastInline()
+    println("[unsigned_array_index_properties]")
+    case_unsigned_array_index_properties()
     println("[list_join_to_string]")
     case_list_join_to_string()
     println("[list_ksp429_safe_join_defaults]")
@@ -1090,6 +1191,8 @@ fun main() {
     caseDeclaredMapCountJvm()
     println("[list_plus_minus]")
     case_list_plus_minus()
+    println("[iterable_sorted_with_comparator]")
+    case_iterable_sorted_with_comparator()
     println("[list_sort_by_nullable_stable_keys]")
     case_list_sort_by_nullable_stable_keys()
     println("[list_sublist]")
@@ -1106,6 +1209,8 @@ fun main() {
     case_list_transforms()
     println("[list_unbound_property_reference]")
     case_list_unbound_property_reference()
+    println("[map_sequence_view]")
+    case_map_sequence_view()
     println("[list_unzip]")
     case_list_unzip()
     println("[list_zip]")

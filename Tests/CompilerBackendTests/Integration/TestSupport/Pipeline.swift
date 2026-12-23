@@ -96,7 +96,10 @@ func withCompiledLibrary(
         .path
     defer { try? FileManager.default.removeItem(atPath: libraryBase + ".kklib") }
     try withTemporaryFile(contents: source) { path in
-        let ctx = makeCompilationContext(
+        if includeStdlib {
+            TestStdlibCache.shared.prepare()
+        }
+        let ctx = CompilerTestSupport.makeCompilationContext(
             inputs: [path],
             moduleName: moduleName,
             emit: .library,

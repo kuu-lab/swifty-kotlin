@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: These suites preserve the original JVM jar emit mode.
 // DIFF_JVM_RUNTIME_PARITY: jar
 
+import kotlin.coroutines.*
+
 class FirstLetterGrouping(val values: List<String>) : Grouping<String, String> {
     override fun sourceIterator(): Iterator<String> = values.iterator()
     override fun keyOf(element: String): String = element.substring(0, 1)
@@ -361,6 +363,27 @@ private fun caseCharSequenceLinesMatchesPrecompiledKotlinConsumer() {
     println("hello".lines().single())
 }
 
+private fun caseCreateCoroutineDefersInvocationAndCanOnlyResumeOnce() {
+    val completion = object : Continuation<String> {
+        override val context: CoroutineContext get() = EmptyCoroutineContext
+        override fun resumeWith(result: Result<String>) {
+            println(result.getOrThrow())
+        }
+    }
+    val scoped: suspend String.() -> String = { this + "!" }
+    val coroutine = scoped.createCoroutine("receiver", completion)
+    println("created")
+    coroutine.resume(Unit)
+    try {
+        coroutine.resume(Unit)
+        println("resumed twice")
+    } catch (failure: IllegalStateException) {
+        println("already resumed")
+    }
+    val plain: suspend () -> String = { "plain" }
+    plain.createCoroutine(completion).resume(Unit)
+}
+
 fun main() {
     println("[longCoerceInLinksPrecompiledKotlin]")
     caseLongCoerceInLinksPrecompiledKotlin()
@@ -404,4 +427,6 @@ fun main() {
     caseCharSequenceViews()
     println("[char_predicates]")
     caseCharPredicates()
+    println("[create_coroutine_deferred_one_shot]")
+    caseCreateCoroutineDefersInvocationAndCanOnlyResumeOnce()
 }

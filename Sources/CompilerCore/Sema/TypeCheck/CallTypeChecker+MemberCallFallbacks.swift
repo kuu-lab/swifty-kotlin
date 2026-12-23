@@ -2,7 +2,6 @@
 extension CallTypeChecker {
     private enum CommonMemberCallFallback {
         case collection
-        case regex
         case kFunction
         case string
         case file
@@ -18,8 +17,8 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> TypeID? {
         let fallbackOrder: [CommonMemberCallFallback] = collectionFallbackFirst
-            ? [.collection, .regex, .kFunction, .string, .file, .array, .range]
-            : [.regex, .kFunction, .string, .file, .collection, .array, .range]
+            ? [.collection, .kFunction, .string, .file, .array, .range]
+            : [.kFunction, .string, .file, .collection, .array, .range]
 
         for fallback in fallbackOrder {
             let fallbackType: TypeID?
@@ -35,17 +34,6 @@ extension CallTypeChecker {
                     ctx: request.ctx,
                     expectedType: request.expectedType,
                     admitNominalIterableReceiver: admitNominalIterableReceiver,
-                    locals: &locals
-                )
-            case .regex:
-                fallbackType = tryRegexMemberFallback(
-                    request.id,
-                    calleeName: request.calleeName,
-                    isClassNameReceiver: isClassNameReceiver,
-                    safeCall: request.safeCall,
-                    receiverID: request.receiverID,
-                    args: request.args,
-                    ctx: request.ctx,
                     locals: &locals
                 )
             case .kFunction:
@@ -108,54 +96,6 @@ extension CallTypeChecker {
                 return fallbackType
             }
         }
-        return nil
-    }
-
-    func tryRegexMemberFallback(
-        _ id: ExprID,
-        calleeName: InternedString,
-        isClassNameReceiver: Bool,
-        safeCall: Bool,
-        receiverID: ExprID,
-        args: [CallArgument],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        guard !isClassNameReceiver else {
-            return nil
-        }
-        let regexSymbol = sema.symbols.lookup(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            interner.intern("Regex"),
-        ])
-        let matchResultSymbol = sema.symbols.lookup(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            interner.intern("MatchResult"),
-        ])
-        let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        if let regexSymbol {
-            let regexType = sema.types.make(.classType(ClassType(
-                classSymbol: regexSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            if nonNullReceiverType == regexType {
-                if calleeName == knownNames.pattern, args.isEmpty {
-                    let resultType = sema.types.stringType
-                    let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-                    sema.bindings.bindExprType(id, type: finalType)
-                    return finalType
-                }
-            }
-        }
-
         return nil
     }
 

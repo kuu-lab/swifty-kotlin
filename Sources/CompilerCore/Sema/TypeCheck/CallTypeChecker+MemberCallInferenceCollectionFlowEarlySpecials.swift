@@ -360,6 +360,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
     func inferToCollectionSpecial(locals: inout LocalBindings) -> TypeID? {
         if calleeName == knownNames.toCollection,
+           !checker.hasBundledToCollectionDeclaration(isSequenceReceiver: isSequenceReceiver, ctx: ctx),
            args.count == 1,
            !isMapReceiver,
            isCollectionReceiver || isSequenceReceiver

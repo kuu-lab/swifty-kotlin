@@ -34,21 +34,10 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias CollectionLiteralOfInvalidSite = @convention(c) (UInt8) -> UInt8
-
-    private static let collectionLiteralOfInvalidSiteEntry = featureSymbol(
-        "kswiftk_lean_parser_collection_literal_of_invalid_site", as: CollectionLiteralOfInvalidSite.self
-    )
-
     static func collectionLiteralOfInvalidSite(isCompanionMember: Bool) -> Bool {
-        guard let entry = collectionLiteralOfInvalidSiteEntry else {
-            preconditionFailure("Missing Lean collection literal 'of' declaration check")
-        }
-        switch entry(isCompanionMember ? 1 : 0) {
-        case 0: return false
-        case 1: return true
-        default: preconditionFailure("Lean collection literal 'of' declaration check failed")
-        }
+        requireLeanResult(bindings?.scalars.collectionLiteralOfInvalidSite.call(
+            CollectionLiteralOfInvalidSiteInput(isCompanionMember: isCompanionMember)
+        )).invalid
     }
 
     static func collectionLiteralOfDiagnosticTargets(_ members: [FunDecl], interner: StringInterner) -> [Int] {

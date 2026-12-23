@@ -1007,7 +1007,9 @@ extension CallLowerer {
                 callee: interner.intern(extLink),
                 arguments: [loweredReceiverID],
                 result: memberResult,
-                canThrow: false
+                canThrow: declaredExternalPropertyGetterCanThrow(
+                    property: propSym, linkName: extLink, argumentCount: 1, sema: sema
+                )
             ))
             if memberResult != result {
                 instructions.append(.copy(from: memberResult, to: result))

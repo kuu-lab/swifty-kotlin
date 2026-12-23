@@ -28,12 +28,12 @@ extension CallLowerer {
     ]
 
     static let sourceBackedStringMemberNames: Set<String> = [
-        "get", "compareTo", "intern", "equals",
+        "get", "compareTo", "equals",
         "first", "firstOrNull", "last", "lastOrNull",
-        "single", "singleOrNull", "getOrNull",
-        "concat", "plus",
+        "single", "singleOrNull",
+        "plus",
         "lowercase", "uppercase", "normalize", "isNormalized",
-        "codePointCount", "toByteArray", "encodeToByteArray", "byteInputStream",
+        "codePointCount", "toByteArray", "encodeToByteArray",
     ]
 
     static let sourceBackedListSearchNames: Set<String> = [

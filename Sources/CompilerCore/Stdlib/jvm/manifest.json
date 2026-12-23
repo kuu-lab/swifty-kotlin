@@ -18,6 +18,7 @@
     "kotlin/time/DurationUnit.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
+    "kotlin/collections/MapSequenceView/Maps.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt"
   ],
@@ -657,6 +658,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/collections/IterableComparatorSort.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-comparator-sort.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-runtime.kt",
       "excludeFromStdlibBuild": false
@@ -704,6 +711,12 @@
     {
       "path": "declarations/ArrayFindLast.kt",
       "virtualPath": "<kswiftk-jvm>/array-find-last.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "declarations/ArrayComponents.kt",
+      "virtualPath": "<kswiftk-jvm>/array-components.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
@@ -759,6 +772,13 @@
       "virtualPath": "<kswiftk-jvm>/unsigned-array-with-index.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt"
+    },
+    {
+      "path": "declarations/UnsignedArrayIndices.kt",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-indices.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "consumerIdentifiers": ["indices"]
     },
     {
       "path": "declarations/UnsignedArrayConversions.kt",
@@ -922,7 +942,7 @@
       "virtualPath": "<kswiftk-jvm>/primitive-array-indices.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
-      "consumerIdentifiers": ["indices"]
+      "consumerIdentifiers": ["indices", "lastIndex"]
     },
     {
       "path": "declarations/ArraySequenceFunctions.kt",
@@ -1040,6 +1060,13 @@
       "runtimeFacade": "kotlin/collections/MapsKt"
     },
     {
+      "path": "kotlin/collections/MapSequenceView/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-sequence-view.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
       "path": "kotlin/collections/MapCount/Maps.kt",
       "virtualPath": "<kswiftk-jvm>/map-count.kt",
       "excludeFromStdlibBuild": true,
@@ -1148,6 +1175,19 @@
       "virtualPath": "<kswiftk-jvm>/map-builders.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt"
+    },
+    {
+      "path": "kotlin/ExperimentalStdlibApi.kt",
+      "virtualPath": "<kswiftk-jvm>/experimental-stdlib-api.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/MapNullAwareLookup.kt",
+      "virtualPath": "<kswiftk-jvm>/map-null-aware-lookup.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/MapHigherOrderFunctions.kt",
