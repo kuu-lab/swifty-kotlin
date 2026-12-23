@@ -51,6 +51,14 @@ private fun caseCollectionHigherOrderOperationsAndArrayInitializers() {
     ))
 }
 
+fun String.implicitLength(): Int = length
+fun List<Int>.shadowedSize(): Int { val size = 9; return size }
+
+private fun caseImplicitJvmStringLengthAndLocalSize() {
+    println("a😀".implicitLength())
+    println(listOf(1).shadowedSize())
+}
+
 private fun caseMapIsNotEmptyMatchesKotlinc() {
     val results = mutableListOf<String>()
     val maps: List<Map<String, String?>> = listOf(emptyMap(), mapOf("key" to null))
@@ -212,6 +220,15 @@ private fun caseCollectionsAndIterationExecute() {
     observeCollectionOfficial(officialCollectionAppendResults, emptyList<String>().isEmpty())
 }
 
+private fun arraySizeAfterNonEmptyCheck(values: Array<out String>?): Int =
+    if (!values.isNullOrEmpty()) values.size else -1
+
+private fun caseArrayIsNullOrEmptyContract() {
+    println(arraySizeAfterNonEmptyCheck(null))
+    println(arraySizeAfterNonEmptyCheck(emptyArray<String>()))
+    println(arraySizeAfterNonEmptyCheck(arrayOf("one", "two")))
+}
+
 private val freshGenericArraySortByCompilesAndRunsRows = mutableListOf<String>()
 private fun <T> observeFreshGenericArraySortByCompilesAndRuns(value: T) {
     val text = value.toString()
@@ -227,11 +244,31 @@ private fun caseGenericArraySortByCompilesAndRuns() {
     observeFreshGenericArraySortByCompilesAndRuns(arrayOf("a", "bb", "c").sortedByDescending { if (it.length == 1) null else it.length })
 }
 
+private fun caseListSliceIterableIndices() {
+    val values = mutableListOf("a", "b", "c")
+    val indices: Iterable<Int> = listOf(2, 0, 2)
+    val result = values.slice(indices = indices)
+    values[2] = "changed"
+    println(result)
+    val empty: Iterable<Int> = emptyList()
+    println(values.slice(indices = empty))
+    println(values.slice(indices = 1..2))
+    try {
+        values.slice(indices = listOf(3))
+    } catch (_: IndexOutOfBoundsException) {
+        println("bounds")
+    }
+}
+
 fun main() {
+    println("[list_slice_iterable_indices]")
+    caseListSliceIterableIndices()
     println("[iterableForEachIndexedPreservesOrderAndReturns]")
     caseIterableForEachIndexedPreservesOrderAndReturns()
     println("[collectionHigherOrderOperationsAndArrayInitializers]")
     caseCollectionHigherOrderOperationsAndArrayInitializers()
+    println("[implicit_jvm_string_length_and_local_size]")
+    caseImplicitJvmStringLengthAndLocalSize()
     println("[mapIsNotEmptyMatchesKotlinc]")
     caseMapIsNotEmptyMatchesKotlinc()
     println("[collectionIndexPropertiesUseKotlinGetters]")
@@ -252,6 +289,8 @@ fun main() {
     ))
     println("[kuu2849CollectionTakeDropVariants]")
     caseKuu2849CollectionTakeDropVariants()
+    println("[array_is_null_or_empty_contract]")
+    caseArrayIsNullOrEmptyContract()
     println("[kuu4532ArrayWithIndex]")
     caseKuu4532ArrayWithIndex()
     println("[mapForLoopEvaluatesIterableOnce]")
@@ -292,4 +331,27 @@ fun main() {
     freshGenericArraySortByCompilesAndRunsRows.clear()
     caseGenericArraySortByCompilesAndRuns()
     check(freshGenericArraySortByCompilesAndRunsRows == listOf("[2, 1]", "[2, 1]", "[bb, a, c]"))
+
+    println("[m20_arrays_text_and_boxed_values]")
+    caseM20ArraysTextAndBoxedValues()
+}
+
+private fun caseM20ArraysTextAndBoxedValues() {
+    println(arrayOf("a", "bb", "c").groupBy { it.length })
+    println(intArrayOf(1, 2, 3).associate { it to it * 2 })
+    println(charArrayOf('a', 'b').zip(listOf(1, 2)))
+    println(uintArrayOf(0u, UInt.MAX_VALUE, 1u).groupBy { it > 0u })
+    println(ubyteArrayOf(0u, 255u).associateWith { it.toInt() })
+    println(ushortArrayOf(0u, 65535u).partition { it > 0u })
+    val chars: CharSequence = StringBuilder("abcd")
+    val parts = chars.partition { it < 'c' }; println(parts); println(parts.first.javaClass.name)
+    val strings = "abcd".partition { it < 'c' }; println(strings); println(strings.first.javaClass.name)
+    println("abca".groupBy { it }); println("abc".associate { it to it.code })
+    println("abc".zip("XY")); println("abc".zip("XY") { a, b -> "$a$b" })
+    println(intArrayOf(1, 2, 3).joinToString()); println(arrayOf("a", "b").joinToString { it.uppercase() })
+    val array = uintArrayOf(1u, UInt.MAX_VALUE); val sequence = array.asSequence(); array[0] = 2u
+    println(sequence.toList()); println(array.joinToString())
+    println("a界".asSequence().map { it.code }.joinToString())
+    println(arrayOf(1, 2).asSequence().toList()); println(charArrayOf('a', 'b').asSequence().toList())
+    val elements = arrayOf(1, 2); val seq = sequenceOf(*elements, 3); elements[0] = 9; println(seq.toList())
 }
