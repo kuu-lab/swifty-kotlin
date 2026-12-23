@@ -740,6 +740,48 @@ private fun skipOrRhs(): Boolean {
     return true
 }
 
+private operator fun Int.compareTo(c: Char) = 0
+private fun mixedIntCharCheck(x: Int, y: Char): String {
+    if (x < y) throw Error()
+    return "OK"
+}
+private fun caseMixedIntCharCompareTo() { println(mixedIntCharCheck(42, 'O')) }
+
+private val continuedOperatorTotal: Int = 1 +
+    (2 + 3)
+
+private fun continuedOperatorSum(): Int = continuedOperatorTotal +
+    4
+
+private class ContinuedOperatorVersion(val major: Int, val minor: Int) {
+    fun isAtLeast(major: Int, minor: Int): Boolean =
+        this.major > major ||
+            (this.major == major && this.minor >= minor)
+}
+
+private fun caseTrailingOperatorContinuation() {
+    println(continuedOperatorTotal)
+    println(continuedOperatorSum())
+    val v = ContinuedOperatorVersion(2, 1)
+    println(v.isAtLeast(2, 1))
+    println(v.isAtLeast(2, 2))
+    println(v.isAtLeast(1, 9))
+}
+
+private fun caseExplicitArrayIndexExceptionHierarchy() {
+    try {
+        throw ArrayIndexOutOfBoundsException("bad index")
+    } catch (e: ArrayIndexOutOfBoundsException) {
+        println("array-index")
+    }
+
+    try {
+        throw ArrayIndexOutOfBoundsException()
+    } catch (e: IndexOutOfBoundsException) {
+        println("index")
+    }
+}
+
 private fun caseLogicalOrShortCircuitTrue(): String {
     val result = true || skipOrRhs()
     return "result=$result"
@@ -976,6 +1018,12 @@ fun main() {
     caseChainedLogicalAndShortCircuit()
     println("[chained_logical_or_short_circuit]")
     caseChainedLogicalOrShortCircuit()
+    println("[MixedIntCharCompareTo]")
+    caseMixedIntCharCompareTo()
+    println("[TrailingOperatorContinuation]")
+    caseTrailingOperatorContinuation()
+    println("[ExplicitArrayIndexExceptionHierarchy]")
+    caseExplicitArrayIndexExceptionHierarchy()
     println("[logical_and_in_if_condition_smart_cast] ${caseLogicalAndInIfConditionSmartCast()}")
     println("[non_nullable_call_null_comparison_side_effects] ${caseNonNullableCallNullComparisonSideEffects()}")
     println("[safe_nullable_primitive_arithmetic]")
