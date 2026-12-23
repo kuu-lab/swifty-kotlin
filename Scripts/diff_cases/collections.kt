@@ -6172,6 +6172,31 @@ private fun caseCollectionZip() {
     }
 }
 
+@OptIn(ExperimentalStdlibApi::class)
+private fun mapNullAwareNativeEarlyReturn(values: Map<String, Int?>): Int {
+    values.getOrElseIfMissing("missing") { return 9 }
+    return 10
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseMapNullAwareNativeDirect() {
+    val values: MutableMap<String, Int?> = mutableMapOf("null" to null, "present" to 5)
+    var calls = 0
+    println(values.getOrElseIfNull("null") { calls++; 11 })
+    println(values.getOrElseIfMissing("null") { calls++; 12 })
+    println(values.getOrElseIfMissing("present") { calls++; 13 })
+    println(values.getOrElseIfMissing("missing") { calls++; 14 })
+    println(values.getOrPutIfMissing("null") { calls++; 15 })
+    println(values.getOrPutIfMissing("missing") { calls++; null })
+    println(values.containsKey("missing"))
+    println(values.getOrPutIfNull("null") { calls++; 16 })
+    println(values.getOrPutIfNull("present") { calls++; 17 })
+    println(values.getOrPutIfNull("missing") { calls++; 18 })
+    println(values)
+    println(calls)
+    println(mapNullAwareNativeEarlyReturn(emptyMap()))
+}
+
 private fun toList(values: List<Int>): Int = 91 + values.size
 private fun toList(values: Sequence<Int>): Int = 41 + values.count()
 private fun toList(values: IntRange): Int = 71 + values.first
@@ -6213,6 +6238,8 @@ private fun caseExplicitIteratorArguments() {
 }
 
 fun main() {
+    println("[map_null_aware_lookup_2_4]")
+    caseMapNullAwareNativeDirect()
     println("[list_binary_search_overloads]")
     caseListBinarySearchOverloads()
     println("[list_binary_search_generic_selectors]")
