@@ -895,6 +895,28 @@ private fun case_list_transforms() {
     println(list.distinct())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun case_array_getter_references() {
+    val bytes = ByteArray::indices
+    val uints = UIntArray::indices
+    println(bytes.name)
+    println(bytes.get(byteArrayOf(3)).toList())
+    println(bytes(byteArrayOf()).toList())
+    println(uints.name)
+    println(uints.get(uintArrayOf(8u, 9u)).toList())
+    println(uints.invoke(uintArrayOf(7u)).toList())
+
+    var reads = 0
+    fun source(): UIntArray {
+        reads += 1
+        return uintArrayOf(2u, 4u)
+    }
+    val bound = source()::indices
+    println(bound.get().toList())
+    println(bound().toList())
+    println(reads)
+}
+
 private fun case_list_unbound_property_reference() {
     val size = List<Int>::size
     println(size.get(listOf(1, 2)))
@@ -1239,6 +1261,8 @@ fun main() {
     caseDeclaredMapTransformDestinations()
     println("[list_transforms]")
     case_list_transforms()
+    println("[array_getter_references]")
+    case_array_getter_references()
     println("[list_unbound_property_reference]")
     case_list_unbound_property_reference()
     println("[map_sequence_view]")
