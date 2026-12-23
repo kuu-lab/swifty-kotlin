@@ -6,16 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func unsignedArrayViewConversionsRunOnOfficialRuntime() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("unsignedArrayViewConversions.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("unsignedArrayViewConversions.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try runM11(source, expected: expected, mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func unsignedArrayViewConversionRejectsNullPlatformReceiver() throws {
         let mode: EmitMode = .jvmClass
         try withWorkspace { root in

@@ -1,4 +1,4 @@
-import ParserProofs.FunctionValueSAMWrapper
+import ParserProofs.FunctionShapeAdaptation
 
 namespace ParserProofs.Runtime.FunctionValueSAMWrapper
 

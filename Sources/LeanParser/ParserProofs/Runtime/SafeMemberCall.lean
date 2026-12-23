@@ -1,7 +1,7 @@
 /-
 Record-shaped safe member call strategy for the generated scalar binding.
 -/
-import ParserProofs.SafeMemberCall
+import ParserProofs.SafeMemberLoweringPlans
 
 namespace ParserProofs.Runtime.SafeMemberCall
 
