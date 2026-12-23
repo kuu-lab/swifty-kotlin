@@ -97,6 +97,35 @@ struct CollectionRandomDeclarationBindingTests {
     }
 
     @Test
+    func sameShapedImportedExtensionDoesNotDisplaceNativeCollectionMember() throws {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let package = ["kotlin", "collections"].map(interner.intern)
+        let phase = DataFlowSemaPhase()
+        let iterable = phase.registerSyntheticIterableStub(
+            symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: package
+        )
+        var queried: Set<InternedString> = []
+        _ = phase.registerSyntheticCollectionStub(
+            symbols: symbols, types: types, interner: interner,
+            kotlinCollectionsPkg: package, iterableInterfaceSymbol: iterable,
+            importedStdlibTopLevelFunctionExtension: { key in
+                queried.insert(key.name)
+                // A bundled Collection.containsAll extension really has the same
+                // name and arity as the interface method. It must not suppress it.
+                return ["random", "randomOrNull", "containsAll"].map(interner.intern).contains(key.name)
+            }
+        )
+        let owner = package + [interner.intern("Collection")]
+        #expect(queried == Set(["random", "randomOrNull"].map(interner.intern)))
+        #expect(symbols.lookup(fqName: owner + [interner.intern("random")]) == nil)
+        #expect(symbols.lookup(fqName: owner + [interner.intern("randomOrNull")]) == nil)
+        let containsAll = try #require(symbols.lookup(fqName: owner + [interner.intern("containsAll")]))
+        #expect(symbols.externalLinkName(for: containsAll) == "__kk_collection_containsAll")
+    }
+
+    @Test
     func noStdlibRetainsRuntimeFallbacks() throws {
         let ctx = makeContextFromSource("""
         fun explicit(values: Collection<Int>): Int = values.random()

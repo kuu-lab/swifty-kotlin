@@ -90,16 +90,21 @@ extension DataFlowSemaPhase {
                 externalLinkName: "__kk_map_values"
             )
         }
-        registerSyntheticMapProperty(
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            owner: mapSymbol,
-            ownerFQName: mapFQName,
-            name: "size",
-            propertyType: types.intType,
-            externalLinkName: "__kk_map_size"
-        )
+        let sourceSizeLink = "__kk_map_size_checked"
+        if !bundledIndex.containsSourceLinkedInterfaceProperty(
+            owner: mapFQName, name: interner.intern("size"), link: sourceSizeLink
+        ) {
+            registerSyntheticMapProperty(
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                owner: mapSymbol,
+                ownerFQName: mapFQName,
+                name: "size",
+                propertyType: types.intType,
+                externalLinkName: "__kk_map_size"
+            )
+        }
 
         let mutableMapFQName = kotlinCollectionsPkg + [interner.intern("MutableMap")]
         guard let mutableMapSymbol = symbols.lookup(fqName: mutableMapFQName) else { return }

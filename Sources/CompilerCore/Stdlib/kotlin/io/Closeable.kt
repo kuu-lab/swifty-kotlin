@@ -8,6 +8,7 @@
 package kotlin.io
 
 import kotlin.AutoCloseable
+import kotlin.closeFinally
 import kotlin.internal.KsSymbolName
 
 public interface Closeable : AutoCloseable {
@@ -19,10 +20,14 @@ public external fun Closeable(closeAction: () -> Unit): Closeable
 
 public inline fun <T : Closeable?, R> T.use(block: (T) -> R): R {
     val resource = this
-    val closeable: Closeable? = resource
+    val closeable: AutoCloseable? = resource
+    var primary: Throwable? = null
     try {
         return block(resource)
+    } catch (failure: Throwable) {
+        primary = failure
+        throw failure
     } finally {
-        closeable?.close()
+        closeable.closeFinally(primary)
     }
 }

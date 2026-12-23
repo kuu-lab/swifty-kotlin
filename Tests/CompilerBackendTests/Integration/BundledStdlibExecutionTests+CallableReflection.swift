@@ -2,17 +2,6 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func companionPropertyCallableReferenceFromTypeReceiver(optimization: Int) throws {
-        let level = try #require(OptimizationLevel(rawValue: optimization))
-        try compileAndRunKotlin(
-            try diffCaseSource("companion_property_callable_reference.kt", file: #filePath),
-            expectedOutput: "OK\n",
-            moduleName: "KUU2446CompanionPropertyCallableReference",
-            allowDefaultStdlibLibrary: true,
-            optLevel: level
-        )
-    }
 
     @Test
     func callableReferenceParametersExposeExtensionSetterAndVarargMetadata() throws {

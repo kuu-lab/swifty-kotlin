@@ -104,9 +104,11 @@ final class WasmModuleContext {
     private(set) var dataCursor: Int64 = WasmLayout.dataStart
     private(set) var dataPlacementError: WasmStaticDataLayoutError?
     var stringOffsetByLiteral: [InternedString: Int64] = [:]
+    var unicodeCharPropertiesOffset: Int64?
 
     var stubbedCallees: [String] = []
     var notes: [String] = []
+    var monotonicClockImport: Int?
 
     init(kir: KIRModule, interner: StringInterner, symbols: SymbolTable?, types: TypeSystem?, isWASI: Bool) {
         self.kir = kir
@@ -189,10 +191,11 @@ final class WasmModuleContext {
         /// `kotlin.reflect.KTypeParameter` box:
         /// `{identity@16, name@24, variance@32, isReified@40, upperBounds@48}`.
         static let ktypeParameterTypeID: Int64 = -9_024
-        /// `kotlin.reflect.KParameter` box: `{index@16, name@24, type@32,
+        /// `kotlin.reflect.KParameter` box: `{index@16, name@24, legacyType@32,
         /// flags@40, kind@48, typeToken@56, callableOwner@64,
-        /// arrayComponent@72}`.
+        /// arrayComponent@72, reflectedType@80}`.
         static let kparameterTypeID: Int64 = -9_025
+        static let kparameterReflectedTypeOffset: Int64 = 80
         /// `kotlin.reflect.KProperty` stub box: `{name@16, returnType@24}`.
         static let kpropertyStubTypeID: Int64 = -9_026
         /// `kotlin.reflect.KFunction` box: `{name@16, arity@24,
@@ -210,6 +213,12 @@ final class WasmModuleContext {
         /// through `__kk_string_concat_flat` on append.
         static let stringBuilderTypeID: Int64 = -9_029
         static let unsignedRangeIteratorTypeID: Int64 = -9_031
+        // Opaque floating ranges have no user itable; the KIR runtime probes
+        // recognize these representation tags and defer other objects.
+        static let closedDoubleRangeTypeID: Int64 = -9_032
+        static let closedFloatRangeTypeID: Int64 = -9_033
+        static let openDoubleRangeTypeID: Int64 = -9_034
+        static let openFloatRangeTypeID: Int64 = -9_035
         static let valueClassBoxMarker: Int64 = -9_030
         static let valueClassBoxMarkerOffset: Int64 = metaOffset
         static let valueClassBoxPayloadOffset: Int64 = 16
@@ -231,6 +240,10 @@ final class WasmModuleContext {
         static let pairSecondOffset: Int64 = 24
         static let pairMapRefOffset: Int64 = 32
         static let pairMapKeyOffset: Int64 = 40
+        /// Triple box slots: first@16, second@24, third@32.
+        static let tripleFirstOffset: Int64 = 16
+        static let tripleSecondOffset: Int64 = 24
+        static let tripleThirdOffset: Int64 = 32
         /// vtable array holds direct method slots only. itable entries live
         /// in a separate per-object buffer whose pointer is stored in the
         /// vtable header at `vt + vtableItablePtrOffset` — mirroring native's
@@ -267,6 +280,8 @@ final class WasmModuleContext {
         // text is the real target (mirrors NativeEmitter's contract).
         // `kk_lambda_<id>` is the exception — the retained symbol *is* the
         // lowered lambda body (same carve-out as the native emitter).
+        // Function-value adapters are synthesized module bodies too. Their
+        // direct calls can omit a symbol, so retain name/arity resolution.
         // `kk_fn_*` is the kklib link-name form: its symbol points at the
         // klib-materialized body this module already emits, so `.direct`
         // resolution applies (unlike `kk_op_*`/`__kk_*` helper names).
@@ -279,6 +294,7 @@ final class WasmModuleContext {
         // in this arena, unlike the `__kk_` runtime helper family.
         let isRuntimeName = (name.hasPrefix("kk_") || name.hasPrefix("__kk_") || name.hasPrefix("$__"))
             && !name.hasPrefix("kk_lambda_")
+            && !name.hasPrefix("kk_function_value_adapter_")
             && !name.hasPrefix("kk_fn_")
             && !name.hasPrefix("__kk_synthetic_companion_init_")
             && !name.hasPrefix("__kk_library_top_level_init_")
@@ -636,7 +652,8 @@ final class WasmModuleContext {
             // `kotlin.collections` member/extension calls on the shared
             // `{array,count,flags}` box. Owner guard keeps Map-box members
             // (`isEmpty`, `contains`…) from reading the wrong slot layout;
-            // extension fns have no owner component (nil = allowed).
+            // List-box-only helpers must also check the declared receiver
+            // of extensions: their package does not identify their layout.
             if components.count >= 3, components[1] == "collections" {
                 let listBoxOwners: Set<String> = [
                     "Iterable", "MutableIterable", "Collection",
@@ -690,10 +707,28 @@ final class WasmModuleContext {
                         "Array": "__kk_array_toList",
                     ]
                     let sig = symbols?.functionSignature(for: symbol)
+                    let hasListBoxReceiver: Bool
+                    if components.count > 3 {
+                        hasListBoxReceiver = true  // Owner checked above.
+                    } else if let receiver = sig?.receiverType, let types,
+                              case let .classType(receiverClass) = types.kind(of: receiver),
+                              receiverClass.nullability == .nonNull,
+                              let receiverSymbol = symbols?.symbol(receiverClass.classSymbol)
+                    {
+                        let receiverPath = receiverSymbol.fqName.map { interner.resolve($0) }
+                        hasListBoxReceiver = receiverPath.count == 3
+                            && receiverPath[0] == "kotlin" && receiverPath[1] == "collections"
+                            && listBoxOwners.contains(receiverPath[2])
+                    } else {
+                        hasListBoxReceiver = false
+                    }
+                    func listBoxShim(_ helper: String) -> String? {
+                        hasListBoxReceiver ? helper : nil
+                    }
                     switch member {
-                    case "indexOf": return "__kk_list_index_of"
-                    case "lastIndexOf": return "__kk_list_last_index_of"
-                    case "contains": return "__kk_set_contains"
+                    case "indexOf": return listBoxShim("__kk_list_index_of")
+                    case "lastIndexOf": return listBoxShim("__kk_list_last_index_of")
+                    case "contains": return listBoxShim("__kk_set_contains")
                     case "first":
                         return argumentCount == 1 ? "__kk_wasm_iterable_first" : nil
                     case "firstOrNull":
@@ -713,7 +748,7 @@ final class WasmModuleContext {
                         return "__kk_wasm_iterable_element_at"
                     case "elementAtOrNull":
                         return "__kk_wasm_iterable_element_at_or_null"
-                    case "isEmpty": return "__kk_list_is_empty"
+                    case "isEmpty": return listBoxShim("__kk_list_is_empty")
                     case "count":
                         return argumentCount == 1 ? "__kk_wasm_iterable_count" : nil
                     case "min":
@@ -735,7 +770,7 @@ final class WasmModuleContext {
                            let helper = arrayToListHelpers[recv] {
                             return helper
                         }
-                        return argumentCount == 1 ? "__kk_list_to_list" : nil
+                        return argumentCount == 1 ? listBoxShim("__kk_list_to_list") : nil
                     case "toMutableList":
                         if primReceiverName(sig) != nil {
                             return "__kk_wasm_prim_array_to_mutable_list"
@@ -987,12 +1022,19 @@ final class WasmModuleContext {
                 else { return false }
                 return true
             }()
+            // The declared overload, not the runtime word, distinguishes
+            // a signed Int payload from an erased value or object handle.
+            let isIntParam = argumentCount == 1 && types.map { types in
+                symbols?.functionSignature(for: symbol)?.parameterTypes.first == types.intType
+            } == true
             switch fq[2] {
             case "println":
                 if argumentCount == 0 { return "__kk_wasm_println_empty" }
+                if isIntParam { return "__kk_wasm_println_int" }
                 return isStringParam ? "__kk_println_raw" : "__kk_println_any"
             case "print":
                 if argumentCount == 0 { return "__kk_wasm_noop" }
+                if isIntParam { return "__kk_wasm_print_int" }
                 return isStringParam ? "__kk_print_raw" : "__kk_print_any"
             default: return nil
             }
@@ -1061,6 +1103,34 @@ final class WasmModuleContext {
         return procExitImport
     }
 
+    func registerMonotonicClockImportIfNeeded(for functions: [KIRFunction]) {
+        let bridges = WasmRuntimeHelpers.wasiMonotonicClockBridgeArities
+        let internedNames = Set(bridges.keys.map(interner.intern))
+        func isClockBridge(_ symbol: SymbolID?) -> Bool {
+            guard let symbol, let link = symbols?.externalLinkNameIfKnown(for: symbol) else { return false }
+            return bridges[link] != nil
+        }
+        func usesClockBridge(_ instruction: KIRInstruction) -> Bool {
+            switch instruction {
+            case let .call(symbol, callee, _, _, _, _, _, _),
+                 let .virtualCall(symbol, callee, _, _, _, _, _, _):
+                return internedNames.contains(callee) || isClockBridge(symbol)
+            case let .constValue(_, .externSymbolAddress(name)):
+                return internedNames.contains(name)
+            case let .constValue(_, .symbolRef(symbol)):
+                return isClockBridge(symbol)
+            default:
+                return false
+            }
+        }
+        guard functions.contains(where: { $0.body.contains(where: usesClockBridge) }) else { return }
+        monotonicClockImport = module.addImportFunction(
+            module: "wasi_snapshot_preview1",
+            name: "clock_time_get",
+            type: WasmFuncType(params: [.i32, .i64, .i32], results: [.i32])
+        )
+    }
+
     func dataOffset(for bytes: [UInt8]) -> Int64 {
         guard dataPlacementError == nil else { return dataCursor }
         guard let placement = LeanWasmStaticDataLayout.place(cursor: dataCursor, length: bytes.count) else {
@@ -1093,6 +1163,11 @@ final class WasmModuleContext {
     func emittedHelperIndex(for name: String, argumentCount: Int) -> Int {
         let key = "\(name)/\(argumentCount)"
         if let existing = helperIndexByName[key] { return existing }
+        if let arity = WasmRuntimeHelpers.wasiMonotonicClockBridgeArities[name],
+           monotonicClockImport == nil || arity != argumentCount
+        {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
         guard WasmRuntimeHelpers.isEmittedHelperName(name) else {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
@@ -1111,6 +1186,10 @@ final class WasmModuleContext {
         ) {
             module.setBody(body, forFunctionIndex: index)
         } else {
+            // A recognized helper may be unavailable for this target (for
+            // example, WASI console output in a non-WASI module). Report the
+            // same zero-return fallback as an unrecognized runtime callee.
+            stubbedCallees.append(name)
             var body = WasmCode()
             body.u(0)
             body.i64Const(0)
@@ -1157,9 +1236,11 @@ public struct WasmEmitter {
             isWASI: target.isWASI || (!target.isWasmJS && target.isWasm)
         )
 
+        let functions = ctx.emitFunctions()
         if ctx.isWASI {
             _ = ctx.wasmImportFDWrite()
             _ = ctx.wasmImportProcExit()
+            ctx.registerMonotonicClockImportIfNeeded(for: functions)
         }
 
         // Reserve funcref table slot 0 for a dispatch-error thunk. Vtable and
@@ -1177,7 +1258,6 @@ public struct WasmEmitter {
         ctx.module.setBody(dispatchErrorBody.bytes, forFunctionIndex: dispatchErrorIndex)
         _ = ctx.module.tableSlot(forFunction: dispatchErrorIndex)
 
-        let functions = ctx.emitFunctions()
         var ambiguous: Set<String> = []
         var aritySeen: Set<String> = []
         for function in functions {
