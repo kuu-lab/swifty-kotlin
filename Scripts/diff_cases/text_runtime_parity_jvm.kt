@@ -281,7 +281,29 @@ private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.uppercaseChar(), "A")
 }
 
+private fun casePrecompiledCharIndexOfAny() {
+    val value: CharSequence = "https://test"
+    println(value.indexOfAny(charArrayOf('/', ':')))
+    println(value.indexOfAny(charArrayOf('/'), startIndex = 7))
+    println(value.indexOfAny(charArrayOf('H'), startIndex = -2, ignoreCase = true))
+    println(value.indexOfAny(charArrayOf('H')))
+    println(value.indexOfAny(charArrayOf(), startIndex = value.length))
+}
+
+private fun casePrecompiledCharSequenceEndsWith() {
+    val suffix: CharSequence = StringBuilder(".xml")
+    val filename: CharSequence = StringBuilder("vector.XML")
+    println(filename.endsWith(suffix))
+    println(filename.endsWith(suffix, ignoreCase = true))
+    println(filename.endsWith(""))
+    println("x".let { it as CharSequence }.endsWith(filename))
+}
+
 fun main() {
+    println("[PrecompiledCharIndexOfAny]")
+    casePrecompiledCharIndexOfAny()
+    println("[PrecompiledCharSequenceEndsWith]")
+    casePrecompiledCharSequenceEndsWith()
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
