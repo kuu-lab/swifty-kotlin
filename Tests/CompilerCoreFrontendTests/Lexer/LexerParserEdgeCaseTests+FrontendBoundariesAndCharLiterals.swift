@@ -73,7 +73,7 @@ extension LexerParserEdgeCaseTests {
         }
         """
 
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: source, includeStdlib: false)
 
         let sema = try #require(ctx.sema)
         let all = sema.symbols.allSymbols()
@@ -97,7 +97,7 @@ extension LexerParserEdgeCaseTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runToKIR(ctx)
             #expect(!(ctx.diagnostics.hasError))
         }
@@ -110,7 +110,7 @@ extension LexerParserEdgeCaseTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runToKIR(ctx)
             #expect(!(ctx.diagnostics.hasError))
         }
@@ -124,7 +124,7 @@ extension LexerParserEdgeCaseTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runToKIR(ctx)
             #expect(!(ctx.diagnostics.hasError))
         }
@@ -332,7 +332,7 @@ extension LexerParserEdgeCaseTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
 
             let ast = try #require(ctx.ast)
@@ -371,7 +371,7 @@ extension LexerParserEdgeCaseTests {
             "fun invalid\(index)(c: Char, i: Int, l: Long, f: Float, d: Double, b: Byte, s: Short, u: UInt, ul: ULong, nc: Char?, ni: Int?, ns: String?) = \(expression)"
         }.joined(separator: "\n")
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
             let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
             #expect(errors.count == expressions.count, "Expected each invalid Char operation to be rejected: \(errors)")
@@ -405,7 +405,7 @@ extension LexerParserEdgeCaseTests {
             "fun invalid\(index)(c: Char, i: Int, l: Long, f: Float, d: Double, b: Byte, s: Short, u: UInt, ul: ULong, ns: String?) = \(expression)"
         }.joined(separator: "\n")
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
             let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
             var offset = 0
@@ -492,7 +492,7 @@ extension LexerParserEdgeCaseTests {
         """ + "\n" + expressions.enumerated().map { index, expression in
             "fun invalid\(index)(other: Char, holder: Holder, chars: Array<Char>) { var c: Char = 'a'; var i: Int = 1; \(expression) }"
         }.joined(separator: "\n")
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: false)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.count == expressions.count, "Expected each invalid Char compound assignment to be rejected: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0002" })
@@ -571,7 +571,7 @@ extension LexerParserEdgeCaseTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
 
             #expect(!(ctx.diagnostics.hasError), "Char compound assignment should not produce errors, got: \(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
@@ -590,7 +590,7 @@ extension LexerParserEdgeCaseTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
 
             let ast = try #require(ctx.ast)
