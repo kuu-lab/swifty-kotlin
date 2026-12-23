@@ -290,8 +290,6 @@ extension CallTypeChecker {
             sema.types.booleanType
         case (knownNames.split, 1):
             listStringType
-        case (knownNames.chunked, 1):
-            listStringType
         case (knownNames.windowed, 1):
             listStringType
         case (knownNames.windowed, 2):
@@ -341,9 +339,6 @@ extension CallTypeChecker {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-        }
-        if calleeName == knownNames.chunked, args.indices.contains(0) {
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
         }
         if calleeName == knownNames.windowed {
             if args.indices.contains(0) {
