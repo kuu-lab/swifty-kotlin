@@ -1,4 +1,4 @@
-import ParserProofs.DeclarationModifierConflicts
+import ParserProofs.DeclarationValidationPlans
 
 namespace ParserProofs.Runtime.DeclarationModifierConflicts
 
