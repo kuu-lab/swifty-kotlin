@@ -227,3 +227,30 @@ extension OperatorTypeResolutionTests {
     }
 }
 #endif
+
+extension OperatorTypeResolutionTests {
+    @Test
+    func namedRangeInfixTokensUseInfixDeclarationsWithoutRequiringOperator() throws {
+        _ = try semaContext(from: """
+        class Counter {
+            infix fun step(amount: Int): Counter = this
+            operator fun plus(amount: Int): Counter = this
+        }
+
+        class Other
+        infix fun Other.downTo(amount: Int): Other = this
+
+        fun mixed(value: Counter): Counter = (value step 3) + 1
+        fun dotted(value: Counter): Counter = value.step(amount = 3)
+        fun extensionCall(value: Other): Other = value downTo 2
+        """, includeStdlib: false)
+    }
+
+    @Test(arguments: [
+        "class Counter { fun step(amount: Int): Int = amount }; fun check(x: Counter): Int = x step 3",
+        "class Counter { infix fun plus(amount: Int): Int = amount }; fun check(x: Counter): Int = x + 3",
+    ])
+    func namedInfixAndTrueOperatorCallsKeepDistinctModifierRequirements(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0002")], includeStdlib: false)
+    }
+}

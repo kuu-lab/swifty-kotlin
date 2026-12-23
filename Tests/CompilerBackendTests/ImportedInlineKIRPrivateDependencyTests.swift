@@ -227,7 +227,7 @@ struct ImportedInlineKIRPrivateDependencyTests {
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
                 defer { try? FileManager.default.removeItem(atPath: output) }
                 let context = makeCompilationContext(
-                    inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath]
+                    inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath], includeStdlib: true
                 )
                 try runToLowering(context)
                 try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -243,7 +243,7 @@ struct ImportedInlineKIRPrivateDependencyTests {
                 import dependencies.*
                 fun invalid() { println(\(access)) }
                 """) { path in
-                    let context = makeCompilationContext(inputs: [path], searchPaths: [libraryPath])
+                    let context = makeCompilationContext(inputs: [path], searchPaths: [libraryPath], includeStdlib: true)
                     try runSema(context)
                     #expect(context.diagnostics.hasError, "Implementation dependencies must remain inaccessible")
                 }
@@ -284,7 +284,7 @@ struct ImportedInlineKIRPrivateDependencyTests {
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
                 defer { try? FileManager.default.removeItem(atPath: output) }
                 let context = makeCompilationContext(
-                    inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath]
+                    inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath], includeStdlib: true
                 )
                 try runToLowering(context)
                 try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -299,7 +299,7 @@ struct ImportedInlineKIRPrivateDependencyTests {
             import privateabi.render
             fun invalid(): String = render(0)
             """) { path in
-                let context = makeCompilationContext(inputs: [path], searchPaths: [libraryPath])
+                let context = makeCompilationContext(inputs: [path], searchPaths: [libraryPath], includeStdlib: true)
                 try runSema(context)
                 #expect(context.diagnostics.hasError, "The helper must remain inaccessible to source consumers")
             }
