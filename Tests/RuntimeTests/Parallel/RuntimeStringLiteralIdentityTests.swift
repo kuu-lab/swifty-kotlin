@@ -1,7 +1,7 @@
 @testable import Runtime
 import Testing
 
-@Suite
+@Suite(.runtimeParallelUse)
 struct RuntimeStringLiteralIdentityTests {
     private func literal(_ text: String) -> Int {
         Array(text.utf8).withUnsafeBufferPointer { bytes in

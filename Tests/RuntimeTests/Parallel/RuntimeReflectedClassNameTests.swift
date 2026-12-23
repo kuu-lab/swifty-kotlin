@@ -5,7 +5,7 @@ import Testing
 /// reflect the JVM implementation class names (`java.util.Arrays.ArrayItr`,
 /// `java.util.LinkedHashMap.LinkedKeySet`, JVM-anonymous iterators → null)
 /// instead of the erased `List`/`Iterator` interface tags.
-@Suite
+@Suite(.runtimeParallelUse)
 struct RuntimeReflectedClassNameTests {
     private func kclassNames(ofObjectRaw raw: Int) -> (simple: String?, qualified: String?) {
         // Runtime metadata owns the interned KClass. These lookups borrow
