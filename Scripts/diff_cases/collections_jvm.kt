@@ -872,7 +872,63 @@ private fun caseOrdinaryArrayGetOrNull() {
 }
 private fun <T> genericArrayGetOrNull(values: Array<out T>, index: Int): T? = values.getOrNull(index)
 
+private fun caseOrdinaryArrayGetOrElse() {
+    var calls = 0
+    val refs: Array<out String?> = arrayOf("ok", null)
+    println(refs.getOrElse(0) { calls++; "bad" })
+    println(refs.getOrElse(1) { calls++; "bad" })
+    println(refs.getOrElse(-1) { calls++; "fallback $it" })
+    println(refs.elementAtOrElse(Int.MAX_VALUE) { calls++; "index $it" })
+    println(calls)
+    val bytes = byteArrayOf(-128)
+    println(bytes.getOrElse(0) { 1 })
+    println(bytes.elementAtOrElse(-1) { 127 })
+    val shorts = shortArrayOf(-32768)
+    println(shorts.getOrElse(0) { 1 })
+    println(shorts.elementAtOrElse(2) { 32767 })
+    val ints = intArrayOf(Int.MIN_VALUE)
+    println(ints.getOrElse(0) { 0 })
+    println(ints.elementAtOrElse(1) { Int.MAX_VALUE })
+    val longs = longArrayOf(Long.MIN_VALUE)
+    println(longs.getOrElse(0) { 0L })
+    println(longs.elementAtOrElse(-1) { Long.MAX_VALUE })
+    val floats = floatArrayOf(-0.0f)
+    println(floats.getOrElse(0) { 2.0f }.toBits())
+    println(floats.elementAtOrElse(4) { 1.5f })
+    val doubles = doubleArrayOf(-0.0)
+    println(doubles.getOrElse(0) { 2.0 }.toBits())
+    println(doubles.elementAtOrElse(4) { 2.5 })
+    val bools = booleanArrayOf(false)
+    println(bools.getOrElse(0) { true })
+    println(bools.elementAtOrElse(4) { true })
+    val chars = charArrayOf('あ')
+    println(chars.getOrElse(0) { 'x' })
+    println(chars.elementAtOrElse(4) { 'x' })
+    println(genericArrayElse(arrayOf("x"), 0) { "bad" })
+    println(genericArrayElse(emptyArray<String>(), 5) { "empty $it" })
+    println(nonLocalArrayElse())
+    println(nonLocalArrayElementElse())
+    println(makeArrayElseReceiver().getOrElse(makeArrayElseIndex()) { println("default $it"); 8 })
+    val missing: IntArray? = null
+    val present: IntArray? = intArrayOf(4)
+    println(missing?.getOrElse(1) { 7 })
+    println(present?.getOrElse(1) { 7 })
+}
+private fun <T> genericArrayElse(values: Array<out T>, index: Int, defaultValue: (Int) -> T): T = values.getOrElse(index, defaultValue)
+private fun nonLocalArrayElse(): String {
+    arrayOf("x").getOrElse(3) { return "nonlocal generic $it" }
+    return "wrong"
+}
+private fun nonLocalArrayElementElse(): Int {
+    intArrayOf(1).elementAtOrElse(3) { return it * 10 }
+    return -1
+}
+private fun makeArrayElseReceiver(): IntArray { println("receiver"); return intArrayOf(1) }
+private fun makeArrayElseIndex(): Int { println("index"); return 3 }
+
 fun main() {
+    println("[ordinary_array_get_or_else]")
+    caseOrdinaryArrayGetOrElse()
     println("[ordinary_array_get_or_null]")
     caseOrdinaryArrayGetOrNull()
     println("[map_plus_pair_collections]")
