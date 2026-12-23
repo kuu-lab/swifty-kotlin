@@ -77,17 +77,17 @@ extension DataFlowSemaPhase {
             symbols: symbols
         )
 
-        // KSP-1211: Platform's public surface is source-backed. The synthetic
-        // registration pass runs before bundled headers are collected, so use
-        // the declaration index rather than the symbol table to keep the
-        // source-backed object and its members authoritative.
+        // The source declaration owns the whole object, even when a bundled
+        // input omits canAccessUnaligned. Retain the member probe for imported
+        // artifacts, whose index currently records members but not nominals.
         let platformFQName = kotlinNativePkg + [interner.intern("Platform")]
-        let hasSourceBackedPlatform = bundledIndex.contains(
-            ownerFQName: platformFQName,
-            name: interner.intern("canAccessUnaligned"),
-            arity: 0
-        )
-        if !hasSourceBackedPlatform {
+        let hasBundledPlatform = bundledIndex.containsNominal(fqName: platformFQName)
+            || bundledIndex.contains(
+                ownerFQName: platformFQName,
+                name: interner.intern("canAccessUnaligned"),
+                arity: 0
+            )
+        if !hasBundledPlatform {
             let platformSymbol = ensureSyntheticObjectSymbol(
                 named: "Platform",
                 in: kotlinNativePkg,
