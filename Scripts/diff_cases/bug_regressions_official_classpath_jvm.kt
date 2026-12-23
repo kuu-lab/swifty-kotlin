@@ -78,6 +78,43 @@ private fun caseKotlinAutoCloseableAlias() {
     closeNullableAutoCloseable(AutoCloseable { println("factory") })
 }
 
+private fun caseNumericIncDecOperatorsUseBundledStdlib() {
+    println(1.inc())
+    println(1.dec())
+    println(1L.inc())
+    println(1.toByte().inc())
+    println(1.toShort().dec())
+    println(1.0f.inc())
+    println(1.0.dec())
+    println(1u.inc())
+    println(1uL.dec())
+    println(1.toUByte().inc())
+    println(1.toUShort().dec())
+
+    val (k, v) = 1 to "a"
+    println(k.inc())
+    println(v.length)
+}
+
+private fun caseIncDecCallableReferencesUseRuntimeFacades() {
+    val inc: (Int) -> Int = Int::inc
+    val dec: (Long) -> Long = Long::dec
+    val charInc: (Char) -> Char = Char::inc
+    val charDec: (Char) -> Char = Char::dec
+    println(inc(1))
+    println(dec(2L))
+    println(charInc('a'))
+    println(charDec('b'))
+}
+
+private fun caseCharIncDecOperatorsUseBundledStdlib() {
+    println('a'.inc())
+    println('a'.dec())
+    val c = 'A'
+    println(c.inc())
+    println(c.dec())
+}
+
 fun main() {
     println("[kotlin_auto_closeable_alias]")
     caseKotlinAutoCloseableAlias()
@@ -88,4 +125,10 @@ fun main() {
     println("[string_to_byte_array_charset]")
     caseStringToByteArrayWithCharset()
     check(rowsStringToByteArrayWithCharset == listOf("[-61, -87]", "[-23]"))
+    println("[numeric_inc_dec_operators_use_bundled_stdlib]")
+    caseNumericIncDecOperatorsUseBundledStdlib()
+    println("[inc_dec_callable_references_use_runtime_facades]")
+    caseIncDecCallableReferencesUseRuntimeFacades()
+    println("[char_inc_dec_operators_use_bundled_stdlib]")
+    caseCharIncDecOperatorsUseBundledStdlib()
 }

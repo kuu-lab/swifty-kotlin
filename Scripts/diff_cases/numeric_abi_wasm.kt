@@ -10,7 +10,25 @@ private fun printBits(bits: Int) {
 
 private fun combine(first: Int, second: Int): Int = first or second
 
+private fun charCodeFromParameter(value: Char): Int = value.code
+
+private fun caseCharCodeABI() {
+    println("[char_code_abi]")
+    val chars = CharArray(5)
+    chars[0] = '\u0000'
+    chars[1] = 'A'
+    chars[2] = 'β'
+    chars[3] = '\uD800'
+    chars[4] = '\uFFFF'
+    var index = 0
+    while (index < chars.size) {
+        println(charCodeFromParameter(chars[index]))
+        index++
+    }
+}
+
 private fun caseFloatBitABI() {
+    caseCharCodeABI()
     println("[float_bit_abi]")
     printBits(Int.MIN_VALUE)
     printBits(combine(Int.MIN_VALUE, 1))
@@ -21,6 +39,7 @@ private fun caseFloatBitABI() {
 
 private fun printShifts(value: Int, count: Int) {
     println(value shl count)
+    println(value shr count)
     println(value ushr count)
 }
 
@@ -36,6 +55,7 @@ private fun caseIntShiftABI() {
 
 private fun printShifts(value: Long, count: Int) {
     println(value shl count)
+    println(value shr count)
     println(value ushr count)
 }
 
@@ -45,14 +65,68 @@ private fun caseLongShiftABI() {
     printShifts(-5L, 64)
     printShifts(-5L, 65)
     printShifts(1L, -1)
+    printShifts(4294967296L, 32)
     printShifts(Long.MIN_VALUE, 1)
     printShifts(Long.MIN_VALUE, 63)
+}
+
+private fun printIntFloorPair(a: Int, b: Int) {
+    println(a.floorDiv(b))
+    println(a.mod(b))
+}
+private fun printLongFloorPair(a: Long, b: Long) {
+    println(a.floorDiv(b))
+    println(a.mod(b))
+}
+private fun catchFloorZero(zero: Int) {
+    try {
+        println((-7).floorDiv(zero))
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+    try {
+        println((-4294967297L).mod(zero.toLong()))
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+}
+
+private fun caseSignedFloorDivModABI() {
+    println("[signed_floor_divmod_abi]")
+    printIntFloorPair(-7, 3)
+    printIntFloorPair(7, -3)
+    printIntFloorPair(-7, -3)
+    printIntFloorPair(6, -3)
+    printIntFloorPair(-2147483647 - 1, -1)
+    printLongFloorPair(-4294967297L, 2L)
+    printLongFloorPair(4294967297L, -2L)
+    printLongFloorPair(-4294967297L, -2L)
+    printLongFloorPair(-9223372036854775807L - 1L, -1L)
+    catchFloorZero(0)
 }
 
 private fun printNeighbors(bits: Int) {
     val value = Float.fromBits(bits)
     println(value.nextUp().toRawBits())
     println(value.nextDown().toRawBits())
+}
+
+private fun sqrtDouble(value: Double): Long = kotlin.math.sqrt(value).toRawBits()
+private fun sqrtFloat(value: Float): Int = kotlin.math.sqrt(value).toRawBits()
+
+private fun caseSquareRootABI() {
+    println("[square_root_abi]")
+    println(sqrtDouble(2.0))
+    println(sqrtDouble(81.0))
+    println(sqrtDouble(4.9e-324))
+    println(sqrtDouble(1.0 / 0.0))
+    println(sqrtDouble(-0.0))
+    println(kotlin.math.sqrt(-1.0).isNaN())
+    println(kotlin.math.sqrt(0.0 / 0.0).isNaN())
+    println(sqrtFloat(2.0f))
+    println(sqrtFloat(1.4e-45f))
+    println(sqrtFloat(-0.0f))
+    println(kotlin.math.sqrt(-1.0f).isNaN())
 }
 
 private fun caseFloatAdjacentValues() {
@@ -66,6 +140,29 @@ private fun caseFloatAdjacentValues() {
     )) {
         printNeighbors(bits)
     }
+}
+
+private fun xorInt(left: Int, right: Int): Int = left xor right
+private fun xorLong(left: Long, right: Long): Long = left xor right
+private fun xorUInt(left: UInt, right: UInt): Long = (left xor right).toLong()
+private fun xorULongHigh(left: ULong, right: ULong): Boolean =
+    (left xor right) > 9223372036854775807UL
+private fun xorBoolean(left: Boolean, right: Boolean): Boolean = left xor right
+
+private fun caseBitwiseXorABI() {
+    println("[bitwise_xor_abi]")
+    println(xorInt(-1, 1))
+    println(xorInt(-2147483647 - 1, 1))
+    println(xorLong(4294967296L, 1L))
+    println(xorLong(-9223372036854775807L - 1L, 1L))
+    println(xorUInt(2147483648u, 1u))
+    println(xorUInt(4294967295u, 4294967295u))
+    println(xorULongHigh(9223372036854775808UL, 1UL))
+    println(xorULongHigh(9223372036854775808UL, 9223372036854775808UL))
+    println(xorBoolean(false, false))
+    println(xorBoolean(false, true))
+    println(xorBoolean(true, false))
+    println(xorBoolean(true, true))
 }
 
 private fun caseFloatSignalingNaNPayload() {
@@ -85,6 +182,24 @@ private fun printNeighbors(bits: Long) {
     val value = Double.fromBits(bits)
     println(value.nextUp().toRawBits())
     println(value.nextDown().toRawBits())
+}
+
+private fun intInv(value: Int): Int = value.inv()
+private fun longInv(value: Long): Long = value.inv()
+private fun uintInv(value: UInt): Long = value.inv().toLong()
+private fun ulongHighInv(value: ULong): Boolean = value.inv() > 9223372036854775807UL
+
+private fun caseBitwiseComplementABI() {
+    println("[bitwise_complement_abi]")
+    println(intInv(0))
+    println(intInv(-1))
+    println(intInv(-2147483647 - 1))
+    println(longInv(4294967296L))
+    println(longInv(-9223372036854775807L - 1L))
+    println(uintInv(0u))
+    println(uintInv(2147483648u))
+    println(ulongHighInv(0UL))
+    println(ulongHighInv(18446744073709551615UL))
 }
 
 private fun caseDoubleAdjacentValues() {
@@ -130,10 +245,14 @@ private fun caseFloatingUlp() {
 fun main() {
     caseFloatingUlp()
     caseFloatAdjacentValues()
+    caseBitwiseXorABI()
     caseFloatSignalingNaNPayload()
     caseDoubleAdjacentValues()
     caseDoubleSignalingNaNPayload()
+    caseBitwiseComplementABI()
     caseFloatBitABI()
+    caseSignedFloorDivModABI()
     caseIntShiftABI()
+    caseSquareRootABI()
     caseLongShiftABI()
 }
