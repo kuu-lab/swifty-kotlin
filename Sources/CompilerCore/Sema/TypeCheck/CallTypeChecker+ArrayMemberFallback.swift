@@ -383,7 +383,6 @@ extension CallTypeChecker {
         case knownNames.size: 7
         case knownNames.get: 8
         case knownNames.contains: 9
-        case knownNames.isEmpty: 10
         case knownNames.concatToString: 11
         default:
             nil

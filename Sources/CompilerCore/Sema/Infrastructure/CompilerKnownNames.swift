@@ -2279,7 +2279,6 @@ package struct KnownCompilerNames {
             "size",
             "get",
             "contains",
-            "isEmpty",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([
