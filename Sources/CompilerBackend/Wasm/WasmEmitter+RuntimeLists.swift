@@ -238,6 +238,7 @@ extension WasmRuntimeHelpers {
         method(3, 7, "__kk_list_last_index_of", arity: 2)
         method(3, 9, "__kk_list_size", arity: 1)
         reg("kotlin.collections.MutableList", slot: 4)
+        method(4, 1, "__kk_wasm_mutable_list_set_storage", arity: 3)
         method(4, 2, "__kk_wasm_mutable_list_add_storage", arity: 2)
     }
 
@@ -306,6 +307,53 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Mul)
         code.op(WasmOpcode.i32Add)
         code.i64Load(offset: 0)
+    }
+
+    static func emitMutableListSetBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(1)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+        code.op(WasmOpcode.i64GeS)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
+
+        // A live sublist's backing pointer is already shifted to its window.
+        // Replacing a slot leaves the parent's structural version unchanged.
+        let address = argumentCount
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
+        code.localGet(1)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i64Add)
+        code.localTee(address)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Load(offset: 0)
+        code.localGet(address)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(2)
+        code.i64Store(offset: 0)
     }
 
     static func emitMutableListAddBody(
