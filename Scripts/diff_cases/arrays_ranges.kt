@@ -4411,7 +4411,63 @@ private fun caseMigratedComparableCoercion() {
     println(catchesIllegalArgument { 9.9f.coerceIn(10.0f..1.0f) })
 }
 
+private fun caseFixtureStdlibKsp848FloatarrayConstructor() {
+    val sizeOnly = FloatArray(3)
+    println(sizeOnly.size)
+    println(sizeOnly[0])
+
+    val initialized = FloatArray(4) { index ->
+        when (index) {
+            0 -> 1.5f
+            1 -> 2.5f
+            2 -> -3.5f
+            else -> 4.5f
+        }
+    }
+    println(initialized.size)
+    println(initialized[0])
+    println(initialized[3])
+    println(FloatArray(0) { 42.0f }.size)
+
+    try {
+        FloatArray(-1)
+        println("no throw")
+    } catch (e: NegativeArraySizeException) {
+        println("negative-size=${e.message}")
+    }
+
+    try {
+        FloatArray(-2) { it * 1.0f }
+        println("no throw")
+    } catch (e: NegativeArraySizeException) {
+        println("negative-init-size=${e.message}")
+    }
+}
+
+private fun fixtureUShortShow(label: String, value: UShort) {
+    println("$label=$value")
+    val boxed: Any = value
+    println("$label-is=${boxed is UShort}")
+    println("$label-boxed=${(boxed as UShort).toInt()}")
+}
+
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+private fun caseFixtureStdlibKsp912UshortConstructor() {
+    fixtureUShortShow("zero", UShort(0.toShort()))
+    fixtureUShortShow("max", UShort(Short.MAX_VALUE.toShort()))
+    fixtureUShortShow("minusOne", UShort((-1).toShort()))
+    fixtureUShortShow("min", UShort(Short.MIN_VALUE.toShort()))
+
+    val inferred = UShort(0.toShort())
+    val typed: UShort = UShort((-1).toShort())
+    println("inferred=$inferred typed=$typed")
+}
+
 fun main() {
+    println("[stdlib_ksp848_floatarray_constructor]")
+    caseFixtureStdlibKsp848FloatarrayConstructor()
+    println("[stdlib_ksp912_ushort_constructor]")
+    caseFixtureStdlibKsp912UshortConstructor()
     println("[migrated_comparable_coercion]")
     caseMigratedComparableCoercion()
 
