@@ -75,6 +75,46 @@ private fun casePreconditionControlFlow() {
     )
 }
 
+private fun caseOwnNumericRadixConversions() {
+    println("ff".toInt(16))
+    println(42.toString(16))
+    println(255.toString(2))
+    println("-ff".toLong(16))
+    println("7f".toByte(16))
+    println("7fff".toShort(16))
+    println(255u.toString(16))
+    println(255uL.toString(16))
+    println(255u.toUByte().toString(2))
+    println(255u.toUShort().toString(16))
+    println('A'.toDouble())
+    println('A'.toFloat())
+}
+
+private fun caseOwnCollectionNumericAggregates() {
+    println(listOf(1, 2, 3).sum())
+    println(listOf(1, 2, 3).average())
+    println(emptyList<Int>().sum())
+    println(emptyList<Int>().average().isNaN())
+    println(listOf(2L, 4L, 6L).sum())
+    println(listOf(2L, 4L, 6L).average())
+    println(listOf(1.toByte(), 2.toByte()).sum())
+    println(listOf(1.toShort(), 2.toShort()).sum())
+    println(listOf(1.5f, 2.5f).sum())
+    println(listOf(1.5f, 2.5f).average())
+    println(listOf(1u, 2u, 3u).sum())
+    println(listOf(1uL, 2uL, 3uL).sum())
+    println(listOf(1u.toUByte(), 2u.toUByte()).sum())
+    println(listOf(1u.toUShort(), 2u.toUShort()).sum())
+    println(listOf(1.5, 2.5).first())
+    println(listOf(1.5, 2.5).sum())
+    val doubles: List<Double> = listOf(1.5, 2.5)
+    val doubleSum: Double = doubles.sum()
+    println(doubleSum)
+    println(listOf(1.5, 2.5).average())
+}
+
+private fun caseOwnRepeat() { repeat(3) { print(it) }; println() }
+
 fun main() {
     println("[bundled_triple]")
     caseBundledTriple()
@@ -82,4 +122,10 @@ fun main() {
     casePutIfAbsentReflection()
     println("[precondition_control_flow]")
     casePreconditionControlFlow()
+    println("[own_numeric_radix_conversions]")
+    caseOwnNumericRadixConversions()
+    println("[own_collection_numeric_aggregates]")
+    caseOwnCollectionNumericAggregates()
+    println("[own_repeat]")
+    caseOwnRepeat()
 }
