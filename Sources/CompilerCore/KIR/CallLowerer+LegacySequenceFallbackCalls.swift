@@ -15,7 +15,6 @@ extension CallLowerer {
         "kk_sequence_reduceOrNull", "kk_sequence_reduce",
         "kk_sequence_reduceRight", "kk_sequence_reduceRightIndexed",
         "kk_sequence_reduceRightOrNull", "kk_sequence_reduceRightIndexedOrNull",
-        "kk_sequence_ifEmpty",
     ]
 
     private static let lambdaSplitSequenceSingleArgCallees: Set<String> = [
@@ -105,7 +104,6 @@ extension CallLowerer {
             case "shuffled":
                 // The single source argument is retained or expanded by HOF adaptation.
                 runtimeCallee = normalizedArgIDs.count == 1 ? "kk_sequence_shuffled_random" : nil
-            case "ifEmpty": runtimeCallee = "kk_sequence_ifEmpty"
             default: runtimeCallee = nil
             }
             if let runtimeCallee {
