@@ -70,13 +70,14 @@ struct CodegenBackendMutableListDispatchTests {
             let ctx: CompilationContext
             let library = makeCompilationContext(
                 inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
-                outputPath: output + "-stdlib", stdlibOnly: true,
+                outputPath: output + "-stdlib", includeStdlib: true, stdlibOnly: true,
                 allowDefaultStdlibLibrary: false
             )
             try loadArrayListWithThrowingRemove(library)
             try compileLoadedSources(library)
             ctx = makeCompilationContext(
                 inputs: [path], emit: .executable, outputPath: output,
+                includeStdlib: true,
                 stdlibLibraryPath: output + "-stdlib.kklib",
                 allowDefaultStdlibLibrary: false
             )
