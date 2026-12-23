@@ -1214,7 +1214,13 @@ private object SecondaryDelegatingDefaultObject : SecondaryDelegatingDefaultBase
 private fun caseSecondaryConstructorDefaultInObjectSuperCall(): String =
     object : SecondaryDelegatingDefaultBase() {}.args
 
+private fun caseFixtureBasicHello() {
+    println("hello")
+}
+
 fun main() {
+    println("[basic_hello]")
+    caseFixtureBasicHello()
     println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
     caseSuperConstructorClosureCapture1()

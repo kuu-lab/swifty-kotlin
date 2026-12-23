@@ -1,4 +1,4 @@
-import ParserProofs.CompactMetadataRecord
+import ParserProofs.CompactMetadataWire
 
 set_option warningAsError true
 

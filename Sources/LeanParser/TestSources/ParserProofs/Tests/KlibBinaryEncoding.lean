@@ -82,3 +82,19 @@ example : decodeTypeProjection 0x8000000000000000 = ⟨false, 2, 0⟩ := by deci
 example : decodeTypeProjection 0x8000000000000003 = ⟨false, 2, 0⟩ := by decide
 
 end ParserProofs.Tests.KlibBinaryEncodingExamples
+
+namespace ParserProofs.Tests.KlibStoredBlock
+
+open ParserProofs.KlibStoredBlock
+
+example : plan {
+  bitCount := 5, index := 1, inputCount := 7, outputRemaining := 2,
+  lenLo := 2, lenHi := 0, nlenLo := 253, nlenHi := 255
+} = .ok { alignedPosition := 1, length := 2, copyStart := 5, copyEnd := 7, nextPosition := 7 } := rfl
+
+example : plan {
+  bitCount := 5, index := 1, inputCount := 6, outputRemaining := 2,
+  lenLo := 2, lenHi := 0, nlenLo := 253, nlenHi := 255
+} = .error .truncatedInput := rfl
+
+end ParserProofs.Tests.KlibStoredBlock
