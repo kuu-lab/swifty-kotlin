@@ -3,6 +3,7 @@
 // DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference
 
 import kotlin.math.*
+
 import java.nio.charset.Charset
 import kotlin.text.Charsets
 
@@ -298,7 +299,91 @@ private fun caseStringToByteArrayCharsetFunctionReferenceRunsWithBundledStdlib()
     println(encode("é", Charsets.UTF_8).contentToString())
 }
 
+var ownMore0Calls = 0
+fun ownMore0Source(): String { ownMore0Calls++; return "value" }
+fun ownMore0Returned(): Int { 7.also { return it + 1 }; return 0 }
+private fun caseOwnStdlibAlsoPreservesReceiverAndNonLocalReturns() {
+    val value = ownMore0Source().also { println(it) }.also { println(it.length) }
+    println(value)
+    println(ownMore0Calls)
+    val empty: String? = null
+    println(empty.also { println(it == null) } == null)
+    println(ownMore0Returned())
+    val callback: (Int) -> Unit = { println(it * 2) }
+    println(9.also(callback))
+}
+
+data class OwnMore1Reminder(val id: String)
+private fun caseIterableMapToInfersDestinationAndKeepsItsIdentity() {
+    val reminders = listOf(OwnMore1Reminder("one"), OwnMore1Reminder("two"), OwnMore1Reminder("one"))
+    val inferred = reminders.mapTo(mutableSetOf()) { it.id }
+    println(inferred.joinToString())
+    val destination = mutableListOf<CharSequence>("start")
+    val returned = reminders.mapTo(destination) { it.id }
+    println(returned === destination)
+    println(returned.joinToString())
+}
+
+class OwnMore2DelegatingMap(private val backing: MutableMap<String, String>) : MutableMap<String, String> by backing {
+    override fun get(key: String): String? {
+        println("get override")
+        return backing.get(key)
+    }
+    override fun put(key: String, value: String): String? {
+        println("put override")
+        return backing.put(key, value)
+    }
+}
+open class OwnMore2BaseMap : MutableMap<String, String> by mutableMapOf()
+class OwnMore2ChildMap : OwnMore2BaseMap() {
+    fun addMissing() = super.putIfAbsent("super", "inserted")
+}
+open class OwnMore2QualifiedBaseMap(private val backing: MutableMap<String, String>) : MutableMap<String, String> by backing {
+    override fun putIfAbsent(key: String, value: String): String? {
+        println("qualified base putIfAbsent")
+        return backing.putIfAbsent(key, value)
+    }
+}
+class OwnMore2QualifiedChildMap : OwnMore2QualifiedBaseMap(mutableMapOf()), MutableMap<String, String> by mutableMapOf() {
+    fun addMissing() = super<MutableMap>.putIfAbsent("qualified", "inserted")
+}
+
+private fun caseMutableMapPutIfAbsentMatchesKotlinJVM() {
+    val values = linkedMapOf<String, String?>("null" to null, "present" to "old")
+    println(values.putIfAbsent("new", "first"))
+    println(values.putIfAbsent("present", "replacement"))
+    println(values.putIfAbsent("null", "filled"))
+    println(values.entries.joinToString(",") { "${it.key}=${it.value}" })
+
+    val typed: MutableMap<String, String?> = linkedMapOf("present" to "old")
+    println(typed.putIfAbsent("present", "replacement"))
+    println(typed.putIfAbsent("new", "first"))
+
+    val delegated = OwnMore2DelegatingMap(mutableMapOf())
+    println(delegated.putIfAbsent("key", "first"))
+    println(delegated.putIfAbsent("key", "replacement"))
+
+    println(OwnMore2ChildMap().addMissing())
+    val qualifiedChild = OwnMore2QualifiedChildMap()
+    println(qualifiedChild.addMissing())
+    println(qualifiedChild.get("qualified"))
+
+    val referenceMap: MutableMap<String, String> = linkedMapOf()
+    val reference: (String, String) -> String? = referenceMap::putIfAbsent
+    println(reference("reference", "first"))
+    println(reference("reference", "replacement"))
+    val unitReference: (String, String) -> Unit = referenceMap::putIfAbsent
+    unitReference("unit", "inserted")
+    println(referenceMap.get("unit"))
+}
+
 fun main() {
+    println("[own_stdlib_also_preserves_receiver_and_non_local_returns]")
+    caseOwnStdlibAlsoPreservesReceiverAndNonLocalReturns()
+    println("[iterable_map_to_infers_destination_and_keeps_its_identity]")
+    caseIterableMapToInfersDestinationAndKeepsItsIdentity()
+    println("[mutable_map_put_if_absent_matches_kotlin_j_v_m]")
+    caseMutableMapPutIfAbsentMatchesKotlinJVM()
     println("[m22_bundled_array_sort_by_function_references]")
     caseM22BundledArraySortByFunctionReferences()
     println("[list_and_map_entry_destructuring_uses_bundled_components]")

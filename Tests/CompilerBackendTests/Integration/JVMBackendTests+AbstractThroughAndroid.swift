@@ -6,34 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func ownStdlibAlsoPreservesReceiverAndNonLocalReturns() throws {
-        let library = try ownStdlibLibrary()
-        try assertJVMOutput(
-            """
-        var calls = 0
-        fun source(): String { calls++; return "value" }
-        fun returned(): Int { 7.also { return it + 1 }; return 0 }
-        fun main() {
-            val value = source().also { println(it) }.also { println(it.length) }
-            println(value)
-            println(calls)
-            val empty: String? = null
-            println(empty.also { println(it == null) } == null)
-            println(returned())
-            val callback: (Int) -> Unit = { println(it * 2) }
-            println(9.also(callback))
-        }
-        """,
-            expected: "value\n5\nvalue\n1\ntrue\ntrue\n8\n18\n9\n",
-            mode: .jvmClass,
-            classpath: [library.path],
-            useJarLauncher: false
-        )
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func androidClasspathUsesMutableResourceFieldsAndEnumSupertypes() throws {
         let info = JVMClassInfo(name: "Resources$raw", flags: 0x31, superclass: "java/lang/Object", interfaces: [], methods: [])
         #expect(info.isRuntimeStaticField(JVMForeignField(name: "agenda", descriptor: "I", access: 9, constantValue: .int(0))))
