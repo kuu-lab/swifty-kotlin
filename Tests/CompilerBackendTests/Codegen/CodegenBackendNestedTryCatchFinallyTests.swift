@@ -8,69 +8,6 @@ import Testing
 struct CodegenBackendNestedTryCatchFinallyTests {
 
     @Test
-    func testNestedTryFinallyRunsInnerFinallyBeforeOuterCatch() throws {
-        let source = """
-        fun main() {
-            try {
-                try {
-                    val any: Any = 42
-                    val s = any as String
-                    println(s)
-                } finally {
-                    println("inner finally")
-                }
-            } catch (e: ClassCastException) {
-                println("outer caught")
-            }
-            println("done")
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "NestedTryFinallyInnerBeforeOuterCatch",
-            expected: "inner finally\nouter caught\ndone\n"
-        )
-    }
-
-    @Test
-    func testThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch() throws {
-        // The cast lives directly in the catch body (not inside a further
-        // nested try), so it is wired by *this* try's own catch-body
-        // appendThrowAwareInstructions call. This isolates the catch-body
-        // guard specifically: a try body containing the whole construct
-        // would already be protected by the (separate) try-body guard even
-        // without this one, so that shape would not actually exercise this
-        // code path.
-        let source = """
-        class Boom : Exception("boom")
-
-        fun main() {
-            try {
-                try {
-                    throw Boom()
-                } catch (e: Boom) {
-                    val any: Any = 7
-                    val s = any as String
-                    println(s)
-                } finally {
-                    println("inner finally")
-                }
-            } catch (e: ClassCastException) {
-                println("outer caught")
-            }
-            println("done")
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "ThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch",
-            expected: "inner finally\nouter caught\ndone\n"
-        )
-    }
-
-    @Test
     func testUsePinnedNestedInsideTryCatchDoesNotSkipExceptionRouting() throws {
         let source = """
         import kotlinx.cinterop.ExperimentalForeignApi

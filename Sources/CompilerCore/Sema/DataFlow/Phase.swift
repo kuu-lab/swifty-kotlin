@@ -49,7 +49,7 @@ final class DataFlowSemaPhase: CompilerPhase {
 
         // Build the bundled declaration index from AST before synthetic registration,
         // but keep bundled SymbolTable header collection after synthetic type foundations.
-        var bundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
+        let sourceBundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
             BundledDeclarationIndex.build(
                 ast: ast,
                 symbols: symbols,
@@ -59,6 +59,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 includeUserSources: ctx.options.emit.isJVM && ctx.options.stdlibOnly
             )
         }
+        var bundledIndex = sourceBundledIndex
         let sema = SemaModule(
             symbols: symbols, types: types,
             bindings: bindings, diagnostics: ctx.diagnostics,
@@ -207,6 +208,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     types: types,
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
+                    nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
                 )
@@ -515,7 +517,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
 
         var importedStdlibKeys: Set<BundledMemberKey> = []
-        var retainedOverlaps: [BundledMemberKey: Bool] = [:]
+        var cPointerExtensionScope: [BundledMemberKey: Bool] = [:]
         // Imports can claim existing symbols out of definition order. Keep
         // allSymbols' original order so lazy placeholder creation has the
         // same effect on subsequent parent fixups.
@@ -530,8 +532,8 @@ final class DataFlowSemaPhase: CompilerPhase {
             // STDLIB-SHARED-012: Source-backed extension functions imported from a
             // stdlib artifact must be attached to their receiver nominal type so
             // collection/sequence member-call fallback resolution (which keys off
-            // parentSymbol == owner) can find them. Skip retained runtime-bridge
-            // overlaps so synthetic ABI stubs keep routing through kk_* entries.
+            // parentSymbol == owner) can find them. CPointer.get remains in
+            // lexical extension scope to preserve operator precedence.
             //
             // Member extensions (`fun T.m(...)` declared inside a nominal type)
             // must keep their declaring owner as parent: re-parenting them to
@@ -552,12 +554,11 @@ final class DataFlowSemaPhase: CompilerPhase {
             }
             guard nominalSymbol(for: Array(symbol.fqName.dropLast())) == nil else { continue }
             let retained: Bool
-            if let cached = retainedOverlaps[key] {
+            if let cached = cPointerExtensionScope[key] {
                 retained = cached
             } else {
-                retained = BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner)
-                    || BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner)
-                retainedOverlaps[key] = retained
+                retained = BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner)
+                cPointerExtensionScope[key] = retained
             }
             guard !retained else { continue }
             symbols.setParentSymbol(receiverSymbol, for: symbol.id)

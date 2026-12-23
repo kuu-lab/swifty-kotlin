@@ -1,7 +1,7 @@
 /-
 Record-shaped LubNullability decision for the generated scalar binding.
 -/
-import ParserProofs.LubNullability
+import ParserProofs.NullabilityRules
 
 namespace ParserProofs.Runtime.LubNullability
 

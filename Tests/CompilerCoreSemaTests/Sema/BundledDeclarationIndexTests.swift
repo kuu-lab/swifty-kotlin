@@ -679,30 +679,33 @@ struct BundledDeclarationIndexTests {
     }
 
     @Test
-    func comparisonsCompareByRetainsAllThreeBundledArities() {
-        let interner = StringInterner()
-        let ownerFQName = intern(["kotlin", "comparisons"], interner)
-        let compareByName = interner.intern("compareBy")
+    func comparisonsCompareByUsesBundledDeclarationsWithoutSyntheticOverlaps() throws {
+        let ctx = try semaContext(from: """
+            import kotlin.comparisons.compareBy
 
+            data class Row(val first: Int, val second: Int, val third: Int)
+            val one: Comparator<Row> = compareBy { it.first }
+            val two: Comparator<Row> = compareBy({ it.first }, { it.second })
+            val three: Comparator<Row> = compareBy({ it.first }, { it.second }, { it.third })
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        #expect(!ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("compareBy")
+        })
+        let sema = try #require(ctx.sema)
+        let owner = intern(["kotlin", "comparisons"], ctx.interner)
+        let name = ctx.interner.intern("compareBy")
         for arity in [1, 2, 3] {
-            let key = BundledMemberKey(ownerFQName: ownerFQName, name: compareByName, arity: arity)
-            #expect(
-                BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner),
-                "compareBy(arity \(arity)) is bundled in Comparators.kt and must be a retained overload"
-            )
+            let declarations = matchingFunctions(owner: owner, name: name, arity: arity, sema: sema)
+            #expect(declarations.contains {
+                sema.symbols.isSourceBackedSymbol($0)
+                    && sema.symbols.symbol($0)?.flags.contains(.synthetic) == false
+            })
+            #expect(!declarations.contains {
+                sema.symbols.symbol($0)?.flags.contains(.synthetic) == true
+                    && sema.symbols.symbol($0)?.flags.contains(.importedLibrary) == false
+            })
         }
-
-        for arity in [0, 4] {
-            let key = BundledMemberKey(ownerFQName: ownerFQName, name: compareByName, arity: arity)
-            #expect(
-                !BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner),
-                "compareBy(arity \(arity)) has no bundled overload and must not be marked retained"
-            )
-        }
-
-        let unrelatedName = interner.intern("compareValues")
-        let unrelatedKey = BundledMemberKey(ownerFQName: ownerFQName, name: unrelatedName, arity: 2)
-        #expect(!BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(unrelatedKey, interner: interner))
     }
 
     @Test

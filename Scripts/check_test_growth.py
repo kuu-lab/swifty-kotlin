@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Advisory review checks for narrowly recognizable Swift test growth."""
+import argparse
+import re
+import subprocess
+
+FFI_SMOKE = "Tests/CompilerCoreSemaTests/Sema/LeanFFITests.swift"
+RUNTIME_PIN = re.compile(
+    r'^\s*#(?:expect|require)\((?:callees|callNames|runtimeCallees)'
+    r'\.contains\("(?:__)?kk_[A-Za-z0-9_]+"\)\)\s*$'
+)
+SIMPLE_WRAPPER = re.compile(
+    r'^[ \t]*@Test[ \t]*\n\s*func \w+\(\) throws \{\s*\n'
+    r'\s*let (?P<source>\w+) = try (?:CompilerTestSupport\.)?diffCaseSource'
+    r'\("[\w.-]+\.kt"(?:, file: #filePath)?\)\s*\n'
+    r'\s*try assertKotlinOutput\(\s*(?P=source),\s*'
+    r'(?:moduleName: "[\w.-]+",\s*)?expected: "(?:[^"\\\n]|\\.)*"'
+    r'\s*\)\s*\n\s*\}',
+    re.MULTILINE,
+)
+
+
+def changed_lines(diff):
+    path = ""
+    number = None
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            path, number = "", None
+        elif line.startswith("+++ b/") and number is None:
+            path = line[6:].removesuffix("\t")
+        elif line.startswith("@@ "):
+            match = re.search(r" \+(\d+)(?:,\d+)? @@", line)
+            number = int(match[1]) if match else None
+        elif number is not None:
+            if line.startswith("+"):
+                if path.endswith(".swift"):
+                    yield path, number, line[1:]
+                number += 1
+            elif line.startswith(" "):
+                number += 1
+
+
+def advisories(diff, read_file):
+    additions = {}
+    for path, line, text in changed_lines(diff):
+        additions.setdefault(path, set()).add(line)
+        if path == FFI_SMOKE and re.search(r"\bincludeStdlib:\s*true\b", text.split("//", 1)[0]):
+            yield path, line, "Keep FFI smoke tests stdlib-independent; put stdlib integration coverage in its domain suite."
+        if path.startswith("Tests/CompilerCoreKIRLoweringTests/") and "ABI" not in path and RUNTIME_PIN.fullmatch(text):
+            yield path, line, "Positive runtime-symbol name pin: prefer a behavior or structural assertion unless this is an ABI contract."
+    for path, lines in additions.items():
+        if not path.startswith("Tests/CompilerBackendTests/"):
+            continue
+        source = read_file(path)
+        for match in SIMPLE_WRAPPER.finditer(source):
+            start = source.count("\n", 0, match.start()) + 1
+            end = start + match[0].count("\n")
+            if start in lines and set(range(start, end + 1)) <= lines:
+                yield path, start, "New simple stdout-only fixture wrapper: prefer a Kotlin diff_cases domain suite when equivalent."
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base")
+    parser.add_argument("head", nargs="?", default="HEAD")
+    args = parser.parse_args()
+    base, head = (git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip() for ref in (args.base, args.head))
+    diff = git("diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", base, head, "--", "Tests")
+    for path, line, message in advisories(diff, lambda path: git("show", f"{head}:{path}")):
+        # Plain log messages avoid treating untrusted Git paths as Actions commands.
+        print(f"{path}:{line}: warning: {message}")
+
+
+if __name__ == "__main__":
+    main()

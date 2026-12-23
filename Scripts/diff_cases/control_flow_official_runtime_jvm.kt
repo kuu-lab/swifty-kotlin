@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import kotlin.coroutines.*
+
 private val officialControlResults = mutableListOf<String>()
 
 private fun <T> observeControlOfficial(actual: T) {
@@ -398,6 +400,140 @@ private fun caseM11WhenSubjectRangeMembershipBranches() {
     observeControlOfficial(when (3) { !in 1..5 -> "outside"; else -> "inside" })
 }
 
+private val officialCoroutineResults = mutableListOf<String>()
+
+private fun <T> observeCoroutineOfficial(actual: T) {
+    val text = actual.toString()
+    officialCoroutineResults.add(text)
+    println(text)
+}
+
+@JvmInline value class Text(val value: String)
+@JvmInline value class Maybe(val value: String?)
+@JvmInline value class ArrayValue(val value: IntArray)
+@JvmInline value class Box<T>(val value: T)
+class Gate {
+    var pending: Continuation<Text>? = null
+    suspend fun await(v: Text = Text("default")): Text = suspendCoroutine { pending = it }
+    fun release(v: Text) { pending!!.resume(v) }
+    fun reject() { pending!!.resumeWithException(IllegalStateException("failed")) }
+}
+class Sink: Continuation<Text> {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Text>) { observeCoroutineOfficial(result.getOrThrow()) }
+}
+suspend fun immediate(v: Text): Text = suspendCoroutine { it.resume(v) }
+suspend fun make(): Text = Text("made")
+suspend fun fromInt(n: Int = 1): Text = Text("number")
+suspend fun optional(v: Text? = null): Text? = v
+suspend fun maybe(v: Maybe = Maybe(null)): Maybe = v
+suspend fun array(v: ArrayValue = ArrayValue(intArrayOf(1, 2))): ArrayValue = v
+suspend fun boxed(v: Maybe?): Maybe? = v
+suspend fun <T> generic(v: Box<T>): Box<T> = v
+private fun caseM14ReferenceSuspendResultsAndDelayedResume() {
+    val gate = Gate()
+    val work: suspend () -> Text = {
+        var n = 20L
+        val first = immediate(Text("sync")); observeCoroutineOfficial(first)
+        val ref: suspend (Text) -> Text = ::immediate; observeCoroutineOfficial(ref(Text("reference")))
+        observeCoroutineOfficial(make()); observeCoroutineOfficial(fromInt())
+        observeCoroutineOfficial(optional()); observeCoroutineOfficial(optional(Text("some"))); observeCoroutineOfficial(maybe()); observeCoroutineOfficial(boxed(Maybe(null))); observeCoroutineOfficial(array())
+        observeCoroutineOfficial(generic(Box(42))); observeCoroutineOfficial(generic(Box<String?>(null)))
+        val deferred: suspend (Text) -> Text = gate::await
+        val value = deferred(Text("ignored")); n += 2L; observeCoroutineOfficial(n); observeCoroutineOfficial(value)
+        try { gate.await(Text("failure")) } catch (e: IllegalStateException) { observeCoroutineOfficial(e.message) }
+        finally { observeCoroutineOfficial("finally") }
+        Text("done")
+    }
+    work.startCoroutine(Sink()); observeCoroutineOfficial("paused"); gate.release(Text("resumed")); observeCoroutineOfficial("paused again"); gate.reject()
+}
+
+class M15ResumeGate {
+    var pending: Continuation<Int>? = null
+    suspend fun await(): Int = suspendCoroutine { pending = it }
+    fun release(n: Int) { pending!!.resume(n) }
+}
+class M15ResumeSink: Continuation<Int> {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Int>) { observeCoroutineOfficial(result.getOrThrow()) }
+}
+private inline suspend fun m15Guarded(block: () -> Int): Int { try { return block() } finally { observeCoroutineOfficial("guard") } }
+inline suspend fun <reified T> m15Check(value: Any?, block: () -> Int): Int {
+    val result = block(); return if (value is T) result else 0
+}
+suspend fun m15Early(): Int { m15Guarded { return 7 }; return 0 }
+private fun caseM15InlineSuspendResumesAndReifies() {
+    val gate = M15ResumeGate()
+    val work: suspend () -> Int = { observeCoroutineOfficial(m15Early()); m15Check<String>("yes") { m15Guarded { gate.await() } } }
+    work.startCoroutine(M15ResumeSink()); observeCoroutineOfficial("paused"); gate.release(42)
+}
+
+class M16ResumeGate {
+    var pending: Continuation<Int>? = null
+    suspend fun await(): Int = suspendCoroutine { pending = it }
+    fun release(n: Int) { pending!!.resume(n) }
+}
+inline suspend fun <reified T> m16Checked(v: T, gate: M16ResumeGate): Boolean { gate.await(); return v is T }
+inline fun <reified U> m16Reference(): suspend (U, M16ResumeGate) -> Boolean = ::m16Checked
+interface M16ResumeProbe { suspend fun test(v: Any?, gate: M16ResumeGate): Boolean }
+inline fun <reified T> m16Probe(): M16ResumeProbe = object: M16ResumeProbe {
+    override suspend fun test(v: Any?, gate: M16ResumeGate): Boolean { gate.await(); return v is T }
+}
+private fun caseM16SuspendReferencesAndObjectsResumeWithTypeCaptures() {
+    val gate = M16ResumeGate()
+    val work: suspend () -> Boolean = {
+        val f: suspend (String, M16ResumeGate) -> Boolean = ::m16Checked
+        observeCoroutineOfficial(f("yes", gate)); observeCoroutineOfficial(m16Reference<String?>()(null, gate))
+        m16Probe<Int>().test(1, gate)
+    }
+    work.startCoroutine(object: Continuation<Boolean> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Boolean>) { observeCoroutineOfficial(result.getOrThrow()) }
+    })
+    observeCoroutineOfficial("paused"); gate.release(1); gate.release(2); gate.release(3)
+}
+
+inline fun <reified T> m16AdaptedIdentity(v: T): T = v
+inline suspend fun <reified T> m16AdaptedSuspended(v: T): T = v
+private fun caseM16AdaptedReferencesAndSuspendValueResults() {
+    val f: suspend (Int) -> Int = ::m16AdaptedIdentity
+    observeCoroutineOfficial(f is kotlin.reflect.KFunction<*>)
+    val g: suspend (Text) -> Text = ::m16AdaptedSuspended
+    val work: suspend () -> Int = { observeCoroutineOfficial(g(Text("value")).value); f(42) }
+    work.startCoroutine(object: Continuation<Int> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) { observeCoroutineOfficial(result.getOrThrow()) }
+    })
+}
+
+@JvmInline value class Token(val bits: UInt)
+class M17ResumeGate {
+    var pending: Continuation<UIntArray>? = null
+    suspend fun await(): UIntArray = suspendCoroutine { pending = it }
+    fun release() { pending!!.resume(uintArrayOf(4294967295u)) }
+}
+suspend fun m17Byte(x: Byte): Byte = x
+suspend fun m17Char(x: Char): Char = x
+suspend fun m17Scalar(x: UInt = 4294967295u): UInt = x
+suspend fun m17Array(x: UIntArray): UIntArray = x
+suspend fun m17NullableArray(x: UIntArray?): UIntArray? = x
+inline suspend fun m17Forward(x: UInt, action: suspend (UInt) -> UInt): UInt = action(x)
+inline suspend fun m17ForwardArray(x: UIntArray?): UIntArray? = m17NullableArray(x)
+private fun caseM17SuspendInlineAndValueClassCarriers() {
+    val gate = M17ResumeGate()
+    val work: suspend () -> UInt = {
+        observeCoroutineOfficial(m17Byte(-128)); observeCoroutineOfficial(m17Char('界')); observeCoroutineOfficial(m17Scalar()); observeCoroutineOfficial(m17Forward(4294967295u) { it / 2u })
+        observeCoroutineOfficial(m17Array(uintArrayOf(4294967295u))[0]); observeCoroutineOfficial(m17ForwardArray(null)); observeCoroutineOfficial(m17ForwardArray(uintArrayOf(3u))!![0])
+        observeCoroutineOfficial(Token(4294967295u)); observeCoroutineOfficial(Token(4294967295u).hashCode())
+        val result = gate.await(); observeCoroutineOfficial(result[0]); result[0]
+    }
+    work.startCoroutine(object: Continuation<UInt> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<UInt>) { observeCoroutineOfficial(result.getOrThrow()) }
+    })
+    observeCoroutineOfficial("paused"); gate.release()
+}
+
 val directMaterializedTopRange = 1..3
 class DirectMaterializedRangeValue(val d: Int) { operator fun rangeTo(o: DirectMaterializedRangeValue) = d..o.d }
 private fun caseUserDefinedRangeToMaterializesIntRange() {
@@ -409,6 +545,103 @@ private fun caseUserDefinedRangeToMaterializesIntRange() {
     observeControlOfficial(2 in DirectMaterializedRangeValue(1)..DirectMaterializedRangeValue(5))
     observeControlOfficial(9 in DirectMaterializedRangeValue(1)..DirectMaterializedRangeValue(5))
     observeControlOfficial(directMaterializedTopRange)
+}
+
+class M19CallbackGate {
+    var pending: Continuation<String>? = null
+    suspend fun await(): String = suspendCoroutine { pending = it }
+    fun release(value: String) { pending!!.resume(value) }
+}
+class M19CallbackSink: Continuation<String> {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+    override fun resumeWith(result: Result<String>) { observeControlOfficial(result.getOrThrow()) }
+}
+suspend fun m19Work(gate: M19CallbackGate): String = buildString {
+    "ab".forEach { append(it); append(gate.await()) }
+}
+inline fun m19Shadow(action: StringBuilder.() -> Unit): String = buildString {
+    if (true) { val action: StringBuilder.() -> Unit = { append("inner") }; this.action() }
+    this.action()
+}
+fun m19Early(): String {
+    try { return buildString { "ab".filter { if (it == 'b') return "early"; true }; append("bad") } }
+    finally { observeControlOfficial("finally") }
+}
+private fun caseM19InlineCallbacksSuspendAndFinally() {
+    observeControlOfficial(m19Shadow { append("outer") }); observeControlOfficial(m19Early()); val gate = M19CallbackGate(); val job: suspend () -> String = { m19Work(gate) }
+    job.startCoroutine(M19CallbackSink()); observeControlOfficial("pause1"); gate.release("1"); observeControlOfficial("pause2"); gate.release("2")
+    val action: StringBuilder.() -> Unit = { append("captured") }; observeControlOfficial(buildString(action))
+    val mapper: (Char) -> Int = { it.code }; observeControlOfficial("ab".map(mapper))
+    observeControlOfficial(buildString { "ab".forEachIndexed { i, c -> append(i); append(c) } })
+}
+
+class M20AssociationGate {
+    var pending: Continuation<Int>? = null
+    suspend fun await(): Int = suspendCoroutine { pending = it }
+    fun release(value: Int) { pending!!.resume(value) }
+}
+class M20AssociationSink: Continuation<Map<Int, String>> {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Map<Int, String>>) { observeControlOfficial(result.getOrThrow()) }
+}
+suspend fun m20Work(gate: M20AssociationGate): Map<Int, String> = listOf("a", "b").associate { gate.await() to it }
+fun m20Early(): Int { try { listOf(1, 2, 3).groupBy { if (it == 2) return 42; it }; return 0 } finally { observeControlOfficial("finally") } }
+fun m20Terminal(): Int { sequenceOf(1, 2, 3).forEach { if (it == 2) return 43 }; return 0 }
+fun m20ArrayEarly(): Int { intArrayOf(1, 2).associate { if (it == 2) return 44; it to it }; return 0 }
+private fun caseM20InlineControlFlowSuspensionAndCapture() {
+    observeControlOfficial(m20Early()); observeControlOfficial(m20Terminal()); observeControlOfficial(m20ArrayEarly())
+    val gate = M20AssociationGate(); val job: suspend () -> Map<Int, String> = { m20Work(gate) }
+    job.startCoroutine(M20AssociationSink()); observeControlOfficial("pause1"); gate.release(7); observeControlOfficial("pause2"); gate.release(8)
+    var total = 0; val captured = sequenceOf(1, 2).map { total += it; total }
+    observeControlOfficial(total); observeControlOfficial(captured.toList()); observeControlOfficial(captured.toList()); observeControlOfficial(total)
+    val selector: (String) -> Int = { it.length }; observeControlOfficial(listOf("a", "bb").groupBy(selector))
+}
+
+private fun m9PrintNamed(message: Int) {
+    officialControlResults.add(message.toString())
+    println(message = message)
+}
+fun m9Mark(n: Int): Int { observeControlOfficial(n); return n }
+fun m9Initializer(): (Int) -> Int { observeControlOfficial("init"); return { it + 1 } }
+fun m9Operation(): (Int, Int) -> Int { observeControlOfficial("operation"); return { a, b -> a + b } }
+private fun caseM9NamedArrayAndHigherOrderArguments() {
+    val values = IntArray(init = m9Initializer(), size = m9Mark(3))
+    m9PrintNamed(message = values.fold(operation = m9Operation(), initial = m9Mark(10)))
+    observeControlOfficial(values.map(transform = { it * 2 })[2])
+}
+
+private fun caseLabeledBreakAndContinueTargetOuterLoops() {
+    loop@ for (i in 1..3) {
+        for (j in 1..3) { if (i * j == 4) break@loop }
+    }
+    observeControlOfficial("done")
+
+    var visits = 0
+    outer@ for (i in 1..3) {
+        for (j in 1..3) {
+            visits += 1
+            if (j == 1) continue@outer
+        }
+    }
+    observeControlOfficial(visits)
+}
+
+fun kuu4529Parse(input: String): String =
+    input.takeIf { it.isNotEmpty() }
+        ?: "empty"
+
+fun kuu4529ParseOrThrow(input: String): String = try {
+    input.takeIf { it.isNotEmpty() }
+        ?: error("empty")
+} catch (@Suppress("UNUSED_PARAMETER") failure: IllegalStateException) {
+    "caught"
+}
+
+private fun caseKuu4529ElvisNewlineTakeIfAndAnnotatedCatch() {
+    observeControlOfficial(kuu4529Parse("x"))
+    observeControlOfficial(kuu4529Parse(""))
+    observeControlOfficial(kuu4529ParseOrThrow("y"))
+    observeControlOfficial(kuu4529ParseOrThrow(""))
 }
 
 fun main() {
@@ -517,12 +750,118 @@ fun main() {
     freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows.clear()
     caseBundledJvmRequireAndTodoAreAvailableAndCatchable()
     check(freshBundledJvmRequireAndTodoAreAvailableAndCatchableRows == listOf("2", "Failed requirement.", "lazy requirement", "Required value was null.", "lazy null requirement", "caught", "An operation is not implemented: later"))
+    println("[multiline_postfix_preserves_statement_boundary]")
+    caseOutputRegressionMultilinePostfix()
+    println("[when_subject_retains_null_and_type_narrowing]")
+    caseOutputRegressionWhenSubjectNarrowing()
     println("[m11_when_subject_range_membership_branches]")
     officialControlResults.clear()
     caseM11WhenSubjectRangeMembershipBranches()
     check(officialControlResults == listOf("subject", "in", "outside", "inside"))
+    println("[m14ReferenceSuspendResultsAndDelayedResume]")
+    officialCoroutineResults.clear()
+    caseM14ReferenceSuspendResultsAndDelayedResume()
+    check(officialCoroutineResults == listOf(
+        "Text(value=sync)", "Text(value=reference)", "Text(value=made)", "Text(value=number)", "null", "Text(value=some)",
+        "Maybe(value=null)", "Maybe(value=null)", "ArrayValue(value=[1, 2])", "Box(value=42)", "Box(value=null)", "paused",
+        "22", "Text(value=resumed)", "paused again", "failed", "finally", "Text(value=done)"
+    ))
+    println("[m15InlineSuspendResumesAndReifies]")
+    officialCoroutineResults.clear()
+    caseM15InlineSuspendResumesAndReifies()
+    check(officialCoroutineResults == listOf(
+        "guard", "7", "paused", "guard", "42"
+    ))
+    println("[m16SuspendReferencesAndObjectsResumeWithTypeCaptures]")
+    officialCoroutineResults.clear()
+    caseM16SuspendReferencesAndObjectsResumeWithTypeCaptures()
+    check(officialCoroutineResults == listOf(
+        "paused", "true", "true", "true"
+    ))
+    println("[m16AdaptedReferencesAndSuspendValueResults]")
+    officialCoroutineResults.clear()
+    caseM16AdaptedReferencesAndSuspendValueResults()
+    check(officialCoroutineResults == listOf(
+        "false", "value", "42"
+    ))
+    println("[m17SuspendInlineAndValueClassCarriers]")
+    officialCoroutineResults.clear()
+    caseM17SuspendInlineAndValueClassCarriers()
+    check(officialCoroutineResults == listOf(
+        "-128", "界", "4294967295", "2147483647", "4294967295", "null", "3", "Token(bits=4294967295)", "-1", "paused", "4294967295", "4294967295"
+    ))
     println("[user_defined_range_to_materializes_int_range]")
     officialControlResults.clear()
     caseUserDefinedRangeToMaterializesIntRange()
     check(officialControlResults == listOf("1", "2", "3", "4", "5", "1..3", "1", "true", "false", "1..3"))
+    println("[m19InlineCallbacksSuspendAndFinally]")
+    officialControlResults.clear()
+    caseM19InlineCallbacksSuspendAndFinally()
+    check(officialControlResults == listOf(
+        "innerouter", "finally", "early", "pause1", "pause2", "a1b2", "captured", "[97, 98]", "0a1b"
+    ))
+    println("[m20InlineControlFlowSuspensionAndCapture]")
+    officialControlResults.clear()
+    caseM20InlineControlFlowSuspensionAndCapture()
+    check(officialControlResults == listOf(
+        "finally", "42", "43", "44", "pause1", "pause2", "{7=a, 8=b}", "0", "[1, 3]", "[4, 6]", "6", "{1=[a], 2=[bb]}"
+    ))
+    println("[m9NamedArrayAndHigherOrderArguments]")
+    officialControlResults.clear()
+    caseM9NamedArrayAndHigherOrderArguments()
+    check(officialControlResults == listOf(
+        "init", "3", "operation", "10", "16", "6"
+    ))
+    println("[labeledBreakAndContinueTargetOuterLoops]")
+    officialControlResults.clear()
+    caseLabeledBreakAndContinueTargetOuterLoops()
+    check(officialControlResults == listOf(
+        "done", "3"
+    ))
+    println("[kuu4529ElvisNewlineTakeIfAndAnnotatedCatch]")
+    officialControlResults.clear()
+    caseKuu4529ElvisNewlineTakeIfAndAnnotatedCatch()
+    check(officialControlResults == listOf(
+        "x", "empty", "y", "caught"
+    ))
+}
+
+class OutputRegressionBox(var value: Int)
+
+private fun caseOutputRegressionMultilinePostfix() {
+    val box: Any = OutputRegressionBox(1)
+    println("before")
+    (box as OutputRegressionBox).value = 3
+    val value = when (box.value) {
+        3 -> "matched"
+        else -> "different"
+    }.uppercase()
+    println(value)
+    println(box.value == 3
+        && value == "MATCHED")
+    println(box.value)
+}
+
+interface OutputRegressionProblem { val message: String }
+class OutputRegressionFirst : OutputRegressionProblem { override val message: String = "first" }
+class OutputRegressionSecond : OutputRegressionProblem { override val message: String = "second" }
+
+fun outputRegressionDescribe(value: Int?): String = when (val count = value) {
+    null -> "missing"
+    in -3..0 -> "negative"
+    else -> "other"
+}
+
+fun outputRegressionMessage(problem: OutputRegressionProblem?): String = when (problem) {
+    is OutputRegressionFirst, is OutputRegressionSecond -> problem.message
+    else -> "none"
+}
+
+private fun caseOutputRegressionWhenSubjectNarrowing() {
+    println(outputRegressionDescribe(null))
+    println(outputRegressionDescribe(-1))
+    println(outputRegressionDescribe(4))
+    println(outputRegressionMessage(OutputRegressionFirst()))
+    println(outputRegressionMessage(OutputRegressionSecond()))
+    println(outputRegressionMessage(null))
 }

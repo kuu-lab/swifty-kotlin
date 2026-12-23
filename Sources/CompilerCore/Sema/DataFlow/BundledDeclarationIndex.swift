@@ -198,9 +198,6 @@ package struct BundledDeclarationIndex: Sendable {
                 interner: interner
             )
             else { continue }
-            guard !Self.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner) else {
-                continue
-            }
             guard !Self.isSyntheticAliasForSourceBackedMember(symbol, symbols: symbols) else {
                 continue
             }
@@ -233,15 +230,6 @@ package struct BundledDeclarationIndex: Sendable {
                 continue
             }
             if Self.isSyntheticJoinToTransformOverload(symbol.id, key: key, symbols: symbols, types: types, interner: interner) {
-                continue
-            }
-            if Self.isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
-                symbol,
-                key: key,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            ) {
                 continue
             }
             if Self.isSyntheticCInteropPointerOperatorOverlap(
@@ -610,51 +598,6 @@ package struct BundledDeclarationIndex: Sendable {
         return parameterSymbol.fqName == collectionFQName
     }
 
-    private static func isSyntheticOpenEndRangeGenericContainsRetainedOverlap(
-        _ symbol: SemanticSymbol,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let openEndRangeFQName = ["kotlin", "ranges", "OpenEndRange"].map { interner.intern($0) }
-        guard symbol.kind == .function,
-              key.ownerFQName == openEndRangeFQName,
-              interner.resolve(key.name) == "contains",
-              key.arity == 1,
-              let signature = symbols.functionSignature(for: symbol.id),
-              signature.classTypeParameterCount == 1,
-              let receiverType = signature.receiverType,
-              receiverOwnerFQName(
-                  for: receiverType,
-                  symbols: symbols,
-                  types: types,
-                  interner: interner
-              ) == openEndRangeFQName
-        else {
-            return false
-        }
-
-        return symbols.lookupByShortName(key.name).contains { candidateID in
-            guard let candidate = symbols.symbol(candidateID),
-                  candidate.kind == .function,
-                  symbols.isSourceBackedSymbol(candidate.id),
-                  candidate.name == key.name,
-                  let candidateKey = memberKey(
-                      for: candidate,
-                      symbolID: candidate.id,
-                      symbols: symbols,
-                      types: types,
-                      interner: interner
-                  )
-            else {
-                return false
-            }
-            return candidateKey.ownerFQName == openEndRangeFQName
-                && candidateKey.arity == key.arity
-        }
-    }
-
     /// Array-indexed access probes real members before lexical extensions.
     /// Keep CPointer.get overloads in their package so the specialized Byte
     /// extension and user-scoped operator can compete before a generic bridge.
@@ -662,29 +605,6 @@ package struct BundledDeclarationIndex: Sendable {
         key.arity == 1
             && interner.resolve(key.name) == "get"
             && key.ownerFQName.map(interner.resolve) == ["kotlinx", "cinterop", "CPointer"]
-    }
-
-    static func isRuntimeBackedSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        let ownerFQName = key.ownerFQName.map { interner.resolve($0) }
-        if ownerFQName == ["kotlin", "comparisons"] {
-            return isRuntimeBackedComparisonsSyntheticRetainedOverlap(key, interner: interner)
-        }
-        return false
-    }
-
-    private static func isRuntimeBackedComparisonsSyntheticRetainedOverlap(
-        _ key: BundledMemberKey,
-        interner: StringInterner
-    ) -> Bool {
-        switch interner.resolve(key.name) {
-        case "compareBy":
-            return key.arity == 1 || key.arity == 2 || key.arity == 3
-        default:
-            return false
-        }
     }
 
     private static func buildKeys(
@@ -709,10 +629,27 @@ package struct BundledDeclarationIndex: Sendable {
             interner: interner
         )
         let builtinNames = BuiltinTypeNames(interner: interner)
+        let packagesWithStringAlias = Set(bundledFiles.compactMap { file in
+            file.topLevelDecls.contains { id in
+                guard case let .typeAliasDecl(alias)? = ast.arena.decl(id) else { return false }
+                return alias.name == builtinNames.string
+            } ? file.packageFQName : nil
+        })
 
         var keys: Set<BundledMemberKey> = []
         for file in bundledFiles {
             let topLevelNominalNames = topLevelNominalNamesByPackage[file.packageFQName] ?? []
+            // The dedicated String representation is still kotlin.String.
+            // Respect the same-file explicit import and package classifier
+            // before claiming a bare String receiver as a built-in.
+            let importedString = file.imports.first {
+                !$0.isWildcard && ($0.alias ?? $0.path.last) == builtinNames.string
+            }?.path
+            let bareStringOwner = importedString ?? (
+                topLevelNominalNames.contains(builtinNames.string) || packagesWithStringAlias.contains(file.packageFQName)
+                    ? file.packageFQName + [builtinNames.string]
+                    : [interner.intern("kotlin"), builtinNames.string]
+            )
             var importedNameToPackage = defaultImportedNameToPackage
             for importDecl in file.imports where !importDecl.isWildcard && importDecl.alias == nil {
                 if let name = importDecl.path.last {
@@ -725,6 +662,7 @@ package struct BundledDeclarationIndex: Sendable {
                     packageFQName: file.packageFQName,
                     topLevelNominalNames: topLevelNominalNames,
                     defaultImportedNameToPackage: importedNameToPackage,
+                    bareStringOwner: bareStringOwner,
                     ast: ast,
                     builtinNames: builtinNames,
                     interner: interner,
@@ -902,6 +840,9 @@ package struct BundledDeclarationIndex: Sendable {
                 return nil
             }
             return symbols.symbol(kClassSymbol)?.fqName
+        case .stringStruct:
+            guard let interner else { return nil }
+            return [interner.intern("kotlin"), BuiltinTypeNames(interner: interner).string]
         case let .primitive(primitive, _):
             guard let interner else {
                 return nil
@@ -1018,6 +959,7 @@ package struct BundledDeclarationIndex: Sendable {
         packageFQName: [InternedString],
         topLevelNominalNames: Set<InternedString>,
         defaultImportedNameToPackage: [InternedString: [InternedString]],
+        bareStringOwner: [InternedString]?,
         ast: ASTModule,
         builtinNames: BuiltinTypeNames,
         interner: StringInterner,
@@ -1037,6 +979,7 @@ package struct BundledDeclarationIndex: Sendable {
                    relativeTo: packageFQName,
                    topLevelNominalNames: topLevelNominalNames,
                    defaultImportedNameToPackage: defaultImportedNameToPackage,
+                   bareStringOwner: funDecl.typeParams.contains { $0.name == builtinNames.string } ? nil : bareStringOwner,
                    ast: ast,
                    builtinNames: builtinNames,
                    interner: interner
@@ -1065,6 +1008,7 @@ package struct BundledDeclarationIndex: Sendable {
                    relativeTo: packageFQName,
                    topLevelNominalNames: topLevelNominalNames,
                    defaultImportedNameToPackage: defaultImportedNameToPackage,
+                   bareStringOwner: propertyDecl.typeParams.contains { $0.name == builtinNames.string } ? nil : bareStringOwner,
                    ast: ast,
                    builtinNames: builtinNames,
                    interner: interner
@@ -1276,6 +1220,7 @@ package struct BundledDeclarationIndex: Sendable {
         relativeTo packageFQName: [InternedString],
         topLevelNominalNames: Set<InternedString>,
         defaultImportedNameToPackage: [InternedString: [InternedString]],
+        bareStringOwner: [InternedString]?,
         ast: ASTModule,
         builtinNames: BuiltinTypeNames,
         interner: StringInterner
@@ -1287,6 +1232,9 @@ package struct BundledDeclarationIndex: Sendable {
             }
             guard let first = path.first else {
                 return nil
+            }
+            if path.count == 1, first == builtinNames.string {
+                return bareStringOwner
             }
             if pathStarts(with: path, prefix: packageFQName) {
                 return path
@@ -1323,6 +1271,7 @@ package struct BundledDeclarationIndex: Sendable {
                 relativeTo: packageFQName,
                 topLevelNominalNames: topLevelNominalNames,
                 defaultImportedNameToPackage: defaultImportedNameToPackage,
+                bareStringOwner: bareStringOwner,
                 ast: ast,
                 builtinNames: builtinNames,
                 interner: interner
@@ -1339,13 +1288,9 @@ package struct BundledDeclarationIndex: Sendable {
     /// makes the `shouldSkipRegistration` key lookup find bundled source
     /// declarations.
     ///
-    /// Deliberately narrower than `BuiltinTypeNames`: String/Any/Unit/Nothing
-    /// are NOT included here because `receiverOwnerFQName` only handles
-    /// `.classType` and `.primitive` type kinds, not `.stringStruct`, `.any`,
-    /// `.unit`, or `.nothing` — including them here without a matching case
-    /// there would make this function key bundled declarations under
-    /// `["kotlin", "String"]` etc. while the skip-guard check still falls
-    /// back to the declared (non-root) owner, so the two would never match.
+    /// String is handled separately because its structural type has a
+    /// canonical owner but an unqualified name can resolve to a shadowing
+    /// classifier. Any/Unit/Nothing are not changed by this mapping.
     private static func isBuiltinRootTypeName(_ name: InternedString, builtinNames: BuiltinTypeNames) -> Bool {
         builtinNames.primitiveType(for: name) != nil
     }
@@ -1531,9 +1476,6 @@ enum BundledSyntheticStubRegistration {
             interner: interner
         )
         let key = BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: arity)
-        if BundledDeclarationIndex.isRuntimeBackedSyntheticRetainedOverlap(key, interner: interner) {
-            return false
-        }
         guard bundledIndex.contains(key) else {
             return false
         }

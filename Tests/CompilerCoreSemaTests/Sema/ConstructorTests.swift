@@ -41,7 +41,7 @@ struct ConstructorClassOptInTests {
 }
 
 @Suite
-struct ConstructorDelegationLeanParityTests {
+struct ConstructorDelegationCompatibilityTests {
     @Test
     func semaPreservesConstructorSymbolsTypesAndDiagnosticRanges() throws {
         let ctx = try semaContext(from: """
