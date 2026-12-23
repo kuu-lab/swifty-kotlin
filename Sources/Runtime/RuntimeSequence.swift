@@ -411,7 +411,10 @@ fileprivate final class RuntimeSequenceSourceIterator {
     private enum Source {
         case sequence(RuntimeSequenceIteratorBox)
         case elements([Int])
-        case runtimeIterator(Int)
+        // A private cursor may outlive the temporary handoff from iterator().
+        // Its owned root follows the Swift cursor's lifetime even when the
+        // cursor is nested in a composite or flatMap iterator.
+        case runtimeIterator(RuntimeGCRootedValue)
     }
 
     private let source: Source
@@ -422,7 +425,7 @@ fileprivate final class RuntimeSequenceSourceIterator {
     }
 
     var runtimeIteratorRaw: Int? {
-        if case let .runtimeIterator(raw) = source { return raw }
+        if case let .runtimeIterator(root) = source { return root.value }
         return nil
     }
 
@@ -472,7 +475,7 @@ fileprivate final class RuntimeSequenceSourceIterator {
                 }
                 return nil
             }
-            return RuntimeSequenceSourceIterator(source: .runtimeIterator(iteratorRaw))
+            return RuntimeSequenceSourceIterator(source: .runtimeIterator(RuntimeGCRootedValue(iteratorRaw)))
         }
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: sequence plus/minus received an invalid source handle")
     }
@@ -490,7 +493,8 @@ fileprivate final class RuntimeSequenceSourceIterator {
             let element = elements[index]
             index += 1
             return element
-        case let .runtimeIterator(iteratorRaw):
+        case let .runtimeIterator(root):
+            let iteratorRaw = root.value
             let hasNext = runtimeIteratorMethodCall(iteratorRaw, methodSlot: 0, outThrown: outThrown)
             if (outThrown?.pointee ?? 0) != 0 || hasNext == 0 { return nil }
             let element = runtimeIteratorMethodCall(iteratorRaw, methodSlot: 1, outThrown: outThrown)
@@ -505,7 +509,8 @@ fileprivate final class RuntimeSequenceSourceIterator {
             return iterator.hasNext(outThrown: outThrown)
         case let .elements(elements):
             return index < elements.count
-        case let .runtimeIterator(iteratorRaw):
+        case let .runtimeIterator(root):
+            let iteratorRaw = root.value
             return runtimeIteratorMethodCall(iteratorRaw, methodSlot: 0, outThrown: outThrown) != 0
         }
     }
@@ -518,7 +523,8 @@ fileprivate final class RuntimeSequenceSourceIterator {
             let value = elements[index]
             index += 1
             return value
-        case let .runtimeIterator(iteratorRaw):
+        case let .runtimeIterator(root):
+            let iteratorRaw = root.value
             return runtimeIteratorMethodCall(iteratorRaw, methodSlot: 1, outThrown: outThrown)
         }
     }
