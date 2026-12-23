@@ -4,6 +4,8 @@
 
 @file:OptIn(StandaloneScopeExampleExperimental::class)
 
+import java.nio.charset.Charset
+import java.util.SortedMap
 import java.lang.ref.WeakReference
 import java.util.ArrayDeque
 import java.util.HashMap as JavaHashMap
@@ -1994,7 +1996,54 @@ private fun caseConcreteJavaMapDefaultUsesItsKotlinExtensionContract() {
     println(map.getOrElse(2, { "missing" }))
 }
 
+
+private fun caseCharsetAvailableCharsetsResolvesAndRunsOnJvm() {
+    val available: SortedMap<String, Charset> = Charset.availableCharsets()
+    println(available.containsKey("UTF-8"))
+    println(available["ISO-8859-1"]?.name())
+}
+
+
+private fun caseCharsetDefaultCharsetResolvesAndRunsOnJvm() {
+    println(Charset.defaultCharset().name())
+    val charset: Charset = Charset.defaultCharset()
+    println(charset.name() == Charset.forName("UTF-8").name())
+}
+
+class Inspector {
+    fun direct() = javaClass.simpleName
+    fun sameClass() = javaClass == this.javaClass
+    fun String.extension() = javaClass.simpleName
+    fun wrapped() = "text".extension()
+    fun shadowed(): String {
+        val javaClass = "local"
+        return javaClass
+    }
+}
+private fun caseImplicitJavaClassUsesTheActiveReceiver() {
+    val inspector = Inspector()
+    println(inspector.direct())
+    println(inspector.sameClass())
+    println(inspector.wrapped())
+    println(inspector.shadowed())
+}
+
+class Optional<T>
+
+fun standaloneJdkFirst(stream: java.util.stream.Stream<String>): java.util.Optional<String> = stream.findFirst()
+private fun caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional() {
+    println("ok")
+}
+
 fun main() {
+    println("[charset_available_charsets_resolves_and_runs_on_jvm]")
+    caseCharsetAvailableCharsetsResolvesAndRunsOnJvm()
+    println("[charset_default_charset_resolves_and_runs_on_jvm]")
+    caseCharsetDefaultCharsetResolvesAndRunsOnJvm()
+    println("[implicit_java_class_uses_the_active_receiver]")
+    caseImplicitJavaClassUsesTheActiveReceiver()
+    println("[stream_find_first_uses_java_optional_when_user_declares_optional]")
+    caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional()
     println("[collection_predicate_indices_match_traversal_and_failure]")
     caseCollectionPredicateIndicesMatchTraversalAndFailure()
     println("[concrete_java_map_default_uses_its_kotlin_extension_contract]")
