@@ -618,7 +618,34 @@ private fun caseReferenceArrayAsList() {
     println(arrayOf(arrayOf("nested")).asList()[0][0])
 }
 
+private fun caseMutableCollectionBulkCallsAcceptRangeArguments() {
+    val removed = mutableListOf(1, 2, 3, 4, 5)
+    println(removed.removeAll(2..4))
+    println(removed)
+    val range = 2..4
+    val viaLocal = mutableListOf(1, 2, 3, 4, 5)
+    println(viaLocal.removeAll(range))
+    println(viaLocal)
+    val retained = mutableListOf(1, 2, 3, 4, 5)
+    println(retained.retainAll(2..4))
+    println(retained)
+    val appended = mutableListOf(1, 2, 3)
+    println(appended.addAll(2..4))
+    println(appended)
+    val set = mutableSetOf(1, 2, 3, 4, 5)
+    println(set.removeAll(2..4))
+    println(set)
+    val stepped = mutableListOf(1, 2, 3, 4, 5, 6)
+    println(stepped.removeAll(1..6 step 2))
+    println(stepped)
+    val collection: MutableCollection<Int> = mutableListOf(1, 2, 3, 4, 5)
+    println(collection.removeAll(2..4))
+    println(collection)
+}
+
 fun main() {
+    println("[mutableCollectionBulkCallsAcceptRangeArguments]")
+    caseMutableCollectionBulkCallsAcceptRangeArguments()
     println("[referenceArrayAsIterable]")
     caseReferenceArrayAsIterable()
     println("[referenceArrayAsList]")
