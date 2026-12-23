@@ -236,7 +236,7 @@ extension CallTypeChecker {
              knownNames.asIterable,
              knownNames.toList, knownNames.reversed,
             knownNames.asReversed, knownNames.sorted,
-             knownNames.distinct, knownNames.withIndex,
+             knownNames.withIndex,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
              knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.toMutableList, knownNames.sum, knownNames.average,
@@ -250,7 +250,7 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.get,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
-             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
+             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take,
              knownNames.sortedByDescending, knownNames.sortedWith,
              knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,

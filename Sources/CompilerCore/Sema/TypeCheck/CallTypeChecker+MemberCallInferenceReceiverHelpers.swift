@@ -793,12 +793,11 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.take, knownNames.buffer, knownNames.debounce, knownNames.flowOn:
+        case knownNames.take, knownNames.buffer, knownNames.debounce:
             guard args.count == 1 else {
                 return nil
             }
-            let expectedArgType: TypeID = calleeName == knownNames.flowOn ? sema.types.anyType : sema.types.intType
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedArgType)
+            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
             sema.bindings.markFlowExpr(id)
             sema.bindings.bindFlowElementType(receiverElementType, forExpr: id)
             let flowType = driver.helpers.makeFlowType(

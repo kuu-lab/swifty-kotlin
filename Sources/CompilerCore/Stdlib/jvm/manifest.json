@@ -219,6 +219,12 @@
       "runtimeFacade": "kotlin/time/MeasureTimeKt"
     },
     {
+      "path": "kotlin/text/StringsNullableFloatingParsers.kt",
+      "virtualPath": "<kswiftk-jvm>/string-nullable-floating-parsers.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/Math.kt",
       "virtualPath": "<kswiftk-jvm>/math.kt",
       "excludeFromStdlibBuild": true,
@@ -857,7 +863,7 @@
       "excludeFromStdlibBuild": true
     },
     {
-      "path": "declarations/CollectionIndexing.kt",
+      "path": "kotlin/collections/CollectionIndexing.kt",
       "virtualPath": "<kswiftk-jvm>/collection-indexing.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
@@ -873,6 +879,12 @@
       "virtualPath": "<kswiftk-jvm>/collection-last-predicate.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/text/TextLastIndex.kt",
+      "virtualPath": "<kswiftk-jvm>/text-last-index.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "declarations/TextIndexing.kt",
@@ -1041,6 +1053,12 @@
     {
       "path": "declarations/CollectionElements.kt",
       "virtualPath": "<kswiftk-jvm>/collection-elements.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/ListComponents.kt",
+      "virtualPath": "<kswiftk-jvm>/list-components.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },

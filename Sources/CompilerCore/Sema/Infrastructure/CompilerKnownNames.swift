@@ -422,7 +422,6 @@ package struct KnownCompilerNames {
     let associateWithTo: InternedString
     let groupByTo: InternedString
     let sortedArrayWith: InternedString
-    let sortWith: InternedString
     let forEach: InternedString
     let format: InternedString
     let getOrNull: InternedString
@@ -617,7 +616,6 @@ package struct KnownCompilerNames {
     let concatToString: InternedString
     let copyOf: InternedString
     let copyOfRange: InternedString
-    let copyInto: InternedString
     let fill: InternedString
     let call: InternedString
     let name: InternedString
@@ -779,7 +777,6 @@ package struct KnownCompilerNames {
     let collectionHOFNames: Set<InternedString>
     let flowHOFNames: Set<InternedString>
     let mapCollectionHOFNames: Set<InternedString>
-    let mapFilterFamilyHOFNames: Set<InternedString>
     let mutableListOnlyCollectionHOFNames: Set<InternedString>
     let sequenceExcludedCollectionHOFNames: Set<InternedString>
     let iterableMaxFamilyNames: Set<InternedString>
@@ -1318,7 +1315,6 @@ package struct KnownCompilerNames {
         concatToString = interner.intern("concatToString")
         copyOf = interner.intern("copyOf")
         copyOfRange = interner.intern("copyOfRange")
-        copyInto = interner.intern("copyInto")
         fill = interner.intern("fill")
         call = interner.intern("call")
         name = interner.intern("name")
@@ -1545,12 +1541,10 @@ package struct KnownCompilerNames {
             "toUIntArray",
             "toULongArray",
             "take",
-            "drop",
             "reversed",
             "asReversed",
             "sorted",
             "shuffled",
-            "distinct",
             "distinctBy",
             "chunked",
             "windowed",
@@ -1610,7 +1604,6 @@ package struct KnownCompilerNames {
             "filter",
             "firstNotNullOf",
             "firstNotNullOfOrNull",
-            "asSequence",
             "asIterable",
             "toList",
             "plus",
@@ -1631,11 +1624,9 @@ package struct KnownCompilerNames {
             "zip",
             "toList",
             "take",
-            "drop",
             "reversed",
             "asReversed",
             "sorted",
-            "distinct",
             "distinctBy",
             "chunked",
             "windowed",
@@ -1687,7 +1678,6 @@ package struct KnownCompilerNames {
             "shuffled",
             "reversed",
             "asReversed",
-            "distinct",
             "distinctBy",
         ].map { interner.intern($0) })
         boolOneParamMembers = Set([
@@ -1822,7 +1812,6 @@ package struct KnownCompilerNames {
             "asReversed",
             "sortBy",
             "sortByDescending",
-            "sortWith",
         ].map { interner.intern($0) })
         flowHOFNames = Set([
             "map",
@@ -1836,16 +1825,10 @@ package struct KnownCompilerNames {
             "mapValues",
             "mapTo",
             "mapNotNullTo",
-            "mapKeysTo",
-            "mapValuesTo",
             "filterKeys",
             "filterValues",
-            "filterTo",
-            "filterNotTo",
             "flatMap",
-            "count",
             "contains",
-            "asSequence",
             "onEach",
             "onEachIndexed",
             "maxBy",
@@ -1865,14 +1848,9 @@ package struct KnownCompilerNames {
             "maxOfWithOrNull",
             "minOfWithOrNull",
         ].map { interner.intern($0) })
-        mapFilterFamilyHOFNames = Set([
-            "filterTo",
-            "filterNotTo",
-        ].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set([
             "sortBy",
             "sortByDescending",
-            "sortWith",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
             "dropLastWhile",
@@ -1910,8 +1888,6 @@ package struct KnownCompilerNames {
             "flatMapIndexedTo",
             "associateTo",
             "filterIndexedTo",
-            "mapKeysTo",
-            "mapValuesTo",
         ].map { interner.intern($0) })
         sourceBackedListFilterNames = []
         iterableSourceHOFNames = Set([
@@ -2162,7 +2138,6 @@ package struct KnownCompilerNames {
             "flatMapMerge",
             "flatMapLatest",
             "buffer",
-            "flowOn",
             "debounce",
             "catch",
             "retry",
@@ -2188,8 +2163,6 @@ package struct KnownCompilerNames {
         forEachLine = interner.intern("forEachLine")
         useLines = interner.intern("useLines")
         resultMemberNames = Set([
-            "onSuccess",
-            "onFailure",
             "getOrElse",
             "map",
             "fold",
@@ -2199,7 +2172,6 @@ package struct KnownCompilerNames {
             "toMutableList",
             "copyOf",
             "copyOfRange",
-            "copyInto",
             "fill",
             "get",
             "contains",
@@ -2283,7 +2255,6 @@ package struct KnownCompilerNames {
         associateWithTo = interner.intern("associateWithTo")
         groupByTo = interner.intern("groupByTo")
         sortedArrayWith = interner.intern("sortedArrayWith")
-        sortWith = interner.intern("sortWith")
         stdlibCollectionFactoryNames = Set([
             "listOf",
             "mutableListOf",

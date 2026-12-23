@@ -232,6 +232,25 @@ private fun case_list_destructuring() {
     println(a)
     println(b)
     println(c)
+
+    val nullable = listOf("one", "two", "three", null, "five")
+    val (_, _, _, fourth, fifth) = nullable
+    println(fourth)
+    println(fifth)
+    println(nullable.component2())
+
+    class Local {
+        operator fun component1(): String = "custom"
+    }
+    val (custom) = Local()
+    println(custom)
+
+    try {
+        val (_, missing) = listOf(1)
+        println(missing)
+    } catch (_: IndexOutOfBoundsException) {
+        println("missing component")
+    }
 }
 
 private fun case_list_drop_last_while() {
@@ -361,6 +380,10 @@ private fun case_list_index_properties() {
     val empty = emptyList<Int>()
     println(empty.lastIndex)
     println(empty.indices.toList())
+
+    val set: Collection<String> = linkedSetOf("a", "b", "c")
+    println(with(set) { this.indices.toList() })
+    println(with(values) { this.lastIndex })
 
     println("abc".lastIndex)
     println("".lastIndex)
@@ -858,6 +881,12 @@ private fun case_list_sort_by_nullable_stable_keys() {
     one.sortBy { _: String -> calls += 1; 42 }
     one.sortByDescending { _: String -> calls += 1; 42 }
     println(calls)
+
+    val unsorted = mutableListOf("bad", "22", "2", "1", "xx", "02")
+    val iterable: Iterable<String> = unsorted
+    println(iterable.sortedBy(selector = selector).joinToString(","))
+    println(iterable.sortedByDescending(selector = selector).joinToString(","))
+    println(unsorted.joinToString(","))
 }
 
 private fun caseGroupingAggregate() {

@@ -109,6 +109,7 @@ struct JVMStdlibCatalogTests {
             #expect(paths.contains("<kswiftk-jvm>/string-count-slices.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/string-nullable-floating-parsers.kt") == !stdlib)
             // The producer builds the physical Closeable.kt; consumers use the same
             // source through the facade without compiling a second copy of its body.
             #expect(paths.contains("<kswiftk-jvm>/closeable.kt") == !stdlib)

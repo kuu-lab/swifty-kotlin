@@ -596,6 +596,21 @@ private fun unsignedChecks() {
     }
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayLastIndexOf() {
+    val bytes: Int = ubyteArrayOf(255u, 3u, 255u).lastIndexOf(element = 255u)
+    val shorts: Int = ushortArrayOf(255u, 65535u, 255u).lastIndexOf(65535u)
+    val ints: Int = uintArrayOf(UInt.MAX_VALUE, 65535u, UInt.MAX_VALUE, 65535u).lastIndexOf(UInt.MAX_VALUE)
+    val longs: Int = ulongArrayOf(ULong.MAX_VALUE, 4294967295uL, ULong.MAX_VALUE, 4294967295uL).lastIndexOf(ULong.MAX_VALUE)
+    println(bytes)
+    println(shorts)
+    println(ints)
+    println(longs)
+    println(ulongArrayOf(1uL, 4294967297uL).lastIndexOf(1uL))
+    println(uintArrayOf(2u, 1u).lastIndexOf(UInt.MAX_VALUE))
+    println(ubyteArrayOf().lastIndexOf(0u))
+}
+
 private fun caseArrayRandomOverloads() {
     val ints = intArrayOf(3, 1, 4, 1, 5, 9)
     println(ints.toList().contains(ints.random()))
@@ -3485,6 +3500,23 @@ private fun caseEdgeArrayOfBoxesPrimitives() {
     println(mixed.asSequence().filterIsInstance<Boolean>().toList())
 }
 
+private fun caseArraySequenceObservesArrayChanges() {
+    val values = arrayOf(1, 2)
+    val projected: Array<out Int> = values
+    val sequence: Sequence<Int> = projected.asSequence()
+    values[0] = 8
+    val first = sequence.iterator()
+    val second = sequence.iterator()
+    println(first.next())
+    println(second.next())
+    values[1] = 9
+    println(first.next())
+    println(second.next())
+    println(sequence.toList().joinToString())
+    val empty: Array<out Int> = arrayOf()
+    println(empty.asSequence().iterator().hasNext())
+}
+
 private fun caseArrayUnzipKeepsOrderAndNullableEntries() {
     val pairs = arrayOf<Pair<Int, String?>>(Pair(3, "a"), Pair(1, null), Pair(3, "b"))
     val projected: Array<out Pair<Int, String?>> = pairs
@@ -5429,6 +5461,35 @@ private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifac
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
 }
 
+private class UnsignedExtremumKey(val rank: Int) : Comparable<UnsignedExtremumKey> {
+    override fun compareTo(other: UnsignedExtremumKey): Int = rank.compareTo(other.rank)
+}
+
+private fun caseUnsignedArrayByOrNull() {
+    println(ubyteArrayOf(1u, 250u, 2u).maxByOrNull { it.toInt() % 3 })
+    println(ushortArrayOf(1u, 65000u, 2u).minByOrNull { it.toInt() % 3 })
+    println(uintArrayOf(UInt.MAX_VALUE, 1u, 2u).maxByOrNull { "same" })
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u, 9223372036854775808uL).minByOrNull { UnsignedExtremumKey(0) })
+    println(ubyteArrayOf(250u, 1u).minByOrNull { it.toInt() })
+    println(ushortArrayOf(1u, 65535u).maxByOrNull { it.toInt() })
+    println(uintArrayOf(1u, UInt.MAX_VALUE).minByOrNull { if (it == UInt.MAX_VALUE) "a" else "z" })
+    println(ulongArrayOf(1u, ULong.MAX_VALUE).maxByOrNull { UnsignedExtremumKey(if (it == ULong.MAX_VALUE) 2 else 1) })
+
+    var calls = 0
+    println(ulongArrayOf().maxByOrNull { calls++; 1 })
+    println(ulongArrayOf(ULong.MAX_VALUE).minByOrNull { calls++; 1 })
+    println(calls)
+    val source = ulongArrayOf(3u, 4u, 5u)
+    val events = StringBuilder()
+    val winner = source.maxByOrNull {
+        events.append(it.toString()).append(",")
+        if (it == 3uL) source[2] = ULong.MAX_VALUE
+        UnsignedExtremumKey(if (it == ULong.MAX_VALUE) 1 else 0)
+    }
+    println(winner)
+    println(events.toString())
+}
+
 private fun readonlyVarargArraySearch(vararg values: String) {
     println(values.indexOf("present"))
     println(values.lastIndexOf("present"))
@@ -5548,6 +5609,8 @@ fun main() {
     caseEdgeArrayFirstNotNullOfOrNull()
     println("[edge_array_of_boxes_primitives]")
     caseEdgeArrayOfBoxesPrimitives()
+    println("[array_sequence_observes_array_changes]")
+    caseArraySequenceObservesArrayChanges()
     println("[edge_array_map_filter]")
     caseEdgeArrayMapFilter()
     println("[array_unzip_order_and_nullable_entries]")
@@ -5679,6 +5742,8 @@ fun main() {
     caseArrayJoinToStringEmpty()
     println("[list_array_join_to_string_edge_cases]")
     caseListArrayJoinToStringEdgeCases()
+    println("[unsigned_array_last_index_of]")
+    unsignedArrayLastIndexOf()
     println("[readonly_vararg_array_joining]")
     readonlyVarargArrayJoining("a", "bc", "def")
     println("[array_random_overloads]")
@@ -5877,5 +5942,7 @@ fun main() {
     println("[seeded_range_random_and_random_or_null]")
     caseSeededRangeRandomAndRandomOrNull()
     caseVirtualDispatch()
+    println("[unsigned_array_by_or_null]")
+    caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
 }

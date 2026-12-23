@@ -7,6 +7,16 @@ import kotlin.math.roundToLong
 import kotlin.math.ulp
 import kotlin.math.IEEErem
 
+private fun caseCurrentKotlinVersionABI() {
+    println("[kotlin_version_current_abi]")
+    val current = KotlinVersion.CURRENT
+    println(current.major)
+    println(current.minor)
+    println(current.patch)
+    println(current.isAtLeast(2, 4))
+    println(current.isAtLeast(2, 5))
+}
+
 private fun printBits(bits: Int) {
     println(Float.fromBits(bits).toRawBits())
 }
@@ -52,6 +62,39 @@ private fun caseFloatBitABI() {
     printBits(combine(0x7F80_0001, 0x0040_0000))
     printBits(combine(Int.MIN_VALUE, 0x7FC1_2345))
     println(combine(0x0123_4500, 0x67))
+}
+
+private class NullableScalarBox(val value: Int)
+private fun optionalInt(value: Int?): Int? = value
+private fun optionalUInt(value: UInt?): UInt? = value
+private fun optionalBoolean(value: Boolean?): Boolean? = value
+private fun optionalChar(value: Char?): Char? = value
+private fun optionalBox(value: NullableScalarBox?): NullableScalarBox? = value
+private fun optionalString(value: String?): String? = value
+
+private fun caseNullableScalarZeroABI() {
+    println("[nullable_scalar_zero_abi]")
+    val values = arrayOf<Int?>(0, null, 1)
+    val filled = arrayOfNulls<Int>(2)
+    filled[0] = 0
+    println(optionalInt(0) ?: -1)
+    println(optionalInt(null) ?: -1)
+    println(optionalInt(1) ?: -1)
+    println(if ((optionalUInt(0u) ?: 1u) == 0u) "uint zero" else "wrong uint zero")
+    println(if ((optionalUInt(null) ?: 1u) == 1u) "uint null" else "wrong uint null")
+    println(if ((optionalBoolean(false) ?: true) == false) "false" else "wrong false")
+    println(if (optionalBoolean(null) ?: true) "boolean null" else "wrong boolean null")
+    println(if ((optionalChar('\u0000') ?: 'x') == '\u0000') "char zero" else "wrong char zero")
+    println(if ((optionalChar(null) ?: 'x') == 'x') "char null" else "wrong char null")
+    println(values[0] ?: -1)
+    println(values[1] ?: -1)
+    println(values[2] ?: -1)
+    println(filled[0] ?: -1)
+    println(filled[1] ?: -1)
+    println(optionalBox(null)?.value ?: -1)
+    println(optionalBox(NullableScalarBox(0))?.value ?: -1)
+    println(optionalString(null)?.length ?: -1)
+    println(optionalString("")?.length ?: -1)
 }
 
 private fun printShifts(value: Int, count: Int) {
@@ -105,6 +148,7 @@ private fun caseIntShiftABI() {
     printShifts(1, -1)
     printShifts(Int.MIN_VALUE, 1)
     printShifts(Int.MIN_VALUE, 31)
+    caseNullableScalarZeroABI()
 }
 
 private fun printShifts(value: Long, count: Int) {
@@ -113,7 +157,16 @@ private fun printShifts(value: Long, count: Int) {
     println(value ushr count)
 }
 
+private fun caseLongProgressionStepABI() {
+    println((4L..12L).step)
+    println(((4L..12L) step 3L).step)
+    println(((12L downTo 4L) step 3L).step)
+    println(((0L..9000000000L) step 3000000000L).step)
+    println(((9000000000L downTo 0L) step 3000000000L).step)
+}
+
 private fun caseLongShiftABI() {
+    caseLongProgressionStepABI()
     println("[long_shift_abi]")
     printShifts(-5L, 0)
     printShifts(-5L, 64)
@@ -321,6 +374,7 @@ fun main() {
     caseFloatAdjacentValues()
     caseBitwiseXorABI()
     caseFloatSignalingNaNPayload()
+    caseCurrentKotlinVersionABI()
     caseDoubleAdjacentValues()
     caseFloatingRoundingABI()
     caseDoubleSignalingNaNPayload()

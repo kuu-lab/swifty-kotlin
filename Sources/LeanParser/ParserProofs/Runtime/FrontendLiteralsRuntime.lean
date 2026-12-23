@@ -353,6 +353,22 @@ def targets (context : USize) (inputCount : UInt64) : IO UInt64 := do
 
 end ParserProofs.Runtime.CollectionLiteralOfFFI
 
+namespace ParserProofs.Runtime.CollectionLiteralOfInvalidSite
+
+open ParserProofs.CollectionLiteralOf
+
+structure Input where
+  isCompanionMember : Bool
+
+structure Result where
+  invalid : Bool
+
+-- @describe scalar ParserProofs.Runtime.CollectionLiteralOfInvalidSite.run
+def run (input : Input) : Result :=
+  ⟨invalidDeclarationSite input.isCompanionMember⟩
+
+end ParserProofs.Runtime.CollectionLiteralOfInvalidSite
+
 /-
 Record-shaped Comparable Char compareTo lowering decision for the generated
 scalar binding.

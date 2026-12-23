@@ -30,6 +30,7 @@ enum WasmRuntimeHelpers {
         "kk_array_size",
         "kk_array_is_empty",
         "__kk_array_size",
+        "__kk_kotlin_version_current",
         "__kk_intArray_size",
         "__kk_longArray_size",
         "__kk_shortArray_size",
@@ -153,6 +154,7 @@ enum WasmRuntimeHelpers {
         "__kk_linked_hash_map_of_pairs",
         "__kk_emptyMap",
         "__kk_map_size",
+        "__kk_map_size_checked",
         "__kk_map_is_empty",
         "__kk_map_get",
         "__kk_map_contains_key",
@@ -280,6 +282,7 @@ enum WasmRuntimeHelpers {
         "__kk_range_first",
         "__kk_range_last",
         "__kk_range_step",
+        "__kk_long_range_step",
         "__kk_uint_range_step",
         "__kk_ulong_range_step",
         "__kk_range_for_in_iterator",
@@ -622,6 +625,10 @@ enum WasmRuntimeHelpers {
              "__kk_uLongArray_size":
             extraLocals = 0
             emitLoadMetaBody(&code)
+        case "__kk_kotlin_version_current":
+            extraLocals = 0
+            let version = CodegenPhase.targetKotlinLanguageVersion
+            code.i64Const(Int64((version.major << 16) | (version.minor << 8) | version.patch))
         case "kk_array_is_empty":
             extraLocals = 0
             emitLoadMetaBody(&code)
@@ -1032,6 +1039,9 @@ enum WasmRuntimeHelpers {
         case "__kk_map_size":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
+        case "__kk_map_size_checked":
+            extraLocals = 1
+            emitCheckedMapSizeBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_map_is_empty":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
@@ -1627,7 +1637,7 @@ enum WasmRuntimeHelpers {
         case "__kk_range_last":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        case "__kk_range_step", "__kk_uint_range_step", "__kk_ulong_range_step":
+        case "__kk_range_step", "__kk_long_range_step", "__kk_uint_range_step", "__kk_ulong_range_step":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         case "__kk_range_for_in_iterator", "__kk_uint_range_iterator", "__kk_ulong_range_iterator":

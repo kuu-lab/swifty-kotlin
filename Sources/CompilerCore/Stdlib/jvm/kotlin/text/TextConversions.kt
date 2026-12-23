@@ -209,7 +209,6 @@ fun String.replaceIndentByMargin(newIndent: String = "", marginPrefix: String = 
     return result.joinToString("\n")
 }
 
-fun getLastIndex(value: CharSequence): Int = value.length - 1
 fun StringBuilder.clear(): StringBuilder { this.setLength(0); return this }
 fun String.toByteOrNull(): Byte? = this.toByteOrNull(10)
 fun String.toShortOrNull(): Short? = this.toShortOrNull(10)

@@ -121,41 +121,6 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        guard !isClassNameReceiver else {
-            return nil
-        }
-        let regexSymbol = sema.symbols.lookup(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            interner.intern("Regex"),
-        ])
-        let matchResultSymbol = sema.symbols.lookup(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            interner.intern("MatchResult"),
-        ])
-        let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        if let regexSymbol {
-            let regexType = sema.types.make(.classType(ClassType(
-                classSymbol: regexSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            if nonNullReceiverType == regexType {
-                if calleeName == knownNames.pattern, args.isEmpty {
-                    let resultType = sema.types.stringType
-                    let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-                    sema.bindings.bindExprType(id, type: finalType)
-                    return finalType
-                }
-            }
-        }
-
         return nil
     }
 
@@ -204,21 +169,11 @@ extension CallTypeChecker {
         let resultType: TypeID? = switch (calleeName, args.count) {
         case (knownNames.indexOfFirst, 1), (knownNames.indexOfLast, 1):
             sema.types.intType
-        case (knownNames.trim, 1),
-             (knownNames.trimStart, 1),
-             (knownNames.trimEnd, 1):
-            sema.types.stringType
         case (knownNames.ifBlank, 1), (knownNames.ifEmpty, 1):
             sema.types.stringType
         case (knownNames.matches, 1):
             sema.types.booleanType
         case (knownNames.split, 1):
-            listStringType
-        case (knownNames.windowed, 1):
-            listStringType
-        case (knownNames.windowed, 2):
-            listStringType
-        case (knownNames.windowed, 3):
             listStringType
         default:
             nil
@@ -236,9 +191,7 @@ extension CallTypeChecker {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
         }
-        if calleeName == knownNames.indexOfFirst || calleeName == knownNames.indexOfLast
-            || calleeName == knownNames.trim || calleeName == knownNames.trimStart || calleeName == knownNames.trimEnd
-        {
+        if calleeName == knownNames.indexOfFirst || calleeName == knownNames.indexOfLast {
             let expectedType = sema.types.make(.functionType(FunctionType(
                 params: [charType],
                 returnType: sema.types.booleanType,
@@ -263,17 +216,6 @@ extension CallTypeChecker {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-        }
-        if calleeName == knownNames.windowed {
-            if args.indices.contains(0) {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            }
-            if args.indices.contains(1) {
-                _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            }
-            if args.indices.contains(2) {
-                _ = driver.inferExpr(args[2].expr, ctx: ctx, locals: &locals, expectedType: sema.types.booleanType)
-            }
         }
 
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType

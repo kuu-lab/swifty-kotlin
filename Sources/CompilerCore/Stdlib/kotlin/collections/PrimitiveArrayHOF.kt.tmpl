@@ -10,6 +10,48 @@ package kotlin.collections
 //@ body
 //@ note The unsigned arrays carry extra accessors ahead of the shared HOFs.
 //@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.maxByOrNull(selector: ({{T}}) -> R): {{T}}? {
+    if (size == 0) return null
+    var bestElement = this[0]
+    if (size == 1) return bestElement
+    var bestKey = selector(bestElement)
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        val key = selector(element)
+        if (bestKey < key) {
+            bestElement = element
+            bestKey = key
+        }
+        i++
+    }
+    return bestElement
+}
+
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.minByOrNull(selector: ({{T}}) -> R): {{T}}? {
+    if (size == 0) return null
+    var bestElement = this[0]
+    if (size == 1) return bestElement
+    var bestKey = selector(bestElement)
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        val key = selector(element)
+        if (bestKey > key) {
+            bestElement = element
+            bestKey = key
+        }
+        i++
+    }
+    return bestElement
+}
+
 public fun {{T}}Array.elementAt(index: Int): {{T}} = this[index]
 
 @SinceKotlin("1.4")
@@ -884,6 +926,20 @@ public fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
     return count
 }
 
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.lastIndexOf(element: {{T}}): Int {
+    var index = size - 1
+    while (index >= 0) {
+        if (this[index] == element) return index
+        index--
+    }
+    return -1
+}
+
+//@ end
 public fun {{T}}Array.joinToString(separator: String = ", ", prefix: String = "", postfix: String = ""): String {
     val sb = StringBuilder()
     sb.append(prefix)
