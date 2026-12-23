@@ -176,8 +176,9 @@ private fun case_char_is_surrogate_matches_expected_output() {
 }
 
 private fun case_char_is_title_case_matches_expected_output() {
-    println('\u01C5'.isTitleCase())
-    println('A'.isTitleCase())
+    fun Char.implicitTitleCase(): Boolean = isTitleCase()
+    println('\u01C5'.implicitTitleCase().toString())
+    println('A'.isTitleCase().toString())
 }
 
 private fun case_char_case_conversion_helpers_handle_unicode_mappings() {
@@ -988,6 +989,13 @@ private fun String.length(): Int = 42
 private fun stringLength(value: String): Int = value.length
 private fun sequenceLength(value: CharSequence): Int = value.length
 private fun nullableLength(value: String?): Int? = value?.length
+
+// Keep runtime-produced BMP scalar length observations separately from literal length.
+private fun caseRuntimeProducedNonAsciiStringLength() {
+    println("\u00c9".length)
+    println("\u00c9".lowercase().length)
+    println("  \u00e9\u00e9  ".trim().length)
+}
 
 private fun caseLengthPropertyPreservesReceiverDispatch() {
     val text = "a😀"
@@ -3320,6 +3328,31 @@ private fun caseEdgeBase64PaddingAndAlphabets() {
     println(mimeNoPad.encode(foob))
 }
 
+private fun caseBuildStringPositionalAndNamedCapacity() {
+    val positional = buildString(16) {
+        append("hello")
+        append(" world")
+    }
+    val named = buildString(capacity = 4) {
+        append("cap")
+    }
+    println(positional)
+    println(named)
+    try {
+        println(buildString(-1) { append("bad") })
+    } catch (e: Throwable) {
+        println("caught")
+    }
+}
+
+private fun caseDeprecatedStringAndCharMembers() {
+    println("ABC".decapitalize())
+    println("abc".decapitalize())
+    println("".decapitalize())
+    println('a'.inc())
+    println('z'.dec())
+}
+
 private fun caseEdgeStringBuilderCapacityReservation() {
     println(StringBuilder(100).capacity())
     val sb = StringBuilder()
@@ -3335,6 +3368,33 @@ private fun caseEdgeStringBuilderCapacityReservation() {
     println(sb.capacity())
     sb.trimToSize()
     println(sb.capacity())
+}
+
+private fun caseSignedRenderingRejectsInvalidRadix() {
+    try {
+        42.toString(1)
+        println("missing-int-low")
+    } catch (e: IllegalArgumentException) {
+        println("int-low: ${e.message}")
+    }
+    try {
+        42.toString(37)
+        println("missing-int-high")
+    } catch (e: IllegalArgumentException) {
+        println("int-high: ${e.message}")
+    }
+    try {
+        42L.toString(1)
+        println("missing-long-low")
+    } catch (e: IllegalArgumentException) {
+        println("long-low: ${e.message}")
+    }
+    try {
+        42L.toString(37)
+        println("missing-long-high")
+    } catch (e: IllegalArgumentException) {
+        println("long-high: ${e.message}")
+    }
 }
 
 private fun caseEdgeStringSignedIntRadix() {
@@ -3818,6 +3878,26 @@ private fun caseStringDispatch() {
     println(matchesPattern("abc1", pattern))
 }
 
+fun reduceEdgeCharSequenceOrNull(value: CharSequence): Char? {
+    return value.reduceOrNull { acc, ch -> if (ch == 'b') ch else acc }
+}
+
+private fun caseTextReduceOrNull() {
+    println(reduceEdgeCharSequenceOrNull("abc") ?: 'x')
+    println("abcd".reduceOrNull { acc, ch -> if (acc == 'a') acc else ch } ?: 'x')
+    println("".reduceOrNull { acc, ch -> acc } ?: 'x')
+}
+
+private fun caseTextIndexOfAnyDefaults() {
+    val text = "Kotlin"
+    println(text.indexOfAny(charArrayOf('t', 'K')))
+    println(text.indexOfAny(charArrayOf('t', 'K'), 2))
+    println(text.indexOfAny(listOf("otl", "zz")))
+    println(text.indexOfAny(listOf("otl"), 2))
+    println("abc".indexOfAny(charArrayOf('x')))
+    println("abc".indexOfAny(listOf("bc")))
+}
+
 private fun Char.code(): Int = this.code + 10
 private fun Char.implicitCode(): Int = code
 
@@ -3847,11 +3927,32 @@ private fun caseCharISOControlBoundaries() {
     println(classifyISOControl('\uffff'))
 }
 
+private fun selectedLocalMin(source: CharSequence, order: Comparator<Char>): Char {
+    fun CharSequence.minWith(comparator: Comparator<Char>): Char = 'z'
+    return source.minWith(order)
+}
+
+private fun caseCharSequenceComparatorMinimum() {
+    val narrow = Comparator<Char> { a, b -> b.compareTo(a) }
+    val wide = Comparator<Any> { a, b -> a.toString().compareTo(b.toString()) }
+    val source: CharSequence = "cab"
+    val empty: CharSequence = ""
+    val absent: CharSequence? = null
+    println(source.minWith(narrow))
+    println(source.minWithOrNull(wide))
+    println("cab".minWith(wide))
+    println(empty.minWithOrNull(narrow))
+    println(absent?.minWith(wide))
+    println(selectedLocalMin(source, narrow))
+}
+
 fun main() {
     println("[char_code_property_and_same_named_extension]")
     caseCharCodePropertyAndSameNamedExtension()
     println("[char_iso_control_boundaries]")
     caseCharISOControlBoundaries()
+    println("[char_sequence_comparator_minimum]")
+    caseCharSequenceComparatorMinimum()
     println("[string_dispatch]")
     caseStringDispatch()
     println("[string_builder_code_point_methods_use_utf16]")
@@ -3900,6 +4001,8 @@ fun main() {
     caseEdgeStringHOFPartition()
     println("[edge_string_hofreduce]")
     caseEdgeStringHOFReduce()
+    println("[text_reduce_or_null_edges]")
+    caseTextReduceOrNull()
     println("[edge_string_hoftake_drop_while]")
     caseEdgeStringHOFTakeDropWhile()
     println("[edge_string_pure_kotlin_accessors]")
@@ -3944,6 +4047,8 @@ fun main() {
     caseEdgeKotlinTextIndexOfAnyCharsEdgeCases()
     println("[edge_kotlin_text_index_of_any_strings_edge_cases]")
     caseEdgeKotlinTextIndexOfAnyStringsEdgeCases()
+    println("[text_index_of_any_defaults]")
+    caseTextIndexOfAnyDefaults()
     println("[edge_kotlin_text_last_index_of_any_chars_edge_cases]")
     caseEdgeKotlinTextLastIndexOfAnyCharsEdgeCases()
     println("[edge_kotlin_text_last_index_of_any_strings_edge_cases]")
@@ -3998,8 +4103,14 @@ fun main() {
     caseEdgeBase64PaddingAndAlphabets()
     println("[edge_string_builder_capacity_reservation]")
     caseEdgeStringBuilderCapacityReservation()
+    println("[BuildStringPositionalAndNamedCapacity]")
+    caseBuildStringPositionalAndNamedCapacity()
+    println("[DeprecatedStringAndCharMembers]")
+    caseDeprecatedStringAndCharMembers()
     println("[edge_string_signed_int_radix]")
     caseEdgeStringSignedIntRadix()
+    println("[signed_rendering_rejects_invalid_radix]")
+    caseSignedRenderingRejectsInvalidRadix()
     println("[edge_regex_split_with_limit_zero_width_and_negative_limit]")
     caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit()
     println("[edge_regex_replace_transform_edge_cases]")
@@ -4161,6 +4272,8 @@ fun main() {
     case_string_lastindexofany()
     println("[length_property_preserves_receiver_dispatch]")
     caseLengthPropertyPreservesReceiverDispatch()
+    println("[runtime_produced_non_ascii_string_length]")
+    caseRuntimeProducedNonAsciiStringLength()
     println("[codegen_runtime_built_string_cast_to_char_sequence]")
     caseCodegenRuntimeBuiltStringCastToCharSequence()
     println("[string_linesequence_lazy]")

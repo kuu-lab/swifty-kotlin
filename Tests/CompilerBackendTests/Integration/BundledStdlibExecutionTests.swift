@@ -179,22 +179,6 @@ struct BundledStdlibExecutionTests {
     }
 
     @Test
-    func testGenericHigherOrderFunctionInfersUnitAndValueLambdaReturnType() throws {
-        try compileAndRunKotlin(
-            """
-            class Box
-            fun <T> Box.run2(action: () -> T): T = action()
-            fun main() {
-                Box().run2 { println("unit") }
-                val n: Int = Box().run2 { 40 + 2 }
-                println(n)
-            }
-            """,
-            expectedOutput: "unit\n42\n"
-        )
-    }
-
-    @Test
     func testLazyPublicationKeepsPublishedValue() throws {
         try compileAndRunKotlin(
             """
@@ -307,47 +291,6 @@ struct BundledStdlibExecutionTests {
             """,
             expectedOutput: "before\nreadLine-io:Stream closed\nread-io:Stream closed\nreadln-io:Stream closed\nreadlnOrNull-io:Stream closed\nafter\n",
             allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testSignedToStringRadixRejectsInvalidRadix() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                try {
-                    42.toString(1)
-                    println("missing-int-low")
-                } catch (e: IllegalArgumentException) {
-                    println("int-low: ${e.message}")
-                }
-                try {
-                    42.toString(37)
-                    println("missing-int-high")
-                } catch (e: IllegalArgumentException) {
-                    println("int-high: ${e.message}")
-                }
-                try {
-                    42L.toString(1)
-                    println("missing-long-low")
-                } catch (e: IllegalArgumentException) {
-                    println("long-low: ${e.message}")
-                }
-                try {
-                    42L.toString(37)
-                    println("missing-long-high")
-                } catch (e: IllegalArgumentException) {
-                    println("long-high: ${e.message}")
-                }
-            }
-            """,
-            expectedOutput: """
-            int-low: radix 1 was not in valid range 2..36
-            int-high: radix 37 was not in valid range 2..36
-            long-low: radix 1 was not in valid range 2..36
-            long-high: radix 37 was not in valid range 2..36
-
-            """
         )
     }
 
@@ -1073,46 +1016,6 @@ struct BundledStdlibExecutionTests {
             true
 
             """
-        )
-    }
-
-    // Runtime-produced flat strings store a Unicode scalar count in `length`
-    // and the UTF-8 byte count separately in `byteCount`.
-    @Test
-    func testRuntimeProducedFlatStringsReportScalarLength() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                println("\\u00c9".length)
-                println("\\u00c9".lowercase().length)
-                println("  \\u00e9\\u00e9  ".trim().length)
-            }
-            """,
-            expectedOutput: """
-            1
-            1
-            2
-
-            """
-        )
-    }
-
-    @Test
-    func testLetLambdaForwardsItWhenCapturingOuterVariable() throws {
-        try compileAndRunKotlin(
-            """
-            fun main() {
-                val outer = 10
-                val s: String = "hi"
-                val r = s.let { it + ":" + outer.toString() }
-                println(r)
-
-                val n: String? = "hello"
-                val q = n?.let { it + ":" + outer.toString() }
-                println(q ?: "null")
-            }
-            """,
-            expectedOutput: "hi:10\nhello:10\n"
         )
     }
 
