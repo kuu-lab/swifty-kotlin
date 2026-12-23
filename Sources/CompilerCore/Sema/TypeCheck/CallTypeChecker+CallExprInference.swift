@@ -152,17 +152,6 @@ extension CallTypeChecker {
             return inferred
         }
 
-        if let inferred = inferMemScopedCall(
-            id,
-            args: args,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: expectedType,
-            calleeName: calleeName
-        ) {
-            return inferred
-        }
-
         if let inferred = inferBundledProduceCall(
             id,
             args: args,
