@@ -9,9 +9,9 @@ public inline fun <T : Comparable<T>> List<T>.sorted(): List<T> {
     return sortedWith(naturalOrder<T>())
 }
 
-public inline fun <T, R : Comparable<R>> List<T>.sortedBy(selector: (T) -> R): List<T> {
+public inline fun <T, R : Comparable<R>> List<T>.sortedBy(crossinline selector: (T) -> R?): List<T> {
     val result = toMutableList()
-    result.stableSortBySelector(selector, false)
+    result.stableSortBySelector({ value -> selector(value) }, false)
     return result
 }
 
