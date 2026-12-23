@@ -280,13 +280,15 @@ Each run creates a previously nonexistent directory, with `receipt.json`,
 The tool does not remove pre-existing files or caches. Use
 `--warm-runtime-cache PATH` deliberately to reuse an existing runtime cache.
 Fresh runtime cache does not mean cold OS page cache; it also does not clear
-unrelated process or system caches. All runs disable incremental compilation.
+unrelated process or system caches. Explicit-jobs runs disable incremental
+compilation. The `--cli-default` mode preserves the packaged producer CLI
+defaults (including its default incremental policy) and is recorded separately.
 A failed compile retains its entry and exit status in the receipt; a zero exit
 without an artifact (or without phase timing when requested) is not reported
 as a successful measurement.
 
 For a small instrumentation check without building the stdlib, use the same
-arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
+explicit-jobs arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
 enables the stdlib-build prohibition. To compare against the existing packaged
 producer, leave `--codegen-parallel` off; add it for the explicitly parallel
 Native backend. The frontend worker count is explicit; `--sema-serial` disables
@@ -304,3 +306,21 @@ and jobs. Report wall/user/system CPU and peak RSS alongside phase timings.
 Do not compare failed producers, different machine types, or mixed release/debug
 binaries as an optimization result. The tool deliberately does not dump the
 process environment or credentials.
+
+For the existing Nightly Full Verification workflow, the manual
+`native_stdlib_benchmark` input defaults to **off**. Scheduled and ordinary
+manual runs retain the existing packaged Native and Wasm producer commands.
+Select one of the measurement modes only when an extra full Native build is
+wanted: `cli-default-timed`, `cli-default-untimed`, `jobs8-timed`, or
+`jobs8-codegen-parallel-timed`. The two CLI-default modes add no explicit
+jobs, profile, optimization or incremental flags to the normal producer
+arguments; timing (if selected), output directory and fresh runtime cache are
+the deliberate differences. The explicit-jobs modes are separate experiments,
+not the same as the existing packaged step. The optional Native-only measurement
+uses the already-built, unstripped release compiler and actual adjacent
+resources before release archive packaging; it does not measure Wasm and can
+add substantial runtime. The measurement's failure is recorded in the step
+summary but does not suppress the regular packaging or other verification.
+Only receipt/stdout/stderr are uploaded in the separate
+`native-stdlib-benchmark-<run>-<attempt>` artifact, not the full producer
+archive. An optional measurement failure is not a successful timing result.
