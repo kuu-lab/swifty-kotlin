@@ -1,4 +1,4 @@
-import ParserProofs.VtableOverrideMatching
+import ParserProofs.OverrideMethodMatching
 
 namespace ParserProofs.Runtime.VtableOverrideMatching
 
