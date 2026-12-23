@@ -12,6 +12,44 @@ package kotlin.collections
 //@ only UByte UShort UInt ULong
 public fun {{T}}Array.elementAt(index: Int): {{T}} = this[index]
 
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+public fun {{T}}Array.maxWithOrNull(comparator: Comparator<in {{T}}>): {{T}}? {
+    if (size == 0) return null
+    var best = this[0]
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        if (comparator.compare(best, element) < 0) best = element
+        i++
+    }
+    return best
+}
+
+@SinceKotlin("1.7")
+@ExperimentalUnsignedTypes
+public fun {{T}}Array.maxWith(comparator: Comparator<in {{T}}>): {{T}} =
+    maxWithOrNull(comparator) ?: throw NoSuchElementException()
+
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+public fun {{T}}Array.minWithOrNull(comparator: Comparator<in {{T}}>): {{T}}? {
+    if (size == 0) return null
+    var best = this[0]
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        if (comparator.compare(best, element) > 0) best = element
+        i++
+    }
+    return best
+}
+
+@SinceKotlin("1.7")
+@ExperimentalUnsignedTypes
+public fun {{T}}Array.minWith(comparator: Comparator<in {{T}}>): {{T}} =
+    minWithOrNull(comparator) ?: throw NoSuchElementException()
+
 public fun {{T}}Array.getOrNull(index: Int): {{T}}? =
     if (index >= 0 && index < size) this[index] else null
 
