@@ -935,6 +935,40 @@ fun caseKuu3183ObjectInitExtensionSet() {
     println(kuu3183CapturedSetBox())
 }
 
+private open class CaptureDispatchBase(protected val off: Int) {
+    protected fun helper(): Int = 3
+}
+private class CaptureDispatchDerived : CaptureDispatchBase(10) {
+    fun Int.make(): Int {
+        val o = object {
+            fun read(): Int = off
+            fun read2(): Int = helper()
+        }
+        return this + o.read() + o.read2()
+    }
+    fun Int.inherited(): Int {
+        val o = object : CaptureDispatchBase(1) {
+            fun read(): Int = off + this@CaptureDispatchDerived.off
+        }
+        return this + o.read()
+    }
+    fun Int.local(): Int {
+        class Local { fun read(): Int = off + helper() }
+        return this + Local().read()
+    }
+    fun useMake() { println(2.make()) }
+    fun useInherited() { println(2.inherited()) }
+    fun useLocal() { println(2.local()) }
+}
+
+private fun caseMemberExtensionLocalNominalsCaptureInheritedDispatchOwner() {
+    println("[member_extension_local_nominals_capture_inherited_dispatch_owner]")
+    CaptureDispatchDerived().useMake()
+    CaptureDispatchDerived().useInherited()
+    CaptureDispatchDerived().useLocal()
+}
+
+
 private fun caseAnyTypedLocalVarReassignment() {
     var i: Any = 42
     i = 99L
@@ -975,6 +1009,21 @@ private fun caseNumberTypedLocalVarReassignment() {
     println(n is Long)
     println(n is Int)
     println(n)
+}
+
+private fun caseSmartcastAnyLocalCharCompoundAssignments() {
+    var v: Any = 'C'
+    if (v is Char) {
+        v++
+        println(v)
+        println(v.toInt())
+        v += 2
+        println(v)
+        println(v.toInt())
+        v--
+        println(v)
+        println(v.toInt())
+    }
 }
 
 fun main() {
@@ -1033,6 +1082,8 @@ fun main() {
     println("[inline_captured_lambda_producer]")
     caseInlineCapturedLambdaProducer()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
+    println("[smartcast_any_local_char_compound_assignments]")
+    caseSmartcastAnyLocalCharCompoundAssignments()
     println("[codegen_compiles_scope_functions]")
     caseCodegenCompilesScopeFunctions()
     println("[receiver_scope_function_body_passes_implicit_receiver]")
@@ -1075,6 +1126,7 @@ fun main() {
     casePortableNestedObjectLiteralMemberBodyCapture()
     println("[kuu_3183_object_init_extension_set]")
     caseKuu3183ObjectInitExtensionSet()
+    caseMemberExtensionLocalNominalsCaptureInheritedDispatchOwner()
     println("[any_typed_local_var_reassignment]")
     caseAnyTypedLocalVarReassignment()
     println("[any_typed_local_val_without_reassignment]")

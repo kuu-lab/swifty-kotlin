@@ -3,7 +3,7 @@ extension CallLowerer {
     private static let throwingSequenceSingleArgCallees: Set<String> = [
         "kk_sequence_sortedBy", "kk_sequence_sortedByDescending",
         "kk_sequence_firstNotNullOf", "kk_sequence_firstNotNullOfOrNull",
-        "kk_sequence_elementAt", "kk_sequence_elementAtOrElse",
+        "kk_sequence_elementAt",
         "kk_sequence_last", "__kk_iterable_last",
         "kk_sequence_min", "kk_sequence_max",
         "kk_sequence_any", "__kk_iterable_any",
@@ -37,21 +37,16 @@ extension CallLowerer {
         arena: KIRArena,
         interner: StringInterner,
         isSourceBackedTerminalCall: Bool,
-        isSourceBackedSequenceCall: Bool,
         loweredReceiverID: KIRExprID,
         normalizedArgIDs: [KIRExprID],
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        guard args.count == 1 else { return nil }
+        guard args.count == 1, !isSourceBackedTerminalCall else { return nil }
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let useSequenceRuntimeForCollectionFallback = !isSourceBackedTerminalCall
-            && !isSourceBackedSequenceCall
-            && isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner)
-        let useIterableRuntimeForCollectionFallback = !isSourceBackedTerminalCall
-            && !isSourceBackedSequenceCall
-            && (sema.bindings.isCollectionExpr(receiverExpr)
+        let useSequenceRuntimeForCollectionFallback = isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner)
+        let useIterableRuntimeForCollectionFallback = (sema.bindings.isCollectionExpr(receiverExpr)
                 || isIterableOrCollectionInterfaceType(nonNullReceiverType, sema: sema, interner: interner))
             && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
@@ -71,7 +66,6 @@ extension CallLowerer {
             case "lastIndexOf": runtimeCallee = "kk_sequence_lastIndexOf"
             case "indexOfLast": runtimeCallee = "kk_sequence_indexOfLast"
             case "elementAt": runtimeCallee = "kk_sequence_elementAt"
-            case "elementAtOrElse": runtimeCallee = "kk_sequence_elementAtOrElse"
             case "elementAtOrNull": runtimeCallee = "kk_sequence_elementAtOrNull"
             case "filterIndexed": runtimeCallee = "kk_sequence_filterIndexed"
             case "last":
@@ -132,18 +126,6 @@ extension CallLowerer {
                     )
                     runtimeArguments = [loweredReceiverID, fnPtrExpr, envPtrExpr]
                 }
-                if runtimeCallee == "kk_sequence_elementAtOrElse",
-                   normalizedArgIDs.count == 2
-                {
-                    let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                        normalizedArgIDs[1],
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    )
-                    runtimeArguments = [loweredReceiverID, normalizedArgIDs[0], fnPtrExpr, envPtrExpr]
-                }
                 instructions.append(.call(callee: interner.intern(runtimeCallee), arguments: runtimeArguments, result: result, canThrow: canThrow))
                 return result
             }
@@ -159,23 +141,19 @@ extension CallLowerer {
         arena: KIRArena,
         interner: StringInterner,
         isSourceBackedTerminalCall: Bool,
-        isSourceBackedSequenceCall: Bool,
         loweredReceiverID: KIRExprID,
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        guard args.isEmpty else { return nil }
+        guard args.isEmpty, !isSourceBackedTerminalCall else { return nil }
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let useSequenceRuntimeForTerminalFallback = !isSourceBackedTerminalCall
-            && !isSourceBackedSequenceCall
-            && isSequenceLikeType(
+        let useSequenceRuntimeForTerminalFallback = isSequenceLikeType(
                 nonNullReceiverType,
                 sema: sema,
                 interner: interner
             )
-        let useIterableRuntimeForTerminalFallback = !isSourceBackedTerminalCall
-            && (sema.bindings.isCollectionExpr(receiverExpr)
+        let useIterableRuntimeForTerminalFallback = (sema.bindings.isCollectionExpr(receiverExpr)
             || isIterableOrCollectionInterfaceType(nonNullReceiverType, sema: sema, interner: interner))
             && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
         if useSequenceRuntimeForTerminalFallback || useIterableRuntimeForTerminalFallback {

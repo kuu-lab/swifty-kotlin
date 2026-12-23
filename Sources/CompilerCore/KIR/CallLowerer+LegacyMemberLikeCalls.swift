@@ -432,18 +432,6 @@ extension CallLowerer {
             return selected
         }()
 
-        let isSourceBackedSequenceCall: Bool = {
-            guard let chosenBase64Callee,
-                  let symbol = sema.symbols.symbol(chosenBase64Callee),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosenBase64Callee)
-            else {
-                return false
-            }
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            return isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner)
-        }()
         let isSourceBackedTerminalCall: Bool = {
             guard let chosenBase64Callee,
                   let symbol = sema.symbols.symbol(chosenBase64Callee),
@@ -608,19 +596,6 @@ extension CallLowerer {
             ) {
                 return result
             }
-            if let lowered = lowerLegacyZeroArgStringMemberCall(
-                receiverExpr: receiverExpr,
-                calleeName: calleeName,
-                args: args,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                loweredReceiverID: loweredReceiverID,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
             if let lowered = lowerLegacySingleArgStringMemberCall(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
@@ -659,7 +634,6 @@ extension CallLowerer {
                 arena: arena,
                 interner: interner,
                 isSourceBackedTerminalCall: isSourceBackedTerminalCall,
-                isSourceBackedSequenceCall: isSourceBackedSequenceCall,
                 loweredReceiverID: loweredReceiverID,
                 normalizedArgIDs: normalizedArgIDs,
                 result: result,
@@ -735,23 +709,7 @@ extension CallLowerer {
                 arena: arena,
                 interner: interner,
                 isSourceBackedTerminalCall: isSourceBackedTerminalCall,
-                isSourceBackedSequenceCall: isSourceBackedSequenceCall,
                 loweredReceiverID: loweredReceiverID,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
-            if let lowered = lowerLegacyStringFormatCall(
-                exprID,
-                receiverExpr: receiverExpr,
-                calleeName: calleeName,
-                args: args,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                loweredReceiverID: loweredReceiverID,
-                loweredArgIDs: loweredArgIDs,
                 result: result,
                 instructions: &instructions
             ) {

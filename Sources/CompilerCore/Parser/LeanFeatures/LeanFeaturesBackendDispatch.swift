@@ -112,24 +112,6 @@ extension LeanJVMConstantPool {
 
 
 extension LeanParser {
-    private static let roundTripJVMMethodInputEntry = featureSymbol("kswiftk_lean_parser_jvm_method_input", as: RoundTripJVMMethodInput.self)
-
-    private typealias RoundTripJVMMethodInput = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
-
-    static func roundTripJVMMethodInput(_ input: [UInt64], outputCount: Int) -> [UInt64]? {
-        guard let roundTripJVMMethodInputCall = roundTripJVMMethodInputEntry, !input.isEmpty, outputCount > 0 else { return nil }
-        var output = Array(repeating: UInt64.max, count: outputCount)
-        let count = input.withUnsafeBufferPointer { words in
-            output.withUnsafeMutableBufferPointer { result in
-                roundTripJVMMethodInputCall(words.baseAddress!, words.count, result.baseAddress!, result.count)
-            }
-        }
-        return count == outputCount ? output : nil
-    }
-}
-
-
-extension LeanParser {
     static func jvmNameHashSuffix(utf8Bytes: [UInt8]) -> String? {
         var input: [UInt64] = [UInt64(utf8Bytes.count)]
         input.reserveCapacity(1 + utf8Bytes.count)
@@ -494,28 +476,19 @@ package struct LeanWasmBoxUnboxClassification: Equatable {
 }
 
 extension LeanParser {
-    private static let wasmBoxUnboxEntry = featureSymbol(
-        "kswiftk_lean_parser_wasm_box_unbox_classify", as: WordPlan.self
-    )
-
     /// Runs the Lean Wasm box/unbox family classifier and helper selector.
-    /// The wire format is documented in `WasmBoxUnboxFFI.lean`.
     static func wasmBoxUnboxClassification(_ name: String) -> LeanWasmBoxUnboxClassification? {
-        guard let entry = wasmBoxUnboxEntry else { return nil }
-
         let bytes = Array(name.utf8)
         var input = [UInt64(bytes.count)]
         input.append(contentsOf: bytes.map(UInt64.init))
 
         let maximumHelperByteCount = 64
         let outputCapacity = 2 + maximumHelperByteCount
-        var output = Array(repeating: UInt64.max, count: outputCapacity)
-        let wordCount = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard wordCount != UInt64.max, wordCount >= 2, Int(wordCount) <= outputCapacity,
+        guard let result = runScan(WasmBoxUnboxFFIInput(words: input), capacityBoost: outputCapacity),
+              result.valid else { return nil }
+        let output = result.words
+        let wordCount = output.count
+        guard wordCount >= 2, wordCount <= outputCapacity,
               let family = LeanWasmBoxUnboxFamily(rawValue: output[0])
         else { return nil }
 
@@ -689,15 +662,9 @@ package struct LeanWasmMemberThunk {
 }
 
 extension LeanParser {
-    private static let wasmMemberThunkEntry = featureSymbol(
-        "kswiftk_lean_parser_wasm_member_thunk", as: WordPlan.self
-    )
-
     fileprivate static func wasmMemberThunk(
         fqName: [String], parameterCount: Int?
     ) -> LeanWasmMemberThunk?? {
-        guard let entry = wasmMemberThunkEntry else { return nil }
-
         var input = [parameterCount.map { UInt64($0) + 1 } ?? 0]
         for component in fqName {
             // Swift's String equality uses canonical equivalence even for ASCII table keys.
@@ -706,18 +673,16 @@ extension LeanParser {
             input.append(contentsOf: bytes.map(UInt64.init))
         }
 
-        var output = [UInt64](repeating: 0, count: 64)
-        let wordCount = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
+        guard let result = runScan(WasmMemberThunkFFIInput(words: input), capacityBoost: 64),
+              result.valid else { return nil }
+        let output = result.words
+        let wordCount = output.count
         if wordCount == 0 { return .some(nil) }
-        guard wordCount >= 2, wordCount <= UInt64(output.count),
+        guard wordCount >= 2, wordCount <= 64,
               let arity = Int(exactly: output[0]), arity > 0
         else { return nil }
-        let bytes = output[1..<Int(wordCount)].compactMap(UInt8.init(exactly:))
-        guard bytes.count == Int(wordCount) - 1, let helper = String(bytes: bytes, encoding: .utf8) else { return nil }
+        let bytes = output[1..<wordCount].compactMap(UInt8.init(exactly:))
+        guard bytes.count == wordCount - 1, let helper = String(bytes: bytes, encoding: .utf8) else { return nil }
         return .some(LeanWasmMemberThunk(helper: helper, arity: arity))
     }
 }
@@ -727,17 +692,11 @@ package func resolveWasmMemberThunkWithLean(fqName: [String], parameterCount: In
 }
 
 extension LeanParser {
-    private static let wasmModuleSectionsEntry = featureSymbol(
-        "kswiftk_lean_parser_wasm_module_sections", as: WordPlan.self
-    )
-
     static func wasmModuleSections(
         exports: [(name: String, kind: UInt8, index: Int)],
         memoryName: String?,
         tableFunctions: [Int]
     ) -> (exports: [UInt8], elements: [UInt8]?)? {
-        guard let encode = wasmModuleSectionsEntry else { return nil }
-
         var input: [UInt64] = [
             UInt64(exports.count),
             memoryName.map { UInt64($0.utf8.count) } ?? UInt64.max,
@@ -762,13 +721,11 @@ extension LeanParser {
             outputCapacity += 5 + maxULEBSize * (1 + tableFunctions.count)
         }
 
-        var output = [UInt64](repeating: 0, count: outputCapacity)
-        let written = input.withUnsafeBufferPointer { input in
-            output.withUnsafeMutableBufferPointer { output in
-                encode(input.baseAddress!, input.count, output.baseAddress!, output.count)
-            }
-        }
-        guard written >= 2, written <= UInt64(output.count), output[0] > 0, output[0] < written else {
+        guard let result = runScan(WasmModuleSectionsFFIInput(words: input), capacityBoost: outputCapacity),
+              result.valid else { return nil }
+        let output = result.words
+        let written = output.count
+        guard written >= 2, written <= outputCapacity, output[0] > 0, output[0] < written else {
             return nil
         }
         let elementStart = 1 + Int(output[0])
