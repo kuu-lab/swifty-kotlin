@@ -613,9 +613,22 @@ extension ABILoweringPass {
             where formalClass.classSymbol == actualClass.classSymbol
                 && formalClass.args.count == actualClass.args.count:
             for (formalArg, actualArg) in zip(formalClass.args, actualClass.args) {
-                guard let formalInner = typeArgumentType(formalArg),
-                      let actualInner = typeArgumentType(actualArg)
+                let formalInner: TypeID
+                switch formalArg {
+                case let .invariant(type), let .in(type), let .out(type):
+                    formalInner = type
+                case .star:
+                    continue
+                }
+                // A projection contributes a bound rather than an equality.
+                // Preserve the resolved result for each parameter constrained
+                // this way, even if another argument supplies a concrete type.
+                guard case .invariant = formalArg,
+                      case let .invariant(actualInner) = actualArg
                 else {
+                    conflictingBindings.formUnion(typeParameters.filter {
+                        types.typeContainsTypeParam(formalInner, symbol: $0)
+                    })
                     continue
                 }
                 collectFunctionTypeParameterBindings(
@@ -629,13 +642,6 @@ extension ABILoweringPass {
             }
         default:
             break
-        }
-    }
-
-    private func typeArgumentType(_ argument: TypeArg) -> TypeID? {
-        switch argument {
-        case let .invariant(type), let .out(type), let .in(type): type
-        case .star: nil
         }
     }
 
