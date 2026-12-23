@@ -318,6 +318,7 @@ public extension RuntimeABISpec {
         collectionSetABI.nt("__kk_iterable_toHashSet", "iterableRaw"),
         collectionSetABI.nt("__kk_collection_toCollection", "collRaw destRaw"),
         collectionSetABI.nt("__kk_collection_size", "collRaw"),
+        collectionSetABI.th("__kk_collection_size_checked", "collRaw outThrown"),
         collectionSetABI.nt("__kk_collection_isEmpty", "collRaw"),
         collectionSetABI.nt("__kk_collection_containsAll", "collRaw elementsRaw"),
     ]
