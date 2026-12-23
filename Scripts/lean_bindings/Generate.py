@@ -999,6 +999,13 @@ def swift_fixed_variable_operation(name, inputs, outputs, key):
     return swift
 
 
+# Preserve the shipped raw manifest-resolution word-plan export.
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ManifestResolutionFFI.run"] = (
+    "kswiftk_lean_parser_manifest_resolution",
+    "kswiftk_lean_manifest_resolution_compute",
+)
+
+
 LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI.run"] = (
     "kswiftk_lean_parser_reified_type_token_capture",
     "kswiftk_lean_reified_type_token_capture_compute",
