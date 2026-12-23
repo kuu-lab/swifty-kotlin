@@ -1832,8 +1832,6 @@ package struct KnownCompilerNames {
             "mapValues",
             "mapTo",
             "mapNotNullTo",
-            "mapKeysTo",
-            "mapValuesTo",
             "filterKeys",
             "filterValues",
             "flatMap",
@@ -1897,8 +1895,6 @@ package struct KnownCompilerNames {
             "flatMapIndexedTo",
             "associateTo",
             "filterIndexedTo",
-            "mapKeysTo",
-            "mapValuesTo",
         ].map { interner.intern($0) })
         sourceBackedListFilterNames = []
         iterableSourceHOFNames = Set([
