@@ -4,7 +4,13 @@ import CompilerCore
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
 
+    static let wasiMonotonicClockBridgeArities = [
+        "__kk_time_source_monotonic_mark_now": 1,
+        "__kk_time_mark_now_reading_nanos": 0,
+    ]
+
     static let functionCalleeNames: Set<String> = [
+        "$__kk_wasm_monotonic_now",
         "$__kk_wasm_alloc",
         "$__kk_wasm_string_slice_bytes",
         "$__kk_wasm_vtable",
@@ -440,7 +446,8 @@ enum WasmRuntimeHelpers {
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
-        functionCalleeNames.contains(name) || throwableHelperKind(for: name) != nil
+        functionCalleeNames.contains(name) || wasiMonotonicClockBridgeArities[name] != nil
+            || throwableHelperKind(for: name) != nil
     }
 
     static func emittedBody(
@@ -1067,6 +1074,35 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_reglist_add":
             extraLocals = 1
             emitReglistAddBody(&code, ctx: ctx)
+        case let name where wasiMonotonicClockBridgeArities[name] != nil:
+            guard ctx.monotonicClockImport != nil,
+                  wasiMonotonicClockBridgeArities[name] == argumentCount
+            else { return nil }
+            extraLocals = 0
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_monotonic_now", 0)
+        case "$__kk_wasm_monotonic_now":
+            guard let clockImport = ctx.monotonicClockImport, argumentCount == 0 else { return nil }
+            extraLocals = 1
+            // WASI hosts may reject an unaligned pointer to the u64 timestamp.
+            let storage = ctx.dataOffset(for: Array(repeating: 0, count: 15))
+            let address = Int32(truncatingIfNeeded: (storage + 7) & ~7)
+            code.i32Const(1) // WASI CLOCKID_MONOTONIC
+            code.i64Const(1)
+            code.i32Const(address)
+            code.call(clockImport)
+            code.openIf()
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            code.i32Const(address)
+            code.i64Load(offset: 0)
+            code.localTee(0)
+            code.i64Const(Int64.max)
+            code.op(WasmOpcode.i64GtU)
+            code.openIf(result: .i64)
+            code.i64Const(Int64.max)
+            code.elseBranch()
+            code.localGet(0)
+            code.end()
         case "__kk_kclass_create":
             extraLocals = 2
             emitKClassCreateBody(&code, ctx: ctx)

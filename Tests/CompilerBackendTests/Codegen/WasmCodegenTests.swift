@@ -269,6 +269,83 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func wasiMonotonicReadingsUseOneRealClockAndSaturateUnsignedReadings() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        func reading(_ name: String, id: Int32, bridge: String, args: [KIRExprID]) -> KIRDeclID {
+            let result = arena.appendExpr(.unit)
+            var body: [KIRInstruction] = []
+            if id == 1 {
+                let prefix = arena.appendExpr(.unit)
+                body.append(.constValue(result: prefix, value: .stringLiteral(interner.intern("x"))))
+            }
+            body += [
+                .call(callee: interner.intern(bridge), arguments: args, result: result, canThrow: false),
+                .returnValue(result),
+            ]
+            return arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: [], body: body)))
+        }
+        let functions = [
+            reading("markReading", id: 1, bridge: "__kk_time_source_monotonic_mark_now",
+                    args: [arena.appendExpr(.intLiteral(0))]),
+            reading("elapsedReading", id: 2, bridge: "__kk_time_mark_now_reading_nanos", args: []),
+        ]
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: functions)], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!diagnostics.hasError)
+        #expect(wasm.stubbedCallees.isEmpty)
+        let runner = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        import { setTimeout } from "node:timers/promises";
+        const binary = fs.readFileSync(process.argv[2]);
+        const wasi = new WASI({ version: "preview1", args: [], env: {} });
+        const { instance: host } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: wasi.wasiImport });
+        wasi.initialize(host);
+        const before = host.exports.markReading();
+        await setTimeout(10);
+        console.log(host.exports.elapsedReading() > before);
+
+        let counter = 0;
+        let memory;
+        const bridgeImports = { ...wasi.wasiImport, clock_time_get(id, precision, out) {
+          if (id !== 1 || precision !== 1n || out % 8 !== 0) throw new Error("clock contract");
+          const values = [0n, 123n, 0x7fffffffffffffffn, 0xffffffffffffffffn];
+          if (counter >= values.length) return 1;
+          new DataView(memory.buffer).setBigUint64(out, values[counter++], true);
+          return 0;
+        }};
+        const { instance: fake } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: bridgeImports });
+        memory = fake.exports.memory;
+        console.log(fake.exports.markReading().toString());
+        console.log(fake.exports.elapsedReading().toString());
+        console.log(fake.exports.markReading().toString());
+        console.log(fake.exports.elapsedReading().toString());
+        try { fake.exports.markReading(); console.log("missed failure"); }
+        catch (error) { console.log(error instanceof WebAssembly.RuntimeError); }
+        """
+        let output = try runUnderNode(wasm.bytes, script: runner)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == "true\n0\n123\n9223372036854775807\n9223372036854775807\ntrue\n")
+
+        let js = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmJS, diagnostics: nil
+        )
+        #expect(Set(js.stubbedCallees) == ["__kk_time_source_monotonic_mark_now", "__kk_time_mark_now_reading_nanos"])
+        #expect(!String(decoding: js.bytes, as: UTF8.self).contains("clock_time_get"))
+
+        let (helloModule, helloEntry) = makeHelloModule()
+        let hello = try emit(helloModule, entry: helloEntry)
+        #expect(!String(decoding: hello, as: UTF8.self).contains("clock_time_get"))
+    }
+
+    @Test
     func runsSourceUppercaseHelperUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
