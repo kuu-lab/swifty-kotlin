@@ -1,4 +1,5 @@
 import ParserProofs.InlineLowering
+import ParserProofs.Runtime.InlineLoweringRuntime
 
 namespace ParserProofs.Tests.InlineLoweringExamples
 
@@ -26,3 +27,18 @@ example : resolve #[1, 2, 3, 1, 4] 2 = 2 := by
   decide +kernel
 
 end ParserProofs.Tests.InlineLoweringExamples
+
+namespace ParserProofs.Tests.InlinePrimitiveInvokeResultsWire
+
+open ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI
+
+private def absent : UInt64 := 0xffffffffffffffff
+
+#guard (run ⟨#[]⟩).valid == 1
+#guard (run ⟨#[0]⟩).valid == 0
+#guard (run ⟨#[5, 0, 0, absent, absent]⟩).valid == 0
+#guard (run ⟨#[0, absent, 0, absent, absent]⟩).valid == 0
+#guard (run ⟨#[0, 11, absent, absent, 42, 3, 12, 11, absent, absent]⟩).words == #[12, 42]
+#guard (run ⟨#[3, 12, absent, absent, 42, 4, 12, absent, absent, absent]⟩).words.isEmpty
+
+end ParserProofs.Tests.InlinePrimitiveInvokeResultsWire
