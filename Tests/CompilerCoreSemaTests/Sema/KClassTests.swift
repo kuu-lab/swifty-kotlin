@@ -26,6 +26,27 @@ struct KClassInvariantReceiverTests {
         #expect(calls.count == 3)
     }
 
+    @Test func javaPropertyUsesTheApplicableExtensionGetter() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        class Model
+        val KClass<Model>.java: String get() = "user property"
+        fun literal(): String = Model::class.java
+        fun typed(type: KClass<Model>): String = type.java
+        fun safe(type: KClass<Model>?): String? = type?.java
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let file = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(0)))
+        let property = try #require(sema.symbols.lookup(fqName: ["sample", "java"].map(ctx.interner.intern)))
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        let calls = sema.bindings.callBindings.filter { expression, binding in
+            ast.arena.exprRange(expression)?.start.file == file && binding.chosenCallee == getter
+        }
+        #expect(calls.count == 3)
+    }
+
     private static let arguments = ["Int", "Any", "out Any", "in Int", "*"]
     // Kotlin/JVM 2.3.10: row = actual argument, column = required argument.
     private static let accepted = [
@@ -624,6 +645,29 @@ struct KClassSingletonPropertyTests {
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
+    }
+
+    @Test func typeOfBootstrapUsesNormalTypeArgumentChecking() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KType
+        import kotlin.reflect.typeOf
+        import kotlin.reflect.typeOf as reflected
+        inline fun <reified T : CharSequence> bounded(): KType = reflected<T>()
+        fun direct(): KType = typeOf<String?>()
+        fun qualified(): KType = kotlin.reflect.typeOf<String>()
+        fun missing() = typeOf()
+        fun excess() = typeOf<String, Int>()
+        """, expecting: [
+            .anySeverity("KSWIFTK-SEMA-INFER", atLeast: true),
+            .anySeverity("KSWIFTK-SEMA-0002", atLeast: true),
+        ], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 2)
+        let sema = try #require(ctx.sema)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.wellKnownSymbols.reflectIntrinsic(for: $0.chosenCallee) == .typeOf
+        }
+        #expect(calls.count == 3)
+        #expect(calls.allSatisfy { $0.substitutedTypeArguments.count == 1 })
     }
 
     @Test func userTypeOfStillShadowsTheStdlibIntrinsic() throws {

@@ -5,6 +5,8 @@ import CompilerCore
 public final class CodegenPhase: CompilerPhase {
     public static let name = "Codegen"
 
+    static let targetKotlinLanguageVersion = (major: 2, minor: 4, patch: 20)
+
     private let session: LLVMBackendSession?
 
     public init() { session = nil }
@@ -237,7 +239,7 @@ public final class CodegenPhase: CompilerPhase {
         var manifestDict: [String: Any] = [
             "formatVersion": 2,
             "moduleName": ctx.options.moduleName,
-            "kotlinLanguageVersion": "2.4.20",
+            "kotlinLanguageVersion": "\(Self.targetKotlinLanguageVersion.major).\(Self.targetKotlinLanguageVersion.minor).\(Self.targetKotlinLanguageVersion.patch)",
             "compilerVersion": CompilerBuildInfo.version,
             "sourceVarargStorageABI": "array-v1",
             "target": targetString,
@@ -414,7 +416,13 @@ public final class CodegenPhase: CompilerPhase {
                 && !function.isInlineOnly
                 && !function.isSuspend
                 && !function.body.isEmpty
-                && Self.isMaterializableWasmFunction(function.symbol, symbols: sema.symbols)
+                && (Self.isMaterializableWasmFunction(function.symbol, symbols: sema.symbols)
+                    // Default-argument thunks use synthetic symbol IDs, not
+                    // ordinary Sema function declarations. Their link names
+                    // are recorded on the owning metadata declaration, and a
+                    // Wasm consumer needs the actual body just as it does for
+                    // a regular statically linked function.
+                    || (function.symbol.rawValue < 0 && functionName.hasSuffix("$default")))
             guard function.isInline || isInitBody || isStandaloneBody else {
                 continue
             }
@@ -457,6 +465,7 @@ public final class CodegenPhase: CompilerPhase {
                 }
                 functionsBySymbol[function.symbol] = function
             }
+            let functionValueFactories = WasmArchivedFunctionValueFactories(interner: ctx.interner)
             var worklist = initBodyFunctions + standaloneBodyFunctions
             var visited: Set<SymbolID> = []
             while let function = worklist.popLast() {
@@ -466,17 +475,35 @@ public final class CodegenPhase: CompilerPhase {
                 let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
                     ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
                     ?? function.body
+                var closureBodyParameterCounts: [KIRExprID: Int] = [:]
+                for case let .call(_, callee, arguments, _, _, _, _, _) in body {
+                    if let closure = functionValueFactories.closureBody(callee: callee, arguments: arguments) {
+                        closureBodyParameterCounts[closure.expression] = closure.parameterCount
+                    }
+                }
                 for instruction in body {
-                    guard let call = Self.calledFunctionSymbol(instruction),
-                          let targetFunction = functionsBySymbol[call.symbol],
-                          Self.isTransitiveWasmBodyDependency(
-                              call.symbol,
-                              symbols: sema.symbols,
-                              isDirectCall: call.isDirectCall
-                          ) else {
+                    let targetFunction: KIRFunction
+                    if let call = Self.calledFunctionSymbol(instruction),
+                       let calledFunction = functionsBySymbol[call.symbol],
+                       Self.isTransitiveWasmBodyDependency(
+                           call.symbol,
+                           symbols: sema.symbols,
+                           isDirectCall: call.isDirectCall
+                       ) {
+                        targetFunction = calledFunction
+                    } else if case let .constValue(result, .symbolRef(symbol)) = instruction,
+                              let expectedParameters = closureBodyParameterCounts[result],
+                              let closure = functionsBySymbol[symbol],
+                              closure.params.count == expectedParameters,
+                              !closure.isSuspend,
+                              !functionLinkInfo.unemittedFunctionSymbols.contains(symbol) {
+                        // Boxing a function value leaves its actual body address
+                        // in an argument, not in the compiler's direct call graph.
+                        targetFunction = closure
+                    } else {
                         continue
                     }
-                    let target = call.symbol
+                    let target = targetFunction.symbol
                     if !serializedSymbols.contains(target),
                        let linkName = functionLinkNamesBySymbol[target]
                            ?? sema.symbols.externalLinkName(for: target),
@@ -870,11 +897,15 @@ public final class CodegenPhase: CompilerPhase {
         var companionInitializerLinkNames: [SymbolID: String] = [:]
         var objectLazyInitializerLinkNames: [SymbolID: String] = [:]
         var enumStaticInitLinkNames: [SymbolID: String] = [:]
+        var emittedSourceBodySymbols: Set<SymbolID> = []
         for decl in module.arena.declarations {
             guard case let .function(function) = decl,
                   let linkName = functionLinkNamesBySymbol[function.symbol]
             else {
                 continue
+            }
+            if ctx.options.stdlibOnly, !function.isInlineOnly, !function.body.isEmpty {
+                emittedSourceBodySymbols.insert(function.symbol)
             }
             let functionName = ctx.interner.resolve(function.name)
             if let ownerID = Self.objectInitializerOwnerSymbolID(from: functionName) {
@@ -920,6 +951,9 @@ public final class CodegenPhase: CompilerPhase {
             interner: ctx.interner,
             functionLinkNames: functionLinkNamesBySymbol,
             inlineFunctionSymbols: inlineFunctionSymbols,
+            callableBodyOrigins: ctx.options.stdlibOnly ? MetadataEncoder.callableBodyOrigins(
+                ast: ctx.ast, sema: sema, emittedFunctions: emittedSourceBodySymbols
+            ) : [:],
             includeNonPublic: ctx.options.stdlibOnly,
             requiredNonPublicSymbols: requiredNonPublicSymbols,
             includeSynthetic: false,

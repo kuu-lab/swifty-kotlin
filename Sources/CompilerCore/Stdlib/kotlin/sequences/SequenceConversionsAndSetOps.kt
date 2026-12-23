@@ -510,30 +510,37 @@ private fun <T> buildRemovalElements(other: Sequence<T>): MutableList<T> {
     return elements
 }
 
-private fun <T> buildRemovalElements(other: Array<out T>): MutableList<T> {
-    val elements = mutableListOf<T>()
-    for (e in other) {
-        elements.add(e)
-    }
-    return elements
-}
+public operator fun <T> Sequence<T>.minus(elements: Iterable<T>): Sequence<T> =
+    minusRemoving(buildRemovalElements(elements))
 
-public operator fun <T> Sequence<T>.minus(other: Iterable<T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(other))
-
-public operator fun <T> Sequence<T>.minus(other: Sequence<T>): Sequence<T> {
+public operator fun <T> Sequence<T>.minus(elements: Sequence<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> {
-            val removalElements = buildRemovalElements(other)
+            val removalElements = buildRemovalElements(elements)
             if (removalElements.isEmpty()) return source.iterator()
             return source.minusRemoving(removalElements).iterator()
         }
     }
 }
 
-public operator fun <T> Sequence<T>.minus(other: Array<out T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(other))
+public operator fun <T> Sequence<T>.minus(elements: Array<out T>): Sequence<T> {
+    if (elements.isEmpty()) return this
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> = source.filterNot { item ->
+            // Read the live array at each predicate call. Kotlin's Array.indexOf
+            // compares the lookup value to the stored element, in that order.
+            var index = 0
+            var found = false
+            while (index < elements.size && !found) {
+                found = item == elements[index]
+                index++
+            }
+            found
+        }.iterator()
+    }
+}
 
 public fun <T> Sequence<T>.minusElement(element: T): Sequence<T> = minus(element)
 
@@ -627,15 +634,25 @@ public fun <T> Sequence<T>.constrainOnce(): Sequence<T> {
     }
 }
 
-// KSP-1356: migrated off the SyntheticSequenceResidualStubs registration
-// (HeaderHelpers+SyntheticSequenceResidualStubs.swift) onto bundled Kotlin
-// source. Mirrors the upstream formula (toMutableList().shuffled(random).asSequence())
-// so the result is a fixed one-time shuffle, not a per-iterator reshuffle.
-@KsSymbolName("kk_sequence_shuffled")
+// A stateful but lazy sequence: buffer on the first traversal, then choose
+// one element at a time. Each iterator owns a new buffer, and the supplied
+// random instance is shared just as in Kotlin's ordinary Sequence API.
 public fun <T> Sequence<T>.shuffled(): Sequence<T> = shuffled(Random.Default)
 
-@KsSymbolName("kk_sequence_shuffled_random")
-public fun <T> Sequence<T>.shuffled(random: Random): Sequence<T> = toMutableList().shuffled(random).asSequence()
+public fun <T> Sequence<T>.shuffled(random: Random): Sequence<T> = sequence {
+    val buffer = this@shuffled.toMutableList()
+    while (buffer.isNotEmpty()) {
+        val index = if (random === Random.Default) Random.Default.nextInt(buffer.size) else random.nextInt(buffer.size)
+        val last = buffer.removeAt(buffer.size - 1)
+        if (index < buffer.size) {
+            val selected = buffer[index]
+            buffer[index] = last
+            yield(selected)
+        } else {
+            yield(last)
+        }
+    }
+}
 
 public fun <T> Sequence<T>?.orEmpty(): Sequence<T> = this ?: emptySequence()
 
