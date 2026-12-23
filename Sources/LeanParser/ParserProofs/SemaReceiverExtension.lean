@@ -1,4 +1,4 @@
-import Std
+import Init
 
 set_option warningAsError true
 
