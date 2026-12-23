@@ -389,6 +389,23 @@ private fun case_sequence_of_generate() {
     println(chained)
 }
 
+private fun <T> Iterator<T>.identityThroughReceiver(): Iterator<T> = iterator()
+private fun case_iterator_identity_scope() {
+    val iter = listOf<Int?>(1, null, 3).iterator()
+    val view = iter.iterator()
+    println(iter === view)
+    println(iter === iter.identityThroughReceiver())
+    println(view.next())
+    println(iter.next())
+    val rest = mutableListOf<Int?>()
+    for (item in iter) rest.add(item)
+    println(rest)
+    println(view.hasNext())
+    val list = listOf(4, 5)
+    println(list.iterator().next())
+    println(list.iterator() === list.iterator())
+}
+
 private fun case_sequence_single() {
     println(sequenceOf(42).single())
     println(sequenceOf("only").single())
@@ -660,6 +677,8 @@ fun main() {
     case_sequence_nested_transform_lazy()
     println("[sequence_of_generate]")
     case_sequence_of_generate()
+    println("[iterator_identity_scope]")
+    case_iterator_identity_scope()
     println("[sequence_single]")
     case_sequence_single()
     println("[sequence_single_or_null]")
