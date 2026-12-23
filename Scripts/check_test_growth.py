@@ -10,7 +10,7 @@ RUNTIME_PIN = re.compile(
     r'\.contains\("(?:__)?kk_[A-Za-z0-9_]+"\)\)\s*$'
 )
 SIMPLE_WRAPPER = re.compile(
-    r'^[ \t]*@Test[ \t]*\n\s*func \w+\(\) throws \{\s*\n'
+    r'^[ \t]*@Test(?:[ \t]+|[ \t]*\n\s*)func \w+\(\) throws \{\s*\n'
     r'\s*let (?P<source>\w+) = try (?:CompilerTestSupport\.)?diffCaseSource'
     r'\("[\w.-]+\.kt"(?:, file: #filePath)?\)\s*\n'
     r'\s*try assertKotlinOutput\(\s*(?P=source),\s*'
