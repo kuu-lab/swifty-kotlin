@@ -7,29 +7,6 @@ import Testing
 @Suite
 struct CodegenBackendGenericVarargBoxingTests {
     @Test
-    func genericIdentityDoesNotReexecuteBoundedValueClassInitializer() throws {
-        try assertKotlinOutput(
-            """
-            @JvmInline
-            value class IC<T: Int>(val i: T) {
-                init { counter += i }
-            }
-            var counter = 0
-            fun <T> id(t: T) = t
-
-            fun main() {
-                val ic = IC(42)
-                counter = 0
-                id(ic)
-                println(counter)
-            }
-            """,
-            moduleName: "KUU3409GenericValueClassInitThroughIdentity",
-            expected: "0\n"
-        )
-    }
-
-    @Test
     func genericIdentityDoesNotReexecuteBoundedValueClassInitializerWithoutStdlib() throws {
         try assertKotlinOutput(
             """

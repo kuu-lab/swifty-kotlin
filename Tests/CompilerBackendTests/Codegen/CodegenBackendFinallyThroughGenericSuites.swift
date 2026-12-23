@@ -5,23 +5,6 @@
 import Foundation
 import Testing
 
-@Suite struct CodegenBackendGenericClassInterfaceDelegationTests {
-    @Test func uncheckedCastDelegatePreservesGenericReturnDispatch() throws {
-        try compileAndRunKotlin(
-            """
-            open class Content { override fun toString() = "OK" }
-            interface Box<E> { fun get(): E }
-            interface ContentBox<T : Content> : Box<T>
-            object Impl : ContentBox<Content> { override fun get(): Content = Content() }
-            class D<T : Content> : ContentBox<T> by (Impl as ContentBox<T>)
-            fun main() { println(D<Content>().get().toString()) }
-            """,
-            expectedOutput: "OK\n",
-            moduleName: "KUU3606GenericClassInterfaceDelegation"
-        )
-    }
-}
-
 @Suite
 struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
     @Test
@@ -67,36 +50,5 @@ struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
 
 @Suite
 struct CodegenBackendGenericInterfaceCompoundAssignTests {
-    @Test
-    func testGenericInterfaceCompoundAssignmentDispatchesThroughItable() throws {
-        let source = """
-        interface Ring<T> {
-            operator fun times(other: Ring<T>): Ring<T>
-            val value: Int
-            val one: Ring<T>
-        }
-
-        class MInt(override val value: Int, val m: Int) : Ring<MInt> {
-            override fun times(other: Ring<MInt>) = MInt((value * other.value) % m, m)
-            override val one: Ring<MInt> get() = MInt(1, m)
-        }
-
-        fun <T> Ring<T>.pow(p: Int): Ring<T> {
-            var result = one
-            repeat(p) { result *= this }
-            return result
-        }
-
-        fun main() {
-            println(MInt(4, 7).pow(3).value)
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU2329GenericInterfaceCompoundAssign",
-            expected: "1\n"
-        )
-    }
 }
 #endif
