@@ -3,6 +3,7 @@
 // DIFF_JVM_RUNTIME_PARITY: class
 
 import kotlin.reflect.KProperty
+import kotlin.reflect.KMutableProperty
 import kotlin.properties.ReadWriteProperty
 import kotlin.properties.Delegates
 import kotlin.OverloadResolutionByLambdaReturnType
@@ -354,6 +355,55 @@ private fun caseOwnedM10DelegatedInvokeAndLazyInterfaceBridges() {
     val delegated: Int by Immediate(); println(delegated)
 }
 
+private lateinit var ownedM10PrivateTop: String
+interface A { fun a(): Int }
+interface B { fun b(): Int }
+class OwnedM10PrivateImpl: A, B { override fun a(): Int = 1; override fun b(): Int = 2 }
+fun makeA(): A { println(10); return OwnedM10PrivateImpl() }
+fun makeB(): B { println(20); return OwnedM10PrivateImpl() }
+class Multiple: B by makeB(), A by makeA() {
+    fun ready(): Boolean = ::ownedM10PrivateTop.isInitialized
+}
+class Value {
+    var token: KProperty<*>? = null
+    operator fun provideDelegate(thisRef: Any?, p: KProperty<*>): Value { token = p; return this }
+    operator fun getValue(thisRef: Any?, p: KProperty<*>): Int {
+        println(p == token); println(p is KMutableProperty<*>); println(thisRef == null); return 42
+    }
+    operator fun setValue(thisRef: Any?, p: KProperty<*>, value: Int) { println(p == token) }
+}
+class OwnedM10PrivateOwner { var number: Int by Value() }
+private fun caseOwnedM10PrivateFieldsDelegateOrderAndMutableTokens() {
+    val multiple = Multiple(); println(multiple.a() + multiple.b()); println(multiple.ready())
+    ownedM10PrivateTop = "ok"; println(multiple.ready())
+    val owner = OwnedM10PrivateOwner(); println(owner.number); owner.number = 1
+    var local: Int by Value(); println(local); local = 1
+}
+
+@JvmInline value class Token(val n: Int)
+abstract class OwnedM11CallableBase { abstract fun echo(v: Token): Token }
+class OwnedM11CallableImpl: OwnedM11CallableBase() { override fun echo(v: Token): Token = v }
+class Cold { companion object { init { println("INIT") } } }
+fun ownedM11TokenEcho(v: Token): Token = v
+fun Token.many(p0: Int = 0, p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4, p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8, p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12, p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16, p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20, p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24, p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28, p29: Int = 29, p30: Int = 30, p31: Int = 31): Token = Token(n + p31)
+@JvmName("renamed") fun named(n: Int): Int = n + 1
+private fun caseOwnedM11LoweredCallableSignaturesAndClassInitialization() {
+    println(Cold::class.simpleName)
+    val f = ::ownedM11TokenEcho; println(f(Token(3))); println(f.call(Token(4)))
+    val ctor = ::Token; println(ctor.name); println(ctor(5)); println(ctor.call(6))
+    val renamed = ::named; println(renamed(8)); println(renamed.name)
+    val base: OwnedM11CallableBase = OwnedM11CallableImpl(); println(base.echo(Token(7))); println(Token(1).many())
+}
+
+@Retention(AnnotationRetention.RUNTIME)
+annotation class Narrow(val c: Char = '界', val b: Byte = -128, val s: Short = 32767, val chars: CharArray = ['A', '界'])
+@Narrow class OwnedNarrowSample
+const val LETTER: Char = '界'
+private fun caseOwnedM17NarrowAnnotationConstants() {
+    val a = OwnedNarrowSample::class.annotations[0] as Narrow
+    println(a.c); println(a.b); println(a.s); println(a.chars[1]); println(LETTER)
+}
+
 fun main() {
     println("[annotated_function_parameters]")
     caseAnnotatedFunctionParameters()
@@ -389,4 +439,10 @@ fun main() {
     caseOwnedM10StandardDelegatesAndInitializationOrder()
     println("[owned_m10_delegated_invoke_and_lazy_interface_bridges]")
     caseOwnedM10DelegatedInvokeAndLazyInterfaceBridges()
+    println("[owned_m10_private_fields_delegate_order_and_mutable_tokens]")
+    caseOwnedM10PrivateFieldsDelegateOrderAndMutableTokens()
+    println("[owned_m11_lowered_callable_signatures_and_class_initialization]")
+    caseOwnedM11LoweredCallableSignaturesAndClassInitialization()
+    println("[owned_m17_narrow_annotation_constants]")
+    caseOwnedM17NarrowAnnotationConstants()
 }
