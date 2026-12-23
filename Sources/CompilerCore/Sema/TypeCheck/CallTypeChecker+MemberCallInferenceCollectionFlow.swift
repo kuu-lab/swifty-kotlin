@@ -136,9 +136,7 @@ extension CallTypeChecker {
             interner: request.interner
         ) != nil
         let isActiveCollectionHOFName: Bool = {
-            guard request.knownNames.collectionHOFNames.contains(request.calleeName),
-                  request.calleeName != request.knownNames.zip
-            else { return false }
+            guard request.knownNames.collectionHOFNames.contains(request.calleeName) else { return false }
             if !isMutableListReceiver, request.knownNames.mutableListOnlyCollectionHOFNames.contains(request.calleeName) {
                 return false
             }
@@ -274,10 +272,10 @@ extension CallTypeChecker {
             return nil
         }
         let isIterableFilterFamilyHOF = [
-            "filterIndexedTo", "filterIsInstanceTo",
+            "filterIndexedTo",
             "filterNotNullTo", "filterNotTo", "filterTo",
         ].contains(calleeStr)
-            && (!isMapReceiver || request.knownNames.mapFilterFamilyHOFNames.contains(request.calleeName))
+            && !isMapReceiver
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
             && (isCollectionReceiver
                 || isSequenceReceiver
@@ -306,7 +304,7 @@ extension CallTypeChecker {
             && (isCollectionReceiver || isIterableReceiver || isMapReceiver)
             && (calleeStr == "onEach" || calleeStr == "onEachIndexed")
         let isIterableDropFamily = !isSequenceReceiver
-            && (calleeStr == "drop" || calleeStr == "dropWhile")
+            && calleeStr == "dropWhile"
             && (isCollectionReceiver || isIterableReceiver)
         let flow = MemberCallCollectionFlowContext(
             checker: self,
@@ -346,13 +344,9 @@ extension CallTypeChecker {
 
         if let inferredType = flow.inferMutableListMemberSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferAsFlowMemberSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
         if let inferredType = flow.inferZipMemberSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferToCollectionSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferFilterIsInstanceToSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferFilterNotNullToSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }

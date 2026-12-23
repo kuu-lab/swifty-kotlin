@@ -41,7 +41,8 @@ struct FrontendParallelBenchmarkTests {
     /// Run frontend with the given sources and jobs count, returning elapsed time.
     private func runFrontendTimed(
         sources: [String],
-        jobs: Int
+        jobs: Int,
+        includeStdlib: Bool = false
     ) throws -> (ctx: CompilationContext, elapsed: Double) {
         var paths: [String] = []
         let tempDir = FileManager.default.temporaryDirectory
@@ -58,7 +59,7 @@ struct FrontendParallelBenchmarkTests {
         }
 
         let flags = ["jobs=\(jobs)"]
-        let ctx = makeCompilationContext(inputs: paths, frontendFlags: flags, includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: paths, frontendFlags: flags, includeStdlib: includeStdlib)
 
         let start = Date()
         try LoadSourcesPhase().run(ctx)
@@ -66,6 +67,11 @@ struct FrontendParallelBenchmarkTests {
         try ParsePhase().run(ctx)
         try BuildASTPhase().run(ctx)
         let elapsed = Date().timeIntervalSince(start)
+        if !includeStdlib {
+            #expect(ctx.tokensByFile.count == paths.count)
+            #expect(ctx.syntaxTrees.count == paths.count)
+            #expect(ctx.ast?.sortedFiles.count == paths.count)
+        }
 
         return (ctx, elapsed)
     }
@@ -74,7 +80,7 @@ struct FrontendParallelBenchmarkTests {
 
     @Test func testPerFileFrontendResultsPopulatedForAllFiles() throws {
         let sources = generateSources(count: 5)
-        let (ctx, _) = try runFrontendTimed(sources: sources, jobs: 1)
+        let (ctx, _) = try runFrontendTimed(sources: sources, jobs: 1, includeStdlib: true)
 
         // 5 user files + auto-loaded .kt files + residual bundled stdlib files
         let totalFileCount = ctx.tokensByFile.count
@@ -90,7 +96,7 @@ struct FrontendParallelBenchmarkTests {
 
     @Test func testPerFileFrontendResultsPopulatedInParallelMode() throws {
         let sources = generateSources(count: 5)
-        let (ctx, _) = try runFrontendTimed(sources: sources, jobs: 4)
+        let (ctx, _) = try runFrontendTimed(sources: sources, jobs: 4, includeStdlib: true)
 
         // 5 user files + auto-loaded .kt files + residual bundled stdlib files
         let totalFileCount = ctx.tokensByFile.count
@@ -221,7 +227,7 @@ struct FrontendParallelBenchmarkTests {
         for (flags, expected, note) in cases {
             let options = CompilerOptions(
                 moduleName: "M", inputs: [], outputPath: "/tmp/out", emit: .kirDump,
-                target: defaultTargetTriple(), frontendFlags: flags
+                target: defaultTargetTriple(), frontendFlags: flags, includeStdlib: false
             )
             #expect(options.frontendJobs == expected, "\(note): flags=\(flags)")
         }

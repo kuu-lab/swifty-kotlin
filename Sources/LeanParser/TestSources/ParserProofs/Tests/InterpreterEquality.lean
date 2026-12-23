@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.InterpreterEquality
+import ParserProofs.Runtime.InterpreterDispatchRuntime
 
 namespace ParserProofs.Tests.InterpreterEquality
 

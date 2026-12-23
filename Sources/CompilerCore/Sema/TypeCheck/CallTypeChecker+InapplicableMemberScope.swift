@@ -14,7 +14,7 @@ extension CallTypeChecker {
         locals: LocalBindings
     ) -> (candidates: [SymbolID], excludedMembers: Set<SymbolID>, knownApplicableMembers: Set<SymbolID>) {
         let ordinary = scopeCallCandidatesConsideringImplicitReceivers(named: name, ctx: ctx)
-        let original = applicableImplicitZeroArgumentExtensionTier(
+        let original = applicableImplicitExtensionTier(
             ordinary, named: name, args: args, range: range,
             explicitTypeArgs: explicitTypeArgs, ctx: ctx, locals: locals
         ) ?? ordinary
@@ -163,7 +163,7 @@ extension CallTypeChecker {
         }
     }
 
-    private func applicableImplicitZeroArgumentExtensionTier(
+    private func applicableImplicitExtensionTier(
         _ original: [SymbolID],
         named name: InternedString,
         args: [CallArgument],
@@ -172,7 +172,7 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: LocalBindings
     ) -> [SymbolID]? {
-        guard args.isEmpty, explicitTypeArgs.isEmpty, locals[name] == nil,
+        guard explicitTypeArgs.isEmpty, locals[name] == nil,
               !original.isEmpty, original.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }),
               let file = ctx.currentASTFile
         else { return nil }
@@ -184,7 +184,29 @@ extension CallTypeChecker {
             return nil
         }
 
-        let call = CallExpr(range: range, calleeName: name, args: [])
+        // Boolean and String inputs have a fixed final type. Leave numeric
+        // literals, contextual arguments and potentially narrowed local
+        // types to ordinary argument preparation rather than pretyping them.
+        var callArgs: [CallArg] = []
+        for argument in args {
+            guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
+            let type: TypeID
+            switch ctx.ast.arena.expr(argument.expr) {
+            case .boolLiteral:
+                type = sema.types.booleanType
+            case .stringLiteral:
+                type = sema.types.stringType
+            case let .nameRef(localName, _):
+                guard let known = locals[localName]?.type,
+                      known == sema.types.booleanType || known == sema.types.stringType
+                else { return nil }
+                type = known
+            default:
+                return nil
+            }
+            callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
+        }
+        let call = CallExpr(range: range, calleeName: name, args: callArgs)
         for entry in ctx.implicitReceiverMemberLookupEntries() {
             let tier = ctx.valueScopeLookup(name, matching: { candidate in
                 guard isScopeExtensionCandidate(candidate, ctx: ctx),

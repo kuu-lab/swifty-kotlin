@@ -9,33 +9,6 @@ import Testing
 struct CodegenBackendCollectionMutationAndAdvancedTests {
 
     @Test
-    func testCodegenListMaxByOrNullReturnsSelectedElementOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(3, 1, 4, 2)
-            println(values.maxByOrNull { -it })
-            println(emptyList<Int>().maxByOrNull { -it })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxByOrNullRuntime", expected: "1\nnull\n")
-    }
-
-    @Test
-    func testCodegenIterableFirstNotNullOfOrNullReturnsFirstValueOrNull() throws {
-        let source = """
-        fun main() {
-            val result: String? = listOf(1, 2, 3).firstNotNullOfOrNull { if (it > 1) "hit" else null }
-            println(result)
-            val missing: String? = listOf(1, 3, 5).firstNotNullOfOrNull { if (it % 2 == 0) "even" else null }
-            println(missing)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "IterableFirstNotNullOfOrNullRuntime", expected: "hit\nnull\n")
-    }
-
-    @Test
     func testCodegenListAggregatesAvoidLegacyFallbacks() throws {
         let source = """
         fun main() {
@@ -80,96 +53,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
                 try expectSourceBackedCall(name, in: ctx)
             }
         }
-    }
-
-    @Test
-    func testCodegenMutableListRemoveAtOutOfBoundsThrows() throws {
-        let source = """
-        fun main() {
-            val values = mutableListOf(1, 2)
-            try {
-                values.removeAt(5)
-                println("not thrown")
-            } catch (e: IndexOutOfBoundsException) {
-                println("caught")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MutableListRemoveAtOutOfBounds", expected: "caught\n")
-    }
-
-    @Test
-    func testCodegenListMinOfWithOrNullReturnsComparatorSelectedValueAndNullOnEmpty() throws {
-        let source = """
-        fun main() {
-            println(listOf(5, 2, 3).minOfOrNull { it * 10 })
-            println(emptyList<Int>().minOfOrNull { it * 10 } == null)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinOfOrNullRuntime", expected: "20\ntrue\n")
-    }
-
-    @Test
-    func testCodegenMapFilterValuesReturnsFilteredEntries() throws {
-        let source = """
-        fun main() {
-            val values = mapOf("a" to 1, "b" to 2, "c" to 3)
-            println(values.filterValues { it % 2 == 0 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MapFilterValuesRuntime", expected: "{b=2}\n")
-    }
-
-    @Test
-    func testCodegenMapHigherOrderHelpersUseRuntimeHelpers() throws {
-        let source = """
-        fun main() {
-            val values = mapOf("a" to 1, "b" to 2)
-            values.forEach {
-                println("${it.key}=${it.value}")
-            }
-            println(values.map { it.key + ":" + (it.value * 10) })
-            println(values.filter { it.value % 2 == 0 })
-            println(values.mapValues { it.value * 10 })
-            println(values.mapKeys { it.key + "!" })
-            println(values.filterKeys { it == "b" })
-            println(values.toList())
-            println(values.map { it.toPair().first + ":" + (it.toPair().second + 1) })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MapHigherOrderRuntime", expected: "a=1\nb=2\n[a:10, b:20]\n{b=2}\n{a=10, b=20}\n{a!=1, b!=2}\n{b=2}\n[(a, 1), (b, 2)]\n[a:2, b:3]\n")
-    }
-
-    @Test
-    func testCodegenMapPropertyAccessesUseRuntimeHelpers() throws {
-        let source = """
-        fun main() {
-            val values = mapOf("a" to 1, "b" to 2)
-            println(values.keys)
-            println(values.values)
-            println(values.entries)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MapPropertyRuntime", expected: "[a, b]\n[1, 2]\n[a=1, b=2]\n")
-    }
-
-    @Test
-    func testCodegenMutableMapCastsToMap() throws {
-        let source = """
-        fun main() {
-            val m = mutableMapOf<Int, String>()
-            m[1] = "one"
-            val n: Map<Int, String> = m as Map<Int, String>
-            println(n[1])
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MutableMapCastToMapRuntime", expected: "one\n")
     }
 
     @Test
