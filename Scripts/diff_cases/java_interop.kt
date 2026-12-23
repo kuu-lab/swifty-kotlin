@@ -12,6 +12,7 @@ import kotlin.uuid.toKotlinUuid
 import kotlin.uuid.getUuid
 import kotlin.uuid.putUuid
 import java.nio.ByteBuffer
+import kotlin.reflect.KClass
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
@@ -187,7 +188,78 @@ private fun caseKUU2296JavaNoSuchElementException() {
     }
 }
 
+private fun ClassMappingProbemapped(type: java.lang.Class<String>): KClass<String> = type.kotlin
+private fun ClassMappingProbeprimitive(type: KClass<Int>): java.lang.Class<Int>? = type.javaPrimitiveType
+private fun <T : Any> ClassMappingProbegeneric(type: java.lang.Class<T>): KClass<T> = type.kotlin
+
+private class ClassMappingProbeMappingSample
+
+private fun caseJvmClassMappingIssue2062() {
+    println(ClassMappingProbemapped("value".javaClass) == String::class)
+    val integer = ClassMappingProbeprimitive(Int::class)
+    println(integer != null)
+    println(integer!!.kotlin == Int::class)
+    println(integer === ClassMappingProbeprimitive(Int::class))
+    println(ClassMappingProbegeneric(integer) == Int::class)
+    val erased: Any = integer
+    println(erased is java.lang.Class<*>)
+    println((erased as java.lang.Class<Int>).kotlin == Int::class)
+    println(Boolean::class.javaPrimitiveType!!.kotlin == Boolean::class)
+    println(Byte::class.javaPrimitiveType!!.kotlin == Byte::class)
+    println(Short::class.javaPrimitiveType!!.kotlin == Short::class)
+    println(Long::class.javaPrimitiveType!!.kotlin == Long::class)
+    println(Char::class.javaPrimitiveType!!.kotlin == Char::class)
+    println(Float::class.javaPrimitiveType!!.kotlin == Float::class)
+    println(Double::class.javaPrimitiveType!!.kotlin == Double::class)
+    println(String::class.javaPrimitiveType == null)
+    println(Unit::class.javaPrimitiveType == null)
+    println(UInt::class.javaPrimitiveType == null)
+    println(ClassMappingProbeMappingSample::class.javaPrimitiveType == null)
+    println(ClassMappingProbeMappingSample().javaClass.kotlin == ClassMappingProbeMappingSample::class)
+    println(Nothing::class.javaPrimitiveType != null)
+    println(Nothing::class.javaPrimitiveType!!.kotlin == Nothing::class)
+    try {
+        String::class.javaPrimitiveType!!
+        println("unexpected")
+    } catch (e: NullPointerException) {
+        println("null rejected")
+    }
+}
+
+private class ClassMappingProbeJavaClassIdentityBox(val value: Int)
+
+private fun caseJavaClassHandlesAreInternedForSameRuntimeType() {
+    println(ClassMappingProbeJavaClassIdentityBox(5).javaClass == ClassMappingProbeJavaClassIdentityBox(6).javaClass)
+    println(ClassMappingProbeJavaClassIdentityBox(5).javaClass === ClassMappingProbeJavaClassIdentityBox(6).javaClass)
+    println(5.javaClass == 6.javaClass)
+    println(5.javaClass === 6.javaClass)
+    println("x".javaClass == "y".javaClass)
+    println("x".javaClass === "y".javaClass)
+}
+
+private fun ClassMappingProbebox(): String {
+    val voidClass = Void::class
+    val primitiveClass = voidClass.javaPrimitiveType
+    val nothingClass = Nothing::class
+    val nothingPrimitiveClass = nothingClass.javaPrimitiveType
+    return if (primitiveClass?.kotlin == voidClass && nothingPrimitiveClass?.kotlin == nothingClass) {
+        "OK"
+    } else {
+        "FAIL"
+    }
+}
+
+private fun caseJvmClassMappingIssue2391() {
+    println(ClassMappingProbebox())
+}
+
 fun main() {
+    println("[jvm_class_mapping]")
+    caseJvmClassMappingIssue2062()
+    println("[java_class_identity]")
+    caseJavaClassHandlesAreInternedForSameRuntimeType()
+    println("[java_void_primitive_type]")
+    caseJvmClassMappingIssue2391()
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
