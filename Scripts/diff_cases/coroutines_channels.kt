@@ -1,3 +1,6 @@
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -530,7 +533,25 @@ private fun caseCoroutineExecutorAdapters() {
     })
 }
 
+private fun caseMigratedDurationFactoryTimeout() = runBlocking {
+    println(1.milliseconds.inWholeNanoseconds)
+    println(1L.milliseconds.inWholeNanoseconds)
+    println(1.0.milliseconds.inWholeNanoseconds)
+    println(0.milliseconds.inWholeNanoseconds)
+    println((-1).milliseconds.inWholeNanoseconds)
+    println(1.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(1L.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(1.0.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(withTimeoutOrNull(1.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1L.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1.0.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1000.milliseconds) { 42 })
+}
+
 fun main() {
+    println("[migrated_duration_factory_timeout]")
+    caseMigratedDurationFactoryTimeout()
+
     println("[nested_dispatcher_results]")
     caseNestedDispatcherResults()
     println("[coroutine_executor_adapters]")
