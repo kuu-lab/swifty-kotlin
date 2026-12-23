@@ -465,7 +465,20 @@ private fun caseLongDownTo() {
     println(DownToBox(9).downTo(other = 2))
 }
 
+private fun caseOwnCharSurrogatePredicates() {
+    println('\uD7FF'.isHighSurrogate())
+    println('\uD800'.isHighSurrogate())
+    println('\uDBFF'.isHighSurrogate())
+    println('\uDC00'.isHighSurrogate())
+    println('\uDBFF'.isLowSurrogate())
+    println('\uDC00'.isLowSurrogate())
+    println('\uDFFF'.isLowSurrogate())
+    println('\uE000'.isLowSurrogate())
+}
+
 fun main() {
+    println("[own_char_surrogate_predicates]")
+    caseOwnCharSurrogatePredicates()
     println("[own_boolean_not_member_matches_unary_not]")
     caseOwnBooleanNotMemberMatchesUnaryNot()
     println("[own_math_surface]")
