@@ -69,9 +69,9 @@ public class Result<out T> {
     public inline fun <R> mapCatching(transform: (T) -> R): Result<R> =
         if (isSuccess) runCatching { transform(getOrThrow()) } else this as Result<R>
 
-    public inline fun <R> fold(successTransform: (T) -> R, failureTransform: (Throwable) -> R): R {
+    public inline fun <R> fold(onSuccess: (T) -> R, onFailure: (Throwable) -> R): R {
         val exception = exceptionOrNull()
-        return if (exception == null) successTransform(getOrThrow()) else failureTransform(exception)
+        return if (exception == null) onSuccess(getOrThrow()) else onFailure(exception)
     }
 
     public inline fun onSuccess(action: (T) -> Unit): Result<T> {

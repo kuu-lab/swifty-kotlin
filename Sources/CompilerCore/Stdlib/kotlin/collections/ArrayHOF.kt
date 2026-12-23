@@ -1,6 +1,6 @@
 package kotlin.collections
 
-public inline fun <T, R> Array<T>.map(transform: (T) -> R): List<R> {
+public inline fun <T, R> Array<out T>.map(transform: (T) -> R): List<R> {
     val result = mutableListOf<R>()
     var i = 0
     val sz = this.size
@@ -58,7 +58,7 @@ public fun <T, R> Array<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     return result
 }
 
-public inline fun <T> Array<T>.forEach(action: (T) -> Unit) {
+public inline fun <T> Array<out T>.forEach(action: (T) -> Unit) {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -93,7 +93,7 @@ public fun <T> Array<T>.joinTo(
     transform: (T) -> Any
 ): StringBuilder = this.asList().joinTo(buffer, separator, prefix, postfix, limit, truncated) { transform(it).toString() }
 
-public fun <T> Array<T>.joinToString(
+public fun <T> Array<out T>.joinToString(
     separator: CharSequence = ", ",
     prefix: CharSequence = "",
     postfix: CharSequence = "",
@@ -101,7 +101,7 @@ public fun <T> Array<T>.joinToString(
     truncated: CharSequence = "..."
 ): String = this.asList().joinToString(separator, prefix, postfix, limit, truncated)
 
-public fun <T> Array<T>.joinToString(
+public fun <T> Array<out T>.joinToString(
     separator: CharSequence = ", ",
     prefix: CharSequence = "",
     postfix: CharSequence = "",
