@@ -579,6 +579,28 @@ private fun caseOwnedM16SAMDefaultTokensAndReferenceEquality() {
     println((n.ref()(arrayOf(1)) as Array<Int>)[0])
 }
 
+fun sequence(block: () -> Int): Int = block()
+fun iterator(block: () -> Int): Int = block()
+private fun caseOwnedM21UserFunctionsShadowBuilderNames() { println(sequence { 42 }); println(iterator { 43 }) }
+
+lateinit var top: String
+class OwnedLateinitBox {
+    lateinit var text: String
+    fun ready(): Boolean = this::text.isInitialized
+}
+private fun caseOwnedM10LateinitFieldsLocalsAndInitializationQuery() {
+    val box = OwnedLateinitBox()
+    println(::top.isInitialized); println(box.ready())
+    try { println(top) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    try { println(box.text) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    top = "top"; box.text = "member"
+    println(::top.isInitialized); println(box.ready()); println(top); println(box.text)
+    lateinit var local: String
+    val read = { local }
+    try { println(read()) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    local = "local"; println(read())
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -628,4 +650,8 @@ fun main() {
     caseOwnedSamConstructorsConversionsGenericsAndDefaultMethods()
     println("[owned_m16_s_a_m_default_tokens_and_reference_equality]")
     caseOwnedM16SAMDefaultTokensAndReferenceEquality()
+    println("[owned_m21_user_functions_shadow_builder_names]")
+    caseOwnedM21UserFunctionsShadowBuilderNames()
+    println("[owned_m10_lateinit_fields_locals_and_initialization_query]")
+    caseOwnedM10LateinitFieldsLocalsAndInitializationQuery()
 }
