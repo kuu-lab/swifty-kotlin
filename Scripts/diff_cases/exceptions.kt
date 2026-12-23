@@ -482,6 +482,24 @@ private fun caseThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch() {
     println("done")
 }
 
+private fun <R> useThroughCallback(resource: java.io.Closeable, block: (java.io.Closeable) -> R): R =
+    resource.use(block)
+
+private fun caseCloseableCallbackSuppression() {
+    val primary = Throwable("callback")
+    val close = Throwable("close")
+    val resource = object : java.io.Closeable {
+        override fun close() { throw close }
+    }
+    try {
+        useThroughCallback(resource) { throw primary }
+    } catch (caught: Throwable) {
+        val suppressed = caught.suppressed
+        println(if (caught === primary) "primary" else "wrong failure")
+        println(if (suppressed.size == 1 && suppressed[0] === close) "close suppressed" else "missing suppression")
+    }
+}
+
 private fun caseAutoCloseableFactory() {
     var closed = 0
     val resource: AutoCloseable = AutoCloseable {
@@ -633,6 +651,8 @@ fun main() {
     caseNestedTryFinallyInnerBeforeOuterCatch()
     println("[throwing_call_in_catch_body_runs_finally_before_outer_catch]")
     caseThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch()
+    println("[closeable_callback_suppression]")
+    caseCloseableCallbackSuppression()
     println("[auto_closeable_factory]")
     caseAutoCloseableFactory()
     println("[nullable_auto_closeable_use]")
