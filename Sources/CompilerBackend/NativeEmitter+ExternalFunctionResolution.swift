@@ -49,8 +49,9 @@ extension NativeEmitter.FunctionEmissionContext {
         ) else {
             return nil
         }
-        let externalValue = bindings.getNamedFunction(module: llvmModule, name: effectiveName)
-            ?? bindings.addFunction(module: llvmModule, name: effectiveName, functionType: externalType)
+        let externalValue = internalFunctions.externalFunctionValue(
+            named: effectiveName, functionType: externalType, bindings: bindings, module: llvmModule
+        )
         guard let externalValue else {
             return nil
         }
@@ -75,8 +76,9 @@ extension NativeEmitter.FunctionEmissionContext {
         ) else {
             return nil
         }
-        let externalValue = bindings.getNamedFunction(module: llvmModule, name: calleeName)
-            ?? bindings.addFunction(module: llvmModule, name: calleeName, functionType: externalType)
+        let externalValue = internalFunctions.externalFunctionValue(
+            named: calleeName, functionType: externalType, bindings: bindings, module: llvmModule
+        )
         guard let externalValue else {
             return nil
         }
@@ -164,11 +166,8 @@ extension NativeEmitter.FunctionEmissionContext {
         appendThrownChannel _: Bool
     ) -> (symbol: SymbolID, function: NativeEmitter.LLVMFunction)? {
         let lookupKey = NativeEmitter.FunctionLookupKey(name: calleeName, parameterCount: argumentCount)
-        let candidates = internalFunctionsByLookupKey[lookupKey, default: []].compactMap { candidate -> (symbol: SymbolID, function: NativeEmitter.LLVMFunction, parameters: [TypeID])? in
-            guard let llvmFunction = internalFunctions[candidate.symbol] else {
-                return nil
-            }
-            return (candidate.symbol, llvmFunction, candidate.params.map(\.type))
+        let candidates = internalFunctionsByLookupKey[lookupKey, default: []].filter {
+            internalFunctions.contains($0.symbol)
         }
         guard !candidates.isEmpty else {
             return nil
@@ -176,13 +175,14 @@ extension NativeEmitter.FunctionEmissionContext {
 
         let decision = requireLeanResult(LeanUnnamedInternalFunctionResolver.select(
             argumentTypes: argumentTypes,
-            candidates: candidates.map(\.parameters)
+            candidates: candidates.map { $0.params.map(\.type) }
         ))
         guard case let .selected(index) = decision, candidates.indices.contains(index) else {
             return nil
         }
         let selectedCandidate = candidates[index]
-        return (selectedCandidate.symbol, selectedCandidate.function)
+        guard let selectedFunction = internalFunctions[selectedCandidate.symbol] else { return nil }
+        return (selectedCandidate.symbol, selectedFunction)
     }
 
     func internalSignature(for symbol: SymbolID?) -> (parameters: [TypeID], returnType: TypeID)? {
