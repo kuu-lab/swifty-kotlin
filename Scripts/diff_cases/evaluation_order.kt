@@ -268,6 +268,62 @@ private fun caseBlockGetterIndependentType() {
     println(allDone as Any)
 }
 
+private fun caseMeasureTimeMillisBlockBodyExecutes() {
+    var executed = false
+    val elapsed = kotlin.system.measureTimeMillis {
+        executed = true
+    }
+    println(executed)
+    println(elapsed >= 0)
+}
+
+private fun caseMeasureTimeMillisNestedCalls() {
+    val outer = kotlin.system.measureTimeMillis {
+        val inner = kotlin.system.measureTimeMillis {
+            var x = 0
+            for (i in 1..10) x += i
+        }
+        println(inner >= 0)
+    }
+    println(outer >= 0)
+}
+
+private fun throwMeasureTimeMillisFixture() {
+    throw IllegalStateException("boom")
+}
+
+private fun caseMeasureTimeMillisPropagatesExceptionFromBlock() {
+    try {
+        kotlin.system.measureTimeMillis(::throwMeasureTimeMillisFixture)
+        println("not reached")
+    } catch (e: IllegalStateException) {
+        println("caught " + e.message)
+    }
+    try {
+        kotlin.system.measureTimeMillis { throw IllegalStateException("lambda") }
+    } catch (e: IllegalStateException) {
+        println("caught " + e.message)
+    }
+}
+
+private fun caseMeasureTimeMillisReturnsNonNegativeLong() {
+    val elapsed = kotlin.system.measureTimeMillis {
+        var sum = 0L
+        for (i in 1..100) sum += i
+    }
+    println(elapsed >= 0)
+}
+
+private fun caseMeasureTimeMillisSideEffectsAreVisible() {
+    var counter = 0
+    kotlin.system.measureTimeMillis {
+        counter += 1
+        counter += 1
+        counter += 1
+    }
+    println(counter)
+}
+
 fun combine(a: Int, b: Int): String = "$a,$b"
 
 fun returnBeforeFinally(): Int {
@@ -324,6 +380,16 @@ fun main() {
     println("[indexed_compound_mixed_floating]")
     caseIndexedCompoundMixedFloating()
     caseIndexedMixedArithmetic()
+    println("[MeasureTimeMillisBlockBodyExecutes]")
+    caseMeasureTimeMillisBlockBodyExecutes()
+    println("[MeasureTimeMillisNestedCalls]")
+    caseMeasureTimeMillisNestedCalls()
+    println("[MeasureTimeMillisPropagatesExceptionFromBlock]")
+    caseMeasureTimeMillisPropagatesExceptionFromBlock()
+    println("[MeasureTimeMillisReturnsNonNegativeLong]")
+    caseMeasureTimeMillisReturnsNonNegativeLong()
+    println("[MeasureTimeMillisSideEffectsAreVisible]")
+    caseMeasureTimeMillisSideEffectsAreVisible()
 }
 
 private class LoweredSlots(private val trace: MutableList<String>) {
