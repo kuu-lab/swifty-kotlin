@@ -648,6 +648,19 @@ private fun case_list_of() {
     }
 }
 
+private fun caseDeclaredMapCountJvm() {
+    val input: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null, 9 to "nine")
+    val filter: (Map.Entry<Number, String?>) -> Boolean = { it.value == null }
+    println(input.count())
+    println(input.count(predicate = filter))
+    println(input.count(predicate = { it.key.toInt() > 2 }))
+    val missing: Map<out Number, String?>? = null
+    println(missing?.count())
+    println(emptyMap<Int, String>().count())
+    println(listOf(1, 2, 3).count { it > 1 })
+    println(sequenceOf(1, 2, 3).count())
+}
+
 private fun casePrimitiveArrayScalarEndpoints() {
     val bytes = byteArrayOf(-128, 127)
     val emptyBytes = byteArrayOf()
@@ -1185,6 +1198,8 @@ fun main() {
     caseArrayElementAtOrNullInline()
     println("[list_partition]")
     case_list_partition()
+    println("[jvm_declared_map_count]")
+    caseDeclaredMapCountJvm()
     println("[list_plus_minus]")
     case_list_plus_minus()
     println("[iterable_sorted_with_comparator]")

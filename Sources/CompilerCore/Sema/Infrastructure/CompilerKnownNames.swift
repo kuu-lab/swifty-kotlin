@@ -1585,7 +1585,6 @@ package struct KnownCompilerNames {
         // bundled declarations and their exact result types.
         mapMembers = Set([
             "contains",
-            "count",
             "iterator",
             "filter",
             "firstNotNullOf",
