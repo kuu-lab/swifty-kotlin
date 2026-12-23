@@ -501,18 +501,6 @@ extension CallTypeChecker {
                 return finalType
             }
         }
-        if request.args.count == 1, request.calleeStr == "digitToIntOrNull" {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if receiverTypeForCheck == request.sema.types.charType {
-                _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: request.sema.types.intType)
-                let resultType = request.sema.types.makeNullable(request.sema.types.intType)
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
         do {
             let receiverTypeForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
