@@ -8,6 +8,7 @@ private struct SyntheticStubRegistryEntry {
 struct SyntheticDelegateStubRegistryContext {
     let kotlinPkg: [InternedString]
     let bundledIndex: BundledDeclarationIndex
+    let importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)?
     let nativeSourceIndex: BundledDeclarationIndex
     let skipStats: SyntheticStubSkipStatsCollector
     let projectsCoroutineContextIsActive: Bool
@@ -44,14 +45,12 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 types: types,
                 interner: interner,
                 bundledIndex: context.bundledIndex,
+                importedStdlibTopLevelFunctionExtension: context.importedStdlibTopLevelFunctionExtension,
                 skipStats: context.skipStats
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "KFunctionParametersPatch") { phase, symbols, types, interner, _ in
             phase.patchKFunctionParametersType(symbols: symbols, types: types, interner: interner)
-        },
-        SyntheticDelegateStubRegistryEntry(name: "KTypeArgumentsPatch") { phase, symbols, types, interner, _ in
-            phase.patchKTypeArgumentsType(symbols: symbols, types: types, interner: interner)
         },
         SyntheticDelegateStubRegistryEntry(name: "KTypeParameterUpperBoundsPatch") { phase, symbols, types, interner, _ in
             phase.patchKTypeParameterUpperBoundsType(symbols: symbols, types: types, interner: interner)
@@ -85,8 +84,10 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "Duration") { phase, symbols, types, interner, _ in
             phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "InstantRuntimeBridges") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticInstantStubs(symbols: symbols, types: types, interner: interner)
+        SyntheticDelegateStubRegistryEntry(name: "InstantRuntimeBridges") { phase, symbols, types, interner, context in
+            phase.registerSyntheticInstantStubs(
+                symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex
+            )
         },
         SyntheticDelegateStubRegistryEntry(name: "ExperimentalTimeAnchors") { phase, symbols, types, interner, context in
             phase.registerSyntheticExperimentalTimeStubs(symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex)
@@ -126,8 +127,11 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
             ) else { return }
             phase.patchKMutableProperty1FunctionSupertype(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticJavaIOStreamStubs(symbols: symbols, types: types, interner: interner)
+        SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, context in
+            phase.registerSyntheticJavaIOStreamStubs(
+                symbols: symbols, types: types, interner: interner,
+                isJVMTarget: context.isJVMTarget, bundledIndex: context.bundledIndex
+            )
         },
         SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, context in
             phase.registerSyntheticCoercionStubs(

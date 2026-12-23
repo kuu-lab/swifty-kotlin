@@ -118,6 +118,12 @@ public fun String.slice(indices: IntRange): String {
     return __jvmSubstring(this, indices.start, indices.endInclusive + 1)
 }
 public fun String.substring(range: IntRange): String = __jvmSubstring(this, range.start, range.endInclusive + 1)
+
+public fun CharSequence.substring(range: IntRange): String =
+    this.subSequence(range.start, range.endInclusive + 1).toString()
+
+public fun CharSequence.subSequence(range: IntRange): CharSequence =
+    this.subSequence(range.start, range.endInclusive + 1)
 public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
     val result = StringBuilder()
     for (index in indices) {
@@ -190,15 +196,8 @@ public fun String.toLongOrNull(radix: Int = 10): Long? {
 }
 
 public fun String.toFloat(): Float = __jvmParseFloat(this)
-public fun String.toFloatOrNull(): Float? {
-    try { return __jvmParseFloat(this) } catch (error: NumberFormatException) { return null }
-}
 
 public fun String.toDouble(): Double = __jvmParseDouble(this)
-public fun String.toDoubleOrNull(): Double? {
-    try { return __jvmParseDouble(this) } catch (error: NumberFormatException) { return null }
-}
-
 
 private fun charsEqual(a: Char, b: Char, ignoreCase: Boolean): Boolean {
     if (a == b) return true

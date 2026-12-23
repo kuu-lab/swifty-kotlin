@@ -1,4 +1,4 @@
-import ParserProofs.ClassBodyInitOrder
+import ParserProofs.ClassInitializationPlans
 
 namespace ParserProofs.Runtime.ClassBodyInitOrder
 
