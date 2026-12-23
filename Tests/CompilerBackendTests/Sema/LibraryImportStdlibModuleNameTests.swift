@@ -26,6 +26,7 @@ struct LibraryImportStdlibModuleNameTests {
                 inputs: [path],
                 moduleName: "StdlibModuleNameApp",
                 emit: .kirDump,
+                includeStdlib: true,
                 stdlibLibraryPath: libDir.path
             )
 
@@ -64,6 +65,7 @@ struct LibraryImportStdlibModuleNameTests {
                 inputs: [path],
                 moduleName: "NoStdlibPathApp",
                 emit: .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: false
             )
 
@@ -95,6 +97,7 @@ struct LibraryImportStdlibModuleNameTests {
                 inputs: [path],
                 moduleName: "MergeAfterDeleteApp",
                 emit: .kirDump,
+                includeStdlib: true,
                 stdlibLibraryPath: libDir.path
             )
 
