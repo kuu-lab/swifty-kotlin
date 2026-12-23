@@ -305,6 +305,113 @@ private fun caseUnsignedComparisonAndToStringUIntUnaffected() {
     println(big.toString())
 }
 
+private class UnsignedArrayNullableExtremaKey(val label: String, val comparisons: StringBuilder) : Comparable<UnsignedArrayNullableExtremaKey> {
+    override fun compareTo(other: UnsignedArrayNullableExtremaKey): Int {
+        comparisons.append(label).append(":").append(other.label).append(";")
+        return 0
+    }
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayNullableExtremaNonlocal(values: UIntArray): String {
+    values.maxOfOrNull { if (it > 5u) return "exit:$it"; it }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayNullableSelectorExtrema() {
+    val ubyteValues = ubyteArrayOf(255u, 0u, 255u)
+    val ubyteEmpty = ubyteArrayOf()
+    println(ubyteValues.minOfOrNull(selector = { it }))
+    println(ubyteEmpty.minOfOrNull { it })
+    val ubyteminOfOrNullFloat: Float? = ubyteValues.minOfOrNull { it.toFloat() }
+    println(ubyteminOfOrNullFloat?.toRawBits())
+    println(ubyteEmpty.minOfOrNull { it.toFloat() })
+    val ubyteminOfOrNullDouble: Double? = ubyteValues.minOfOrNull { it.toDouble() }
+    println(ubyteminOfOrNullDouble?.toRawBits())
+    println(ubyteEmpty.minOfOrNull { it.toDouble() })
+    println(ubyteValues.maxOfOrNull(selector = { it }))
+    println(ubyteEmpty.maxOfOrNull { it })
+    val ubytemaxOfOrNullFloat: Float? = ubyteValues.maxOfOrNull { it.toFloat() }
+    println(ubytemaxOfOrNullFloat?.toRawBits())
+    println(ubyteEmpty.maxOfOrNull { it.toFloat() })
+    val ubytemaxOfOrNullDouble: Double? = ubyteValues.maxOfOrNull { it.toDouble() }
+    println(ubytemaxOfOrNullDouble?.toRawBits())
+    println(ubyteEmpty.maxOfOrNull { it.toDouble() })
+    val ushortValues = ushortArrayOf(65535u, 0u, 65535u)
+    val ushortEmpty = ushortArrayOf()
+    println(ushortValues.minOfOrNull(selector = { it }))
+    println(ushortEmpty.minOfOrNull { it })
+    val ushortminOfOrNullFloat: Float? = ushortValues.minOfOrNull { it.toFloat() }
+    println(ushortminOfOrNullFloat?.toRawBits())
+    println(ushortEmpty.minOfOrNull { it.toFloat() })
+    val ushortminOfOrNullDouble: Double? = ushortValues.minOfOrNull { it.toDouble() }
+    println(ushortminOfOrNullDouble?.toRawBits())
+    println(ushortEmpty.minOfOrNull { it.toDouble() })
+    println(ushortValues.maxOfOrNull(selector = { it }))
+    println(ushortEmpty.maxOfOrNull { it })
+    val ushortmaxOfOrNullFloat: Float? = ushortValues.maxOfOrNull { it.toFloat() }
+    println(ushortmaxOfOrNullFloat?.toRawBits())
+    println(ushortEmpty.maxOfOrNull { it.toFloat() })
+    val ushortmaxOfOrNullDouble: Double? = ushortValues.maxOfOrNull { it.toDouble() }
+    println(ushortmaxOfOrNullDouble?.toRawBits())
+    println(ushortEmpty.maxOfOrNull { it.toDouble() })
+    val uintValues = uintArrayOf(UInt.MAX_VALUE, 0u, UInt.MAX_VALUE)
+    val uintEmpty = uintArrayOf()
+    println(uintValues.minOfOrNull(selector = { it }))
+    println(uintEmpty.minOfOrNull { it })
+    val uintminOfOrNullFloat: Float? = uintValues.minOfOrNull { it.toFloat() }
+    println(uintminOfOrNullFloat?.toRawBits())
+    println(uintEmpty.minOfOrNull { it.toFloat() })
+    val uintminOfOrNullDouble: Double? = uintValues.minOfOrNull { it.toDouble() }
+    println(uintminOfOrNullDouble?.toRawBits())
+    println(uintEmpty.minOfOrNull { it.toDouble() })
+    println(uintValues.maxOfOrNull(selector = { it }))
+    println(uintEmpty.maxOfOrNull { it })
+    val uintmaxOfOrNullFloat: Float? = uintValues.maxOfOrNull { it.toFloat() }
+    println(uintmaxOfOrNullFloat?.toRawBits())
+    println(uintEmpty.maxOfOrNull { it.toFloat() })
+    val uintmaxOfOrNullDouble: Double? = uintValues.maxOfOrNull { it.toDouble() }
+    println(uintmaxOfOrNullDouble?.toRawBits())
+    println(uintEmpty.maxOfOrNull { it.toDouble() })
+    val ulongValues = ulongArrayOf(ULong.MAX_VALUE, 0uL, ULong.MAX_VALUE)
+    val ulongEmpty = ulongArrayOf()
+    println(ulongValues.minOfOrNull(selector = { it }))
+    println(ulongEmpty.minOfOrNull { it })
+    val ulongminOfOrNullFloat: Float? = ulongValues.minOfOrNull { it.toFloat() }
+    println(ulongminOfOrNullFloat?.toRawBits())
+    println(ulongEmpty.minOfOrNull { it.toFloat() })
+    val ulongminOfOrNullDouble: Double? = ulongValues.minOfOrNull { it.toDouble() }
+    println(ulongminOfOrNullDouble?.toRawBits())
+    println(ulongEmpty.minOfOrNull { it.toDouble() })
+    println(ulongValues.maxOfOrNull(selector = { it }))
+    println(ulongEmpty.maxOfOrNull { it })
+    val ulongmaxOfOrNullFloat: Float? = ulongValues.maxOfOrNull { it.toFloat() }
+    println(ulongmaxOfOrNullFloat?.toRawBits())
+    println(ulongEmpty.maxOfOrNull { it.toFloat() })
+    val ulongmaxOfOrNullDouble: Double? = ulongValues.maxOfOrNull { it.toDouble() }
+    println(ulongmaxOfOrNullDouble?.toRawBits())
+    println(ulongEmpty.maxOfOrNull { it.toDouble() })
+    val comparisons = StringBuilder()
+    val values = uintArrayOf(2u, 3u, 4u)
+    println(values.minOfOrNull { UnsignedArrayNullableExtremaKey(it.toString(), comparisons) }?.label)
+    println(values.maxOfOrNull { UnsignedArrayNullableExtremaKey(it.toString(), comparisons) }?.label)
+    println(comparisons)
+    val nanD: Double? = values.maxOfOrNull { if (it == 3u) Double.NaN else it.toDouble() }
+    val nanF: Float? = values.minOfOrNull { if (it == 2u) Float.NaN else it.toFloat() }
+    println(nanD?.isNaN())
+    println(nanF?.isNaN())
+    val minZeroD: Double? = values.minOfOrNull { if (it == 3u) -0.0 else 0.0 }
+    val maxZeroF: Float? = values.maxOfOrNull { if (it == 3u) 0.0f else -0.0f }
+    println(1.0 / minZeroD!!)
+    println(1.0f / maxZeroF!!)
+    var visited = 0
+    println(ulongArrayOf(42uL).maxOfOrNull { visited++; it.toString() })
+    println(visited)
+    println(uintArrayOf().minOfOrNull { visited++; it })
+    println(visited)
+    try { values.maxOfOrNull { if (it == 3u) throw IllegalArgumentException("callback"); it } } catch (e: IllegalArgumentException) { println(e.message) }
+    println(unsignedArrayNullableExtremaNonlocal(uintArrayOf(0u, 6u, 7u)))
+}
+
 private fun caseUnsignedRangeMembershipOperator() {
     println(3u in (1u..5u))
     println(7u in (1u..5u))
@@ -4768,6 +4875,8 @@ fun main() {
     caseUnsignedComparisonULongMaxValueBoundary()
     println("[UnsignedComparisonAndToStringUIntUnaffected]")
     caseUnsignedComparisonAndToStringUIntUnaffected()
+    println("[unsigned_array_nullable_selector_extrema]")
+    caseUnsignedArrayNullableSelectorExtrema()
     println("[unsigned_range_membership_operator]")
     caseUnsignedRangeMembershipOperator()
     println("[floating_point_range_membership_and_stringification]")
