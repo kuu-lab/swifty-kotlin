@@ -2589,6 +2589,63 @@ private fun casePrintlnCharArrayPrintsContents() {
     println(CharArray(0) { 'x' })
 }
 
+private class UnsignedComparatorSelectorOrder(val events: StringBuilder): Comparator<Any?> {
+    override fun compare(a: Any?, b: Any?): Int {
+        events.append(a).append(":").append(b).append(";")
+        return (a?.toString() ?: "").length.compareTo((b?.toString() ?: "").length)
+    }
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedComparatorSelectorNonlocal(values: UIntArray, comparator: Comparator<Any?>): String {
+    values.maxOfWith(comparator) { if (it > 5u) return "exit:$it"; it.toString() }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayComparatorSelectorExtrema() {
+    val trace = StringBuilder()
+    val comparator = UnsignedComparatorSelectorOrder(trace)
+    val ubyteValues = ubyteArrayOf(1u, 255u, 9u)
+    println(ubyteValues.maxOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ubyteValues.minOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ubyteValues.maxOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ubyteValues.minOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ubyteArrayOf().maxOfWithOrNull(comparator) { it.toString() })
+    println(ubyteArrayOf().minOfWithOrNull(comparator) { it.toString() })
+    val ushortValues = ushortArrayOf(1u, 65535u, 9u)
+    println(ushortValues.maxOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ushortValues.minOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ushortValues.maxOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ushortValues.minOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ushortArrayOf().maxOfWithOrNull(comparator) { it.toString() })
+    println(ushortArrayOf().minOfWithOrNull(comparator) { it.toString() })
+    val uintValues = uintArrayOf(1u, UInt.MAX_VALUE, 9u)
+    println(uintValues.maxOfWith(comparator = comparator, selector = { it.toString() }))
+    println(uintValues.minOfWith(comparator = comparator, selector = { it.toString() }))
+    println(uintValues.maxOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(uintValues.minOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(uintArrayOf().maxOfWithOrNull(comparator) { it.toString() })
+    println(uintArrayOf().minOfWithOrNull(comparator) { it.toString() })
+    val ulongValues = ulongArrayOf(1uL, ULong.MAX_VALUE, 9uL)
+    println(ulongValues.maxOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ulongValues.minOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ulongValues.maxOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ulongValues.minOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ulongArrayOf().maxOfWithOrNull(comparator) { it.toString() })
+    println(ulongArrayOf().minOfWithOrNull(comparator) { it.toString() })
+    println(trace)
+    var visited = 0
+    println(uintArrayOf(7u).minOfWith(comparator) { visited++; null as String? })
+    println(visited)
+    println(uintArrayOf().maxOfWithOrNull(comparator) { visited++; it.toString() })
+    println(visited)
+    try { uintArrayOf().maxOfWith(comparator) { visited++; it.toString() } } catch (e: NoSuchElementException) { println("max-empty:$visited") }
+    try { uintArrayOf().minOfWith(comparator) { visited++; it.toString() } } catch (e: NoSuchElementException) { println("min-empty:$visited") }
+    println(unsignedComparatorSelectorNonlocal(uintArrayOf(0u, 6u, 7u), comparator))
+    try { uintArrayOf(1u, 2u).minOfWith(comparator) { if (it == 2u) throw IllegalArgumentException("selector"); it.toString() } } catch (e: IllegalArgumentException) { println(e.message) }
+    val throwing = Comparator<String> { _, _ -> throw IllegalArgumentException("compare") }
+    try { uintArrayOf(1u, 2u).maxOfWith(throwing) { it.toString() } } catch (e: IllegalArgumentException) { println(e.message) }
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 private fun caseUnsignedArrayCopyConversions() {
     println(byteArrayOf(1, -1, 0, 127, -128).toUByteArray().toList())
@@ -4428,6 +4485,8 @@ fun main() {
     caseListSumOfWithUnsignedSelectorExecutesThroughBundledKotlin()
     println("[list_sum_on_non_int_element_types_executes_through_bundled_kotlin]")
     caseListSumOnNonIntElementTypesExecutesThroughBundledKotlin()
+    println("[unsigned_array_comparator_selector_extrema]")
+    caseUnsignedArrayComparatorSelectorExtrema()
     println("[unsigned_array_copy_conversions]")
     caseUnsignedArrayCopyConversions()
     println("[println_char_array_prints_contents]")
