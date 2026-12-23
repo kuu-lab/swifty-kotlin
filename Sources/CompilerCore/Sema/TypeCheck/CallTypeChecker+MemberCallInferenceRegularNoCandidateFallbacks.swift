@@ -604,16 +604,6 @@ extension CallTypeChecker {
                     return resultType
                 }
             }
-            if !isNullLiteralReceiver,
-               request.calleeStr == "toBoolean"
-            {
-                let baseType = request.sema.types.makeNonNullable(lookupReceiverType)
-                if request.sema.types.isSubtype(baseType, request.sema.types.stringType) {
-                    let resultType = request.sema.types.booleanType
-                    request.sema.bindings.bindExprType(request.id, type: resultType)
-                    return resultType
-                }
-            }
         }
         let stringHOFReceiverType = request.safeCall
             ? request.sema.types.makeNonNullable(lookupReceiverType)
