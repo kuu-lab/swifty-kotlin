@@ -107,6 +107,10 @@ inputs into executable suites.
   operations and entry-to-pair output live in `collections_jvm.kt`;
   the strict suites still cover concrete grouping destinations, collection
   runtime overloads, backed views, and boxed and unboxed iterator entry points.
+- `coroutines_runtime_parity_jvm.kt` groups normal-entry JVM continuation
+  cases that require owned and official class runtimes. It cannot be merged
+  into the official-only coroutine domain or suspend-entry launcher without
+  changing the producer/runtime or entrypoint contract.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
