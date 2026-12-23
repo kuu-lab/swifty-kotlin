@@ -249,6 +249,22 @@ private fun case_list_get_add_index_messages() {
     try { l.removeAt(10) } catch (e: IndexOutOfBoundsException) { println(e.message) }
 }
 
+private fun <T> Iterable<T>.identityThroughReceiver(): Iterable<T> = asIterable()
+private fun caseIterableIdentityView() {
+    val input: Iterable<Int?> = mutableListOf(1, null, 3)
+    val view = input.asIterable()
+    println(input === view)
+    println(input === input.identityThroughReceiver())
+    println(view.toList())
+    val mut = mutableListOf(4,5)
+    val live = mut.asIterable()
+    println(mut === live)
+    mut.add(6)
+    println(live.toList())
+    val arr = arrayOf(7,8)
+    println(arr.asIterable().toList())
+}
+
 private fun caseIterableComparatorExtremaJvm() {
     val values = java.util.ArrayList<String>()
     values.add("first")
@@ -855,6 +871,8 @@ fun main() {
     caseDeclaredMapEntryMapOnJVM()
     println(firstNegativeMapKeyFromInlineMap())
 
+    println("[iterable_identity_view]")
+    caseIterableIdentityView()
     println("[list_associate]")
     case_list_associate()
     println("[list_associate_by]")
