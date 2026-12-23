@@ -5571,6 +5571,28 @@ private fun caseUnsignedArrayByOrNull() {
     println(events.toString())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeLastWhile() {
+    val visits = mutableListOf<UInt>()
+    val suffix: List<UInt> = uintArrayOf(3u, 1u, 2u, 4u).takeLastWhile(predicate = {
+        visits.add(it)
+        it > 1u
+    })
+    println(visits.joinToString())
+    println(suffix.joinToString())
+    println(ubyteArrayOf(1u, 255u).takeLastWhile { true }.joinToString())
+    println(ushortArrayOf(65535u).takeLastWhile { false }.size)
+    println(ulongArrayOf(0uL, ULong.MAX_VALUE).takeLastWhile { it != 0uL }.joinToString())
+    println(uintArrayOf().takeLastWhile { false }.size)
+    println(unsignedArrayTakeLastWhileNonLocal())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeLastWhileNonLocal(): String {
+    uintArrayOf(1u).takeLastWhile { return "non-local" }
+    return "missed"
+}
+
 private fun readonlyVarargArraySearch(vararg values: String) {
     println(values.indexOf("present"))
     println(values.lastIndexOf("present"))
@@ -5611,6 +5633,8 @@ private fun caseNullableReferenceArrayEmptiness() {
 }
 
 fun main() {
+    println("[unsigned_array_take_last_while]")
+    unsignedArrayTakeLastWhile()
     println("[nullable_reference_array_emptiness]")
     caseNullableReferenceArrayEmptiness()
     println("[readonly_vararg_array_search]")
