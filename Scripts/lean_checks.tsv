@@ -157,7 +157,10 @@ sema	^CompilerCoreKIRLoweringTests\.CollectionHOFRewriteLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.CompanionConstructorInitializationTests/
 sema	^CompilerCoreKIRLoweringTests\.ComparableCharLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.ComparableCharComponentsLeanMigrationTests/
-sema	^CompilerCoreKIRLoweringTests\.ConsolePrintRewriteLeanMigrationTests/
+sema	^CompilerCoreKIRLoweringTests\.ConsolePrintRewriteTests/
+sema	^CompilerCoreKIRLoweringTests\.FloatingPointRangeContainsTests/
+sema	^CompilerCoreKIRLoweringTests\.StringRuntimeDispatchTests/
+sema	^CompilerCoreKIRLoweringTests\.TailResultConversionTests/
 sema	^CompilerCoreKIRLoweringTests\.ConstantCollectorTests/kirReadsOfFoldedFloatingPointPropertiesUseIEEE754
 sema	^CompilerCoreKIRLoweringTests\.CustomIteratorSelectionTests/
 sema	^CompilerCoreKIRLoweringTests\.DelegateHandleStorageContractTests/
@@ -170,7 +173,6 @@ sema	^CompilerCoreKIRLoweringTests\.EnumStringConversionSelectionTests/
 sema	^CompilerCoreKIRLoweringTests\.ErasedBridgeChecksLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSelectorTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSignaturePlannerTests/
-sema	^CompilerCoreKIRLoweringTests\.FloatingPointRangeContainsPlanLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.FlowArgumentClosureLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.FlowBuilderRewriteLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.FlowCollectRoutingLoweringTests/
@@ -212,11 +214,9 @@ sema	^CompilerCoreKIRLoweringTests\.RuntimeBuiltinCalleePlannerTests/(routesChar
 sema	^CompilerCoreKIRLoweringTests\.RuntimeFactorySignatureTests/
 sema	^CompilerCoreKIRLoweringTests\.SpecialBuiltinBarrierDefaultLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.StdlibDelegateKindDetectionTests/
-sema	^CompilerCoreKIRLoweringTests\.StringRuntimeDispatchLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.StringTemplateLoweringLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.SuspendObjectEntryLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.SyntheticCompanionInitializationTests/
-sema	^CompilerCoreKIRLoweringTests\.TailResultConversionLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.TailrecJoinPruningTests/	env=KSWIFTK_KIR_VERIFY=1
 sema	^CompilerCoreSemaTests\.ArrayClassReferenceTests/
 sema	^CompilerCoreSemaTests\.ComparatorMemberInferenceLeanTests/

@@ -3,7 +3,7 @@
 import Testing
 
 @Suite
-struct ConsolePrintRewriteLeanMigrationTests {
+struct ConsolePrintRewriteTests {
     enum Resolution: Sendable {
         case unresolved
         case invalid
