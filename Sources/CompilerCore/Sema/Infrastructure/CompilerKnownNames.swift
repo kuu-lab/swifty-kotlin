@@ -1596,7 +1596,6 @@ package struct KnownCompilerNames {
             "filter",
             "firstNotNullOf",
             "firstNotNullOfOrNull",
-            "asIterable",
             "toList",
             "plus",
             "minus",
