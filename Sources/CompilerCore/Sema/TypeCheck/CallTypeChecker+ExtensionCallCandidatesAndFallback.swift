@@ -100,13 +100,13 @@ extension CallTypeChecker {
             }
             return [local.symbol]
         }
-        var scopeCandidates = ctx.scope.lookup(calleeName, matching: receiverMatches)
+        var scopeCandidates = ctx.valueScopeLookup(calleeName, matching: receiverMatches).matches
         if let callShapeMatches {
             // Walk outward only when the nearer tier has no potentially
             // applicable visible extension. Never merge tiers before comparing
             // receiver specificity: an applicable local Iterable extension
             // still takes precedence over an outer List extension.
-            let applicableScopeCandidates = ctx.scope.lookup(calleeName, matching: { candidate in
+            let applicableScopeCandidates = ctx.valueScopeLookup(calleeName, matching: { candidate in
                 guard receiverMatches(candidate),
                       let symbol = ctx.cachedSymbol(candidate),
                       !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
@@ -115,7 +115,7 @@ extension CallTypeChecker {
                       )
                 else { return false }
                 return callShapeMatches(candidate)
-            })
+            }).matches
             if !applicableScopeCandidates.isEmpty {
                 scopeCandidates = applicableScopeCandidates
             }
@@ -186,6 +186,10 @@ extension CallTypeChecker {
                             || importDecl.path == symbol.fqName
                     }
                 }()
+                if symbol.flags.contains(.requiresLexicalExtensionScope),
+                   !scopedCandidates.contains(candidate) {
+                    return false
+                }
                 let isSourceBackedExtension = sema.symbols.isSourceBackedSymbol(candidate)
                 // kotlin.reflect.full is not a Kotlin default import: its
                 // extensions are visible only through an explicit import or
@@ -333,6 +337,7 @@ extension CallTypeChecker {
                 interner: interner
             ).filter {
                 notShadowedBySource($0)
+                    && sema.symbols.symbol($0)?.flags.contains(.requiresLexicalExtensionScope) != true
                     && (!requiresInfix || sema.symbols.symbol($0)?.flags.contains(.infixFunction) == true)
             }
         }

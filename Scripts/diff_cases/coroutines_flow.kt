@@ -1,3 +1,9 @@
+import kotlin.reflect.KCallable
+import kotlin.reflect.KFunction
+import kotlin.reflect.KFunction1
+import kotlin.reflect.KSuspendFunction0
+import kotlin.reflect.KSuspendFunction1
+import kotlin.reflect.KSuspendFunction2
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.*
 import kotlinx.coroutines.CompletionHandler
@@ -62,6 +68,98 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.supervisorScope
+
+private interface CallbackSuspendProbeCallbacks<T> {
+    fun visit(action: (T) -> Unit)
+    fun nested(action: (List<T>) -> Unit)
+    fun produce(action: () -> T): T
+    fun receiver(action: T.() -> Unit)
+    suspend fun suspended(action: suspend (T) -> Unit)
+}
+
+private class CallbackSuspendProbeIntCallbacks : CallbackSuspendProbeCallbacks<Int> {
+    override fun visit(action: (Int) -> Unit) { action(1) }
+    override fun nested(action: (List<Int>) -> Unit) { action(listOf(2, 3)) }
+    override fun produce(action: () -> Int): Int = action()
+    override fun receiver(action: Int.() -> Unit) { 5.action() }
+    override suspend fun suspended(action: suspend (Int) -> Unit) { action(6) }
+}
+
+private interface CallbackSuspendProbeConcreteCallbacks {
+    fun describe(action: (Int) -> String): String = action(7)
+}
+
+private interface CallbackSuspendProbeStringCallbacks : CallbackSuspendProbeConcreteCallbacks {
+    fun describe(action: (String, String) -> String): String
+}
+
+private class CallbackSuspendProbeStringImpl : CallbackSuspendProbeStringCallbacks {
+    override fun describe(action: (String, String) -> String): String = action("text", "!")
+}
+
+private fun caseGenericCallbackOverridesDispatchThroughInterfaces() = runBlocking {
+    val callbacks: CallbackSuspendProbeCallbacks<Int> = CallbackSuspendProbeIntCallbacks()
+    callbacks.visit { println(it) }
+    callbacks.nested { println(it) }
+    println(callbacks.produce { 4 })
+    callbacks.receiver { println(this) }
+    callbacks.suspended { println(it) }
+    val concrete: CallbackSuspendProbeConcreteCallbacks = CallbackSuspendProbeStringImpl()
+    println(concrete.describe { "base=$it" })
+    val strings: CallbackSuspendProbeStringCallbacks = CallbackSuspendProbeStringImpl()
+    println(strings.describe { a, b -> a + b })
+}
+
+@JvmInline
+private value class CallbackSuspendProbeIC(val s: Int?)
+
+private var CallbackSuspendProbec: Continuation<Any>? = null
+
+private suspend fun <T> CallbackSuspendProbesuspendMe(): T = suspendCoroutine {
+    @Suppress("UNCHECKED_CAST")
+    CallbackSuspendProbec = it as Continuation<Any>
+}
+
+private interface CallbackSuspendProbeIBar {
+    suspend fun bar(): CallbackSuspendProbeIC?
+}
+
+private fun Int?.CallbackSuspendProbetoResultString() =
+    if (this == null) "OK" else "!!! ${'$'}this"
+
+private class CallbackSuspendProbeTest : CallbackSuspendProbeIBar {
+    override suspend fun bar(): CallbackSuspendProbeIC = CallbackSuspendProbesuspendMe()
+
+    suspend fun test1(): String {
+        val b: CallbackSuspendProbeIBar = this
+        return b.bar()!!.s.CallbackSuspendProbetoResultString()
+    }
+
+    suspend fun test2(): String {
+        return bar()!!.s.CallbackSuspendProbetoResultString()
+    }
+}
+
+private fun CallbackSuspendProbebuilder(f: suspend () -> Unit) {
+    f.startCoroutine(object : Continuation<Unit> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) {
+            result.getOrThrow()
+        }
+    })
+}
+
+private fun caseNullAssertOnSuspendDeliveredValueClassChecksBox() {
+    var result = "FAIL"
+    CallbackSuspendProbebuilder { result = CallbackSuspendProbeTest().test1() }
+    CallbackSuspendProbec?.resume(CallbackSuspendProbeIC(null))
+    println(result)
+
+    result = "FAIL2"
+    CallbackSuspendProbebuilder { result = CallbackSuspendProbeTest().test2() }
+    CallbackSuspendProbec?.resume(CallbackSuspendProbeIC(null))
+    println(result)
+}
 
 private suspend fun caseFlowTransformOrder(): String {
     val events = mutableListOf<String>()
@@ -1099,7 +1197,88 @@ private fun caseCompletionHandler() = runBlocking {
     println("cancelled:$cancelCause")
 }
 
+@Suppress("CANNOT_CHECK_FOR_ERASED")
+private fun caseSuspendFunctionTypeChecks() {
+    val suspendedZero: suspend () -> Int = { 5 }
+    val plainZero: () -> Int = { 6 }
+    val suspendedOne: suspend (Int) -> Int = { it + 1 }
+    val erasedSuspended: Any = suspendedZero
+    val erasedPlain: Any = plainZero
+    val erasedWrongArity: Any = suspendedOne
+
+    println(erasedSuspended is suspend () -> Int)
+    println(erasedPlain is suspend () -> Int)
+    println(erasedWrongArity is suspend () -> Int)
+    println((erasedSuspended as? suspend () -> Int) != null)
+    println((erasedPlain as? suspend () -> Int) == null)
+    println((erasedSuspended as? () -> Int) == null)
+    println((erasedPlain as? () -> Int) != null)
+    println((erasedSuspended as? Function1<*, *>) != null)
+
+    try {
+        val invalid: suspend () -> Int = erasedPlain as suspend () -> Int
+        println("unexpected cast: " + invalid)
+    } catch (error: ClassCastException) {
+        println("caught cast")
+    }
+}
+
+private suspend fun suspendClassifierFoo(x: Int): Int = x
+private fun suspendClassifierBar(x: Int): Int = x * 2
+
+private fun caseKSuspendFunctionClassifierChecks() {
+    // KUU-3841: KFunctionN/KSuspendFunctionN have no distinct runtime
+    // class on the JVM, so `is` checks erase to the KFunction
+    // classifier — every callable reference answers true regardless
+    // of arity or suspend-ness, while a plain lambda answers false.
+    val f: suspend (Int) -> Int = ::suspendClassifierFoo
+    println(f is KSuspendFunction1<*, *>)
+    println(f is KSuspendFunction0<*>)
+    println(f is KSuspendFunction2<*, *, *>)
+    println(f is KFunction1<*, *>)
+    println(f is KFunction<*>)
+    println(f is KCallable<*>)
+
+    val plain: (Int) -> Int = ::suspendClassifierBar
+    println(plain is KFunction1<*, *>)
+    println(plain is KSuspendFunction1<*, *>)
+
+    val erased: Any = ::suspendClassifierFoo
+    println(erased is KSuspendFunction1<*, *>)
+    println(erased is KFunction1<*, *>)
+
+    val lambda: suspend (Int) -> Int = { it }
+    println(lambda is KSuspendFunction1<*, *>)
+    println(lambda is KFunction1<*, *>)
+}
+
+private suspend fun foo(x: Int): Int = x + 1
+
+private fun caseKSuspendFunctionCastsAndInvoke() {
+    val g: KSuspendFunction1<Int, Int> = ::foo
+    println(g.name)
+    println(runBlocking { g(5) })
+
+    val f: suspend (Int) -> Int = ::foo
+    println((f as KSuspendFunction1<*, *>).name)
+    println((f as? KFunction1<*, *>) != null)
+    println((f as? KSuspendFunction1<*, *>) != null)
+    val lambda: suspend (Int) -> Int = { it }
+    try {
+        lambda as KSuspendFunction1<*, *>
+        println("unexpected cast")
+    } catch (error: ClassCastException) {
+        println("caught cast")
+    }
+}
+
 fun main() {
+    println("[suspend_function_type_checks]")
+    caseSuspendFunctionTypeChecks()
+    println("[suspend_function_classifier_checks]")
+    caseKSuspendFunctionClassifierChecks()
+    println("[suspend_function_casts_and_invoke]")
+    caseKSuspendFunctionCastsAndInvoke()
     println("[virtual_yield_continuation]")
     caseVirtualYieldContinuation()
     println("[async_iterator_stored_continuation]")
@@ -1149,6 +1328,10 @@ fun main() {
     caseResumeWithExceptionPropagatesForValueClassFromSupertype()
     println("[coroutine_start_undispatched]")
     caseCoroutineStartUndispatched()
+    println("[generic_callback_interface_dispatch]")
+    caseGenericCallbackOverridesDispatchThroughInterfaces()
+    println("[suspend_delivered_value_class_null_assert]")
+    caseNullAssertOnSuspendDeliveredValueClassChecksBox()
     println("[flow_flatten_and_merge_operators]")
     caseFlowFlattenAndMergeOperators()
     println("[flow_combine_transform_operators]")

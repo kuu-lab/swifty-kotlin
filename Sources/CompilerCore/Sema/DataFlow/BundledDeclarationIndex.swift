@@ -10,15 +10,18 @@ package struct BundledDeclarationIndex: Sendable {
     static let empty = BundledDeclarationIndex(keys: [], nominalFQNames: [])
 
     private let keys: Set<BundledMemberKey>
+    private let topLevelFunctionExtensions: Set<BundledMemberKey>
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
 
     init(
         keys: Set<BundledMemberKey> = [],
+        topLevelFunctionExtensions: Set<BundledMemberKey> = [],
         nominalFQNames: Set<[InternedString]> = [],
         importedMemberIndex: PrecomputedBundledMemberIndex? = nil
     ) {
         self.keys = keys
+        self.topLevelFunctionExtensions = topLevelFunctionExtensions
         self.nominalFQNames = nominalFQNames
         self.importedMemberIndex = importedMemberIndex
     }
@@ -41,6 +44,14 @@ package struct BundledDeclarationIndex: Sendable {
             || importedMemberIndex?.contains(owner: ownerFQName, name: name) == true
     }
 
+    // Unlike the legacy overlap inventory, this query does not take properties,
+    // nominal members, or synthetic List/Iterable alias rows as extension evidence.
+    func containsSourceTopLevelFunctionExtension(
+        ownerFQName: [InternedString], name: InternedString, arity: Int
+    ) -> Bool {
+        topLevelFunctionExtensions.contains(BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: arity))
+    }
+
     func containsNominal(fqName: [InternedString]) -> Bool {
         nominalFQNames.contains(fqName)
     }
@@ -48,6 +59,7 @@ package struct BundledDeclarationIndex: Sendable {
     mutating func insert(_ key: BundledMemberKey) {
         self = BundledDeclarationIndex(
             keys: keys.union([key]),
+            topLevelFunctionExtensions: topLevelFunctionExtensions,
             nominalFQNames: nominalFQNames,
             importedMemberIndex: importedMemberIndex
         )
@@ -62,6 +74,7 @@ package struct BundledDeclarationIndex: Sendable {
         Self.addListIterableAliases(to: &merged, interner: interner)
         self = BundledDeclarationIndex(
             keys: merged,
+            topLevelFunctionExtensions: topLevelFunctionExtensions,
             nominalFQNames: nominalFQNames,
             importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
         )
@@ -102,10 +115,12 @@ package struct BundledDeclarationIndex: Sendable {
     }
 
     static func build(ast: ASTModule, sourceManager: SourceManager, interner: StringInterner) -> BundledDeclarationIndex {
-        var keys = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner)
+        let (sourceKeys, extensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner)
+        var keys = sourceKeys
         addListIterableAliases(to: &keys, interner: interner)
         return BundledDeclarationIndex(
             keys: keys,
+            topLevelFunctionExtensions: extensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager)
         )
     }
@@ -119,10 +134,12 @@ package struct BundledDeclarationIndex: Sendable {
         includeUserSources: Bool = false
     ) -> BundledDeclarationIndex {
         let extraFiles = includeUserSources ? Set(sourceManager.fileIDs().filter { sourceManager.origin(of: $0) == .user }) : []
-        var keys = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles)
+        let (sourceKeys, extensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles)
+        var keys = sourceKeys
         addListIterableAliases(to: &keys, interner: interner)
         return BundledDeclarationIndex(
             keys: keys,
+            topLevelFunctionExtensions: extensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, extraFiles: extraFiles)
         )
     }
@@ -612,10 +629,10 @@ package struct BundledDeclarationIndex: Sendable {
         sourceManager: SourceManager,
         interner: StringInterner,
         extraFiles: Set<FileID> = []
-    ) -> Set<BundledMemberKey> {
+    ) -> (Set<BundledMemberKey>, Set<BundledMemberKey>) {
         let bundledFileIDs = bundledFileIDs(in: sourceManager).union(extraFiles)
         guard !bundledFileIDs.isEmpty else {
-            return []
+            return ([], [])
         }
         let bundledFiles = ast.sortedFiles.filter {
             bundledFileIDs.contains($0.fileID)
@@ -637,6 +654,7 @@ package struct BundledDeclarationIndex: Sendable {
         })
 
         var keys: Set<BundledMemberKey> = []
+        var extensions: Set<BundledMemberKey> = []
         for file in bundledFiles {
             let topLevelNominalNames = topLevelNominalNamesByPackage[file.packageFQName] ?? []
             // The dedicated String representation is still kotlin.String.
@@ -666,11 +684,12 @@ package struct BundledDeclarationIndex: Sendable {
                     ast: ast,
                     builtinNames: builtinNames,
                     interner: interner,
-                    keys: &keys
+                    keys: &keys,
+                    topLevelFunctionExtensions: &extensions
                 )
             }
         }
-        return keys
+        return (keys, extensions)
     }
 
     private static func buildFromSymbols(
@@ -721,11 +740,29 @@ package struct BundledDeclarationIndex: Sendable {
 
         var fqNames: Set<[InternedString]> = []
         for file in ast.sortedFiles where bundledFileIDs.contains(file.fileID) {
-            for declID in file.topLevelDecls {
-                guard let name = topLevelNominalName(declID: declID, ast: ast) else {
+            var pending = file.topLevelDecls.map { ($0, file.packageFQName) }
+            while let (declID, owner) = pending.popLast() {
+                guard let decl = ast.arena.decl(declID) else { continue }
+                let name: InternedString
+                let nested: [DeclID]
+                switch decl {
+                case let .classDecl(declaration):
+                    name = declaration.name
+                    nested = declaration.nestedClasses + declaration.nestedObjects
+                        + (declaration.companionObject.map { [$0] } ?? [])
+                case let .interfaceDecl(declaration):
+                    name = declaration.name
+                    nested = declaration.nestedClasses + declaration.nestedObjects
+                        + (declaration.companionObject.map { [$0] } ?? [])
+                case let .objectDecl(declaration):
+                    name = declaration.name
+                    nested = declaration.nestedClasses + declaration.nestedObjects
+                default:
                     continue
                 }
-                fqNames.insert(file.packageFQName + [name])
+                let fqName = owner + [name]
+                fqNames.insert(fqName)
+                pending.append(contentsOf: nested.map { ($0, fqName) })
             }
         }
         return fqNames
@@ -963,7 +1000,8 @@ package struct BundledDeclarationIndex: Sendable {
         ast: ASTModule,
         builtinNames: BuiltinTypeNames,
         interner: StringInterner,
-        keys: inout Set<BundledMemberKey>
+        keys: inout Set<BundledMemberKey>,
+        topLevelFunctionExtensions: inout Set<BundledMemberKey>
     ) {
         guard let decl = ast.arena.decl(declID) else {
             return
@@ -991,13 +1029,15 @@ package struct BundledDeclarationIndex: Sendable {
             } else {
                 return
             }
-            keys.insert(
-                BundledMemberKey(
-                    ownerFQName: ownerFQName,
-                    name: funDecl.name,
-                    arity: funDecl.valueParams.count
-                )
+            let key = BundledMemberKey(
+                ownerFQName: ownerFQName,
+                name: funDecl.name,
+                arity: funDecl.valueParams.count
             )
+            keys.insert(key)
+            if funDecl.receiverType != nil {
+                topLevelFunctionExtensions.insert(key)
+            }
 
         case let .propertyDecl(propertyDecl):
             let ownerFQName: [InternedString]
