@@ -92,6 +92,15 @@ itself or its reference user classes. The stock artifact runs via
 identical stdout and no program stderr; external flags and classpaths
 aren't permitted. It does not build or load the self-hosted stdlib.
 
+For former M22 class tests that compile without an explicit classpath and
+launch the same artifact with both runtimes, use
+`// DIFF_JVM_RUNTIME_PARITY: m22-blank-class-dual-runtime`. The candidate
+compiles `main.kt` once as `M22` (Java 8). Both launches use `MainKt` and take
+only the unmodified classes plus their respective runtime classpath. A
+stock `kotlinc` build of the same source provides the stdout reference on the
+official runtime. Keep any original fixed expectations as Kotlin checks.
+No option or classpath overrides and no `XFAIL` are allowed.
+
 ## Standalone exceptions
 
 Keep a case standalone only when combining it would change the execution
@@ -114,6 +123,12 @@ inputs into executable suites.
   isolated from other cases in the same executable.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
+- `annotation_instances.kt` retains `package annotationmethods` because
+  annotation rendering includes those fully qualified names.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
+
+- `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
+  adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
+  would change the candidate scope for other ordinary bulk-operation cases.
