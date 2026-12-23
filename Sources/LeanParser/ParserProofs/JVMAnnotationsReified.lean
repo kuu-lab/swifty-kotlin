@@ -1,5 +1,4 @@
 import Init.Data.List.Sort.Lemmas
-import Std
 import Std.Data.HashMap
 import Std.Data.HashSet
 
