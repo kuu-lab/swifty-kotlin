@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.JVMCollectionDelegation
+import ParserProofs.Runtime.JVMCollectionDelegationRuntime
 
 namespace ParserProofs.Tests.JVMCollectionDelegation
 

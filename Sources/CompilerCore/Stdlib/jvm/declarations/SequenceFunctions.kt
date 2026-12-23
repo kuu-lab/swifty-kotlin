@@ -1,4 +1,8 @@
 package kotlin.sequences
+
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
+
 public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): Sequence<R> = null!!
 fun <T> emptySequence(): Sequence<T> = null!!
 fun <T> sequenceOf(element: T): Sequence<T> = null!!
@@ -18,6 +22,7 @@ fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequence<T> = null!!
 fun <T: Any> Sequence<T?>.filterNotNull(): Sequence<T> = null!!
+fun <T: Any> Sequence<T?>.requireNoNulls(): Sequence<T> = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 fun <T, R> Sequence<T>.flatMap(transform: (T) -> Sequence<R>): Sequence<R> = null!!
@@ -49,7 +54,13 @@ fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Sequence<R
 fun <T> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): Sequence<List<T>> = null!!
 fun <T, R> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false, transform: (List<T>) -> R): Sequence<R> = null!!
 fun <T> Sequence<T>.elementAt(index: Int): T = null!!
+fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return null!!
+}
 fun <T> Sequence<T>.elementAtOrNull(index: Int): T? = null
+fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int = 0
+fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int = 0
 operator fun <T> Sequence<T>.contains(element: T): Boolean = false
 fun Sequence<Double>.minOrNull(): Double? = null
 fun Sequence<Float>.minOrNull(): Float? = null
