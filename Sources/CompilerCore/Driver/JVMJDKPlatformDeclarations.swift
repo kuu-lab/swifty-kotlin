@@ -581,10 +581,12 @@ extension JVMClasspathIndex {
             ("java/io/InputStreamReader", """
             package java.io
             open class InputStreamReader(input: InputStream, charset: java.nio.charset.Charset): Reader() {
+                override external fun close()
                 override fun read(buffer: CharArray, offset: Int, length: Int): Int = 0
             }
             """, 0x0001, "java/io/Reader", [
                 method("java/io/InputStreamReader", "<init>", [.reference("java/io/InputStream", nullable: false), .reference("java/nio/charset/Charset", nullable: false)], .reference("java/io/InputStreamReader", nullable: false)),
+                method("java/io/InputStreamReader", "close", [], .unit),
                 method("java/io/InputStreamReader", "read", [.reference("[C", nullable: false), .int, .int], .int),
             ]),
             ("java/nio/charset/Charset", """
@@ -750,7 +752,7 @@ extension JVMClasspathIndex {
                 name: "java/util/ArrayList",
                 flags: 0x0001,
                 superclass: "java/util/AbstractList",
-                interfaces: ["java/util/List"],
+                interfaces: ["java/util/List", "java/util/RandomAccess"],
                 methods: [method("java/util/ArrayList", "<init>", [], .reference("java/util/ArrayList", nullable: false))]
             )
             sourceClasses[file] = info

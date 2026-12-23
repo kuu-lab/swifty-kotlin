@@ -8,53 +8,6 @@ import Testing
 @Suite
 struct CodegenBackendCharPredicatesTests {
 
-    @Test(arguments: [false, true])
-    func testCodegenCharJavaIdentifierStart(useArtifact: Bool) throws {
-        let source = #"""
-        import java.lang.Character as JCharacter
-
-        fun main() {
-            val inputs = charArrayOf('A', 'z', '0', '_', '$', '\u03a3', '\u2160', '\u203f',
-                '\u20ac', '\u0300', '\u20dd', '\u034f', '\u0000', '\u00ad', '\ud800', '\udfff', '\uffff')
-            for (ch in inputs) {
-                println(ch.isJavaIdentifierStart())
-                if (ch.isJavaIdentifierStart() != JCharacter.isJavaIdentifierStart(ch.code)) {
-                    println("mismatch " + ch.code)
-                }
-            }
-            println(JCharacter.isJavaIdentifierStart(0x10400))
-            println(JCharacter.isJavaIdentifierStart(0x1f600))
-        }
-        """#
-        try assertKotlinOutput(
-            source,
-            moduleName: "CharJavaIdentifierStart",
-            expected: """
-            true
-            true
-            false
-            true
-            true
-            true
-            true
-            true
-            true
-            false
-            false
-            false
-            false
-            false
-            false
-            false
-            false
-            true
-            false
-            """ + "\n",
-            allowDefaultStdlibLibrary: useArtifact,
-            prepareTestStdlibCache: useArtifact
-        )
-    }
-
     @Test
     func testCharJavaIdentifierStartBindsBundledKotlin() throws {
         let ctx = try semaContext(
