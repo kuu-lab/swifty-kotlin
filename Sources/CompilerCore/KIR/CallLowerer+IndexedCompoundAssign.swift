@@ -181,12 +181,21 @@ extension CallLowerer {
                 instructions.append(.constValue(result: unit, value: .unit))
                 return unit
             }
-            instructions.append(.call(
-                callee: interner.intern("kk_array_set"),
-                arguments: [receiverID, indexID, newElement],
-                result: nil,
-                canThrow: false
-            ))
+            if let operatorBinding {
+                emitIndexedCompoundSetter(
+                    operatorBinding.setCall, receiverExpr: receiverExpr, receiverID: receiverID,
+                    arguments: [indexID, newElement], isSuperCall: sema.bindings.isSuperCallExpr(exprID),
+                    ast: ast, sema: sema, arena: arena, interner: interner,
+                    propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+                )
+            } else {
+                instructions.append(.call(
+                    callee: interner.intern("kk_array_set"),
+                    arguments: [receiverID, indexID, newElement],
+                    result: nil,
+                    canThrow: false
+                ))
+            }
             let unit = arena.appendExpr(.unit, type: sema.types.unitType)
             instructions.append(.constValue(result: unit, value: .unit))
             return unit
@@ -197,6 +206,17 @@ extension CallLowerer {
             resultType: compoundPrimitiveElementType ?? receiverElementType ?? sema.types.anyType,
             sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
+        if let operatorBinding {
+            emitIndexedCompoundSetter(
+                operatorBinding.setCall, receiverExpr: receiverExpr, receiverID: receiverID,
+                arguments: [indexID, opResult], isSuperCall: sema.bindings.isSuperCallExpr(exprID),
+                ast: ast, sema: sema, arena: arena, interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+            )
+            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
+            instructions.append(.constValue(result: unit, value: .unit))
+            return unit
+        }
         let storedOpResult: KIRExprID
         if let elementType = compoundPrimitiveElementType,
            let boxCallee = boxingTable.boxCallee(for: elementType, types: sema.types, requireNonNull: false)
@@ -353,8 +373,31 @@ extension CallLowerer {
             instructions.append(.constValue(result: unit, value: .unit))
             return unit
         }
-        let setCallBinding = operatorBinding.setCall
-        let setArguments = loweredIndices + [newElement]
+        emitIndexedCompoundSetter(
+            operatorBinding.setCall, receiverExpr: receiverExpr, receiverID: receiverID,
+            arguments: loweredIndices + [newElement], isSuperCall: isSuperCall,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        )
+
+        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
+        instructions.append(.constValue(result: unit, value: .unit))
+        return unit
+    }
+
+    private func emitIndexedCompoundSetter(
+        _ setCallBinding: CallBinding,
+        receiverExpr: ExprID,
+        receiverID: KIRExprID,
+        arguments setArguments: [KIRExprID],
+        isSuperCall: Bool,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) {
         let normalizedSetArguments = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: setArguments,
             callBinding: setCallBinding,
@@ -383,10 +426,6 @@ extension CallLowerer {
             instructions: &instructions,
             arguments: [receiverID] + normalizedSetArguments.arguments
         )
-
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
     }
 
     private func emitBuiltinIndexedCompoundOp(
