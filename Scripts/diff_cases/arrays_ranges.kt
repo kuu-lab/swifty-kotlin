@@ -3573,6 +3573,36 @@ private fun unsignedOnEachReturn(values: ULongArray): ULong {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private class UnsignedShuffleRandom : Random() {
+    var trace = ""
+    override fun nextBits(bitCount: Int): Int = error("unexpected nextBits")
+    override fun nextInt(until: Int): Int {
+        trace += "$until;"
+        return 0
+    }
+}
+
+private fun caseUnsignedArrayShuffle() {
+    println("[unsigned_array_shuffle]")
+    val r = UnsignedShuffleRandom()
+    val a = ubyteArrayOf(255u, 2u, 3u)
+    val b = ushortArrayOf(65535u, 2u, 3u)
+    val c = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val d = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    a.shuffle(r); b.shuffle(r); c.shuffle(r); d.shuffle(r)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    println(r.trace)
+    ubyteArrayOf().shuffle(r); ushortArrayOf(1u).shuffle(r)
+    uintArrayOf().shuffle(r); ulongArrayOf(1uL).shuffle(r)
+    println(r.trace)
+    val aa = ubyteArrayOf(255u, 2u, 3u)
+    val bb = ushortArrayOf(65535u, 2u, 3u)
+    val cc = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val dd = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    aa.shuffle(); bb.shuffle(); cc.shuffle(); dd.shuffle()
+    println(aa.sorted()); println(bb.sorted()); println(cc.sorted()); println(dd.sorted())
+}
+
 private fun caseUnsignedArrayOnEach() {
     val bytes = ubyteArrayOf(255.toUByte())
     val shorts = ushortArrayOf(65535.toUShort())
@@ -4527,6 +4557,7 @@ fun main() {
     println("[edge_unsigned_primitive_array_to_typed_array]")
     caseEdgeUnsignedPrimitiveArrayToTypedArray()
     println("[unsigned_array_on_each]")
+    caseUnsignedArrayShuffle()
     caseUnsignedArrayOnEach()
     println("[edge_unsigned_primitive_array_copy_of_new_size_and_init]")
     caseEdgeUnsignedPrimitiveArrayCopyOfNewSizeAndInit()
