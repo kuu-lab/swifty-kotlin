@@ -1720,6 +1720,8 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex = .empty,
+        importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)? = nil,
+        nativeSourceIndex: BundledDeclarationIndex = .empty,
         projectsCoroutineContextIsActive: Bool = false,
         isJVMTarget: Bool = false
     ) {
@@ -1735,6 +1737,8 @@ extension DataFlowSemaPhase {
         let registryContext = SyntheticDelegateStubRegistryContext(
             kotlinPkg: kotlinPkg,
             bundledIndex: bundledIndex,
+            importedStdlibTopLevelFunctionExtension: importedStdlibTopLevelFunctionExtension,
+            nativeSourceIndex: nativeSourceIndex,
             skipStats: skipStats,
             projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
             isJVMTarget: isJVMTarget
