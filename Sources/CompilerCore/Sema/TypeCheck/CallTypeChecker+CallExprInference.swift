@@ -280,18 +280,6 @@ extension CallTypeChecker {
             return inferred
         }
 
-        if let inferred = inferReflectTypeOfCall(
-            id,
-            args: args,
-            ctx: ctx,
-            explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName,
-            calleePath: calleePath,
-            locals: locals
-        ) {
-            return inferred
-        }
-
         if let inferred = inferEnumStdlibSpecialCall(
             id,
             args: args,
