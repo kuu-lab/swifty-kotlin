@@ -444,9 +444,10 @@ extension CallLowerer {
         else {
             return
         }
-        if calleeText == "concatToString", arguments.isEmpty,
-           isConcreteArrayLikeType(sema.types.makeNonNullable(receiverType), sema: sema, interner: interner)
-        {
+        if unresolvedCharArrayConcatCallee(
+            memberName: calleeName, receiverType: receiverType, argumentCount: arguments.count,
+            sema: sema, interner: interner
+        ) != nil {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
@@ -1133,19 +1134,6 @@ extension CallLowerer {
                 arguments: &finalArguments
             )
         }
-        if loweredCalleeText == "kk_list_zip_transform",
-           finalArguments.count == 3
-        {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                finalArguments[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments[2] = fnPtrExpr
-            finalArguments.append(envPtrExpr)
-        }
         let isStringRuntimeHOFCallee = switch loweredCalleeText {
         case "kk_string_indexOfFirst",
              "kk_string_indexOfLast":
@@ -1515,8 +1503,6 @@ extension CallLowerer {
         "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_indexOfFirst",
         "kk_sequence_indexOfLast",
-        "kk_map_mapKeysTo",
-        "kk_map_mapValuesTo",
         "kk_sequence_mapNotNull",
         "kk_sequence_mapIndexedNotNull",
         "kk_sequence_mapIndexed",
@@ -1721,6 +1707,13 @@ extension CallLowerer {
             return nil
         }
 
+        if calleeName == knownNames.windowed,
+           let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        {
+            return nil
+        }
+
         if calleeName == knownNames.zip, argumentCount == 4 {
             return nil
         }
@@ -1734,7 +1727,10 @@ extension CallLowerer {
             return nil
         }
 
+        // Preserve the selected Kotlin array overload. An unresolved or
+        // synthetic pair call can still use the bridge, which can read arrays.
         if calleeName == knownNames.zip,
+           usesKotlinZipPairOverload(chosenCallee, sema: sema),
            let firstArgument = sourceArgExprs.first,
            let firstArgumentType = sema.bindings.exprTypes[firstArgument],
            isGenericKotlinArrayType(
@@ -1763,11 +1759,6 @@ extension CallLowerer {
             callee = "__kk_list_chunked_transform"
             canThrow = true
         case (knownNames.windowed, 4):
-            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-               !sema.symbols.isSyntheticStubSymbol(chosenCallee),
-               sema.symbols.functionSignature(for: chosenCallee)?.parameterTypes.count == 3 {
-                return nil
-            }
             callee = "__kk_list_windowed"
             canThrow = true
         case (knownNames.windowed, 6):

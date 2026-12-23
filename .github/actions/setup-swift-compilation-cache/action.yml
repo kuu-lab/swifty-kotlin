@@ -19,7 +19,15 @@ runs:
         CACHE_COMMIT: ${{ github.sha }}
       run: |
         toolchain="$(swift --version)"
-        compatibility="$(printf '%s\n' "${ImageOS:-unknown}" "$toolchain" | shasum -a 256)"
+        compatibility="$(printf '%s\n' \
+          "${ImageOS:-unknown}" \
+          "$toolchain" \
+          "optimize_core=${KSWIFTK_OPTIMIZE_COMPILER_CORE:-0}" \
+          "fast_build=${KSWIFTK_CI_FAST_BUILD:-0}" \
+          "dynamic_build=${KSWIFTK_DYNAMIC_BUILD:-0}" \
+          "disable_reflection=${KSWIFTK_DISABLE_REFLECTION_METADATA:-1}" \
+          "xswiftc=${SWIFT_XSWIFTC_FLAGS:-}" \
+          | shasum -a 256)"
         prefix="swift-compilation-cas-v1-${CACHE_OS}-${CACHE_ARCH}-${compatibility%% *}-"
         {
           echo "primary=${prefix}${CACHE_COMMIT}"

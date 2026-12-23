@@ -260,6 +260,34 @@ extension DataFlowSemaPhase {
         return cPointerStarType
     }
 
+    func registerMissingCInteropNativeNullPointerFallback(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
+        let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
+        guard let nativePtr = symbols.lookup(fqName: cinteropPkg + [interner.intern("NativePtr")])
+        else { return }
+        let nativePtrType = types.make(.classType(ClassType(classSymbol: nativePtr, nullability: .nonNull)))
+        let name = interner.intern("nativeNullPtr")
+        let link = "kk_native_null_ptr"
+        guard !symbols.lookupAll(fqName: cinteropPkg + [name]).contains(where: { symbol in
+            guard symbols.externalLinkName(for: symbol) == link,
+                  let signature = symbols.functionSignature(for: symbol)
+            else { return false }
+            return signature.receiverType == nil && signature.parameterTypes.isEmpty
+                && signature.returnType == nativePtrType && signature.typeParameterSymbols.isEmpty
+        }) else { return }
+
+        // Older/no-stdlib clients still have the same zero-argument NativePtr
+        // contract; do not create a second declaration beside a bundled one.
+        registerSyntheticNativeTopLevelFunction(
+            named: "nativeNullPtr", packageFQName: cinteropPkg, receiverType: nil,
+            parameters: [], returnType: nativePtrType, externalLinkName: link,
+            symbols: symbols, interner: interner
+        )
+    }
+
     func registerCInteropPointerUtilityFunctions(
         cinteropPkg: [InternedString],
         nativePtrSymbol: SymbolID,
@@ -282,16 +310,6 @@ extension DataFlowSemaPhase {
             parameters: [],
             returnType: types.longType,
             externalLinkName: "kk_native_ptr_toLong",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticNativeTopLevelFunction(
-            named: "nativeNullPtr",
-            packageFQName: cinteropPkg,
-            receiverType: nil,
-            parameters: [],
-            returnType: nativePtrType,
-            externalLinkName: "kk_native_null_ptr",
             symbols: symbols,
             interner: interner
         )
