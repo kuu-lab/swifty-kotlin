@@ -6223,6 +6223,8 @@ fun main() {
     caseExplicitCollectionArguments()
     println("[explicit_iterator_arguments]")
     caseExplicitIteratorArguments()
+    println("[declared_map_size_getter]")
+    caseDeclaredMapSizeGetter()
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")
@@ -7035,6 +7037,49 @@ private fun caseLambdaExceptionsPropagateOutOfMapValuesAndFilter() {
     } catch (e: RuntimeException) {
         println("filter-caught: ${e.message}")
     }
+}
+
+private class ObservedSizeMap(private val content: Map<String, Int>, private val fail: Boolean) : Map<String, Int> {
+    override val size: Int
+        get() {
+            if (fail) throw IllegalStateException("size")
+            return 7
+        }
+    override val entries: Set<Map.Entry<String, Int>> get() = content.entries
+    override val keys: Set<String> get() = content.keys
+    override val values: Collection<Int> get() = content.values
+    override fun isEmpty(): Boolean = content.isEmpty()
+    override fun containsKey(key: String): Boolean = content.containsKey(key)
+    override fun containsValue(value: Int): Boolean = content.containsValue(value)
+    override fun get(key: String): Int? = content[key]
+}
+private fun readExplicit(map: Map<String, Int>): Int = map.size
+private fun readSafe(map: Map<String, Int>?): Int? = map?.size
+private fun Map<String, Int>.readImplicit(): Int = size
+private fun readBound(map: Map<String, Int>): Int {
+    val getter: () -> Int = map::size
+    return getter()
+}
+private class OrdinarySize(val size: Int)
+
+private fun caseDeclaredMapSizeGetter() {
+    val builtIn: Map<String, Int> = mapOf("a" to 1, "b" to 2)
+    val custom: Map<String, Int> = ObservedSizeMap(builtIn, false)
+    println(readExplicit(builtIn))
+    println(readSafe(builtIn))
+    println(builtIn.readImplicit())
+    println(readBound(builtIn))
+    println(readSafe(null))
+    println(readExplicit(custom))
+    println(readSafe(custom))
+    println(custom.readImplicit())
+    println(readBound(custom))
+    println(OrdinarySize(12).size)
+    val throwing: Map<String, Int> = ObservedSizeMap(builtIn, true)
+    try { readExplicit(throwing); println("unexpected") } catch (e: IllegalStateException) { println("explicit:${e.message}") }
+    try { readSafe(throwing); println("unexpected") } catch (e: IllegalStateException) { println("safe:${e.message}") }
+    try { throwing.readImplicit(); println("unexpected") } catch (e: IllegalStateException) { println("implicit:${e.message}") }
+    try { readBound(throwing); println("unexpected") } catch (e: IllegalStateException) { println("bound:${e.message}") }
 }
 
 private fun caseDeclaredMapTransformDestinations() {
