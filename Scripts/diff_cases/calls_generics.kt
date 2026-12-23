@@ -9,6 +9,36 @@ import kotlin.reflect.KTypeParameter
 import kotlin.reflect.KVisibility
 import kotlin.reflect.typeOf
 
+private class NullableUnitProbeUnitReceiver { fun touch() {} }
+
+private fun NullableUnitProbeemptyUnit(): Unit? = null
+private fun NullableUnitProbepresentUnit(): Unit? = Unit
+private fun caseNullableUnitValues() {
+    var unit: Unit? = null
+    println(unit)
+    println(NullableUnitProbeemptyUnit())
+    println(unit?.toString())
+    println(unit ?: Unit)
+    val erased: Any? = unit
+    println(erased)
+    unit = Unit
+    println(unit)
+    println(unit?.toString())
+    println(NullableUnitProbepresentUnit())
+    val boxed: Any? = unit
+    println(boxed)
+    unit = null
+    println(unit)
+    val absent: NullableUnitProbeUnitReceiver? = null
+    val present: NullableUnitProbeUnitReceiver? = NullableUnitProbeUnitReceiver()
+    println(absent?.touch())
+    println(present?.touch())
+    val callback: () -> Unit? = { null }
+    println(callback())
+    println(typeOf<Unit?>().isMarkedNullable)
+    println(typeOf<Unit>().isMarkedNullable)
+}
+
 class CoercedCallableReceiver { fun target(): String = "" }
 
 fun captureString(function: (CoercedCallableReceiver) -> String): Any = function
@@ -1577,4 +1607,6 @@ fun main() {
     println("[primary_ctor_default_value_constructor_call] ${casePrimaryCtorDefaultValueConstructorCall()}")
     println("[secondary_ctor_default_value_constructor_call] ${caseSecondaryCtorDefaultValueConstructorCall()}")
     println("[default_value_references_earlier_parameter] ${caseDefaultValueReferencesEarlierParameter()}")
+    println("[nullable_unit_values]")
+    caseNullableUnitValues()
 }
