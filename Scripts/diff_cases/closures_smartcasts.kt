@@ -1026,7 +1026,27 @@ private fun caseSmartcastAnyLocalCharCompoundAssignments() {
     }
 }
 
+fun migratedOuterLocalCaptureBox(): String {
+    var s: Any? = null
+    var log = ""
+    for (t in arrayOf("1", "2", "3")) {
+        class C {
+            inner class D {
+                fun foo() = t
+            }
+        }
+        if (s == null) s = C()
+        log += (s as C).D().foo()
+    }
+    return log
+}
+private fun caseMigratedOuterLocalCapture() { print(migratedOuterLocalCaptureBox()) }
+
 fun main() {
+    println("[migrated_outer_local_capture]")
+    caseMigratedOuterLocalCapture()
+    println()
+
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
     println("[outer_lambda_returns_preserve_destination_and_cleanup]")
