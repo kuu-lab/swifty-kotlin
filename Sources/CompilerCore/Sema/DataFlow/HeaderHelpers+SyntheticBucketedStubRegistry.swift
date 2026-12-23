@@ -127,7 +127,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         },
         SyntheticDelegateStubRegistryEntry(name: "JavaIOStream") { phase, symbols, types, interner, context in
             phase.registerSyntheticJavaIOStreamStubs(
-                symbols: symbols, types: types, interner: interner, isJVMTarget: context.isJVMTarget
+                symbols: symbols, types: types, interner: interner,
+                isJVMTarget: context.isJVMTarget, bundledIndex: context.bundledIndex
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, context in
