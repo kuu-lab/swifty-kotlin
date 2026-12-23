@@ -9,6 +9,7 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID {
+        defer { markResolvedCloseableUse(request) }
         if request.calleeName == request.knownNames.async,
            isCoroutineScopeType(receiverType, sema: request.sema, interner: request.interner)
         {
@@ -68,17 +69,6 @@ extension CallTypeChecker {
             calleeName: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
             args: request.args, ctx: request.ctx, locals: &locals
         )
-        let callableReceiverType = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
-        if request.calleeName == request.knownNames.callBy,
-           case let .functionType(functionType) = request.sema.types.kind(of: callableReceiverType),
-           functionType.isCallableReference,
-           let result = inferCallableReferenceMember(
-               request.id, functionType: functionType, calleeName: request.calleeName,
-               args: request.args, safeCall: request.safeCall, ctx: request.ctx, locals: &locals
-           )
-        {
-            return result
-        }
         // Skip lambda literals and callable refs so that their first inference
         // happens inside prepareCallArguments with a contextual expected type,
         // preventing a stale no-expectedType binding from poisoning the cache.
@@ -214,12 +204,6 @@ extension CallTypeChecker {
         if case let .functionType(functionType) = request.sema.types.kind(of: baseLookupReceiverType),
            functionType.isCallableReference
         {
-            if let result = inferCallableReferenceMember(
-                request.id, functionType: functionType, calleeName: request.calleeName,
-                args: request.args, safeCall: request.safeCall, ctx: request.ctx, locals: &locals
-            ) {
-                return result
-            }
             if let kFunctionSymbol = request.sema.types.kFunctionInterfaceSymbol {
                 lookupReceiverType = request.sema.types.make(.classType(ClassType(
                     classSymbol: kFunctionSymbol,
@@ -690,6 +674,7 @@ extension CallTypeChecker {
             candidates: candidates,
             argTypes: argTypes,
             effectiveReceiverType: effectiveReceiverType,
+            callableReferenceFunctionType: callableReferenceFunctionType,
             isClassNameReceiver: isClassNameReceiver,
             isSuperCall: isSuperCall,
             companionReceiverType: companionReceiverType,

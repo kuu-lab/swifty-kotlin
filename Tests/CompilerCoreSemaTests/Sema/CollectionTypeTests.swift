@@ -79,6 +79,30 @@ struct CollectionBulkRangeArgumentConformanceTests {
 }
 
 @Suite
+struct MutableListShuffleDeclarationTests {
+    @Test(arguments: [false, true])
+    func rejectsInvalidDeclaredRandomArgument(wrongLabel: Bool) throws {
+        let argument = wrongLabel ? "wrong = Random(7)" : "random = 7"
+        let code = wrongLabel ? "KSWIFTK-SEMA-0002" : "KSWIFTK-SEMA-0473"
+        _ = try semaContext(from: """
+        import kotlin.random.Random
+        fun invalid(values: MutableList<Int>) {
+            values.shuffle(\(argument))
+        }
+        """, expecting: [.error(code)], includeStdlib: true)
+    }
+
+    @Test
+    func exposesNoUndeclaredBareShuffle() throws {
+        _ = try semaContext(from: """
+        fun invalid(values: MutableList<Int>) {
+            values.shuffle()
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "shuffle")], includeStdlib: false)
+    }
+}
+
+@Suite
 struct CollectionShuffledRandomArgumentConformanceTests {
     @Test
     func nonRandomArgumentsAreRejected() throws {
@@ -571,6 +595,70 @@ struct CollectionNaturalSortResolutionTests {
         }
         #expect(bundledCalls == 3)
         #expect(userCalls == 2)
+    }
+
+    @Test
+    func declaredSelectorSortHonorsLexicalExtensionsAndNullableKeys() throws {
+        let ctx = try semaContext(from: """
+        fun List<String>.sortedBy(other: Int): String = "local:$other"
+        fun shadow(values: List<String>): String = values.sortedBy(7)
+        fun lexical(values: List<String>): String {
+            fun List<String>.sortedBy(other: String): String = other
+            return values.sortedBy(other = "nested")
+        }
+        fun list(values: List<String>): List<String> =
+            values.sortedBy(selector = { if (it.isEmpty()) null else it })
+        fun iterable(values: Iterable<String>): List<String> = values.sortedBy { it.length }
+        fun safe(values: List<String>?): List<String>? = values?.sortedBy { it.length }
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sortedBy = ctx.interner.intern("sortedBy")
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            switch expr {
+            case let .memberCall(_, callee, _, _, _),
+                 let .safeMemberCall(_, callee, _, _, _):
+                return callee == sortedBy
+            default:
+                return false
+            }
+        }
+        #expect(calls.count == 5)
+        var userCalls = 0
+        var bundledCalls = 0
+        for id in calls {
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let file = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee) ?? symbol.declSite?.start.file)
+            if ctx.sourceManager.origin(of: file) == .user {
+                userCalls += 1
+            } else {
+                bundledCalls += 1
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "sortedBy"])
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            }
+        }
+        #expect(userCalls == 2)
+        #expect(bundledCalls == 3)
+    }
+
+    @Test(arguments: [
+        "fun invalid(values: List<String>) = values.sortedBy(wrong = { it })",
+        "fun invalid(values: List<String>) = values.sortedBy(7)",
+        "class Token; fun invalid(values: List<String>) = values.sortedBy { Token() }",
+    ])
+    func selectorSortRejectsInapplicableArguments(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(!ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test
+    func selectorSortRejectsNonlocalReturn() throws {
+        let ctx = try semaContext(from: """
+        fun invalid(values: List<String>): List<String> = values.sortedBy { return emptyList() }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
+        assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
     @Test
