@@ -194,7 +194,8 @@ extension WasmRuntimeHelpers {
         emitWrapString(&code, ctx: ctx, dataLocal: buf, charLenLocal: cl, byteLenLocal: len, scratchLocal: data)
     }
 
-    static func emitSubstringBody(_ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int) {
+    // Internal search, trim and split pass UTF-8 byte offsets, not Kotlin Char indices.
+    static func emitStringByteSliceBody(_ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int) {
         let d = argumentCount, e = argumentCount + 1, obj = argumentCount + 2
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
         code.localSet(d)
@@ -378,7 +379,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(i)
         code.localGet(j)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
     }
 
     static func emitStringIndexOfBody(
@@ -1109,7 +1110,7 @@ extension WasmRuntimeHelpers {
         code.localGet(i)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
         code.localSet(a)
         code.localGet(list)
         code.localGet(a)
@@ -1144,7 +1145,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(seg)
         code.localGet(i)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
         code.localSet(a)
         code.localGet(list)
         code.localGet(a)
@@ -1187,7 +1188,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(seg)
         code.localGet(sl)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
         code.localSet(a)
         code.localGet(list)
         code.localGet(a)
@@ -1284,6 +1285,76 @@ extension WasmRuntimeHelpers {
         code.end()
         code.end()
         emitWrapString(&code, ctx: ctx, dataLocal: buf, charLenLocal: cl, byteLenLocal: len, scratchLocal: data)
+    }
+
+    private struct CharDigitSpan {
+        let lower: Int64
+        var upper: Int64
+        let firstDigit: Int64
+    }
+
+    private static let asciiCharDigits = [
+        CharDigitSpan(lower: 0x30, upper: 0x39, firstDigit: 0),
+        CharDigitSpan(lower: 0x41, upper: 0x5A, firstDigit: 10),
+        CharDigitSpan(lower: 0x61, upper: 0x7A, firstDigit: 10),
+    ]
+
+    private static let nonASCIICharDigits: [CharDigitSpan] = {
+        var spans: [CharDigitSpan] = []
+        let decimalDigits = CharacterSet.decimalDigits
+        for scalarValue in 0x80...0x10FFFF {
+            guard let scalar = UnicodeScalar(scalarValue), decimalDigits.contains(scalar),
+                  let numericValue = scalar.properties.numericValue,
+                  numericValue >= 0, numericValue <= 9, numericValue == numericValue.rounded()
+            else { continue }
+            let code = Int64(scalarValue)
+            let digit = Int64(numericValue)
+            if let last = spans.last, last.upper + 1 == code, last.firstDigit + code - last.lower == digit {
+                spans[spans.count - 1].upper = code
+            } else {
+                spans.append(CharDigitSpan(lower: code, upper: code, firstDigit: digit))
+            }
+        }
+        spans.append(CharDigitSpan(lower: 0xFF21, upper: 0xFF3A, firstDigit: 10))
+        spans.append(CharDigitSpan(lower: 0xFF41, upper: 0xFF5A, firstDigit: 10))
+        return spans.sorted { $0.lower < $1.lower }
+    }()
+
+    static func emitCharDigitValueBody(_ code: inout WasmCode) {
+        func emitSearch(_ code: inout WasmCode, _ spans: ArraySlice<CharDigitSpan>) {
+            guard !spans.isEmpty else {
+                code.i64Const(-1)
+                return
+            }
+            let mid = spans.startIndex + spans.count / 2
+            let span = spans[mid]
+            code.localGet(0)
+            code.i64Const(span.lower)
+            code.op(WasmOpcode.i64LtU)
+            code.openIf(result: .i64)
+            emitSearch(&code, spans[..<mid])
+            code.elseBranch()
+            code.localGet(0)
+            code.i64Const(span.upper)
+            code.op(WasmOpcode.i64LeU)
+            code.openIf(result: .i64)
+            code.localGet(0)
+            code.i64Const(span.lower - span.firstDigit)
+            code.op(WasmOpcode.i64Sub)
+            code.elseBranch()
+            emitSearch(&code, spans[(mid + 1)...])
+            code.end()
+            code.end()
+        }
+
+        code.localGet(0)
+        code.i64Const(0x80)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf(result: .i64)
+        emitSearch(&code, asciiCharDigits[...])
+        code.elseBranch()
+        emitSearch(&code, nonASCIICharDigits[...])
+        code.end()
     }
 
     static func emitCharCaseBody(_ code: inout WasmCode, upper: Bool) {

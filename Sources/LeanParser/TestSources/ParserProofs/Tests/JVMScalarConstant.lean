@@ -159,3 +159,19 @@ example : run ⟨frame (kotlinType "Int") (lit "UNKNOWN"), false⟩ = ⟨0, 0, 0
 example : run ⟨ByteArray.mk #[0, 0], false⟩ = ⟨0, 0, 0⟩ := by decide +kernel
 
 end ParserProofs.Tests.JVMScalarConstant
+
+namespace ParserProofs.Tests.JVMBitIntrinsics
+
+open ParserProofs.Runtime.JVMBitIntrinsics
+
+example : select "kotlin.toRawBits" 2 .bundledStdlib .float "" 0 0 false = some .floatToRawIntBits := by decide
+example : select "kotlin.toBits" 2 .bundledStdlib .float "" 0 0 false = some .floatToIntBits := by decide
+example : select "kotlin.toRawBits" 2 .residualStdlib .double "" 0 0 false = some .doubleToRawLongBits := by decide
+example : select "kotlin.toBits" 2 .residualStdlib .double "" 0 0 false = some .doubleToLongBits := by decide
+example : select "kotlin.fromBits" 2 .residualStdlib .other "kotlin.Float.Companion" 3 1 false = some .intBitsToFloat := by decide
+example : select "kotlin.fromBits" 2 .synthetic .other "kotlin.Double.Companion" 3 1 false = some .longBitsToDouble := by decide
+example : select "kotlin.fromBits" 2 .residualStdlib .other "other.Float.Companion" 3 1 false = none := by decide
+example : select "kotlin.toBits" 1 .bundledStdlib .float "" 0 0 false = none := by decide
+example : select "ext.toBits" 2 .residualStdlib .float "" 0 0 false = none := by decide
+
+end ParserProofs.Tests.JVMBitIntrinsics
