@@ -1,3 +1,8 @@
+import kotlin.Int.Companion.MAX_VALUE
+import kotlin.Long.Companion.MIN_VALUE as longMin
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.INFINITE
+import kotlin.time.Duration.Companion.ZERO as zeroDuration
 import kotlin.coroutines.*
 import kotlin.reflect.*
 import kotlin.reflect.KCallable
@@ -1165,6 +1170,25 @@ private fun <T : Any> invokeIt(any: Any, extract: (T) -> String): String {
     return extract(any as T)
 }
 
+@Suppress("UNCHECKED_CAST")
+private fun <T> genericUncheckedCastResult() = 1L as T
+private fun caseGenericUncheckedCastNullAssertion() {
+    val x: Int = genericUncheckedCastResult()!!
+    println(x)
+}
+
+private fun <A> genericErasedFold(seed: A, step: (Int, A) -> A): A = step(1, seed)
+private fun <A> genericErasedFoldLongFirst(seed: A, step: (Long, A) -> A): A = step(1L, seed)
+private fun <A> genericErasedFoldMiddle(seed: A, step: (A, Int, A) -> A): A = step(seed, 2, seed)
+private fun caseGenericFoldLambdaCheckcastUnbox() {
+    println(genericErasedFold(0) { element: Int, accumulator: Long -> accumulator + element })
+    println(genericErasedFold(0L) { element: Int, accumulator: Long -> accumulator + element })
+    println(genericErasedFold<Long>(0) { element: Int, accumulator: Long -> accumulator + element })
+    println(genericErasedFold(0) { element: Int, accumulator: Int -> accumulator + element })
+    println(genericErasedFoldLongFirst(0L) { element: Long, accumulator: Long -> accumulator + element })
+    println(genericErasedFoldMiddle(0L) { a: Long, e: Int, b: Long -> a + e + b })
+}
+
 private fun caseGenericLambdaBridgeCast() {
     println("[generic_lambda_bridge_cast]")
     println(invokeIt<String>("x") { it + "OK" })
@@ -1523,7 +1547,68 @@ private fun caseErasedGenericDiscardedStatementResult() {
     println(m["c"])
 }
 
+private fun <C : R, R> C.nonInlineDependentReturn(keep: Boolean, fallback: () -> R): R =
+    if (keep) this else fallback()
+
+private inline fun <C : R, R> C.inlineDependentReturn(keep: Boolean, fallback: () -> R): R =
+    if (keep) this else fallback()
+
+private fun <T> unknownDependentReturn(value: T): Any? =
+    value.inlineDependentReturn(false) { null }
+
+private class DependentReturnProducer<out T>(val value: T)
+
+private fun caseInlineDependentReturnCarrier() {
+    val text = "kept"
+    val sequence: CharSequence = "sequence"
+    val regular: Any = text.nonInlineDependentReturn(true) { 41 }
+    val spliced: Any = text.inlineDependentReturn(true) { 42 }
+    val splicedSequence: Any = sequence.inlineDependentReturn(true) { 43 }
+    val fallback: Any = text.inlineDependentReturn(false) { 44 }
+    val nullable: Any? = text.inlineDependentReturn(true) { null }
+    val missing: Any? = text.inlineDependentReturn(false) { null }
+    val control: Any = "control"
+    val covariant: DependentReturnProducer<Any> =
+        DependentReturnProducer(text.inlineDependentReturn(true) { 45 })
+    println(regular is String)
+    println(spliced is String)
+    println(splicedSequence is String)
+    println(fallback)
+    println(nullable is String)
+    println(missing == null)
+    println(control is String)
+    println(covariant.value is String)
+    println(unknownDependentReturn("unknown") == null)
+    val primitive: Any = 7.inlineDependentReturn<Int, Any>(true) { "fallback" }
+    println(primitive)
+}
+
+private fun caseDirectImportsCallSingletonExtensionGetters() {
+    println(MAX_VALUE)
+    println(longMin)
+    println(INFINITE)
+    println(zeroDuration)
+    println(MAX_VALUE == Int.MAX_VALUE)
+    println(INFINITE == Duration.INFINITE)
+    println(zeroDuration == Duration.ZERO)
+}
+
+private fun String.maximum(): Int = MAX_VALUE
+private class CompanionImportReceiverReader {
+    fun minimum(): Long = longMin
+    fun printZero() { with("receiver") { println(zeroDuration) } }
+}
+private fun caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes() {
+    println("receiver".maximum())
+    println(CompanionImportReceiverReader().minimum())
+    CompanionImportReceiverReader().printZero()
+    val MAX_VALUE = 7
+    println(MAX_VALUE)
+}
+
 fun main() {
+    println("[inline_dependent_return_carrier]")
+    caseInlineDependentReturnCarrier()
     println("[erased_generic_claim_consumers]")
     caseErasedGenericClaimConsumers()
     println("[erased_generic_member_result_claim]")
@@ -1532,6 +1617,10 @@ fun main() {
     caseErasedGenericDiscardedStatementResult()
     println("[bundled_nullable_unit]")
     caseBundledNullableUnitValues()
+    println("[DirectImportsCallSingletonExtensionGetters]")
+    caseDirectImportsCallSingletonExtensionGetters()
+    println("[DirectImportsKeepSingletonReceiverInOtherReceiverScopes]")
+    caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes()
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
     println("[function_typed_property_unit_return]")
@@ -1603,6 +1692,10 @@ fun main() {
     println("[generic_null_comparisons_respect_nullable_type_arguments]")
     caseGenericNullComparisonsRespectNullableTypeArguments()
     caseGenericLambdaBridgeCast()
+    println("[generic_unchecked_cast_null_assertion]")
+    caseGenericUncheckedCastNullAssertion()
+    println("[generic_fold_lambda_checkcast_unbox]")
+    caseGenericFoldLambdaCheckcastUnbox()
     caseGenericExtensionLambdaBridgeCast()
     println("[definitely_nonnull_type_parameter_cast]")
     case_codegen_definitely_nonnull_type_parameter_cast()
