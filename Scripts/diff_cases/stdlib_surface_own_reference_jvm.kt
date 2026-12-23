@@ -247,6 +247,18 @@ private fun casePreconditionControlFlow() {
     )
 }
 
+private fun caseLongProgressionStep() {
+    println((1L..10L step 4L).toList())
+    println((Long.MAX_VALUE - 4L..Long.MAX_VALUE step 2L).toList())
+    println((Long.MIN_VALUE..Long.MIN_VALUE + 4L step 2L).toList())
+    println((3L..2L step 2L).toList())
+    println((7L..7L step Long.MAX_VALUE).toList())
+    try { (1L..3L step 0L).toList() }
+    catch (failure: IllegalArgumentException) { println(failure.message) }
+    try { (1L..3L step Long.MIN_VALUE).toList() }
+    catch (failure: IllegalArgumentException) { println(failure.message) }
+}
+
 private fun caseOwnNumericRadixConversions() {
     println("ff".toInt(16))
     println(42.toString(16))
@@ -287,7 +299,41 @@ private fun caseOwnCollectionNumericAggregates() {
 
 private fun caseOwnRepeat() { repeat(3) { print(it) }; println() }
 
+data class OwnBooleanRow(val visible: Boolean)
+class OwnBooleanCustom { fun not(): String = "custom" }
+fun ownBooleanNegate(value: Boolean?): Boolean? = value?.not()
+private fun caseOwnBooleanNotMemberMatchesUnaryNot() {
+    println(OwnBooleanRow(false).visible.not())
+    println(OwnBooleanRow(true).visible.not())
+    println(ownBooleanNegate(true))
+    println(ownBooleanNegate(null))
+    println(OwnBooleanCustom().not())
+}
+
+private fun longDownToFirst(): Long { print("first "); return 9L }
+private fun longDownToLast(): Long { println("last"); return 1L }
+private class DownToBox(val number: Int)
+private infix fun DownToBox.downTo(other: Int): String = "custom:" + (number - other)
+
+private fun caseLongDownTo() {
+    val selected: LongProgression = longDownToFirst() downTo longDownToLast()
+    println(selected.toList())
+    println(selected.first)
+    println(selected.last)
+    println(selected.step)
+    println((7 downTo 4L step 2L).toList())
+    println((7L downTo 4 step 2L).toList())
+    println((Long.MAX_VALUE downTo Long.MAX_VALUE - 2L).toList())
+    println((Long.MIN_VALUE + 2L downTo Long.MIN_VALUE).toList())
+    println((1L downTo 3L).toList())
+    println((5 downTo 2).toList())
+    println(DownToBox(9) downTo 2)
+    println(DownToBox(9).downTo(other = 2))
+}
+
 fun main() {
+    println("[own_boolean_not_member_matches_unary_not]")
+    caseOwnBooleanNotMemberMatchesUnaryNot()
     println("[own_math_surface]")
     caseOwnMathSurface()
     println("[own_string_charset_callable]")
@@ -314,6 +360,10 @@ fun main() {
     caseOwnScalarCompanionConstants()
     println("[precondition_control_flow]")
     casePreconditionControlFlow()
+    println("[long_progression_step]")
+    caseLongProgressionStep()
+    println("[long_down_to]")
+    caseLongDownTo()
     println("[own_numeric_radix_conversions]")
     caseOwnNumericRadixConversions()
     println("[own_collection_numeric_aggregates]")

@@ -2,6 +2,10 @@
 // DIFF_SKIP_NATIVE: Preserve the explicit official Kotlin classpath contract.
 // DIFF_JVM_RUNTIME_PARITY: official-class-with-classpath
 
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
+import kotlin.collections.isEmpty as standardEmpty
+
 private var genericClampComparisonCount = 0
 private class GenericClampRank(val rank: Int) : Comparable<GenericClampRank> {
     override fun compareTo(other: GenericClampRank): Int {
@@ -384,7 +388,17 @@ private fun caseCollectionAggregates() {
     )
 }
 
+fun IntArray.isEmpty(): Boolean = false
+fun UIntArray.isEmpty(): Boolean = false
+private fun caseArrayIsEmptyPreservesExtensionAndMemberPrecedence() {
+    println(IntArray(0).isEmpty())
+    println(IntArray(0).standardEmpty())
+    println(UIntArray(0).isEmpty())
+}
+
 fun main() {
+    println("[array_is_empty_preserves_extension_and_member_precedence]")
+    caseArrayIsEmptyPreservesExtensionAndMemberPrecedence()
     println("[collection_aggregates]")
     caseCollectionAggregates()
     println("[closedFloatingPointRangesSupportContains]")

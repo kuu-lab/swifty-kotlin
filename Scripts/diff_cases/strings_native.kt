@@ -10,6 +10,97 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.text.Appendable
 
+import kotlin.math.*
+
+private fun caseMathAbsSignMinMaxExecuteThroughBundledKotlin() {
+    println(abs(-4.5))
+    println(abs(-3.5f))
+    println(abs(-7))
+    println(abs(Int.MIN_VALUE))
+    println(abs(Long.MIN_VALUE))
+    println((-4.5).absoluteValue)
+    println(1.0 / abs(-0.0))
+    println(abs(Double.NaN).isNaN())
+    println(sign(-2.5))
+    println(sign(0.0f))
+    println((-9L).sign)
+    println(sign(Double.NaN).isNaN())
+    println(max(2, 3))
+    println(min(-2L, 3L))
+    println(max(1.5f, 2.5f))
+    println(min(1u, 2u))
+    println(max(1uL, 2uL))
+    println(max(Double.NaN, 1.0).isNaN())
+    println(1.0 / max(-0.0, 0.0))
+    println(1.0 / min(-0.0, 0.0))
+    println(PI)
+    println(E)
+}
+
+private fun caseMathTranscendentalFunctionsExecuteThroughBundledKotlin() {
+    println(sin(0.0) == 0.0)
+    println(cos(0.0) == 1.0)
+    println(atan2(1.0, 0.0) > 1.57 && atan2(1.0, 0.0) < 1.58)
+    println(exp(0.0) == 1.0)
+    println(ln(1.0) == 0.0)
+    println(log(8.0, 2.0) == 3.0)
+    println(sinh(0.0) == 0.0)
+    println(acosh(1.0) == 0.0)
+    println(cbrt(-8.0) == -2.0)
+    println(hypot(3.0, 4.0) == 5.0)
+    println(sqrt(9.0f) == 3.0f)
+    println(2.0.pow(3) == 8.0)
+    println(7.0.IEEErem(2.5) == -0.5)
+    println(1.0.nextTowards(2.0) > 1.0)
+    println(sin(Double.POSITIVE_INFINITY).isNaN())
+    println(log(-1.0, 2.0).isNaN())
+    println(atanh(1.0).isInfinite())
+}
+
+private fun caseFloatingPointPredicatesExecuteThroughBundledKotlin() {
+    println(Double.NaN.isNaN())
+    println((0.0 / 0.0).isNaN())
+    println(Double.fromBits(0x7FF0000000000001L).isNaN())
+    println(1.0.isNaN())
+    println(Double.POSITIVE_INFINITY.isNaN())
+    println(Double.POSITIVE_INFINITY.isInfinite())
+    println(Double.NEGATIVE_INFINITY.isInfinite())
+    println(Double.MAX_VALUE.isInfinite())
+    println(Double.NaN.isInfinite())
+    println((-0.0).isFinite())
+    println(Double.MIN_VALUE.isFinite())
+    println(Double.POSITIVE_INFINITY.isFinite())
+    println(Double.NaN.isFinite())
+    println(Float.NaN.isNaN())
+    println(Float.fromBits(0x7F800001).isNaN())
+    println(1.0f.isNaN())
+    println(Float.POSITIVE_INFINITY.isInfinite())
+    println(Float.MAX_VALUE.isInfinite())
+    println((-0.0f).isFinite())
+    println(Float.MIN_VALUE.isFinite())
+    println(Float.NEGATIVE_INFINITY.isFinite())
+}
+
+private fun caseFloatingPointBitConversionsExecuteThroughBundledKotlin() {
+    val doublePayloadBits = 0x7FF0000000000123L
+    val doublePayload = Double.fromBits(doublePayloadBits)
+    println(doublePayload.toRawBits() == doublePayloadBits)
+    println(doublePayload.toBits() == 0x7FF8000000000000L)
+    println(doublePayload.toRawBits() != doublePayload.toBits())
+    println(Double.fromBits(doublePayload.toRawBits()).toRawBits() == doublePayloadBits)
+    println((-0.0).toRawBits() == Long.MIN_VALUE)
+    println(Double.fromBits(0x7FF0000000000000L).toRawBits() == 0x7FF0000000000000L)
+
+    val floatPayloadBits = 0x7F800123
+    val floatPayload = Float.fromBits(floatPayloadBits)
+    println(floatPayload.toRawBits() == floatPayloadBits)
+    println(floatPayload.toBits() == 0x7FC00000)
+    println(floatPayload.toRawBits() != floatPayload.toBits())
+    println(Float.fromBits(floatPayload.toRawBits()).toRawBits() == floatPayloadBits)
+    println((-0.0f).toRawBits() == Int.MIN_VALUE)
+    println(Float.fromBits(0x7F800000).toRawBits() == 0x7F800000)
+}
+
 private fun case_negative_zero_double_member_render() {
     println((-0.0).toString())
     val z: Double = -0.0
@@ -989,6 +1080,13 @@ private fun String.length(): Int = 42
 private fun stringLength(value: String): Int = value.length
 private fun sequenceLength(value: CharSequence): Int = value.length
 private fun nullableLength(value: String?): Int? = value?.length
+
+// Keep runtime-produced BMP scalar length observations separately from literal length.
+private fun caseRuntimeProducedNonAsciiStringLength() {
+    println("\u00c9".length)
+    println("\u00c9".lowercase().length)
+    println("  \u00e9\u00e9  ".trim().length)
+}
 
 private fun caseLengthPropertyPreservesReceiverDispatch() {
     val text = "a😀"
@@ -3363,6 +3461,33 @@ private fun caseEdgeStringBuilderCapacityReservation() {
     println(sb.capacity())
 }
 
+private fun caseSignedRenderingRejectsInvalidRadix() {
+    try {
+        42.toString(1)
+        println("missing-int-low")
+    } catch (e: IllegalArgumentException) {
+        println("int-low: ${e.message}")
+    }
+    try {
+        42.toString(37)
+        println("missing-int-high")
+    } catch (e: IllegalArgumentException) {
+        println("int-high: ${e.message}")
+    }
+    try {
+        42L.toString(1)
+        println("missing-long-low")
+    } catch (e: IllegalArgumentException) {
+        println("long-low: ${e.message}")
+    }
+    try {
+        42L.toString(37)
+        println("missing-long-high")
+    } catch (e: IllegalArgumentException) {
+        println("long-high: ${e.message}")
+    }
+}
+
 private fun caseEdgeStringSignedIntRadix() {
     println("-80000000".toInt(16))
     println("+7FFFFFFF".toIntOrNull(16))
@@ -3830,6 +3955,32 @@ private fun parseDecimal(text: String): Double = text.toDouble()
 private fun parseDecimalOrNull(text: String): Double? = text.toDoubleOrNull()
 private fun matchesPattern(text: String, pattern: Regex): Boolean = text.matches(pattern)
 
+private class NominalRangeSliceText(private val value: String) : CharSequence {
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        "member:" + value.substring(startIndex, endIndex)
+    fun substring(startIndex: Int): String = "direct:" + startIndex
+}
+private fun nominalRangeSliceLocalOverload(source: CharSequence, range: IntRange): String {
+    fun CharSequence.substring(range: IntRange): String = "lexical:" + range.first
+    return source.substring(range)
+}
+private fun caseNominalCharSequenceSlices() {
+    val actual = NominalRangeSliceText("abcdef")
+    val text: CharSequence = actual
+    val missing: CharSequence? = null
+    val indexes: IntRange = 1..3
+    println(actual.substring(2))
+    println(text.substring(1, 3))
+    println(text.substring(startIndex = 2))
+    println(text.substring(range = indexes))
+    println(text.substring(2 until 2))
+    println(text.subSequence(range = indexes))
+    println(missing?.subSequence(indexes))
+    println(nominalRangeSliceLocalOverload(text, indexes))
+}
+
 private fun caseStringDispatch() {
     println(parseDecimal("-1.25"))
     try {
@@ -3923,6 +4074,8 @@ fun main() {
     caseStringDispatch()
     println("[string_builder_code_point_methods_use_utf16]")
     caseStringBuilderCodePointMethodsUseUTF16()
+    println("[nominal_char_sequence_slices]")
+    caseNominalCharSequenceSlices()
     println("[inherited_and_any_erased_class_to_string_use_overrides]")
     caseInheritedAndAnyErasedClassToStringUseOverrides()
     println("[inherited_object_to_string_across_string_paths]")
@@ -4075,6 +4228,8 @@ fun main() {
     caseDeprecatedStringAndCharMembers()
     println("[edge_string_signed_int_radix]")
     caseEdgeStringSignedIntRadix()
+    println("[signed_rendering_rejects_invalid_radix]")
+    caseSignedRenderingRejectsInvalidRadix()
     println("[edge_regex_split_with_limit_zero_width_and_negative_limit]")
     caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit()
     println("[edge_regex_replace_transform_edge_cases]")
@@ -4236,6 +4391,8 @@ fun main() {
     case_string_lastindexofany()
     println("[length_property_preserves_receiver_dispatch]")
     caseLengthPropertyPreservesReceiverDispatch()
+    println("[runtime_produced_non_ascii_string_length]")
+    caseRuntimeProducedNonAsciiStringLength()
     println("[codegen_runtime_built_string_cast_to_char_sequence]")
     caseCodegenRuntimeBuiltStringCastToCharSequence()
     println("[string_linesequence_lazy]")
@@ -4366,6 +4523,14 @@ fun main() {
     case_tagged_any_sentinel_equality()
     println("[negative_zero_return_value]")
     case_negative_zero_return_value()
+    println("[bundled_math_abs_sign_min_max]")
+    caseMathAbsSignMinMaxExecuteThroughBundledKotlin()
+    println("[bundled_math_transcendentals]")
+    caseMathTranscendentalFunctionsExecuteThroughBundledKotlin()
+    println("[bundled_float_predicates]")
+    caseFloatingPointPredicatesExecuteThroughBundledKotlin()
+    println("[bundled_float_bit_conversions]")
+    caseFloatingPointBitConversionsExecuteThroughBundledKotlin()
 }
 
 private fun printConcrete(decimal: java.math.BigDecimal) {
@@ -4432,6 +4597,12 @@ private fun caseStringBuilderEditingOperations() {
     val chars = CharArray(6) { '.' }
     StringBuilder("wxyz").toCharArray(chars, 1, 1, 3)
     println(chars.concatToString())
+    println(chars.concatToString(startIndex = 1))
+    println(chars.concatToString(endIndex = 3))
+    println(chars.concatToString(endIndex = 4, startIndex = 1))
+    println(charArrayOf().concatToString(endIndex = 0))
+    try { chars.concatToString(startIndex = -1) } catch (e: IndexOutOfBoundsException) { println("bad start") }
+    try { chars.concatToString(endIndex = 7) } catch (e: IndexOutOfBoundsException) { println("bad end") }
     val self = StringBuilder("ab")
     self.append(self)
     println(self)
