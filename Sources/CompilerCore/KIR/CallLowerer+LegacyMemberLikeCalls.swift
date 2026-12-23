@@ -31,10 +31,10 @@ extension CallLowerer {
         "split", "replace", "replaceFirst",
         "get", "compareTo", "intern", "equals",
         "first", "firstOrNull", "last", "lastOrNull",
-        "single", "singleOrNull", "getOrNull",
-        "concat", "plus",
+        "single", "singleOrNull",
+        "plus",
         "lowercase", "uppercase", "normalize", "isNormalized",
-        "codePointCount", "toByteArray", "encodeToByteArray", "byteInputStream",
+        "codePointCount", "toByteArray", "encodeToByteArray",
     ]
 
     static let sourceBackedListSearchNames: Set<String> = [
