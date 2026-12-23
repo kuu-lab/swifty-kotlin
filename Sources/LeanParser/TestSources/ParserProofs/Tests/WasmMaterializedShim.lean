@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.WasmMaterializedShim
+import ParserProofs.Runtime.WasmSymbolResolutionRuntime
 
 namespace ParserProofs.Tests.WasmMaterializedShim
 
