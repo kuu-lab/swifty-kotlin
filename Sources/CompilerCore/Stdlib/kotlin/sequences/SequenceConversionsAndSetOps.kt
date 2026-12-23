@@ -521,8 +521,16 @@ private fun <T> buildRemovalElements(other: Array<out T>): MutableList<T> {
 public operator fun <T> Sequence<T>.minus(other: Iterable<T>): Sequence<T> =
     minusRemoving(buildRemovalElements(other))
 
-public operator fun <T> Sequence<T>.minus(other: Sequence<T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(other))
+public operator fun <T> Sequence<T>.minus(other: Sequence<T>): Sequence<T> {
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> {
+            val removalElements = buildRemovalElements(other)
+            if (removalElements.isEmpty()) return source.iterator()
+            return source.minusRemoving(removalElements).iterator()
+        }
+    }
+}
 
 public operator fun <T> Sequence<T>.minus(other: Array<out T>): Sequence<T> =
     minusRemoving(buildRemovalElements(other))
