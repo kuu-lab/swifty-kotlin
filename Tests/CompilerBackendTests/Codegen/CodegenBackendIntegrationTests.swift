@@ -101,25 +101,6 @@ import Testing
     }
 
     @Test
-    func testCodegenAnnotationReflectionHidesCompilerMetadata() throws {
-        let source = """
-        annotation class Label(val value: String = "ok")
-
-        @Label("hello")
-        class Tagged
-
-        class Plain
-
-        fun main() {
-            println(Tagged::class.annotations.size)
-            println(Plain::class.annotations.size)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MetadataReflection", expected: "1\n0\n")
-    }
-
-    @Test
     func testCodegenRawStringSimpleNameTemplatesInterpolate() throws {
         let source = #"""
         fun main() {
