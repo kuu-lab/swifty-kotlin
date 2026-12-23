@@ -309,6 +309,48 @@ extension WasmRuntimeHelpers {
         code.localGet(ktL)
     }
 
+    static func emitKParameterReflectedTypeBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        set: Bool
+    ) {
+        let missing = set ? 1 : L.nullSentinel
+        // Mirror the Native no-op setter / absent getter for non-KParameter
+        // handles before accessing either metadata field.
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64GeU)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(missing)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.kparameterTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.i64Const(missing)
+        code.op(WasmOpcode.return)
+        code.end()
+        if set {
+            emitStoreAt(&code, baseLocal: 0, byteOffset: L.kparameterReflectedTypeOffset, valueLocal: 1)
+            code.i64Const(1)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.kparameterReflectedTypeOffset)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf(result: .i64)
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+            code.elseBranch()
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.kparameterReflectedTypeOffset)
+            code.end()
+        }
+    }
+
     static func emitSmallBoxBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
