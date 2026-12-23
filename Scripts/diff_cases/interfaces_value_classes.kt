@@ -624,6 +624,16 @@ private fun caseIntersectionSmartCastMemberDispatch() {
 }
 
 fun main() {
+    println("[nested_generic_itable_dispatch]")
+    caseNestedGenericItableDispatch()
+    println("[custom_mutable_entry_interface_dispatch]")
+    caseCustomMutableEntryInterfaceDispatch()
+    println("[interface_default_block_body]")
+    caseInterfaceDefaultBlockBody()
+    println("[cast_initializer_keeps_original_interface_dispatch]")
+    caseCastInitializerKeepsOriginalInterfaceDispatch()
+    println("[nested_foreach_preserves_class_receiver]")
+    caseNestedForeachPreservesClassReceiver()
     println("[interface_default_dispatch] ${caseInterfaceDefaultDispatch()}")
     caseBoxedUnitIdentity()
     caseBoxedBooleanAndCharIdentity()
@@ -660,4 +670,164 @@ fun main() {
     caseEnumInterfaceDefaultAndCallableReference()
     caseGenericValueClassBoxing()
     caseIntersectionSmartCastMemberDispatch()
+}
+
+private interface GenericProbe {
+    fun <T> probe(values: List<T>): Int = 1
+    fun <T> transform(operation: (T) -> T): Int = 2
+}
+
+private class DefaultProbe : GenericProbe
+
+private class CustomProbe : GenericProbe {
+    override fun <T> probe(values: List<T>): Int = 7
+    fun <T> probe(values: Set<T>): Int = 9
+    override fun <T> transform(operation: (T) -> T): Int = 8
+}
+
+private interface GenericContainer<T> {
+    fun inspect(values: List<T>): Int = 3
+}
+
+private class IntContainer : GenericContainer<Int> {
+    override fun inspect(values: List<Int>): Int = 11
+}
+
+private fun caseNestedGenericItableDispatch() {
+    val original: GenericProbe = DefaultProbe()
+    val custom: GenericProbe = CustomProbe()
+    val container: GenericContainer<Int> = IntContainer()
+    println(original.probe(listOf(2)))
+    println(custom.probe(listOf(2)))
+    println(custom.transform<Int> { it })
+    println(CustomProbe().probe(setOf(2)))
+    println(container.inspect(listOf(2)))
+}
+
+private class CustomEntry(override val key: String, initial: Int) : MutableMap.MutableEntry<String, Int> {
+    override val value: Int get() = stored
+    private var stored: Int = initial
+    override fun setValue(newValue: Int): Int {
+        val old = stored
+        stored = newValue
+        return old
+    }
+}
+
+private class GenericEntry<K, V>(override val key: K, initial: V) : MutableMap.MutableEntry<K, V> {
+    override val value: V get() = stored
+    private var stored: V = initial
+    override fun setValue(newValue: V): V {
+        val old = stored
+        stored = newValue
+        return old
+    }
+}
+
+private fun <K, V> replace(entry: MutableMap.MutableEntry<K, V>, value: V): V = entry.setValue(value)
+
+private class ThrowingEntry : MutableMap.MutableEntry<String, Int> {
+    override val key: String = "throwing"
+    override val value: Int = 10
+    override fun setValue(newValue: Int): Int = throw IllegalArgumentException("cannot replace")
+}
+
+private fun caseCustomMutableEntryInterfaceDispatch() {
+    val entry: MutableMap.MutableEntry<String, Int> = CustomEntry("custom", 1)
+    println(entry.key)
+    println(entry.value)
+    println(entry.setValue(4))
+    println(entry.value)
+    println(replace(entry, 9))
+    println(entry.value)
+    val concrete = CustomEntry("concrete", 2)
+    println(concrete.setValue(5))
+    println(concrete.value)
+    val nullable: MutableMap.MutableEntry<String?, String?> = GenericEntry(null, "before")
+    println(nullable.key)
+    println(replace(nullable, null))
+    println(nullable.value)
+    println(nullable.setValue("after"))
+    println(nullable.value)
+    val map = mutableMapOf("runtime" to 3)
+    val runtime: MutableMap.MutableEntry<String, Int> = map.entries.iterator().next()
+    println(replace(runtime, 8))
+    println(runtime.value)
+    println(map["runtime"])
+    val readonly: Map.Entry<String, Int> = runtime
+    println(readonly.key)
+    println(readonly.value)
+    val throwing: MutableMap.MutableEntry<String, Int> = ThrowingEntry()
+    try {
+        replace(throwing, 11)
+        println("not thrown")
+    } catch (error: IllegalArgumentException) {
+        println("caught")
+    }
+    println(throwing.value)
+}
+
+private interface DefaultBlockInterface {
+    fun f(): Int { return 1 }
+}
+private class DefaultBlockImplementation : DefaultBlockInterface
+
+private fun caseInterfaceDefaultBlockBody() {
+    println(DefaultBlockImplementation().f())
+}
+
+// KUU-2091: Adapted from Kotlin 2.3.10 compiler/testData/codegen/castInitializerResult/bridges/test4.kt.
+private interface CastBridgeAny {
+    fun foo(): Any
+}
+
+private interface CastBridgeInt {
+    fun foo(): Int
+}
+
+private open class CastBridgeBase {
+    fun foo(): Int = 42
+}
+
+private open class CastBridgeChild : CastBridgeBase(), CastBridgeAny, CastBridgeInt
+
+private fun castInitializerResult(): String {
+    val z: CastBridgeAny = CastBridgeChild()
+    val y: CastBridgeInt = z as CastBridgeInt
+    val res1 = z.foo().toString()
+    if (res1 != "42") return "FAIL 1: $res1"
+    val res2 = y.foo().toString()
+    if (res2 != "42") return "FAIL 2: $res2"
+    return "OK"
+}
+
+private fun caseCastInitializerKeepsOriginalInterfaceDispatch() {
+    println(castInitializerResult())
+}
+
+private interface Expr { fun <R> accept(v: Visitor<R>): R }
+private interface Visitor<R> { fun visit(e: Literal): R }
+private class Literal(val n: Int) : Expr { override fun <R> accept(v: Visitor<R>): R = v.visit(this) }
+
+private class Printer : Visitor<String> {
+    override fun visit(e: Literal): String = e.n.toString()
+
+    fun show(vararg exprs: Expr): String = StringBuilder().run {
+        exprs.forEach { append(it.accept(this@Printer)) }
+        toString()
+    }
+
+    fun showWithLocalPrinter(vararg exprs: Expr): String = StringBuilder().run {
+        val printer = this@Printer
+        exprs.forEach { append(it.accept(printer)) }
+        toString()
+    }
+}
+
+private fun caseNestedForeachPreservesClassReceiver() {
+    val printer = Printer()
+    val literal = Literal(3)
+    println(literal.accept(printer))
+    println(printer.showWithLocalPrinter(literal))
+    println(printer.show(literal))
 }
