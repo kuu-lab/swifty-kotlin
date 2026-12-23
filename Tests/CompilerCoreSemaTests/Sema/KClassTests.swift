@@ -5,6 +5,27 @@ import Testing
 
 @Suite
 struct KClassInvariantReceiverTests {
+    @Test func javaPropertyDoesNotReplaceDeclaredFunctionCalls() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        class Model
+        fun KClass<Model>.java(): String = "extension"
+        fun literal(): String = Model::class.java()
+        fun typed(type: KClass<Model>): String = type.java()
+        fun safe(type: KClass<Model>?): String? = type?.java()
+        fun property(type: KClass<Model>): java.lang.Class<Model> = type.java
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let file = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(0)))
+        let extensionSymbol = try #require(sema.symbols.lookup(fqName: ["sample", "java"].map(ctx.interner.intern)))
+        let calls = sema.bindings.callBindings.filter { expression, binding in
+            ast.arena.exprRange(expression)?.start.file == file && binding.chosenCallee == extensionSymbol
+        }
+        #expect(calls.count == 3)
+    }
+
     private static let arguments = ["Int", "Any", "out Any", "in Int", "*"]
     // Kotlin/JVM 2.3.10: row = actual argument, column = required argument.
     private static let accepted = [
