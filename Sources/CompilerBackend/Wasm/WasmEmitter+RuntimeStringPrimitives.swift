@@ -270,6 +270,29 @@ extension WasmRuntimeHelpers {
         code.i64Const(1)
     }
 
+    static func emitCheckedAnyToStringBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.i64Const(0)
+        code.globalSet(ctx.thrownGlobal)
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        code.localSet(2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "")
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(2)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLiteralString(&code, ctx: ctx, "null")
+        code.elseBranch()
+        code.localGet(2)
+        code.end()
+    }
+
     /// `value, tag -> i64`: `toString` for boxed scalars. Tag 3 = String
     /// (passthrough), 2 = Bool, 9 = UInt32; every other tag falls back to
     /// signed-decimal rendering of the raw i64 (Float/Double bit patterns
