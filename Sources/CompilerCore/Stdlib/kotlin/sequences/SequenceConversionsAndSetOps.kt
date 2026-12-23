@@ -211,6 +211,20 @@ public fun <T> Sequence<T>.elementAtOrNull(index: Int): T? {
     return null
 }
 
+public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
+    val iterator = this.iterator()
+    var lastIndex = -1
+    var index = 0
+    while (iterator.hasNext()) {
+        val item = iterator.next()
+        checkIndexOverflow(index)
+        if (element == item) lastIndex = index
+        index += 1
+    }
+    return lastIndex
+}
+
+
 // KSP-1355: The accumulator may widen to a supertype of the element type
 // (`<S, T : S>`), matching the Iterable declarations.
 public inline fun <S, T : S> Sequence<T>.reduce(operation: (acc: S, T) -> S): S {
