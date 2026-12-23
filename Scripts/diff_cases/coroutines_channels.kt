@@ -1,3 +1,6 @@
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -7,6 +10,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.channels.produce
+import kotlinx.coroutines.channels.actor
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
@@ -487,6 +491,28 @@ private fun caseCoroutineScopeMemberLaunchCollects() = runBlocking {
     flowOf(7).receiverScopedLaunchIn(this).join()
 }
 
+// Former testSuspendProducerAndActorCallablesPreserveReceiverAndCaptures output contract.
+private fun caseLoweringSuspendProducerActor() = runBlocking {
+    val base = 7
+    val producer = produce {
+        delay(1)
+        send(base + 1)
+        send(base * 10)
+    }
+    for (value in producer) println(value)
+    val offset = 100
+    val done = Channel<Int>(1)
+    val worker = actor<Int> {
+        for (value in channel) {
+            delay(1)
+            done.send(value + offset)
+        }
+    }
+    worker.send(2)
+    worker.close()
+    println(done.receive())
+}
+
 private fun caseNestedDispatcherResults() {
     runBlocking {
         println(withContext(Dispatchers.Default) {
@@ -557,7 +583,25 @@ private fun caseArtifactFinalSuspendLambdaSetter() {
     println("$artifactSetterProperty:$artifactSetterCalls")
 }
 
+private fun caseMigratedDurationFactoryTimeout() = runBlocking {
+    println(1.milliseconds.inWholeNanoseconds)
+    println(1L.milliseconds.inWholeNanoseconds)
+    println(1.0.milliseconds.inWholeNanoseconds)
+    println(0.milliseconds.inWholeNanoseconds)
+    println((-1).milliseconds.inWholeNanoseconds)
+    println(1.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(1L.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(1.0.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(withTimeoutOrNull(1.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1L.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1.0.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1000.milliseconds) { 42 })
+}
+
 fun main() {
+    println("[migrated_duration_factory_timeout]")
+    caseMigratedDurationFactoryTimeout()
+
     println("[artifact_final_suspend_lambda_setter]")
     caseArtifactFinalSuspendLambdaSetter()
 
@@ -573,6 +617,8 @@ fun main() {
     caseCallbackFlowAwaitCloseLaunch()
     caseProduceConsumeEachAndCasts()
     caseProduceLaunchInsideBlock()
+    println("[lowering_suspend_producer_actor]")
+    caseLoweringSuspendProducerActor()
     caseProducerFlowFromSuspendStateMachine()
     caseStoredSuspendReceiverTimeout()
     println("[interface_default_method_assigns_through_captured_receiver_from_suspend_lambda]")

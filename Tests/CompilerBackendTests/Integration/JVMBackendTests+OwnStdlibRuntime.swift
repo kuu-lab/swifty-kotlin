@@ -86,6 +86,36 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibMapFilterUsesJavaEntrySet() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+
+            public class JavaMapFilter {
+                public static void main(String[] args) {
+                    Map<Integer, String> input = new LinkedHashMap<>();
+                    input.put(7, "seven");
+                    input.put(8, null);
+                    input.put(9, "nine");
+                    System.out.println(MapsKt.filter(input, entry -> entry.getValue() != null));
+                    System.out.println(input);
+                }
+            }
+            """
+            try source.write(to: root.appendingPathComponent("JavaMapFilter.java"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaMapFilter.java"], root: root)
+            try #require(compilation.exitCode == 0, compilation.stderr)
+            let execution = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, "JavaMapFilter"])
+            #expect(execution.exitCode == 0, execution.stderr)
+            #expect(execution.stdout == "{7=seven, 9=nine}\n{7=seven, 8=null, 9=nine}\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func kuu4569OfficialKotlinConsumerUsesLinkedSetOfVarargABI() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -108,6 +138,71 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesOwnedMapEntryBuiltins() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            fun read(entry: Map.Entry<Number, String?>): String = "${entry.key}:${entry.value}"
+
+            fun replace(entry: MutableMap.MutableEntry<Int, String?>): String? = entry.setValue("new")
+
+            fun main() {
+                val mutable: MutableMap<Int, String?> = linkedMapOf(7 to null)
+                val projected: Map<out Number, String?> = mutable
+                java.lang.System.out.println(read(projected.entries.iterator().next()))
+                java.lang.System.out.println(replace(mutable.entries.iterator().next()))
+                java.lang.System.out.println(read(projected.entries.iterator().next()))
+                java.lang.System.out.println(mutable[7])
+            }
+            """#
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            // The java helper enables -Xverify:all.
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "7:null\nnull\n7:new\nnew\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownedIntArrayLastIndexPreservesKotlinSourceAndJavaGetter() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import kotlin.collections.arrayLastIndex
+            import kotlin.collections.lastIndex
+
+            fun main() {
+                val values = intArrayOf(10, 20, 30)
+                println(values.arrayLastIndex())
+                println(values.lastIndex)
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            let kotlin = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(kotlin.stdout == "2\n2\n")
+            #expect(kotlin.stderr.isEmpty)
+
+            try """
+            import kotlin.collections.ArraysKt;
+
+            public class JavaGetterConsumer {
+                public static void main(String[] args) throws Exception {
+                    System.out.println(ArraysKt.getLastIndex(new int[] {10, 20}));
+                    System.out.println(ArraysKt.class.getDeclaredMethod("arrayLastIndex", int[].class).isSynthetic());
+                }
+            }
+            """.write(to: root.appendingPathComponent("JavaGetterConsumer.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaGetterConsumer.java"], root: root)
+            let javaConsumer = try java(["-cp", root.path + ":" + library.path, "JavaGetterConsumer"])
+            #expect(javaConsumer.stdout == "1\ntrue\n")
+            #expect(javaConsumer.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func kuu4543JavaConsumerCompilesStringsKtVarargFacade() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -121,6 +216,60 @@ extension JVMBackendTests {
             _ = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaStringsConsumer.java"], root: root)
             let execution = try java(["-cp", root.path + ":" + library.path, "JavaStringsConsumer"])
             #expect(execution.stdout == "[a, b, c]\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibMapAsSequenceCapturesOneLiveEntriesView() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.AbstractSet;
+            import java.util.Iterator;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import java.util.Set;
+            import kotlin.collections.MapsKt;
+            import kotlin.sequences.Sequence;
+
+            public final class MapSequenceView {
+                public static final class CountingMap extends LinkedHashMap<Integer,String> {
+                    int entries;
+                    int cursors;
+                    @Override public Set<Map.Entry<Integer,String>> entrySet() {
+                        entries++;
+                        Set<Map.Entry<Integer,String>> view = super.entrySet();
+                        return new AbstractSet<Map.Entry<Integer,String>>() {
+                            @Override public int size() { return view.size(); }
+                            @Override public Iterator<Map.Entry<Integer,String>> iterator() {
+                                cursors++;
+                                return view.iterator();
+                            }
+                        };
+                    }
+                }
+
+                public static void main(String[] args) {
+                    CountingMap source = new CountingMap();
+                    source.put(7, null);
+                    Sequence<Map.Entry<Number, CharSequence>> view = MapsKt.<Number,CharSequence>asSequence(source);
+                    System.out.println(source.entries + ":" + source.cursors);
+                    source.put(8, "eight");
+                    Iterator<Map.Entry<Number, CharSequence>> first = view.iterator();
+                    System.out.println(first.next().getKey() + ":" + first.next().getValue());
+                    Iterator<Map.Entry<Number, CharSequence>> second = view.iterator();
+                    System.out.println(second.next().getKey() + ":" + source.entries + ":" + source.cursors);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapSequenceView.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapSequenceView"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "1:0\n7:eight\n7:1:2\n")
             #expect(execution.stderr.isEmpty)
         }
     }
@@ -160,6 +309,54 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownedCollectionIndexingKeepsPropertyAndLegacyFunctionABIs() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import kotlin.collections.indices
+            import kotlin.collections.lastIndex
+
+            fun main() {
+                val list: List<String> = java.util.Arrays.asList("a", "b", "c")
+                val collection: Collection<String> = java.util.Arrays.asList("a", "b")
+                println(list.lastIndex)
+                println(list.lastIndex())
+                println(list.indices().last)
+                println(collection.indices.last)
+                println(collection.indices().last)
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            let kotlin = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(kotlin.stdout == "2\n2\n2\n1\n1\n")
+            #expect(kotlin.stderr.isEmpty)
+
+            try """
+            import java.util.Arrays;
+            import java.util.Collection;
+            import java.util.List;
+            import kotlin.collections.CollectionsKt;
+
+            public class JavaCollectionIndexing {
+                public static void main(String[] args) {
+                    List<? extends CharSequence> list = Arrays.asList("a", "b", "c");
+                    Collection<String> collection = Arrays.asList("a", "b");
+                    System.out.println(CollectionsKt.getLastIndex(list));
+                    System.out.println(CollectionsKt.lastIndex(list));
+                    System.out.println(CollectionsKt.indices(list).getLast());
+                    System.out.println(CollectionsKt.getIndices(collection).getLast());
+                    System.out.println(CollectionsKt.indices(collection).getLast());
+                }
+            }
+            """.write(to: root.appendingPathComponent("JavaCollectionIndexing.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaCollectionIndexing.java"], root: root)
+            let javaConsumer = try java(["-cp", root.path + ":" + library.path, "JavaCollectionIndexing"])
+            #expect(javaConsumer.stdout == "2\n2\n2\n1\n1\n")
+            #expect(javaConsumer.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibBitReinterpretFunctionsBuildAndRun() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -188,7 +385,6 @@ extension JVMBackendTests {
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
         "inheritedOnlyGenericDefaultReferenceAdapters",
-        "iteratorForUsesCursor",
         "arrayListFactoryABI",
         "intArrayToList",
         "intArrayLastIndex",

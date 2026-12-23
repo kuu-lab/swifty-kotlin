@@ -9,6 +9,30 @@ fun caseCaughtExceptionClass(): String = try {
     failure.javaClass.simpleName
 }
 
+private inline fun <R> withReturningTryAndCleanup(block: () -> R, finish: (Throwable?) -> Unit): R {
+    var primary: Throwable? = null
+    try { return block() }
+    catch (failure: Throwable) { primary = failure; throw failure }
+    finally { finish(primary) }
+}
+private class InlineCleanupFailure(val failure: Throwable) {
+    fun close() { throw failure }
+}
+private fun closeDuringInlineCleanup(marker: InlineCleanupFailure, primary: Throwable?) {
+    if (primary != null) {
+        try { marker.close() }
+        catch (_: Throwable) {}
+        return
+    }
+    marker.close()
+}
+private fun caseThrowFromInlineReturnCleanup() {
+    val failure = Throwable("close")
+    val marker = InlineCleanupFailure(failure)
+    try { withReturningTryAndCleanup({ "body" }) { closeDuringInlineCleanup(marker, it) } }
+    catch (caught: Throwable) { println(if (caught === failure) "caught" else "bad") }
+}
+
 private fun caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage() {
     val dq = ArrayDeque<Int>()
     try {
@@ -573,6 +597,20 @@ private fun caseAutoCloseableCloseFinallyExceptions() {
     }
 }
 
+private class LocalUseResource : AutoCloseable {
+    var closed = false
+    override fun close() { closed = true }
+}
+
+private fun LocalUseResource.use(action: (LocalUseResource) -> String): String =
+    "local:" + action(this)
+
+private fun caseLocalUseExtension() {
+    val resource = LocalUseResource()
+    println(resource.use(action = { if (it.closed) "closed" else "open" }))
+    println(if (resource.closed) "automatically closed" else "left open")
+}
+
 private class NamedThrowable(message: String?) : Throwable(message)
 private class NoArgThrowable : Throwable()
 private class MessageCauseThrowable(message: String?, cause: Throwable?) : Throwable(message, cause)
@@ -599,7 +637,39 @@ private fun caseArtifactThrowableSubclassToString() {
     println(overriddenAny.toString())
 }
 
+inline fun fixtureCapturedInvokeBlock(block: () -> Int): Int = block()
+inline fun fixtureCapturedNested(block: () -> Int): Int = fixtureCapturedInvokeBlock(block)
+
+fun fixtureCapturedCapturedResult(): Int {
+    val captured = 5
+    try {
+        return fixtureCapturedNested { captured + 2 }
+    } finally {
+        println("finally")
+    }
+}
+
+fun fixtureCapturedCaughtResult(): Int {
+    try {
+        return fixtureCapturedNested { throw IllegalStateException("boom") }
+    } catch (e: IllegalStateException) {
+        println("caught")
+        return -1
+    } finally {
+        println("finally")
+    }
+}
+
+private fun caseFixtureInlineCapturedTryFinally() {
+    println(fixtureCapturedCapturedResult())
+    println(fixtureCapturedCaughtResult())
+}
+
 fun main() {
+    println("[inline_captured_try_finally]")
+    caseFixtureInlineCapturedTryFinally()
+    println("[throw_from_inline_return_cleanup]")
+    caseThrowFromInlineReturnCleanup()
     println("[artifact_throwable_subclass_to_string]")
     caseArtifactThrowableSubclassToString()
     println("[catch_sibling_discrimination_basic]")
@@ -660,6 +730,8 @@ fun main() {
     println("[buffered_reader_auto_closeable_use] ${caseBufferedReaderAutoCloseableUse()}")
     println("[auto_closeable_close_finally_exceptions]")
     caseAutoCloseableCloseFinallyExceptions()
+    println("[local_use_extension]")
+    caseLocalUseExtension()
 }
 
 private inline fun <reified T> castOrNullLogged(value: Any?): T? {

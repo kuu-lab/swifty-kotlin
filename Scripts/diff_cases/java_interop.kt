@@ -1,17 +1,25 @@
+import java.util.ArrayDeque
+import java.lang.IllegalArgumentException as JavaIllegalArgumentException
+import java.lang.IllegalArgumentException
 import java.util.NoSuchElementException
 import java.util.NoSuchElementException as JavaNoSuchElementException
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
+import java.util.Arrays
 import java.util.Collections
+import java.util.Comparator
+import java.util.Optional
 import java.util.Random
 import java.util.stream.IntStream
+import java.util.stream.Stream
 import java.util.UUID
 import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
 import kotlin.uuid.getUuid
 import kotlin.uuid.putUuid
 import java.nio.ByteBuffer
+import kotlin.reflect.KClass
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
@@ -135,6 +143,132 @@ fun caseJavaStreamPipelineSingleUse(): String {
     return "$result|$secondUse"
 }
 
+private fun <T> streamFirst(s: Stream<T>): Optional<T> = s.findFirst()
+private fun <T> streamAny(s: Stream<T>): Optional<T> = s.findAny()
+private fun <T> streamReduce(s: Stream<T>, op: java.util.function.BinaryOperator<T>): Optional<T> = s.reduce(op)
+private fun <T> streamMax(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.max(comparator)
+private fun <T> streamMin(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.min(comparator)
+
+private fun streamTerminalNpe(label: String, f: () -> Unit) {
+    try { f(); println("$label: missed") }
+    catch (e: NullPointerException) { println("$label: NPE") }
+}
+private fun caseJavaStreamOptionalBounds() {
+    val nullsFirst = Comparator<String?> { a, b ->
+        if (a == null) { if (b == null) 0 else -1 }
+        else if (b == null) 1 else a.compareTo(b)
+    }
+    println(streamFirst(Stream.of<String?>("x", null)).get())
+    println(streamAny(Stream.empty<String?>()).isEmpty())
+    println(Stream.ofNullable<String?>(null).count())
+    println(Stream.of<String?>(null, "x").map { it ?: "fallback" }.toList())
+    println(streamReduce(Stream.of("x", "y")) { a, b -> a + b }.get())
+    println(streamReduce(Stream.empty<String?>()) { a, _ -> a }.isEmpty())
+    println(streamMax(Stream.of<String?>("a", null), nullsFirst).get())
+    println(streamMin(Stream.empty<String?>(), nullsFirst).isEmpty())
+    streamTerminalNpe("first") { streamFirst(Stream.of<String?>(null, "x")) }
+    streamTerminalNpe("any") { streamAny(Stream.of<String?>(null)) }
+    streamTerminalNpe("reduce") { streamReduce(Stream.of<String?>("x", "y")) { _, _ -> null } }
+    streamTerminalNpe("max") { streamMax(Stream.of<String?>(null), nullsFirst) }
+    streamTerminalNpe("min") { streamMin(Stream.of<String?>("a", null), nullsFirst) }
+    val present = streamFirst(Stream.of<String?>("x", null))
+    println(present.filter { it == "x" }.get())
+    println(present.filter { false }.isEmpty())
+    println(streamFirst(Stream.empty<String?>()).filter { error("empty predicate") }.isEmpty())
+    println(Optional.empty<String>().isEmpty())
+    println(Optional.ofNullable<String>(null).isEmpty())
+}
+
+private fun <T> arraySliceStream(values: Array<out T>, start: Int, end: Int): Stream<T> =
+    Arrays.stream(values, start, end)
+
+private fun <T> materializeStream(stream: Stream<T>): Array<Any?> = stream.toArray()
+
+private fun caseJavaGenericStreamArrayMaterialization() {
+    val values = arrayOf<String?>("before", null, "inside", "after")
+    val selected = arraySliceStream(values, 1, 3)
+    println(materializeStream(selected).joinToString())
+    try {
+        selected.count()
+        println("second: missed")
+    } catch (e: IllegalStateException) {
+        println("second: rejected")
+    }
+    println(materializeStream(arraySliceStream(values, 2, 2)).size)
+    try {
+        arraySliceStream(values, -1, 2)
+        println("bounds: missed")
+    } catch (e: IndexOutOfBoundsException) {
+        println("bounds: rejected")
+    }
+    val boxed: Array<Any?> = materializeStream(Stream.of<Any?>(Long.MIN_VALUE, 17, null, "tail"))
+    println(boxed.joinToString())
+    println(boxed[0] is Long)
+    println(boxed[1] is Int)
+    println(boxed[2] == null)
+    println(materializeStream(Stream.empty<String>()).size)
+}
+
+open class JavaClassBase {
+    fun inheritedVisible(): String = "base"
+    private fun inheritedHidden(): String = "hidden"
+}
+
+class JavaClassDerived : JavaClassBase() {
+    fun declaredVisible(): String = "derived"
+    private fun declaredHidden(): String = "hidden"
+}
+
+class JavaClassUnrelated
+
+private fun hasJavaClassMethod(methods: Array<java.lang.reflect.Method>, name: String): Boolean {
+    for (method in methods) {
+        if (method.getName() == name) return true
+    }
+    return false
+}
+
+private fun caseJavaClassAssignabilityAndInheritedMethods() {
+    println(JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java))
+    println(JavaClassDerived::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(JavaClassBase::class.java.isAssignableFrom(JavaClassUnrelated::class.java))
+    println(Any::class.java.isAssignableFrom(JavaClassDerived::class.java))
+
+    val methods = JavaClassDerived::class.java.getMethods()
+    println(hasJavaClassMethod(methods, "declaredVisible"))
+    println(hasJavaClassMethod(methods, "inheritedVisible"))
+    println(!hasJavaClassMethod(methods, "declaredHidden"))
+    println(!hasJavaClassMethod(methods, "inheritedHidden"))
+
+    println("x".javaClass.isInstance("y"))
+    println("x".javaClass.simpleName)
+    println("x".javaClass.getSimpleName())
+}
+
+private class JavaClassAssignabilityShadow {
+    fun isAssignableFrom(other: JavaClassAssignabilityShadow): Int = if (other === this) 7 else 9
+}
+private fun typedJavaClassAssignable(base: java.lang.Class<*>, derived: java.lang.Class<*>): kotlin.Boolean = base.isAssignableFrom(derived)
+private fun nullableJavaClassAssignable(base: java.lang.Class<*>?, derived: java.lang.Class<*>): kotlin.Boolean? = base?.isAssignableFrom(derived)
+private fun caseJavaClassAssignabilityBooleanType() {
+    val a: kotlin.Boolean = JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java)
+    val b: kotlin.Boolean = JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java)
+    println(a)
+    println(b)
+    println(typedJavaClassAssignable(JavaClassBase::class.java, JavaClassDerived::class.java))
+    println(typedJavaClassAssignable(JavaClassBase::class.java, JavaClassUnrelated::class.java))
+    println(!b && a)
+    println(if (a) "yes" else "no")
+    println(nullableJavaClassAssignable(null, JavaClassBase::class.java))
+    println(nullableJavaClassAssignable(JavaClassBase::class.java, JavaClassDerived::class.java))
+    val boxed: Any = a
+    println(boxed)
+    val shadow = JavaClassAssignabilityShadow()
+    println(shadow.isAssignableFrom(shadow))
+    println(shadow.isAssignableFrom(JavaClassAssignabilityShadow()))
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -187,7 +321,100 @@ private fun caseKUU2296JavaNoSuchElementException() {
     }
 }
 
+private fun ClassMappingProbemapped(type: java.lang.Class<String>): KClass<String> = type.kotlin
+private fun ClassMappingProbeprimitive(type: KClass<Int>): java.lang.Class<Int>? = type.javaPrimitiveType
+private fun <T : Any> ClassMappingProbegeneric(type: java.lang.Class<T>): KClass<T> = type.kotlin
+
+private class ClassMappingProbeMappingSample
+
+private fun caseJvmClassMappingIssue2062() {
+    println(ClassMappingProbemapped("value".javaClass) == String::class)
+    val integer = ClassMappingProbeprimitive(Int::class)
+    println(integer != null)
+    println(integer!!.kotlin == Int::class)
+    println(integer === ClassMappingProbeprimitive(Int::class))
+    println(ClassMappingProbegeneric(integer) == Int::class)
+    val erased: Any = integer
+    println(erased is java.lang.Class<*>)
+    println((erased as java.lang.Class<Int>).kotlin == Int::class)
+    println(Boolean::class.javaPrimitiveType!!.kotlin == Boolean::class)
+    println(Byte::class.javaPrimitiveType!!.kotlin == Byte::class)
+    println(Short::class.javaPrimitiveType!!.kotlin == Short::class)
+    println(Long::class.javaPrimitiveType!!.kotlin == Long::class)
+    println(Char::class.javaPrimitiveType!!.kotlin == Char::class)
+    println(Float::class.javaPrimitiveType!!.kotlin == Float::class)
+    println(Double::class.javaPrimitiveType!!.kotlin == Double::class)
+    println(String::class.javaPrimitiveType == null)
+    println(Unit::class.javaPrimitiveType == null)
+    println(UInt::class.javaPrimitiveType == null)
+    println(ClassMappingProbeMappingSample::class.javaPrimitiveType == null)
+    println(ClassMappingProbeMappingSample().javaClass.kotlin == ClassMappingProbeMappingSample::class)
+    println(Nothing::class.javaPrimitiveType != null)
+    println(Nothing::class.javaPrimitiveType!!.kotlin == Nothing::class)
+    try {
+        String::class.javaPrimitiveType!!
+        println("unexpected")
+    } catch (e: NullPointerException) {
+        println("null rejected")
+    }
+}
+
+private class ClassMappingProbeJavaClassIdentityBox(val value: Int)
+
+private fun caseJavaClassHandlesAreInternedForSameRuntimeType() {
+    println(ClassMappingProbeJavaClassIdentityBox(5).javaClass == ClassMappingProbeJavaClassIdentityBox(6).javaClass)
+    println(ClassMappingProbeJavaClassIdentityBox(5).javaClass === ClassMappingProbeJavaClassIdentityBox(6).javaClass)
+    println(5.javaClass == 6.javaClass)
+    println(5.javaClass === 6.javaClass)
+    println("x".javaClass == "y".javaClass)
+    println("x".javaClass === "y".javaClass)
+}
+
+private fun ClassMappingProbebox(): String {
+    val voidClass = Void::class
+    val primitiveClass = voidClass.javaPrimitiveType
+    val nothingClass = Nothing::class
+    val nothingPrimitiveClass = nothingClass.javaPrimitiveType
+    return if (primitiveClass?.kotlin == voidClass && nothingPrimitiveClass?.kotlin == nothingClass) {
+        "OK"
+    } else {
+        "FAIL"
+    }
+}
+
+private fun caseJvmClassMappingIssue2391() {
+    println(ClassMappingProbebox())
+}
+
+private fun caseMessageDigestIsEqualComparisonContract() {
+    val digest = java.security.MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())
+    val copy = digest.copyOf()
+    val differentFirst = digest.copyOf()
+    differentFirst[0] = (differentFirst[0] + 1).toByte()
+    val differentLast = digest.copyOf()
+    differentLast[15] = (differentLast[15] + 1).toByte()
+    val shorter = digest.copyOfRange(0, 15)
+    val longer = digest + byteArrayOf(0)
+
+    println(java.security.MessageDigest.isEqual(digest, copy))
+    println(java.security.MessageDigest.isEqual(digest, digest))
+    println(java.security.MessageDigest.isEqual(digest, differentFirst))
+    println(java.security.MessageDigest.isEqual(digest, differentLast))
+    println(java.security.MessageDigest.isEqual(digest, shorter))
+    println(java.security.MessageDigest.isEqual(digest, longer))
+    println(java.security.MessageDigest.isEqual(null, null))
+    println(java.security.MessageDigest.isEqual(digest, null))
+    println(java.security.MessageDigest.isEqual(null, digest))
+    println(java.security.MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
+}
+
 fun main() {
+    println("[jvm_class_mapping]")
+    caseJvmClassMappingIssue2062()
+    println("[java_class_identity]")
+    caseJavaClassHandlesAreInternedForSameRuntimeType()
+    println("[java_void_primitive_type]")
+    caseJvmClassMappingIssue2391()
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
@@ -208,8 +435,22 @@ fun main() {
     println("[JavaUtilRandomMembers]")
     caseJavaUtilRandomMembers()
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
+    println("[java_stream_optional_bounds]")
+    caseJavaStreamOptionalBounds()
+    println("[java_generic_stream_array_materialization]")
+    caseJavaGenericStreamArrayMaterialization()
+    println("[java_class_assignability_and_inherited_methods]")
+    caseJavaClassAssignabilityAndInheritedMethods()
+    println("[java_class_assignability_boolean_type]")
+    caseJavaClassAssignabilityBooleanType()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+    println("[artifact_java_illegal_argument_alias]")
+    caseArtifactJavaIllegalArgumentAlias()
+    println("[artifact_java_array_deque]")
+    caseArtifactJavaArrayDeque()
+    println("[message_digest_is_equal]")
+    caseMessageDigestIsEqualComparisonContract()
 }
 
 private fun caseJavaUtilRandomMembers() {
@@ -222,4 +463,62 @@ private fun caseJavaUtilRandomMembers() {
     println(Random(42).nextDouble())
     println(Random(42).nextBoolean())
     println(Random(42).nextInt(5, 10))
+}
+
+
+private fun caseArtifactJavaIllegalArgumentAlias() {
+    val cause = Throwable("cause")
+    val noArgument = IllegalArgumentException()
+    check(noArgument.message == null)
+
+    val messageOnly = IllegalArgumentException("message")
+    check(messageOnly.message == "message")
+
+    val causeOnly = JavaIllegalArgumentException(cause)
+    check(causeOnly.cause === cause)
+    check(causeOnly.message == cause.toString())
+
+    val messageAndCause = JavaIllegalArgumentException("message and cause", cause)
+    val kotlinType: kotlin.IllegalArgumentException = messageAndCause
+    val importedType: IllegalArgumentException = kotlinType
+    val aliasedType: JavaIllegalArgumentException = importedType
+    check(aliasedType.message == "message and cause")
+    check(aliasedType.cause === cause)
+    check(aliasedType is kotlin.IllegalArgumentException)
+    check(aliasedType.toString() == "java.lang.IllegalArgumentException: message and cause")
+
+    try { require(false) { "bad argument" } }
+    catch (e: IllegalArgumentException) { println(e.message) }
+}
+
+fun llvmArtifactHailstone(n: Int): ArrayDeque<Int> {
+    val hails = ArrayDeque<Int>()
+    hails.addFirst(n)
+    return hails
+}
+
+private fun caseArtifactJavaArrayDeque() {
+    val deque = ArrayDeque<Int>()
+    deque.addFirst(2)
+    deque.addLast(3)
+    println(deque.first)
+    println(deque.last)
+    println(deque.peekFirst())
+    println(deque.peekLast())
+    println(deque.offerFirst(1))
+    println(deque.offerLast(4))
+    println(deque)
+    println(deque.pollFirst())
+    println(deque.pollLast())
+    println(deque)
+    println(deque.removeFirstOccurrence(3))
+    println(deque.first)
+    println(deque.removeLastOccurrence(2))
+    println(deque.isEmpty())
+
+    val copied = ArrayDeque<Int>(listOf(5, 6))
+    println("${copied.remove()} ${copied.element()} ${copied.peek()}")
+    copied.push(4)
+    println("${copied.pop()} ${copied.poll()}")
+    println(llvmArtifactHailstone(7).first)
 }
