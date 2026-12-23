@@ -41,7 +41,10 @@ struct JVMTextOperation {
         }
         add("intern", owner: "java/lang/String", instance: true)
         add("substring", [p("startIndex", .int), p("endIndex", .int, "length")], owner: "java/lang/String", instance: true)
-        add("substring", [p("range", .reference("kotlin/ranges/IntRange", nullable: false))])
+        let intRange = JVMValueType.reference("kotlin/ranges/IntRange", nullable: false)
+        add("substring", [p("range", intRange)])
+        add("substring", [p("range", intRange)], receiver: "CharSequence", jvmReceiver: sequence)
+        add("subSequence", [p("range", intRange)], sourceResult: "CharSequence", result: sequence, receiver: "CharSequence", jvmReceiver: sequence)
         add("codePointAt", [p("index", .int)], sourceResult: "Int", result: .int, owner: "java/lang/String", instance: true)
         let intStream = JVMValueType.reference("java/util/stream/IntStream", nullable: false)
         for name in ["chars", "codePoints"] {
