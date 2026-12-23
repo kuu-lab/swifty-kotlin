@@ -2122,7 +2122,6 @@ package struct KnownCompilerNames {
             "recover",
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
-            "toMutableList",
             "copyOf",
             "get",
             "concatToString",
