@@ -990,6 +990,13 @@ private fun stringLength(value: String): Int = value.length
 private fun sequenceLength(value: CharSequence): Int = value.length
 private fun nullableLength(value: String?): Int? = value?.length
 
+// Keep runtime-produced BMP scalar length observations separately from literal length.
+private fun caseRuntimeProducedNonAsciiStringLength() {
+    println("\u00c9".length)
+    println("\u00c9".lowercase().length)
+    println("  \u00e9\u00e9  ".trim().length)
+}
+
 private fun caseLengthPropertyPreservesReceiverDispatch() {
     val text = "a😀"
     println(stringLength(text))
@@ -3363,6 +3370,33 @@ private fun caseEdgeStringBuilderCapacityReservation() {
     println(sb.capacity())
 }
 
+private fun caseSignedRenderingRejectsInvalidRadix() {
+    try {
+        42.toString(1)
+        println("missing-int-low")
+    } catch (e: IllegalArgumentException) {
+        println("int-low: ${e.message}")
+    }
+    try {
+        42.toString(37)
+        println("missing-int-high")
+    } catch (e: IllegalArgumentException) {
+        println("int-high: ${e.message}")
+    }
+    try {
+        42L.toString(1)
+        println("missing-long-low")
+    } catch (e: IllegalArgumentException) {
+        println("long-low: ${e.message}")
+    }
+    try {
+        42L.toString(37)
+        println("missing-long-high")
+    } catch (e: IllegalArgumentException) {
+        println("long-high: ${e.message}")
+    }
+}
+
 private fun caseEdgeStringSignedIntRadix() {
     println("-80000000".toInt(16))
     println("+7FFFFFFF".toIntOrNull(16))
@@ -4075,6 +4109,8 @@ fun main() {
     caseDeprecatedStringAndCharMembers()
     println("[edge_string_signed_int_radix]")
     caseEdgeStringSignedIntRadix()
+    println("[signed_rendering_rejects_invalid_radix]")
+    caseSignedRenderingRejectsInvalidRadix()
     println("[edge_regex_split_with_limit_zero_width_and_negative_limit]")
     caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit()
     println("[edge_regex_replace_transform_edge_cases]")
@@ -4236,6 +4272,8 @@ fun main() {
     case_string_lastindexofany()
     println("[length_property_preserves_receiver_dispatch]")
     caseLengthPropertyPreservesReceiverDispatch()
+    println("[runtime_produced_non_ascii_string_length]")
+    caseRuntimeProducedNonAsciiStringLength()
     println("[codegen_runtime_built_string_cast_to_char_sequence]")
     caseCodegenRuntimeBuiltStringCastToCharSequence()
     println("[string_linesequence_lazy]")

@@ -67,6 +67,60 @@ struct CallableReferenceExplicitInvokeExecutionTests {
         #expect(result.stderr.isEmpty, "O\(0)")
     }
 
+    // An ordinary public function may be auto-inlined within its own module,
+    // but a separately compiled caller must still be able to invoke its
+    // exported entry point through a callable reference.
+    @Test
+    func publicHigherOrderLibraryFunctionsRemainCallableWithoutStdlib() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let producer = directory.appendingPathComponent("producer.kt").path
+        let library = directory.appendingPathComponent("SmallProducer").path
+        try """
+        package publichof
+        fun runCallback(block: () -> Int): Int = block()
+        fun runAt(value: Int, block: (Int) -> Int): Int = block(value)
+        private fun hidden(block: () -> Int): Int = block()
+        fun privateControl(): Int = hidden { 18 }
+        """.write(toFile: producer, atomically: true, encoding: .utf8)
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
+            moduleName: "SmallProducer", inputs: [producer], outputPath: library,
+            emit: .library, target: TargetTriple.hostDefault(), optLevel: .O0,
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        )))
+
+        let consumer = directory.appendingPathComponent("consumer.kt").path
+        let output = directory.appendingPathComponent("consumer").path
+        try """
+        import publichof.*
+        fun main() {
+            val f = ::runCallback
+            val direct = f.invoke { 7 }
+            val normal = runCallback { 8 }
+            val g = ::runAt
+            val withArgument = g.invoke(10) { it + 2 }
+            var captured = 30
+            val callback = { ++captured }
+            val result = f.invoke(callback)
+            val privateResult = privateControl()
+            if (direct != 7 || normal != 8 || withArgument != 12 ||
+                result != 31 || captured != 31 || privateResult != 18) {
+                val failure: Any = null!!
+            }
+        }
+        """.write(toFile: consumer, atomically: true, encoding: .utf8)
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
+            moduleName: "SmallConsumer", inputs: [consumer], outputPath: output,
+            emit: .executable, searchPaths: [library + ".kklib"], target: TargetTriple.hostDefault(),
+            optLevel: .O0, includeStdlib: false, allowDefaultStdlibLibrary: false
+        )))
+        let result = try CommandRunner.run(executable: output, arguments: [])
+        #expect(result.exitCode == 0, "\(result.stderr)")
+        #expect(result.stderr.isEmpty)
+    }
+
     @Test
     func libraryExportsInferredReferenceSignature() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
