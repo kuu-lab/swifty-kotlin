@@ -1959,6 +1959,16 @@ private fun casePrimitiveComparisonMinMaxOfDoubleTwoArg() {
     println(minOf(a, b))
 }
 
+private fun caseOrderedComparisonUnsignedComparisonMaxOf() {
+    println(maxOf(1u, 4000000000u) == 4000000000u)
+    println(maxOf(1u, 3u, 4000000000u) == 4000000000u)
+}
+
+private fun caseOrderedComparisonUnsignedComparisonMinOf() {
+    println(minOf(1u, 4000000000u) == 1u)
+    println(minOf(1u, 3u, 4000000000u) == 1u)
+}
+
 private fun <T : Double> squareGenericDouble(value: T) = value * value
 
 private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
@@ -2004,6 +2014,10 @@ fun main() {
     println("[primitive_comparison_min_max_of_double_two_arg]")
     casePrimitiveComparisonMinMaxOfDoubleTwoArg()
 
+    println("[ordered_comparison_unsigned_comparison_max_of]")
+    caseOrderedComparisonUnsignedComparisonMaxOf()
+    println("[ordered_comparison_unsigned_comparison_min_of]")
+    caseOrderedComparisonUnsignedComparisonMinOf()
     caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")
     case_java_util_locale_calendar_timezone()
