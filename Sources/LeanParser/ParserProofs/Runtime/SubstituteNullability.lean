@@ -1,4 +1,4 @@
-import ParserProofs.SubstituteNullability
+import ParserProofs.NullabilityRules
 
 namespace ParserProofs.Runtime.SubstituteNullability
 

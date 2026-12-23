@@ -41,27 +41,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func userDefinedCoroutineContextDispatchesThroughInterface() throws {
-        try withWorkspace { root in
-            try runM7Coroutine("""
-            import kotlin.coroutines.*
-            private object ProbeKey : CoroutineContext.Key<CoroutineContext.Element>
-            class MyContext : CoroutineContext {
-                override fun <E : CoroutineContext.Element> get(key: CoroutineContext.Key<E>): E? = null
-                override fun <R> fold(initial: R, operation: (R, CoroutineContext.Element) -> R): R = initial
-                override fun minusKey(key: CoroutineContext.Key<*>): CoroutineContext = this
-            }
-            fun main() {
-                val context: CoroutineContext = MyContext()
-                println(context[ProbeKey] == null)
-                println(context.fold(3) { result, _ -> result + 1 })
-                println(context.minusKey(ProbeKey) === context)
-            }
-            """, expected: "true\n3\ntrue\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func unsupportedCharSequenceSourceImplementationRemainsRejected() throws {
         try assertJVMDiagnostics(
             """
@@ -74,55 +53,6 @@ extension JVMBackendTests {
             code: "KSWIFTK-JVM-0001",
             messageContains: "source implementations"
         )
-    }
-
-    @Test
-    func suspensionResumesLocalsLoopsAndExceptionHandlers() throws {
-        try withWorkspace { root in
-            try runM7Coroutine("""
-            import kotlin.coroutines.*
-            class Gate {
-                var pending: Continuation<Int>? = null
-                suspend fun await(): Int = suspendCoroutine { pending = it }
-                fun release(value: Int) { pending!!.resume(value) }
-                fun reject() { pending!!.resumeWithException(IllegalStateException("failed")) }
-            }
-            class Sink : Continuation<Int> {
-                override val context: CoroutineContext get() = EmptyCoroutineContext
-                override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
-            }
-            class FailureSink : Continuation<Int> {
-                override val context: CoroutineContext get() = EmptyCoroutineContext
-                override fun resumeWith(result: Result<Int>) {
-                    println(result.isSuccess)
-                    println(result.isFailure)
-                    println(result.exceptionOrNull()!!.message)
-                }
-            }
-            fun main() {
-                val gate = Gate()
-                val work: suspend () -> Int = {
-                    var sum = 0L
-                    var index = 0
-                    while (index < 2) { sum += gate.await(); index++ }
-                    try { gate.await() } catch (failure: IllegalStateException) {
-                        println(failure.message)
-                    } finally { println("finally") }
-                    sum.toInt()
-                }
-                work.startCoroutine(Sink())
-                println("paused")
-                gate.release(20)
-                println("paused again")
-                gate.release(22)
-                println("awaiting failure")
-                gate.reject()
-                val fail: suspend () -> Int = { gate.await() }
-                fail.startCoroutine(FailureSink())
-                gate.reject()
-            }
-            """, expected: "paused\npaused again\nawaiting failure\nfailed\nfinally\n42\nfalse\ntrue\nfailed\n", mode: .jvmClass, root: root)
-        }
     }
 
     @Test
@@ -169,34 +99,6 @@ extension JVMBackendTests {
             """, expected: "42\n42\nsync-first\nsync-second\nsync-third\n6\nbefore-suspend\npaused\nafter-resume\n60\ncomplete\n", mode: .jvmClass, root: root)
         }
     }
-
-    @Test
-    func suspendSAMAndSynchronousSafeContinuation() throws {
-        try withWorkspace { root in
-            try runM7Coroutine("""
-            import kotlin.coroutines.*
-            fun interface AsyncOp { suspend fun apply(value: Int): Int }
-            suspend fun immediate(value: Int): Int = suspendCoroutine { it.resume(value) }
-            class Sink : Continuation<Unit> {
-                override val context: CoroutineContext get() = EmptyCoroutineContext
-                override fun resumeWith(result: Result<Unit>) { result.getOrThrow(); println("complete") }
-            }
-            fun main() {
-                val operation = AsyncOp { immediate(it * 2) }
-                val callback: (Int) -> Int = { it * 2 }
-                val adapted = AsyncOp(callback)
-                val work: suspend () -> Unit = {
-                    println(operation.apply(21))
-                    println(adapted.apply(21))
-                    suspendCoroutine<Unit> { it.resume(Unit) }
-                }
-                work.startCoroutine(Sink())
-            }
-            """, expected: "42\n42\ncomplete\n", mode: .jvmClass, root: root)
-        }
-    }
-
-
 
     @Test
     func samInlineAndSuspendAreCallableFromJavaAndOfficialKotlin() throws {

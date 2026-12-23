@@ -1,4 +1,4 @@
-import ParserProofs.ArtifactGenerationPruning
+import ParserProofs.CachePruningPlans
 
 namespace ParserProofs.Runtime.ArtifactGenerationPruning
 

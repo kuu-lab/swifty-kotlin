@@ -1,4 +1,4 @@
-import ParserProofs.SafeMemberExpressionPlan
+import ParserProofs.SafeMemberLoweringPlans
 
 namespace ParserProofs.Runtime.SafeMemberExpressionPlan
 

@@ -246,13 +246,12 @@ extension CallTypeChecker {
         let receiverClassifier = ReceiverClassifier(sema: request.sema, interner: request.interner)
         let isChannelReceiver = receiverClassifier.isChannelReceiverType(lookupReceiverType)
         if !isClassNameReceiver, isChannelReceiver {
-            let memberName = request.interner.resolve(request.calleeName)
-            switch (memberName, request.args.count) {
-            case ("receive", 0) where request.ast.arena.isExplicitCall(request.id) && request.explicitTypeArgs.isEmpty:
+            switch (request.calleeName, request.args.count) {
+            case (request.knownNames.receive, 0) where request.ast.arena.isExplicitCall(request.id) && request.explicitTypeArgs.isEmpty:
                 guard receiverClassifier.isKotlinxCoroutinesChannelType(lookupReceiverType) else {
                     break
                 }
-                driver.specialSuspendingCallNames[request.id] = memberName
+                driver.specialSuspendingCallNames[request.id] = request.interner.resolve(request.calleeName)
                 let resultType: TypeID
                 if let element = resolveClassType(lookupReceiverType, sema: request.sema)?.args.first {
                     switch element {
@@ -272,20 +271,20 @@ extension CallTypeChecker {
             }
         }
 
+        // Only the binary String comparison has a bootstrap intrinsic.
+        // The overload with ignoreCase is a Kotlin extension; resolving it
+        // here could bypass a lexical extension or discard the Boolean.
         if !isClassNameReceiver,
            request.calleeName == request.knownNames.compareTo,
-           request.args.count == 1 || request.args.count == 2
+           request.args.count == 1
         {
             let receiverTypeForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
             let arg0Type = request.sema.types.makeNonNullable(argTypes[0])
             let stringArgMatches = request.sema.types.isSubtype(arg0Type, request.sema.types.stringType)
-            let boolArgMatches = request.args.count == 1
-                || request.sema.types.isSubtype(request.sema.types.makeNonNullable(argTypes[1]), request.sema.types.booleanType)
             if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType),
-               stringArgMatches,
-               boolArgMatches
+               stringArgMatches
             {
                 if let boundType = tryBindSyntheticStringMemberFallback(
                     request.id,
