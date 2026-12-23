@@ -8,5 +8,4 @@ ConstructorThisReceivers.lean	2
 JVMAnnotationsReified.lean	4
 JVMMetadataContract.lean	2
 KotlinStringEscapeDecoding.lean	3
-LSPDiagnostics.lean	3
 StringLiteralToTemplate.lean	3
