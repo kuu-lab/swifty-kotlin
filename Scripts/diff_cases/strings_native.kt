@@ -595,6 +595,29 @@ private fun case_string_chunked_windowed_transform() {
     println("hello".windowedSequence(3, 2) { it.length }.toList())
 }
 
+private fun dumpStringEdgeFixtureLines(prefix: String, values: List<String>) {
+    println("$prefix:${values.joinToString("|")}")
+}
+
+private fun caseStringDelimitersAndLines() {
+    println("hello".substringBefore("."))
+    println("hello.world.kt".substringBefore("."))
+    println("hello.world.kt".substringBeforeLast("."))
+    println("nodelem".substringBefore(":"))
+
+    println("hello".replaceFirstChar { 'H' })
+    println("beta".replaceFirstChar { 'B' })
+    println("".replaceFirstChar { 'X' })
+
+    dumpStringEdgeFixtureLines("lines-empty", "".lines())
+    dumpStringEdgeFixtureLines("lines-ascii", "a\nb\n".lines())
+    dumpStringEdgeFixtureLines("lines-unicode", "こんにちは\n世界".lines())
+
+    dumpStringEdgeFixtureLines("seq-empty", "".lineSequence().toList())
+    dumpStringEdgeFixtureLines("seq-mixed", "a\r\nb\nc".lineSequence().toList())
+    dumpStringEdgeFixtureLines("seq-head-tail", "\nalpha\n".lineSequence().toList())
+}
+
 // KSP-409: String collection conversions and iterator helpers are bundled Kotlin source.
 private fun case_string_collection_conversions() {
     val text = "caba"
@@ -3895,6 +3918,8 @@ fun main() {
     case_string_chunked_windowed_transform()
     println("[string_collection_conversions]")
     case_string_collection_conversions()
+    println("[string_delimiters_and_lines]")
+    caseStringDelimitersAndLines()
     println("[string_decode_to_string]")
     case_string_decode_to_string()
     println("[match_group_index]")
