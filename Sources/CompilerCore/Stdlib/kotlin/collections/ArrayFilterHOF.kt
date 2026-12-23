@@ -1,6 +1,6 @@
 package kotlin.collections
 
-public fun <T> Array<T>.filter(predicate: (T) -> Boolean): List<T> {
+public fun <T> Array<out T>.filter(predicate: (T) -> Boolean): List<T> {
     val result = mutableListOf<T>()
     var i = 0
     val sz = this.size

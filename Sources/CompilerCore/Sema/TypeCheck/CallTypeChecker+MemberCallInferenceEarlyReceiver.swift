@@ -375,18 +375,6 @@ extension CallTypeChecker {
                 }
             }
         }
-        if let boundContinuationCall = tryContinuationSyntheticMemberCall(
-            request.id,
-            calleeName: request.calleeName,
-            receiverType: receiverType,
-            args: request.args,
-            range: request.range,
-            ctx: request.ctx,
-            locals: &locals
-        ) {
-            return boundContinuationCall
-        }
-
         if let result = tryInferKClassReceiverMemberCall(
             request.id, receiverType: receiverType, calleeName: request.calleeName, args: request.args,
             explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx,
