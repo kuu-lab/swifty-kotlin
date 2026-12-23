@@ -333,17 +333,25 @@ func runtimeSourceInterfaceCall1(
 
 @inline(__always)
 func runtimeSourceMapSize(_ rawValue: Int) -> Int? {
-    guard let result = runtimeSourceMapProperty(
-        rawValue,
-        methodSlot: runtimeMapSizeGetterSlot
-    ) else {
-        return nil
-    }
-    return result
+    runtimeSourceMapSize(rawValue, outThrown: nil)
+}
+
+@inline(__always)
+func runtimeSourceMapSize(_ rawValue: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+    runtimeSourceMapProperty(rawValue, methodSlot: runtimeMapSizeGetterSlot, outThrown: outThrown)
 }
 
 @inline(__always)
 func runtimeSourceMapProperty(_ rawValue: Int, methodSlot: Int) -> Int? {
+    runtimeSourceMapProperty(rawValue, methodSlot: methodSlot, outThrown: nil)
+}
+
+@inline(__always)
+private func runtimeSourceMapProperty(
+    _ rawValue: Int,
+    methodSlot: Int,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int? {
     let fnPtr = kk_itable_lookup_dynamic(rawValue, Int(runtimeMapInterfaceTypeID), methodSlot)
     guard fnPtr != 0 else { return nil }
     let fn = unsafeBitCast(
@@ -353,6 +361,10 @@ func runtimeSourceMapProperty(_ rawValue: Int, methodSlot: Int) -> Int? {
     var thrown = 0
     let result = fn(rawValue, &thrown)
     if thrown != 0 {
+        if let outThrown {
+            outThrown.pointee = thrown
+            return 0
+        }
         runtimeStructuredPanic("Map property dispatch threw exception handle \(thrown)")
     }
     return result
@@ -380,6 +392,15 @@ func runtimeSourceMapIsEmpty(_ rawValue: Int) -> Int? {
 
 @inline(__always)
 func runtimeSourceMapGet(_ rawValue: Int, key: Int) -> Int? {
+    runtimeSourceMapGet(rawValue, key: key, outThrown: nil)
+}
+
+@inline(__always)
+func runtimeSourceMapGet(
+    _ rawValue: Int,
+    key: Int,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int? {
     let fnPtr = kk_itable_lookup_dynamic(
         rawValue,
         Int(runtimeMapInterfaceTypeID),
@@ -393,6 +414,10 @@ func runtimeSourceMapGet(_ rawValue: Int, key: Int) -> Int? {
     var thrown = 0
     let result = fn(rawValue, key, &thrown)
     if thrown != 0 {
+        if let outThrown {
+            outThrown.pointee = thrown
+            return runtimeNullSentinelInt
+        }
         runtimeStructuredPanic("Map.get dispatch threw exception handle \(thrown)")
     }
     return result
