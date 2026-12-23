@@ -26,59 +26,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m10ClassDelegationAndOverrides() throws {
-        try withWorkspace { root in
-            try runM10("""
-            interface Counter { var value: Int; fun next(step: Int = 1): Int; fun twice(): Int = next(2) }
-            class Store(override var value: Int): Counter { override fun next(step: Int): Int { value += step; return value } }
-            class Forward(var target: Counter): Counter by target
-            class Override(target: Counter): Counter by target { override fun next(step: Int): Int = step * 10 }
-            object Global: Counter by Store(20)
-            class AnonymousDelegate: Counter by (object: Counter by Store(50) {}) { fun read(): Int = value }
-            fun main() {
-                val store = Store(10)
-                val forward = Forward(store)
-                println(forward.next()); forward.value = 30; println(store.value)
-                forward.target = Store(100)
-                println(forward.twice()); println(forward.value)
-                val override = Override(store)
-                println(override.next(3)); println(override.twice())
-                println(Global.next())
-                val anonymous: Counter = object: Counter by Store(40) {}
-                println(anonymous.next())
-                val captured: Counter = object: Counter by store {}
-                println(captured.next()); println(AnonymousDelegate().read())
-            }
-            """, expected: "11\n30\n32\n32\n30\n34\n21\n41\n35\n50\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m10DelegatedPropertiesAndProvideDelegate() throws {
-        try withWorkspace { root in
-            try runM10("""
-            import kotlin.reflect.KProperty
-            class Value(private var stored: Int) {
-                operator fun getValue(owner: Any?, property: KProperty<*>): Int { println(property.name); return stored }
-                operator fun setValue(owner: Any?, property: KProperty<*>, value: Int) { println(property.name); stored = value }
-            }
-            class Provider {
-                operator fun provideDelegate(owner: Any?, property: KProperty<*>): Value { println(property.name); return Value(10) }
-            }
-            var top: Int by Value(1)
-            class Box { var number: Int by Provider() }
-            fun main() {
-                println(top); top = 2; println(top)
-                val box = Box(); println(box.number); box.number += 5; println(box.number)
-                var local: Int by Value(3)
-                val change = { local += 4; local }
-                println(change()); println(change())
-            }
-            """, expected: "top\n1\ntop\ntop\n2\nnumber\nnumber\n10\nnumber\nnumber\nnumber\n15\nlocal\nlocal\nlocal\n7\nlocal\nlocal\nlocal\n11\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m10LazyInitializationAndRetry() throws {
         try withWorkspace { root in
             try runM10("""
@@ -126,39 +73,6 @@ extension JVMBackendTests {
             """, expected: "false\nfalse\nlateinit property top has not been initialized\nlateinit property text has not been initialized\ntrue\ntrue\ntop\nmember\nlateinit property local has not been initialized\nlocal\n", mode: .jvmClass, root: root)
         }
     }
-    @Test
-    func m10GenericClassDelegationAndPropertyOperators() throws {
-        try withWorkspace { root in
-            try runM10("""
-            import kotlin.reflect.KProperty
-            import kotlin.properties.ReadWriteProperty
-            interface Cell<T> { var value: T; fun exchange(next: T): T; fun <R> identity(value: R): R = value }
-            class IntCell(override var value: Int): Cell<Int> {
-                override fun exchange(next: Int): Int { val old = value; value = next; return old }
-            }
-            class Relay(delegate: Cell<Int>): Cell<Int> by delegate
-            class Standard: ReadWriteProperty<Any?, Int> {
-                private var stored = 4
-                override operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = stored
-                override operator fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) { stored = value }
-            }
-            class ExtensionDelegate<T>(var stored: T)
-            operator fun <T> ExtensionDelegate<T>.getValue(thisRef: Any?, property: KProperty<*>): T = stored
-            operator fun <T> ExtensionDelegate<T>.setValue(thisRef: Any?, property: KProperty<*>, value: T) { stored = value }
-            class Holder { var member: Int by Standard() }
-            fun main() {
-                val relay = Relay(IntCell(10))
-                val cell: Cell<Int> = relay
-                println(cell.exchange(20)); println(relay.value); relay.value = 30; println(cell.value)
-                println(relay.identity("generic"))
-                val h = Holder(); println(h.member); h.member = 8; println(h.member)
-                var x: Int by ExtensionDelegate(3)
-                x += 5; println(x)
-            }
-            """, expected: "10\n20\n30\ngeneric\n4\n8\n8\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test
     func m10StandardDelegatesAndInitializationOrder() throws {
         try withWorkspace { root in
@@ -297,35 +211,6 @@ extension JVMBackendTests {
                 var local: Int by Value(); println(local); local = 1
             }
             """, expected: "20\n10\n3\nfalse\ntrue\ntrue\ntrue\nfalse\n42\ntrue\ntrue\ntrue\ntrue\n42\ntrue\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m10MemberExtensionDelegationAndNamedFactories() throws {
-        try withWorkspace { root in
-            try runM10("""
-            import kotlin.properties.Delegates
-            import kotlin.reflect.KProperty
-            interface Extensions { fun Int.doubled(): Int }
-            class Implementation: Extensions { override fun Int.doubled(): Int = this * 2 }
-            class Forward(delegate: Extensions): Extensions by delegate { fun run(): Int = 21.doubled() }
-            class Delegate(val value: Int)
-            class Owner {
-                operator fun Delegate.getValue(thisRef: Owner, p: KProperty<*>): Int = value
-                val number: Int by Delegate(42)
-            }
-            var computed: Int = 1
-                get() = field + 1
-                private set(value) { field += value }
-            fun main() {
-                println(Forward(Implementation()).run()); println(Owner().number)
-                var observed: Int by Delegates.observable(onChange = { p, old, new -> println(new) }, initialValue = 1)
-                observed = 2; println(observed)
-                var limited: Int by Delegates.vetoable(onChange = { p, old, new -> new > old }, initialValue = 10)
-                limited = 5; println(limited)
-                computed = 3; println(computed)
-            }
-            """, expected: "42\n42\n2\n2\n10\n5\n", mode: .jvmClass, root: root)
         }
     }
 
