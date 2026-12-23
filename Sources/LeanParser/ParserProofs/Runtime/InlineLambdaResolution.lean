@@ -1,4 +1,4 @@
-import ParserProofs.InlineLambdaResolution
+import ParserProofs.InlineLambdaLowering
 
 namespace ParserProofs.Runtime.InlineLambdaResolution
 

@@ -2,7 +2,8 @@ extension DataFlowSemaPhase {
     func registerSyntheticInstantStubs(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex = .empty
     ) {
         let kotlinTimePkg = ensurePackage(
             path: ["kotlin", "time"],
@@ -46,19 +47,16 @@ extension DataFlowSemaPhase {
         )
 
         let instantMethods = instantMethodRows(of: instantSymbol, type: instantType, symbols: symbols, interner: interner)
-        instantMethods.fn("__kk_instant_epoch_seconds", "kk_instant_epoch_seconds", ret: longType)
-        instantMethods.fn("__kk_instant_nano_of_second", "kk_instant_nano_of_second", ret: intType)
         instantMethods.fn("__kk_instant_is_distant_past", "kk_instant_is_distant_past", ret: boolType)
         instantMethods.fn("__kk_instant_is_distant_future", "kk_instant_is_distant_future", ret: boolType)
         instantMethods.fn("__kk_instant_plus_duration", "kk_instant_plus_duration", [(name: "duration", type: durationType)], ret: instantType)
         instantMethods.fn("__kk_instant_minus_duration", "kk_instant_minus_duration", [(name: "duration", type: durationType)], ret: instantType)
         instantMethods.fn("__kk_instant_compare", "kk_instant_compare", [(name: "other", type: instantType)], ret: intType)
 
-        // KUU-1093: kk_instant_until returns the raw Int64 nanosecond
-        // payload, but Duration is now a boxed object (Comparable<Duration>),
-        // so the bridge is typed `Long` and Kotlin source wraps the result in
-        // `Duration(...)`.
-        instantMethods.fn("__kk_instant_until", "kk_instant_until", [(name: "other", type: instantType)], ret: longType)
+        let instantFQName = kotlinTimePkg + [interner.intern("Instant")]
+        if !bundledIndex.contains(ownerFQName: instantFQName, name: interner.intern("__kk_instant_until"), arity: 1) {
+            instantMethods.fn("__kk_instant_until", "kk_instant_until", [(name: "other", type: instantType)], ret: longType)
+        }
     }
 
     func ensureSyntheticCompanionSymbol(

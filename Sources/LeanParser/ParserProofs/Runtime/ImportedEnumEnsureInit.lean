@@ -1,4 +1,4 @@
-import ParserProofs.ImportedEnumEnsureInitPlan
+import ParserProofs.EnumEntryOverrideToStorage
 
 namespace ParserProofs.Runtime.ImportedEnumEnsureInit
 

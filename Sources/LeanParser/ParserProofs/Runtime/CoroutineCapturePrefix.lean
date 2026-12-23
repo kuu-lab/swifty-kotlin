@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineCapturePrefix
+import ParserProofs.CoroutineLoweringPlans
 
 namespace ParserProofs.Runtime.CoroutineCapturePrefix
 
