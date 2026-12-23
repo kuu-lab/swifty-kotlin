@@ -230,6 +230,9 @@ extension DataFlowSemaPhase {
                 return
             }
             symbols.setFunctionSignature(signature, for: symbol)
+            if record.kind == .function {
+                symbols.markImportedKotlinCallableBodyOrigin(record.callableBodyOrigin, for: symbol)
+            }
             // Extension functions are represented as package-level FQ names in
             // metadata, but source compilation attaches them to their nominal
             // receiver for member fallback/dispatch lookup. Reconstruct that
