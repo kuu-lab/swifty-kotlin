@@ -267,21 +267,6 @@ extension CallTypeChecker {
         }
         if let calleeName, let receiverType = ctx.implicitReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(receiverType)
-            let name = interner.resolve(calleeName)
-            if receiverType == nonNullReceiver,
-               sema.types.isSubtype(nonNullReceiver, sema.types.charType),
-               args.isEmpty,
-               let member = syntheticCharMemberSpec(named: name)
-            {
-                let resultType = member.returnKind.typeID(
-                    in: sema.types,
-                    symbols: sema.symbols,
-                    interner: interner
-                )
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
-            }
-
             if receiverType == nonNullReceiver,
                sema.types.isSubtype(nonNullReceiver, sema.types.booleanType)
             {
