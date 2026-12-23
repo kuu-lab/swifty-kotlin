@@ -19,7 +19,7 @@ extension NativeEmitter {
         let int64Type: LLVMCAPIBindings.LLVMTypeRef
         let typeLowering: LLVMTypeLowering?
         let outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef
-        let internalFunctions: [SymbolID: LLVMFunction]
+        let internalFunctions: InternalFunctionAccess
         let internalSignatures: [SymbolID: (parameters: [TypeID], returnType: TypeID)]
         let internalFunctionsByLookupKey: [FunctionLookupKey: [KIRFunction]]
         let globalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef]
@@ -71,7 +71,7 @@ extension NativeEmitter {
             int64Type: LLVMCAPIBindings.LLVMTypeRef,
             typeLowering: LLVMTypeLowering?,
             outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
-            internalFunctions: [SymbolID: LLVMFunction],
+            internalFunctions: InternalFunctionAccess,
             internalSignatures: [SymbolID: (parameters: [TypeID], returnType: TypeID)],
             internalFunctionsByLookupKey: [FunctionLookupKey: [KIRFunction]],
             globalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:],
@@ -207,7 +207,6 @@ extension NativeEmitter {
             expectedType: TypeID? = nil,
             state: NativeEmitter.EmissionBuilderState,
             parameterValues: [SymbolID: LLVMCAPIBindings.LLVMValueRef],
-            internalFunctions: [SymbolID: LLVMFunction],
             globalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:],
             nameCounter: GeneratedNameCounter,
             declareExternalFunction: (String, Int, Bool) -> LLVMFunction?,
@@ -219,7 +218,6 @@ extension NativeEmitter {
                 expectedType: expectedType,
                 state: state,
                 parameterValues: parameterValues,
-                internalFunctions: internalFunctions,
                 globalVariables: globalVariables,
                 nameCounter: nameCounter,
                 declareExternalFunction: declareExternalFunction,
