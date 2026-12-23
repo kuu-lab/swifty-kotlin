@@ -2,6 +2,19 @@ import Foundation
 
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
+private extension ASTFile {
+    func importsExtension(
+        _ symbol: SemanticSymbol, from package: [InternedString], as visibleName: InternedString
+    ) -> Bool {
+        imports.contains { declaration in
+            if declaration.isWildcard {
+                return declaration.path == package
+            }
+            return declaration.path == symbol.fqName && (declaration.alias ?? symbol.name) == visibleName
+        }
+    }
+}
+
 extension CallTypeChecker {
 
     func collectExtensionCallCandidates(
@@ -87,13 +100,13 @@ extension CallTypeChecker {
             }
             return [local.symbol]
         }
-        var scopeCandidates = ctx.scope.lookup(calleeName, matching: receiverMatches)
+        var scopeCandidates = ctx.valueScopeLookup(calleeName, matching: receiverMatches).matches
         if let callShapeMatches {
             // Walk outward only when the nearer tier has no potentially
             // applicable visible extension. Never merge tiers before comparing
             // receiver specificity: an applicable local Iterable extension
             // still takes precedence over an outer List extension.
-            let applicableScopeCandidates = ctx.scope.lookup(calleeName, matching: { candidate in
+            let applicableScopeCandidates = ctx.valueScopeLookup(calleeName, matching: { candidate in
                 guard receiverMatches(candidate),
                       let symbol = ctx.cachedSymbol(candidate),
                       !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
@@ -102,7 +115,7 @@ extension CallTypeChecker {
                       )
                 else { return false }
                 return callShapeMatches(candidate)
-            })
+            }).matches
             if !applicableScopeCandidates.isEmpty {
                 scopeCandidates = applicableScopeCandidates
             }
@@ -157,9 +170,10 @@ extension CallTypeChecker {
                 guard isUnsignedRandomExtensionVisible(symbol, named: calleeName, ctx: ctx) else {
                     return false
                 }
+                let candidatePackage = Array(symbol.fqName.dropLast())
                 let kotlinMathPackage = knownNames.kotlinMathPackage
                 let isExplicitlyImportedKotlinMath = {
-                    guard Array(symbol.fqName.dropLast()) == kotlinMathPackage,
+                    guard candidatePackage == kotlinMathPackage,
                           let sourceFile = ctx.currentASTFile
                     else {
                         return false
@@ -183,13 +197,11 @@ extension CallTypeChecker {
                 // must not surface them unqualified — this package check
                 // subsumes the earlier findAnnotation-only special case.
                 let reflectFullPackage = knownNames.kotlinReflectFullPackage
-                if Array(symbol.fqName.dropLast()) == reflectFullPackage,                   !scopedCandidates.contains(candidate) {
+                if candidatePackage == reflectFullPackage, !scopedCandidates.contains(candidate) {
                     guard let file = ctx.currentASTFile,
-                          file.packageFQName == reflectFullPackage || file.imports.contains(where: { importDecl in
-                              if importDecl.isWildcard { return importDecl.path == reflectFullPackage }
-                              return importDecl.path == symbol.fqName
-                                  && (importDecl.alias ?? symbol.name) == calleeName
-                          }) else { return false }
+                          file.packageFQName == reflectFullPackage
+                          || file.importsExtension(symbol, from: candidatePackage, as: calleeName)
+                    else { return false }
                 }
                 // Bundled source-backed extensions obey Kotlin's package
                 // visibility: without an explicit import they are only
@@ -225,17 +237,13 @@ extension CallTypeChecker {
                    let file = ctx.currentASTFile,
                    driver.sourceManager?.origin(of: ctx.currentFileID) == .user
                 {
-                    let candidatePackage = Array(symbol.fqName.dropLast())
                     let visibleWithoutImport = candidatePackage == file.packageFQName
                         || candidatePackage == knownNames.kotlinReflectPackage
                         || TypeCheckScopeBuilder().makeDefaultImportPackages(interner: interner)
                             .contains(candidatePackage)
-                    let explicitlyImported = file.imports.contains { importDecl in
-                        if importDecl.isWildcard { return importDecl.path == candidatePackage }
-                        return importDecl.path == symbol.fqName
-                            && (importDecl.alias ?? symbol.name) == calleeName
-                    }
-                    guard visibleWithoutImport || explicitlyImported else { return false }
+                    guard visibleWithoutImport
+                        || file.importsExtension(symbol, from: candidatePackage, as: calleeName)
+                    else { return false }
                 }
                 guard !symbol.flags.contains(.localFunction),
                       symbol.flags.contains(.synthetic) || isSourceBackedExtension else {
@@ -273,7 +281,7 @@ extension CallTypeChecker {
                 // kotlin.math is not a Kotlin default import. Do not let this
                 // member fallback bypass an explicit import for either the
                 // bundled source declarations or their imported-library forms.
-                guard Array(symbol.fqName.dropLast()) != kotlinMathPackage
+                guard candidatePackage != kotlinMathPackage
                     || isExplicitlyImportedKotlinMath
                 else {
                     return false
@@ -522,14 +530,6 @@ extension CallTypeChecker {
                 interner: request.interner
             )
         }
-        if request.calleeName == request.knownNames.take {
-            candidates = preferListTakeCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
         if request.calleeName == request.knownNames.unzip {
             candidates = preferListUnzipCandidates(
                 candidates,
@@ -565,33 +565,10 @@ extension CallTypeChecker {
             return nil
         }
 
-        let hasTrailingLambdaArg = request.args.last.map { request.ast.arena.expr($0.expr)?.isLambdaOrCallableRef ?? false } ?? false
-        let memberNameText = memberName
-        let isMutableMapIteratorSource = memberNameText == "iterator"
-            && ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType)
-        let isUniqueIteratorSource = memberNameText == "iterator" && candidates.count == 1
-        let isArrayJoinToString = memberNameText == "joinToString"
-            && isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
-        let isArraySourceBackedMember = isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
-            && !collectArraySourceBackedCandidates(
-                named: request.calleeName,
-                receiverType: memberLookupType,
-                ctx: request.ctx,
-                sema: request.sema,
-                interner: request.interner
-            ).isEmpty
-        let isSourceBackedMemberName = (request.calleeName == request.knownNames.zip
-            && isSequenceLikeType(lookupReceiverType, sema: request.sema, interner: request.interner))
-            || request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName)
-            || (request.knownNames.sourceBackedTrailingLambdaMemberNames.contains(request.calleeName) && !isArrayJoinToString)
-            || isArraySourceBackedMember
-            || isMutableMapIteratorSource
-            || isUniqueIteratorSource
-        let hasSourceBackedCandidate = isSourceBackedMemberName
-            && (isArraySourceBackedMember || !request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName) || !hasTrailingLambdaArg)
-            && candidates.contains { candidateID in
-                request.sema.symbols.isSourceBackedSymbol(candidateID)
-            }
+        let hasSourceBackedCandidate = collectionDeclarationPrecedesFallback(
+            candidates: candidates, request: request, lookupReceiverType: lookupReceiverType,
+            memberLookupType: memberLookupType
+        )
         if !hasSourceBackedCandidate, let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,
@@ -677,7 +654,7 @@ extension CallTypeChecker {
             ctx: request.ctx,
             locals: &locals
         )
-        if memberNameText == "replace",
+        if memberName == "replace",
            request.args.count == 2,
            request.sema.types.makeNonNullable(argTypes[0]) == request.sema.types.stringType,
            preparedArgs.lambdaLiteralIndices.contains(1),
