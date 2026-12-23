@@ -40,6 +40,10 @@ LEGACY_WORD_PLAN_EXPORTS = {
         "kswiftk_lean_parser_wasm_box_unbox_classify",
         "kswiftk_lean_wasm_box_unbox_classify",
     ),
+    "ParserProofs.Runtime.CollectionLiteralOfFFI.run": (
+        "kswiftk_lean_parser_collection_literal_of_targets",
+        "kswiftk_lean_collection_literal_of_targets",
+    ),
     "ParserProofs.Runtime.WasmMemberThunkFFI.run": (
         "kswiftk_lean_parser_wasm_member_thunk",
         "kswiftk_lean_wasm_member_thunk_compute",
@@ -587,6 +591,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ExternalCalleeNamesFFI.run"] = (
 )
 
 
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.CollectionFallbackElementFFI.run": (
+        "kswiftk_lean_parser_collection_fallback_element",
+        "kswiftk_lean_collection_fallback_element_compute",
+    ),
+    "ParserProofs.Runtime.SourceBackedFlatMapOverloadTyped.run": (
+        "kswiftk_lean_parser_source_backed_flat_map_overload",
+        "kswiftk_lean_source_backed_flat_map_overload_compute",
+    ),
+})
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
@@ -780,6 +796,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ArrayClassLiteralFFI.run"] = (
     "kswiftk_lean_array_class_literal",
     "kswiftk_lean_array_class_literal_compute",
 )
+
+
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.AndroidSDKPlatformFFI.run": (
+        "kswiftk_lean_parser_android_sdk_platform",
+        "kswiftk_lean_android_sdk_platform_compute",
+    ),
+    "ParserProofs.Runtime.AndroidXMLAttributeOrderFFI.run": (
+        "kswiftk_lean_parser_android_xml_attribute_order",
+        "kswiftk_lean_android_xml_attribute_order_compute",
+    ),
+})
 
 
 def swift_word_encode_scalar(typ, expr):
@@ -1035,6 +1063,19 @@ def swift_operation(name, inputs, outputs, key):
     swift += [f"        return {name}Result(" + ", ".join(args) + ")", "    }", "}"]
     return swift
 
+
+# Keep both shipped raw KLIB compatibility exports, including the variable
+# length success/failure wire conventions of the old manifest-version parser.
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.KlibCompatibility.run": (
+        "kswiftk_lean_parser_klib_compatibility",
+        "kswiftk_lean_klib_compatibility_compute",
+    ),
+    "ParserProofs.Runtime.KlibManifestVersion.run": (
+        "kswiftk_lean_parser_klib_manifest_version",
+        "kswiftk_lean_klib_manifest_version_compute",
+    ),
+})
 
 DISPATCH_SHARDS = 8
 
