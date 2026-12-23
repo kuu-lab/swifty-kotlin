@@ -101,6 +101,10 @@ existing backend markers, and merge the case into its domain once the separate
 contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
+- `reified_captured_collection_checks_jvm.kt` and
+  `array_constructor_reified_contracts_jvm.kt` retain original source and
+  output files (only JVM diff markers added), because Swift ABI/official-runtime
+  tests compile these fixtures as exact single or split consumer inputs.
 - `collections_class_runtime_parity_jvm.kt` and
   `collections_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
   coverage with official and self-hosted runtimes. Inlined grouping

@@ -190,8 +190,6 @@ extension JVMBackendTests {
         "inheritedOnlyGenericDefaultReferenceAdapters",
         "iteratorForUsesCursor",
         "boundedNestedGenericOverloads",
-        "reifiedCapturedCollectionChecks",
-        "arrayConstructorInlineAndReifiedContracts",
         "m10ClassDelegationAndOverrides",
         "m10DelegatedPropertiesAndProvideDelegate",
         "m10LazyInitializationAndRetry",
