@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.NativeNullableZero
+import ParserProofs.Runtime.NativeNullableLoweringRuntime
 
 namespace ParserProofs.Tests.NativeNullableZero
 
