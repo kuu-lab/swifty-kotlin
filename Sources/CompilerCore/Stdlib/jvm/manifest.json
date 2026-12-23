@@ -964,6 +964,12 @@
       "runtimeFacade": "kotlin/collections/MapAccessorsKt"
     },
     {
+      "path": "declarations/IteratorIdentity.kt",
+      "virtualPath": "<kswiftk-jvm>/iterator-identity.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionElements.kt",
       "virtualPath": "<kswiftk-jvm>/collection-elements.kt",
       "excludeFromStdlibBuild": true,
