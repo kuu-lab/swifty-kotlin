@@ -1,3 +1,16 @@
+import java.util.Random as JavaRandom
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.random.Random
+import kotlin.random.asJavaRandom
+import kotlin.random.asKotlinRandom
+import kotlin.random.nextUBytes
+import kotlin.random.nextUInt
+import kotlin.random.nextULong
+import kotlin.ranges.UIntRange
+import kotlin.ranges.ULongRange
+import kotlin.time.Instant
+
 private fun case_kuu1142_private_use_surrogate_collision() {
     println(StringBuilder("\uE000")[0].code)
     println("\uE000"[0].code)
@@ -534,6 +547,18 @@ private fun case_kuu627_list_get_out_of_bounds() {
     }
 }
 
+private fun caseBooleanExtensionTakesSelectedArgumentType() {
+    fun Boolean.and(marker: String): String = marker + "and"
+    fun Boolean.or(marker: String): String = marker + "or"
+    fun Boolean.xor(marker: String): String = marker + "xor"
+    fun direct(value: Boolean): String =
+        value.and(marker = "user-") + value.or(marker = "user-") + value.xor(marker = "user-")
+    fun safe(value: Boolean?): String? = value?.and(marker = "safe-")
+    println(direct(true))
+    println(safe(true))
+    println(safe(null))
+}
+
 private fun caseMigratedNullableBooleanXorUnboxesReceiverBeforeIntrinsicCall() {
     val t: Boolean? = true
     val f: Boolean? = false
@@ -734,6 +759,20 @@ private fun case_kuu_2852_boxed_nan_equals() {
     val negativeZero: Any = -0.0
     val positiveZero: Any = 0.0
     println(negativeZero == positiveZero)
+}
+
+private fun ULong.narrowUnsignedImplicitly(): UInt = toUInt()
+
+private fun Long.narrowSignedImplicitly(): UInt = toUInt()
+
+private fun narrowNullableUnsigned(value: ULong?): UInt? = value?.toUInt()
+
+private fun caseImplicitAndNullableUnsignedNarrowing() {
+    val highBits = 4_294_967_301uL
+    println("[implicit_and_nullable_unsigned_narrowing] " +
+        "${highBits.narrowUnsignedImplicitly()}|${ULong.MAX_VALUE.narrowUnsignedImplicitly()}|" +
+        "${(-1L).narrowSignedImplicitly()}|${narrowNullableUnsigned(highBits)}|" +
+        "${narrowNullableUnsigned(null)}")
 }
 
 private fun case_kuu_2869_unsigned_small_ranges() {
@@ -1790,6 +1829,136 @@ private fun caseDataClassToStringNullableFloatDoubleCharProperties() {
     println(allNull)
 }
 
+private fun kuu854ReturnsMin(): Long? = Long.MIN_VALUE
+private fun kuu854TakesNullable(x: Long?): Boolean = x != null
+
+private fun caseNullablePrimitiveLocalSlots() {
+    val m: Long? = Long.MIN_VALUE
+    println(m)
+    println(m != null)
+
+    var v: Long? = 1L
+    v = Long.MIN_VALUE
+    println(v != null)
+    println(v)
+    v = null
+    println(v != null)
+
+    val d: Double? = -0.0
+    println(d != null)
+    println(d)
+    val f: Float? = -0.0f
+    println(f != null)
+    val u: ULong? = 9223372036854775808UL
+    println(u != null)
+    println(u)
+
+    val r = kuu854ReturnsMin()
+    println(r != null)
+    println(r)
+    println(kuu854TakesNullable(Long.MIN_VALUE))
+
+    val elvis: Long? = (null as Long?) ?: Long.MIN_VALUE
+    println(elvis != null)
+    println(elvis)
+
+    println(m?.plus(1))
+    println(when (m) { null -> "isnull"; else -> "notnull" })
+
+    val sc: Long? = Long.MIN_VALUE
+    if (sc != null) { println(sc + 1) }
+}
+
+private class Kuu854NullablePrimitiveHolder {
+    var field: Long? = 0L
+    var initialized: Long? = Long.MIN_VALUE
+    var viaSetter: Long? = null
+        set(v) { field = v }
+    var secondary: Long? = null
+    constructor()
+    constructor(v: Long) : this() { secondary = v }
+}
+
+private var kuu854Captured: Long? = null
+private fun kuu854Capture(): () -> Unit {
+    var cell: Long? = 5L
+    return { kuu854Captured = cell; cell = Long.MIN_VALUE }
+}
+
+private fun caseNullablePrimitiveFieldsAndRuntime() {
+    val h = Kuu854NullablePrimitiveHolder()
+    println(h.initialized != null)
+    println(h.initialized)
+    h.field = Long.MIN_VALUE
+    println(h.field != null)
+    println(h.field)
+    h.viaSetter = Long.MIN_VALUE
+    println(h.viaSetter != null)
+    println(h.viaSetter)
+    val h2 = Kuu854NullablePrimitiveHolder(Long.MIN_VALUE)
+    println(h2.secondary != null)
+    println(h2.secondary)
+
+    val lam = kuu854Capture()
+    lam()
+    println(kuu854Captured)
+
+    val anyv: Any = Long.MIN_VALUE
+    val cast = anyv as? Long
+    println(cast != null)
+    println(cast)
+
+    println("-9223372036854775808".toLongOrNull())
+    println("-9223372036854775808".toLongOrNull() != null)
+    println("abc".toLongOrNull())
+    println("9223372036854775808".toULongOrNull() != null)
+    println("-0.0".toDoubleOrNull() != null)
+    println("-0.0".toFloatOrNull() != null)
+
+    val la = longArrayOf(Long.MIN_VALUE)
+    println(la.firstOrNull())
+    println(la.firstOrNull() != null)
+    println(longArrayOf().firstOrNull())
+
+    val rng = Long.MIN_VALUE..Long.MIN_VALUE
+    println(rng.firstOrNull())
+    println(rng.lastOrNull())
+    println(rng.randomOrNull() != null)
+
+    val arr = arrayOfNulls<Long>(1)
+    arr[0] = Long.MIN_VALUE
+    println(arr[0])
+    println(arr[0] != null)
+}
+
+private fun kuu854PairEq(a: Double?, b: Double?) = a == b
+private fun kuu854PairNe(a: Double?, b: Double?) = a != b
+private fun kuu854MixedEq(a: Double?, b: Double) = a == b
+private fun kuu854FloatPairEq(a: Float?, b: Float?) = a == b
+
+private fun caseNullablePrimitiveIeeeEquality() {
+    println(kuu854PairEq(-0.0, 0.0))
+    println(kuu854PairEq(Double.NaN, Double.NaN))
+    println(kuu854PairEq(-0.0, -0.0))
+    println(kuu854PairEq(null, -0.0))
+    println(kuu854PairEq(-0.0, null))
+    println(kuu854PairEq(null, null))
+    println(kuu854PairNe(-0.0, 0.0))
+    println(kuu854MixedEq(-0.0, 0.0))
+    println(kuu854MixedEq(Double.NaN, Double.NaN))
+    println(kuu854FloatPairEq(-0.0f, 0.0f))
+    println(kuu854FloatPairEq(Float.NaN, Float.NaN))
+
+    val m: Long? = Long.MIN_VALUE
+    val m2: Long? = Long.MIN_VALUE
+    println(m == Long.MIN_VALUE)
+    println(Long.MIN_VALUE == m)
+    println(m == m2)
+    println(m != m2)
+    val u: ULong? = 9223372036854775808UL
+    println(u == 9223372036854775808UL)
+}
+
 private fun caseNarrowPrimitiveCompareTo() {
     primitiveComparison1ByteComparisons(1, 2, 2, 2L, 1.5f, 1.5)
     primitiveComparison1ShortComparisons(2, 1, 3, 3L, 2.5f, 2.5)
@@ -1955,6 +2124,28 @@ private fun caseMigratedComparableCharLocalEscapeAnalysis() {
     println(copyTarget)
 }
 
+data class Token(val value: String)
+
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+private fun caseAtomicScalarReferenceAndIntOperations() {
+    val initial = Token("a")
+    val updated = Token("b")
+    val ref = AtomicReference(initial)
+    println(ref.load().value)
+    println(ref.compareAndSet(Token("x"), updated))
+    println(ref.compareAndSet(initial, updated))
+    println(ref.exchange(Token("c")).value)
+    println(ref.load().value)
+
+    val count = AtomicInt(1)
+    println(count.load())
+    println(count.addAndFetch(4))
+    println(count.fetchAndAdd(3))
+    println(count.compareAndExchange(8, 10))
+    println(count.compareAndExchange(9, 10))
+    println(count.load())
+}
+
 private fun casePrimitiveCompareTo() {
     // Int — direct member call
     println(10.compareTo(20))
@@ -2089,7 +2280,214 @@ fun case_codegen_kuu4593_definitely_null_assertion_member() {
     }
 }
 
+private fun caseRandomNextBitsMember() {
+    val r = Random(7)
+    val zero = r.nextBits(0)
+    val one = r.nextBits(1)
+    val thirtyOne = r.nextBits(31)
+    // nextBits(32) spans the full Int range (unlike thirtyOne, it can be
+    // negative), so there's no range invariant left to assert beyond the
+    // call completing without crashing.
+    r.nextBits(32)
+    println(zero == 0)
+    println(one == 0 || one == 1)
+    println(thirtyOne >= 0)
+    println(true)
+    r.nextBits(33)
+    println(true)
+}
+
+private fun caseRandomDefaultSingleton() {
+    val r = Random.Default
+    val value = r.nextInt(10)
+    println(value >= 0 && value < 10)
+}
+
+private fun caseRandomNextBytesSize() {
+    val r = Random(7)
+    r.nextBytes(4)
+    println(true)
+}
+
+private fun caseRandomNextULongOverloads() {
+    val r = Random(7)
+    r.nextULong()
+    println(true)
+
+    val until = r.nextULong(10uL)
+    println(until < 10uL)
+
+    val ranged = r.nextULong(10uL, 20uL)
+    println(ranged >= 10uL && ranged < 20uL)
+
+    val rangeObj = ULongRange(30uL, 35uL)
+    val inRange = r.nextULong(rangeObj)
+    println(inRange >= 30uL && inRange <= 35uL)
+
+    try {
+        r.nextULong(0uL)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+}
+
+private fun caseRandomNextBytesRange() {
+    val r = Random(7)
+    val bytes = byteArrayOf(11, 22, 33, 44, 55)
+    r.nextBytes(bytes, 1, 4)
+    println(bytes[0] == 11.toByte())
+    println(bytes[4] == 55.toByte())
+
+    try {
+        r.nextBytes(bytes, 3, 6)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+}
+
+private fun caseRandomNextUIntOverloads() {
+    val r = Random(7)
+    r.nextUInt()
+    println(true)
+
+    val until = r.nextUInt(10u)
+    println(until < 10u)
+
+    val ranged = r.nextUInt(10u, 20u)
+    println(ranged >= 10u && ranged < 20u)
+
+    val rangeObj = UIntRange(30u, 35u)
+    val inRange = r.nextUInt(rangeObj)
+    println(inRange >= 30u && inRange <= 35u)
+
+    try {
+        r.nextUInt(0u)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+
+    try {
+        r.nextUInt(5u..3u)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    } catch (e: Exception) {
+        println(false)
+    }
+}
+
+private fun caseRandomNextUBytesOverloads() {
+    val r = Random(7)
+    val sized = r.nextUBytes(4)
+    println(sized.size == 4)
+
+    val filled = ubyteArrayOf(1.toUByte(), 2.toUByte(), 3.toUByte())
+    val returned = r.nextUBytes(filled)
+    println(returned.size == 3)
+
+    val ranged = ubyteArrayOf(11.toUByte(), 22.toUByte(), 33.toUByte(), 44.toUByte(), 55.toUByte())
+    r.nextUBytes(ranged, 1, 4)
+    println(ranged[0] == 11.toUByte())
+    println(ranged[4] == 55.toUByte())
+
+    try {
+        r.nextUBytes(ranged, 3, 6)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+}
+
+private fun caseRandomNextDoubleRejectsNaNBounds() {
+    val r = Random(7)
+
+    try {
+        r.nextDouble(Double.NaN, 10.0)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+
+    try {
+        r.nextDouble(0.0, Double.NaN)
+        println(false)
+    } catch (e: IllegalArgumentException) {
+        println(true)
+    }
+}
+
+private fun caseJavaRandomConstructorAndMembers() {
+    println(JavaRandom().nextInt(100) in 0..99)
+    val r = JavaRandom(42)
+    println(r.nextInt(100))
+    println(r.nextInt(100))
+    println(JavaRandom(42).nextInt())
+    println(JavaRandom(42L).nextLong())
+    println(JavaRandom(42).nextDouble())
+    println(JavaRandom(42).nextBoolean())
+    println(JavaRandom(42).nextInt(5, 10))
+}
+
+private fun caseRandomAsKotlinRandom() {
+    val r1: Random = JavaRandom(42).asKotlinRandom()
+    val r2: Random = JavaRandom(42).asKotlinRandom()
+
+    println(r1.nextInt(100) == r2.nextInt(100))
+}
+
+private fun caseRandomAsJavaRandom() {
+    val javaRandom: java.util.Random = Random(42).asJavaRandom()
+    println("ok")
+}
+
+// KUU-2386: synthesized hashCode must preserve signed zero and canonicalize NaN.
+data class DoubleHashValue(val x: Double)
+data class DoubleHashPair(val x: Double, val y: Int)
+
+private fun caseDataClassDoubleHash() {
+    println(DoubleHashValue(+0.0).hashCode())
+    println(DoubleHashValue(-0.0).hashCode())
+    println((+0.0).hashCode() != (-0.0).hashCode())
+    println(DoubleHashValue(+0.0) != DoubleHashValue(-0.0))
+    println(DoubleHashValue(1.5).hashCode())
+    println(DoubleHashValue(-2.5).hashCode())
+    println(DoubleHashPair(-0.0, 7).hashCode())
+    val nan = Double.fromBits(0x7ff0000000000001L)
+    println(DoubleHashValue(nan).hashCode())
+    println(DoubleHashValue(Double.NaN).hashCode() == DoubleHashValue(nan).hashCode())
+    println(DoubleHashValue(Double.NaN) == DoubleHashValue(Double.NaN))
+    val values = hashSetOf(DoubleHashValue(+0.0), DoubleHashValue(-0.0), DoubleHashValue(Double.NaN), DoubleHashValue(Double.NaN))
+    println(values.size)
+    println(values.contains(DoubleHashValue(-0.0)))
+    println(values.contains(DoubleHashValue(Double.NaN)))
+}
+
 fun main() {
+    println("[RandomNextBitsMember]")
+    caseRandomNextBitsMember()
+    println("[RandomDefaultSingleton]")
+    caseRandomDefaultSingleton()
+    println("[RandomNextBytesSize]")
+    caseRandomNextBytesSize()
+    println("[RandomNextULongOverloads]")
+    caseRandomNextULongOverloads()
+    println("[RandomNextBytesRange]")
+    caseRandomNextBytesRange()
+    println("[RandomNextUIntOverloads]")
+    caseRandomNextUIntOverloads()
+    println("[RandomNextUBytesOverloads]")
+    caseRandomNextUBytesOverloads()
+    println("[RandomNextDoubleRejectsNaNBounds]")
+    caseRandomNextDoubleRejectsNaNBounds()
+    println("[RandomAsKotlinRandom]")
+    caseRandomAsKotlinRandom()
+    println("[RandomAsJavaRandom]")
+    caseRandomAsJavaRandom()
+    println("[java_random_constructor_and_members]")
+    caseJavaRandomConstructorAndMembers()
     println("[kuu4593_definitely_null_assertion_member]")
     case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")
@@ -2143,6 +2541,8 @@ fun main() {
     case_kuu960_collection_hof_nullable_lambda_result()
     println("[migrated_nullable_boolean_xor_unboxes_receiver_before_intrinsic_call]")
     caseMigratedNullableBooleanXorUnboxesReceiverBeforeIntrinsicCall()
+    println("[boolean_extension_takes_selected_argument_type]")
+    caseBooleanExtensionTakesSelectedArgumentType()
     println("[migrated_nullable_char_array_concat_to_string_through_safe_call]")
     caseMigratedNullableCharArrayConcatToStringThroughSafeCall()
     println("[migrated_nullable_char_code_unboxes_the_receiver_and_boxes_the_int_result]")
@@ -2156,6 +2556,7 @@ fun main() {
     case_kuu_2852_boxed_nan_equals()
     println("[kuu_2869_unsigned_small_ranges]")
     case_kuu_2869_unsigned_small_ranges()
+    caseImplicitAndNullableUnsignedNarrowing()
     println("[kuu_3123_mutable_map_java8_defaults]")
     case_kuu_3123_mutable_map_java8_defaults()
     println("[kuu_3126_list_get_safe_call_chain]")
@@ -2257,8 +2658,16 @@ fun main() {
     caseMigratedDesiredAssertionStatusControlStillWorks()
     println("[narrow_primitive_compare_to]")
     caseNarrowPrimitiveCompareTo()
+    println("[nullable_primitive_local_slots]")
+    caseNullablePrimitiveLocalSlots()
+    println("[nullable_primitive_fields_and_runtime]")
+    caseNullablePrimitiveFieldsAndRuntime()
+    println("[nullable_primitive_ieee_equality]")
+    caseNullablePrimitiveIeeeEquality()
     println("[data_class_to_string_float_double_char_properties]")
     caseDataClassToStringFloatDoubleCharProperties()
+    println("[data_class_double_hash_signed_zero_nan]")
+    caseDataClassDoubleHash()
     println("[data_class_to_string_nested_user_defined_class_properties]")
     caseDataClassToStringNestedUserDefinedClassProperties()
     println("[data_class_to_string_nullable_float_double_char_properties]")
@@ -2273,6 +2682,8 @@ fun main() {
     caseMixedFloatingPointCompareToSafeCall()
     println("[primitive_compare_to]")
     casePrimitiveCompareTo()
+    println("[atomic_scalar_reference_and_int_operations]")
+    caseAtomicScalarReferenceAndIntOperations()
     println("[migrated_char_compare_to_normalizes_utf16_boundaries]")
     caseMigratedCharCompareToNormalizesUTF16Boundaries()
     println("[migrated_char_compare_to_distinguishes_generic_dispatch]")
@@ -2289,6 +2700,8 @@ fun main() {
     case_kuu_range_until_min_bound()
     println("[tailrec_rebound_callback]")
     case_tailrec_rebound_callback()
+    println("[opaque_instant_erased_cast_and_bound_equals]")
+    caseOpaqueInstantErasedCastAndBoundEquals()
 }
 
 private fun case_tailrec_rebound_callback() {
@@ -2297,4 +2710,15 @@ private fun case_tailrec_rebound_callback() {
         return rebind(n - 1) { value -> callback(value + 1) }
     }
     println(rebind(2) { it })
+}
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+private fun caseOpaqueInstantErasedCastAndBoundEquals() {
+    val first = Instant.fromEpochMilliseconds(-1)
+    val second = Instant.fromEpochMilliseconds(-1)
+    val instant: Any = first
+    val unrelated: Any = "not an instant"
+    println(instant is Instant)
+    println(unrelated is Instant)
+    println((first::equals)(second))
 }

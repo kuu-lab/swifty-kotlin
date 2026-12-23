@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineLauncherBlockPlan
+import ParserProofs.CoroutineLoweringPlans
 
 namespace ParserProofs.Runtime.CoroutineLauncherBlockPlan
 

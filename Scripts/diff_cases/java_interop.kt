@@ -1,6 +1,10 @@
+import java.util.NoSuchElementException
+import java.util.NoSuchElementException as JavaNoSuchElementException
+
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
 import java.util.Collections
+import java.util.Random
 import java.util.stream.IntStream
 import java.util.UUID
 import kotlin.uuid.Uuid
@@ -165,7 +169,27 @@ private fun caseJavaLangWrapperStaticSurface() {
     println(java.lang.Long.hashCode(-1L))
 }
 
+private fun caseKUU2296JavaNoSuchElementException() {
+    val noArgument = NoSuchElementException()
+    check(noArgument.message == null)
+
+    val created = JavaNoSuchElementException("empty")
+    val kotlinType: kotlin.NoSuchElementException = created
+    check(kotlinType === created)
+    check(kotlinType.message == "empty")
+    check(kotlinType.toString() == "java.util.NoSuchElementException: empty")
+
+    try {
+        throw created
+    } catch (caught: NoSuchElementException) {
+        check(caught === created)
+        println(caught.message)
+    }
+}
+
 fun main() {
+    println("[kuu_2296_java_no_such_element_exception]")
+    caseKUU2296JavaNoSuchElementException()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
     caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil()
     println("[migrated_uuid_at_reads_nil_uuid_from_byte_buffer]")
@@ -181,7 +205,21 @@ fun main() {
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
+    println("[JavaUtilRandomMembers]")
+    caseJavaUtilRandomMembers()
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+}
+
+private fun caseJavaUtilRandomMembers() {
+    println(Random().nextInt(100) in 0..99)
+    val r = Random(42)
+    println(r.nextInt(100))
+    println(r.nextInt(100))
+    println(Random(42).nextInt())
+    println(Random(42L).nextLong())
+    println(Random(42).nextDouble())
+    println(Random(42).nextBoolean())
+    println(Random(42).nextInt(5, 10))
 }

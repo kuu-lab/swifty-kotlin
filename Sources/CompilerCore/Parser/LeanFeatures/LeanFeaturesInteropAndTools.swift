@@ -1513,31 +1513,6 @@ extension LeanParser {
     }
 }
 
-// MARK: - LinuxMappedPaths
-
-package func linuxMappedPathsWithLean(_ maps: String) -> [String]? {
-    let bytes = Array(maps.utf8)
-    // A range uses two words per record, which needs at least twelve bytes including its newline.
-    let rangeWordCapacity = bytes.count / 6 + 2
-    guard let result = LeanParser.runScan(
-        LinuxMappedPathsInput(bytes: bytes),
-        capacityBoost: rangeWordCapacity
-    ), result.words.count.isMultiple(of: 2) else {
-        return nil
-    }
-
-    let words = result.words
-    var paths: [String] = []
-    paths.reserveCapacity(words.count / 2)
-    for index in stride(from: 0, to: words.count, by: 2) {
-        let start = words[index]
-        let end = words[index + 1]
-        guard start < end, end <= UInt64(bytes.count) else { return nil }
-        paths.append(String(decoding: bytes[Int(start) ..< Int(end)], as: UTF8.self))
-    }
-    return paths
-}
-
 // MARK: - AndroidAAREntry
 
 enum AndroidAAREntryKind: UInt8 {
@@ -1718,23 +1693,6 @@ enum AndroidBuildToolsPlan {
 }
 
 extension LeanParser {
-    private static func androidSDKVersionDecision(operation: UInt64, _ lhs: String, _ rhs: String) -> Bool? {
-        let leftBytes = Array(lhs.utf8)
-        let rightBytes = Array(rhs.utf8)
-        var input: [UInt64] = [operation, UInt64(leftBytes.count), UInt64(rightBytes.count)]
-        input.append(contentsOf: leftBytes.map(UInt64.init))
-        input.append(contentsOf: rightBytes.map(UInt64.init))
-        guard let result = runScan(
-            AndroidSDKVersionInput(words: input),
-            capacityBoost: 8
-        ), result.valid != 0, result.result <= 1 else { return nil }
-        return result.result == 1
-    }
-
-    static func androidSDKVersionAscending(_ lhs: String, _ rhs: String) -> Bool? {
-        androidSDKVersionDecision(operation: 1, lhs, rhs)
-    }
-
     static func androidBuildToolsPlan(_ versions: [String], requested: String?) -> AndroidBuildToolsPlan? {
         var input: [UInt64] = [2, requested == nil ? 0 : 1, UInt64(versions.count)]
         for version in versions {

@@ -477,16 +477,28 @@ def rdWriteWords (context : USize) (words : List UInt64) : IO Unit := do
   for pair in words.zipIdx do
     rdWriteOutput context (UInt64.ofNat pair.2) pair.1
 
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  paths : Array UInt64
+
+private def rdPlanWords (input : Array UInt64) : Option (List UInt64) :=
+  (rdParseInput input).map fun parsed => rdEncodePlan (rdPlan parsed)
+
+-- @describe word ParserProofs.Runtime.RuntimeObjectDiscoveryFFI.run
+def run (input : Input) : Result :=
+  match rdPlanWords input.words with
+  | none => ⟨false, #[]⟩
+  | some paths => ⟨true, paths.toArray⟩
+
 @[export kswiftk_lean_runtime_object_discovery_compute]
 def rdCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
   let input ← rdReadAll context inputCount.toNat
-  match rdParseInput input with
-  | none => return failure
-  | some parsed =>
-    let encoded := rdEncodePlan (rdPlan parsed)
-    rdWriteWords context encoded
-    return UInt64.ofNat encoded.length
+  let some encoded := rdPlanWords input | return 18446744073709551615
+  rdWriteWords context encoded
+  return UInt64.ofNat encoded.length
 
 end ParserProofs.Runtime.RuntimeObjectDiscoveryFFI
 
