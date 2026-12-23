@@ -30,6 +30,7 @@ enum WasmRuntimeHelpers {
         "kk_array_size",
         "kk_array_is_empty",
         "__kk_array_size",
+        "__kk_kotlin_version_current",
         "__kk_intArray_size",
         "__kk_longArray_size",
         "__kk_shortArray_size",
@@ -124,6 +125,8 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_contains_all",
         // Pair / Map.Entry boxes (`RuntimeArrayBasics.swift` equivalents):
         // slot2=first, slot3=second, slot4=mapRef, slot5=mapKey.
+        "__kk_triple_new",
+        "__kk_triple_first", "__kk_triple_second", "__kk_triple_third",
         "__kk_pair_new",
         "__kk_pair_first",
         "__kk_pair_second",
@@ -151,6 +154,7 @@ enum WasmRuntimeHelpers {
         "__kk_linked_hash_map_of_pairs",
         "__kk_emptyMap",
         "__kk_map_size",
+        "__kk_map_size_checked",
         "__kk_map_is_empty",
         "__kk_map_get",
         "__kk_map_contains_key",
@@ -254,6 +258,15 @@ enum WasmRuntimeHelpers {
         "__kk_op_rangeTo",
         "__kk_long_rangeTo",
         "__kk_char_rangeTo",
+        "__kk_double_rangeTo", "__kk_double_rangeUntil",
+        "__kk_float_rangeTo", "__kk_float_rangeUntil",
+        "__kk_double_range_start", "__kk_double_range_endInclusive",
+        "__kk_float_range_start", "__kk_float_range_endInclusive",
+        "__kk_double_range_contains", "__kk_float_range_contains",
+        "__kk_double_range_isEmpty", "__kk_float_range_isEmpty",
+        "__kk_double_range_lessThanOrEquals", "__kk_float_range_lessThanOrEquals",
+        "__kk_floating_range_endpoint_or_null", "__kk_floating_range_contains_or_null",
+        "__kk_floating_range_isEmpty_or_null", "__kk_floating_range_lessThanOrEquals_or_null",
         "__kk_uint_rangeTo",
         "__kk_ulong_rangeTo",
         "__kk_op_rangeUntil",
@@ -278,6 +291,7 @@ enum WasmRuntimeHelpers {
         "__kk_range_first",
         "__kk_range_last",
         "__kk_range_step",
+        "__kk_long_range_step",
         "__kk_uint_range_step",
         "__kk_ulong_range_step",
         "__kk_range_for_in_iterator",
@@ -326,16 +340,20 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_unbox_double", "__kk_wasm_unbox_long",
         "__kk_wasm_unbox_ulong", "__kk_wasm_unbox_float",
         "__kk_double_to_int", "__kk_double_to_long",
+        "__kk_float_roundToInt", "__kk_float_roundToLong",
+        "__kk_double_roundToInt", "__kk_double_roundToLong",
         "__kk_float_to_int", "__kk_float_to_long",
         "kk_int_to_double", "kk_int_to_double_bits", "kk_long_to_double",
         "kk_int_to_float", "kk_int_to_float_bits", "kk_long_to_float",
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate",
         "__kk_double_ulp", "__kk_float_ulp",
         "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
         "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits",
         "__kk_float_toBits", "__kk_float_toRawBits",
+        "__kk_math_IEEErem",
         "kk_double_equals", "kk_float_equals",
         "kk_nullable_double_equals", "kk_nullable_float_equals",
         "__kk_wasm_expand", "__kk_wasm_cmp_decimal", "__kk_wasm_round_copy",
@@ -372,6 +390,7 @@ enum WasmRuntimeHelpers {
         "__kk_char_uppercase_code", "__kk_char_lowercase_code",
         "__kk_char_titlecase_code",
         "kk_char_code", "__kk_char_digit_value",
+        "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase",
         "__kk_wasm_compare_values",
         "__kk_wasm_string_compare",
         "__kk_wasm_invoke_comparator",
@@ -616,6 +635,10 @@ enum WasmRuntimeHelpers {
              "__kk_uLongArray_size":
             extraLocals = 0
             emitLoadMetaBody(&code)
+        case "__kk_kotlin_version_current":
+            extraLocals = 0
+            let version = CodegenPhase.targetKotlinLanguageVersion
+            code.i64Const(Int64((version.major << 16) | (version.minor << 8) | version.patch))
         case "kk_array_is_empty":
             extraLocals = 0
             emitLoadMetaBody(&code)
@@ -927,6 +950,27 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_contains_all":
             extraLocals = 2
             emitContainsAllBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_triple_new":
+            guard argumentCount == 3 else { return nil }
+            extraLocals = 1
+            code.i64Const(5)
+            code.i64Const(stableNominalTypeID("kotlin.Triple"))
+            emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+            code.localSet(argumentCount)
+            emitStoreAt(&code, baseLocal: argumentCount, byteOffset: L.tripleFirstOffset, valueLocal: 0)
+            emitStoreAt(&code, baseLocal: argumentCount, byteOffset: L.tripleSecondOffset, valueLocal: 1)
+            emitStoreAt(&code, baseLocal: argumentCount, byteOffset: L.tripleThirdOffset, valueLocal: 2)
+            code.localGet(argumentCount)
+        case "__kk_triple_first", "__kk_triple_second", "__kk_triple_third":
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 0
+            let offset: Int64
+            switch name {
+            case "__kk_triple_first": offset = L.tripleFirstOffset
+            case "__kk_triple_second": offset = L.tripleSecondOffset
+            default: offset = L.tripleThirdOffset
+            }
+            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
         case "__kk_pair_new":
             extraLocals = 1
             emitPairNewBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -1005,6 +1049,9 @@ enum WasmRuntimeHelpers {
         case "__kk_map_size":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
+        case "__kk_map_size_checked":
+            extraLocals = 1
+            emitCheckedMapSizeBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_map_is_empty":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
@@ -1489,6 +1536,22 @@ enum WasmRuntimeHelpers {
         case "kk_iterator_next":
             extraLocals = 1
             emitGenericIteratorDispatch(&code, ctx: ctx, methodSlot: 1)
+        case "__kk_double_rangeTo", "__kk_double_rangeUntil",
+             "__kk_float_rangeTo", "__kk_float_rangeUntil":
+            extraLocals = 1
+            emitFloatingRangeConstructor(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                wide: name.contains("double"), exclusive: name.hasSuffix("Until")
+            )
+        case "__kk_double_range_start", "__kk_double_range_endInclusive",
+             "__kk_float_range_start", "__kk_float_range_endInclusive",
+             "__kk_double_range_contains", "__kk_float_range_contains",
+             "__kk_double_range_isEmpty", "__kk_float_range_isEmpty",
+             "__kk_double_range_lessThanOrEquals", "__kk_float_range_lessThanOrEquals",
+             "__kk_floating_range_endpoint_or_null", "__kk_floating_range_contains_or_null",
+             "__kk_floating_range_isEmpty_or_null", "__kk_floating_range_lessThanOrEquals_or_null":
+            extraLocals = 2
+            emitFloatingRangeQuery(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "__kk_op_rangeTo", "__kk_long_rangeTo", "__kk_char_rangeTo",
              "__kk_uint_rangeTo", "__kk_ulong_rangeTo":
             extraLocals = 1
@@ -1600,7 +1663,7 @@ enum WasmRuntimeHelpers {
         case "__kk_range_last":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        case "__kk_range_step", "__kk_uint_range_step", "__kk_ulong_range_step":
+        case "__kk_range_step", "__kk_long_range_step", "__kk_uint_range_step", "__kk_ulong_range_step":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         case "__kk_range_for_in_iterator", "__kk_uint_range_iterator", "__kk_ulong_range_iterator":
@@ -1802,6 +1865,13 @@ enum WasmRuntimeHelpers {
                     name.contains("ulong") ? "kotlin.ULong" : "kotlin.Long"
                 )
             )
+        case "__kk_float_roundToInt", "__kk_float_roundToLong",
+             "__kk_double_roundToInt", "__kk_double_roundToLong":
+            extraLocals = 2
+            emitRoundToInteger(
+                &code, ctx: ctx, isFloat: name.hasPrefix("__kk_float_"),
+                wide: name.hasSuffix("Long")
+            )
         case "__kk_double_to_int":
             extraLocals = 0
             code.localGet(0)
@@ -1867,6 +1937,18 @@ enum WasmRuntimeHelpers {
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
+        case "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate":
+            extraLocals = 0
+            let opcode = switch name {
+            case "__kk_math_ceil": WasmOpcode.f64Ceil
+            case "__kk_math_floor": WasmOpcode.f64Floor
+            case "__kk_math_round": WasmOpcode.f64Nearest
+            default: WasmOpcode.f64Trunc
+            }
+            code.localGet(0)
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.op(opcode)
+            code.op(WasmOpcode.i64ReinterpretF64)
         case "__kk_double_ulp", "__kk_float_ulp":
             extraLocals = 1
             emitUlpBody(&code, exponentLocal: argumentCount, fractionBits: name == "__kk_double_ulp" ? 52 : 23)
@@ -1918,6 +2000,9 @@ enum WasmRuntimeHelpers {
             code.end()
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.i64ExtendI32S)
+        case "__kk_math_IEEErem":
+            extraLocals = 4
+            emitIEEEremainderBody(&code, firstLocal: argumentCount)
         case "kk_double_equals", "kk_float_equals",
              "kk_nullable_double_equals", "kk_nullable_float_equals":
             extraLocals = 2
@@ -2008,6 +2093,9 @@ enum WasmRuntimeHelpers {
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
+        case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
+            extraLocals = 0
+            emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
         case "__kk_wasm_char_upper", "__kk_wasm_char_lower",
              "__kk_char_uppercase_code", "__kk_char_lowercase_code",
              "__kk_char_titlecase_code":
@@ -2448,6 +2536,145 @@ enum WasmRuntimeHelpers {
         return body.bytes
     }
 
+    /// IEEE remainder selects the nearest integer quotient, with ties to even.
+    /// Restoring division by powers of two avoids an overflowing x/y quotient.
+    static func emitIEEEremainderBody(_ code: inout WasmCode, firstLocal: Int) {
+        let r = firstLocal
+        let d = firstLocal + 1
+        let scaled = firstLocal + 2
+        let odd = firstLocal + 3
+        let infinity: Int64 = 0x7FF0_0000_0000_0000
+        let two: Int64 = 0x4000_0000_0000_0000
+
+        func value(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func store(_ code: inout WasmCode, _ local: Int) {
+            code.op(WasmOpcode.i64ReinterpretF64)
+            code.localSet(local)
+        }
+        func subtract(_ code: inout WasmCode, _ divisor: Int) {
+            value(&code, r)
+            value(&code, divisor)
+            code.op(WasmOpcode.f64Sub)
+            store(&code, r)
+        }
+        for (argument, local) in [(0, r), (1, d)] {
+            code.localGet(argument)
+            code.i64Const(Int64.max)
+            code.op(WasmOpcode.i64And)
+            code.localSet(local)
+        }
+
+        // Invalid operands (NaN, infinite dividend or zero divisor) yield NaN.
+        code.localGet(r)
+        code.i64Const(infinity)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(d)
+        code.i64Const(infinity)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(d)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(0x7FF8_0000_0000_0000)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // An infinite divisor or either signed zero dividend returns x.
+        code.localGet(d)
+        code.i64Const(infinity)
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(r)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // Scale the divisor so that the integer part can be removed exactly
+        // one binary digit at a time, without constructing the quotient.
+        code.localGet(d)
+        code.localSet(scaled)
+        code.openBlock()
+        code.openLoop()
+        value(&code, scaled)
+        value(&code, r)
+        code.i64Const(two)
+        code.op(WasmOpcode.f64ReinterpretI64)
+        code.op(WasmOpcode.f64Div)
+        code.op(WasmOpcode.f64Gt)
+        code.brIf(1)
+        value(&code, scaled)
+        code.i64Const(two)
+        code.op(WasmOpcode.f64ReinterpretI64)
+        code.op(WasmOpcode.f64Mul)
+        store(&code, scaled)
+        code.br(0)
+        code.end()
+        code.end()
+
+        code.openBlock()
+        code.openLoop()
+        code.localGet(scaled)
+        code.localGet(d)
+        code.op(WasmOpcode.i64Eq)
+        code.brIf(1)
+        code.localGet(r)
+        code.localGet(scaled)
+        code.op(WasmOpcode.i64GeU)
+        code.openIf()
+        subtract(&code, scaled)
+        code.end()
+        value(&code, scaled)
+        code.i64Const(two)
+        code.op(WasmOpcode.f64ReinterpretI64)
+        code.op(WasmOpcode.f64Div)
+        store(&code, scaled)
+        code.br(0)
+        code.end()
+        code.end()
+
+        // Final binary digit supplies the integer quotient parity.
+        code.localGet(r)
+        code.localGet(d)
+        code.op(WasmOpcode.i64GeU)
+        code.openIf()
+        subtract(&code, d)
+        code.i64Const(1)
+        code.localSet(odd)
+        code.end()
+
+        // Compare r with d-r rather than d/2, which can underflow.
+        value(&code, r)
+        value(&code, d)
+        value(&code, r)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Gt)
+        value(&code, r)
+        value(&code, d)
+        value(&code, r)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Eq)
+        code.localGet(odd)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i32And)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        subtract(&code, d)
+        code.end()
+
+        // Restore the dividend sign (also on a zero remainder).
+        code.localGet(r)
+        code.localGet(0)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Xor)
+    }
+
     static func emitHelperCall(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -2455,6 +2682,59 @@ enum WasmRuntimeHelpers {
         _ argumentCount: Int
     ) {
         code.call(ctx.emittedHelperIndex(for: name, argumentCount: argumentCount))
+    }
+
+    /// Kotlin rounds half ties toward positive infinity and saturates at
+    /// the signed destination width. Unlike trunc_sat, NaN must throw.
+    private static func emitRoundToInteger(
+        _ code: inout WasmCode, ctx: WasmModuleContext, isFloat: Bool, wide: Bool
+    ) {
+        let value = 1, floor = 2
+        code.localGet(0)
+        if isFloat {
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f64PromoteF32)
+            code.op(WasmOpcode.i64ReinterpretF64)
+        }
+        code.localSet(value)
+
+        func load(_ local: Int, into code: inout WasmCode) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        load(value, into: &code)
+        load(value, into: &code)
+        code.op(WasmOpcode.f64Ne)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Cannot round NaN value.")
+        emitHelperCall(&code, ctx: ctx, "__kk_illegal_argument_exception_new_message", 1)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // Do not floor(value + 0.5): the addition can round a representable
+        // value just below a half up to the tie before flooring.
+        load(value, into: &code)
+        code.op(WasmOpcode.f64Floor)
+        code.op(WasmOpcode.i64ReinterpretF64)
+        code.localSet(floor)
+        load(floor, into: &code)
+        load(value, into: &code)
+        load(floor, into: &code)
+        code.op(WasmOpcode.f64Sub)
+        code.i64Const(Int64(bitPattern: Double(0.5).bitPattern))
+        code.op(WasmOpcode.f64ReinterpretI64)
+        code.op(WasmOpcode.f64Ge)
+        code.op(WasmOpcode.f64ConvertI32S)
+        code.op(WasmOpcode.f64Add)
+        // For infinity the delta comparison is false; the infinite floor
+        // reaches the saturating conversion unchanged.
+        code.truncSat(wide ? WasmOpcode.i64TruncSatF64S : WasmOpcode.i32TruncSatF64S)
+        if !wide {
+            code.op(WasmOpcode.i64ExtendI32S)
+        }
     }
 
     static func emitLoadAt(

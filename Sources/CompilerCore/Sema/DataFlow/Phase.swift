@@ -167,7 +167,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
 
         if ctx.options.emit.isJVM && ctx.options.stdlibOnly {
@@ -208,6 +209,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     types: types,
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
+                    importedStdlibTopLevelFunctionExtension: importDeferredWork.containsStdlibTopLevelFunctionExtension,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
@@ -241,7 +243,8 @@ final class DataFlowSemaPhase: CompilerPhase {
                 initializeSourceBackedCloseableTypes(
                     symbols: symbols,
                     types: types,
-                    interner: ctx.interner
+                    interner: ctx.interner,
+                    jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
                 )
             }
         }
@@ -300,6 +303,9 @@ final class DataFlowSemaPhase: CompilerPhase {
                 .validate(type: underlying)
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
+        registerMissingCInteropNativeNullPointerFallback(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,
@@ -313,7 +319,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]
