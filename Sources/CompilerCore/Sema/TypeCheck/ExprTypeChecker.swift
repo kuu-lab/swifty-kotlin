@@ -1460,6 +1460,7 @@ final class ExprTypeChecker {
                 argCount: 1,
                 argumentTypes: [sema.types.makeNonNullable(resolvedElementType)],
                 argumentLabels: [nil],
+                ctx: ctx,
                 sema: sema,
                 interner: interner
             ) {
@@ -1529,6 +1530,7 @@ final class ExprTypeChecker {
                 argCount: 1,
                 argumentTypes: [sema.types.makeNonNullable(resolvedElementType)],
                 argumentLabels: [nil],
+                ctx: ctx,
                 sema: sema,
                 interner: interner
             ) {
@@ -1565,6 +1567,7 @@ final class ExprTypeChecker {
                 argCount: 1,
                 argumentTypes: [sema.types.makeNonNullable(elementType)],
                 argumentLabels: [nil],
+                ctx: ctx,
                 sema: sema,
                 interner: interner
             ) {
@@ -1808,6 +1811,21 @@ final class ExprTypeChecker {
         ctx: TypeInferenceContext,
         allowsImplicitReceiverMemberExtensionOperators: Bool = true
     ) -> [SymbolID] {
+        collectOperatorCandidates(
+            names: names, receiverType: receiverType, call: call, locals: locals, ctx: ctx, allowsImplicitReceiverMemberExtensionOperators: allowsImplicitReceiverMemberExtensionOperators,
+            requiredModifier: .operatorFunction
+        )
+    }
+
+    func collectOperatorCandidates(
+        names: [InternedString],
+        receiverType: TypeID,
+        call: CallExpr,
+        locals: LocalBindings,
+        ctx: TypeInferenceContext,
+        allowsImplicitReceiverMemberExtensionOperators: Bool = true,
+        requiredModifier: SymbolFlags
+    ) -> [SymbolID] {
         let sema = ctx.sema
         let interner = ctx.interner
         let isNonNullablePrimitive = if case .primitive(_, .nonNull) = sema.types.kind(of: receiverType) {
@@ -1848,7 +1866,7 @@ final class ExprTypeChecker {
         }
 
         for name in names {
-            let isInheritedOperator = knownNames.inheritedOperatorNames.contains(name)
+            let isInheritedOperator = requiredModifier == .operatorFunction && knownNames.inheritedOperatorNames.contains(name)
             for candidate in driver.helpers.collectMemberFunctionCandidates(
                 named: name,
                 receiverType: receiverType,
@@ -1863,7 +1881,7 @@ final class ExprTypeChecker {
                 guard operatorCandidateMatchesReceiver(candidate) else {
                     continue
                 }
-                if symbol.flags.contains(SymbolFlags.operatorFunction) {
+                if symbol.flags.contains(requiredModifier) {
                     candidates.append(candidate)
                 } else if isInheritedOperator,
                           symbol.kind == .function,
@@ -1918,7 +1936,8 @@ final class ExprTypeChecker {
                 names: names,
                 receiverType: receiverType,
                 call: call,
-                ctx: ctx
+                ctx: ctx,
+                requiredModifier: requiredModifier
             )
             : []
         if !memberExtensionCandidates.isEmpty {
@@ -1926,17 +1945,17 @@ final class ExprTypeChecker {
         }
 
         let localExtensionCandidates = collectLocalOperatorExtensionCandidates(
-            names: names, receiverType: receiverType, call: call, locals: locals, ctx: ctx
+            names: names, receiverType: receiverType, call: call, locals: locals, ctx: ctx, requiredModifier: requiredModifier
         )
         if !localExtensionCandidates.isEmpty {
             return localExtensionCandidates
         }
 
         for name in names {
-            let scopedCandidates = ctx.scope.lookup(name, matching: { candidate in
+            func matchesScopedOperator(_ candidate: SymbolID) -> Bool {
                 guard let symbol = ctx.cachedSymbol(candidate),
                       symbol.kind == .function,
-                      symbol.flags.contains(.operatorFunction),
+                      symbol.flags.contains(requiredModifier),
                       sema.symbols.functionSignature(for: candidate)?.receiverType != nil
                 else {
                     return false
@@ -1955,7 +1974,29 @@ final class ExprTypeChecker {
                     ).viableCandidates.isEmpty
                 }
                 return true
-            })
+            }
+            // The raw scope chain visits file/package before explicit
+            // imports. Visit those tiers in Kotlin order and move outward
+            // if the imported operator cannot handle this operand pair.
+            let hasExplicitImport = ctx.currentASTFile?.imports.contains {
+                !$0.isWildcard && ($0.alias ?? $0.path.last) == name
+            } == true
+            let applicable: [SymbolID] = hasExplicitImport
+                ? ctx.valueScopeLookup(name, matching: { candidate in
+                    guard matchesScopedOperator(candidate), let symbol = ctx.cachedSymbol(candidate),
+                          ctx.visibilityChecker.isAccessible(
+                              symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                          )
+                    else { return false }
+                    return !ctx.resolver.probeCall(
+                        candidates: [candidate], call: call, expectedType: nil,
+                        implicitReceiverType: receiverType, ctx: sema
+                    ).viableCandidates.isEmpty
+                }).matches
+                : []
+            let scopedCandidates = applicable.isEmpty
+                ? ctx.scope.lookup(name, matching: matchesScopedOperator)
+                : applicable
             for candidate in scopedCandidates where seen.insert(candidate).inserted {
                 candidates.append(candidate)
             }
@@ -1968,7 +2009,7 @@ final class ExprTypeChecker {
                           let symbol = sema.symbols.symbol(candidate),
                           symbol.kind == .function,
                           symbol.flags.contains(.synthetic),
-                          symbol.flags.contains(.operatorFunction),
+                          symbol.flags.contains(requiredModifier),
                           let signature = sema.symbols.functionSignature(for: candidate),
                           let signatureReceiverType = signature.receiverType,
                           receiverType != sema.types.errorType,
@@ -2009,7 +2050,8 @@ final class ExprTypeChecker {
         names: [InternedString],
         receiverType: TypeID,
         call: CallExpr,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        requiredModifier: SymbolFlags
     ) -> [SymbolID] {
         let sema = ctx.sema
         guard receiverType != sema.types.errorType else { return [] }
@@ -2027,7 +2069,7 @@ final class ExprTypeChecker {
                     guard !ctx.isCandidateBlockedByDslMarker(candidate),
                           let symbol = sema.symbols.symbol(candidate),
                           symbol.kind == .function,
-                          symbol.flags.contains(.operatorFunction),
+                          symbol.flags.contains(requiredModifier),
                           sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
                           let declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
                           driver.callChecker.extensionSyntheticFallbackReceiverMatches(
