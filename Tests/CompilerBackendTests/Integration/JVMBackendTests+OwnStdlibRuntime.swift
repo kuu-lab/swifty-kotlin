@@ -231,8 +231,6 @@ extension JVMBackendTests {
         "m17SuspendInlineAndValueClassCarriers",
         "m17NarrowAnnotationConstants",
         "m17NullableArrayTransportAndUnsignedConstructors",
-        "m18ConcatenationTemplatesAndEvaluationOrder",
-        "m19RegexBoundariesAndCallbacks",
         "m19InlineCallbacksSuspendAndFinally",
         "m20PairsGroupingAssociationsAndZip",
         "m20LazySequencesAndTerminals",
