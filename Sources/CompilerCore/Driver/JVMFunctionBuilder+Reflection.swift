@@ -211,6 +211,100 @@ extension JVMFunctionBuilder {
         )
     }
 
+    private func catalogExtensionPropertyReference(
+        _ id: ExprID, symbol: SymbolID, receiver: ExprID?, unbound: Bool
+    ) throws -> JVMValue? {
+        let sema = program.sema
+        let property = sema.symbols.propertySymbol(forAccessor: symbol)
+            ?? sema.symbols.accessorOwnerProperty(for: symbol) ?? symbol
+        guard let accessor = sema.symbols.extensionPropertyGetterAccessor(for: property),
+              let method = program.textLibraryProperties[property], method.isStatic,
+              method.parameters.count == 1, let receiverType = method.parameters.first,
+              let declaration = program.declarationIDsBySymbol[property]?.compactMap({ id -> PropertyDecl? in
+                  guard case let .propertyDecl(value) = arena.decl(id) else { return nil }
+                  return value
+              }).first,
+              !declaration.isVar, declaration.contextReceivers.isEmpty else { return nil }
+        let bound = unbound ? nil : try receiver.map(requireValue) ?? implicitExtensionReceiver(id)
+        guard unbound || bound != nil else { throw fail("Missing JVM extension property reference receiver.", id) }
+        let captures = try bound.map { [("bound", try convert($0, to: receiverType))] } ?? []
+        let number = program.nextClosure
+        program.nextClosure += 1
+        let container = owner?.name ?? program.facadeName
+        let name = container + "$ExtensionPropertyReference" + String(number)
+        let helperRef = JVMFunctionReference(
+            name: "$extensionPropertyGet" + String(number), parameters: [receiverType],
+            result: method.result, owner: container, ownerIsInterface: owner?.isInterface == true
+        )
+        let helper = JVMFunctionBuilder(
+            program: program,
+            declaration: FunDecl(range: declaration.range, name: declaration.name, modifiers: [], body: .unit),
+            reference: helperRef, owner: owner
+        )
+        helper.isStaticBody = true
+        let input = try helper.value(receiverType)
+        let result: JVMValue
+        if program.inlineDeclarations[accessor] != nil {
+            let arguments = sema.bindings.callableReferenceBinding(for: id)?.substitutedTypeArguments ?? []
+            let binding = CallBinding(chosenCallee: accessor, substitutedTypeArguments: arguments, parameterMapping: [:])
+            guard let value = try helper.inlineBoundCall([], binding: binding, receiverValue: input,
+                                                         id: id, expectedResult: method.result)?.value else {
+                throw fail("JVM inline extension property reference requires a value.", id)
+            }
+            result = value
+        } else {
+            result = try helper.value(method.result)
+            helper.instructions.append(.foreignCall(method, receiver: nil, arguments: [input], result: result))
+        }
+        helper.instructions.append(.returnValue(result))
+        program.syntheticFunctions[container, default: []].append(helper.finish())
+
+        let arity = unbound ? 1 : 0
+        let superclass = "kotlin/jvm/internal/PropertyReference" + String(arity) + "Impl"
+        var adapter = try program.closureClass(
+            name, captures: captures.map { ($0.0, $0.1.type) }, inputs: unbound ? [receiverType] : [],
+            result: method.result, helper: helperRef, superclass: superclass
+        )
+        // Stock Kotlin emits a get override; the owned runtime also provides
+        // an invoke implementation that may bypass get, so emit both.
+        var get = adapter.functions[1]
+        get.reference = JVMFunctionReference(name: "get", parameters: get.reference.parameters, result: get.reference.result)
+        adapter.functions.append(get)
+        var ctor = adapter.functions[0]
+        var slot = ctor.locals.map { $0.slot + $0.type.width }.max() ?? 1
+        func temporary(_ type: JVMValueType) -> JVMValue {
+            let local = JVMValue(slot: slot, type: type)
+            slot += type.width
+            ctor.locals.append(local)
+            return local
+        }
+        let klass = temporary(.reference("java/lang/Class", nullable: false))
+        let sourceName = temporary(.string), signature = temporary(.string), flags = temporary(.int)
+        var ctorCode: [JVMInstruction] = [
+            .classLiteral(method.owner, klass),
+            .constant(.string(context.interner.resolve(declaration.name)), sourceName),
+            .callableSignature(method.owner, method.name, method.descriptor, signature),
+            .constant(.int(1), flags),
+        ]
+        var args = [klass, sourceName, signature, flags]
+        if bound != nil {
+            let boxed = temporary(.reference("java/lang/Object", nullable: true))
+            ctorCode.append(.copy(ctor.locals[1], boxed))
+            args.insert(boxed, at: 0)
+        }
+        let superInit = JVMForeignMethod(
+            owner: superclass, name: "<init>", descriptor: "(" + args.map { $0.type.descriptor }.joined() + ")V",
+            parameters: args.map(\.type), result: .unit, isStatic: false, isInterface: false, isAbstract: false
+        )
+        ctorCode.append(.foreignCall(superInit, receiver: ctor.locals[0], arguments: args, result: nil))
+        ctor.instructions = ctorCode + Array(ctor.instructions.dropFirst())
+        adapter.functions[0] = ctor
+        program.functionArities.insert(arity)
+        program.closureClasses.append(adapter)
+        let instance = try constructJDK(name, parameters: captures.map { $0.1.type }, arguments: captures.map { $0.1 })
+        return try convert(instance, to: program.expressionType(id))
+    }
+
     func reflectionReference(_ id: ExprID, receiver: ExprID?, member: InternedString) throws -> JVMValue {
         if context.interner.resolve(member) == "class" {
             let klass = try javaClassForClassReference(id, receiver: receiver)
@@ -242,6 +336,9 @@ extension JVMFunctionBuilder {
             instructions.append(.callableSignature(property.getter.owner, property.getter.name, property.getter.descriptor, signature))
             args += [klass, try constant(.string(property.name), .string), signature, try constant(.int(property.getter.isStatic ? 1 : 0), .int)]
             return try constructJDK(name, parameters: params, arguments: args)
+        }
+        if let reference = try catalogExtensionPropertyReference(id, symbol: symbol, receiver: receiver, unbound: unbound) {
+            return reference
         }
         let inlineOnly = program.inlineDeclarations[symbol]?.annotations.contains {
             KnownCompilerAnnotation.inlineOnly.matches($0.name)

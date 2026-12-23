@@ -104,6 +104,7 @@ final class WasmModuleContext {
     private(set) var dataCursor: Int64 = WasmLayout.dataStart
     private(set) var dataPlacementError: WasmStaticDataLayoutError?
     var stringOffsetByLiteral: [InternedString: Int64] = [:]
+    var unicodeCharPropertiesOffset: Int64?
 
     var stubbedCallees: [String] = []
     var notes: [String] = []
@@ -212,6 +213,12 @@ final class WasmModuleContext {
         /// through `__kk_string_concat_flat` on append.
         static let stringBuilderTypeID: Int64 = -9_029
         static let unsignedRangeIteratorTypeID: Int64 = -9_031
+        // Opaque floating ranges have no user itable; the KIR runtime probes
+        // recognize these representation tags and defer other objects.
+        static let closedDoubleRangeTypeID: Int64 = -9_032
+        static let closedFloatRangeTypeID: Int64 = -9_033
+        static let openDoubleRangeTypeID: Int64 = -9_034
+        static let openFloatRangeTypeID: Int64 = -9_035
         static let valueClassBoxMarker: Int64 = -9_030
         static let valueClassBoxMarkerOffset: Int64 = metaOffset
         static let valueClassBoxPayloadOffset: Int64 = 16
@@ -233,6 +240,10 @@ final class WasmModuleContext {
         static let pairSecondOffset: Int64 = 24
         static let pairMapRefOffset: Int64 = 32
         static let pairMapKeyOffset: Int64 = 40
+        /// Triple box slots: first@16, second@24, third@32.
+        static let tripleFirstOffset: Int64 = 16
+        static let tripleSecondOffset: Int64 = 24
+        static let tripleThirdOffset: Int64 = 32
         /// vtable array holds direct method slots only. itable entries live
         /// in a separate per-object buffer whose pointer is stored in the
         /// vtable header at `vt + vtableItablePtrOffset` — mirroring native's

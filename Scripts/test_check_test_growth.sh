@@ -28,6 +28,22 @@ func mixed() throws {
     try assertKotlinOutput(source, expected: "ok")
     #expect(artifactContainsEntryPoint)
 }
+
+@Test func pureInline() throws {
+    let source = try diffCaseSource("inline.kt", file: #filePath)
+    try assertKotlinOutput(source, moduleName: "Inline", expected: "ok")
+}
+
+@Test func mixedInline() throws {
+    let source = try diffCaseSource("mixed-inline.kt")
+    try assertKotlinOutput(source, expected: "ok")
+    #expect(artifactContainsEntryPoint)
+}
+
+@Test(arguments: [0, 2]) func matrix(optimization: Int) throws {
+    let source = try diffCaseSource("matrix.kt")
+    try assertKotlinOutput(source, expected: "ok", optLevel: optimization)
+}
 EOF
 cat > Tests/CompilerCoreKIRLoweringTests/KIR.swift <<'EOF'
 #expect(callees.contains("kk_simple"))
@@ -47,8 +63,9 @@ EOF
 git add Tests
 git commit -q -m additions
 output="$(python3 "$scripts/check_test_growth.py" "$base")"
-[[ "$(wc -l <<< "$output" | tr -d ' ')" == 3 ]]
+[[ "$(wc -l <<< "$output" | tr -d ' ')" == 4 ]]
 grep -q '^Tests/CompilerBackendTests/Fixture.swift:1: warning:' <<< "$output"
+grep -q '^Tests/CompilerBackendTests/Fixture.swift:17: warning:' <<< "$output"
 grep -q '^Tests/CompilerCoreKIRLoweringTests/KIR.swift:1: warning:' <<< "$output"
 grep -q '^Tests/CompilerCoreSemaTests/Sema/LeanFFITests.swift:1: warning:' <<< "$output"
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD)" ]]
