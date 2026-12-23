@@ -360,6 +360,12 @@
       "runtimeFacade": "kotlin/io/FilesKt"
     },
     {
+      "path": "declarations/TrimPredicates.kt",
+      "virtualPath": "<kswiftk-jvm>/trim-predicates.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/TextRuntimeFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/text-runtime-functions.kt",
       "excludeFromStdlibBuild": true
