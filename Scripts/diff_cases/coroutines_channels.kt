@@ -31,6 +31,12 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
+import java.lang.Runnable
+import java.util.concurrent.Executor
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.asExecutor
 
 private fun caseNonpositiveDurationTimeout() = runBlocking {
     println("[nonpositive_duration_timeout]")
@@ -479,7 +485,56 @@ private fun caseCoroutineScopeMemberLaunchCollects() = runBlocking {
     flowOf(7).receiverScopedLaunchIn(this).join()
 }
 
+private fun caseNestedDispatcherResults() {
+    runBlocking {
+        println(withContext(Dispatchers.Default) {
+            withContext(Dispatchers.IO) { "nested" }
+        })
+        val prefix = "captured"
+        val value = 40
+        println(withContext(Dispatchers.Default) {
+            withContext(Dispatchers.IO) {
+                delay(1)
+                "$prefix:${value + 2}"
+            }
+        })
+        println("resumed")
+    }
+}
+
+private class RecordingExecutor : Executor {
+    var executions: Int = 0
+    override fun execute(command: Runnable) {
+        executions += 1
+        command.run()
+    }
+}
+
+private class RecordingDispatcher : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        println("dispatcher dispatched")
+        block.run()
+    }
+}
+
+private fun caseCoroutineExecutorAdapters() {
+    val executor = RecordingExecutor()
+    val dispatcher = executor.asCoroutineDispatcher()
+    runBlocking {
+        println(withContext(dispatcher) { "executor dispatched" })
+    }
+    println(executor.executions > 0)
+
+    RecordingDispatcher().asExecutor().execute(Runnable {
+        println("adapter ran")
+    })
+}
+
 fun main() {
+    println("[nested_dispatcher_results]")
+    caseNestedDispatcherResults()
+    println("[coroutine_executor_adapters]")
+    caseCoroutineExecutorAdapters()
     caseLaunchThisIsCoroutineScope()
     caseCoroutineThisSurvivesSuspension()
     caseCoroutineScopeMemberLaunchCollects()
