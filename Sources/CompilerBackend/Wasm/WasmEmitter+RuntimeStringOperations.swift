@@ -194,7 +194,8 @@ extension WasmRuntimeHelpers {
         emitWrapString(&code, ctx: ctx, dataLocal: buf, charLenLocal: cl, byteLenLocal: len, scratchLocal: data)
     }
 
-    static func emitSubstringBody(_ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int) {
+    // Internal search, trim and split pass UTF-8 byte offsets, not Kotlin Char indices.
+    static func emitStringByteSliceBody(_ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int) {
         let d = argumentCount, e = argumentCount + 1, obj = argumentCount + 2
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
         code.localSet(d)
@@ -378,7 +379,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(i)
         code.localGet(j)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
     }
 
     static func emitStringIndexOfBody(
@@ -1109,7 +1110,7 @@ extension WasmRuntimeHelpers {
         code.localGet(i)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
         code.localSet(a)
         code.localGet(list)
         code.localGet(a)
@@ -1144,7 +1145,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(seg)
         code.localGet(i)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
         code.localSet(a)
         code.localGet(list)
         code.localGet(a)
@@ -1187,7 +1188,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(seg)
         code.localGet(sl)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
         code.localSet(a)
         code.localGet(list)
         code.localGet(a)

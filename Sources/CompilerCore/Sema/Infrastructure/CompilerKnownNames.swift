@@ -282,6 +282,9 @@ package struct KnownCompilerNames {
     let withTimeoutOrNull: InternedString
     let suspendCoroutineUninterceptedOrReturn: InternedString
     let flow: InternedString
+    let sample: InternedString
+    let combine: InternedString
+    let merge: InternedString
     let buffer: InternedString
     let debounce: InternedString
     let flowOn: InternedString
@@ -771,7 +774,6 @@ package struct KnownCompilerNames {
     let listPreservingMembers: Set<InternedString>
     let boolOneParamMembers: Set<InternedString>
     let oneParamMembers: Set<InternedString>
-    let setReturningCollectionBinaryMembers: Set<InternedString>
     let bundledRangeSourceMemberNames: Set<InternedString>
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
@@ -1574,7 +1576,6 @@ package struct KnownCompilerNames {
             "get",
             "subList",
             "slice",
-            "getOrNull",
             "binarySearch",
             "binarySearchBy",
         ].map { interner.intern($0) })
@@ -1719,11 +1720,6 @@ package struct KnownCompilerNames {
             "minOfOrNull",
             "maxOf",
             "minOf",
-        ].map { interner.intern($0) })
-        setReturningCollectionBinaryMembers = Set([
-            "intersect",
-            "union",
-            "subtract",
         ].map { interner.intern($0) })
         bundledRangeSourceMemberNames = Set([
             "contains",
@@ -2218,6 +2214,9 @@ package struct KnownCompilerNames {
         flatMapConcat = interner.intern("flatMapConcat")
         flatMapMerge = interner.intern("flatMapMerge")
         flatMapLatest = interner.intern("flatMapLatest")
+        sample = interner.intern("sample")
+        combine = interner.intern("combine")
+        merge = interner.intern("merge")
         builtinFlowMemberNames = Set([
             "map",
             "filter",
