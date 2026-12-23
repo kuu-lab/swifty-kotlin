@@ -301,6 +301,37 @@ private fun caseReifiedInlineGenericSortOnLocallyCreatedMutableList() {
     println(sortThree(3, 1, 2))
 }
 
+private fun caseTripleComponents() {
+    println("[triple_components]")
+    val value = Triple(1, "two", 3L)
+    println(value.first)
+    println(value.second)
+    println(value.third)
+    val (a, b, c) = value
+    println(a)
+    println(b)
+    println(c)
+    val changed = value.copy(first = 1, second = "changed", third = 3L)
+    println(changed.first)
+    println(changed.second)
+    println(changed.third)
+    val nullable = Triple(null, false, 0)
+    println(nullable.first == null)
+    println(nullable.second)
+    println(nullable.third)
+    println(value == Triple(1, "two", 3L))
+    println(value != changed)
+    println(value.hashCode())
+    val parts = value.toList()
+    println(parts.size)
+    println(parts[0])
+    println(parts[1])
+    println(parts[2])
+    val erased: Any = value
+    println(erased is Triple<*, *, *>)
+}
+
+
 private fun casePreservesEmptyCapacityAndCopyConstructors() {
     val empty = ArrayList<Int>()
     val zero = ArrayList<Int>(0)
@@ -5909,6 +5940,7 @@ fun main() {
     caseCodegenMutableListSortMutatesPrimitiveAndObjectListsInPlace()
     println("[reified_inline_generic_sort_on_locally_created_mutable_list]")
     caseReifiedInlineGenericSortOnLocallyCreatedMutableList()
+    caseTripleComponents()
     println("[preserves_empty_capacity_and_copy_constructors]")
     casePreservesEmptyCapacityAndCopyConstructors()
     println("[migrated_mutable_list_fill_uses_runtime_helper]")

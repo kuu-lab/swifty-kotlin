@@ -114,6 +114,8 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_contains_all",
         // Pair / Map.Entry boxes (`RuntimeArrayBasics.swift` equivalents):
         // slot2=first, slot3=second, slot4=mapRef, slot5=mapKey.
+        "__kk_triple_new",
+        "__kk_triple_first", "__kk_triple_second", "__kk_triple_third",
         "__kk_pair_new",
         "__kk_pair_first",
         "__kk_pair_second",
@@ -804,6 +806,27 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_contains_all":
             extraLocals = 2
             emitContainsAllBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_triple_new":
+            guard argumentCount == 3 else { return nil }
+            extraLocals = 1
+            code.i64Const(5)
+            code.i64Const(stableNominalTypeID("kotlin.Triple"))
+            emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+            code.localSet(argumentCount)
+            emitStoreAt(&code, baseLocal: argumentCount, byteOffset: L.tripleFirstOffset, valueLocal: 0)
+            emitStoreAt(&code, baseLocal: argumentCount, byteOffset: L.tripleSecondOffset, valueLocal: 1)
+            emitStoreAt(&code, baseLocal: argumentCount, byteOffset: L.tripleThirdOffset, valueLocal: 2)
+            code.localGet(argumentCount)
+        case "__kk_triple_first", "__kk_triple_second", "__kk_triple_third":
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 0
+            let offset: Int64
+            switch name {
+            case "__kk_triple_first": offset = L.tripleFirstOffset
+            case "__kk_triple_second": offset = L.tripleSecondOffset
+            default: offset = L.tripleThirdOffset
+            }
+            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
         case "__kk_pair_new":
             extraLocals = 1
             emitPairNewBody(&code, ctx: ctx, argumentCount: argumentCount)

@@ -231,6 +231,10 @@ final class WasmModuleContext {
         static let pairSecondOffset: Int64 = 24
         static let pairMapRefOffset: Int64 = 32
         static let pairMapKeyOffset: Int64 = 40
+        /// Triple box slots: first@16, second@24, third@32.
+        static let tripleFirstOffset: Int64 = 16
+        static let tripleSecondOffset: Int64 = 24
+        static let tripleThirdOffset: Int64 = 32
         /// vtable array holds direct method slots only. itable entries live
         /// in a separate per-object buffer whose pointer is stored in the
         /// vtable header at `vt + vtableItablePtrOffset` — mirroring native's
