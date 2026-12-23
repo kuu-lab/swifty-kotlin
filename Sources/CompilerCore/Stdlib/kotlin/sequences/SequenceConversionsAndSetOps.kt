@@ -500,22 +500,37 @@ private fun <T> buildRemovalElements(other: Sequence<T>): MutableList<T> {
     return elements
 }
 
-private fun <T> buildRemovalElements(other: Array<out T>): MutableList<T> {
-    val elements = mutableListOf<T>()
-    for (e in other) {
-        elements.add(e)
+public operator fun <T> Sequence<T>.minus(elements: Iterable<T>): Sequence<T> =
+    minusRemoving(buildRemovalElements(elements))
+
+public operator fun <T> Sequence<T>.minus(elements: Sequence<T>): Sequence<T> {
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> {
+            val removalElements = buildRemovalElements(elements)
+            if (removalElements.isEmpty()) return source.iterator()
+            return source.minusRemoving(removalElements).iterator()
+        }
     }
-    return elements
 }
 
-public operator fun <T> Sequence<T>.minus(other: Iterable<T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(other))
-
-public operator fun <T> Sequence<T>.minus(other: Sequence<T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(other))
-
-public operator fun <T> Sequence<T>.minus(other: Array<out T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(other))
+public operator fun <T> Sequence<T>.minus(elements: Array<out T>): Sequence<T> {
+    if (elements.isEmpty()) return this
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> = source.filterNot { item ->
+            // Read the live array at each predicate call. Kotlin's Array.indexOf
+            // compares the lookup value to the stored element, in that order.
+            var index = 0
+            var found = false
+            while (index < elements.size && !found) {
+                found = item == elements[index]
+                index++
+            }
+            found
+        }.iterator()
+    }
+}
 
 public fun <T> Sequence<T>.minusElement(element: T): Sequence<T> = minus(element)
 
@@ -557,35 +572,43 @@ public fun <T> Sequence<T>.minus(predicate: (T) -> Boolean): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.ifEmpty(defaultValue: () -> Sequence<T>): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            var sourceIterator: Iterator<T>? = null
-            var currentIterator: Iterator<T>? = null
-
-            fun init() {
-                if (currentIterator != null) return
-                val iter = source.iterator()
-                sourceIterator = iter
-                if (iter.hasNext()) {
-                    currentIterator = iter
-                } else {
-                    currentIterator = defaultValue().iterator()
-                }
-            }
-
-            override fun hasNext(): Boolean {
-                init()
-                return currentIterator!!.hasNext()
-            }
-
-            override fun next(): T {
-                init()
-                return currentIterator!!.next()
-            }
-        }
+public fun <T> Sequence<T>.ifEmpty(defaultValue: () -> Sequence<T>): Sequence<T> = sequence {
+    val iterator = this@ifEmpty.iterator()
+    if (iterator.hasNext()) {
+        yieldAll(iterator)
+    } else {
+        yieldAll(defaultValue())
     }
+}
+
+// These checks use the iterator directly: materializing the sequence reads
+// past the first decisive element, including for the zero-argument checks.
+public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
+
+public fun <T> Sequence<T>.any(predicate: (T) -> Boolean): Boolean {
+    val iterator = this.iterator()
+    while (iterator.hasNext()) {
+        if (predicate(iterator.next())) return true
+    }
+    return false
+}
+
+public fun <T> Sequence<T>.all(predicate: (T) -> Boolean): Boolean {
+    val iterator = this.iterator()
+    while (iterator.hasNext()) {
+        if (!predicate(iterator.next())) return false
+    }
+    return true
+}
+
+public fun <T> Sequence<T>.none(): Boolean = !this.iterator().hasNext()
+
+public fun <T> Sequence<T>.none(predicate: (T) -> Boolean): Boolean {
+    val iterator = this.iterator()
+    while (iterator.hasNext()) {
+        if (predicate(iterator.next())) return false
+    }
+    return true
 }
 
 @KsSymbolName("kk_sequence_constrainOnce")

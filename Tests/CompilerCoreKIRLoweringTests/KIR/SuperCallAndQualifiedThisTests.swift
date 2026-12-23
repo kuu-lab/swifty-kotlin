@@ -417,11 +417,10 @@ struct SuperCallAndQualifiedThisTests {
     }
     """
 
-    /// Lambda literals in source order as `(exprID, label)`.
-    private func lambdaLiterals(in ctx: CompilationContext) throws -> [(id: ExprID, label: String?)] {
+    private func lambdaLiterals(in ctx: CompilationContext, sourceFile: FileID) throws -> [(id: ExprID, label: String?)] {
         let ast = try #require(ctx.ast)
         return ast.arena.exprs.enumerated().compactMap { index, expr in
-            guard case let .lambdaLiteral(_, _, label, _) = expr else { return nil }
+            guard case let .lambdaLiteral(_, _, label, range) = expr, range.start.file == sourceFile else { return nil }
             return (ExprID(rawValue: Int32(index)), label.map { ctx.interner.resolve($0) })
         }
     }
@@ -435,14 +434,17 @@ struct SuperCallAndQualifiedThisTests {
     @Test func testNestedCalleeLabelThisBindsOuterLambdaReceiverAndIsCaptured() throws {
         let ctx = try semaContext(from: Self.nestedReceiverLambdaSource, includeStdlib: true)
         let sema = try #require(ctx.sema)
-        let lambdas = try lambdaLiterals(in: ctx)
-        let outer = try #require(lambdas.first { $0.label == "withA" && $0.id.rawValue < 1000 })
+        let sourceFile = try #require(ctx.sourceManager.fileID(forPath: ctx.options.inputs[0]))
+        let lambdas = try lambdaLiterals(in: ctx, sourceFile: sourceFile)
+        let outer = try #require(lambdas.first { $0.label == "withA" })
         let outerReceiver = SyntheticSymbolScheme.lambdaReceiverSymbol(for: outer.id)
-        let innerLambdas = lambdas.filter { $0.label == "withB" && $0.id.rawValue < 1000 }
+        let innerLambdas = lambdas.filter { $0.label == "withB" }
         // `this@withA` must be bound to the OUTER lambda's receiver symbol (never the inner one)...
         let ast = try #require(ctx.ast)
         let qualified = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
-            if case let .thisRef(label?, _) = expr, label == ctx.interner.intern("withA") {
+            if case let .thisRef(label?, range) = expr,
+               label == ctx.interner.intern("withA"), range.start.file == sourceFile
+            {
                 return ExprID(rawValue: Int32(index))
             }
             return nil
@@ -515,7 +517,7 @@ struct SuperCallAndQualifiedThisTests {
             fun default1(): String = "right"
         }
         class Child : Left, Right {
-            fun callLeft(): String = super<Left>.default1()
+            override fun default1(): String = super<Left>.default1()
         }
         """
         let ctx = try kirContext(from: source, includeStdlib: true)
