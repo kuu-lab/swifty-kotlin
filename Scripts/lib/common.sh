@@ -98,12 +98,62 @@ kswiftk_append_fast_build_flags() {
     local repo_root="$2"
     local mode="${3:-build}"
     [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]] || return 0
-    if [[ "$mode" == "build" ]]; then
-        __flags_array+=(-debug-info-format none)
-    fi
     if ! kswiftk_tests_use_xctest "$repo_root"; then
         __flags_array+=(--disable-xctest)
     fi
+}
+
+# Configure DWARF emission and ELF debug-section compression for build/test runs.
+# KSWIFTK_DEBUG_INFO selects:
+# - none:        strip debug info completely (default when KSWIFTK_CI_FAST_BUILD=1)
+# - line-tables: emit backtrace line tables only, omitting bulky type DWARF (default)
+# - full:        keep SwiftPM's full DWARF (compressing ELF debug sections on Linux)
+kswiftk_append_debug_info_flags() {
+    local -n __flags_array="$1"
+    local mode="${2:-build}"
+    shift 2 || true
+    [[ "$mode" == "build" ]] || return 0
+
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            -debug-info-format|-debug-info-format=*|-g|-g0|-gline-tables-only)
+                return 0
+                ;;
+        esac
+    done
+
+    local debug_mode="${KSWIFTK_DEBUG_INFO:-}"
+    if [[ -z "$debug_mode" ]]; then
+        if [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]]; then
+            debug_mode="none"
+        elif [[ "${KSWIFTK_FULL_DEBUG_INFO:-}" == "1" ]]; then
+            debug_mode="full"
+        else
+            debug_mode="line-tables"
+        fi
+    fi
+
+    case "$debug_mode" in
+        none)
+            __flags_array+=(-debug-info-format none -Xcc -g0)
+            ;;
+        line-tables)
+            __flags_array+=(-Xswiftc -gline-tables-only -Xcc -gline-tables-only)
+            if [[ "$(uname -s)" == "Linux" ]]; then
+                __flags_array+=(-Xlinker --compress-debug-sections=zstd)
+            fi
+            ;;
+        full)
+            if [[ "$(uname -s)" == "Linux" ]]; then
+                __flags_array+=(-Xlinker --compress-debug-sections=zstd)
+            fi
+            ;;
+        *)
+            echo "error: unsupported KSWIFTK_DEBUG_INFO='$debug_mode' (expected none, line-tables, or full)" >&2
+            return 1
+            ;;
+    esac
 }
 
 # Append the shared --build-system flag (from SWIFT_BUILD_SYSTEM) to the named
