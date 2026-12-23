@@ -54,6 +54,15 @@ struct ProjectedReceiverVariancePolicyTests {
     }
 
     @Test
+    func retiredListMaxByOrNullLinkDoesNotGrantUnsafeVariance() {
+        let fixture = Fixture()
+        let lookalike = fixture.function("user.collections.List.maxByOrNull")
+        fixture.sema.symbols.setExternalLinkName("kk_list_maxByOrNull", for: lookalike)
+        #expect(!fixture.allows(lookalike))
+        #expect(fixture.allows(fixture.function("kotlin.collections.List.maxByOrNull")))
+    }
+
+    @Test
     func mutableMapRemoveRequiresTheMatchingSignatureAndAnnotation() {
         let fixture = Fixture()
         let remove = fixture.function("kotlin.collections.MutableMap.remove")
