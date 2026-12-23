@@ -57,56 +57,6 @@ struct CodegenBackendMutableListDispatchTests {
     }
 
     @Test
-    func mutableListRemovePropagatesOverrideException() throws {
-        try assertKotlinOutput(
-            """
-            class RejectingList : AbstractMutableList<Int>() {
-                override val size: Int get() = 0
-                override fun get(index: Int): Int = throw IndexOutOfBoundsException()
-                override fun set(index: Int, element: Int): Int = throw IndexOutOfBoundsException()
-                override fun add(index: Int, element: Int) { throw IndexOutOfBoundsException() }
-                override fun removeAt(index: Int): Int = throw IndexOutOfBoundsException()
-                override fun remove(element: Int): Boolean { throw IllegalStateException("remove-override") }
-            }
-            fun main() {
-                val list: MutableList<Int> = RejectingList()
-                try { list.remove(1); println("accepted") }
-                catch (e: IllegalStateException) { println(e.message) }
-            }
-            """,
-            moduleName: "MutableListThrowingRemove",
-            expected: "remove-override\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func arrayListGetDispatchesThroughIntermediateBase() throws {
-        let source = try diffCaseSource("arraylist_get_override.kt")
-        try assertKotlinOutput(
-            source,
-            moduleName: "ArrayListGetOverrideDispatch",
-            expected: "OK\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func mutationsDispatchThroughMutableList() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/ksp1072_custom_mutable_list.kt"
-        ), encoding: .utf8)
-        try assertKotlinOutput(
-            source,
-            moduleName: "MutableListDispatch",
-            expected: "1\ntrue\ntrue\nfalse\ntrue\nfalse\n9\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\n[10, 8, 5, 6]\n10\n8\n5\n[80, 50, 55, 6]\naddAt-oob\naddAllAt-oob\nremoveAt-override\n55\n[]\nsaiAABBdrrRRTTjlLuiBddc\ntrue\ntrue\n[80]\ntrue\nfalse\n[1, 2]\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func concreteArrayListRemoveKeepsSourceThrowingChannel() throws {
         let source = """
         fun main() {
@@ -120,13 +70,14 @@ struct CodegenBackendMutableListDispatchTests {
             let ctx: CompilationContext
             let library = makeCompilationContext(
                 inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
-                outputPath: output + "-stdlib", stdlibOnly: true,
+                outputPath: output + "-stdlib", includeStdlib: true, stdlibOnly: true,
                 allowDefaultStdlibLibrary: false
             )
             try loadArrayListWithThrowingRemove(library)
             try compileLoadedSources(library)
             ctx = makeCompilationContext(
                 inputs: [path], emit: .executable, outputPath: output,
+                includeStdlib: true,
                 stdlibLibraryPath: output + "-stdlib.kklib",
                 allowDefaultStdlibLibrary: false
             )

@@ -5,6 +5,17 @@ import Testing
 @Suite
 struct ClassRefReceiverNullabilityTests {
     @Test
+    func typedBoundaryPreservesResultsAndRejectsInvalidWire() {
+        #expect(LeanParser.classRefReceiverCanBeNull([0, 0, 1, 0, 0, 0]) == false)
+        #expect(LeanParser.classRefReceiverCanBeNull([0, 0, 1, 0, 1, 0]) == true)
+        #expect(LeanParser.classRefReceiverCanBeNull([1, 1, 1, 0, 1, 0]) == false)
+        #expect(LeanParser.classRefReceiverCanBeNull([]) == nil)
+        #expect(LeanParser.classRefReceiverCanBeNull([0, 0, 1, 0, 0]) == nil)
+        #expect(LeanParser.classRefReceiverCanBeNull([0, 0, 1, 1, 0, 1, 1]) == nil)
+        #expect(LeanParser.classRefReceiverCanBeNull([0, 0, 1, 0, 0, 0, 0]) == nil)
+    }
+
+    @Test
     func nonNullableBoundsIntersectionsAndStableFlowBindValueReceivers() throws {
         let ctx = try semaContext(from: """
         interface First

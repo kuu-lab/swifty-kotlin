@@ -189,21 +189,8 @@ extension CallLowerer {
         return result
     }
 
-    private func isKParameterReceiverType(
-        _ receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        let nonNullType = sema.types.makeNonNullable(receiverType)
-        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
-            return false
-        }
-        return interner.resolve(symbol.name) == "KParameter"
-    }
-
     private static let kParameterMemberMap: [String: String] = [
         "index": "__kk_kparameter_get_index",
-        "name": "__kk_kparameter_get_name",
         "type": "__kk_kparameter_get_type",
         "isOptional": "__kk_kparameter_is_optional",
         "isVararg": "__kk_kparameter_is_vararg",
@@ -225,7 +212,17 @@ extension CallLowerer {
         guard let runtimeFunc = Self.kParameterMemberMap[calleeStr] else { return nil }
 
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        guard isKParameterReceiverType(receiverType, sema: sema, interner: interner) else { return nil }
+        // Ordinary properties on a user class named KParameter are not
+        // reflective parameter metadata. Require the selected declaration
+        // to belong to the Kotlin reflection interface.
+        let parameterOwner = ["kotlin", "reflect", "KParameter"].map(interner.intern)
+        guard let (_, receiverSymbol) = resolveClassTypeSymbol(
+                  sema.types.makeNonNullable(receiverType), sema: sema
+              ),
+              receiverSymbol.fqName == parameterOwner,
+              let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
+              sema.symbols.symbol(propertySymbol)?.fqName == parameterOwner + [calleeName]
+        else { return nil }
 
         let receiverID = driver.exprLowerer.lowerExpr(
             receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
@@ -259,6 +256,17 @@ extension CallLowerer {
     ) -> KIRExprID? {
         let calleeStr = interner.resolve(calleeName)
         guard calleeStr == "call" || calleeStr == "callBy" else { return nil }
+
+        if calleeStr == "callBy" {
+            // A function value can also have an ordinary extension named
+            // callBy. Lower only the selected reflective declaration here.
+            let binding = sema.bindings.callBinding(for: exprID)?.chosenCallee
+                ?? sema.bindings.identifierSymbols[exprID]
+            guard let binding,
+                  sema.symbols.symbol(binding)?.fqName
+                    == ["kotlin", "reflect", "KCallable"].map(interner.intern) + [calleeName]
+            else { return nil }
+        }
 
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         guard case .functionType = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) else { return nil }

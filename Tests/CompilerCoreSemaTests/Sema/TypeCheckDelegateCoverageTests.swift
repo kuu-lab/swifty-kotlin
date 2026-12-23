@@ -5,6 +5,47 @@ import Testing
 
 @Suite
 struct TypeCheckDelegateCoverageTests {
+    @Test func rangeClassificationsUseTheDeclaredElementType() {
+        let fixture = makeTypeCheckFixture()
+        let helpers = TypeCheckHelpers()
+
+        func nominalType(_ name: String, args: [TypeArg] = []) -> TypeID {
+            let interned = fixture.interner.intern(name)
+            let symbol = fixture.symbols.define(
+                kind: .class, name: interned,
+                fqName: [fixture.interner.intern("kotlin"), fixture.interner.intern("ranges"), interned],
+                declSite: nil, visibility: .public
+            )
+            return fixture.types.make(.classType(ClassType(classSymbol: symbol, args: args, nullability: .nonNull)))
+        }
+
+        let discreteTypes: [(String, TypeID)] = [
+            ("Int", fixture.types.intType), ("Long", fixture.types.longType),
+            ("UInt", fixture.types.uintType), ("ULong", fixture.types.ulongType),
+            ("Char", fixture.types.charType),
+        ]
+        for (prefix, element) in discreteTypes {
+            for suffix in ["Range", "Progression"] {
+                let type = nominalType(prefix + suffix)
+                #expect(nominalRangeElementType(for: type, sema: fixture.sema, interner: fixture.interner) == element)
+                #expect(helpers.isRangeLikeType(type, sema: fixture.sema, interner: fixture.interner))
+                #expect(!helpers.isRangeInterfaceType(type, sema: fixture.sema, interner: fixture.interner))
+                #expect(helpers.rangeLikeDeclaredElementType(for: type, sema: fixture.sema, interner: fixture.interner) == element)
+            }
+        }
+        for name in ["ClosedRange", "OpenEndRange", "ClosedFloatingPointRange"] {
+            let type = nominalType(name, args: [.invariant(fixture.types.doubleType)])
+            #expect(nominalRangeElementType(for: type, sema: fixture.sema, interner: fixture.interner) == nil)
+            #expect(helpers.isRangeLikeType(type, sema: fixture.sema, interner: fixture.interner))
+            #expect(helpers.isRangeInterfaceType(type, sema: fixture.sema, interner: fixture.interner))
+            #expect(helpers.rangeLikeDeclaredElementType(for: type, sema: fixture.sema, interner: fixture.interner) == fixture.types.doubleType)
+        }
+        let other = nominalType("CustomRange")
+        #expect(!helpers.isRangeLikeType(other, sema: fixture.sema, interner: fixture.interner))
+        #expect(!helpers.isRangeInterfaceType(other, sema: fixture.sema, interner: fixture.interner))
+        #expect(helpers.rangeLikeDeclaredElementType(for: other, sema: fixture.sema, interner: fixture.interner) == nil)
+    }
+
     @Test
     func testInferIndexedCompoundAssignResolvesOperatorGetPath() {
         let fixture = makeTypeCheckFixture()
