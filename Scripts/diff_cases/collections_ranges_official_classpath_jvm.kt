@@ -364,6 +364,31 @@ private fun checkCollectionAggregate(vararg expected: String) {
     check(outputCollectionAggregate == expected.toList())
 }
 
+private data class HalfOpenLongEndpoint(val value: Int)
+private operator fun HalfOpenLongEndpoint.rangeUntil(other: HalfOpenLongEndpoint): String = "${value}:${other.value}"
+
+private fun jvmLongUntil(start: Long, end: Long): LongRange = start..<end
+private var longUntilOrder = ""
+private fun firstLongUntilValue(): Long { longUntilOrder += "L"; return 1L }
+private fun lastLongUntilValue(): Long { longUntilOrder += "R"; return 4L }
+private fun caseLongHalfOpenRanges() {
+    val inferred = 1L..<4L
+    println(inferred)
+    println(jvmLongUntil(Long.MIN_VALUE, Long.MIN_VALUE + 2))
+    println(jvmLongUntil(1L, Long.MIN_VALUE))
+    println(jvmLongUntil(Long.MAX_VALUE - 2, Long.MAX_VALUE))
+    println(jvmLongUntil(5L, 2L))
+    val leftWide: LongRange = 1L..<4
+    val rightWide: LongRange = 1..<4L
+    println(leftWide)
+    println(rightWide)
+    println(HalfOpenLongEndpoint(1)..<HalfOpenLongEndpoint(4))
+    val ints: IntRange = 1..<4
+    println(ints)
+    println(firstLongUntilValue()..<lastLongUntilValue())
+    println(longUntilOrder)
+}
+
 private fun caseCollectionAggregates() {
     outputCollectionAggregate.clear()
     observeCollectionAggregate(listOf(127.toByte(), 1.toByte()).sum())
@@ -396,7 +421,20 @@ private fun caseArrayIsEmptyPreservesExtensionAndMemberPrecedence() {
     println(UIntArray(0).isEmpty())
 }
 
+private class JvmCollectionMarker : RandomAccess
+private fun markerToJava(value: RandomAccess): java.util.RandomAccess = value
+private fun markerFromJava(value: java.util.RandomAccess): RandomAccess = value
+
+private fun caseJvmRandomAccessTypealias() {
+    val marker: RandomAccess = JvmCollectionMarker()
+    println(markerToJava(marker) is JvmCollectionMarker)
+    println(markerFromJava(java.util.ArrayList<Int>()) is java.util.ArrayList<*>)
+    println((java.util.LinkedList<Int>() as Any) is RandomAccess)
+}
+
 fun main() {
+    println("[random_access_jdk_typealias]")
+    caseJvmRandomAccessTypealias()
     println("[array_is_empty_preserves_extension_and_member_precedence]")
     caseArrayIsEmptyPreservesExtensionAndMemberPrecedence()
     println("[collection_aggregates]")
@@ -443,4 +481,6 @@ fun main() {
     rowsSortedRangeDirect.clear()
     caseM22SortedCollectionRangeMethods()
     check(rowsSortedRangeDirect == listOf("[2, 4]", "[2, 4]", "nested set range rejected", "[1, 2]", "[4, 6]", "[2, 4]", "[2, 3, 4]", "[1, 2, 4, 6]", "out-of-range set add rejected", "invalid set range rejected", "{1=a, 2=b}", "{4=d, 6=f}", "{2=b, 4=d}", "nested map range rejected", "{2=b, 4=d}", "{2=b, 3=c, 4=d}", "{1=a, 2=b, 4=d, 6=f}", "out-of-range map put rejected", "invalid map range rejected"))
+    println("[long_half_open_ranges]")
+    caseLongHalfOpenRanges()
 }
