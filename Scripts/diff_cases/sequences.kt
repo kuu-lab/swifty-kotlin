@@ -399,6 +399,12 @@ private fun caseSequenceConversionsAfterSorting() {
     println(sequence.asSequence().toList())
     println(sequence.asIterable().toList())
     println(sequence.sortedDescending().asSequence().toList())
+    println(sequence.sortedWith(Comparator { left, right -> left.compareTo(right) }).toList())
+    println(sequenceOf("z", "aa", "b").sortedWith(
+        comparator = Comparator { left, right -> right.length.compareTo(left.length) }
+    ).toList())
+    val descending: Comparator<Int> = Comparator { left, right -> right.compareTo(left) }
+    println(sequence.sortedWith(descending).toList())
 }
 
 private fun caseSequenceIdentityLazyIterator() {
