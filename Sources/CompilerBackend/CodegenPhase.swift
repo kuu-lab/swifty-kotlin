@@ -463,6 +463,7 @@ public final class CodegenPhase: CompilerPhase {
                 }
                 functionsBySymbol[function.symbol] = function
             }
+            let functionValueFactories = WasmArchivedFunctionValueFactories(interner: ctx.interner)
             var worklist = initBodyFunctions + standaloneBodyFunctions
             var visited: Set<SymbolID> = []
             while let function = worklist.popLast() {
@@ -472,17 +473,35 @@ public final class CodegenPhase: CompilerPhase {
                 let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
                     ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
                     ?? function.body
+                var closureBodyParameterCounts: [KIRExprID: Int] = [:]
+                for case let .call(_, callee, arguments, _, _, _, _, _) in body {
+                    if let closure = functionValueFactories.closureBody(callee: callee, arguments: arguments) {
+                        closureBodyParameterCounts[closure.expression] = closure.parameterCount
+                    }
+                }
                 for instruction in body {
-                    guard let call = Self.calledFunctionSymbol(instruction),
-                          let targetFunction = functionsBySymbol[call.symbol],
-                          Self.isTransitiveWasmBodyDependency(
-                              call.symbol,
-                              symbols: sema.symbols,
-                              isDirectCall: call.isDirectCall
-                          ) else {
+                    let targetFunction: KIRFunction
+                    if let call = Self.calledFunctionSymbol(instruction),
+                       let calledFunction = functionsBySymbol[call.symbol],
+                       Self.isTransitiveWasmBodyDependency(
+                           call.symbol,
+                           symbols: sema.symbols,
+                           isDirectCall: call.isDirectCall
+                       ) {
+                        targetFunction = calledFunction
+                    } else if case let .constValue(result, .symbolRef(symbol)) = instruction,
+                              let expectedParameters = closureBodyParameterCounts[result],
+                              let closure = functionsBySymbol[symbol],
+                              closure.params.count == expectedParameters,
+                              !closure.isSuspend,
+                              !functionLinkInfo.unemittedFunctionSymbols.contains(symbol) {
+                        // Boxing a function value leaves its actual body address
+                        // in an argument, not in the compiler's direct call graph.
+                        targetFunction = closure
+                    } else {
                         continue
                     }
-                    let target = call.symbol
+                    let target = targetFunction.symbol
                     if !serializedSymbols.contains(target),
                        let linkName = functionLinkNamesBySymbol[target]
                            ?? sema.symbols.externalLinkName(for: target),
