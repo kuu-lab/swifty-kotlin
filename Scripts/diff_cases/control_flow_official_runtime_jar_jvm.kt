@@ -197,7 +197,28 @@ private fun caseArrayWithIndexUsesUserDefinedExtension() {
     for ((index, value) in indexed) observeLanguageJarOfficial("$index:$value")
 }
 
+class OverloadedObjectReceiver
+interface OverloadedObjectValue { fun result(): Int }
+
+fun OverloadedObjectReceiver.transform(seed: Int, transform: (Int) -> Int): OverloadedObjectValue =
+    object : OverloadedObjectValue {
+        override fun result(): Int = transform(seed)
+    }
+
+fun OverloadedObjectReceiver.transform(seed: String, transform: (String) -> Int): OverloadedObjectValue =
+    object : OverloadedObjectValue {
+        override fun result(): Int = transform(seed)
+    }
+
+private fun caseOverloadedExtensionAnonymousObjectsHaveDistinctNames() {
+    val receiver = OverloadedObjectReceiver()
+    println(receiver.transform(3) { it + 4 }.result())
+    println(receiver.transform("abc") { it.length }.result())
+}
+
 fun main() {
+    println("[overloadedExtensionAnonymousObjectsHaveDistinctNames]")
+    caseOverloadedExtensionAnonymousObjectsHaveDistinctNames()
     println("[annotatedCatchParameterPreservesExceptionBinding]")
     officialLanguageJarResults.clear()
     caseAnnotatedCatchParameterPreservesExceptionBinding()
