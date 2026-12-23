@@ -343,7 +343,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(start)
         code.localGet(end)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
     }
 
     static func emitStringRemoveAffixBody(
@@ -380,7 +380,7 @@ extension WasmRuntimeHelpers {
             code.localGet(alen)
             code.op(WasmOpcode.i64Sub)
         }
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
         code.elseBranch()
         code.localGet(0)
         code.end()
@@ -566,7 +566,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(start)
         code.localGet(i)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
         emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
         code.op(WasmOpcode.drop)
         code.localGet(e)
@@ -617,7 +617,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(start)
         code.localGet(len)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 3)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_slice_bytes", 3)
         emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
         code.op(WasmOpcode.drop)
         code.localGet(dst)

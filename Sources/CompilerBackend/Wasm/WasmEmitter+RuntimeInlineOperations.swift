@@ -22,14 +22,6 @@ extension WasmRuntimeHelpers {
         return boxUnboxClassification(for: name)
     }
 
-    static func isBoxName(_ name: String) -> Bool {
-        boxUnboxClassificationIfCandidate(for: name)?.family == .box
-    }
-
-    static func isUnboxName(_ name: String) -> Bool {
-        boxUnboxClassificationIfCandidate(for: name)?.family == .unbox
-    }
-
     static func isInlineCallee(
         _ name: String,
         boxUnboxClassification: LeanWasmBoxUnboxClassification? = nil
@@ -134,18 +126,6 @@ extension WasmRuntimeHelpers {
         default:
             code.i64Const(0)
         }
-    }
-
-    static func boxHelperName(for name: String) -> String? {
-        guard let classification = boxUnboxClassificationIfCandidate(for: name) else { return nil }
-        guard classification.family == .box else { return nil }
-        return classification.helper
-    }
-
-    static func unboxHelperName(for name: String) -> String? {
-        guard let classification = boxUnboxClassificationIfCandidate(for: name) else { return nil }
-        guard classification.family == .unbox else { return nil }
-        return classification.helper
     }
 
     private static let floatBinaryOpcodes: [String: UInt8] = [

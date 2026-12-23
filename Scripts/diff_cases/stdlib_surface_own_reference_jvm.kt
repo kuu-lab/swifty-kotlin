@@ -105,6 +105,15 @@ private fun caseBundledTriple() {
     )
 }
 
+private enum class ArrayQueryChannel { BLOG, VIDEO }
+private fun caseOwnEnumArrayFirstOrNullAndLastIndex() {
+    val channels = ArrayQueryChannel.values()
+    println(channels.firstOrNull { it == ArrayQueryChannel.VIDEO })
+    println(channels.firstOrNull { false })
+    println(channels.lastIndex)
+    println(emptyArray<ArrayQueryChannel>().lastIndex)
+}
+
 private fun casePutIfAbsentReflection() {
     observedStdlibOutput.clear()
     val map = linkedMapOf<String, String>()
@@ -128,6 +137,62 @@ fun finalized(): Int {
     finally { observeStdlibOutput("finally") }
     return 0
 }
+class Fake {
+    companion object {
+        val MAX_VALUE: Int = 42
+        val MIN_VALUE: Int = -7
+    }
+}
+private fun caseOwnScalarCompanionConstants() {
+    println(Int.MIN_VALUE)
+    println(Int.MAX_VALUE)
+    println(Long.MIN_VALUE)
+    println(Long.MAX_VALUE)
+    println(Byte.MIN_VALUE)
+    println(Byte.MAX_VALUE)
+    println(Short.MIN_VALUE)
+    println(Short.MAX_VALUE)
+    println(Char.MIN_VALUE.code)
+    println(Char.MAX_VALUE.code)
+    println(Char.MIN_HIGH_SURROGATE.code)
+    println(Char.MAX_HIGH_SURROGATE.code)
+    println(Char.MIN_LOW_SURROGATE.code)
+    println(Char.MAX_LOW_SURROGATE.code)
+    println(Char.MIN_SURROGATE.code)
+    println(Char.MAX_SURROGATE.code)
+    println(UInt.MIN_VALUE)
+    println(UInt.MAX_VALUE)
+    println(UByte.MIN_VALUE)
+    println(UByte.MAX_VALUE)
+    println(UShort.MIN_VALUE)
+    println(UShort.MAX_VALUE)
+    println(ULong.MIN_VALUE)
+    println(ULong.MAX_VALUE)
+    println(Int.SIZE_BITS)
+    println(Int.SIZE_BYTES)
+    println(Long.SIZE_BITS)
+    println(Byte.SIZE_BITS)
+    println(Char.SIZE_BYTES)
+    println(Double.NaN)
+    println(Double.POSITIVE_INFINITY)
+    println(Double.NEGATIVE_INFINITY)
+    println(Double.MIN_VALUE)
+    println(Double.MAX_VALUE)
+    println(Float.NaN)
+    println(Float.POSITIVE_INFINITY)
+    println(Float.NEGATIVE_INFINITY)
+    println(Float.MIN_VALUE)
+    println(Float.MAX_VALUE)
+    println(Double.SIZE_BITS)
+    println(Float.SIZE_BYTES)
+    println(kotlin.Int.MAX_VALUE)
+    println(Int.Companion.MIN_VALUE)
+    println(java.lang.Math.PI)
+    println(java.lang.Math.E)
+    println(Fake.MAX_VALUE)
+    println(Fake.MIN_VALUE)
+}
+
 private fun casePreconditionControlFlow() {
     observedStdlibOutput.clear()
     Checked(11)
@@ -150,6 +215,46 @@ private fun casePreconditionControlFlow() {
     )
 }
 
+private fun caseOwnNumericRadixConversions() {
+    println("ff".toInt(16))
+    println(42.toString(16))
+    println(255.toString(2))
+    println("-ff".toLong(16))
+    println("7f".toByte(16))
+    println("7fff".toShort(16))
+    println(255u.toString(16))
+    println(255uL.toString(16))
+    println(255u.toUByte().toString(2))
+    println(255u.toUShort().toString(16))
+    println('A'.toDouble())
+    println('A'.toFloat())
+}
+
+private fun caseOwnCollectionNumericAggregates() {
+    println(listOf(1, 2, 3).sum())
+    println(listOf(1, 2, 3).average())
+    println(emptyList<Int>().sum())
+    println(emptyList<Int>().average().isNaN())
+    println(listOf(2L, 4L, 6L).sum())
+    println(listOf(2L, 4L, 6L).average())
+    println(listOf(1.toByte(), 2.toByte()).sum())
+    println(listOf(1.toShort(), 2.toShort()).sum())
+    println(listOf(1.5f, 2.5f).sum())
+    println(listOf(1.5f, 2.5f).average())
+    println(listOf(1u, 2u, 3u).sum())
+    println(listOf(1uL, 2uL, 3uL).sum())
+    println(listOf(1u.toUByte(), 2u.toUByte()).sum())
+    println(listOf(1u.toUShort(), 2u.toUShort()).sum())
+    println(listOf(1.5, 2.5).first())
+    println(listOf(1.5, 2.5).sum())
+    val doubles: List<Double> = listOf(1.5, 2.5)
+    val doubleSum: Double = doubles.sum()
+    println(doubleSum)
+    println(listOf(1.5, 2.5).average())
+}
+
+private fun caseOwnRepeat() { repeat(3) { print(it) }; println() }
+
 fun main() {
     println("[own_math_surface]")
     caseOwnMathSurface()
@@ -163,8 +268,18 @@ fun main() {
     caseOwnPrimitiveRangeBounds()
     println("[bundled_triple]")
     caseBundledTriple()
+    println("[own_enum_array_first_or_null_and_last_index]")
+    caseOwnEnumArrayFirstOrNullAndLastIndex()
     println("[put_if_absent_reflection]")
     casePutIfAbsentReflection()
+    println("[own_scalar_companion_constants]")
+    caseOwnScalarCompanionConstants()
     println("[precondition_control_flow]")
     casePreconditionControlFlow()
+    println("[own_numeric_radix_conversions]")
+    caseOwnNumericRadixConversions()
+    println("[own_collection_numeric_aggregates]")
+    caseOwnCollectionNumericAggregates()
+    println("[own_repeat]")
+    caseOwnRepeat()
 }
