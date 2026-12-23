@@ -188,7 +188,6 @@ extension JVMBackendTests {
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
         "inheritedOnlyGenericDefaultReferenceAdapters",
-        "iteratorForUsesCursor",
         "arrayListFactoryABI",
         "intArrayToList",
         "intArrayLastIndex",
