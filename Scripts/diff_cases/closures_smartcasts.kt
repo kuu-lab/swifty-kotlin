@@ -1166,6 +1166,10 @@ fun main() {
     caseCodegenCompilesScopeFunctions()
     println("[receiver_scope_function_body_passes_implicit_receiver]")
     caseReceiverScopeFunctionBodyPassesImplicitReceiver()
+    println("[generic_higher_order_extension_lambda_result]")
+    caseGenericHigherOrderExtensionLambdaResult()
+    println("[captured_outer_let_lambda_value]")
+    caseCapturedOuterLetLambdaValue()
     println("[mutable_capture] ${caseMutableClosureCapture()}")
     println("[uninitialized_local_first_assignment_copies_source]")
     caseUninitializedLocalFirstAssignmentCopiesSource()
@@ -1224,6 +1228,25 @@ fun main() {
 private class ScopeFunctionFixtureBuilder {
     var x: Int = 0
     var y: Int = 0
+}
+
+private class GenericHigherOrderExtensionBox
+private fun <T> GenericHigherOrderExtensionBox.run2(action: () -> T): T = action()
+private fun caseGenericHigherOrderExtensionLambdaResult() {
+    GenericHigherOrderExtensionBox().run2 { println("unit") }
+    val n: Int = GenericHigherOrderExtensionBox().run2 { 40 + 2 }
+    println(n)
+}
+
+private fun caseCapturedOuterLetLambdaValue() {
+    val outer = 10
+    val s: String = "hi"
+    val r = s.let { it + ":" + outer.toString() }
+    println(r)
+
+    val n: String? = "hello"
+    val q = n?.let { it + ":" + outer.toString() }
+    println(q ?: "null")
 }
 
 private fun caseCodegenCompilesScopeFunctions() {
