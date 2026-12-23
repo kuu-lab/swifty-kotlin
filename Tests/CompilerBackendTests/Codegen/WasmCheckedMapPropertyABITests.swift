@@ -4,10 +4,10 @@ import RuntimeABI
 import Testing
 
 @Suite
-struct WasmCheckedMapSizeABITests {
-    @Test
-    func declaredCheckedSizeProducesRealHelperWithNormalReceiverABI() throws {
-        let spec = try #require(RuntimeABISpec.byName["__kk_map_size_checked"])
+struct WasmCheckedMapPropertyABITests {
+    @Test(arguments: ["__kk_map_size_checked", "__kk_map_entries_checked"])
+    func declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: String) throws {
+        let spec = try #require(RuntimeABISpec.byName[name])
         #expect(spec.isThrowing)
         #expect(spec.parameters.filter { !$0.isThrownResult }.count == 1)
 
@@ -19,7 +19,7 @@ struct WasmCheckedMapSizeABITests {
         let result = arena.appendTemporary(type: types.intType)
         let function = KIRFunction(
             symbol: SymbolID(rawValue: 1),
-            name: interner.intern("readMapSize"),
+            name: interner.intern("readMapProperty"),
             params: [KIRParameter(symbol: receiverSymbol, type: types.anyType)],
             returnType: types.intType,
             body: [

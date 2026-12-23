@@ -546,6 +546,7 @@ private fun caseNullableAutoCloseableUse() {
         if (resource == null) "missing" else "bad"
     }
     println(missingResult)
+    println(missing?.use { "unexpected safe block" } ?: "safe skipped")
     println("closed:" + closed)
 
     val present: AutoCloseable? = AutoCloseable {
@@ -637,7 +638,37 @@ private fun caseArtifactThrowableSubclassToString() {
     println(overriddenAny.toString())
 }
 
+inline fun fixtureCapturedInvokeBlock(block: () -> Int): Int = block()
+inline fun fixtureCapturedNested(block: () -> Int): Int = fixtureCapturedInvokeBlock(block)
+
+fun fixtureCapturedCapturedResult(): Int {
+    val captured = 5
+    try {
+        return fixtureCapturedNested { captured + 2 }
+    } finally {
+        println("finally")
+    }
+}
+
+fun fixtureCapturedCaughtResult(): Int {
+    try {
+        return fixtureCapturedNested { throw IllegalStateException("boom") }
+    } catch (e: IllegalStateException) {
+        println("caught")
+        return -1
+    } finally {
+        println("finally")
+    }
+}
+
+private fun caseFixtureInlineCapturedTryFinally() {
+    println(fixtureCapturedCapturedResult())
+    println(fixtureCapturedCaughtResult())
+}
+
 fun main() {
+    println("[inline_captured_try_finally]")
+    caseFixtureInlineCapturedTryFinally()
     println("[throw_from_inline_return_cleanup]")
     caseThrowFromInlineReturnCleanup()
     println("[artifact_throwable_subclass_to_string]")
