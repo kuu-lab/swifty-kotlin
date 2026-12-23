@@ -286,24 +286,22 @@ extension CallTypeChecker {
         }
 
         let receiverElementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
-        if calleeName == knownNames.copyOf, args.indices.contains(0) {
-            inferArrayMemberIntArgument(args[0].expr, ctx: ctx, locals: &locals)
+        if calleeName == knownNames.get, let argument = args.first {
+            if let label = argument.label, label != interner.intern("index") {
+                sema.diagnostics.error(
+                    "KSWIFTK-SEMA-0002",
+                    "No viable overload found for call.",
+                    range: ctx.ast.arena.exprRange(argument.expr)
+                )
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            }
+            inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
+        } else if calleeName == knownNames.copyOf, let firstArgument = args.first {
+            inferArrayMemberIntArgument(firstArgument.expr, ctx: ctx, locals: &locals)
         } else if calleeName == knownNames.copyOfRange {
             for argument in args {
                 inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
             }
-        }
-        // The accumulator of `fold`/`foldIndexed` takes the type of the initial
-        // value: typing it as `Any` makes a primitive accumulator arrive at the
-        // operator lowering as a reference, so `DoubleArray.fold(0.0) { a, b -> a + b }`
-        // reinterprets the accumulator's raw word as an Int.
-        if (calleeName == knownNames.fold || calleeName == knownNames.foldIndexed), args.indices.contains(0) {
-            _ = driver.inferExpr(
-                args[0].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: nil
-            )
         }
         if let expectation = arrayMemberLambdaExpectation(
             calleeName: calleeName,
