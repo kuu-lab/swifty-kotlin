@@ -3844,6 +3844,26 @@ private fun caseStringDispatch() {
     println(matchesPattern("abc1", pattern))
 }
 
+fun reduceEdgeCharSequenceOrNull(value: CharSequence): Char? {
+    return value.reduceOrNull { acc, ch -> if (ch == 'b') ch else acc }
+}
+
+private fun caseTextReduceOrNull() {
+    println(reduceEdgeCharSequenceOrNull("abc") ?: 'x')
+    println("abcd".reduceOrNull { acc, ch -> if (acc == 'a') acc else ch } ?: 'x')
+    println("".reduceOrNull { acc, ch -> acc } ?: 'x')
+}
+
+private fun caseTextIndexOfAnyDefaults() {
+    val text = "Kotlin"
+    println(text.indexOfAny(charArrayOf('t', 'K')))
+    println(text.indexOfAny(charArrayOf('t', 'K'), 2))
+    println(text.indexOfAny(listOf("otl", "zz")))
+    println(text.indexOfAny(listOf("otl"), 2))
+    println("abc".indexOfAny(charArrayOf('x')))
+    println("abc".indexOfAny(listOf("bc")))
+}
+
 private fun Char.code(): Int = this.code + 10
 private fun Char.implicitCode(): Int = code
 
@@ -3947,6 +3967,8 @@ fun main() {
     caseEdgeStringHOFPartition()
     println("[edge_string_hofreduce]")
     caseEdgeStringHOFReduce()
+    println("[text_reduce_or_null_edges]")
+    caseTextReduceOrNull()
     println("[edge_string_hoftake_drop_while]")
     caseEdgeStringHOFTakeDropWhile()
     println("[edge_string_pure_kotlin_accessors]")
@@ -3991,6 +4013,8 @@ fun main() {
     caseEdgeKotlinTextIndexOfAnyCharsEdgeCases()
     println("[edge_kotlin_text_index_of_any_strings_edge_cases]")
     caseEdgeKotlinTextIndexOfAnyStringsEdgeCases()
+    println("[text_index_of_any_defaults]")
+    caseTextIndexOfAnyDefaults()
     println("[edge_kotlin_text_last_index_of_any_chars_edge_cases]")
     caseEdgeKotlinTextLastIndexOfAnyCharsEdgeCases()
     println("[edge_kotlin_text_last_index_of_any_strings_edge_cases]")
