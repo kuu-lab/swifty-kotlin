@@ -81,7 +81,7 @@ jvm_own_reference_marker() {
 
 jvm_uses_only_official_runtime() {
   case "$1" in
-    standalone-class|official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime) return 0 ;;
+    standalone-class|official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime|official-class-with-embedded-reference) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -274,6 +274,115 @@ run_jvm_official_runtime_parity() {
   echo "PASS $file (JVM official-runtime parity, $profile)"
 }
 
+# The Swift runM10 class contract. Never put reference user code on the
+# candidate classpath: only the Kotlin classes bundled by kotlinc are shared.
+run_jvm_embedded_reference_parity() (
+  local file="$1" dir="$2" variant compiler stock java
+  if [[ -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" || "$dir" == *:* ]]; then
+    echo "FAIL $file (embedded-reference parity uses fixed compiler options and classpaths)"
+    return 1
+  fi
+  # Preserve caller-relative tool paths when stock kotlinc runs inside the case.
+  compiler="$(command -v "$KSWIFTC")" || return 1
+  stock="$(command -v "$KOTLINC")" || return 1
+  java="$(command -v "$JAVA_BIN")" || return 1
+  [[ "$compiler" == /* ]] || compiler="$PWD/$compiler"
+  [[ "$stock" == /* ]] || stock="$PWD/$stock"
+  [[ "$java" == /* ]] || java="$PWD/$java"
+  cp "$file" "$dir/hello.kt" || return 1
+  cd "$dir" || return 1
+  dir="$(pwd -P)" || return 1
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$compiler" --emit class -m JVMTest -jvm-target 1.8 \
+      "$dir/hello.kt" -o "$dir/classes" >candidate-compile.out 2>candidate-compile.err; then
+    echo "FAIL $file (kswiftc embedded-reference parity compilation)"
+    sed -n '1,80p' candidate-compile.err
+    return 1
+  fi
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$stock" hello.kt -include-runtime -d reference.jar \
+      >reference-compile.out 2>reference-compile.err; then
+    echo "FAIL $file (embedded reference producer compilation)"
+    sed -n '1,80p' reference-compile.err
+    return 1
+  fi
+  if ! UNZIP= UNZIPOPT= unzip -qq reference.jar 'kotlin/*.class' -d official-runtime >/dev/null 2>extract.err; then
+    echo "FAIL $file (extracting Kotlin classes from embedded reference)"
+    sed -n '1,80p' extract.err
+    return 1
+  fi
+  for variant in candidate reference; do
+    local launch=()
+    if [[ "$variant" == candidate ]]; then
+      launch=(-cp "$dir/classes:$dir/official-runtime" HelloKt)
+    else
+      launch=(-jar "$dir/reference.jar")
+    fi
+    if ! run_with_timeout "$RUN_TIMEOUT" "$java" -Xverify:all -Dfile.encoding=UTF-8 "${launch[@]}" \
+        >"$variant.stdout" 2>"$variant.err" || ! only_jvm_launcher_notes "$variant.err"; then
+      echo "FAIL $file ($variant nonzero exit or unexpected stderr)"
+      sed -n '1,80p' "$variant.err"
+      return 1
+    fi
+  done
+  if ! cmp -s reference.stdout candidate.stdout; then
+    echo "FAIL $file (embedded-reference parity stdout differs)"
+    diff -u reference.stdout candidate.stdout || true
+    return 1
+  fi
+  echo "PASS $file (JVM official-runtime parity, official-class-with-embedded-reference)"
+)
+
+# The M22 class fixture compiles once without a classpath. Its identical
+# classes must run against both runtimes; recompiling for either runtime
+# would skip the no-compile-classpath contract.
+run_jvm_m22_blank_class_dual_runtime() {
+  local file="$1" dir="$2" official tag classpath
+  if [[ -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" ]]; then
+    echo "FAIL $file (M22 dual-runtime parity uses fixed compiler options and classpaths)"
+    return 1
+  fi
+  official="$(official_jvm_runtime "$file")" || return 1
+  if [[ "$dir" == *:* || "$JVM_STDLIB" == *:* || "$official" != *.jar:*.jar || "${official#*:}" == *:* ]]; then
+    echo "FAIL $file (ambiguous JVM dual-runtime classpath)"
+    return 1
+  fi
+  if [[ "$JVM_STDLIB" -ef "${official%%:*}" || "$JVM_STDLIB" -ef "${official#*:}" ]]; then
+    echo "FAIL $file (M22 dual-runtime parity requires distinct own and official runtimes)"
+    return 1
+  fi
+  cp "$file" "$dir/main.kt" || return 1
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
+      "$dir/main.kt" -o "$dir/classes" >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
+    echo "FAIL $file (M22 dual-runtime candidate compilation)"
+    sed -n '1,80p' "$dir/candidate-compile.err"
+    return 1
+  fi
+  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/main.kt" -d "$dir/reference.jar" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
+    echo "FAIL $file (M22 dual-runtime reference compilation)"
+    sed -n '1,80p' "$dir/reference-compile.err"
+    return 1
+  fi
+  for tag in reference candidate-own candidate-official; do
+    case "$tag" in
+      reference) classpath="$dir/reference.jar:$official" ;;
+      candidate-own) classpath="$dir/classes:$JVM_STDLIB" ;;
+      candidate-official) classpath="$dir/classes:$official" ;;
+    esac
+    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 -cp "$classpath" MainKt \
+        >"$dir/$tag.stdout" 2>"$dir/$tag.err" || ! only_jvm_launcher_notes "$dir/$tag.err"; then
+      echo "FAIL $file ($tag nonzero exit or unexpected stderr)"
+      sed -n '1,80p' "$dir/$tag.err"
+      return 1
+    fi
+    if [[ "$tag" != reference ]] && ! cmp -s "$dir/reference.stdout" "$dir/$tag.stdout"; then
+      echo "FAIL $file ($tag stdout differs)"
+      diff -u "$dir/reference.stdout" "$dir/$tag.stdout" || true
+      return 1
+    fi
+  done
+  echo "PASS $file (JVM runtime parity, m22-blank-class-dual-runtime)"
+}
+
 # Preserve the two producers in the parameterized M22 repository-stdlib tests.
 # This lane consumes existing adjacent .out fixtures; never manufactures one or
 # silently promotes either compiler's output into the fixed oracle.
@@ -403,6 +512,10 @@ run_jvm_runtime_parity() {
       run_jvm_m22_own_runtime "$file" "$dir" "$mode"
       return $?
       ;;
+    m22-blank-class-dual-runtime)
+      run_jvm_m22_blank_class_dual_runtime "$file" "$dir"
+      return $?
+      ;;
   esac
   local official candidate reference pairing artifact runtime tag
   case "$mode" in class|jar) ;; *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)"; return 1 ;; esac
@@ -468,7 +581,9 @@ run_case() {
       return 1
     fi
     if [[ -n "$xfail_reason" ]]; then echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)"; return 1; fi
-    if jvm_uses_only_official_runtime "$parity_mode"; then
+    if [[ "$parity_mode" == official-class-with-embedded-reference ]]; then
+      run_jvm_embedded_reference_parity "$file" "$dir"
+    elif jvm_uses_only_official_runtime "$parity_mode"; then
       run_jvm_official_runtime_parity "$file" "$dir" "$parity_mode"
     else
       run_jvm_runtime_parity "$file" "$dir" "$parity_mode"

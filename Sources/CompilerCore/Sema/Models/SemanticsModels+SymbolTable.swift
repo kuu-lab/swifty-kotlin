@@ -381,6 +381,7 @@ public final class SymbolTable {
     /// Bumped when expect/actual links or typealias targets change; TypeSystem
     /// validates its nominal subtype caches against this version.
     private var nominalLinkMutationVersionStorage: UInt64 = 0
+    private var genericMetadataMutationVersionStorage: UInt64 = 0
     /// Actual functions inherit call-site defaults from their paired expect
     /// declaration, whose source AST owns the expressions and default stub.
     private var expectActualDefaultArgumentOwners: [SymbolID: SymbolID] = [:]
@@ -561,6 +562,7 @@ public final class SymbolTable {
         worker.delegateHasProvideDelegate = delegateHasProvideDelegate
         worker.expectActualLinks = expectActualLinks
         worker.nominalLinkMutationVersionStorage = nominalLinkMutationVersionStorage
+        worker.genericMetadataMutationVersionStorage = genericMetadataMutationVersionStorage
         worker.expectActualDefaultArgumentOwners = expectActualDefaultArgumentOwners
         worker.contractNonNullEffects = contractNonNullEffects
         worker.contractImplicationEffects = contractImplicationEffects
@@ -1749,7 +1751,11 @@ public final class SymbolTable {
     }
 
     public func setSupertypeTypeArgs(_ args: [TypeArg], for child: SymbolID, supertype parent: SymbolID) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard supertypeTypeArgsMap[child]?[parent] != args else { return }
         supertypeTypeArgsMap[child, default: [:]][parent] = args
+        genericMetadataMutationVersionStorage &+= 1
     }
 
     func markExtensionFunctionTypeSupertype(_ symbol: SymbolID) {
@@ -2202,7 +2208,11 @@ public final class SymbolTable {
         for bound in bounds where !uniqueBounds.contains(bound) {
             uniqueBounds.append(bound)
         }
+        lock.lock()
+        defer { lock.unlock() }
+        guard typeParameterUpperBoundsMap[symbol] != uniqueBounds else { return }
         typeParameterUpperBoundsMap[symbol] = uniqueBounds
+        genericMetadataMutationVersionStorage &+= 1
     }
 
     public func typeParameterUpperBound(for symbol: SymbolID) -> TypeID? {
@@ -2492,6 +2502,12 @@ public final class SymbolTable {
         lock.lock()
         defer { lock.unlock() }
         return expectActualLinks[expect]
+    }
+
+    var genericMetadataMutationVersion: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return genericMetadataMutationVersionStorage
     }
 
     var nominalLinkMutationVersion: UInt64 {
