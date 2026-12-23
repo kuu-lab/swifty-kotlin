@@ -2,6 +2,9 @@
 
 package kotlin.collections
 
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.internal.KsSymbolName
 import kotlin.random.Random
 
@@ -280,6 +283,42 @@ public fun UShortArray.asIterable(): Iterable<UShort> = this.asList()
 public fun UIntArray.asIterable(): Iterable<UInt> = this.asList()
 @ExperimentalUnsignedTypes
 public fun ULongArray.asIterable(): Iterable<ULong> = this.asList()
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+@OptIn(ExperimentalContracts::class)
+public inline fun UByteArray.getOrElse(index: Int, defaultValue: (Int) -> UByte): UByte {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return if (index >= 0 && index < size) this[index] else defaultValue(index)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+@OptIn(ExperimentalContracts::class)
+public inline fun UShortArray.getOrElse(index: Int, defaultValue: (Int) -> UShort): UShort {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return if (index >= 0 && index < size) this[index] else defaultValue(index)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+@OptIn(ExperimentalContracts::class)
+public inline fun UIntArray.getOrElse(index: Int, defaultValue: (Int) -> UInt): UInt {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return if (index >= 0 && index < size) this[index] else defaultValue(index)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+@OptIn(ExperimentalContracts::class)
+public inline fun ULongArray.getOrElse(index: Int, defaultValue: (Int) -> ULong): ULong {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return if (index >= 0 && index < size) this[index] else defaultValue(index)
+}
 
 @ExperimentalUnsignedTypes
 public fun UByteArray.random(): UByte = random(Random.Default)
