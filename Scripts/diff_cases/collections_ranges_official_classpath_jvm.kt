@@ -86,6 +86,20 @@ private fun caseClosedFloatingPointRangesSupportContains() {
     observeClosedFloatingPointRangesSupportContains(floatRange.contains(2.0f))
 }
 
+private fun ClosedFloatingPointRange<Double>.start(): String = "extension:" + start
+private fun ClosedFloatingPointRange<Float>.endInclusive(): String = "extension:" + endInclusive
+
+private fun caseTypedFloatingRangeEndpoints() {
+    val doubles: ClosedFloatingPointRange<Double> = 1.0..3.0
+    val floats: ClosedFloatingPointRange<Float> = 1f..3f
+    println(doubles.start)
+    println(floats.endInclusive)
+    println(doubles.start())
+    println(floats.endInclusive())
+    println(doubles.lessThanOrEquals(2.0, 3.0))
+    println(floats.lessThanOrEquals(3f, 2f))
+}
+
 private val rowsDelegatedGetOrDefaultUsesOverriddenGet = mutableListOf<String>()
 private fun <T> observeDelegatedGetOrDefaultUsesOverriddenGet(value: T) {
     val text = value.toString()
@@ -461,6 +475,8 @@ fun main() {
     rowsClosedFloatingPointRangesSupportContains.clear()
     caseClosedFloatingPointRangesSupportContains()
     check(rowsClosedFloatingPointRangesSupportContains == listOf("true", "false", "true", "false", "true", "true", "true", "true"))
+    println("[typed_floating_range_endpoints]")
+    caseTypedFloatingRangeEndpoints()
     println("[declared_open_range_interface_dispatch]")
     caseDeclaredOpenRangeInterfaceDispatch()
     println("[int_range_nominal_interfaces]")
