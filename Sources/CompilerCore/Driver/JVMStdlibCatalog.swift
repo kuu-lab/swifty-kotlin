@@ -2,7 +2,7 @@ import Foundation
 
 package enum JVMStdlibCatalog {
     private static let rangeFunctionIdentifiers: Set<String> = ["reversed", "step", "contains", "all"]
-    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "CharRange", "IntProgression", "CharProgression"]
+    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "LongRange", "CharRange", "IntProgression", "LongProgression", "CharProgression"]
 
     struct Manifest: Decodable {
         let schemaVersion: Int
@@ -114,7 +114,6 @@ package enum JVMStdlibCatalog {
     private static func isKotlinPathDeclaration(_ path: String) -> Bool {
         path.hasPrefix("kotlin/io/path/")
             || path == "declarations/KotlinIoPath.kt"
-            || path == "declarations/PathPredicates.kt"
     }
 
     private static func sourceReferences(to identifiers: Set<String>, in ctx: CompilationContext) -> Set<String> {
