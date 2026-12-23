@@ -2673,6 +2673,12 @@ fun main() {
     case_sequence_flatmap_callbacks()
     println("[sequence_predicate_index_traversal]")
     caseSequencePredicateIndexTraversal()
+    println("[sequence_natural_sort_traversal]")
+    caseSequenceNaturalSortTraversal()
+    println("[sequence_natural_sort_failures]")
+    caseSequenceNaturalSortFailures()
+    println("[sequence_natural_sort_local_extensions]")
+    caseSequenceNaturalSortLocalExtensions()
     println("[edge_sequence_terminal_ops]")
     caseEdgeSequenceTerminalOps()
     println("[edge_sequence_first_variants_unbounded]")
@@ -2690,6 +2696,63 @@ private fun case_sequence_flatmap_callbacks() {
     fun collect(transform: (Int) -> Iterable<Int>): List<Int> =
         sequenceOf(1, 2).flatMap(transform).toList()
     println(collect { listOf(it * 2) })
+}
+
+private data class NaturalSequenceRank(val key: Int, val name: String) : Comparable<NaturalSequenceRank> {
+    override fun compareTo(other: NaturalSequenceRank): Int = key.compareTo(other.key)
+}
+
+private fun caseSequenceNaturalSortTraversal() {
+    val input = mutableListOf(
+        NaturalSequenceRank(2, "a"),
+        NaturalSequenceRank(1, "b"),
+        NaturalSequenceRank(2, "c")
+    )
+    var reads = 0
+    val source = input.asSequence().map { reads++; it }
+    val asc = source.sorted()
+    val desc = source.sortedDescending()
+    println("created:$reads")
+    val first = asc.iterator()
+    println("iterator:$reads:${first.next().name}")
+    println("asc:${asc.toList().map { it.name }}:$reads")
+    println("desc:${desc.toList().map { it.name }}:$reads")
+    input.add(NaturalSequenceRank(0, "d"))
+    println("changed:${asc.toList().map { it.name }}:$reads")
+    println("empty:${emptySequence<Int>().sorted().toList()}:${emptySequence<Int>().sortedDescending().toList()}")
+}
+
+private fun caseSequenceNaturalSortFailures() {
+    for (descending in listOf(false, true)) {
+        var reads = 0
+        val source = sequenceOf(1, 2).map {
+            reads++
+            if (it == 2) throw IllegalStateException("source")
+            it
+        }
+        val sorted = if (descending) source.sortedDescending() else source.sorted()
+        println("deferred:$reads")
+        try {
+            sorted.iterator()
+            println("unexpected")
+        } catch (failure: IllegalStateException) {
+            println("caught:${failure.message}:$reads")
+        }
+    }
+    val once = sequenceOf(2, 1).constrainOnce().sorted()
+    println("once:${once.toList()}")
+    try {
+        println(once.toList())
+    } catch (_: IllegalStateException) {
+        println("once-caught")
+    }
+}
+
+private fun caseSequenceNaturalSortLocalExtensions() {
+    fun Sequence<Int>.sorted(): String = "local-sort"
+    fun Sequence<Int>.sortedDescending(): String = "local-desc"
+    println(sequenceOf(1, 2, 3).sorted())
+    println(sequenceOf(1, 2, 3).sortedDescending())
 }
 
 private fun caseSequencePredicateIndexTraversal() {
