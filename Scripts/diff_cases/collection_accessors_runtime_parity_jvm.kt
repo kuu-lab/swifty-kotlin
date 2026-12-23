@@ -261,7 +261,32 @@ private fun caseArrayAsIterableLiveView() {
     )
 }
 
+private fun casePrecompiledSnapshotCollection() {
+    val values = listOf(4, 9)
+    println(values.getOrNull(-1))
+    println(values.getOrNull(1))
+    println(values.getOrNull(2))
+    val nullable: Iterable<String?> = listOf("task", null)
+    println(null in nullable)
+    println("absent" in nullable)
+    val ids = values.toIntArray()
+    println((ids + 16).joinToString())
+    println((ids + intArrayOf(16, 25)).joinToString())
+    println(ids.joinToString())
+}
+
+private fun casePrecompiledPrimitiveCollectionConversion() {
+    println(listOf<Float>(1.5f, -0.0f, Float.NaN).toFloatArray().contentToString())
+    println(listOf<Byte>(-128, 127).toByteArray().contentToString())
+    println(listOf(1L, Long.MAX_VALUE).toLongArray().contentToString())
+    println(emptyList<Float>().toFloatArray().size)
+}
+
 fun main() {
+    println("[PrecompiledSnapshotCollection]")
+    casePrecompiledSnapshotCollection()
+    println("[PrecompiledPrimitiveCollectionConversion]")
+    casePrecompiledPrimitiveCollectionConversion()
     println("[collection_plus_and_minus_element]")
     caseCollectionPlusAndMinusElements()
     println("[nullable_collection_or_empty]")
