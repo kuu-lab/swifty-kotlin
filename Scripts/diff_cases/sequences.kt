@@ -2347,7 +2347,61 @@ private fun caseMigratedSequenceBuilderRewrite() {
     }.toList())
 }
 
+private fun fixtureSequenceIndexOfFindsTheFirstOccurrence() {
+    val values = sequenceOf(10, 20, 10, 30)
+    println(values.indexOf(10))
+    println(values.indexOf(20))
+    println(values.indexOf(99))
+}
+
+private fun fixtureSequenceSingleRejectsInvalidCardinality() {
+    try {
+        sequenceOf(1, 2).single()
+        println("missing-multiple")
+    } catch (e: IllegalArgumentException) {
+        println("multiple: IAE")
+    } catch (e: NoSuchElementException) {
+        println("multiple: NSE")
+    } catch (e: Exception) {
+        println("multiple: Exception")
+    } catch (e: Throwable) {
+        println("multiple: Throwable")
+    }
+
+    try {
+        emptySequence<Int>().single()
+        println("missing-empty")
+    } catch (e: IllegalArgumentException) {
+        println("empty: IAE")
+    } catch (e: NoSuchElementException) {
+        println("empty: NSE")
+    } catch (e: Exception) {
+        println("empty: Exception")
+    } catch (e: Throwable) {
+        println("empty: Throwable")
+    }
+}
+
+private fun fixtureSequencePlusMinusChooseCollectionAndElementOverloads() {
+    println(sequenceOf(1, 2, 2, 3).plus(sequenceOf(4)).toList())
+    println(sequenceOf(1, 2, 2, 3).plus(listOf(4)).toList())
+    println(sequenceOf(1, 2, 2, 3).plus(arrayOf(4)).toList())
+    println(sequenceOf(1, 2, 2, 3).plus(4).toList())
+    println(sequenceOf(1, 2, 2, 3).plusElement(4).toList())
+    println(sequenceOf(1, 2, 2, 3).plus(setOf(4)).toList())
+
+
+}
+
+private fun caseFixtureSequencesTerminalAndCollectionOperations() {
+    fixtureSequenceIndexOfFindsTheFirstOccurrence()
+    fixtureSequenceSingleRejectsInvalidCardinality()
+    fixtureSequencePlusMinusChooseCollectionAndElementOverloads()
+}
+
 fun main() {
+    println("[sequences_terminal_and_collection_operations]")
+    caseFixtureSequencesTerminalAndCollectionOperations()
     println("[migrated_sequence_builder_rewrite]")
     caseMigratedSequenceBuilderRewrite()
 
