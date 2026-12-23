@@ -312,6 +312,28 @@ private fun caseUserFunctionsShadowBuilderNames() {
     observeCaseLine(iterator { 43 })
 }
 
+private fun multilineIdentity(x: Int): Int = x
+private fun caseMultilineDelimitedBinaryExpressions() {
+    println(if (1
+        == 1) 7 else 9)
+    println((2
+        + 3
+        * 4))
+    println(multilineIdentity(10
+        - 3))
+    val values = intArrayOf(10, 20)
+    println(values[0
+        + 1])
+    val n = 1
+    + 2
+    println(n)
+    println(multilineIdentity({
+        val x = 4
+        + 5
+        x
+    }()))
+}
+
 private fun caseTailrecExplicitReturnsInsideExpressionChildren() {
     observeCaseLine(whileCondition(100000))
     observeCaseLine(doCondition(100000))
@@ -1570,6 +1592,8 @@ fun main() {
     standaloneOutput = ""
     caseUserFunctionsShadowBuilderNames()
     if (!standaloneOutput.equals("42\n43\n")) throw IllegalStateException("Unexpected user_functions_shadow_builder_names output")
+    println("[multiline_delimited_binary_expressions]")
+    caseMultilineDelimitedBinaryExpressions()
     println("[tailrec_explicit_returns_inside_expression_children]")
     standaloneOutput = ""
     caseTailrecExplicitReturnsInsideExpressionChildren()
