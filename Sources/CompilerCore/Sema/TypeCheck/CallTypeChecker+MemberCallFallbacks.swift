@@ -121,41 +121,6 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        guard !isClassNameReceiver else {
-            return nil
-        }
-        let regexSymbol = sema.symbols.lookup(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            interner.intern("Regex"),
-        ])
-        let matchResultSymbol = sema.symbols.lookup(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            interner.intern("MatchResult"),
-        ])
-        let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        if let regexSymbol {
-            let regexType = sema.types.make(.classType(ClassType(
-                classSymbol: regexSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            if nonNullReceiverType == regexType {
-                if calleeName == knownNames.pattern, args.isEmpty {
-                    let resultType = sema.types.stringType
-                    let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-                    sema.bindings.bindExprType(id, type: finalType)
-                    return finalType
-                }
-            }
-        }
-
         return nil
     }
 
