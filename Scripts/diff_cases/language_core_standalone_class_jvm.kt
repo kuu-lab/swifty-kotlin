@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Original JVM class-only launch must have no Kotlin runtime classpath.
 // DIFF_JVM_RUNTIME_PARITY: standalone-class
 
+@file:OptIn(StandaloneScopeExampleExperimental::class)
+
 import java.lang.ref.WeakReference
 import java.util.ArrayDeque
 import java.util.HashMap as JavaHashMap
@@ -1890,7 +1892,32 @@ class StandaloneReceiver2Offset(private val offset: Int) {
 }
 private fun caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers() { StandaloneReceiver2Offset(10).run(StandaloneReceiver2Offset(4)); StandaloneReceiver2Owner(10).run(StandaloneReceiver2Owner(4)) }
 
+fun Char.code(): Int { print("F"); return this.code + 10 }
+operator fun Int.invoke(): Int = this + 1000
+fun Char.standaloneScopeImplicit(): Int = code()
+fun Char.category(): Int = 20
+fun Char.directionality(): Int = 30
+fun standaloneScopeSource(): Char { print("R"); return 'a' }
+private fun caseCharPropertyNamesPreserveUserExtensionInvocations() {
+    println('a'.code())
+    println('a'.code)
+    println(standaloneScopeSource().code())
+    val present: Char? = 'b'
+    val absent: Char? = null
+    println(present?.code()); println(absent?.code())
+    println('a'.category()); println('a'.directionality())
+    println('a'.standaloneScopeImplicit())
+}
+
+@RequiresOptIn annotation class StandaloneScopeExampleExperimental
+@StandaloneScopeExampleExperimental fun standaloneScopeChecked(): Int = 42
+private fun caseFileOptInEnablesExperimentalCalls() { println(standaloneScopeChecked()) }
+
 fun main() {
+    println("[char_property_names_preserve_user_extension_invocations]")
+    caseCharPropertyNamesPreserveUserExtensionInvocations()
+    println("[file_opt_in_enables_experimental_calls]")
+    caseFileOptInEnablesExperimentalCalls()
     println("[callable_properties_separate_dispatch_and_function_receivers]")
     caseCallablePropertiesSeparateDispatchAndFunctionReceivers()
     println("[member_extensions_prefer_their_own_receiver_for_unqualified_members]")
