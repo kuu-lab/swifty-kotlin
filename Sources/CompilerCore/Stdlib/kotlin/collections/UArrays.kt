@@ -2,6 +2,9 @@
 
 package kotlin.collections
 
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.internal.KsSymbolName
 import kotlin.random.Random
 
@@ -242,6 +245,46 @@ public val ULongArray.lastIndex: Int get() = this.size - 1
 @ExperimentalUnsignedTypes
 public val ULongArray.indices: IntRange get() = 0..this.lastIndex
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.slice(indices: Iterable<Int>): List<UByte> {
+    val result = mutableListOf<UByte>()
+    for (index in indices) {
+        result.add(this[index])
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.slice(indices: Iterable<Int>): List<UShort> {
+    val result = mutableListOf<UShort>()
+    for (index in indices) {
+        result.add(this[index])
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.slice(indices: Iterable<Int>): List<UInt> {
+    val result = mutableListOf<UInt>()
+    for (index in indices) {
+        result.add(this[index])
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.slice(indices: Iterable<Int>): List<ULong> {
+    val result = mutableListOf<ULong>()
+    for (index in indices) {
+        result.add(this[index])
+    }
+    return result
+}
+
 @ExperimentalUnsignedTypes
 public fun UByteArray.toList(): List<UByte> = __kkUByteArrayToList(this)
 @ExperimentalUnsignedTypes
@@ -254,6 +297,38 @@ public fun ULongArray.toList(): List<ULong> = __kkULongArrayToList(this)
 // RF-LOWER-CALL-013: reuse the type-correct `toList` above instead of the
 // generic `kk_array_toMutableList` bridge, which boxed unsigned elements as
 // signed (ULong.MAX_VALUE printed as -1).
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.dropLast(n: Int): List<UByte> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().take(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.dropLast(n: Int): List<UShort> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().take(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.dropLast(n: Int): List<UInt> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().take(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.dropLast(n: Int): List<ULong> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().take(size - n)
+}
+
 @ExperimentalUnsignedTypes
 public fun UByteArray.toMutableList(): MutableList<UByte> = this.toList().toMutableList()
 @ExperimentalUnsignedTypes
@@ -262,6 +337,34 @@ public fun UShortArray.toMutableList(): MutableList<UShort> = this.toList().toMu
 public fun UIntArray.toMutableList(): MutableList<UInt> = this.toList().toMutableList()
 @ExperimentalUnsignedTypes
 public fun ULongArray.toMutableList(): MutableList<ULong> = this.toList().toMutableList()
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.slice(indices: IntRange): List<UByte> {
+    if (indices.isEmpty()) return emptyList()
+    return copyOfRange(indices.start, indices.endInclusive + 1).asList()
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.slice(indices: IntRange): List<UShort> {
+    if (indices.isEmpty()) return emptyList()
+    return copyOfRange(indices.start, indices.endInclusive + 1).asList()
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.slice(indices: IntRange): List<UInt> {
+    if (indices.isEmpty()) return emptyList()
+    return copyOfRange(indices.start, indices.endInclusive + 1).asList()
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.slice(indices: IntRange): List<ULong> {
+    if (indices.isEmpty()) return emptyList()
+    return copyOfRange(indices.start, indices.endInclusive + 1).asList()
+}
 
 @ExperimentalUnsignedTypes
 public fun UByteArray.asList(): List<UByte> = __kkUByteArrayAsList(this)
@@ -272,6 +375,38 @@ public fun UIntArray.asList(): List<UInt> = __kkUIntArrayAsList(this)
 @ExperimentalUnsignedTypes
 public fun ULongArray.asList(): List<ULong> = __kkULongArrayAsList(this)
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.drop(n: Int): List<UByte> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().takeLast(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.drop(n: Int): List<UShort> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().takeLast(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.drop(n: Int): List<UInt> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().takeLast(size - n)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.drop(n: Int): List<ULong> {
+    require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n >= size) return emptyList()
+    return asList().takeLast(size - n)
+}
+
 @ExperimentalUnsignedTypes
 public fun UByteArray.asIterable(): Iterable<UByte> = this.asList()
 @ExperimentalUnsignedTypes
@@ -280,6 +415,42 @@ public fun UShortArray.asIterable(): Iterable<UShort> = this.asList()
 public fun UIntArray.asIterable(): Iterable<UInt> = this.asList()
 @ExperimentalUnsignedTypes
 public fun ULongArray.asIterable(): Iterable<ULong> = this.asList()
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+@OptIn(ExperimentalContracts::class)
+public inline fun UByteArray.getOrElse(index: Int, defaultValue: (Int) -> UByte): UByte {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return if (index >= 0 && index < size) this[index] else defaultValue(index)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+@OptIn(ExperimentalContracts::class)
+public inline fun UShortArray.getOrElse(index: Int, defaultValue: (Int) -> UShort): UShort {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return if (index >= 0 && index < size) this[index] else defaultValue(index)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+@OptIn(ExperimentalContracts::class)
+public inline fun UIntArray.getOrElse(index: Int, defaultValue: (Int) -> UInt): UInt {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return if (index >= 0 && index < size) this[index] else defaultValue(index)
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+@OptIn(ExperimentalContracts::class)
+public inline fun ULongArray.getOrElse(index: Int, defaultValue: (Int) -> ULong): ULong {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return if (index >= 0 && index < size) this[index] else defaultValue(index)
+}
 
 @ExperimentalUnsignedTypes
 public fun UByteArray.random(): UByte = random(Random.Default)
@@ -353,6 +524,22 @@ public fun ULongArray.randomOrNull(random: Random): ULong? {
     return this[random.nextInt(size)]
 }
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.takeLast(n: Int): List<UByte> = asList().takeLast(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.takeLast(n: Int): List<UShort> = asList().takeLast(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.takeLast(n: Int): List<UInt> = asList().takeLast(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.takeLast(n: Int): List<ULong> = asList().takeLast(n)
+
 @ExperimentalUnsignedTypes
 public fun UByteArray.toSet(): Set<UByte> = asList().toSet()
 @ExperimentalUnsignedTypes
@@ -361,3 +548,19 @@ public fun UShortArray.toSet(): Set<UShort> = asList().toSet()
 public fun UIntArray.toSet(): Set<UInt> = asList().toSet()
 @ExperimentalUnsignedTypes
 public fun ULongArray.toSet(): Set<ULong> = asList().toSet()
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UByteArray.take(n: Int): List<UByte> = asList().take(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UShortArray.take(n: Int): List<UShort> = asList().take(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun UIntArray.take(n: Int): List<UInt> = asList().take(n)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public fun ULongArray.take(n: Int): List<ULong> = asList().take(n)

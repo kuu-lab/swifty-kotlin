@@ -1,4 +1,4 @@
-import ParserProofs.WasmUnsignedRangeIntrinsic
+import ParserProofs.WasmRuntimeShimPlanning
 
 namespace ParserProofs.Runtime.WasmUnsignedRangeIntrinsic
 
