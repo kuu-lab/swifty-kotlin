@@ -440,7 +440,7 @@ jobs:
       - name: Build release kswiftc
         env:
           SWIFT_BUILD_JOBS: "4"
-          SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+          SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency -Xswiftc -gline-tables-only -Xcc -gline-tables-only -Xlinker --compress-debug-sections=zstd
         run: swift build -c release --product kswiftc -j "$SWIFT_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
       - name: Build packaged Native stdlib
         run: |
@@ -461,6 +461,11 @@ jobs:
           archive_path="$RUNNER_TEMP/$archive_name"
           release_bin_dir="$(swift build -c release --show-bin-path)"
           test -x "$release_bin_dir/kswiftc"
+          if command -v llvm-strip >/dev/null 2>&1; then
+            llvm-strip --strip-debug "$release_bin_dir/kswiftc"
+          elif command -v strip >/dev/null 2>&1; then
+            strip --strip-debug "$release_bin_dir/kswiftc"
+          fi
           tar -I 'zstd -T0 -1' -cf "$archive_path" -C "$release_bin_dir" .
           (
             cd "$RUNNER_TEMP"
