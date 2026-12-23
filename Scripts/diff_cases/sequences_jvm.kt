@@ -163,6 +163,22 @@ private fun case_sequence_edge_cases() {
 }
 
 // KSP-651: source-backed sequence factory overloads and lifecycle semantics.
+private fun exitFromFind(values: Sequence<Int>): Int {
+    values.find { if (it == 2) return 42; false }
+    return -1
+}
+private fun case_sequence_inline_find() {
+    var reads = 0
+    val source = sequenceOf(1, 2, 3).map { reads++; it }
+    println(source.find { it == 2 })
+    println(reads)
+    println(source.find { it == 9 })
+    println(reads)
+    println(emptySequence<Int>().find { true })
+    println(sequenceOf<String?>(null, "one").find { it == null })
+    println(exitFromFind(sequenceOf(1,2,3)))
+}
+
 private fun case_sequence_factories_source_backed() {
     val repeated = generateSequence({
         10
@@ -398,6 +414,23 @@ private fun case_sequence_of_generate() {
     println(chained)
 }
 
+private fun <T> Iterator<T>.identityThroughReceiver(): Iterator<T> = iterator()
+private fun case_iterator_identity_scope() {
+    val iter = listOf<Int?>(1, null, 3).iterator()
+    val view = iter.iterator()
+    println(iter === view)
+    println(iter === iter.identityThroughReceiver())
+    println(view.next())
+    println(iter.next())
+    val rest = mutableListOf<Int?>()
+    for (item in iter) rest.add(item)
+    println(rest)
+    println(view.hasNext())
+    val list = listOf(4, 5)
+    println(list.iterator().next())
+    println(list.iterator() === list.iterator())
+}
+
 private fun case_sequence_single() {
     println(sequenceOf(42).single())
     println(sequenceOf("only").single())
@@ -443,6 +476,19 @@ private fun case_sequence_sum() {
     println(sequenceOf(1, 2, 3, 4).sum())
     println(emptySequence<Int>().sum())
     println(sequenceOf(-3, 5, -2).sum())
+    println(sequenceOf<Byte>(127, 1).sum())
+    println(sequenceOf<Short>(32767, 1).sum())
+    println(sequenceOf(Int.MAX_VALUE, 1).sum())
+    println(sequenceOf(Long.MAX_VALUE, 1L).sum())
+    println(sequenceOf(1.5f, 2.0f).sum())
+    println(sequenceOf(1.5, 2.0).sum())
+    println(sequenceOf(Float.NaN, 1.0f).sum().isNaN())
+    println(sequenceOf(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY).sum().isNaN())
+    var reads = 0
+    val traced = sequenceOf(1, 2).onEach { reads++ }
+    println(reads)
+    println(traced.sum())
+    println(reads)
 }
 
 private fun case_sequence_sumby() {
@@ -616,6 +662,10 @@ private fun case_sequence_views_laziness_and_once() {
     val once = source.constrainOnce()
     println("${source.iteratorCalls}/${source.nextCalls}")
     val first = once.iterator()
+    println("${source.iteratorCalls}/${source.nextCalls}")
+    println(first.hasNext())
+    println(first.hasNext())
+    println("${source.iteratorCalls}/${source.nextCalls}")
     println(first.next())
     println(rejectSecond(once))
     println("${source.iteratorCalls}/${source.nextCalls}")
@@ -623,6 +673,14 @@ private fun case_sequence_views_laziness_and_once() {
     val adapted = raw.asSequence()
     println(adapted.toList())
     println(rejectSecond(adapted))
+
+    val shortSource = CountingSequence(listOf("x", "y", "z"))
+    val shortOnce = shortSource.constrainOnce()
+    val mapped = shortOnce.map { it.uppercase() }.take(1)
+    println("${shortSource.iteratorCalls}/${shortSource.nextCalls}")
+    println(mapped.toList())
+    println("${shortSource.iteratorCalls}/${shortSource.nextCalls}")
+    println(rejectSecond(shortOnce))
 }
 
 private fun case_sequence_materialization() {
@@ -662,7 +720,27 @@ private fun case_sequence_scalar_terminals() {
     try { source.single(); println("unexpected") } catch (_: IllegalArgumentException) { println("many-single") }
 }
 
+private fun <T> Sequence<T>.identityThroughReceiver(): Sequence<T> = asSequence()
+private fun case_sequence_identity_view() {
+    val source = sequenceOf<Int?>(1, null, 3)
+    val direct = source.asSequence()
+    println(source === direct)
+    println(source === source.identityThroughReceiver())
+    println(direct.toList())
+    var reads = 0
+    val lazy = sequenceOf(4, 5).map { reads++; it }
+    val view = lazy.asSequence()
+    println(lazy === view)
+    println(reads)
+    println(view.toList())
+    println(reads)
+    val iteratorSequence = listOf(7, 8).iterator().asSequence()
+    println(iteratorSequence.toList())
+}
+
 fun main() {
+    println("[sequence_identity_view]")
+    case_sequence_identity_view()
     println("[sequence_scalar_terminals]")
     case_sequence_scalar_terminals()
     println("[sequence_materialization]")
@@ -683,6 +761,8 @@ fun main() {
     case_sequence_drop_distinct_zip()
     println("[sequence_edge_cases]")
     case_sequence_edge_cases()
+    println("[sequence_inline_find]")
+    case_sequence_inline_find()
     println("[sequence_factories_source_backed]")
     case_sequence_factories_source_backed()
     println("[sequence_forEach_flatMap]")
@@ -697,6 +777,8 @@ fun main() {
     case_sequence_nested_transform_lazy()
     println("[sequence_of_generate]")
     case_sequence_of_generate()
+    println("[iterator_identity_scope]")
+    case_iterator_identity_scope()
     println("[sequence_single]")
     case_sequence_single()
     println("[sequence_single_or_null]")

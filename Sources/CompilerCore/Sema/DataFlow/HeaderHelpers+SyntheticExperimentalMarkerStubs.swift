@@ -12,14 +12,19 @@ extension DataFlowSemaPhase {
         )
         let kotlinPkgSymbol = symbols.lookup(fqName: kotlinPkg) ?? .invalid
 
-        registerSyntheticExperimentalMarker(
-            named: "ExperimentalVersionOverloading",
-            packageFQName: kotlinPkg,
-            packageSymbol: kotlinPkgSymbol,
-            severity: "ERROR",
-            symbols: symbols,
-            interner: interner
-        )
+        let versionOverloading = interner.intern("ExperimentalVersionOverloading")
+        // The annotation's contract is a normal Kotlin declaration. Keep the
+        // synthetic form only when compiling without that declaration.
+        if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(fqName: kotlinPkg + [versionOverloading]) {
+            registerSyntheticExperimentalMarker(
+                named: "ExperimentalVersionOverloading",
+                packageFQName: kotlinPkg,
+                packageSymbol: kotlinPkgSymbol,
+                severity: "ERROR",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         let kotlinExperimentalPkg = ensurePackage(
             path: ["kotlin", "experimental"],

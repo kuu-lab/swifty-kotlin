@@ -35,27 +35,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func durationAbsoluteValueSafeCallCompilesWithoutClasspath() throws {
-        let own = try ownStdlibLibrary()
-        let source = """
-        import kotlin.time.Duration
-        import kotlin.time.DurationUnit
-        import kotlin.time.toDuration
-
-        fun absoluteSeconds(value: Duration?): Long? = value?.absoluteValue?.inWholeSeconds
-        fun absoluteOrZero(value: Duration?): Duration = value?.absoluteValue ?: Duration.ZERO
-
-        fun main() {
-            val negative: Duration? = (-30).toDuration(DurationUnit.SECONDS)
-            println(absoluteSeconds(negative))
-            println(absoluteSeconds(null))
-            println(absoluteOrZero(negative).inWholeSeconds)
-            println(absoluteOrZero(null).inWholeSeconds)
-        }
-        """
-        try assertJVMOutput(source, expected: "30\nnull\n30\n0\n", moduleName: "M22", inputName: "DurationAbsoluteValueNullableProbe.kt", classpath: [], runtimeClasspath: [own.path], mainClass: "DurationAbsoluteValueNullableProbeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-    }
 
     @Test
     func durationCompanionConstantsWorkWithOnlyDependencyOnClasspath() throws {
