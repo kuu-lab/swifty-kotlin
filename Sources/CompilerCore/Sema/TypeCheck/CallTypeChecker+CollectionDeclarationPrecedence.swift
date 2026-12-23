@@ -1,4 +1,38 @@
 extension CallTypeChecker {
+    /// Eager natural sorting has complete library declarations. Keep the
+    /// old inference path only where the declarations are unavailable, not
+    /// when an argument is invalid or a nearer extension has a different
+    /// signature.
+    func prefersDeclaredEagerNaturalSort(
+        named calleeName: InternedString,
+        receiverID: ExprID,
+        receiverType: TypeID,
+        ctx: TypeInferenceContext,
+        locals: LocalBindings
+    ) -> Bool {
+        let sema = ctx.sema
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
+        guard calleeName == knownNames.sorted || calleeName == knownNames.sortedDescending else {
+            return false
+        }
+        if case .superRef = ctx.ast.arena.expr(receiverID) { return false }
+        let classification = ReceiverClassifier(sema: sema, interner: ctx.interner).classify(
+            receiverID: receiverID, receiverType: receiverType, ast: ctx.ast
+        )
+        guard !classification.isSequenceReceiver, !classification.isArrayReceiver,
+              classification.isIterableReceiver || classification.isCollectionReceiver
+        else { return false }
+        let candidates = collectExtensionCallCandidates(
+            named: calleeName, memberLookupType: receiverType, isSuperCall: false,
+            supertypeSymbols: [], ctx: ctx, locals: locals,
+            sema: sema, interner: ctx.interner
+        )
+        return ctx.filterByVisibility(candidates).visible.contains {
+            sema.symbols.isSourceBackedSymbol($0)
+                && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: sema.symbols)
+        }
+    }
+
     /// The caller supplies its already-visible candidate tier. Do not turn
     /// "there is a source declaration somewhere" into permission to bypass
     /// either scope lookup or legacy recovery for incomplete overloads.

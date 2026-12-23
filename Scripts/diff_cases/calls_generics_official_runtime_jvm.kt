@@ -412,7 +412,71 @@ private fun caseM11LoweredCallableSignaturesAndClassInitialization() {
     val base: M11CallableBase = Impl(); println(base.echo(Token(7))); println(Token(1).many())
 }
 
+private fun caseM16GenericCaptureLayoutAndNestedObjects() {
+    val a = m16Box(1); val b = m16Box("text"); println(a.get()); println(b.get())
+    val x = m16MutableBox(2); val y = m16MutableBox("before")
+    x.set(7); y.set("after"); println(x.get()); println(y.get()); println(x.matches(7)); println(y.matches(null))
+    val p = m16Nested<Int, String?>(); println(p.first(1)); println(p.second(null)); println(p.first("wrong"))
+    val inner = M16Outer(4).Inner()
+    val f: (Int) -> Int = inner::add; println(f(3))
+    println(m16MemberReference<Int, String>()("wrong")); println(m16MemberReference<String, String>()("yes")); println(m16MemberReference<String?, String?>()(null))
+    val e = 5.m16Self(); val g = "word".m16Self(); println(e.get()); println(g.get())
+}
+interface M16Box<T> { fun get(): T }
+inline fun <reified T> m16Box(value: T): M16Box<T> = object: M16Box<T> { override fun get(): T = value }
+interface M16Mutable<T> { fun get(): T; fun set(value: T); fun matches(v: Any?): Boolean }
+inline fun <reified T> m16MutableBox(value: T): M16Mutable<T> {
+    var current = value
+    return object: M16Mutable<T> {
+        override fun get(): T = current
+        override fun set(value: T) { current = value }
+        override fun matches(v: Any?): Boolean = v is T
+    }
+}
+interface M16Dual { fun first(v: Any?): Boolean; fun second(v: Any?): Boolean }
+inline fun <reified A, reified B> m16Nested(): M16Dual {
+    val outer = object: M16Dual {
+        override fun first(v: Any?): Boolean = v is A
+        override fun second(v: Any?): Boolean {
+            val inner = object { fun test(): Boolean = v is B }
+            return inner.test()
+        }
+    }
+    return outer
+}
+inline fun <reified A, reified B> m16MemberReference(): (B) -> Boolean {
+    val target = object { inline fun <reified C> matches(v: C): Boolean = v is A }
+    return target::matches
+}
+inline fun <reified T> T.m16Self(): M16Box<Any?> = object: M16Box<Any?> { override fun get(): Any? = this@m16Self }
+class M16Outer(val value: Int) {
+    inner class Inner { inline fun <reified T> add(n: T): Int = if (n is Int) value + n else 0 }
+}
+
+fun interface M16Action { fun run(value: String): String }
+inline fun <reified T> m16Cast(v: Any?): T = v as T
+inline fun <reified T> m16Identity(v: T): T = v
+inline fun <reified T> m16Label(sample: T, klass: kotlin.reflect.KClass<*> = T::class): String? = klass.simpleName
+inline fun <reified U> m16Factory(): (U) -> String? = ::m16Label
+interface M16Names { val eager: String; fun ref(): (Any?) -> Any? }
+inline fun <reified T> m16Names(): M16Names = object: M16Names {
+    override val eager = T::class.java.name
+    override fun ref(): (Any?) -> T = ::m16Cast
+}
+private fun caseM16SAMDefaultTokensAndReferenceEquality() {
+    val action: M16Action = M16Action(::m16Identity); println(action.run("sam"))
+    println(m16Factory<String>()("x")); println(m16Factory<Int>()(1))
+    val a: (String) -> String = ::m16Identity; val b: (Int) -> Int = ::m16Identity
+    println(a == b)
+    val n = m16Names<Array<Int>>(); println(n.eager)
+    println((n.ref()(arrayOf(1)) as Array<Int>)[0])
+}
+
 fun main() {
+    println("[m16_generic_capture_layout]")
+    caseM16GenericCaptureLayoutAndNestedObjects()
+    println("[m16_sam_default_tokens_and_reference_equality]")
+    caseM16SAMDefaultTokensAndReferenceEquality()
     println("[m11_aliases_callable_reflection]")
     caseM11AliasesAndCallableReflection()
     println("[m11_callable_signatures_class_init]")
