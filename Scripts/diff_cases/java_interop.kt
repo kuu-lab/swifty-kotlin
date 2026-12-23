@@ -187,6 +187,28 @@ private fun caseKUU2296JavaNoSuchElementException() {
     }
 }
 
+private fun caseMessageDigestIsEqualComparisonContract() {
+    val digest = java.security.MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())
+    val copy = digest.copyOf()
+    val differentFirst = digest.copyOf()
+    differentFirst[0] = (differentFirst[0] + 1).toByte()
+    val differentLast = digest.copyOf()
+    differentLast[15] = (differentLast[15] + 1).toByte()
+    val shorter = digest.copyOfRange(0, 15)
+    val longer = digest + byteArrayOf(0)
+
+    println(java.security.MessageDigest.isEqual(digest, copy))
+    println(java.security.MessageDigest.isEqual(digest, digest))
+    println(java.security.MessageDigest.isEqual(digest, differentFirst))
+    println(java.security.MessageDigest.isEqual(digest, differentLast))
+    println(java.security.MessageDigest.isEqual(digest, shorter))
+    println(java.security.MessageDigest.isEqual(digest, longer))
+    println(java.security.MessageDigest.isEqual(null, null))
+    println(java.security.MessageDigest.isEqual(digest, null))
+    println(java.security.MessageDigest.isEqual(null, digest))
+    println(java.security.MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
+}
+
 fun main() {
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
@@ -210,6 +232,8 @@ fun main() {
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+    println("[message_digest_is_equal]")
+    caseMessageDigestIsEqualComparisonContract()
 }
 
 private fun caseJavaUtilRandomMembers() {
