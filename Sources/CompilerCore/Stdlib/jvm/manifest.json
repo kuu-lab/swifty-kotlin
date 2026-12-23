@@ -5,6 +5,7 @@
     "kotlin/Pair/Pair.kt",
     "kotlin/Function.kt",
     "kotlin/ExperimentalStdlibApi.kt",
+    "kotlin/OptIn.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/Unit.kt",
@@ -844,9 +845,10 @@
       "onlyForStdlibBuild": false
     },
     {
-      "path": "declarations/OptIn.kt",
+      "path": "kotlin/OptIn.kt",
       "virtualPath": "<kswiftk-jvm>/opt-in.kt",
-      "excludeFromStdlibBuild": false
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
     },
     {
       "path": "declarations/ArraySequenceFunctions.kt",
