@@ -63,6 +63,15 @@ struct ProjectedReceiverVariancePolicyTests {
         #expect(fixture.allows(fixture.function("kotlin.collections.List.\(member)")) == (member != "maxBy"))
     }
 
+    @Test
+    func retiredListMaxByOrNullLinkDoesNotGrantUnsafeVariance() {
+        let fixture = Fixture()
+        let lookalike = fixture.function("user.collections.List.maxByOrNull")
+        fixture.sema.symbols.setExternalLinkName("kk_list_maxByOrNull", for: lookalike)
+        #expect(!fixture.allows(lookalike))
+        #expect(fixture.allows(fixture.function("kotlin.collections.List.maxByOrNull")))
+    }
+
     @Test(arguments: ["maxOf", "minOf", "minOfOrNull", "maxWithOrNull", "minWithOrNull"])
     func retiredListValueAndComparatorLinksDoNotGrantUnsafeVariance(member: String) {
         let fixture = Fixture()
