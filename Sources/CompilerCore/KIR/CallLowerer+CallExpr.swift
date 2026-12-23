@@ -308,8 +308,6 @@ extension CallLowerer {
 
         if let loweredTypeOf = lowerTypeOfCallExpr(
             exprID,
-            calleeExpr: calleeExpr,
-            ast: ast,
             sema: sema,
             arena: arena,
             interner: interner,
