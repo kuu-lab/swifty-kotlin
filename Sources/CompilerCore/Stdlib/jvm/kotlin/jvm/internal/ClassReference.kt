@@ -2,7 +2,7 @@ package kotlin.jvm.internal
 import kotlin.reflect.*
 import kotlin.reflect.jvm.internal.*
 
-class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
+class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     private val metadata: RuntimeMetadata get() = RuntimeMetadata(jClass)
     private val flags: Int get() = metadata.root.number(1)
     override val simpleName: String? get() {
