@@ -678,17 +678,6 @@ extension CallTypeChecker {
             )))
         }
 
-        if isListReceiver || isSetReceiver,
-           isSetReturningCollectionBinaryMember(memberName, interner: interner),
-           let setSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsSetFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: setSymbol,
-                args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-
         if memberName == knownNames.withIndex,
            let iterableSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsIterableFQName),
            let indexedValueSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIndexedValueFQName)

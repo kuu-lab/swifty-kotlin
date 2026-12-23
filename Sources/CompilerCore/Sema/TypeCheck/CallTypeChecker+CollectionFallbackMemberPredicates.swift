@@ -58,14 +58,6 @@ extension CallTypeChecker {
         }
     }
 
-    func isSetReturningCollectionBinaryMember(
-        _ memberName: InternedString,
-        interner: StringInterner
-    ) -> Bool {
-        let knownNames = KnownCompilerNames(interner: interner)
-        return knownNames.setReturningCollectionBinaryMembers.contains(memberName)
-    }
-
     func isSupportedCollectionFallbackMember(
         _ memberName: InternedString,
         isIterableReceiver: Bool,
@@ -136,9 +128,6 @@ extension CallTypeChecker {
         if mapOnlyMembers.contains(memberName) {
             return isMapReceiver
         }
-        if isSetReturningCollectionBinaryMember(memberName, interner: interner) {
-            return isListReceiver || isSetReceiver
-        }
         if mutableListOnlyMembers.contains(memberName) {
             return isMutableListReceiver
         }
@@ -199,9 +188,6 @@ extension CallTypeChecker {
         {
             return isMapReceiver
         }
-        if isSetReturningCollectionBinaryMember(memberName, interner: interner) {
-            return isListReceiver || isSetReceiver
-        }
         return collectionReturningMembers.contains(memberName)
     }
 
@@ -236,9 +222,6 @@ extension CallTypeChecker {
         )
         if surfaceSpecs.contains(where: { $0.arity.accepts(argCount) }) {
             return true
-        }
-        if isSetReturningCollectionBinaryMember(memberName, interner: interner) {
-            return (isListReceiver || isSetReceiver) && argCount == 1
         }
         if isMapReceiver, !knownNames.mapMembers.contains(memberName) {
             return false
