@@ -229,6 +229,32 @@ inline fun <reified T> reifiedInlineCastCaughtRuntimeReifiedCast(value: Any?): T
     return value as T
 }
 
+private inline fun <reified T> exceptionCaseReifiedCastOrNull(value: Any?): T? {
+    return try {
+        value as T
+    } catch (e: ClassCastException) {
+        val message = e.message ?: ""
+        val describesFailedCast = message.contains("cannot be cast") &&
+            message.contains("Int") && message.contains("String")
+        println("logged: $describesFailedCast")
+        null
+    }
+}
+
+private fun caseInlineReifiedCastTypedCatch() {
+    println(exceptionCaseReifiedCastOrNull<String>(42))
+    println(exceptionCaseReifiedCastOrNull<String>("ok"))
+}
+
+private fun caseCapturedRequirementMessage() {
+    val suffix = "value"
+    try {
+        require(false) { suffix }
+    } catch (e: Throwable) {
+        println(e)
+    }
+}
+
 private fun caseReifiedInlineCastCaughtRuntime() {
     try {
         reifiedInlineCastCaughtRuntimeReifiedCast<String>(42)
@@ -456,6 +482,24 @@ private fun caseThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch() {
     println("done")
 }
 
+private fun <R> useThroughCallback(resource: java.io.Closeable, block: (java.io.Closeable) -> R): R =
+    resource.use(block)
+
+private fun caseCloseableCallbackSuppression() {
+    val primary = Throwable("callback")
+    val close = Throwable("close")
+    val resource = object : java.io.Closeable {
+        override fun close() { throw close }
+    }
+    try {
+        useThroughCallback(resource) { throw primary }
+    } catch (caught: Throwable) {
+        val suppressed = caught.suppressed
+        println(if (caught === primary) "primary" else "wrong failure")
+        println(if (suppressed.size == 1 && suppressed[0] === close) "close suppressed" else "missing suppression")
+    }
+}
+
 private fun caseAutoCloseableFactory() {
     var closed = 0
     val resource: AutoCloseable = AutoCloseable {
@@ -589,6 +633,10 @@ fun main() {
     caseInlineLambdaCastCaughtRuntime()
     println("[inline_function_try_catch_expanded_lambda]")
     caseInlineFunctionTryCatchExpandedLambda()
+    println("[inline_reified_cast_typed_catch]")
+    caseInlineReifiedCastTypedCatch()
+    println("[captured_requirement_message]")
+    caseCapturedRequirementMessage()
     caseKuu4545ErasedCreateFailureToString()
     caseThrowableMessageAndCauseVirtualDispatch()
     println("[inline_function_internal_catch_lambda_exception]")
@@ -603,6 +651,8 @@ fun main() {
     caseNestedTryFinallyInnerBeforeOuterCatch()
     println("[throwing_call_in_catch_body_runs_finally_before_outer_catch]")
     caseThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch()
+    println("[closeable_callback_suppression]")
+    caseCloseableCallbackSuppression()
     println("[auto_closeable_factory]")
     caseAutoCloseableFactory()
     println("[nullable_auto_closeable_use]")

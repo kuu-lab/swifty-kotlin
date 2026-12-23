@@ -14,8 +14,6 @@ import kotlin.jvm.internal.__jvmUppercase
 import kotlin.jvm.internal.__jvmLowercase
 import kotlin.jvm.internal.__jvmStringFormat
 import kotlin.jvm.internal.__jvmStringFormatLocale
-import kotlin.jvm.internal.__jvmIsLowerChar
-import kotlin.jvm.internal.__jvmTitleChar
 import kotlin.jvm.internal.__jvmIndexOf
 import kotlin.jvm.internal.__jvmLastIndexOf
 import kotlin.jvm.internal.__jvmStringRegionMatches
@@ -34,7 +32,7 @@ public fun String.format(vararg args: Any?): String = __jvmStringFormat(this, ar
 public fun String.format(locale: java.util.Locale?, vararg args: Any?): String =
     __jvmStringFormatLocale(locale, this, args)
 
-public fun CharSequence.indices(): IntRange = 0..this.length - 1
+public val CharSequence.indices: IntRange get() = 0..this.length - 1
 
 public fun CharSequence.lineSequence(): Sequence<String> {
     val source = this
@@ -115,25 +113,6 @@ public fun CharSequence.last(): Char {
 public fun CharSequence.firstOrNull(): Char? = if (this.length == 0) null else this[0]
 public fun CharSequence.lastOrNull(): Char? = if (this.length == 0) null else this[this.length - 1]
 
-private fun checkCount(n: Int) {
-    if (n < 0) throw IllegalArgumentException("Requested character count $n is less than zero.")
-}
-public fun String.take(n: Int): String {
-    checkCount(n)
-    return __jvmSubstring(this, 0, if (n < this.length) n else this.length)
-}
-public fun String.takeLast(n: Int): String {
-    checkCount(n)
-    return __jvmSubstring(this, if (n < this.length) this.length - n else 0, this.length)
-}
-public fun String.drop(n: Int): String {
-    checkCount(n)
-    return __jvmSubstring(this, if (n < this.length) n else this.length, this.length)
-}
-public fun String.dropLast(n: Int): String {
-    checkCount(n)
-    return __jvmSubstring(this, 0, if (n < this.length) this.length - n else 0)
-}
 public fun String.slice(indices: IntRange): String {
     if (indices.isEmpty()) return ""
     return __jvmSubstring(this, indices.start, indices.endInclusive + 1)
@@ -152,23 +131,6 @@ public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
     }
     return result.toString()
 }
-public fun String.padStart(length: Int, padChar: Char = ' '): String {
-    if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")
-    if (length <= this.length) return this
-    val result = StringBuilder()
-    var n = this.length
-    while (n < length) { result.append(padChar); n++ }
-    result.append(this)
-    return result.toString()
-}
-public fun String.padEnd(length: Int, padChar: Char = ' '): String {
-    if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")
-    if (length <= this.length) return this
-    val result = StringBuilder(this)
-    var n = this.length
-    while (n < length) { result.append(padChar); n++ }
-    return result.toString()
-}
 public fun CharSequence.repeat(n: Int): String {
     if (n < 0) throw IllegalArgumentException("Count 'n' must be non-negative, but was $n.")
     val result = StringBuilder()
@@ -180,22 +142,6 @@ public fun String.uppercase(): String = __jvmUppercase(this, __jvmRootLocale())
 public fun String.lowercase(): String = __jvmLowercase(this, __jvmRootLocale())
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
 public fun String.toLowerCase(): String = __jvmLowercase(this, java.util.Locale.getDefault())
-@Deprecated("Use replaceFirstChar instead.")
-public fun String.capitalize(): String {
-    if (this.length == 0) return this
-    val first = this[0]
-    if (!__jvmIsLowerChar(first)) return this
-    val title = __jvmTitleChar(first)
-    val upper = __jvmUpperChar(first)
-    val capitalizedFirst = if (title != upper) title.toString() else first.toString().uppercase()
-    return capitalizedFirst + __jvmSubstring(this, 1, this.length)
-}
-
-@Deprecated("Use replaceFirstChar instead.")
-public fun String.decapitalize(): String {
-    if (this.length == 0) return this
-    return __jvmLowerChar(this[0]).toString() + __jvmSubstring(this, 1, this.length)
-}
 
 @SinceKotlin("1.5")
 @OptIn(ExperimentalTypeInference::class)
@@ -225,13 +171,6 @@ public fun String.reversed(): String {
     return builder.reverse().toString()
 }
 public fun String?.toBoolean(): Boolean = this != null && __jvmEqualsIgnoreCase(this, "true")
-public fun String.toBooleanStrict(): Boolean {
-    if (this == "true") return true
-    if (this == "false") return false
-    throw IllegalArgumentException("The string doesn't represent a boolean value: $this")
-}
-public fun String.toBooleanStrictOrNull(): Boolean? = if (this == "true") true else if (this == "false") false else null
-
 public fun String.toByte(radix: Int = 10): Byte = __jvmParseByte(this, checkRadix(radix))
 public fun String.toByteOrNull(radix: Int = 10): Byte? {
     checkRadix(radix)
@@ -487,86 +426,6 @@ public fun String.trimEnd(vararg chars: Char): String {
     return __jvmSubstring(this, 0, end)
 }
 
-public fun String.substringBefore(delimiter: String, missingDelimiterValue: String = this): String {
-    val index = this.indexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, 0, index)
-}
-
-public fun String.substringBefore(delimiter: Char, missingDelimiterValue: String = this): String {
-    val index = this.indexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, 0, index)
-}
-
-public fun String.substringAfter(delimiter: String, missingDelimiterValue: String = this): String {
-    val index = this.indexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, index + delimiter.length, this.length)
-}
-
-public fun String.substringAfter(delimiter: Char, missingDelimiterValue: String = this): String {
-    val index = this.indexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, index + 1, this.length)
-}
-
-public fun String.substringBeforeLast(delimiter: String, missingDelimiterValue: String = this): String {
-    val index = this.lastIndexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, 0, index)
-}
-
-public fun String.substringBeforeLast(delimiter: Char, missingDelimiterValue: String = this): String {
-    val index = this.lastIndexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, 0, index)
-}
-
-public fun String.substringAfterLast(delimiter: String, missingDelimiterValue: String = this): String {
-    val index = this.lastIndexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, index + delimiter.length, this.length)
-}
-
-public fun String.substringAfterLast(delimiter: Char, missingDelimiterValue: String = this): String {
-    val index = this.lastIndexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, index + 1, this.length)
-}
-
-public fun String.replaceBefore(delimiter: String, replacement: String, missingDelimiterValue: String = this): String {
-    val index = this.indexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else replacement + __jvmSubstring(this, index, this.length)
-}
-
-public fun String.replaceBefore(delimiter: Char, replacement: String, missingDelimiterValue: String = this): String {
-    val index = this.indexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else replacement + __jvmSubstring(this, index, this.length)
-}
-
-public fun String.replaceAfter(delimiter: String, replacement: String, missingDelimiterValue: String = this): String {
-    val index = this.indexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, 0, index + delimiter.length) + replacement
-}
-
-public fun String.replaceAfter(delimiter: Char, replacement: String, missingDelimiterValue: String = this): String {
-    val index = this.indexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, 0, index + 1) + replacement
-}
-
-public fun String.replaceBeforeLast(delimiter: String, replacement: String, missingDelimiterValue: String = this): String {
-    val index = this.lastIndexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else replacement + __jvmSubstring(this, index, this.length)
-}
-
-public fun String.replaceBeforeLast(delimiter: Char, replacement: String, missingDelimiterValue: String = this): String {
-    val index = this.lastIndexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else replacement + __jvmSubstring(this, index, this.length)
-}
-
-public fun String.replaceAfterLast(delimiter: String, replacement: String, missingDelimiterValue: String = this): String {
-    val index = this.lastIndexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, 0, index + delimiter.length) + replacement
-}
-
-public fun String.replaceAfterLast(delimiter: Char, replacement: String, missingDelimiterValue: String = this): String {
-    val index = this.lastIndexOf(delimiter)
-    return if (index < 0) missingDelimiterValue else __jvmSubstring(this, 0, index + 1) + replacement
-}
-
 public fun String.replace(oldValue: String, newValue: String, ignoreCase: Boolean = false): String {
     var found = this.indexOf(oldValue, 0, ignoreCase)
     if (found < 0) return this
@@ -602,24 +461,6 @@ public fun String.replaceFirst(oldChar: Char, newChar: Char, ignoreCase: Boolean
     if (found < 0) return this
     return __jvmSubstring(this, 0, found) + newChar + __jvmSubstring(this, found + 1, this.length)
 }
-public fun String.compareTo(other: String, ignoreCase: Boolean = false): Int {
-    val limit = if (this.length < other.length) this.length else other.length
-    var index = 0
-    while (index < limit) {
-        var a = this[index]
-        var b = other[index]
-        if (a != b) {
-            if (ignoreCase) {
-                a = __jvmLowerChar(__jvmUpperChar(a))
-                b = __jvmLowerChar(__jvmUpperChar(b))
-            }
-            if (a != b) return a.code - b.code
-        }
-        index++
-    }
-    return this.length - other.length
-}
-
 public fun String.trim(): String = (this as CharSequence).trim().toString()
 public fun String.trimStart(): String = (this as CharSequence).trimStart().toString()
 public fun String.trimEnd(): String = (this as CharSequence).trimEnd().toString()
@@ -643,3 +484,48 @@ public fun String.encodeToByteArray(startIndex: Int = 0, endIndex: Int = this.le
     }
     return __jvmUtf8Bytes(substring(startIndex, endIndex), "UTF-8")
 }
+
+// Match the inline consumer declarations in declarations/TrimPredicates.kt.
+public inline fun CharSequence.trim(predicate: (Char) -> Boolean): CharSequence {
+    var startIndex = 0
+    var endIndex = length - 1
+    var startFound = false
+    while (startIndex <= endIndex) {
+        val index = if (!startFound) startIndex else endIndex
+        val match = predicate(this[index])
+        if (!startFound) {
+            if (!match) startFound = true else startIndex += 1
+        } else {
+            if (!match) break else endIndex -= 1
+        }
+    }
+    return this.subSequence(startIndex, endIndex + 1)
+}
+
+public inline fun CharSequence.trimStart(predicate: (Char) -> Boolean): CharSequence {
+    val endIndex = length
+    var index = 0
+    while (index < endIndex) {
+        if (!predicate(this[index])) return this.subSequence(index, length)
+        index += 1
+    }
+    return ""
+}
+
+public inline fun CharSequence.trimEnd(predicate: (Char) -> Boolean): CharSequence {
+    var index = length - 1
+    while (index >= 0) {
+        if (!predicate(this[index])) return this.subSequence(0, index + 1)
+        index -= 1
+    }
+    return ""
+}
+
+public inline fun String.trim(predicate: (Char) -> Boolean): String =
+    (this as CharSequence).trim(predicate).toString()
+
+public inline fun String.trimStart(predicate: (Char) -> Boolean): String =
+    (this as CharSequence).trimStart(predicate).toString()
+
+public inline fun String.trimEnd(predicate: (Char) -> Boolean): String =
+    (this as CharSequence).trimEnd(predicate).toString()
