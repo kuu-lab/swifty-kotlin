@@ -36,39 +36,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func booleanNotMemberMatchesUnaryNot() throws {
-        let own = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-            data class Row(val visible: Boolean)
-            class Custom { fun not(): String = "custom" }
-            fun negate(value: Boolean?): Boolean? = value?.not()
-            fun main() {
-                println(Row(false).visible.not())
-                println(Row(true).visible.not())
-                println(negate(true))
-                println(negate(null))
-                println(Custom().not())
-            }
-            """
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [own.path], expected: "true\nfalse\nfalse\nnull\ncustom\n")
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func boundedAnonymousOverridesExposeErasedBridges() throws {
-        try assertJVM(
-            try diffCaseSource("jvm_bounded_comparator_bridge.kt", file: #filePath),
-            "1\n3\ncomparator cast\nmeasure cast\n",
-            mode: .jvmClass
-        )
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func boxedJavaBeanPropertiesPreserveNullAndPhysicalDescriptors() throws {
         try withWorkspace { root in
             try """

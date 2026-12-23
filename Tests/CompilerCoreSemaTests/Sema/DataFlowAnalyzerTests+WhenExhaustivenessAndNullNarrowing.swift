@@ -4,6 +4,32 @@ import Testing
 @testable import CompilerTestSupport
 
 extension DataFlowAnalyzerTests {
+    @Test func generatedWhenCoverageInputPreservesActionFlags() throws {
+        let positive = try #require(LeanParser.whenCoverageInputActions(
+            kind: .isCheck, checksSubject: true, hasTargetType: true
+        ))
+        let negated = try #require(LeanParser.whenCoverageInputActions(
+            kind: .isCheck, checksSubject: true, hasTargetType: true, isNegated: true
+        ))
+        let guarded = try #require(LeanParser.whenCoverageInputActions(
+            kind: .isCheck, checksSubject: true, hasTargetType: true, isNegated: true, isGuarded: true
+        ))
+        let truth = try #require(LeanParser.whenCoverageInputActions(
+            kind: .booleanLiteral, valueIsTrue: true, conditionTypeIsBoolean: true
+        ))
+        let noBooleanType = try #require(LeanParser.whenCoverageInputActions(
+            kind: .booleanLiteral, valueIsTrue: true
+        ))
+        let null = try #require(LeanParser.whenCoverageInputActions(kind: .nullLiteral))
+        #expect(positive == [.positiveTypeCheck])
+        #expect(negated == [.negatedTypeCheck])
+        #expect(guarded.isEmpty)
+        #expect(truth == [.trueCase, .symbolName])
+        #expect(noBooleanType == [.symbolName])
+        #expect(null == [.nullCase])
+        #expect(WhenCoverageInputPlanScalar(resolve: { _ in nil }) == nil)
+    }
+
     @Test func testCapturedSealedUpperBoundIsUsedForWhenExhaustiveness() {
         let analyzer = DataFlowAnalyzer()
         let (sema, symbols, types, interner) = makeSemaModule()

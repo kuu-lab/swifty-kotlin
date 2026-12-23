@@ -14,8 +14,6 @@ import kotlin.jvm.internal.__jvmUppercase
 import kotlin.jvm.internal.__jvmLowercase
 import kotlin.jvm.internal.__jvmStringFormat
 import kotlin.jvm.internal.__jvmStringFormatLocale
-import kotlin.jvm.internal.__jvmIsLowerChar
-import kotlin.jvm.internal.__jvmTitleChar
 import kotlin.jvm.internal.__jvmIndexOf
 import kotlin.jvm.internal.__jvmLastIndexOf
 import kotlin.jvm.internal.__jvmStringRegionMatches
@@ -31,7 +29,7 @@ public fun String.format(vararg args: Any?): String = __jvmStringFormat(this, ar
 public fun String.format(locale: java.util.Locale?, vararg args: Any?): String =
     __jvmStringFormatLocale(locale, this, args)
 
-public fun CharSequence.indices(): IntRange = 0..this.length - 1
+public val CharSequence.indices: IntRange get() = 0..this.length - 1
 
 public fun CharSequence.lineSequence(): Sequence<String> {
     val source = this
@@ -112,52 +110,22 @@ public fun CharSequence.last(): Char {
 public fun CharSequence.firstOrNull(): Char? = if (this.length == 0) null else this[0]
 public fun CharSequence.lastOrNull(): Char? = if (this.length == 0) null else this[this.length - 1]
 
-private fun checkCount(n: Int) {
-    if (n < 0) throw IllegalArgumentException("Requested character count $n is less than zero.")
-}
-public fun String.take(n: Int): String {
-    checkCount(n)
-    return __jvmSubstring(this, 0, if (n < this.length) n else this.length)
-}
-public fun String.takeLast(n: Int): String {
-    checkCount(n)
-    return __jvmSubstring(this, if (n < this.length) this.length - n else 0, this.length)
-}
-public fun String.drop(n: Int): String {
-    checkCount(n)
-    return __jvmSubstring(this, if (n < this.length) n else this.length, this.length)
-}
-public fun String.dropLast(n: Int): String {
-    checkCount(n)
-    return __jvmSubstring(this, 0, if (n < this.length) this.length - n else 0)
-}
 public fun String.slice(indices: IntRange): String {
     if (indices.isEmpty()) return ""
     return __jvmSubstring(this, indices.start, indices.endInclusive + 1)
 }
 public fun String.substring(range: IntRange): String = __jvmSubstring(this, range.start, range.endInclusive + 1)
+
+public fun CharSequence.substring(range: IntRange): String =
+    this.subSequence(range.start, range.endInclusive + 1).toString()
+
+public fun CharSequence.subSequence(range: IntRange): CharSequence =
+    this.subSequence(range.start, range.endInclusive + 1)
 public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
     val result = StringBuilder()
     for (index in indices) {
         result.append(this[index])
     }
-    return result.toString()
-}
-public fun String.padStart(length: Int, padChar: Char = ' '): String {
-    if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")
-    if (length <= this.length) return this
-    val result = StringBuilder()
-    var n = this.length
-    while (n < length) { result.append(padChar); n++ }
-    result.append(this)
-    return result.toString()
-}
-public fun String.padEnd(length: Int, padChar: Char = ' '): String {
-    if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")
-    if (length <= this.length) return this
-    val result = StringBuilder(this)
-    var n = this.length
-    while (n < length) { result.append(padChar); n++ }
     return result.toString()
 }
 public fun CharSequence.repeat(n: Int): String {
@@ -171,22 +139,6 @@ public fun String.uppercase(): String = __jvmUppercase(this, __jvmRootLocale())
 public fun String.lowercase(): String = __jvmLowercase(this, __jvmRootLocale())
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
 public fun String.toLowerCase(): String = __jvmLowercase(this, java.util.Locale.getDefault())
-@Deprecated("Use replaceFirstChar instead.")
-public fun String.capitalize(): String {
-    if (this.length == 0) return this
-    val first = this[0]
-    if (!__jvmIsLowerChar(first)) return this
-    val title = __jvmTitleChar(first)
-    val upper = __jvmUpperChar(first)
-    val capitalizedFirst = if (title != upper) title.toString() else first.toString().uppercase()
-    return capitalizedFirst + __jvmSubstring(this, 1, this.length)
-}
-
-@Deprecated("Use replaceFirstChar instead.")
-public fun String.decapitalize(): String {
-    if (this.length == 0) return this
-    return __jvmLowerChar(this[0]).toString() + __jvmSubstring(this, 1, this.length)
-}
 
 @SinceKotlin("1.5")
 @OptIn(ExperimentalTypeInference::class)
@@ -216,13 +168,6 @@ public fun String.reversed(): String {
     return builder.reverse().toString()
 }
 public fun String?.toBoolean(): Boolean = this != null && __jvmEqualsIgnoreCase(this, "true")
-public fun String.toBooleanStrict(): Boolean {
-    if (this == "true") return true
-    if (this == "false") return false
-    throw IllegalArgumentException("The string doesn't represent a boolean value: $this")
-}
-public fun String.toBooleanStrictOrNull(): Boolean? = if (this == "true") true else if (this == "false") false else null
-
 public fun String.toByte(radix: Int = 10): Byte = __jvmParseByte(this, checkRadix(radix))
 public fun String.toByteOrNull(radix: Int = 10): Byte? {
     checkRadix(radix)
@@ -248,15 +193,8 @@ public fun String.toLongOrNull(radix: Int = 10): Long? {
 }
 
 public fun String.toFloat(): Float = __jvmParseFloat(this)
-public fun String.toFloatOrNull(): Float? {
-    try { return __jvmParseFloat(this) } catch (error: NumberFormatException) { return null }
-}
 
 public fun String.toDouble(): Double = __jvmParseDouble(this)
-public fun String.toDoubleOrNull(): Double? {
-    try { return __jvmParseDouble(this) } catch (error: NumberFormatException) { return null }
-}
-
 
 private fun charsEqual(a: Char, b: Char, ignoreCase: Boolean): Boolean {
     if (a == b) return true
@@ -492,24 +430,51 @@ public fun String.replaceFirst(oldChar: Char, newChar: Char, ignoreCase: Boolean
     if (found < 0) return this
     return __jvmSubstring(this, 0, found) + newChar + __jvmSubstring(this, found + 1, this.length)
 }
-public fun String.compareTo(other: String, ignoreCase: Boolean = false): Int {
-    val limit = if (this.length < other.length) this.length else other.length
-    var index = 0
-    while (index < limit) {
-        var a = this[index]
-        var b = other[index]
-        if (a != b) {
-            if (ignoreCase) {
-                a = __jvmLowerChar(__jvmUpperChar(a))
-                b = __jvmLowerChar(__jvmUpperChar(b))
-            }
-            if (a != b) return a.code - b.code
-        }
-        index++
-    }
-    return this.length - other.length
-}
-
 public fun String.trim(): String = (this as CharSequence).trim().toString()
 public fun String.trimStart(): String = (this as CharSequence).trimStart().toString()
 public fun String.trimEnd(): String = (this as CharSequence).trimEnd().toString()
+
+// Match the inline consumer declarations in declarations/TrimPredicates.kt.
+public inline fun CharSequence.trim(predicate: (Char) -> Boolean): CharSequence {
+    var startIndex = 0
+    var endIndex = length - 1
+    var startFound = false
+    while (startIndex <= endIndex) {
+        val index = if (!startFound) startIndex else endIndex
+        val match = predicate(this[index])
+        if (!startFound) {
+            if (!match) startFound = true else startIndex += 1
+        } else {
+            if (!match) break else endIndex -= 1
+        }
+    }
+    return this.subSequence(startIndex, endIndex + 1)
+}
+
+public inline fun CharSequence.trimStart(predicate: (Char) -> Boolean): CharSequence {
+    val endIndex = length
+    var index = 0
+    while (index < endIndex) {
+        if (!predicate(this[index])) return this.subSequence(index, length)
+        index += 1
+    }
+    return ""
+}
+
+public inline fun CharSequence.trimEnd(predicate: (Char) -> Boolean): CharSequence {
+    var index = length - 1
+    while (index >= 0) {
+        if (!predicate(this[index])) return this.subSequence(0, index + 1)
+        index -= 1
+    }
+    return ""
+}
+
+public inline fun String.trim(predicate: (Char) -> Boolean): String =
+    (this as CharSequence).trim(predicate).toString()
+
+public inline fun String.trimStart(predicate: (Char) -> Boolean): String =
+    (this as CharSequence).trimStart(predicate).toString()
+
+public inline fun String.trimEnd(predicate: (Char) -> Boolean): String =
+    (this as CharSequence).trimEnd(predicate).toString()

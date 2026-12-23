@@ -20,18 +20,12 @@ fun CharSequence.first(): Char = null!!
 fun CharSequence.firstOrNull(): Char? = null!!
 fun CharSequence.last(): Char = null!!
 fun CharSequence.lastOrNull(): Char? = null!!
-fun String.take(n: Int): String = null!!
-fun String.takeLast(n: Int): String = null!!
-fun String.drop(n: Int): String = null!!
-fun String.dropLast(n: Int): String = null!!
 fun String.slice(indices: IntRange): String = null!!
 fun CharSequence.slice(indices: Iterable<Int>): CharSequence = null!!
 fun String.uppercase(): String = null!!
 fun String.lowercase(): String = null!!
 fun String.reversed(): String = null!!
 fun String.repeat(n: Int): String = null!!
-fun String.padStart(length: Int, padChar: Char = null!!): String = null!!
-fun String.padEnd(length: Int, padChar: Char = null!!): String = null!!
 fun String.toByte(radix: Int = null!!): Byte = null!!
 fun String.toByteOrNull(radix: Int = null!!): Byte? = null!!
 fun String.toShort(radix: Int = null!!): Short = null!!
@@ -41,9 +35,7 @@ fun String.toIntOrNull(radix: Int = null!!): Int? = null!!
 fun String.toLong(radix: Int = null!!): Long = null!!
 fun String.toLongOrNull(radix: Int = null!!): Long? = null!!
 fun String.toFloat(): Float = null!!
-fun String.toFloatOrNull(): Float? = null!!
 fun String.toDouble(): Double = null!!
-fun String.toDoubleOrNull(): Double? = null!!
 fun String.toBigDecimal(): BigDecimal = null!!
 fun Byte.toString(radix: Int): String = null!!
 fun Short.toString(radix: Int): String = null!!
@@ -54,8 +46,6 @@ fun UShort.toString(radix: Int): String = null!!
 fun UInt.toString(radix: Int): String = null!!
 fun ULong.toString(radix: Int): String = null!!
 fun String?.toBoolean(): Boolean = null!!
-fun String.toBooleanStrict(): Boolean = null!!
-fun String.toBooleanStrictOrNull(): Boolean? = null!!
 fun String?.orEmpty(): String = null!!
 fun String?.isNullOrEmpty(): Boolean {
     contract { returns(false) implies (this@isNullOrEmpty != null) }
@@ -94,4 +84,3 @@ fun String.replace(oldValue: String, newValue: String, ignoreCase: Boolean = nul
 fun String.replace(oldChar: Char, newChar: Char, ignoreCase: Boolean = null!!): String = null!!
 fun String.replaceFirst(oldValue: String, newValue: String, ignoreCase: Boolean = null!!): String = null!!
 fun String.replaceFirst(oldChar: Char, newChar: Char, ignoreCase: Boolean = null!!): String = null!!
-fun String.compareTo(other: String, ignoreCase: Boolean = null!!): Int = null!!
