@@ -6,6 +6,7 @@ import java.lang.ref.WeakReference
 import java.util.ArrayDeque
 import java.util.ArrayList
 import java.util.LinkedList
+import java.util.Locale
 import java.util.PriorityQueue
 import java.util.Queue
 import java.util.concurrent.atomic.AtomicReference
@@ -1242,6 +1243,12 @@ private fun caseJavaCollectionSizeProperty() {
     observeCaseLine(heap.size)
 }
 
+private fun caseJavaLocaleLanguageFields() {
+    println(Locale.ENGLISH.language)
+    println(Locale.JAPANESE.language)
+    println(Locale.JAPAN.language)
+}
+
 private fun caseJavaLangDefaultImportIllegalAccessError() { observeCaseLine(IllegalAccessError() != null) }
 
 private fun caseKuu3473CharSequenceAndStringBuilderCodePointMethods() {
@@ -1365,6 +1372,8 @@ fun main() {
     standaloneOutput = ""
     caseUtf32beCharsetReadsResolveForKotlinSource()
     if (!standaloneOutput.equals("UTF-32BE\n")) throw IllegalStateException("Unexpected utf32be_charset_reads_resolve_for_kotlin_source output")
+    println("[java_locale_language_fields]")
+    caseJavaLocaleLanguageFields()
     println("[weak_reference_get_preserves_class_type_argument]")
     standaloneOutput = ""
     caseWeakReferenceGetPreservesClassTypeArgument()
