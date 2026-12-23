@@ -1833,7 +1833,68 @@ private fun caseM9CapturesExistDuringBaseInitializationAndAnonymousDefaults() {
     outer.anonymous()
 }
 
+class StandaloneReceiver0Converter(private val action: Int.() -> String) {
+    fun lexical(value: Int): String = value.action()
+    fun explicit(value: Int): String = action.invoke(value)
+    fun snapshot(value: Int): String { val callback = action; return callback(value) }
+}
+class StandaloneReceiver0Holder(val action: Int.() -> String)
+var standaloneReceiver0Reads = 0
+val standaloneReceiver0Tracked: String.(Int) -> String
+    get() { standaloneReceiver0Reads += 1; return { n -> this + n.toString() } }
+inline fun standaloneReceiver0InlineReceiver(value: Int, action: Int.() -> String): String = value.action()
+private fun caseCallablePropertiesSeparateDispatchAndFunctionReceivers() {
+    val converter = StandaloneReceiver0Converter { "n=" + this.toString() }
+    println(converter.lexical(7))
+    println(converter.explicit(8))
+    println(converter.snapshot(9))
+    val holder = StandaloneReceiver0Holder { "h=" + this.toString() }
+    println(holder.action(10))
+    println(holder.action.invoke(11))
+    println(standaloneReceiver0InlineReceiver(12) { "i=" + this.toString() })
+    val absent: String? = null
+    println(absent?.standaloneReceiver0Tracked(1)); println(standaloneReceiver0Reads)
+    println("x".standaloneReceiver0Tracked(2)); println(standaloneReceiver0Reads)
+    val present: String? = "y"
+    println(present?.standaloneReceiver0Tracked(3)); println(standaloneReceiver0Reads)
+}
+
+open class StandaloneReceiver2Base(protected val value: Int) {
+    fun read(): Int = value
+}
+open class StandaloneReceiver2Owner(value: Int) : StandaloneReceiver2Base(value) {
+    fun StandaloneReceiver2Owner.direct(): Int = read() + this@StandaloneReceiver2Owner.read()
+    fun StandaloneReceiver2Owner.capture(): () -> Int = { read() + this@StandaloneReceiver2Owner.read() }
+    fun <T : StandaloneReceiver2Owner> T.generic(): Int = read() + this@StandaloneReceiver2Owner.read()
+    fun StandaloneReceiver2Owner.peer(): Int = read() + this@StandaloneReceiver2Owner.read()
+    fun StandaloneReceiver2Owner.forward(): Int = this.peer()
+    fun run(other: StandaloneReceiver2Owner) {
+        println(other.direct())
+        println(other.capture()())
+        println(other.generic())
+        println(other.forward())
+    }
+}
+class StandaloneReceiver2Offset(private val offset: Int) {
+    fun StandaloneReceiver2Offset.direct(): Int = offset + this@StandaloneReceiver2Offset.offset
+    fun readOffset(): Int = offset
+    fun StandaloneReceiver2Offset.method(): Int = readOffset() + this@StandaloneReceiver2Offset.offset
+    fun StandaloneReceiver2Offset.capture(): () -> Int = { offset + this@StandaloneReceiver2Offset.offset }
+    fun StandaloneReceiver2Offset.defaulted(extra: Int = offset): Int = extra + this@StandaloneReceiver2Offset.offset
+    fun run(other: StandaloneReceiver2Offset) {
+        println(other.direct())
+        println(other.method())
+        println(other.capture()())
+        println(other.defaulted())
+    }
+}
+private fun caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers() { StandaloneReceiver2Offset(10).run(StandaloneReceiver2Offset(4)); StandaloneReceiver2Owner(10).run(StandaloneReceiver2Owner(4)) }
+
 fun main() {
+    println("[callable_properties_separate_dispatch_and_function_receivers]")
+    caseCallablePropertiesSeparateDispatchAndFunctionReceivers()
+    println("[member_extensions_prefer_their_own_receiver_for_unqualified_members]")
+    caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers()
     println("[objects_inherit_classes_and_interfaces]")
     caseObjectsInheritClassesAndInterfaces()
     println("[objects_companions_initialization_and_private_access]")
