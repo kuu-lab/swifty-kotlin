@@ -119,6 +119,10 @@ inputs into executable suites.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
+- `suspend_entry_official_runtime_jvm.kt` groups JVM suspend-main cases
+  compiled without an explicit candidate classpath and launched with official
+  Kotlin jars. Neither a regular main nor the owned or embedded-reference
+  runtime profile preserves this launcher contract.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
 - `coroutines_flow_builder_inference.kt` is the exact shared source for Sema
