@@ -46,7 +46,7 @@ struct CodegenBackendListGroupingLeanRewriteTests {
             {}
             {}
             {}
-            """
+            """ + "\n"
         )
     }
 }
