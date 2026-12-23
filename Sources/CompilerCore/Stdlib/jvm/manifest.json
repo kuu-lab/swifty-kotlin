@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "commonSources": [
+    "kotlin/collections/ArrayFlatten/Arrays.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/Function.kt",
@@ -668,6 +669,12 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/sequences/SequenceMinus.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-minus.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-runtime.kt",
       "excludeFromStdlibBuild": true
@@ -718,10 +725,11 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "declarations/ArrayFlatten.kt",
+      "path": "kotlin/collections/ArrayFlatten/Arrays.kt",
       "virtualPath": "<kswiftk-jvm>/array-flatten.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/collections/ArraysKt"
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
     },
     {
       "path": "declarations/ArrayFindLast.kt",

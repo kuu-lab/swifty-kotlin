@@ -1881,8 +1881,6 @@ package struct KnownCompilerNames {
         primitiveArraySourceMemberNames = Set([
             "mapNotNull",
             "flatMap",
-            "find",
-            "findLast",
             "first",
             "firstOrNull",
             "last",
