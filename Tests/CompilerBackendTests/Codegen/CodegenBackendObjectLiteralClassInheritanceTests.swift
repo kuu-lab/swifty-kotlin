@@ -15,12 +15,13 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
         interface Pool<T> { fun borrow(): T }
         // Plain ctor param — kotlinc forbids `val`/`var` on expect ctors.
         expect abstract class DP<T : Any>(capacity: Int) : Pool<T> {
-            protected fun produce(): T
+            protected open fun produce(): T
+            override fun borrow(): T
         }
         """
         let actualSource = """
         package x
-        actual abstract class DP<T : Any>(actual val capacity: Int) : Pool<T> {
+        actual abstract class DP<T : Any> actual constructor(private val capacity: Int) : Pool<T> {
             protected actual open fun produce(): T = TODO()
             actual override fun borrow(): T = produce()
         }
@@ -28,7 +29,12 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
         val P3: Pool<String> = object : DP<String>(8) { override fun produce(): String = "ok" }
         fun main() { println(P2.borrow()); println(P3.borrow()) }
         """
-        let context = try semaContext(from: [expectSource, actualSource], moduleName: "ObjectLiteralPairedActualClassOverrideDispatch", allowDefaultStdlibLibrary: true)
+        let context = try semaContext(
+            from: [expectSource, actualSource],
+            moduleName: "ObjectLiteralPairedActualClassOverrideDispatch",
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: true
+        )
 
         let sema = try #require(context.sema)
         let symbols = sema.symbols
