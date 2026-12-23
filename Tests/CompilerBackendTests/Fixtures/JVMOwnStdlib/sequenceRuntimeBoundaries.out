@@ -20,3 +20,14 @@ c
 false
 [, a, b, ]
 [a, b,c]
+-100
+0:1
+20
+2:1
+700
+5:2
+null
+10
+upstream
+fallback
+2
