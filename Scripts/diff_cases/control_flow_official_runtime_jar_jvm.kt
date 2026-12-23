@@ -2,12 +2,54 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-jar
 
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
 private val officialLanguageJarResults = mutableListOf<String>()
 
 private fun <T> observeLanguageJarOfficial(actual: T) {
     val text = actual.toString()
     officialLanguageJarResults.add(text)
     println(text)
+}
+
+private fun caseListRangeSliceCopiesElementsAndChecksBounds() {
+    val list = mutableListOf("first", "second", "third")
+    val middle = list.slice(1..2)
+    list[1] = "changed"
+    observeLanguageJarOfficial(middle)
+    observeLanguageJarOfficial(list.slice(9..8))
+    try {
+        list.slice(1..3)
+    } catch (e: IndexOutOfBoundsException) {
+        observeLanguageJarOfficial("bounds")
+    }
+}
+
+var evaluationOrder = ""
+fun zero(): Int = 0
+fun add(a: Int, b: Int): Int = a + b
+fun combine(a: Int, b: Int, c: Int, d: Int): Int = a * 1000 + b * 100 + c * 10 + d
+fun markValue(label: String, value: Any?): Any? {
+    evaluationOrder = evaluationOrder + label
+    return value
+}
+fun markArray(label: String, values: Array<Any?>): Array<Any?> {
+    evaluationOrder = evaluationOrder + label
+    return values
+}
+private fun caseM11CallableReferenceCallArraySpreadPreservesEvaluationOrder() {
+    observeLanguageJarOfficial(::zero.call(*emptyArray<Any?>()))
+    observeLanguageJarOfficial(::add.call(4, 5))
+    val parameters: Array<Any?> = arrayOf(2, 3)
+    observeLanguageJarOfficial(::add.call(*parameters))
+    evaluationOrder = ""
+    observeLanguageJarOfficial(::combine.call(
+        markValue("1", 1),
+        *markArray("2", arrayOf(2)),
+        *markArray("3", arrayOf(3, 4))
+    ))
+    observeLanguageJarOfficial(evaluationOrder)
 }
 
 private fun caseAnnotatedCatchParameterPreservesExceptionBinding() {
@@ -114,6 +156,24 @@ private fun caseGroupingByFoldToInlinesAndSupportsNonLocalReturn() {
     observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(selectorTotal(listOf("a", "b")))
 }
 
+private fun caseDurationPlusValueClassAbiMatchesKotlinc() {
+    val sum = 30.seconds.plus(20.seconds)
+    observeLanguageJarOfficial(sum.inWholeSeconds)
+}
+
+private fun caseDurationPlusAssignValueClassAbiMatchesKotlinc() {
+    var duration = 30.seconds
+    duration += 20.seconds
+    observeLanguageJarOfficial(duration.inWholeSeconds)
+}
+
+private fun caseDurationNullablePlusValueClassAbiMatchesKotlincWithoutClasspath() {
+    val duration: Duration? = 30.seconds
+    observeLanguageJarOfficial(duration?.plus(20.seconds)?.inWholeSeconds)
+    val absent: Duration? = null
+    observeLanguageJarOfficial(absent?.plus(20.seconds)?.inWholeSeconds)
+}
+
 fun String.trimIndent(): String = "mine:" + this
 
 private fun caseKuu4734UserTextExtensionReferenceIsNotRedirected() {
@@ -137,7 +197,28 @@ private fun caseArrayWithIndexUsesUserDefinedExtension() {
     for ((index, value) in indexed) observeLanguageJarOfficial("$index:$value")
 }
 
+class OverloadedObjectReceiver
+interface OverloadedObjectValue { fun result(): Int }
+
+fun OverloadedObjectReceiver.transform(seed: Int, transform: (Int) -> Int): OverloadedObjectValue =
+    object : OverloadedObjectValue {
+        override fun result(): Int = transform(seed)
+    }
+
+fun OverloadedObjectReceiver.transform(seed: String, transform: (String) -> Int): OverloadedObjectValue =
+    object : OverloadedObjectValue {
+        override fun result(): Int = transform(seed)
+    }
+
+private fun caseOverloadedExtensionAnonymousObjectsHaveDistinctNames() {
+    val receiver = OverloadedObjectReceiver()
+    println(receiver.transform(3) { it + 4 }.result())
+    println(receiver.transform("abc") { it.length }.result())
+}
+
 fun main() {
+    println("[overloadedExtensionAnonymousObjectsHaveDistinctNames]")
+    caseOverloadedExtensionAnonymousObjectsHaveDistinctNames()
     println("[annotatedCatchParameterPreservesExceptionBinding]")
     officialLanguageJarResults.clear()
     caseAnnotatedCatchParameterPreservesExceptionBinding()
@@ -150,11 +231,42 @@ fun main() {
     check(officialLanguageJarResults == listOf(
         "O"
     ))
+    println("[list_range_slice_copies_elements_and_checks_bounds]")
+    officialLanguageJarResults.clear()
+    caseListRangeSliceCopiesElementsAndChecksBounds()
+    check(officialLanguageJarResults == listOf(
+        "[second, third]", "[]", "bounds"
+    ))
+    println("[m11_callable_reference_call_array_spread_preserves_evaluation_order]")
+    officialLanguageJarResults.clear()
+    caseM11CallableReferenceCallArraySpreadPreservesEvaluationOrder()
+    check(officialLanguageJarResults == listOf(
+        "0", "9", "5", "1234", "123"
+    ))
     println("[multilineElvisAfterTrailingLambda]")
     officialLanguageJarResults.clear()
     caseMultilineElvisAfterTrailingLambda()
     check(officialLanguageJarResults == listOf(
         "value", "empty", "reference", "null"
+    ))
+    println("[durationPlusValueClassAbiMatchesKotlinc]")
+    officialLanguageJarResults.clear()
+    caseDurationPlusValueClassAbiMatchesKotlinc()
+    check(officialLanguageJarResults == listOf(
+        "50"
+    ))
+    println("[durationPlusAssignValueClassAbiMatchesKotlinc]")
+    officialLanguageJarResults.clear()
+    caseDurationPlusAssignValueClassAbiMatchesKotlinc()
+    check(officialLanguageJarResults == listOf(
+        "50"
+    ))
+    println("[durationNullablePlusValueClassAbiMatchesKotlincWithoutClasspath]")
+    officialLanguageJarResults.clear()
+    caseDurationNullablePlusValueClassAbiMatchesKotlincWithoutClasspath()
+    check(officialLanguageJarResults == listOf(
+        "50",
+        "null"
     ))
     println("[qualifiedKotlinUnitValuesUseJvmObjects]")
     rowsQualifiedKotlinUnitValuesUseJvmObjects.clear()

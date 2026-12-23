@@ -1,6 +1,5 @@
 
 enum EnumStdlibSpecialCallResult {
-    case enumValues(enumType: TypeID, arrayType: TypeID, stubSymbol: SymbolID)
     case enumValueOf(enumType: TypeID, stubSymbol: SymbolID)
     case enumEntries(enumType: TypeID, entriesType: TypeID, stubSymbol: SymbolID)
 }
@@ -10,7 +9,6 @@ extension CallTypeChecker {
         calleeName: InternedString,
         args: [CallArgument],
         explicitTypeArgs: [TypeID],
-        expectedType: TypeID?,
         ctx: TypeInferenceContext,
         locals: LocalBindings,
         interner: StringInterner,
@@ -18,8 +16,7 @@ extension CallTypeChecker {
         sema: SemaModule,
         range: SourceRange
     ) -> EnumStdlibSpecialCallResult? {
-        guard calleeName == knownNames.enumValues
-            || calleeName == knownNames.enumValueOf
+        guard calleeName == knownNames.enumValueOf
             || calleeName == knownNames.enumEntries
             || calleeName == knownNames.enumEntriesIntrinsic
             || isEnumIntrinsicImportAlias(calleeName, ctx: ctx, knownNames: knownNames)
@@ -53,6 +50,7 @@ extension CallTypeChecker {
         }) else {
             return nil
         }
+        guard intrinsic != .enumValues else { return nil }
         let hasNonSyntheticUserCandidate = visibleCandidates.contains { candidate in
             guard let symbol = ctx.cachedSymbol(candidate) else {
                 return false
@@ -66,28 +64,8 @@ extension CallTypeChecker {
             return nil
         }
         let typeArg: TypeID
-        if resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) == nil,
-           intrinsic == .enumValues, args.isEmpty
-        {
-            let resolved = ctx.resolver.resolveCall(
-                candidates: [stubSymbol],
-                call: CallExpr(range: range, calleeName: calleeName, args: []),
-                expectedType: expectedType,
-                ctx: sema
-            )
-            guard resolved.chosenCallee == stubSymbol,
-                  let inferred = resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)]
-            else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "Cannot infer enum type argument for `\(interner.resolve(calleeName))` from the expected type.",
-                    range: range
-                )
-                return nil
-            }
-            typeArg = inferred
-        } else if explicitTypeArgs.count == 1,
-                  let explicitTypeArg = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
+        if explicitTypeArgs.count == 1,
+           let explicitTypeArg = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
         {
             typeArg = explicitTypeArg
         } else {
@@ -103,19 +81,6 @@ extension CallTypeChecker {
            classType.nullability == .nonNull,
            sema.symbols.symbol(classType.classSymbol)?.kind == .enumClass {
             enumType = typeArg
-        } else if intrinsic == .enumValues,
-                  case let .typeParam(parameter) = sema.types.kind(of: typeArg),
-                  parameter.nullability == .nonNull,
-                  sema.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) == true,
-                  let enumSymbol = sema.symbols.lookup(fqName: [interner.intern("kotlin"), interner.intern("Enum")]),
-                  sema.symbols.typeParameterUpperBounds(for: parameter.symbol).contains(where: { bound in
-                      guard case let .classType(boundClass) = sema.types.kind(of: bound),
-                            boundClass.classSymbol == enumSymbol,
-                            boundClass.nullability == .nonNull,
-                            boundClass.args == [.invariant(typeArg)] else { return false }
-                      return true
-                  }) {
-            enumType = typeArg
         } else {
             ctx.sema.diagnostics.error(
                 "KSWIFTK-SEMA-0002",
@@ -127,22 +92,7 @@ extension CallTypeChecker {
 
         switch intrinsic {
         case .enumValues:
-            guard args.isEmpty else {
-                return nil
-            }
-            let arraySymbol = sema.symbols.lookup(fqName: [
-                interner.intern("kotlin"),
-                interner.intern("Array"),
-            ])
-            guard let arraySymbol else {
-                return nil
-            }
-            let arrayType = sema.types.make(.classType(ClassType(
-                classSymbol: arraySymbol,
-                args: [.invariant(enumType)],
-                nullability: .nonNull
-            )))
-            return .enumValues(enumType: enumType, arrayType: arrayType, stubSymbol: stubSymbol)
+            return nil
 
         case .enumValueOf:
             guard args.count == 1 else {
