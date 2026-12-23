@@ -10,6 +10,9 @@ import kotlin.random.nextULong
 import kotlin.ranges.UIntRange
 import kotlin.ranges.ULongRange
 import kotlin.time.Instant
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.milliseconds
 
 private fun case_kuu1142_private_use_surrogate_collision() {
     println(StringBuilder("\uE000")[0].code)
@@ -1605,6 +1608,78 @@ private fun case_kuu_753_fqn_kotlin_members() {
     println("hello".toByteArray(kotlin.text.Charsets.UTF_8).size)
 }
 
+private fun kuDurationDivideCaptured(duration: Duration, scale: Double): Duration {
+    val operation: () -> Duration = { duration / scale }
+    return operation()
+}
+
+private fun caseDurationCapturedNegativeZero() {
+    for (duration in listOf(Duration.INFINITE, -Duration.INFINITE, 1.seconds, (-1).seconds)) {
+        for (scale in listOf(-0.0, 0.0)) {
+            val operation: () -> Duration = { duration / scale }
+            val withParameter: (Double) -> Duration = { duration / it }
+            println(duration / scale)
+            println(operation())
+            println(kuDurationDivideCaptured(duration, scale))
+            println(withParameter(scale))
+        }
+    }
+}
+
+private fun caseDurationInfinityArithmetic() {
+    val negative = Duration.parse("-Infinity")
+    val positive = Duration.parse("Infinity")
+    println(negative + 1.seconds)
+    println(1.seconds + negative)
+    println(positive + (-1).seconds)
+    println((-1).seconds + positive)
+    println(negative - 1.seconds)
+    println(1.seconds - negative)
+    println(positive - positive.unaryMinus())
+    println(negative + negative)
+    println(positive + positive)
+    println(negative + 4_611_686_018_427_387_902L.milliseconds)
+    println(-negative)
+    println(negative.absoluteValue)
+    println(negative * 2)
+    println(negative * -2)
+    println(negative / 2)
+    println(negative / -2)
+    println(negative * 0.5)
+    println(negative * -0.5)
+    println(negative / 0.5)
+    println(negative / -0.5)
+    println((negative / positive).isNaN())
+    println(1.seconds / Double.POSITIVE_INFINITY == 0.seconds)
+}
+
+private fun kuReportUndefinedDuration(operation: () -> Duration) {
+    try {
+        println(operation())
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
+private fun caseDurationInfinityUndefinedArithmetic() {
+    val positive = Duration.INFINITE
+    val negative = Duration.parse("-Infinity")
+    kuReportUndefinedDuration { positive + negative }
+    kuReportUndefinedDuration { negative + positive }
+    kuReportUndefinedDuration { positive - positive }
+    kuReportUndefinedDuration { negative - negative }
+    kuReportUndefinedDuration { positive * 0 }
+    kuReportUndefinedDuration { negative * 0.0 }
+    kuReportUndefinedDuration { 0.seconds / 0 }
+    kuReportUndefinedDuration { 0.seconds / 0.0 }
+    kuReportUndefinedDuration { positive / Double.POSITIVE_INFINITY }
+    kuReportUndefinedDuration { negative / Double.NEGATIVE_INFINITY }
+    println(positive / 0)
+    println(negative / 0)
+    println(positive / -0.0)
+    println(negative / -0.0)
+}
+
 private fun caseMigratedCompilesKotlinVersionComponents() {
     val short = KotlinVersion(2, 1)
     val full = KotlinVersion(2, 1, 20)
@@ -2634,6 +2709,12 @@ fun main() {
     case_kuu_601_reversed_for_in()
     println("[kuu_753_fqn_kotlin_members]")
     case_kuu_753_fqn_kotlin_members()
+    println("[duration_captured_negative_zero]")
+    caseDurationCapturedNegativeZero()
+    println("[duration_infinity_arithmetic]")
+    caseDurationInfinityArithmetic()
+    println("[duration_infinity_undefined_arithmetic]")
+    caseDurationInfinityUndefinedArithmetic()
     println("[int_overflow_arithmetic]")
     caseIntOverflowArithmetic()
     println("[migrated_compiles_kotlin_version_components]")

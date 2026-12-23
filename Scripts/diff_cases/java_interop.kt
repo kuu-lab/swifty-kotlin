@@ -4,8 +4,11 @@ import java.util.NoSuchElementException as JavaNoSuchElementException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
 import java.util.Collections
+import java.util.Comparator
+import java.util.Optional
 import java.util.Random
 import java.util.stream.IntStream
+import java.util.stream.Stream
 import java.util.UUID
 import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
@@ -135,6 +138,42 @@ fun caseJavaStreamPipelineSingleUse(): String {
     return "$result|$secondUse"
 }
 
+private fun <T> streamFirst(s: Stream<T>): Optional<T> = s.findFirst()
+private fun <T> streamAny(s: Stream<T>): Optional<T> = s.findAny()
+private fun <T> streamReduce(s: Stream<T>, op: java.util.function.BinaryOperator<T>): Optional<T> = s.reduce(op)
+private fun <T> streamMax(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.max(comparator)
+private fun <T> streamMin(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.min(comparator)
+
+private fun streamTerminalNpe(label: String, f: () -> Unit) {
+    try { f(); println("$label: missed") }
+    catch (e: NullPointerException) { println("$label: NPE") }
+}
+private fun caseJavaStreamOptionalBounds() {
+    val nullsFirst = Comparator<String?> { a, b ->
+        if (a == null) { if (b == null) 0 else -1 }
+        else if (b == null) 1 else a.compareTo(b)
+    }
+    println(streamFirst(Stream.of<String?>("x", null)).get())
+    println(streamAny(Stream.empty<String?>()).isEmpty())
+    println(Stream.ofNullable<String?>(null).count())
+    println(Stream.of<String?>(null, "x").map { it ?: "fallback" }.toList())
+    println(streamReduce(Stream.of("x", "y")) { a, b -> a + b }.get())
+    println(streamReduce(Stream.empty<String?>()) { a, _ -> a }.isEmpty())
+    println(streamMax(Stream.of<String?>("a", null), nullsFirst).get())
+    println(streamMin(Stream.empty<String?>(), nullsFirst).isEmpty())
+    streamTerminalNpe("first") { streamFirst(Stream.of<String?>(null, "x")) }
+    streamTerminalNpe("any") { streamAny(Stream.of<String?>(null)) }
+    streamTerminalNpe("reduce") { streamReduce(Stream.of<String?>("x", "y")) { _, _ -> null } }
+    streamTerminalNpe("max") { streamMax(Stream.of<String?>(null), nullsFirst) }
+    streamTerminalNpe("min") { streamMin(Stream.of<String?>("a", null), nullsFirst) }
+    val present = streamFirst(Stream.of<String?>("x", null))
+    println(present.filter { it == "x" }.get())
+    println(present.filter { false }.isEmpty())
+    println(streamFirst(Stream.empty<String?>()).filter { error("empty predicate") }.isEmpty())
+    println(Optional.empty<String>().isEmpty())
+    println(Optional.ofNullable<String>(null).isEmpty())
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -208,6 +247,8 @@ fun main() {
     println("[JavaUtilRandomMembers]")
     caseJavaUtilRandomMembers()
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
+    println("[java_stream_optional_bounds]")
+    caseJavaStreamOptionalBounds()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
 }
