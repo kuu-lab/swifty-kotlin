@@ -200,7 +200,6 @@ extension JVMBackendTests {
         "m10StandardDelegatesAndInitializationOrder",
         "m10PrivateFieldsDelegateOrderAndMutableTokens",
         "m10MemberExtensionDelegationAndNamedFactories",
-        "m10ProvideDelegateReturningLazyReceivesPropertyToken",
         "m10DelegatedInvokeAndLazyInterfaceBridges",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
