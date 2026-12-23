@@ -157,6 +157,24 @@ class Fake {
         val MIN_VALUE: Int = -7
     }
 }
+private fun caseOwnCollectionDestructuring() {
+    val (a, b, c, d, e) = listOf(1, 2, 3, 4, 5)
+    val entry = mapOf("a" to 1).entries.first()
+    val (key, value) = entry
+    println("$a$b$c$d$e$key$value")
+}
+
+data class Reminder(val id: String)
+private fun caseOwnIterableMapToIdentity() {
+    val reminders = listOf(Reminder("one"), Reminder("two"), Reminder("one"))
+    val inferred = reminders.mapTo(mutableSetOf()) { it.id }
+    println(inferred.joinToString())
+    val destination = mutableListOf<CharSequence>("start")
+    val returned = reminders.mapTo(destination) { it.id }
+    println(returned === destination)
+    println(returned.joinToString())
+}
+
 private fun caseOwnScalarCompanionConstants() {
     println(Int.MIN_VALUE)
     println(Int.MAX_VALUE)
@@ -288,6 +306,10 @@ fun main() {
     caseOwnEnumArrayFirstOrNullAndLastIndex()
     println("[put_if_absent_reflection]")
     casePutIfAbsentReflection()
+    println("[own_collection_destructuring]")
+    caseOwnCollectionDestructuring()
+    println("[own_iterable_map_to_identity]")
+    caseOwnIterableMapToIdentity()
     println("[own_scalar_companion_constants]")
     caseOwnScalarCompanionConstants()
     println("[precondition_control_flow]")
