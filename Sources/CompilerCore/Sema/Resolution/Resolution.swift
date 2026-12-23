@@ -462,6 +462,9 @@ extension OverloadResolver {
               !resultIsDiscarded,
               candidateArgumentTypes.isEmpty,
               call.typeAliasConstructor == nil,
+              // Bound singleton dispatch can choose a different inherited
+              // default owner than the explicit receiver used by the key.
+              call.boundObjectDispatchReceiverCandidates.isEmpty,
               let cache = cacheContext
         else {
             return resolveCallUncached(
@@ -476,6 +479,7 @@ extension OverloadResolver {
                 ctx: ctx
             )
         }
+        cache.prepareCallResolution(in: ctx)
         let defaultArgumentOwners = Dictionary(uniqueKeysWithValues: Set(candidates).compactMap { candidate in
             let inheritedOwner = implicitReceiverType.flatMap {
                 ctx.symbols.inheritedDefaultsOwner(for: candidate, receiver: ctx.types.makeNonNullable($0))
@@ -489,6 +493,7 @@ extension OverloadResolver {
             expectedType: expectedType,
             implicitReceiverType: implicitReceiverType,
             symbols: ctx.symbols,
+            types: ctx.types,
             defaultArgumentOwners: defaultArgumentOwners
         )
         if let cached = cache.cachedCallResolution(for: key) {
@@ -507,7 +512,11 @@ extension OverloadResolver {
             resultIsDiscarded: false,
             ctx: ctx
         )
-        cache.cacheCallResolution(result, for: key)
+        if key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
+           key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion
+        {
+            cache.cacheCallResolution(result, for: key)
+        }
         return result
     }
 
