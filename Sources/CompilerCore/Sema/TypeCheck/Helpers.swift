@@ -723,9 +723,6 @@ struct TypeCheckHelpers {
                 sema: sema,
                 interner: interner
             ) ?? sema.types.anyType
-        case knownNames.delay:
-            guard argumentCount == 1 else { return nil }
-            return sema.types.unitType
         case interner.intern("kk_array_new"),
              knownNames.intArray,
              knownNames.longArray,
