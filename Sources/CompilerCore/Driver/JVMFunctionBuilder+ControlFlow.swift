@@ -116,26 +116,36 @@ extension JVMFunctionBuilder {
             return result
         }
         if op == .downTo {
-            let first = try requireValue(lhs), last = try requireValue(rhs)
-            guard first.type == .int, last.type == .int else {
-                throw fail("JVM downTo expressions currently require Int operands.", id)
+            if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+               program.inlineDeclarations[symbol] != nil || program.references[symbol] != nil || program.methods[symbol] != nil {
+                let args = [CallArgument(expr: rhs)]
+                if let call = try inlineCall(args, receiver: lhs, id: id)
+                    ?? sourceCall(args, receiver: lhs, id: id) { return call.value }
             }
-            // The range marker maps Int-backed expressions to IntRange, but
-            // downTo returns IntProgression. Its factory is on the companion.
-            let progression: JVMValueType = .reference("kotlin/ranges/IntProgression", nullable: false)
-            let companionType: JVMValueType = .reference("kotlin/ranges/IntProgression$Companion", nullable: false)
+            let first = try requireValue(lhs), last = try requireValue(rhs)
+            let signedOperands: Set<JVMValueType> = [.byte, .short, .int, .long]
+            guard signedOperands.contains(first.type), signedOperands.contains(last.type) else {
+                throw fail("JVM downTo expressions currently require signed integer operands.", id)
+            }
+            let element: JVMValueType = first.type == .long || last.type == .long ? .long : .int
+            let owner = element == .long ? "kotlin/ranges/LongProgression" : "kotlin/ranges/IntProgression"
+            let progression: JVMValueType = .reference(owner, nullable: false)
+            let companionType: JVMValueType = .reference(owner + "$Companion", nullable: false)
             let companion = try value(companionType)
             instructions.append(.getStatic(
-                JVMField(owner: "kotlin/ranges/IntProgression", name: "Companion", type: companionType, access: 0x19),
+                JVMField(owner: owner, name: "Companion", type: companionType, access: 0x19),
                 companion
             ))
             return try jdkCall(
-                "kotlin/ranges/IntProgression$Companion",
+                owner + "$Companion",
                 "fromClosedRange",
-                [.int, .int, .int],
+                [element, element, element],
                 progression,
                 receiver: companion,
-                arguments: [first, last, try constant(.int(-1), .int)]
+                arguments: [
+                    try convert(first, to: element), try convert(last, to: element),
+                    try (element == .long ? constant(.long(-1), .long) : constant(.int(-1), .int)),
+                ]
             )
         }
         if [.add, .subtract, .multiply, .divide, .modulo].contains(op) {
