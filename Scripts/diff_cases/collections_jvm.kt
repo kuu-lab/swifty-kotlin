@@ -943,6 +943,25 @@ private fun case_iterable_sorted_with_comparator() {
     println(values.joinToString(","))
 }
 
+private fun caseDeclaredMapTransformDestinations() {
+    val source: Map<out Number, Int> = linkedMapOf(2 to 3, 7 to 11)
+    val keys = linkedMapOf<Any, Number>("old" to 0)
+    val values = linkedMapOf<Number, Any>(0 to "old")
+    val names = source.mapKeysTo(transform = { "key:${it.key}" }, destination = keys)
+    val mapped = source.mapValuesTo(transform = { it.value.toString() }, destination = values)
+    println(names === keys)
+    println(mapped === values)
+    println(names)
+    println(mapped)
+
+    val nullable: Map<Int, String?> = linkedMapOf(2 to "ok", 7 to null)
+    val inferredKeys: MutableMap<String, String?> =
+        nullable.mapKeysTo(transform = { "key:${it.key}" }, destination = mutableMapOf())
+    val inferredValues: MutableMap<Int, Int?> = nullable.mapValuesTo(mutableMapOf()) { it.value?.length }
+    println(inferredKeys)
+    println(inferredValues)
+}
+
 private fun case_list_sort_by_nullable_stable_keys() {
     val keys = mutableListOf("bad", "22", "2", "1", "xx", "02")
     val selector: (String) -> Int? = { it.toIntOrNull() }
@@ -1216,6 +1235,8 @@ fun main() {
     caseMapOperatorShadowing()
     println("[list_to_map]")
     case_list_to_map()
+    println("[declared_map_transform_destinations]")
+    caseDeclaredMapTransformDestinations()
     println("[list_transforms]")
     case_list_transforms()
     println("[list_unbound_property_reference]")

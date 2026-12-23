@@ -4,6 +4,7 @@
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/Function.kt",
+    "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
@@ -1078,6 +1079,13 @@
       "virtualPath": "<kswiftk-jvm>/map-accessors.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapAccessorsKt"
+    },
+    {
+      "path": "kotlin/collections/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-transform-destinations.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/IteratorIdentity.kt",
