@@ -30,6 +30,9 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.retry
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -166,6 +169,73 @@ class RoutedElement(
         if (key === AliasKey) return this as E
         return super.get(key)
     }
+}
+
+// Former testDefaultFlowRetryUsesBundledSourceValidation output contract.
+private fun caseLoweringFlowRetryValidation() {
+    try {
+        flowOf(1).retry(0)
+    } catch (e: IllegalArgumentException) {
+        println("zero retry")
+    }
+    try {
+        flowOf(1).retry(-1)
+    } catch (e: IllegalArgumentException) {
+        println("negative retry")
+    }
+}
+
+// Former testFlowOfVarargExecutablePrintsExpectedOutput output contract.
+suspend fun flowParityRunFlowOf() {
+    flowOf(1, 2, 3)
+        .map { it * 10 }
+        .filter { it > 10 }
+        .collect { println(it) }
+}
+
+private fun caseLoweringFlowOfVararg() {
+    runBlocking { flowParityRunFlowOf() }
+    return
+}
+
+// Former testEmptyFlowExecutableEmitsNothing output contract.
+suspend fun flowParityRunEmptyFlow() {
+    emptyFlow<Int>()
+        .collect { println(it) }
+    println("done")
+}
+
+private fun caseLoweringEmptyFlow() {
+    runBlocking { flowParityRunEmptyFlow() }
+    return
+}
+
+// Former testAsFlowCollectionExecutablePrintsExpectedOutput output contract.
+suspend fun flowParityRunAsFlow() {
+    listOf(4, 5, 6)
+        .asFlow()
+        .map { it + 100 }
+        .collect { println(it) }
+}
+
+private fun caseLoweringAsFlow() {
+    runBlocking { flowParityRunAsFlow() }
+    return
+}
+
+// Former testFlowBuilderCapturesOuterValExecutable output contract.
+suspend fun flowParityRunCapturingFlow() {
+    val base = 1000
+    flow {
+        for (i in 1..3) {
+            emit(base + i)
+        }
+    }.collect { println(it) }
+}
+
+private fun caseLoweringFlowCapture() {
+    runBlocking { flowParityRunCapturingFlow() }
+    return
 }
 
 private fun caseCoroutineContextGetQueriesRightmostElementFirst() {
@@ -910,6 +980,16 @@ fun main() {
     println("[async_iterator_stored_continuation]")
     caseAsyncIteratorStoredContinuation()
     runFlowCases()
+    println("[lowering_flow_retry_validation]")
+    caseLoweringFlowRetryValidation()
+    println("[lowering_flow_of_vararg]")
+    caseLoweringFlowOfVararg()
+    println("[lowering_empty_flow]")
+    caseLoweringEmptyFlow()
+    println("[lowering_as_flow]")
+    caseLoweringAsFlow()
+    println("[lowering_flow_capture]")
+    caseLoweringFlowCapture()
     println("[coroutine_yield_fifo_order]")
     caseCoroutineYieldFifoOrder()
     println("[async_waits_for_nested_children]")
