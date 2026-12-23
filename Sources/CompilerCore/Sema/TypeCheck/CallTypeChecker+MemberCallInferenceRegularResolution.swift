@@ -9,6 +9,7 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID {
+        defer { markResolvedCloseableUse(request) }
         if request.calleeName == request.knownNames.async,
            isCoroutineScopeType(receiverType, sema: request.sema, interner: request.interner)
         {
@@ -56,8 +57,8 @@ extension CallTypeChecker {
                 interner: request.interner
             ) == .ulongRange
             && driver.callChecker.isContextualizableUnsignedIntegerLiteral(request.args[0].expr, ast: request.ast)
-        let isLongBitwiseOperator: Bool = switch request.interner.resolve(request.calleeName) {
-        case "and", "or", "xor": true
+        let isLongBitwiseOperator: Bool = switch request.calleeName {
+        case request.knownNames.and, request.knownNames.or, request.knownNames.xor: true
         default: false
         }
         let isLongBitwiseLiteralCall = isLongBitwiseOperator

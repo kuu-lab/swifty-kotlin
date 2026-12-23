@@ -1,4 +1,4 @@
-import ParserProofs.JVMLoweredConstructor
+import ParserProofs.MethodDescriptor
 
 set_option warningAsError true
 

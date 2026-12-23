@@ -5,69 +5,108 @@ import Testing
 @Suite
 struct SequenceConstrainOnceFallbackTests {
     @Test
-    func recoveryEmitsOnlyReceiverWithNonThrowingABI() throws {
-        let interner = StringInterner()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let sequenceName = interner.intern("Sequence")
-        let sequence = symbols.define(
-            kind: .interface,
-            name: sequenceName,
-            fqName: [interner.intern("kotlin"), interner.intern("sequences"), sequenceName],
-            declSite: nil,
-            visibility: .public
+    func memberLoweringPreservesCompatibilityABIAndSourceBinding() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let sequence = defineSemanticSymbol(
+            in: fixture, kind: .interface, fqName: ["kotlin", "sequences", "Sequence"]
         )
-        let sequenceType = types.make(.classType(ClassType(
+        let sequenceType = fixture.types.make(.classType(ClassType(
             classSymbol: sequence,
-            args: [.invariant(types.intType)],
+            args: [.invariant(fixture.types.intType)],
             nullability: .nullable
         )))
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
-        let lowerer = CallLowerer(driver: KIRLoweringDriver(ctx: KIRLoweringContext()))
-        let receiver = KIRExprID(rawValue: 3)
-        let result = KIRExprID(rawValue: 4)
-        let nullableSequence = ExprID(rawValue: 0)
-        let markedIterable = ExprID(rawValue: 1)
-        let unrelated = ExprID(rawValue: 2)
-        sema.bindings.bindExprType(nullableSequence, type: sequenceType)
-        sema.bindings.markCollectionExpr(markedIterable)
-
-        func instructions(
-            for expression: ExprID,
-            argumentCount: Int = 0,
-            sourceBacked: Bool = false
-        ) -> [KIRInstruction] {
-            var instructions: [KIRInstruction] = []
-            let emitted = lowerer.emitUnresolvedSequenceConstrainOnce(
-                receiverExpr: expression,
-                memberName: interner.intern("constrainOnce"),
-                sourceArgumentCount: argumentCount,
-                hasSourceBackedFunctionBinding: sourceBacked,
-                receiver: receiver,
-                result: result,
-                sema: sema,
-                interner: interner,
-                instructions: &instructions
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: sequenceType)
+        let calleeName = interner.intern("constrainOnce")
+        let range = makeRange()
+        let sequenceReceiver = appendTypedExpr(.intLiteral(0, range), type: sequenceType, fixture: fixture)
+        let markedIterable = appendTypedExpr(.intLiteral(0, range), type: fixture.types.anyType, fixture: fixture)
+        let unrelated = appendTypedExpr(.intLiteral(0, range), type: fixture.types.intType, fixture: fixture)
+        fixture.bindings.markCollectionExpr(markedIterable)
+        let tentative = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["synthetic", "constrainOnce"])
+        let source = fixture.symbols.define(
+            kind: .function, name: calleeName, fqName: [interner.intern("source"), calleeName],
+            declSite: range, visibility: .public
+        )
+        for symbol in [tentative, source] {
+            fixture.symbols.setFunctionSignature(
+                FunctionSignature(receiverType: sequenceType, parameterTypes: [], returnType: sequenceType),
+                for: symbol
             )
-            #expect(emitted == !instructions.isEmpty)
-            return instructions
         }
 
-        for expression in [nullableSequence, markedIterable] {
-            let instruction = try #require(instructions(for: expression).first)
-            guard case let .call(symbol, callee, arguments, returned, canThrow, thrown, _, _) = instruction else {
+        func lower(
+            receiver: ExprID,
+            selected: SymbolID? = nil,
+            recovered: Bool = false,
+            args: [CallArgument] = []
+        ) -> (KIRExprID, [KIRInstruction]) {
+            let expr = appendTypedExpr(
+                .memberCall(receiver: receiver, callee: calleeName, typeArgs: [], args: args, range: range),
+                type: sequenceType, fixture: fixture
+            )
+            if let selected {
+                if recovered {
+                    fixture.bindings.bindCallableTarget(expr, target: .symbol(selected))
+                } else {
+                    fixture.bindings.bindCall(
+                        expr, binding: CallBinding(
+                            chosenCallee: selected, substitutedTypeArguments: [], parameterMapping: [:]
+                        )
+                    )
+                }
+            }
+            var instructions: [KIRInstruction] = []
+            let result = fixture.driver.callLowerer.lowerMemberLikeCallExpr(
+                expr, receiverExpr: receiver, calleeName: calleeName, args: args,
+                ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+                propertyConstantInitializers: [:], requireNonNullableReceiverForConstFold: false,
+                prependReceiverForUnresolvedCollectionCall: true, instructions: &instructions,
+                loweredReceiverOverride: loweredReceiver
+            )
+            return (result, instructions)
+        }
+
+        for (receiver, selected, recovered) in [
+            (sequenceReceiver, nil as SymbolID?, false),
+            (markedIterable, nil, false),
+            (sequenceReceiver, tentative, false),
+            (sequenceReceiver, tentative, true),
+        ] {
+            let (result, instructions) = lower(receiver: receiver, selected: selected, recovered: recovered)
+            #expect(instructions.count == 1)
+            guard case let .call(symbol, callee, arguments, returned, canThrow, thrown, _, _) =
+                try #require(instructions.last)
+            else {
                 Issue.record("Expected one receiver-only compatibility call")
                 continue
             }
             #expect(symbol == nil)
             #expect(interner.resolve(callee) == "kk_sequence_constrainOnce")
-            #expect(arguments == [receiver])
+            #expect(arguments == [loweredReceiver])
             #expect(returned == result)
             #expect(!canThrow)
             #expect(thrown == nil)
         }
-        #expect(instructions(for: unrelated).isEmpty)
-        #expect(instructions(for: nullableSequence, argumentCount: 1).isEmpty)
-        #expect(instructions(for: nullableSequence, sourceBacked: true).isEmpty)
+
+        let (_, boundInstructions) = lower(receiver: sequenceReceiver, selected: source)
+        guard case let .call(symbol, callee, args, _, _, _, _, _) = try #require(boundInstructions.last) else {
+            Issue.record("Expected the selected source declaration to lower as a call")
+            return
+        }
+        #expect(symbol == source)
+        #expect(callee == calleeName)
+        #expect(args == [loweredReceiver])
+
+        let argument = appendTypedExpr(.intLiteral(1, range), type: fixture.types.intType, fixture: fixture)
+        for (_, instructions) in [
+            lower(receiver: unrelated),
+            lower(receiver: sequenceReceiver, args: [CallArgument(expr: argument)]),
+        ] {
+            #expect(!instructions.contains {
+                guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+                return interner.resolve(callee) == "kk_sequence_constrainOnce"
+            })
+        }
     }
 }
