@@ -2510,6 +2510,14 @@ fun main() {
     case_codegen_anonymous_object_interface_delegation_members()
     println("[migrated_object_literal_override_dispatches_through_base_typed_static_type]")
     caseMigratedObjectLiteralOverrideDispatchesThroughBaseTypedStaticType()
+    println("[object_literal_multiline_after_equals]")
+    caseObjectLiteralMultilineAfterEquals()
+    println("[object_literal_bare_lambda_override]")
+    caseObjectLiteralBareLambdaOverride()
+    println("[object_literal_empty_body_constructor_args]")
+    caseObjectLiteralEmptyBodyConstructorArgs()
+    println("[object_literal_apply_outer_capture]")
+    caseObjectLiteralApplyOuterCapture()
     println("[migrated_object_literal_runs_superclass_constructor_with_arguments]")
     caseMigratedObjectLiteralRunsSuperclassConstructorWithArguments()
     println("[migrated_object_literal_superclass_constructor_argument_resolves_generic_outer_parameter]")
@@ -2753,4 +2761,38 @@ private fun caseBundledMemberFieldCompoundAssignConvertsPrimitiveAndClassRHS() {
     val nf: BundledCompoundFoo? = null
     h4.s += nf
     println(h4.s)
+}
+
+open class MultilineObjectBase { open fun describe(): String = "base" }
+fun makeMultilineObject(): MultilineObjectBase =
+    object : MultilineObjectBase() {
+        override fun describe(): String = "anon"
+    }
+private fun caseObjectLiteralMultilineAfterEquals() { println(makeMultilineObject().describe()) }
+
+open class BareLambdaObjectBase { open fun f(): String = "base" }
+fun makeBareLambdaObject(): () -> BareLambdaObjectBase = { object : BareLambdaObjectBase() { override fun f(): String = "anon" } }
+private fun caseObjectLiteralBareLambdaOverride() { println(makeBareLambdaObject()().f()) }
+
+open class EmptyBodyObjectBase(val v: Int)
+fun makeEmptyBodyObject(x: Int): EmptyBodyObjectBase = object : EmptyBodyObjectBase(x) {}
+private fun caseObjectLiteralEmptyBodyConstructorArgs() { println(makeEmptyBodyObject(7).v) }
+
+abstract class ApplyCaptureBase(val lambda: () -> Boolean) { abstract fun fun1(): Int }
+class ApplyCaptureOwner(initial: Int) {
+    val num = initial
+    val discarded: Int = 1.apply {
+        object : ApplyCaptureBase({ true }) { override fun fun1(): Int = num }
+    }
+    val map: Int = 1.apply {
+        val obj = object : ApplyCaptureBase({ true }) {
+            override fun fun1(): Int = num
+        }
+        println(obj.fun1())
+    }
+}
+private fun caseObjectLiteralApplyOuterCapture() {
+    val x = ApplyCaptureOwner(42)
+    println(x.map)
+    println(x.discarded)
 }
