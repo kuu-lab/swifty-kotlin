@@ -9,6 +9,7 @@ import kotlin.reflect.full.primaryConstructor
 import kotlin.coroutines.*
 import kotlin.reflect.typeOf
 import kotlin.reflect.KType
+import kotlin.reflect.KParameter
 
 private fun combine(value: Int, offset: Int): Int = value + offset
 
@@ -399,6 +400,43 @@ private fun caseMigratedPrimaryConstructor() {
     println("WithSecondary constructors count: ${wsCtors.size}")
 }
 
+fun kparameterCaseInspectIndex(p: KParameter): Int = p.index
+fun kparameterCaseInspectName(p: KParameter): String? = p.name
+fun kparameterCaseInspectType(p: KParameter): KType = p.type
+fun kparameterCaseInspectOptional(p: KParameter): Boolean = p.isOptional
+fun kparameterCaseInspectVararg(p: KParameter): Boolean = p.isVararg
+fun kparameterCaseInspectKind(p: KParameter): KParameter.Kind = p.kind
+fun kparameterCaseInspectKindEntry(): KParameter.Kind = KParameter.Kind.INSTANCE
+
+fun kparameterCaseDescribeKind(p: KParameter): String {
+    return when (p.kind) {
+        KParameter.Kind.INSTANCE -> "INSTANCE"
+        KParameter.Kind.EXTENSION_RECEIVER -> "EXTENSION_RECEIVER"
+        else -> "VALUE"
+    }
+}
+
+fun kparameterCaseLabel(p: KParameter): String {
+    val n = p.name ?: "<no-name>"
+    val opt = if (p.isOptional) "?" else ""
+    return n + opt
+}
+
+class KParameterProbe {
+    fun call(value: Int = 10, vararg text: String): Int = value + text.size
+}
+fun String.kparameterProbeExtension(): Int = length
+private fun caseMigratedKParameterProperties() {
+    val p = KParameterProbe::call.parameters
+    for (x in p) {
+        println("${kparameterCaseInspectIndex(x)}:${kparameterCaseInspectName(x)}:${kparameterCaseInspectType(x)}:${kparameterCaseInspectOptional(x)}:${kparameterCaseInspectVararg(x)}:${kparameterCaseInspectKind(x)}")
+        println(kparameterCaseDescribeKind(x) + ":" + kparameterCaseLabel(x))
+    }
+    val ext = String::kparameterProbeExtension.parameters.single()
+    println(kparameterCaseInspectKindEntry())
+    println(kparameterCaseDescribeKind(ext) + ":" + kparameterCaseLabel(ext))
+}
+
 private fun caseMemberMutableProperty() {
     println("[member_mutable_property]")
     val p = MutablePropertyOwner::class.memberProperties.first { it.name == "c2" }
@@ -706,6 +744,8 @@ fun main() {
     caseKUU4137QualifiedPrimitiveCallableReference()
     println("[migrated_primary_constructor]")
     caseMigratedPrimaryConstructor()
+    println("[migrated_kparameter_properties]")
+    caseMigratedKParameterProperties()
     caseBoundCrossinlineReference()
     caseVarargAndDefaultReferenceAdaptation()
     println("[migrated_virtual_vararg_callable_reference]")
