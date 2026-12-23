@@ -154,6 +154,7 @@ enum WasmRuntimeHelpers {
         "__kk_linked_hash_map_of_pairs",
         "__kk_emptyMap",
         "__kk_map_size",
+        "__kk_map_size_checked",
         "__kk_map_is_empty",
         "__kk_map_get",
         "__kk_map_contains_key",
@@ -1038,6 +1039,9 @@ enum WasmRuntimeHelpers {
         case "__kk_map_size":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
+        case "__kk_map_size_checked":
+            extraLocals = 1
+            emitCheckedMapSizeBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_map_is_empty":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
