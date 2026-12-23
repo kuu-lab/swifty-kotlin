@@ -551,6 +551,13 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/collections/SignedArrayCount.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/signed-array-count.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
       "path": "kotlin/collections/UnsignedArrayQuantifiers.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/unsigned-array-quantifiers.kt",
       "excludeFromStdlibBuild": true,

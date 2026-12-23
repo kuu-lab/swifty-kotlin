@@ -369,18 +369,10 @@ public inline fun {{T}}Array.singleOrNull(predicate: ({{T}}) -> Boolean): {{T}}?
     return if (matchIndex >= 0) this[matchIndex] else null
 }
 
+//@ only UByte UShort UInt ULong
 public fun {{T}}Array.count(): Int = this.size
 
-public fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
-    var count = 0
-    var i = 0
-    while (i < this.size) {
-        if (predicate(this[i])) count++
-        i++
-    }
-    return count
-}
-
+//@ end
 public fun {{T}}Array.joinToString(separator: String = ", ", prefix: String = "", postfix: String = ""): String {
     val sb = StringBuilder()
     sb.append(prefix)
