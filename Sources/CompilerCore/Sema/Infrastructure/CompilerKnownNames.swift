@@ -2140,7 +2140,6 @@ package struct KnownCompilerNames {
             "flatMapMerge",
             "flatMapLatest",
             "buffer",
-            "flowOn",
             "debounce",
             "catch",
             "retry",
@@ -2166,8 +2165,6 @@ package struct KnownCompilerNames {
         forEachLine = interner.intern("forEachLine")
         useLines = interner.intern("useLines")
         resultMemberNames = Set([
-            "onSuccess",
-            "onFailure",
             "getOrElse",
             "map",
             "fold",
