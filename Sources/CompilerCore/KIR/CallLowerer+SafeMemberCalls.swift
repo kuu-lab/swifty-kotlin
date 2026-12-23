@@ -214,6 +214,7 @@ extension CallLowerer {
         // calls reached through `?.` must use the same runtime registry
         // bridges as the non-safe-call path in `lowerMemberCallExpr`.
         if CallLowerer.kclassMembers.contains(calleeStr),
+           calleeStr != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner),
            isKClassReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
             let callLabel = driver.ctx.makeLoopLabel()
@@ -277,49 +278,38 @@ extension CallLowerer {
             return nullableResult
         }
 
-        if sema.types.isSubtype(nonNullSafeReceiverType, sema.types.booleanType) {
-            let boolCallee: InternedString? = switch calleeStr {
-            case "not" where args.isEmpty:
-                interner.intern("kk_op_not")
-            case "and" where args.count == 1:
-                interner.intern("kk_bitwise_and")
-            case "or" where args.count == 1:
-                interner.intern("kk_bitwise_or")
-            case "xor" where args.count == 1:
-                interner.intern("kk_bitwise_xor")
-            default:
-                nil
+        if let boolCallee = primitiveBooleanMemberCallee(
+            name: calleeStr, receiverType: nonNullSafeReceiverType, argumentCount: args.count,
+            selected: sema.bindings.callBinding(for: exprID)?.chosenCallee, sema: sema, interner: interner
+        ) {
+            let nonNullLabel = driver.ctx.makeLoopLabel()
+            let endLabel = driver.ctx.makeLoopLabel()
+            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
+            let nullableBooleanType = sema.types.makeNullable(sema.types.booleanType)
+            let nullValue = arena.appendExpr(.unit, type: nullableBooleanType)
+            instructions.append(.constValue(result: nullValue, value: .null))
+            let nullableResult = arena.appendTemporary(type: nullableBooleanType)
+            instructions.append(.copy(from: nullValue, to: nullableResult))
+            instructions.append(.jump(endLabel))
+            instructions.append(.label(nonNullLabel))
+            let nonNullReceiver = arena.appendTemporary(type: sema.types.booleanType)
+            instructions.append(.copy(from: loweredReceiverID, to: nonNullReceiver))
+            let nonNullResult = arena.appendTemporary(type: sema.types.booleanType)
+            let argumentIDs: [KIRExprID]
+            if args.isEmpty {
+                argumentIDs = []
+            } else {
+                argumentIDs = [
+                    driver.lowerExpr(
+                        args[0].expr,
+                        shared: shared, emit: &instructions
+                    ),
+                ]
             }
-            if let boolCallee {
-                let nonNullLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-                let nullableBooleanType = sema.types.makeNullable(sema.types.booleanType)
-                let nullValue = arena.appendExpr(.unit, type: nullableBooleanType)
-                instructions.append(.constValue(result: nullValue, value: .null))
-                let nullableResult = arena.appendTemporary(type: nullableBooleanType)
-                instructions.append(.copy(from: nullValue, to: nullableResult))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
-                let nonNullReceiver = arena.appendTemporary(type: sema.types.booleanType)
-                instructions.append(.copy(from: loweredReceiverID, to: nonNullReceiver))
-                let nonNullResult = arena.appendTemporary(type: sema.types.booleanType)
-                let argumentIDs: [KIRExprID]
-                if args.isEmpty {
-                    argumentIDs = []
-                } else {
-                    argumentIDs = [
-                        driver.lowerExpr(
-                            args[0].expr,
-                            shared: shared, emit: &instructions
-                        ),
-                    ]
-                }
-                instructions.append(.call(callee: boolCallee, arguments: [nonNullReceiver] + argumentIDs, result: nonNullResult, canThrow: false))
-                instructions.append(.copy(from: nonNullResult, to: nullableResult))
-                instructions.append(.label(endLabel))
-                return nullableResult
-            }
+            instructions.append(.call(callee: boolCallee, arguments: [nonNullReceiver] + argumentIDs, result: nonNullResult, canThrow: false))
+            instructions.append(.copy(from: nonNullResult, to: nullableResult))
+            instructions.append(.label(endLabel))
+            return nullableResult
         }
 
         if calleeStr == "inv",
@@ -488,56 +478,14 @@ extension CallLowerer {
         }
 
         if !selectsUserNumericExtension, args.count == 1 {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = sema.types.make(.primitive(.ubyte, .nonNull))
-            let ushortType = sema.types.make(.primitive(.ushort, .nonNull))
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
                 let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-                let nonNullRhsType = sema.types.makeNonNullable(rawRhsType)
-                let isShiftReceiver = nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
-                let isBitwiseReceiver = isShiftReceiver || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
-                let isUnsignedReceiver = sema.types.isUnsigned(nonNullReceiverType)
-                let primitiveCallee: InternedString? = switch calleeStr {
-                case "plus":
-                    interner.intern("kk_op_add")
-                case "minus":
-                    interner.intern("kk_op_sub")
-                case "times":
-                    interner.intern("kk_op_mul")
-                case "div":
-                    // swiftlint:disable:next void_function_in_ternary
-                    isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_div")
-                case "floorDiv":
-                    // swiftlint:disable:next void_function_in_ternary
-                    isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_floor_div")
-                case "rem":
-                    // swiftlint:disable:next void_function_in_ternary
-                    isUnsignedReceiver ? interner.intern("kk_op_urem") : interner.intern("kk_op_mod")
-                case "mod":
-                    isUnsignedReceiver
-                        // swiftlint:disable:next void_function_in_ternary
-                        ? interner.intern("kk_op_urem")
-                        : interner.intern(nonNullReceiverType == longType || nonNullRhsType == longType ? "kk_op_lfloor_mod" : "kk_op_floor_mod")
-                case "and":
-                    isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_and") : nil
-                case "or":
-                    isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_or") : nil
-                case "xor":
-                    isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_xor") : nil
-                case "shl":
-                    isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shl") : nil
-                case "shr":
-                    isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shr") : nil
-                case "ushr":
-                    (nonNullReceiverType == intType || nonNullReceiverType == longType) && rawRhsType == intType ? interner.intern("kk_op_ushr") : nil
-                default:
-                    nil
-                }
+                let primitiveCallee = integralMemberOperatorCallee(
+                    calleeStr, receiverType: nonNullReceiverType, rawRhsType: rawRhsType,
+                    types: sema.types, interner: interner
+                )
                 if let primitiveCallee {
                     let nonNullLabel = driver.ctx.makeLoopLabel()
                     let endLabel = driver.ctx.makeLoopLabel()
@@ -1059,7 +1007,9 @@ extension CallLowerer {
                 callee: interner.intern(extLink),
                 arguments: [loweredReceiverID],
                 result: memberResult,
-                canThrow: false
+                canThrow: declaredExternalPropertyGetterCanThrow(
+                    property: propSym, linkName: extLink, argumentCount: 1, sema: sema
+                )
             ))
             if memberResult != result {
                 instructions.append(.copy(from: memberResult, to: result))
@@ -1491,8 +1441,9 @@ extension CallLowerer {
                     // declare the outThrown channel in their ABI; the virtual
                     // call must append it so the looked-up implementation's
                     // exception path stays intact.
-                    canThrow: (usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
-                        && needsThrownChannel(calleeName: virtualCalleeName, interner: interner),
+                    canThrow: isThrowingBootstrapCallableMember(chosen, sema: sema)
+                        || ((usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
+                            && needsThrownChannel(calleeName: virtualCalleeName, interner: interner)),
                     dispatch: dispatchKind
                 )
                 if let probeEndLabel = emitFloatingPointRangeMemberProbe(
