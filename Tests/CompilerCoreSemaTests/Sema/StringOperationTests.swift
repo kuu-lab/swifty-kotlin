@@ -373,3 +373,16 @@ struct StringReplaceOverloadShapeTests {
         #expect(errors.count == 1, "Expected valid String/String and Char/Char controls to remain accepted: \(errors.map { "\($0.code): \($0.message)" })")
     }
 }
+
+@Suite
+struct StringBlanknessResolutionTests {
+    @Test
+    func isNullOrBlankRequiresAVisibleDeclaration() throws {
+        _ = try semaContext(
+            from: "fun probe(value: String?) = value.isNullOrBlank()",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "isNullOrBlank")],
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+    }
+}

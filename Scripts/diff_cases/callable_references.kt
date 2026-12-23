@@ -652,7 +652,21 @@ private fun caseKUU2341BooleanNotReference() {
     println(!true)
 }
 
+annotation class Label(val value: String = "ok")
+
+@Label("hello")
+class Tagged
+
+class Plain
+
+private fun caseAnnotationReflectionHidesCompilerMetadata() {
+    println(Tagged::class.annotations.size)
+    println(Plain::class.annotations.size)
+}
+
 fun main() {
+    println("[annotation_reflection_hides_compiler_metadata]")
+    caseAnnotationReflectionHidesCompilerMetadata()
     println("[kuu_4092_boolean_bitwise_reference]")
     caseKUU4092BooleanBitwiseReference()
     println("[kuu_2341_boolean_not_reference]")
