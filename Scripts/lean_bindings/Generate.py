@@ -587,6 +587,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ExternalCalleeNamesFFI.run"] = (
 )
 
 
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.CollectionFallbackElementFFI.run": (
+        "kswiftk_lean_parser_collection_fallback_element",
+        "kswiftk_lean_collection_fallback_element_compute",
+    ),
+    "ParserProofs.Runtime.SourceBackedFlatMapOverloadTyped.run": (
+        "kswiftk_lean_parser_source_backed_flat_map_overload",
+        "kswiftk_lean_source_backed_flat_map_overload_compute",
+    ),
+})
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
