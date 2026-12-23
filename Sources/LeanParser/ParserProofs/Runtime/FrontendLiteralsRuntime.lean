@@ -329,17 +329,45 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
+private def decodeMember (flags : UInt64) : Member :=
+  ⟨flags &&& 1 != 0, flags &&& 2 != 0, flags &&& 4 != 0⟩
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  indices : Array UInt64
+
+-- @describe word ParserProofs.Runtime.CollectionLiteralOfFFI.run
+def run (input : Input) : Result :=
+  ⟨(diagnosticTargets (input.words.toList.map decodeMember)).toArray.map UInt64.ofNat⟩
+
 @[export kswiftk_lean_collection_literal_of_targets]
 def targets (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let members : List Member := (List.range inputCount.toNat).map fun index =>
-    let flags := readInput context (UInt64.ofNat index)
-    ⟨flags &&& 1 != 0, flags &&& 2 != 0, flags &&& 4 != 0⟩
+    decodeMember (readInput context (UInt64.ofNat index))
   let indices := diagnosticTargets members
   for (target, offset) in indices.zipIdx do
     writeOutput context (UInt64.ofNat offset) (UInt64.ofNat target)
   return UInt64.ofNat indices.length
 
 end ParserProofs.Runtime.CollectionLiteralOfFFI
+
+namespace ParserProofs.Runtime.CollectionLiteralOfInvalidSite
+
+open ParserProofs.CollectionLiteralOf
+
+structure Input where
+  isCompanionMember : Bool
+
+structure Result where
+  invalid : Bool
+
+-- @describe scalar ParserProofs.Runtime.CollectionLiteralOfInvalidSite.run
+def run (input : Input) : Result :=
+  ⟨invalidDeclarationSite input.isCompanionMember⟩
+
+end ParserProofs.Runtime.CollectionLiteralOfInvalidSite
 
 /-
 Record-shaped Comparable Char compareTo lowering decision for the generated
