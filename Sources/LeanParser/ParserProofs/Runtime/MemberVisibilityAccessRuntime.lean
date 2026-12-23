@@ -1,3 +1,5 @@
+import ParserProofs.ProtectedAccess
+
 namespace ParserProofs.Runtime.PrivateInternalAccess
 
 structure Input where
@@ -17,7 +19,7 @@ structure Input where
 structure Result where
   accessible : Bool
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.PrivateInternalAccess.run
 def run (input : Input) : Result :=
   let allowedBySuppression := input.invisibleAccessFile || input.usageIsSuppressed
   let accessible :=
@@ -69,3 +71,30 @@ theorem bundledStdlibInternalNeedsAllowedBoundary (input : Input)
   simp [run, internalVisibility, notImported, bundledStdlib, notStdlibAccess, notInvisible, notSuppressed]
 
 end ParserProofs.Runtime.PrivateInternalAccess
+
+namespace ParserProofs.Runtime.ProtectedAccessDecision
+
+open ParserProofs.ProtectedAccess
+
+structure Input where
+  facts : Array UInt64
+  declaringOwner : UInt64
+  companionContainer : UInt64
+  ownerIsCompanion : Bool
+  jvmStatic : Bool
+  isClasspathStub : Bool
+  receiverIsExplicit : Bool
+  hasReceiverClass : Bool
+  enclosingClass : UInt64
+  receiverClass : UInt64
+
+structure Result where
+  accessible : Bool
+
+-- @describe word ParserProofs.Runtime.ProtectedAccessDecision.run
+def run (input : Input) : Result :=
+  ⟨protectedAccess input.facts input.declaringOwner input.companionContainer
+    input.ownerIsCompanion input.jvmStatic input.isClasspathStub input.receiverIsExplicit
+    input.hasReceiverClass input.enclosingClass input.receiverClass⟩
+
+end ParserProofs.Runtime.ProtectedAccessDecision
