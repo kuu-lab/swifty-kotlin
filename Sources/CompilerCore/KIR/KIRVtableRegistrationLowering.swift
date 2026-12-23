@@ -1907,9 +1907,9 @@ func kirFindOverrideMethod(
     }
 
     // Interface default implementations live on the interface itself
-    // (`Ranked.compareTo` for `Comparable.compareTo`). Prefer the closest
-    // owner so a residual `Comparable.compareTo` does not win over Ranked.
-    var bestDefault: (distance: Int, symbol: SymbolID)?
+    // (`Ranked.compareTo` for `Comparable.compareTo`). Prefer an actual
+    // descendant override, even when its inheritance path is longer.
+    var bestDefault: (owner: SymbolID, distance: Int, symbol: SymbolID)?
     let interfaceSupertypes = transitiveInterfaces
         ?? kirTransitiveInterfaceSupertypes(of: nominalSymbol, sema: sema)
     // A candidate can implement `interfaceMethod` only from the interface
@@ -1935,11 +1935,15 @@ func kirFindOverrideMethod(
         }
         let distance = kirNominalDistance(from: nominalSymbol, to: interfaceSymbol, sema: sema) ?? Int.max
         if let currentBest = bestDefault {
-            if distance < currentBest.distance {
-                bestDefault = (distance, found)
+            let overridesBest = interfaceSymbol != currentBest.owner
+                && sema.types.isNominalSubtypeSymbol(interfaceSymbol, of: currentBest.owner)
+            let bestOverridesCandidate = interfaceSymbol != currentBest.owner
+                && sema.types.isNominalSubtypeSymbol(currentBest.owner, of: interfaceSymbol)
+            if overridesBest || (!bestOverridesCandidate && distance < currentBest.distance) {
+                bestDefault = (interfaceSymbol, distance, found)
             }
         } else {
-            bestDefault = (distance, found)
+            bestDefault = (interfaceSymbol, distance, found)
         }
     }
     return bestDefault?.symbol
