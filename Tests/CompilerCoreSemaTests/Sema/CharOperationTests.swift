@@ -326,3 +326,16 @@ struct CharRangeValueMembersSourceTests {
         }
     }
 }
+
+@Suite
+struct CharDigitResolutionTests {
+    @Test
+    func radixDigitConversionRequiresAVisibleDeclaration() throws {
+        _ = try semaContext(
+            from: "fun probe(value: Char, radix: Int) = value.digitToIntOrNull(radix)",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "digitToIntOrNull")],
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+    }
+}

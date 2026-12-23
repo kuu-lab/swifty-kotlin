@@ -69,7 +69,8 @@ extension DataFlowSemaPhase {
     func registerSyntheticJavaIOStreamStubs(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        isJVMTarget: Bool
     ) {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
         let javaIOCloseableSymbol = ensureJavaIOCloseableCompatibilityAnchor(
@@ -128,13 +129,7 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
 
-            // KSP-483: `path` reads File's internal state, so it stays a direct
-            // synthetic member (not migrated to Kotlin source). A Kotlin-source
-            // extension property named `path` would collide with the
-            // `kotlin.io.path` package FQName in this compiler's symbol table.
-            // Consumed by `Stdlib/kotlin/io/Files.kt`'s pure-logic extension
-            // properties, `FileIO.kt`'s line-iteration helpers, and by
-            // `kotlin.io.FileSystemException.file`/`.other` (KSP-619).
+            // Preserve the Runtime File contract for stdlib-free/bootstrap users.
             registerFileMemberProperty(
                 named: "path",
                 externalLinkName: "__kk_file_path",
@@ -604,14 +599,21 @@ extension DataFlowSemaPhase {
         types.setNominalDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
         let nullableInputStreamType = types.makeNullable(inputStreamType)
 
-        registerSyntheticConstructor(
-            ownerSymbol: sequenceInputStreamSymbol,
-            ownerType: sequenceInputStreamType,
-            parameters: [("first", inputStreamType), ("second", inputStreamType)],
-            externalLinkName: "__kk_sequence_input_stream_new",
-            symbols: symbols,
-            interner: interner
+        // The Native source declaration owns these members when predeclared.
+        // Keep the synthetic versions in source-free bootstrap compilations.
+        let needsSequenceInputStreamFallback = !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
+            fqName: javaIOPkg + [interner.intern("SequenceInputStream")]
         )
+        if needsSequenceInputStreamFallback {
+            registerSyntheticConstructor(
+                ownerSymbol: sequenceInputStreamSymbol,
+                ownerType: sequenceInputStreamType,
+                parameters: [("first", inputStreamType), ("second", inputStreamType)],
+                externalLinkName: "__kk_sequence_input_stream_new",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         if let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern)) {
             let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol, args: [], nullability: .nonNull)))
@@ -699,7 +701,9 @@ extension DataFlowSemaPhase {
                 symbols: symbols, interner: interner)
         }
 
-        inputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
+        if !isJVMTarget {
+            inputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
+        }
         inputStreamMembers.fn("mark", "__kk_input_stream_mark", [("readLimit", intType)], ret: types.unitType)
 
         inputStreamMembers.fn("reset", "__kk_input_stream_reset", ret: types.unitType)
@@ -752,7 +756,9 @@ extension DataFlowSemaPhase {
         types.setNominalDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
 
         let bufferedInputStreamMembers = fileMemberRows(of: bufferedInputStreamSymbol, type: bufferedInputStreamType, symbols: symbols, interner: interner)
-        bufferedInputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
+        if !isJVMTarget {
+            bufferedInputStreamMembers.fn("readBytes", "__kk_input_stream_readAllBytes", ret: byteArrayReturnType)
+        }
 
         inputStreamMembers.fn("buffered", "__kk_input_stream_buffered_default", ret: bufferedInputStreamType)
 
@@ -774,11 +780,13 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        let sequenceInputStreamMembers = fileMemberRows(of: sequenceInputStreamSymbol, type: sequenceInputStreamType, symbols: symbols, interner: interner)
-        sequenceInputStreamMembers.fn("read", "__kk_sequence_input_stream_read", ret: intType)
-        sequenceInputStreamMembers.fn("available", "__kk_sequence_input_stream_available_throwing", ret: intType)
+        if needsSequenceInputStreamFallback {
+            let sequenceInputStreamMembers = fileMemberRows(of: sequenceInputStreamSymbol, type: sequenceInputStreamType, symbols: symbols, interner: interner)
+            sequenceInputStreamMembers.fn("read", "__kk_sequence_input_stream_read", ret: intType)
+            sequenceInputStreamMembers.fn("available", "__kk_sequence_input_stream_available_throwing", ret: intType)
 
-        sequenceInputStreamMembers.fn("close", "__kk_sequence_input_stream_close_throwing", ret: types.unitType)
+            sequenceInputStreamMembers.fn("close", "__kk_sequence_input_stream_close_throwing", ret: types.unitType)
+        }
 
         let outputStreamMembers = fileMemberRows(of: outputStreamSymbol, type: outputStreamType, symbols: symbols, interner: interner)
         outputStreamMembers.fn("write", "__kk_output_stream_write_byte", [("value", intType)], ret: types.unitType)
@@ -833,24 +841,28 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        registerTopLevelResourceFunction(
-            packageFQName: kotlinIOPkg,
-            name: "resourceExists",
-            parameters: [("name", types.stringType)],
-            returnType: types.booleanType,
-            externalLinkName: "__kk_resource_exists",
-            symbols: symbols,
-            interner: interner
-        )
-        registerTopLevelResourceFunction(
-            packageFQName: kotlinIOPkg,
-            name: "readResourceAsText",
-            parameters: [("name", types.stringType)],
-            returnType: types.stringType,
-            externalLinkName: "__kk_readResourceAsText",
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(owner: kotlinIOPkg, name: interner.intern("resourceExists"), arity: 1) {
+            registerTopLevelResourceFunction(
+                packageFQName: kotlinIOPkg,
+                name: "resourceExists",
+                parameters: [("name", types.stringType)],
+                returnType: types.booleanType,
+                externalLinkName: "__kk_resource_exists",
+                symbols: symbols,
+                interner: interner
+            )
+        }
+        if !bundledIndex.contains(owner: kotlinIOPkg, name: interner.intern("readResourceAsText"), arity: 1) {
+            registerTopLevelResourceFunction(
+                packageFQName: kotlinIOPkg,
+                name: "readResourceAsText",
+                parameters: [("name", types.stringType)],
+                returnType: types.stringType,
+                externalLinkName: "__kk_readResourceAsText",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         let kotlinTextPkgFQName = ensurePackage(
             path: ["kotlin", "text"],
