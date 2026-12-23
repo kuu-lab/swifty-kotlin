@@ -1283,6 +1283,72 @@ fun extensionDelegate5_box(): String {
     return extensionDelegate5_value1 + extensionDelegate5_value2
 }
 
+private fun conditionalDelegateFoo(): Int = 1
+private fun conditionalDelegateBar(): Int = 2
+private class ConditionalCallableDelegateTest(b: Boolean) {
+    val test_1 by lazy { val a = if (b) { ::conditionalDelegateFoo } else { ::conditionalDelegateBar }; a }
+    val test_2 by lazy { val a = if (b) ::conditionalDelegateFoo else ::conditionalDelegateBar; a }
+    val test_3 by lazy { val a = when { b -> { ::conditionalDelegateFoo } else -> { ::conditionalDelegateBar } }; a }
+}
+private fun caseCallableReferencesInConditionalLazyDelegates() {
+    println(ConditionalCallableDelegateTest(true).test_1())
+    println(ConditionalCallableDelegateTest(false).test_1())
+    println(ConditionalCallableDelegateTest(true).test_2())
+    println(ConditionalCallableDelegateTest(false).test_2())
+    println(ConditionalCallableDelegateTest(true).test_3())
+    println(ConditionalCallableDelegateTest(false).test_3())
+}
+
+private class StringProp {
+    operator fun getValue(thisRef: Any?, property: Any?): String = "hello"
+}
+private fun caseLocalCustomDelegateReturnsString() {
+    val x by StringProp()
+    println(x)
+}
+
+private class IntProp {
+    operator fun getValue(thisRef: Any?, property: Any?): Int = 42
+}
+private fun caseLocalCustomDelegateReturnsUnboxedInt() {
+    val x by IntProp()
+    println(x)
+    println(x + 1)
+}
+
+private class MyLazy<T>(private val initializer: () -> T) {
+    private var cached: Any? = null
+    private var done: Boolean = false
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): T {
+        if (!done) { cached = initializer(); done = true }
+        @Suppress("UNCHECKED_CAST")
+        return cached as T
+    }
+}
+private fun <T> myLazy(initializer: () -> T): MyLazy<T> = MyLazy(initializer)
+private var trailingLambdaEvaluations = 0
+private val trailingLambdaTop: String by MyLazy { val value = "top"; value }
+private val trailingLambdaEvaluated: Int by myLazy { trailingLambdaEvaluations = trailingLambdaEvaluations + 1; trailingLambdaEvaluations }
+private val trailingLambdaParenthesizedCtor: String by MyLazy({ "parenthesized-ctor" })
+private val trailingLambdaParenthesizedFactory: String by myLazy({ "parenthesized-factory" })
+private class TrailingLambdaDelegateBox(val prefix: String) {
+    val member: String by myLazy { val value = prefix; value + "-member" }
+}
+private fun trailingLambdaLocal(prefix: String): String {
+    val value: String by myLazy { val localValue = prefix; localValue + "-local" }
+    return value
+}
+private fun caseTrailingLambdaDelegatesAcrossPropertyScopes() {
+    println(trailingLambdaTop)
+    println(trailingLambdaEvaluated)
+    println(trailingLambdaEvaluated)
+    println(trailingLambdaEvaluations)
+    println(TrailingLambdaDelegateBox("member").member)
+    println(trailingLambdaLocal("capture"))
+    println(trailingLambdaParenthesizedCtor)
+    println(trailingLambdaParenthesizedFactory)
+}
+
 private fun case_migrated_constant_property_reference_delegate() {
     println(extensionDelegate5_box())
 }
@@ -2253,6 +2319,14 @@ private fun caseGenericCovariantAbstractBridge(): Any {
 }
 
 fun main() {
+    println("[callable_references_in_conditional_lazy_delegates]")
+    caseCallableReferencesInConditionalLazyDelegates()
+    println("[local_custom_delegate_returns_string]")
+    caseLocalCustomDelegateReturnsString()
+    println("[local_custom_delegate_returns_unboxed_int]")
+    caseLocalCustomDelegateReturnsUnboxedInt()
+    println("[trailing_lambda_delegates_across_property_scopes]")
+    caseTrailingLambdaDelegatesAcrossPropertyScopes()
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
     println("[object_literal_lambda_super_ctor_capture]")
