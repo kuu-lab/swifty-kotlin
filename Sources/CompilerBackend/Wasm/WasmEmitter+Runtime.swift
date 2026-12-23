@@ -341,6 +341,7 @@ enum WasmRuntimeHelpers {
         "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
         "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits",
         "__kk_float_toBits", "__kk_float_toRawBits",
+        "__kk_math_IEEErem",
         "kk_double_equals", "kk_float_equals",
         "kk_nullable_double_equals", "kk_nullable_float_equals",
         "__kk_wasm_expand", "__kk_wasm_cmp_decimal", "__kk_wasm_round_copy",
@@ -1963,6 +1964,9 @@ enum WasmRuntimeHelpers {
             code.end()
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.i64ExtendI32S)
+        case "__kk_math_IEEErem":
+            extraLocals = 4
+            emitIEEEremainderBody(&code, firstLocal: argumentCount)
         case "kk_double_equals", "kk_float_equals",
              "kk_nullable_double_equals", "kk_nullable_float_equals":
             extraLocals = 2
@@ -2491,6 +2495,145 @@ enum WasmRuntimeHelpers {
         body.append(code)
         body.op(WasmOpcode.end)
         return body.bytes
+    }
+
+    /// IEEE remainder selects the nearest integer quotient, with ties to even.
+    /// Restoring division by powers of two avoids an overflowing x/y quotient.
+    static func emitIEEEremainderBody(_ code: inout WasmCode, firstLocal: Int) {
+        let r = firstLocal
+        let d = firstLocal + 1
+        let scaled = firstLocal + 2
+        let odd = firstLocal + 3
+        let infinity: Int64 = 0x7FF0_0000_0000_0000
+        let two: Int64 = 0x4000_0000_0000_0000
+
+        func value(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func store(_ code: inout WasmCode, _ local: Int) {
+            code.op(WasmOpcode.i64ReinterpretF64)
+            code.localSet(local)
+        }
+        func subtract(_ code: inout WasmCode, _ divisor: Int) {
+            value(&code, r)
+            value(&code, divisor)
+            code.op(WasmOpcode.f64Sub)
+            store(&code, r)
+        }
+        for (argument, local) in [(0, r), (1, d)] {
+            code.localGet(argument)
+            code.i64Const(Int64.max)
+            code.op(WasmOpcode.i64And)
+            code.localSet(local)
+        }
+
+        // Invalid operands (NaN, infinite dividend or zero divisor) yield NaN.
+        code.localGet(r)
+        code.i64Const(infinity)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(d)
+        code.i64Const(infinity)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(d)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(0x7FF8_0000_0000_0000)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // An infinite divisor or either signed zero dividend returns x.
+        code.localGet(d)
+        code.i64Const(infinity)
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(r)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // Scale the divisor so that the integer part can be removed exactly
+        // one binary digit at a time, without constructing the quotient.
+        code.localGet(d)
+        code.localSet(scaled)
+        code.openBlock()
+        code.openLoop()
+        value(&code, scaled)
+        value(&code, r)
+        code.i64Const(two)
+        code.op(WasmOpcode.f64ReinterpretI64)
+        code.op(WasmOpcode.f64Div)
+        code.op(WasmOpcode.f64Gt)
+        code.brIf(1)
+        value(&code, scaled)
+        code.i64Const(two)
+        code.op(WasmOpcode.f64ReinterpretI64)
+        code.op(WasmOpcode.f64Mul)
+        store(&code, scaled)
+        code.br(0)
+        code.end()
+        code.end()
+
+        code.openBlock()
+        code.openLoop()
+        code.localGet(scaled)
+        code.localGet(d)
+        code.op(WasmOpcode.i64Eq)
+        code.brIf(1)
+        code.localGet(r)
+        code.localGet(scaled)
+        code.op(WasmOpcode.i64GeU)
+        code.openIf()
+        subtract(&code, scaled)
+        code.end()
+        value(&code, scaled)
+        code.i64Const(two)
+        code.op(WasmOpcode.f64ReinterpretI64)
+        code.op(WasmOpcode.f64Div)
+        store(&code, scaled)
+        code.br(0)
+        code.end()
+        code.end()
+
+        // Final binary digit supplies the integer quotient parity.
+        code.localGet(r)
+        code.localGet(d)
+        code.op(WasmOpcode.i64GeU)
+        code.openIf()
+        subtract(&code, d)
+        code.i64Const(1)
+        code.localSet(odd)
+        code.end()
+
+        // Compare r with d-r rather than d/2, which can underflow.
+        value(&code, r)
+        value(&code, d)
+        value(&code, r)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Gt)
+        value(&code, r)
+        value(&code, d)
+        value(&code, r)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Eq)
+        code.localGet(odd)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i32And)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        subtract(&code, d)
+        code.end()
+
+        // Restore the dividend sign (also on a zero remainder).
+        code.localGet(r)
+        code.localGet(0)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Xor)
     }
 
     static func emitHelperCall(

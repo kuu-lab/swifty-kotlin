@@ -5,9 +5,24 @@ import kotlin.math.nextUp
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.ulp
+import kotlin.math.IEEErem
 
 private fun printBits(bits: Int) {
     println(Float.fromBits(bits).toRawBits())
+}
+
+private fun caseIEEEremainder() {
+    println("[floating_ieee_remainder]")
+    for (a in doubleArrayOf(0.0, -0.0, 1.0, -1.0, 3.0, -3.0, 5.0, -5.0, 7.0, Double.MIN_VALUE, -Double.MIN_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(0.0, -0.0, 2.0, -2.0, 3.0, 0.1, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(a.IEEErem(b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 5.0f, 7.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, 2.0f, -2.0f, 0.1f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(a.IEEErem(b).toBits())
+        }
+    }
 }
 
 private fun combine(first: Int, second: Int): Int = first or second
@@ -315,6 +330,7 @@ fun main() {
     caseIntShiftABI()
     caseSquareRootABI()
     caseLongShiftABI()
+    caseIEEEremainder()
 }
 
 private fun printDoubleRounding(value: Double) {
