@@ -359,31 +359,9 @@ extension TypeCheckHelpers {
             interner: interner
         )
 
-        var ownerQueue: [(owner: SymbolID, depth: Int)] = nominalRoots.map { ($0, 0) }
-        var visitedOwners: Set<SymbolID> = []
-        var ownersInLookupOrder: [(owner: SymbolID, depth: Int)] = []
-        while !ownerQueue.isEmpty {
-            let (owner, depth) = ownerQueue.removeFirst()
-            guard visitedOwners.insert(owner).inserted else {
-                continue
-            }
-            if let allowedOwnerSymbols {
-                if allowedOwnerSymbols.contains(owner) {
-                    ownersInLookupOrder.append((owner, depth))
-                }
-            } else {
-                ownersInLookupOrder.append((owner, depth))
-            }
-            ownerQueue.append(contentsOf: sema.symbols.directSupertypes(for: owner).map { ($0, depth + 1) })
-        }
-
-        if let anyClassSymbol = sema.types.anyClassSymbol,
-           !visitedOwners.contains(anyClassSymbol),
-           allowedOwnerSymbols?.contains(anyClassSymbol) ?? true
-        {
-            let fallbackDepth = (ownersInLookupOrder.map(\.depth).max() ?? -1) + 1
-            ownersInLookupOrder.append((anyClassSymbol, fallbackDepth))
-        }
+        let ownersInLookupOrder = memberFunctionLookupOwners(
+            roots: nominalRoots, allowedOwners: allowedOwnerSymbols, sema: sema
+        )
 
         var candidatesByKey: [MemberDispatchKey: [(symbol: SymbolID, owner: SymbolID, depth: Int)]] = [:]
         var keyOrder: [MemberDispatchKey] = []
@@ -708,6 +686,41 @@ extension TypeCheckHelpers {
             candidates.append(contentsOf: winners.map(\.symbol))
         }
         return candidates
+    }
+
+    private func memberFunctionLookupOwners(
+        roots: [SymbolID],
+        allowedOwners: Set<SymbolID>?,
+        sema: SemaModule
+    ) -> [(owner: SymbolID, depth: Int)] {
+        var discovered: Set<SymbolID> = []
+        var queue: [(owner: SymbolID, depth: Int)] = []
+        for root in roots where discovered.insert(root).inserted {
+            queue.append((root, 0))
+        }
+        var next = 0
+        var owners: [(owner: SymbolID, depth: Int)] = []
+        // Preserve breadth-first declaration order without removing from the
+        // front of an Array or enqueuing the same owner along every diamond path.
+        // The owner filter restricts candidates, not which ancestors we visit.
+        while next < queue.count {
+            let (owner, depth) = queue[next]
+            next += 1
+            if allowedOwners?.contains(owner) ?? true {
+                owners.append((owner, depth))
+            }
+            for supertype in sema.symbols.directSupertypes(for: owner) where discovered.insert(supertype).inserted {
+                queue.append((supertype, depth + 1))
+            }
+        }
+        if let any = sema.types.anyClassSymbol,
+           !discovered.contains(any),
+           allowedOwners?.contains(any) ?? true
+        {
+            let fallbackDepth = (owners.map(\.depth).max() ?? -1) + 1
+            owners.append((any, fallbackDepth))
+        }
+        return owners
     }
 
     func collectInnerClassConstructorCandidates(

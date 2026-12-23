@@ -1,4 +1,4 @@
-import ParserProofs.AbstractMemberDelegation
+import ParserProofs.InheritedMemberPlanning
 
 set_option warningAsError true
 
