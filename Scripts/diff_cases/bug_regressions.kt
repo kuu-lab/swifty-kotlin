@@ -1,4 +1,6 @@
 import java.util.Random as JavaRandom
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.random.Random
 import kotlin.random.asJavaRandom
 import kotlin.random.asKotlinRandom
@@ -7,6 +9,10 @@ import kotlin.random.nextUInt
 import kotlin.random.nextULong
 import kotlin.ranges.UIntRange
 import kotlin.ranges.ULongRange
+import kotlin.time.Instant
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.milliseconds
 
 private fun case_kuu1142_private_use_surrogate_collision() {
     println(StringBuilder("\uE000")[0].code)
@@ -544,6 +550,18 @@ private fun case_kuu627_list_get_out_of_bounds() {
     }
 }
 
+private fun caseBooleanExtensionTakesSelectedArgumentType() {
+    fun Boolean.and(marker: String): String = marker + "and"
+    fun Boolean.or(marker: String): String = marker + "or"
+    fun Boolean.xor(marker: String): String = marker + "xor"
+    fun direct(value: Boolean): String =
+        value.and(marker = "user-") + value.or(marker = "user-") + value.xor(marker = "user-")
+    fun safe(value: Boolean?): String? = value?.and(marker = "safe-")
+    println(direct(true))
+    println(safe(true))
+    println(safe(null))
+}
+
 private fun caseMigratedNullableBooleanXorUnboxesReceiverBeforeIntrinsicCall() {
     val t: Boolean? = true
     val f: Boolean? = false
@@ -744,6 +762,20 @@ private fun case_kuu_2852_boxed_nan_equals() {
     val negativeZero: Any = -0.0
     val positiveZero: Any = 0.0
     println(negativeZero == positiveZero)
+}
+
+private fun ULong.narrowUnsignedImplicitly(): UInt = toUInt()
+
+private fun Long.narrowSignedImplicitly(): UInt = toUInt()
+
+private fun narrowNullableUnsigned(value: ULong?): UInt? = value?.toUInt()
+
+private fun caseImplicitAndNullableUnsignedNarrowing() {
+    val highBits = 4_294_967_301uL
+    println("[implicit_and_nullable_unsigned_narrowing] " +
+        "${highBits.narrowUnsignedImplicitly()}|${ULong.MAX_VALUE.narrowUnsignedImplicitly()}|" +
+        "${(-1L).narrowSignedImplicitly()}|${narrowNullableUnsigned(highBits)}|" +
+        "${narrowNullableUnsigned(null)}")
 }
 
 private fun case_kuu_2869_unsigned_small_ranges() {
@@ -1576,6 +1608,78 @@ private fun case_kuu_753_fqn_kotlin_members() {
     println("hello".toByteArray(kotlin.text.Charsets.UTF_8).size)
 }
 
+private fun kuDurationDivideCaptured(duration: Duration, scale: Double): Duration {
+    val operation: () -> Duration = { duration / scale }
+    return operation()
+}
+
+private fun caseDurationCapturedNegativeZero() {
+    for (duration in listOf(Duration.INFINITE, -Duration.INFINITE, 1.seconds, (-1).seconds)) {
+        for (scale in listOf(-0.0, 0.0)) {
+            val operation: () -> Duration = { duration / scale }
+            val withParameter: (Double) -> Duration = { duration / it }
+            println(duration / scale)
+            println(operation())
+            println(kuDurationDivideCaptured(duration, scale))
+            println(withParameter(scale))
+        }
+    }
+}
+
+private fun caseDurationInfinityArithmetic() {
+    val negative = Duration.parse("-Infinity")
+    val positive = Duration.parse("Infinity")
+    println(negative + 1.seconds)
+    println(1.seconds + negative)
+    println(positive + (-1).seconds)
+    println((-1).seconds + positive)
+    println(negative - 1.seconds)
+    println(1.seconds - negative)
+    println(positive - positive.unaryMinus())
+    println(negative + negative)
+    println(positive + positive)
+    println(negative + 4_611_686_018_427_387_902L.milliseconds)
+    println(-negative)
+    println(negative.absoluteValue)
+    println(negative * 2)
+    println(negative * -2)
+    println(negative / 2)
+    println(negative / -2)
+    println(negative * 0.5)
+    println(negative * -0.5)
+    println(negative / 0.5)
+    println(negative / -0.5)
+    println((negative / positive).isNaN())
+    println(1.seconds / Double.POSITIVE_INFINITY == 0.seconds)
+}
+
+private fun kuReportUndefinedDuration(operation: () -> Duration) {
+    try {
+        println(operation())
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
+private fun caseDurationInfinityUndefinedArithmetic() {
+    val positive = Duration.INFINITE
+    val negative = Duration.parse("-Infinity")
+    kuReportUndefinedDuration { positive + negative }
+    kuReportUndefinedDuration { negative + positive }
+    kuReportUndefinedDuration { positive - positive }
+    kuReportUndefinedDuration { negative - negative }
+    kuReportUndefinedDuration { positive * 0 }
+    kuReportUndefinedDuration { negative * 0.0 }
+    kuReportUndefinedDuration { 0.seconds / 0 }
+    kuReportUndefinedDuration { 0.seconds / 0.0 }
+    kuReportUndefinedDuration { positive / Double.POSITIVE_INFINITY }
+    kuReportUndefinedDuration { negative / Double.NEGATIVE_INFINITY }
+    println(positive / 0)
+    println(negative / 0)
+    println(positive / -0.0)
+    println(negative / -0.0)
+}
+
 private fun caseMigratedCompilesKotlinVersionComponents() {
     val short = KotlinVersion(2, 1)
     val full = KotlinVersion(2, 1, 20)
@@ -2095,6 +2199,28 @@ private fun caseMigratedComparableCharLocalEscapeAnalysis() {
     println(copyTarget)
 }
 
+data class Token(val value: String)
+
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+private fun caseAtomicScalarReferenceAndIntOperations() {
+    val initial = Token("a")
+    val updated = Token("b")
+    val ref = AtomicReference(initial)
+    println(ref.load().value)
+    println(ref.compareAndSet(Token("x"), updated))
+    println(ref.compareAndSet(initial, updated))
+    println(ref.exchange(Token("c")).value)
+    println(ref.load().value)
+
+    val count = AtomicInt(1)
+    println(count.load())
+    println(count.addAndFetch(4))
+    println(count.fetchAndAdd(3))
+    println(count.compareAndExchange(8, 10))
+    println(count.compareAndExchange(9, 10))
+    println(count.load())
+}
+
 private fun casePrimitiveCompareTo() {
     // Int — direct member call
     println(10.compareTo(20))
@@ -2368,6 +2494,18 @@ private fun caseRandomNextDoubleRejectsNaNBounds() {
     }
 }
 
+private fun caseJavaRandomConstructorAndMembers() {
+    println(JavaRandom().nextInt(100) in 0..99)
+    val r = JavaRandom(42)
+    println(r.nextInt(100))
+    println(r.nextInt(100))
+    println(JavaRandom(42).nextInt())
+    println(JavaRandom(42L).nextLong())
+    println(JavaRandom(42).nextDouble())
+    println(JavaRandom(42).nextBoolean())
+    println(JavaRandom(42).nextInt(5, 10))
+}
+
 private fun caseRandomAsKotlinRandom() {
     val r1: Random = JavaRandom(42).asKotlinRandom()
     val r2: Random = JavaRandom(42).asKotlinRandom()
@@ -2380,7 +2518,47 @@ private fun caseRandomAsJavaRandom() {
     println("ok")
 }
 
+// KUU-2386: synthesized hashCode must preserve signed zero and canonicalize NaN.
+data class DoubleHashValue(val x: Double)
+data class DoubleHashPair(val x: Double, val y: Int)
+
+private fun caseDataClassDoubleHash() {
+    println(DoubleHashValue(+0.0).hashCode())
+    println(DoubleHashValue(-0.0).hashCode())
+    println((+0.0).hashCode() != (-0.0).hashCode())
+    println(DoubleHashValue(+0.0) != DoubleHashValue(-0.0))
+    println(DoubleHashValue(1.5).hashCode())
+    println(DoubleHashValue(-2.5).hashCode())
+    println(DoubleHashPair(-0.0, 7).hashCode())
+    val nan = Double.fromBits(0x7ff0000000000001L)
+    println(DoubleHashValue(nan).hashCode())
+    println(DoubleHashValue(Double.NaN).hashCode() == DoubleHashValue(nan).hashCode())
+    println(DoubleHashValue(Double.NaN) == DoubleHashValue(Double.NaN))
+    val values = hashSetOf(DoubleHashValue(+0.0), DoubleHashValue(-0.0), DoubleHashValue(Double.NaN), DoubleHashValue(Double.NaN))
+    println(values.size)
+    println(values.contains(DoubleHashValue(-0.0)))
+    println(values.contains(DoubleHashValue(Double.NaN)))
+}
+
+private fun caseMigratedPrimitiveEquals() {
+    println(1.equals(1L))
+    println(1L.equals(1))
+    println(1.equals('1'))
+    println('1'.equals(49))
+    println(1.0.equals(1L))
+    println(1.toByte().equals(1))
+    println(1.toShort().equals(1))
+    println(1u.equals(1))
+    println(1.equals(1))
+    println(1L.equals(1L))
+    println('1'.equals('1'))
+    println(1.0.equals(1.0))
+}
+
 fun main() {
+    println("[migrated_primitive_equals]")
+    caseMigratedPrimitiveEquals()
+
     println("[RandomNextBitsMember]")
     caseRandomNextBitsMember()
     println("[RandomDefaultSingleton]")
@@ -2401,6 +2579,8 @@ fun main() {
     caseRandomAsKotlinRandom()
     println("[RandomAsJavaRandom]")
     caseRandomAsJavaRandom()
+    println("[java_random_constructor_and_members]")
+    caseJavaRandomConstructorAndMembers()
     println("[kuu4593_definitely_null_assertion_member]")
     case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")
@@ -2454,6 +2634,8 @@ fun main() {
     case_kuu960_collection_hof_nullable_lambda_result()
     println("[migrated_nullable_boolean_xor_unboxes_receiver_before_intrinsic_call]")
     caseMigratedNullableBooleanXorUnboxesReceiverBeforeIntrinsicCall()
+    println("[boolean_extension_takes_selected_argument_type]")
+    caseBooleanExtensionTakesSelectedArgumentType()
     println("[migrated_nullable_char_array_concat_to_string_through_safe_call]")
     caseMigratedNullableCharArrayConcatToStringThroughSafeCall()
     println("[migrated_nullable_char_code_unboxes_the_receiver_and_boxes_the_int_result]")
@@ -2467,6 +2649,7 @@ fun main() {
     case_kuu_2852_boxed_nan_equals()
     println("[kuu_2869_unsigned_small_ranges]")
     case_kuu_2869_unsigned_small_ranges()
+    caseImplicitAndNullableUnsignedNarrowing()
     println("[kuu_3123_mutable_map_java8_defaults]")
     case_kuu_3123_mutable_map_java8_defaults()
     println("[kuu_3126_list_get_safe_call_chain]")
@@ -2544,6 +2727,12 @@ fun main() {
     case_kuu_601_reversed_for_in()
     println("[kuu_753_fqn_kotlin_members]")
     case_kuu_753_fqn_kotlin_members()
+    println("[duration_captured_negative_zero]")
+    caseDurationCapturedNegativeZero()
+    println("[duration_infinity_arithmetic]")
+    caseDurationInfinityArithmetic()
+    println("[duration_infinity_undefined_arithmetic]")
+    caseDurationInfinityUndefinedArithmetic()
     println("[int_overflow_arithmetic]")
     caseIntOverflowArithmetic()
     println("[migrated_compiles_kotlin_version_components]")
@@ -2576,6 +2765,8 @@ fun main() {
     caseNullablePrimitiveIeeeEquality()
     println("[data_class_to_string_float_double_char_properties]")
     caseDataClassToStringFloatDoubleCharProperties()
+    println("[data_class_double_hash_signed_zero_nan]")
+    caseDataClassDoubleHash()
     println("[data_class_to_string_nested_user_defined_class_properties]")
     caseDataClassToStringNestedUserDefinedClassProperties()
     println("[data_class_to_string_nullable_float_double_char_properties]")
@@ -2590,6 +2781,8 @@ fun main() {
     caseMixedFloatingPointCompareToSafeCall()
     println("[primitive_compare_to]")
     casePrimitiveCompareTo()
+    println("[atomic_scalar_reference_and_int_operations]")
+    caseAtomicScalarReferenceAndIntOperations()
     println("[migrated_char_compare_to_normalizes_utf16_boundaries]")
     caseMigratedCharCompareToNormalizesUTF16Boundaries()
     println("[migrated_char_compare_to_distinguishes_generic_dispatch]")
@@ -2606,6 +2799,8 @@ fun main() {
     case_kuu_range_until_min_bound()
     println("[tailrec_rebound_callback]")
     case_tailrec_rebound_callback()
+    println("[opaque_instant_erased_cast_and_bound_equals]")
+    caseOpaqueInstantErasedCastAndBoundEquals()
 }
 
 private fun case_tailrec_rebound_callback() {
@@ -2614,4 +2809,15 @@ private fun case_tailrec_rebound_callback() {
         return rebind(n - 1) { value -> callback(value + 1) }
     }
     println(rebind(2) { it })
+}
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+private fun caseOpaqueInstantErasedCastAndBoundEquals() {
+    val first = Instant.fromEpochMilliseconds(-1)
+    val second = Instant.fromEpochMilliseconds(-1)
+    val instant: Any = first
+    val unrelated: Any = "not an instant"
+    println(instant is Instant)
+    println(unrelated is Instant)
+    println((first::equals)(second))
 }
