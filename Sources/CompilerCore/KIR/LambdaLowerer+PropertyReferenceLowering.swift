@@ -832,11 +832,19 @@ extension LambdaLowerer {
             params.append(KIRParameter(symbol: valueSymbol, type: propertyType))
         }
         let accessorName = interner.intern(kind == .getter ? "get" : "set")
+        let isCheckedExternalGetter = kind == .getter
+            && sema.symbols.externalLinkName(for: propertySymbol).map {
+                declaredExternalPropertyGetterCanThrow(
+                    property: propertySymbol, linkName: $0, argumentCount: ownerType == nil ? 0 : 1,
+                    sema: sema
+                )
+            } == true
         sema.symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: ownerType,
                 parameterTypes: kind == .setter ? [propertyType] : [],
                 returnType: kind == .getter ? propertyType : sema.types.unitType,
+                canThrow: isCheckedExternalGetter,
                 valueParameterSymbols: valueSymbol.map { [$0] } ?? []
             ),
             for: accessorSymbol
@@ -872,7 +880,7 @@ extension LambdaLowerer {
                 callee: interner.intern(externalLinkName),
                 arguments: receiverExpr.map { [$0] } ?? [],
                 result: result,
-                canThrow: false
+                canThrow: isCheckedExternalGetter
             ))
             body.append(.returnValue(result))
         } else if let receiverExpr,
