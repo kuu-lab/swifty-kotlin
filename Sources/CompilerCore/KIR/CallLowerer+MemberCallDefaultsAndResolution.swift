@@ -355,6 +355,14 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = receiverTypeOverride ?? sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if chosenCallee == nil,
+           let compatibilityCallee = sequenceReceiverOnlyCompatibilityCallee(
+               memberName: fallback, receiverExpr: receiverExpr, receiverType: receiverType,
+               sourceArgumentCount: callArgumentCount, sema: sema, interner: interner
+           )
+        {
+            return compatibilityCallee
+        }
+        if chosenCallee == nil,
            fallbackName == "concatToString",
            callArgumentCount == 0,
            isConcreteArrayLikeType(
@@ -430,8 +438,6 @@ extension CallLowerer {
                receiverSymbol.fqName == knownNames.kotlinNativeConcurrentWorkerFQName
             {
                 switch fallbackName {
-                case "asCPointer":
-                    return interner.intern("kk_worker_as_cpointer")
                 case "execute":
                     return interner.intern("kk_worker_execute")
                 case "executeAfter":
@@ -440,8 +446,6 @@ extension CallLowerer {
                     return interner.intern("kk_worker_park")
                 case "platformThreadId":
                     return interner.intern("kk_worker_platform_thread_id")
-                case "processQueue":
-                    return interner.intern("kk_worker_process_queue")
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:

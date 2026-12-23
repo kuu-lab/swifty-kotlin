@@ -1,3 +1,7 @@
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
+
 private class ClosureSubject(val name: String)
 
 fun caseSmartCastCapture(): String {
@@ -8,6 +12,52 @@ fun caseSmartCastCapture(): String {
     } else {
         "missing"
     }
+}
+
+private fun caseUninitializedLocalFirstAssignmentCopiesSource() {
+    var i = 1
+    var k: Int
+    k = i
+    k++
+    println(i)
+    println(k)
+
+    var initializedSource = 3
+    var initialized = initializedSource
+    initialized++
+    println(initializedSource)
+    println(initialized)
+
+    var reassignmentSource = 5
+    var reassigned: Int
+    reassigned = reassignmentSource
+    reassigned = 8
+    println(reassignmentSource)
+    println(reassigned)
+
+    var snapshotSource = 9
+    var snapshot: Int
+    snapshot = snapshotSource
+    snapshotSource = 11
+    println(snapshot)
+    println(snapshotSource)
+
+    var capturedSource = 12
+    var capturedLocal: Int
+    capturedLocal = capturedSource
+    val incrementCapture = { capturedLocal++ }
+    incrementCapture()
+    println(capturedSource)
+    println(capturedLocal)
+
+    var loopSource = 13
+    var loopLocal: Int
+    for (iteration in 1..1) {
+        loopLocal = loopSource
+        loopLocal++
+        println(loopLocal)
+    }
+    println(loopSource)
 }
 
 fun caseMutableClosureCapture(): String {
@@ -146,6 +196,28 @@ private fun template(outer: Boolean, input: Int): String {
     var value = ""
     if (outer) value = "${if (input > 0) 1 else 2}" else value = "outer"
     return value
+}
+
+inline fun <reified T> objectTokenCaptureTypeName(value: T): String = T::class.simpleName ?: "unknown"
+interface ObjectTokenCaptureRefMaker<T> { fun reference(): (T) -> String }
+inline fun <reified T> objectTokenCaptureMaker(): ObjectTokenCaptureRefMaker<T> = object : ObjectTokenCaptureRefMaker<T> {
+    override fun reference(): (T) -> String = ::objectTokenCaptureTypeName
+}
+inline fun <reified T> objectTokenCaptureNestedMaker(): () -> ObjectTokenCaptureRefMaker<T> = {
+    object : ObjectTokenCaptureRefMaker<T> { override fun reference(): (T) -> String = ::objectTokenCaptureTypeName }
+}
+private fun case_migrated_object_reified_type_token_capture() {
+    println(objectTokenCaptureMaker<String>().reference()("object"))
+    println(objectTokenCaptureNestedMaker<String>()().reference()("nested-object"))
+}
+
+class TrailingLambdaInferenceBox<T>(val value: T) {
+    fun <R> map(transform: (T) -> R): TrailingLambdaInferenceBox<R> = TrailingLambdaInferenceBox(transform(value))
+}
+
+private fun case_migrated_generic_class_trailing_lambda_context() {
+    val b = TrailingLambdaInferenceBox(3).map { it * 10 }
+    println(b.value)
 }
 
 interface ClosureState1Greeter {
@@ -564,6 +636,55 @@ fun CaptureOracle1buildFoo(bar: CaptureOracle1Bar.() -> Unit): CaptureOracle1Foo
     }
 }
 
+private fun nullableIndexImplicit(idx: Int?): Char? = idx?.let { "abcd".get(it) }
+private fun nullableIndexExplicit(idx: Int?): Char? = idx?.let { index -> "abcd".get(index) }
+private fun nullableIndexAlso(idx: Int?) = idx?.also { "abcd".get(it) }
+
+private fun caseNullablePrimitiveLambdaArgument() {
+    println(nullableIndexImplicit(2))
+    println(nullableIndexExplicit(2))
+    println(nullableIndexAlso(2))
+    println(nullableIndexImplicit(null))
+    println(nullableIndexExplicit(null))
+    println(nullableIndexAlso(null))
+}
+
+private val receiverAssignmentCompletion = object : Continuation<Unit> {
+    override val context: kotlin.coroutines.CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) { result.getOrThrow() }
+}
+
+private fun runAssignmentReceiver(block: suspend String.() -> Unit) {
+    block.startCoroutine("OK", receiverAssignmentCompletion)
+}
+
+private fun <T> runGenericAssignmentReceiver(value: T, block: suspend T.() -> Unit) {
+    block.startCoroutine(value, receiverAssignmentCompletion)
+}
+
+private interface ReceiverAssignmentInterface {
+    var result: String
+
+    fun test(): String {
+        runAssignmentReceiver { result = this }
+        return result
+    }
+}
+
+private interface GenericReceiverAssignmentInterface<T> {
+    var result: T
+
+    fun test(value: T): T {
+        runGenericAssignmentReceiver(value) { result = this }
+        return result
+    }
+}
+
+private fun caseSuspendReceiverAssignsInterfaceProperty() {
+    println(object : ReceiverAssignmentInterface { override var result = "Fail" }.test())
+    println(object : GenericReceiverAssignmentInterface<String> { override var result = "Fail" }.test("Generic OK"))
+}
+
 private fun casePortableObjectLiteralSafeCallExtensionLambdaCapture() {
     println(CaptureOracle1buildFoo({ println("invoked") }).xyzzy(CaptureOracle1Bar()))
 }
@@ -867,6 +988,120 @@ fun caseKuu3183ObjectInitExtensionSet() {
     println(kuu3183CapturedSetBox())
 }
 
+private open class CaptureDispatchBase(protected val off: Int) {
+    protected fun helper(): Int = 3
+}
+private class CaptureDispatchDerived : CaptureDispatchBase(10) {
+    fun Int.make(): Int {
+        val o = object {
+            fun read(): Int = off
+            fun read2(): Int = helper()
+        }
+        return this + o.read() + o.read2()
+    }
+    fun Int.inherited(): Int {
+        val o = object : CaptureDispatchBase(1) {
+            fun read(): Int = off + this@CaptureDispatchDerived.off
+        }
+        return this + o.read()
+    }
+    fun Int.local(): Int {
+        class Local { fun read(): Int = off + helper() }
+        return this + Local().read()
+    }
+    fun useMake() { println(2.make()) }
+    fun useInherited() { println(2.inherited()) }
+    fun useLocal() { println(2.local()) }
+}
+
+private fun caseMemberExtensionLocalNominalsCaptureInheritedDispatchOwner() {
+    println("[member_extension_local_nominals_capture_inherited_dispatch_owner]")
+    CaptureDispatchDerived().useMake()
+    CaptureDispatchDerived().useInherited()
+    CaptureDispatchDerived().useLocal()
+}
+
+
+private fun caseAnyTypedLocalVarReassignment() {
+    var i: Any = 42
+    i = 99L
+    println(i is Long)
+    println(i is Int)
+    println(i)
+}
+
+private fun buildReceiverLambdaGreeting(action: StringBuilder.() -> Unit): String {
+    val sb = StringBuilder()
+    sb.action()
+    return sb.toString()
+}
+
+private fun caseStringBuilderAppendReceiverLambda() {
+    val greeting = buildReceiverLambdaGreeting {
+        append("Hello")
+        append(", ")
+        append("World!")
+    }
+    println(greeting)
+
+    val result = with(StringBuilder()) {
+        append("Kotlin ")
+        append("is ")
+        append("fun")
+        toString()
+    }
+    println(result)
+}
+
+private fun caseAnyTypedLocalValWithoutReassignment() {
+    val i: Any = 42
+    println(i is Int)
+    println(i is Long)
+}
+
+private fun caseAnyTypedLocalVarMultipleReassignments() {
+    var a: Any = "hello"
+    println(a is String)
+    a = 42
+    println(a is Int)
+    println(a is String)
+    a = 3.14
+    println(a is Double)
+    println(a is Int)
+}
+
+private fun caseAnyTypedLocalVarWithoutInitializer() {
+    var i: Any
+    i = 42
+    println(i is Int)
+    println(i is Long)
+}
+
+private fun caseNumberTypedLocalVarReassignment() {
+    var n: Number = 42
+    println(n is Int)
+    println(n is Long)
+    n = 99L
+    println(n is Long)
+    println(n is Int)
+    println(n)
+}
+
+private fun caseSmartcastAnyLocalCharCompoundAssignments() {
+    var v: Any = 'C'
+    if (v is Char) {
+        v++
+        println(v)
+        println(v.toInt())
+        v += 2
+        println(v)
+        println(v.toInt())
+        v--
+        println(v)
+        println(v.toInt())
+    }
+}
+
 fun main() {
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
@@ -874,6 +1109,10 @@ fun main() {
     caseOuterLambdaReturnsPreserveDestinationAndCleanup()
     println("[kuu_1867_uninitialized_val_if_else]")
     case_codegen_kuu_1867_uninitialized_val_if_else()
+    println("[migrated_object_reified_type_token_capture]")
+    case_migrated_object_reified_type_token_capture()
+    println("[migrated_generic_class_trailing_lambda_context]")
+    case_migrated_generic_class_trailing_lambda_context()
     println("[object_literal_capture_val_param_execution]")
     caseObjectLiteralCaptureValParamExecution()
     println("[object_literal_property_initializer_captures_outer_property]")
@@ -892,6 +1131,8 @@ fun main() {
     caseObjectLiteralCaptureIndependentInstancesExecution()
     println("[nested_object_literal_lazy_delegate_capture_execution]")
     caseNestedObjectLiteralLazyDelegateCaptureExecution()
+    println("[string_builder_append_receiver_lambda]")
+    caseStringBuilderAppendReceiverLambda()
     println("[mutable_capture_conditional_initialization]")
     case_codegen_mutable_capture_conditional_initialization()
     println("[kuu3574_inner_constructor_outer_type_arguments]")
@@ -919,11 +1160,15 @@ fun main() {
     println("[inline_captured_lambda_producer]")
     caseInlineCapturedLambdaProducer()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
+    println("[smartcast_any_local_char_compound_assignments]")
+    caseSmartcastAnyLocalCharCompoundAssignments()
     println("[codegen_compiles_scope_functions]")
     caseCodegenCompilesScopeFunctions()
     println("[receiver_scope_function_body_passes_implicit_receiver]")
     caseReceiverScopeFunctionBodyPassesImplicitReceiver()
     println("[mutable_capture] ${caseMutableClosureCapture()}")
+    println("[uninitialized_local_first_assignment_copies_source]")
+    caseUninitializedLocalFirstAssignmentCopiesSource()
     caseRequireLambdaSingleCaptureMember()
     caseRequireLambdaTwoCapturesMember()
     caseRequireLambdaThreeCapturesMember()
@@ -945,6 +1190,10 @@ fun main() {
     caseKuu3183CapturedVarFinally()
     println("[portable_object_literal_safe_call_extension_lambda_capture]")
     casePortableObjectLiteralSafeCallExtensionLambdaCapture()
+    println("[NullablePrimitiveLambdaArgument]")
+    caseNullablePrimitiveLambdaArgument()
+    println("[SuspendReceiverAssignsInterfaceProperty]")
+    caseSuspendReceiverAssignsInterfaceProperty()
     println("[portable_object_literal_captured_extension_function_parameter]")
     casePortableObjectLiteralCapturedExtensionFunctionParameter()
     println("[portable_local_nominal_extension_lambda_capture]")
@@ -959,6 +1208,17 @@ fun main() {
     casePortableNestedObjectLiteralMemberBodyCapture()
     println("[kuu_3183_object_init_extension_set]")
     caseKuu3183ObjectInitExtensionSet()
+    caseMemberExtensionLocalNominalsCaptureInheritedDispatchOwner()
+    println("[any_typed_local_var_reassignment]")
+    caseAnyTypedLocalVarReassignment()
+    println("[any_typed_local_val_without_reassignment]")
+    caseAnyTypedLocalValWithoutReassignment()
+    println("[any_typed_local_var_multiple_reassignments]")
+    caseAnyTypedLocalVarMultipleReassignments()
+    println("[any_typed_local_var_without_initializer]")
+    caseAnyTypedLocalVarWithoutInitializer()
+    println("[number_typed_local_var_reassignment]")
+    caseNumberTypedLocalVarReassignment()
 }
 
 private class ScopeFunctionFixtureBuilder {
