@@ -4,6 +4,7 @@
 
 import java.lang.ref.WeakReference
 import java.util.ArrayDeque
+import java.util.HashMap as JavaHashMap
 import java.util.ArrayList
 import java.util.LinkedList
 import java.util.Locale
@@ -1082,6 +1083,18 @@ class M4NominalOwner {
 class M4NominalBox<T>(val action: T)
 fun owner(): M4NominalOwner { m4NominalTrace += "r"; return M4NominalOwner() }
 fun argument(): Int { m4NominalTrace += "a"; return 2 }
+private fun caseConcreteHashMapGetOrDefault() {
+    val hm: kotlin.collections.HashMap<String, Int> = JavaHashMap()
+    hm.put("present", 10)
+    println(hm.getOrDefault("present", -1))
+    println(hm.getOrDefault("missing", -1))
+
+    val nullable: kotlin.collections.HashMap<String, Int?> = JavaHashMap()
+    nullable.put("present", null)
+    println(nullable.getOrDefault("present", 9))
+    println(nullable.getOrDefault("missing", 9))
+}
+
 private fun caseNominalPropertyInvocationsReadGetterBeforeArguments() {
     observeCaseLine(H.value()); observeCaseLine(H.value.invoke()); observeCaseLine(H?.value())
     observeCaseLine(M4NominalTest.fn()); observeCaseLine(M4NominalTest.fn.invoke())
@@ -1617,6 +1630,8 @@ fun main() {
     standaloneOutput = ""
     casePropertyIncrementDecrementUsesCachedReadsAndSetterResults()
     if (!standaloneOutput.equals("10\n1,1,11\n12\n3,2,12\n12\n4,3,11\n10\n6,4,10\n22\n2\n22\n3\n0\n1,1,1,1\n2\n2,3,2,2\n7,5,11\n")) throw IllegalStateException("Unexpected property_increment_decrement_uses_cached_reads_and_setter_results output")
+    println("[concrete_hash_map_get_or_default]")
+    caseConcreteHashMapGetOrDefault()
     println("[nominal_property_invocations_read_getter_before_arguments]")
     standaloneOutput = ""
     caseNominalPropertyInvocationsReadGetterBeforeArguments()
