@@ -93,7 +93,7 @@ extension CallTypeChecker {
     ) -> TypeID? {
         let sema = ctx.sema
         let interner = ctx.interner
-        var candidates = ctx.cachedScopeLookup(calleeName).filter { candidate in
+        let candidates = ctx.cachedScopeLookup(calleeName).filter { candidate in
             isSyntheticStringMemberCandidate(
                 candidate,
                 named: calleeName,
@@ -101,22 +101,6 @@ extension CallTypeChecker {
                 sema: sema,
                 interner: interner
             )
-        }
-        if candidates.isEmpty {
-            let stringMemberFQName = [
-                interner.intern("kotlin"),
-                interner.intern("text"),
-                calleeName,
-            ]
-            candidates = sema.symbols.lookupAll(fqName: stringMemberFQName).filter { candidate in
-                isSyntheticStringMemberCandidate(
-                    candidate,
-                    named: calleeName,
-                    receiverType: receiverType,
-                    sema: sema,
-                    interner: interner
-                )
-            }
         }
         guard !candidates.isEmpty else {
             return nil
