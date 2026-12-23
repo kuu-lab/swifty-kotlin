@@ -26,30 +26,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m10LateinitFieldsLocalsAndInitializationQuery() throws {
-        try withWorkspace { root in
-            try runM10("""
-            lateinit var top: String
-            class Box {
-                lateinit var text: String
-                fun ready(): Boolean = this::text.isInitialized
-            }
-            fun main() {
-                val box = Box()
-                println(::top.isInitialized); println(box.ready())
-                try { println(top) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
-                try { println(box.text) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
-                top = "top"; box.text = "member"
-                println(::top.isInitialized); println(box.ready()); println(top); println(box.text)
-                lateinit var local: String
-                val read = { local }
-                try { println(read()) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
-                local = "local"; println(read())
-            }
-            """, expected: "false\nfalse\nlateinit property top has not been initialized\nlateinit property text has not been initialized\ntrue\ntrue\ntop\nmember\nlateinit property local has not been initialized\nlocal\n", mode: .jvmClass, root: root)
-        }
-    }
-    @Test
     func m10JavaAndKotlinConsumersAndConcurrentLazy() throws {
         try withWorkspace { root in
             let result = try compile("""

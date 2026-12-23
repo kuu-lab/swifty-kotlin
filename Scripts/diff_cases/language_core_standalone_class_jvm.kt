@@ -1912,7 +1912,48 @@ private fun caseFinallyLexicalScopesOverridesAndPendingConstructors() {
     try { println(erased as String) } catch(e: ClassCastException) { println("cast") }
 }
 
+interface StandaloneM80Provider {
+    fun get(): Int
+    companion object { fun answer(): Int = 42 }
+}
+open class StandaloneM80Base(protected val n: Int) { init { println("base") }; open fun value(): Int = n }
+object StandaloneM80Answer: StandaloneM80Base(20), StandaloneM80Provider {
+    init { println("answer") }
+    override fun value(): Int = n + 22
+    override fun get(): Int = value()
+}
+private fun caseObjectsInheritClassesAndInterfaces() { println(StandaloneM80Answer.get()); println(StandaloneM80Answer.value()); println(StandaloneM80Provider.answer()) }
+
+object StandaloneM81Counter {
+    var value = 1
+    val self = StandaloneM81Counter
+    val delayed: Int
+    init { println("counter"); value += 1; delayed = 42 }
+    fun add(n: Int): Int { value += n; return value }
+}
+class StandaloneM81Factory private constructor(private val value: Int) {
+    private fun read(): Int = value
+    companion object Named {
+        private val offset: Int
+        init { offset = 20 }
+        fun create(n: Int): StandaloneM81Factory = StandaloneM81Factory(n + offset)
+        fun read(factory: StandaloneM81Factory): Int = factory.read()
+    }
+}
+private fun caseObjectsCompanionsInitializationAndPrivateAccess() {
+    println(StandaloneM81Counter.add(40))
+    println(StandaloneM81Counter.value)
+    println(StandaloneM81Counter.delayed)
+    println(StandaloneM81Counter == StandaloneM81Counter.self)
+    println(StandaloneM81Factory.read(StandaloneM81Factory.create(22)))
+    println(StandaloneM81Factory.Named.read(StandaloneM81Factory.create(1)))
+}
+
 fun main() {
+    println("[objects_inherit_classes_and_interfaces]")
+    caseObjectsInheritClassesAndInterfaces()
+    println("[objects_companions_initialization_and_private_access]")
+    caseObjectsCompanionsInitializationAndPrivateAccess()
     println("[generic_classes_and_functions_execute]")
     caseGenericClassesAndFunctionsExecute()
     println("[primitive_and_reference_arrays_execute]")
