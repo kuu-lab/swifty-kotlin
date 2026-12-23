@@ -315,6 +315,8 @@ private fun case_primitive_array_last_index() {
     println(genericArrayLastIndex(projected))
     println(arrayOf(arrayOf("a"), arrayOf("b"), arrayOf("c")).declaredLastIndex)
     println(with(projected) { declaredLastIndex })
+    println(intArrayOf().declaredLastIndex)
+    println(with(intArrayOf(2, 3, 4, 5)) { declaredLastIndex })
 }
 
 private fun case_primitive_array_index_properties() {
@@ -646,6 +648,19 @@ private fun case_list_of() {
     }
 }
 
+private fun caseDeclaredMapCountJvm() {
+    val input: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null, 9 to "nine")
+    val filter: (Map.Entry<Number, String?>) -> Boolean = { it.value == null }
+    println(input.count())
+    println(input.count(predicate = filter))
+    println(input.count(predicate = { it.key.toInt() > 2 }))
+    val missing: Map<out Number, String?>? = null
+    println(missing?.count())
+    println(emptyMap<Int, String>().count())
+    println(listOf(1, 2, 3).count { it > 1 })
+    println(sequenceOf(1, 2, 3).count())
+}
+
 private fun casePrimitiveArrayScalarEndpoints() {
     val bytes = byteArrayOf(-128, 127)
     val emptyBytes = byteArrayOf()
@@ -892,6 +907,28 @@ private fun case_list_transforms() {
     println(list.distinct())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun case_array_getter_references() {
+    val bytes = ByteArray::indices
+    val uints = UIntArray::indices
+    println(bytes.name)
+    println(bytes.get(byteArrayOf(3)).toList())
+    println(bytes(byteArrayOf()).toList())
+    println(uints.name)
+    println(uints.get(uintArrayOf(8u, 9u)).toList())
+    println(uints.invoke(uintArrayOf(7u)).toList())
+
+    var reads = 0
+    fun source(): UIntArray {
+        reads += 1
+        return uintArrayOf(2u, 4u)
+    }
+    val bound = source()::indices
+    println(bound.get().toList())
+    println(bound().toList())
+    println(reads)
+}
+
 private fun case_list_unbound_property_reference() {
     val size = List<Int>::size
     println(size.get(listOf(1, 2)))
@@ -938,6 +975,25 @@ private fun case_iterable_sorted_with_comparator() {
     }
     println(input.sortedWith(comparator = order).joinToString(","))
     println(values.joinToString(","))
+}
+
+private fun caseDeclaredMapTransformDestinations() {
+    val source: Map<out Number, Int> = linkedMapOf(2 to 3, 7 to 11)
+    val keys = linkedMapOf<Any, Number>("old" to 0)
+    val values = linkedMapOf<Number, Any>(0 to "old")
+    val names = source.mapKeysTo(transform = { "key:${it.key}" }, destination = keys)
+    val mapped = source.mapValuesTo(transform = { it.value.toString() }, destination = values)
+    println(names === keys)
+    println(mapped === values)
+    println(names)
+    println(mapped)
+
+    val nullable: Map<Int, String?> = linkedMapOf(2 to "ok", 7 to null)
+    val inferredKeys: MutableMap<String, String?> =
+        nullable.mapKeysTo(transform = { "key:${it.key}" }, destination = mutableMapOf())
+    val inferredValues: MutableMap<Int, Int?> = nullable.mapValuesTo(mutableMapOf()) { it.value?.length }
+    println(inferredKeys)
+    println(inferredValues)
 }
 
 private fun case_list_sort_by_nullable_stable_keys() {
@@ -1118,7 +1174,77 @@ private fun caseJvmArrayComponents() {
     println(listOf(chars1, chars2, chars3, chars4, chars5))
 }
 
+// JVM's shared operator facade is tested here without changing the existing
+// Native lane's coverage. Native live Array/Iterable subtraction is separate.
+private fun caseJvmSequenceMinusOperators() {
+    val source = sequenceOf<String?>("b", "a", null, "b", "c", null)
+    val nullable: String? = null
+    println((source - "b").toList())
+    println(source.minusElement("b").toList())
+    println(source.minus(element = nullable).toList())
+    println(source.minusElement(nullable).toList())
+    println(source.minus(elements = arrayOf<String?>("b", null)).toList())
+    println((source - listOf<String?>("b", null)).toList())
+    println((source - sequenceOf<String?>("b", null)).toList())
+    println((source - emptyArray<String?>()).toList())
+    println((source - emptyList<String?>()).toList())
+    println((source - emptySequence<String?>()).toList())
+    println(source.toList())
+    val replay = sequenceOf(1, 2, 1, 3).minusElement(1)
+    println(replay.toList())
+    println(replay.toList())
+}
+
+private class SequenceMinusRemovalIterable(private val values: MutableList<Int>) : Iterable<Int> {
+    var iteratorCalls = 0
+    override fun iterator(): Iterator<Int> {
+        iteratorCalls++
+        return values.iterator()
+    }
+}
+private fun caseJvmSequenceMinusLaziness() {
+    var reads = 0
+    val source = sequenceOf(1, 2, 3, 1).map { reads++; it }
+    val once = source.minusElement(1)
+    println("scalar:$reads")
+    println("scalar-first:${once.toList()}:$reads")
+    println("scalar-replay:${once.toList()}:$reads")
+    val array = arrayOf(1)
+    val minusArray = source - array
+    println("array-create:$reads")
+    println(minusArray.toList())
+    array[0] = 2
+    println(minusArray.toList())
+    val list = mutableListOf(1)
+    val minusList = source - list
+    println(minusList.toList())
+    list[0] = 2
+    println(minusList.toList())
+    val raw = mutableListOf(1)
+    val iterable = SequenceMinusRemovalIterable(raw)
+    val minusIterable = source - iterable
+    println("iterable-create:${iterable.iteratorCalls}")
+    println("iterable-first:${minusIterable.toList()}:${iterable.iteratorCalls}")
+    raw[0] = 3
+    println("iterable-replay:${minusIterable.toList()}:${iterable.iteratorCalls}")
+    var removedReads = 0
+    val removedValues = mutableListOf(1)
+    val removals = removedValues.asSequence().map { removedReads++; it }
+    val minusSequence = source - removals
+    println("sequence-create:$removedReads")
+    println("sequence-first:${minusSequence.toList()}:$removedReads")
+    removedValues[0] = 2
+    println("sequence-replay:${minusSequence.toList()}:$removedReads")
+    val constrained = sequenceOf(1, 2).constrainOnce() - sequenceOf(1)
+    println(constrained.toList())
+    try { constrained.toList(); println("unexpected") } catch (e: IllegalStateException) { println("once-rejected") }
+}
+
 fun main() {
+    println("[sequence_minus_operators]")
+    caseJvmSequenceMinusOperators()
+    println("[sequence_minus_laziness]")
+    caseJvmSequenceMinusLaziness()
     println("[array_components]")
     caseJvmArrayComponents()
     println("[primitive_array_index_properties]")
@@ -1197,6 +1323,8 @@ fun main() {
     case_map_collection_destinations()
     println("[list_partition]")
     case_list_partition()
+    println("[jvm_declared_map_count]")
+    caseDeclaredMapCountJvm()
     println("[list_plus_minus]")
     case_list_plus_minus()
     println("[iterable_sorted_with_comparator]")
@@ -1213,8 +1341,12 @@ fun main() {
     caseMapOperatorShadowing()
     println("[list_to_map]")
     case_list_to_map()
+    println("[declared_map_transform_destinations]")
+    caseDeclaredMapTransformDestinations()
     println("[list_transforms]")
     case_list_transforms()
+    println("[array_getter_references]")
+    case_array_getter_references()
     println("[list_unbound_property_reference]")
     case_list_unbound_property_reference()
     println("[map_sequence_view]")
