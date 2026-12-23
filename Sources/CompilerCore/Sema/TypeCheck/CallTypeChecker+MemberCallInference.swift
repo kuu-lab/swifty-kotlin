@@ -354,18 +354,17 @@ extension CallTypeChecker {
             return false
         }
         var allowsSyntheticStub = false
-        switch interner.resolve(symbol.name) {
-        case "lastIndex", "indices", "javaClass":
+        let knownNames = KnownCompilerNames(interner: interner)
+        switch symbol.name {
+        case knownNames.lastIndex, knownNames.indices, knownNames.javaClass:
             break
-        case "java":
+        case knownNames.java:
             guard symbol.fqName == [
                 interner.intern("kotlin"), interner.intern("jvm"), interner.intern("java"),
             ] else { return false }
-        case "code", "category", "directionality":
+        case knownNames.code, knownNames.category, knownNames.directionality:
             guard signature.receiverType == sema.types.charType,
-                  symbol.fqName == [
-                      interner.intern("kotlin"), interner.intern("text"), symbol.name,
-                  ]
+                  symbol.fqName == knownNames.kotlinTextPackage + [symbol.name]
             else {
                 return false
             }
