@@ -223,10 +223,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let manifestResolutionEntry = featureSymbol(
-        "kswiftk_lean_parser_manifest_resolution", as: WordPlan.self
-    )
-
     static func resolveManifestAttributes(
         _ attributes: [(element: String, name: String, value: String)],
         package: String,
@@ -282,14 +278,10 @@ extension LeanParser {
     private static func runManifestResolution(
         _ input: [UInt64], count: Int, capacity: Int
     ) -> [String]? {
-        guard let entry = manifestResolutionEntry else { return nil }
-        var output = [UInt64](repeating: 0, count: capacity)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written <= UInt64(output.count) else { return nil }
+        guard let result = runScan(ManifestResolutionFFIInput(words: input), capacityBoost: capacity),
+              result.valid, result.words.count <= capacity else { return nil }
+        let output = result.words
+        let written = UInt64(output.count)
         var index = 0
         var values: [String] = []
         values.reserveCapacity(count)

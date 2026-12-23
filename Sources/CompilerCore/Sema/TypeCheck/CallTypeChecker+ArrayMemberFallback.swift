@@ -269,18 +269,8 @@ extension CallTypeChecker {
         ))
         guard fallbackDecision.isSupported, fallbackDecision.hasValidArity else { return nil }
 
-        // KSP-687: primitive-array source members are bundled Kotlin extensions, not
-        // unresolved members. Let ordinary overload resolution select the
-        // source declaration so the legacy raw-array bridge cannot intercept
-        // the call (especially joinToString(transform)).
-        if !collectPrimitiveArraySourceMembers(
-            named: calleeName,
-            receiverType: sema.bindings.exprTypes[receiverID] ?? sema.types.anyType,
-            sema: sema,
-            interner: interner
-        ).isEmpty {
-            return nil
-        }
+        // Raw fallback names do not overlap the primitive-only registry.
+        // Let the shared registry send declared overloads to ordinary resolution.
         if !collectArraySourceBackedCandidates(
             named: calleeName,
             receiverType: sema.bindings.exprTypes[receiverID] ?? sema.types.anyType,
@@ -383,7 +373,6 @@ extension CallTypeChecker {
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
         case knownNames.copyOfRange: 4
-        case knownNames.copyInto: 5
         case knownNames.fill: 6
         case knownNames.get: 8
         case knownNames.contains: 9
@@ -559,6 +548,21 @@ extension CallTypeChecker {
         // an explicit invocation of a non-callable property should not succeed
         // simply because the receiver is a KFunction.
         guard calleeName == KnownCompilerNames(interner: interner).call else { return nil }
+        // If the actual reflection API is available, its ordinary declaration
+        // owns overload/vararg diagnostics too. Do not turn a rejected call
+        // into an unbound successful expression. The stdlib-free bootstrap
+        // still has a nominal shell but no declared KCallable.call.
+        if let kCallable = sema.types.kCallableInterfaceSymbol,
+           let owner = sema.symbols.symbol(kCallable),
+           sema.symbols.lookupAll(fqName: owner.fqName + [calleeName]).contains(where: { symbol in
+               guard sema.symbols.parentSymbol(for: symbol) == kCallable,
+                     let signature = sema.symbols.functionSignature(for: symbol)
+               else { return false }
+               return signature.parameterTypes.count == 1 && signature.valueParameterIsVararg == [true]
+           })
+        {
+            return nil
+        }
         for arg in args {
             _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: nil)
         }

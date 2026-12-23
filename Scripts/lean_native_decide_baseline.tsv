@@ -5,5 +5,4 @@
 # infer reviewer approval or compare against Git history.
 ConstructorThisReceivers.lean	2
 JVMMetadataContract.lean	2
-KotlinStringEscapeDecoding.lean	3
 StringLiteralToTemplate.lean	3
