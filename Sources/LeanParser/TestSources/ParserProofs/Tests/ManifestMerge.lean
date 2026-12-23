@@ -1,4 +1,4 @@
-import ParserProofs.ManifestMerge
+import ParserProofs.AndroidManifestPlans
 import ParserProofs.Runtime.ManifestMergeFFI
 
 namespace ParserProofs.Tests

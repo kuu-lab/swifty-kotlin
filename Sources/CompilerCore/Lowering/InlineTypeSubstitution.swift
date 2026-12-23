@@ -5,6 +5,7 @@ struct InlineTypeSubstitution {
     static func build(
         inlineTarget: KIRFunction,
         arguments: [KIRExprID],
+        resultType: TypeID?,
         module: KIRModule,
         ctx: KIRContext
     ) -> InlineTypeSubstitution? {
@@ -20,12 +21,31 @@ struct InlineTypeSubstitution {
             module.arena.exprType(argument).map { (parameter.type, $0) }
         }
         guard !typePairs.isEmpty else { return nil }
-        let substitution = requireLeanResult(LeanParser.inlineTypeSubstitutions(
+        var substitution = requireLeanResult(LeanParser.inlineTypeSubstitutions(
             typePairs,
             types: sema.types,
             typeVarBySymbol: typeVarBySymbol,
             variableCount: signature.typeParameterSymbols.count
         ))
+        // Argument matching alone can infer the callback's narrower result
+        // for R (e.g. Int), ignoring the alternative value of type C : R.
+        // At a typed call, the result already reflects the resolved common
+        // type. Keep that representation for the inline body's merge slots.
+        if let resultType,
+           case let .typeParam(result) = sema.types.kind(of: signature.returnType),
+           result.nullability == .nonNull, result.capture == nil,
+           let resultVar = typeVarBySymbol[result.symbol],
+           signature.typeParameterSymbols.contains(where: { parameter in
+               sema.symbols.typeParameterUpperBounds(for: parameter).contains { bound in
+                   if case let .typeParam(target) = sema.types.kind(of: bound) {
+                       return target.symbol == result.symbol
+                   }
+                   return false
+               }
+           })
+        {
+            substitution[resultVar] = resultType
+        }
         guard !substitution.isEmpty else {
             return nil
         }
