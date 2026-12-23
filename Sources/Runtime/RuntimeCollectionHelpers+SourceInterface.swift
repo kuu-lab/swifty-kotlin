@@ -65,6 +65,14 @@ private let runtimeMutableMapClearMethodSlot = 3
 
 @inline(__always)
 func runtimeSourceCollectionSize(_ rawValue: Int) -> Int? {
+    runtimeSourceCollectionSize(rawValue, outThrown: nil)
+}
+
+@inline(__always)
+func runtimeSourceCollectionSize(
+    _ rawValue: Int,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int? {
     let fnPtr = kk_itable_lookup_dynamic(
         rawValue,
         Int(runtimeCollectionSizeInterfaceTypeID),
@@ -78,6 +86,10 @@ func runtimeSourceCollectionSize(_ rawValue: Int) -> Int? {
     var thrown = 0
     let result = fn(rawValue, &thrown)
     if thrown != 0 {
+        if let outThrown {
+            outThrown.pointee = thrown
+            return 0
+        }
         runtimeStructuredPanic("Collection.size dispatch threw exception handle \(thrown)")
     }
     return result
