@@ -404,6 +404,108 @@ private fun caseOwnedM17NarrowAnnotationConstants() {
     println(a.c); println(a.b); println(a.s); println(a.chars[1]); println(LETTER)
 }
 
+interface Named {
+    val name: String
+    fun label(): String = name
+}
+open class OwnedM4Base(val start: Int) {
+    protected fun adjusted(value: Int): Int = value + start
+    open fun score(): Int = start
+}
+class OwnedM4Counter(var count: Int): OwnedM4Base(count), Named {
+    override val name: String = "counter"
+    val doubled: Int get() = count * 2
+    init { count += 1 }
+    constructor(): this(10) { count += 2 }
+    override fun score(): Int = super.score() + count
+    fun add(n: Int): Int { count += n; return count }
+    fun protectedCall(): Int = adjusted(count)
+    private fun secret(): Int = 3
+    fun privateCall(): Int = secret()
+}
+fun show(x: Named): String = x.label()
+private fun caseOwnedClassesConstructorsPropertiesAndDynamicDispatch() {
+    val c = OwnedM4Counter()
+    println(c.count)
+    c.count = 20
+    println(c.add(2))
+    println(c.doubled)
+    println(c.score())
+    println(show(c))
+    val b: OwnedM4Base = c
+    println(b.score())
+    println(c.protectedCall())
+    println(c.privateCall())
+}
+
+fun trace(n: Int): Int { println(n); return n }
+open class Parent(open val number: Int) {
+    val copied = number
+    init { println(copied) }
+}
+class Child(override val number: Int): Parent(number)
+class Storage {
+    var value = trace(1)
+        get() { field += 1; return field }
+        set(v) { field = v * 2 }
+    init { value = 5; println(2) }
+    val fixed: Int
+    init { this.fixed = trace(3) }
+    var raw: Int
+        get() = field
+    init { raw = 4 }
+    constructor(n: Int) { value = n }
+    constructor(): this(6) { value = 7 }
+    fun readRaw(): Int = raw
+}
+private fun caseOwnedInitializationOrderCustomAccessorsAndConstructorChains() {
+    val child = Child(7)
+    println(child.number)
+    println(child.copied)
+    val store = Storage()
+    println(store.value)
+    println(store.fixed)
+    println(store.readRaw())
+    store.value += 1
+    println(store.value)
+}
+
+open class Item { open fun number(): Int = 1 }
+class ChildItem: Item() { override fun number(): Int = 2 }
+interface Factory { fun create(): Item; val current: Item }
+abstract class AbstractFactory: Factory {
+    abstract override fun create(): ChildItem
+    abstract override val current: ChildItem
+}
+class Maker: AbstractFactory() {
+    override fun create(): ChildItem = ChildItem()
+    override val current: ChildItem get() = ChildItem()
+}
+open class InheritedFactoryBase {
+    fun create(): ChildItem = ChildItem()
+    val current: ChildItem = ChildItem()
+}
+class InheritedMaker: InheritedFactoryBase(), Factory
+interface OwnedM4A { val amount: Int get() = 3; fun score(): Int = 4 }
+interface OwnedM4B: OwnedM4A
+class C: OwnedM4B {
+    override val amount: Int get() = super<OwnedM4B>.amount + 1
+    override fun score(): Int = super<OwnedM4B>.score() + 1
+}
+private fun caseOwnedAbstractClassesCovariantBridgesAndInterfaceSuper() {
+    val factory: Factory = Maker()
+    println(factory.create().number())
+    println(factory.current.number())
+    val abstractFactory: AbstractFactory = Maker()
+    println(abstractFactory.create().number())
+    val c: OwnedM4A = C()
+    println(c.amount)
+    println(c.score())
+    val inherited: Factory = InheritedMaker()
+    println(inherited.create().number())
+    println(inherited.current.number())
+}
+
 fun main() {
     println("[annotated_function_parameters]")
     caseAnnotatedFunctionParameters()
@@ -445,4 +547,10 @@ fun main() {
     caseOwnedM11LoweredCallableSignaturesAndClassInitialization()
     println("[owned_m17_narrow_annotation_constants]")
     caseOwnedM17NarrowAnnotationConstants()
+    println("[owned_classes_constructors_properties_and_dynamic_dispatch]")
+    caseOwnedClassesConstructorsPropertiesAndDynamicDispatch()
+    println("[owned_initialization_order_custom_accessors_and_constructor_chains]")
+    caseOwnedInitializationOrderCustomAccessorsAndConstructorChains()
+    println("[owned_abstract_classes_covariant_bridges_and_interface_super]")
+    caseOwnedAbstractClassesCovariantBridgesAndInterfaceSuper()
 }
