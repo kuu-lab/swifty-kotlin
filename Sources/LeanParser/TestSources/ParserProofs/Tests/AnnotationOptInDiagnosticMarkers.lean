@@ -1,4 +1,4 @@
-import ParserProofs.AnnotationOptInDiagnosticMarkers
+import ParserProofs.OptInDiagnosticPlans
 
 namespace ParserProofs.Tests.AnnotationOptInDiagnosticMarkers
 
