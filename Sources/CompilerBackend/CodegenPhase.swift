@@ -414,7 +414,13 @@ public final class CodegenPhase: CompilerPhase {
                 && !function.isInlineOnly
                 && !function.isSuspend
                 && !function.body.isEmpty
-                && Self.isMaterializableWasmFunction(function.symbol, symbols: sema.symbols)
+                && (Self.isMaterializableWasmFunction(function.symbol, symbols: sema.symbols)
+                    // Default-argument thunks use synthetic symbol IDs, not
+                    // ordinary Sema function declarations. Their link names
+                    // are recorded on the owning metadata declaration, and a
+                    // Wasm consumer needs the actual body just as it does for
+                    // a regular statically linked function.
+                    || (function.symbol.rawValue < 0 && functionName.hasSuffix("$default")))
             guard function.isInline || isInitBody || isStandaloneBody else {
                 continue
             }
