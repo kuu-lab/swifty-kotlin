@@ -3848,11 +3848,32 @@ private fun caseCharISOControlBoundaries() {
     println(classifyISOControl('\uffff'))
 }
 
+private fun selectedLocalMin(source: CharSequence, order: Comparator<Char>): Char {
+    fun CharSequence.minWith(comparator: Comparator<Char>): Char = 'z'
+    return source.minWith(order)
+}
+
+private fun caseCharSequenceComparatorMinimum() {
+    val narrow = Comparator<Char> { a, b -> b.compareTo(a) }
+    val wide = Comparator<Any> { a, b -> a.toString().compareTo(b.toString()) }
+    val source: CharSequence = "cab"
+    val empty: CharSequence = ""
+    val absent: CharSequence? = null
+    println(source.minWith(narrow))
+    println(source.minWithOrNull(wide))
+    println("cab".minWith(wide))
+    println(empty.minWithOrNull(narrow))
+    println(absent?.minWith(wide))
+    println(selectedLocalMin(source, narrow))
+}
+
 fun main() {
     println("[char_code_property_and_same_named_extension]")
     caseCharCodePropertyAndSameNamedExtension()
     println("[char_iso_control_boundaries]")
     caseCharISOControlBoundaries()
+    println("[char_sequence_comparator_minimum]")
+    caseCharSequenceComparatorMinimum()
     println("[string_dispatch]")
     caseStringDispatch()
     println("[string_builder_code_point_methods_use_utf16]")
