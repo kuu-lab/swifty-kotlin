@@ -297,7 +297,35 @@ private fun caseIterableUnsignedSum() {
 }
 
 
+private fun casePrecompiledMutableListReverse() {
+    val empty = mutableListOf<String>()
+    val single = mutableListOf("one")
+    val odd = mutableListOf("one", "two", "three")
+    val even = mutableListOf("one", null, "three", "four")
+    empty.reverse()
+    single.reverse()
+    odd.reverse()
+    even.reverse()
+    println(empty)
+    println(single)
+    println(odd)
+    println(even)
+}
+
+private fun casePrecompiledIterableRemoveAll() {
+    val values = mutableListOf(1, 2, 3, 2, 4)
+    val iterable: MutableIterable<Int> = values
+    println(iterable.removeAll { it % 2 == 0 })
+    println(values)
+    println(iterable.removeAll { false })
+    println(values)
+}
+
 fun main() {
+    println("[PrecompiledMutableListReverse]")
+    casePrecompiledMutableListReverse()
+    println("[PrecompiledIterableRemoveAll]")
+    casePrecompiledIterableRemoveAll()
     println("[collection_contains_all_uses_collection_argument_abi]")
     linesCollectionContainsAllUsesCollectionArgumentABI.clear()
     caseCollectionContainsAllUsesCollectionArgumentABI()
