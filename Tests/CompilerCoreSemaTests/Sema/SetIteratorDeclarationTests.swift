@@ -10,6 +10,8 @@ struct SetIteratorDeclarationTests {
         let source = """
             fun readIterator(set: Set<Int>): Iterator<Int> = set.iterator()
             fun readSafeIterator(set: Set<Int>?): Iterator<Int>? = set?.iterator()
+            fun readListIterator(list: List<Int>): Iterator<Int> = list.iterator()
+            fun readCollectionIterator(collection: Collection<Int>): Iterator<Int> = collection.iterator()
             class UserIterator {
                 fun iterator(): Int = 17
             }
@@ -47,6 +49,14 @@ struct SetIteratorDeclarationTests {
                 #expect(reader.body.contains { inst in
                     guard case let .call(_, callee, args, _, canThrow, _, _, _) = inst else { return false }
                     return ctx.interner.resolve(callee) == "__kk_set_iterator_checked" && args.count == 1 && canThrow
+                })
+            }
+            // Unmigrated List/Collection calls retain their prior compatibility route.
+            for name in ["readListIterator", "readCollectionIterator"] {
+                let reader = try #require(functions.first { ctx.interner.resolve($0.name) == name })
+                #expect(reader.body.contains { inst in
+                    guard case let .call(_, callee, args, _, _, _, _, _) = inst else { return false }
+                    return ctx.interner.resolve(callee) == "kk_list_iterator" && args.count == 1
                 })
             }
             let user = try #require(functions.first { ctx.interner.resolve($0.name) == "readUserIterator" })
