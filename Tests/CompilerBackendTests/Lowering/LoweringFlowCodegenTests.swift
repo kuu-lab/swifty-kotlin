@@ -356,40 +356,6 @@ struct LoweringFlowCodegenTests {
     }
 
     @Test
-    func testSuspendProducerAndActorCallablesPreserveReceiverAndCaptures() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.channels.*
-
-        fun main() = runBlocking {
-            val base = 7
-            val producer = produce {
-                delay(1)
-                send(base + 1)
-                send(base * 10)
-            }
-            for (value in producer) println(value)
-            val offset = 100
-            val done = Channel<Int>(1)
-            val worker = actor<Int> {
-                for (value in channel) {
-                    delay(1)
-                    done.send(value + offset)
-                }
-            }
-            worker.send(2)
-            worker.close()
-            println(done.receive())
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "SuspendProducerActorCallableExecutable",
-            expectedStdout: "8\n70\n102\n"
-        )
-    }
-
-    @Test
     func testBoxedRuntimeCallbacksExposeRawEntryPoints() throws {
         let source = """
         import kotlinx.io.*

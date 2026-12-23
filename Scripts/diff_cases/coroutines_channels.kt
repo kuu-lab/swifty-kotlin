@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.channels.produce
+import kotlinx.coroutines.channels.actor
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
@@ -485,6 +486,28 @@ private fun caseCoroutineScopeMemberLaunchCollects() = runBlocking {
     flowOf(7).receiverScopedLaunchIn(this).join()
 }
 
+// Former testSuspendProducerAndActorCallablesPreserveReceiverAndCaptures output contract.
+private fun caseLoweringSuspendProducerActor() = runBlocking {
+    val base = 7
+    val producer = produce {
+        delay(1)
+        send(base + 1)
+        send(base * 10)
+    }
+    for (value in producer) println(value)
+    val offset = 100
+    val done = Channel<Int>(1)
+    val worker = actor<Int> {
+        for (value in channel) {
+            delay(1)
+            done.send(value + offset)
+        }
+    }
+    worker.send(2)
+    worker.close()
+    println(done.receive())
+}
+
 private fun caseNestedDispatcherResults() {
     runBlocking {
         println(withContext(Dispatchers.Default) {
@@ -543,6 +566,8 @@ fun main() {
     caseCallbackFlowAwaitCloseLaunch()
     caseProduceConsumeEachAndCasts()
     caseProduceLaunchInsideBlock()
+    println("[lowering_suspend_producer_actor]")
+    caseLoweringSuspendProducerActor()
     caseProducerFlowFromSuspendStateMachine()
     caseStoredSuspendReceiverTimeout()
     println("[interface_default_method_assigns_through_captured_receiver_from_suspend_lambda]")
