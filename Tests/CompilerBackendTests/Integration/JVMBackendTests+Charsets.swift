@@ -99,6 +99,32 @@ extension JVMBackendTests {
     }
 
     @Test
+    func stockKotlinUtf32PropertiesLinkAgainstOwnStdlib() throws {
+        let own = try ownStdlibLibrary()
+        let official = try m11Runtime()
+        try withWorkspace { root in
+            let source = """
+            fun main() {
+                println(Charsets.UTF_32.name())
+                println(Charsets.UTF_32BE.name())
+                println(Charsets.UTF_32LE.name())
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Utf32Probe.kt"), atomically: true, encoding: .utf8)
+            let app = root.appendingPathComponent("utf32.jar")
+            let compiled = try jvmTool("kotlinc", ["Utf32Probe.kt", "-d", app.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let expected = "UTF-32\nUTF-32BE\nUTF-32LE\n"
+            for runtime in [official, own.path] {
+                let result = try java(["-Xverify:all", "-cp", app.path + ":" + runtime, "Utf32ProbeKt"])
+                #expect(result.exitCode == 0, "\(result.stderr)")
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == expected)
+            }
+        }
+    }
+
+    @Test
     func accessorJvmNameRenamesPhysicalGetterAndSetter() throws {
         try withWorkspace { root in
             let source = #"""
