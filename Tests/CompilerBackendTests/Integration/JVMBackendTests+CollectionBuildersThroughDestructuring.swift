@@ -33,6 +33,4 @@ extension JVMBackendTests {
     }
 }
 
-extension JVMBackendTests {
-}
 #endif
