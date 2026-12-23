@@ -3843,6 +3843,45 @@ private fun unsignedOnEachReturn(values: ULongArray): ULong {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedSelectorSumNonlocal(values: ULongArray): String {
+    values.sumOf { if (it > 5uL) return "exit:$it"; it }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArraySelectorSum() {
+    val a = ubyteArrayOf(255u, 1u)
+    val b = ushortArrayOf(65535u, 2u)
+    val c = ulongArrayOf(ULong.MAX_VALUE, 2uL)
+    println(a.sumOf(selector = { it.toInt() }))
+    println(a.sumOf { it.toLong() })
+    println(a.sumOf { it.toDouble() }.toRawBits())
+    println(a.sumOf { it.toUInt() })
+    println(a.sumOf { it.toULong() })
+    println(b.sumOf { it.toInt() })
+    println(b.sumOf { it.toLong() })
+    println(b.sumOf { it.toDouble() }.toRawBits())
+    println(b.sumOf { it.toUInt() })
+    println(b.sumOf { it.toULong() })
+    println(c.sumOf { it.toInt() })
+    println(c.sumOf { it.toLong() })
+    println(c.sumOf { it.toDouble() }.toRawBits())
+    println(c.sumOf { it.toUInt() })
+    println(c.sumOf { it })
+    println(ubyteArrayOf(1u, 2u).sumOf { if (it == 1.toUByte()) Int.MAX_VALUE else 1 })
+    println(ubyteArrayOf(1u, 2u).sumOf { if (it == 1.toUByte()) Long.MAX_VALUE else 1L })
+    println(ushortArrayOf(1u, 2u).sumOf { if (it == 1.toUShort()) UInt.MAX_VALUE else 1u })
+    println(ulongArrayOf(1uL, 2uL).sumOf { if (it == 1uL) Double.NaN else 1.0 }.isNaN())
+    var order = ""
+    println(ubyteArrayOf(1u, 2u, 3u).sumOf { order += ":$it"; it.toInt() })
+    println(order)
+    var visited = 0
+    println(ulongArrayOf().sumOf { visited++; it })
+    println(visited)
+    try { b.sumOf { if (it == 2.toUShort()) throw IllegalArgumentException("callback"); it.toInt() } } catch(e: IllegalArgumentException) { println(e.message) }
+    println(unsignedSelectorSumNonlocal(ulongArrayOf(0uL, 6uL, 7uL)))
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
 private fun unsignedInlineUByteAll(): String {
     ubyteArrayOf(255u, 2u).all { it -> return "UByte:all:$it" }
     return "fell-through"
@@ -5539,6 +5578,16 @@ private fun readonlyVarargArraySearch(vararg values: String) {
     println(values.all { it == "present" })
 }
 
+private fun caseNullableReferenceArrayEmptiness() {
+    fun summarize(value: Array<out Number>?) {
+        println(value.isNullOrEmpty().toString())
+        if (!value.isNullOrEmpty()) println(value.size.toString())
+    }
+    summarize(null)
+    summarize(emptyArray<Int>())
+    summarize(arrayOf(1, 2))
+}
+
 private class Score(val value: Int) : Comparable<Score> {
     override fun compareTo(other: Score): Int = value.compareTo(other.value)
 }
@@ -5575,6 +5624,8 @@ fun main() {
     println("[migrated_comparable_coercion]")
     caseMigratedComparableCoercion()
 
+    println("[nullable_reference_array_emptiness]")
+    caseNullableReferenceArrayEmptiness()
     println("[readonly_vararg_array_search]")
     readonlyVarargArraySearch("present", "other", "present", "prefix")
     println("[array_index_of_first_short_circuit]")
@@ -5727,6 +5778,8 @@ fun main() {
     caseEdgeUnsignedPrimitiveArrayAsListView()
     println("[edge_unsigned_primitive_array_to_typed_array]")
     caseEdgeUnsignedPrimitiveArrayToTypedArray()
+    println("[unsigned_array_selector_sum]")
+    caseUnsignedArraySelectorSum()
     println("[unsigned_array_on_each]")
     caseUnsignedArrayInlineContracts()
     caseUnsignedArrayOnEach()
