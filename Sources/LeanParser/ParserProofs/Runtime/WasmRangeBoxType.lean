@@ -1,4 +1,4 @@
-import ParserProofs.WasmRangeBoxType
+import ParserProofs.WasmRuntimeShimPlanning
 
 namespace ParserProofs.Runtime.WasmRangeBoxType
 

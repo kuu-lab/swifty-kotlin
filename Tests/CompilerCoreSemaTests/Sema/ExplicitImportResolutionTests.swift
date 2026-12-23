@@ -425,6 +425,57 @@ struct ExplicitImportResolutionTests {
         #expect(diagnostics.first?.message == "Cannot import on demand from object 'Holder'.")
     }
 
+    @Test
+    func explicitlyImportedMathConstantsResolveInArtifactMode() throws {
+        let source = """
+        package golden.sema
+
+        import kotlin.math.E
+        import kotlin.math.PI
+
+        fun readE(): Double = E
+        fun readPI(): Double = PI
+        fun copyE(): Double { val copied = E; return copied }
+        fun copyPI(): Double { val copied = PI; return copied }
+        fun rawBitsE(): Long = E.toRawBits()
+        fun rawBitsPI(): Long = PI.toRawBits()
+        """
+        let ctx = try context(source: source, useArtifact: true)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+
+        var constantReferences: [String: Int] = [:]
+        var rawBitsCalls = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx) else { continue }
+            switch ast.arena.expr(id) {
+            case let .nameRef(name, _):
+                let spelling = ctx.interner.resolve(name)
+                guard spelling == "E" || spelling == "PI" else { continue }
+                let target = try #require(sema.bindings.identifierSymbol(for: id))
+                let declaration = try #require(sema.symbols.symbol(target))
+                #expect(declaration.kind == .property)
+                #expect(declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "math", spelling])
+                #expect(sema.bindings.exprType(for: id) == sema.types.doubleType)
+                constantReferences[spelling, default: 0] += 1
+            case let .memberCall(receiver, name, _, _, _) where ctx.interner.resolve(name) == "toRawBits":
+                let target = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+                let declaration = try #require(sema.symbols.symbol(target))
+                #expect(declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "toRawBits"])
+                #expect(sema.bindings.exprType(for: receiver) == sema.types.doubleType)
+                #expect(sema.bindings.exprType(for: id) == sema.types.longType)
+                rawBitsCalls += 1
+            default:
+                break
+            }
+        }
+        #expect(constantReferences == ["E": 3, "PI": 3])
+        #expect(rawBitsCalls == 2)
+    }
+
     /// KUU-4008: `import java.lang.Math.*` must contribute the JDK static
     /// facade's members — including members kotlin.math does not provide —
     /// instead of being rewritten onto the kotlin.math package.
