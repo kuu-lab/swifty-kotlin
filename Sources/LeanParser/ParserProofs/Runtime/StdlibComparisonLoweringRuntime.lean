@@ -1,5 +1,27 @@
 import ParserProofs.StdlibComparisonLowering
 
+namespace ParserProofs.Runtime.StdlibComparisonCall
+
+open ParserProofs.StdlibComparisonCall
+
+structure Input where
+  shadowed : Bool
+  hasStdlibCandidate : Bool
+  hasOtherTopLevelCandidate : Bool
+  operation : Option Operation
+  numericType : Option NumericType
+  arity : UInt64
+
+structure Result where
+  kind : Option Kind
+
+-- @describe scalar ParserProofs.Runtime.StdlibComparisonCall.run
+def run (input : Input) : Result :=
+  ⟨classify input.shadowed input.hasStdlibCandidate input.hasOtherTopLevelCandidate
+    input.operation input.numericType input.arity.toNat⟩
+
+end ParserProofs.Runtime.StdlibComparisonCall
+
 namespace ParserProofs.Runtime.StdlibComparisonPlan
 
 open ParserProofs.StdlibComparisonPlan
@@ -70,7 +92,7 @@ private def plan (input : Input) : Option Plan := do
       isVararg := input.isVararg != 0
     }
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.StdlibComparisonPlan.run
 def run (input : Input) : Result :=
   match plan input with
   | none => ⟨0, 0, 0⟩
