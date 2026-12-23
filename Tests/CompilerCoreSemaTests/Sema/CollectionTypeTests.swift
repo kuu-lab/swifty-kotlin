@@ -79,6 +79,30 @@ struct CollectionBulkRangeArgumentConformanceTests {
 }
 
 @Suite
+struct MutableListShuffleDeclarationTests {
+    @Test(arguments: [false, true])
+    func rejectsInvalidDeclaredRandomArgument(wrongLabel: Bool) throws {
+        let argument = wrongLabel ? "wrong = Random(7)" : "random = 7"
+        let code = wrongLabel ? "KSWIFTK-SEMA-0002" : "KSWIFTK-SEMA-0473"
+        _ = try semaContext(from: """
+        import kotlin.random.Random
+        fun invalid(values: MutableList<Int>) {
+            values.shuffle(\(argument))
+        }
+        """, expecting: [.error(code)], includeStdlib: true)
+    }
+
+    @Test
+    func exposesNoUndeclaredBareShuffle() throws {
+        _ = try semaContext(from: """
+        fun invalid(values: MutableList<Int>) {
+            values.shuffle()
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "shuffle")], includeStdlib: false)
+    }
+}
+
+@Suite
 struct CollectionShuffledRandomArgumentConformanceTests {
     @Test
     func nonRandomArgumentsAreRejected() throws {

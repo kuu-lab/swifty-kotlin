@@ -173,7 +173,7 @@ extension StdlibArtifactRegressionTests {
         """.write(toFile: librarySource, atomically: true, encoding: .utf8)
         let library = makeCompilationContext(
             inputs: [librarySource], moduleName: "EnumFactory", emit: .library,
-            outputPath: libraryOutput, stdlibLibraryPath: stdlib
+            outputPath: libraryOutput, includeStdlib: true, stdlibLibraryPath: stdlib
         )
         try runToLowering(library)
         try assertNoDiagnosticErrors(library)
@@ -191,7 +191,7 @@ extension StdlibArtifactRegressionTests {
             let output = directory.appendingPathComponent("consumer").path
             let consumer = makeCompilationContext(
                 inputs: [path], moduleName: "EnumFactoryConsumer", emit: .executable, outputPath: output,
-                searchPaths: [libraryOutput + ".kklib"], stdlibLibraryPath: stdlib
+                searchPaths: [libraryOutput + ".kklib"], includeStdlib: true, stdlibLibraryPath: stdlib
             )
             try runToLowering(consumer)
             try assertNoDiagnosticErrors(consumer)

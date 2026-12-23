@@ -11,6 +11,17 @@ on:
   schedule:
     - cron: '0 19 * * *'
   workflow_dispatch:
+    inputs:
+      native_stdlib_benchmark:
+        description: 'Optional extra Native-only full stdlib measurement (uses release compiler; adds runtime)'
+        type: choice
+        default: 'off'
+        options:
+          - 'off'
+          - cli-default-timed
+          - cli-default-untimed
+          - jobs8-timed
+          - jobs8-codegen-parallel-timed
 
 permissions:
   contents: read
@@ -131,13 +142,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
-      # Keep nightly's full incremental build cache separate from the CAS
-      # consumed by pull_request and merge_group jobs.
-      - name: Publish Swift compilation CAS for CI
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.ref == 'refs/heads/master' }}
-        uses: ./.github/actions/setup-swift-compilation-cache
-        with:
-          publish: "true"
 
   verify-core:
     name: Verification 1/5 (CompilerCore and Smoke, shard ${{ matrix.shard_label }}/8)
@@ -458,6 +462,36 @@ jobs:
             -o "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib"
           test -f "$release_bin_dir/KSwiftKStdlib.kklib/manifest.json"
           test -f "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib/manifest.json"
+      # Deliberately extra and opt-in only: keep the packaged Native and
+      # Wasm producer steps above unchanged. Measure before stripping kswiftc.
+      - name: Measure Native stdlib (manual opt-in)
+        id: native_stdlib_benchmark
+        if: github.event_name == 'workflow_dispatch' && inputs.native_stdlib_benchmark != '' && inputs.native_stdlib_benchmark != 'off'
+        continue-on-error: true
+        env:
+          NATIVE_STDLIB_BENCHMARK_MODE: ${{ inputs.native_stdlib_benchmark }}
+        run: |
+          release_bin_dir="$(swift build -c release --show-bin-path)"
+          benchmark_dir="$RUNNER_TEMP/native-stdlib-benchmark-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if bash Scripts/benchmark_nightly_native_stdlib.sh "$NATIVE_STDLIB_BENCHMARK_MODE" "$release_bin_dir" "$benchmark_dir"; then
+            echo "Native stdlib benchmark ($NATIVE_STDLIB_BENCHMARK_MODE): success; see measurement artifact." >> "$GITHUB_STEP_SUMMARY"
+          else
+            status=$?
+            echo "Native stdlib benchmark ($NATIVE_STDLIB_BENCHMARK_MODE): failed (exit $status); see measurement artifact when available." >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+      - name: Upload Native stdlib benchmark receipt
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.native_stdlib_benchmark != '' && inputs.native_stdlib_benchmark != 'off' && steps.native_stdlib_benchmark.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-stdlib-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native-stdlib-benchmark-${{ github.run_id }}-${{ github.run_attempt }}/receipt.json
+            ${{ runner.temp }}/native-stdlib-benchmark-${{ github.run_id }}-${{ github.run_attempt }}/stdout.log
+            ${{ runner.temp }}/native-stdlib-benchmark-${{ github.run_id }}-${{ github.run_attempt }}/stderr.log
+          if-no-files-found: warn
+          retention-days: 30
       - name: Package release compiler and resources
         run: |
           archive_name="kswiftc-release.tar.zst"
