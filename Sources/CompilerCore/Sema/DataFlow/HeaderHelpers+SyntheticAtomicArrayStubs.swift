@@ -306,6 +306,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem
     ) {
         let internedClassName = interner.intern(className)
+        let ownerFQName = packageFQName + [internedClassName]
         let symbol = ensureClassSymbol(
             named: className,
             in: packageFQName,
@@ -315,7 +316,7 @@ extension DataFlowSemaPhase {
 
         let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
             named: "T",
-            in: packageFQName + [internedClassName],
+            in: ownerFQName,
             symbols: symbols,
             interner: interner
         )
@@ -342,14 +343,24 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerAtomicReadOnlyProperty(
-            ownerSymbol: symbol,
-            propertyName: "size",
-            valueType: types.intType,
-            getterLinkName: "kk_atomic_ref_array_size",
-            symbols: symbols,
-            interner: interner
-        )
+        // Canonical AtomicArray<T> owns a source getter; Java compatibility
+        // and stdlib-free compilations still need the direct runtime bridge.
+        let hasBundledSizeAccessor = ownerFQName == ["kotlin", "concurrent", "atomics", "AtomicArray"].map(interner.intern)
+            && BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: ownerFQName,
+                name: interner.intern("size"),
+                arity: 0
+            )
+        if !hasBundledSizeAccessor {
+            registerAtomicReadOnlyProperty(
+                ownerSymbol: symbol,
+                propertyName: "size",
+                valueType: types.intType,
+                getterLinkName: "kk_atomic_ref_array_size",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         registerAtomicMember(
             ownerSymbol: symbol,
