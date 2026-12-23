@@ -128,6 +128,21 @@ struct CollectionShuffledRandomArgumentConformanceTests {
 @Suite
 struct CollectionShuffledCalleeSelectionTests {
     @Test
+    func sequenceShuffledRejectsInvalidNamedAndLambdaArguments() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.random.Random
+        fun invalid(s: Sequence<Int>) {
+            s.shuffled(other = Random(1))
+            s.shuffled { 3 }
+        }
+        """, expecting: [
+            .anySeverity("KSWIFTK-SEMA-0002", atLeast: true),
+            .anySeverity("KSWIFTK-SEMA-0473", atLeast: true),
+        ], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.count == 2)
+    }
+
+    @Test
     func randomArgumentSelectsStdlibOverUserIntExtension() throws {
         let ctx = try semaContext(from: """
         import kotlin.random.Random
