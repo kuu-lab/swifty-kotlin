@@ -133,6 +133,11 @@ public infix fun IntProgression.step(step: Int): IntProgression {
     return IntProgression.fromClosedRange(first, last, if (this.step > 0) step else -step)
 }
 
+public infix fun LongProgression.step(step: Long): LongProgression {
+    if (step <= 0L) throw IllegalArgumentException("Step must be positive, was: $step.")
+    return LongProgression.fromClosedRange(first, last, if (this.step > 0L) step else -step)
+}
+
 public infix fun CharProgression.step(step: Int): CharProgression {
     if (step <= 0) throw IllegalArgumentException("Step must be positive, was: $step.")
     return CharProgression.fromClosedRange(first, last, if (this.step > 0) step else -step)
