@@ -1508,8 +1508,34 @@ fun main() {
     standaloneOutput = ""
     caseSingletonAndEnumInitializationFailuresAreCachedByJVM()
     if (!standaloneOutput.equals("1\n1\n2\n2\n")) throw IllegalStateException("Unexpected singleton_and_enum_initialization_failures_are_cached_by_j_v_m output")
+    println("[nullable_assertion_messages_before_unboxing]")
+    caseNullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing()
+    println("[nullable_numeric_bounds_keep_non_null_evidence]")
+    caseNullableNumericBoundsUseNonNullEvidence()
     println("[nullable_s_a_m_conversions_preserve_null_and_evaluate_once]")
     standaloneOutput = ""
     caseNullableSAMConversionsPreserveNullAndEvaluateOnce()
     if (!standaloneOutput.equals("true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n2\n15\n")) throw IllegalStateException("Unexpected nullable_s_a_m_conversions_preserve_null_and_evaluate_once output")
+}
+
+private fun caseNullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing() {
+    val n: Int? = null
+    val s: String? = null
+    try { println(n!!) }
+    catch (e: Exception) { println("${e.javaClass.simpleName}: ${e.message}") }
+    try { println(s!!.length) }
+    catch (e: Exception) { println("${e.javaClass.simpleName}: ${e.message}") }
+}
+
+fun <T : Double?> numericNullAsserted(v: T): Double = v!! * v!!
+fun <T : Double?> numericNullChecked(v: T): Double = if (v != null) v * v else 0.0
+fun <T : Double?, U : T?> numericNullTransitive(v: U): Double = v!! * v!!
+fun <T : Double?, U : T?> numericNullTransitiveChecked(v: U): Double = if (v != null) v * v else 0.0
+private fun caseNullableNumericBoundsUseNonNullEvidence() {
+    println(numericNullAsserted(2.0)); println(numericNullChecked(2.0)); println(numericNullChecked<Double?>(null))
+    try { println(numericNullAsserted<Double?>(null)) } catch (e: NullPointerException) { println("null") }
+    println(numericNullTransitive<Double?, Double?>(2.0))
+    try { println(numericNullTransitive<Double?, Double?>(null)) } catch (e: NullPointerException) { println("null") }
+    println(numericNullTransitiveChecked<Double?, Double?>(2.0))
+    println(numericNullTransitiveChecked<Double?, Double?>(null))
 }
