@@ -827,13 +827,18 @@ def encodeAction (action : ResolutionAction) : List UInt64 :=
   let (code, index) := actionWords action
   [UInt64.ofNat code, UInt64.ofNat index]
 
+private def candidatePathWords (profile : UInt64) : Option (List UInt64) :=
+  if profile > 1 then none else some (encodeStrings (artifactCandidatePaths profile.toNat))
+
+private def resolutionWords (words : List UInt64) : Option (List UInt64) := do
+  let (explicit, candidateCount, checked, cache) ← parseResolutionInput words
+  return encodeAction (nextAction explicit candidateCount checked cache)
+
 @[export kswiftk_lean_stdlib_artifact_candidate_paths_compute]
 def candidatePathsCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let failure : UInt64 := 18446744073709551615
   if inputCount != 1 then return failure
-  let profile := readWord context 0
-  if profile > 1 then return failure
-  let encoded := encodeStrings (artifactCandidatePaths profile.toNat)
+  let some encoded := candidatePathWords (readWord context 0) | return failure
   writeWords context encoded 0
   return UInt64.ofNat encoded.length
 
@@ -841,15 +846,45 @@ def candidatePathsCompute (context : USize) (inputCount : UInt64) : IO UInt64 :=
 def resolutionCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let failure : UInt64 := 18446744073709551615
   let input ← readAll context inputCount.toNat
-  match parseResolutionInput input with
-  | none => return failure
-  | some (explicit, candidateCount, checked, cache) =>
-    let action := nextAction explicit candidateCount checked cache
-    let encoded := encodeAction action
-    writeWords context encoded 0
-    return UInt64.ofNat encoded.length
+  let some encoded := resolutionWords input | return failure
+  writeWords context encoded 0
+  return UInt64.ofNat encoded.length
 
 end ParserProofs.Runtime.StdlibArtifactResolutionFFI
+
+namespace ParserProofs.Runtime.StdlibArtifactCandidatePaths
+
+open ParserProofs.Runtime.StdlibArtifactResolutionFFI
+structure Input where
+  profile : UInt64
+
+structure Result where
+  valid : Bool
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.StdlibArtifactCandidatePaths.run
+def run (input : Input) : Result :=
+  match candidatePathWords input.profile with
+  | some words => ⟨true, words.toArray⟩
+  | none => ⟨false, #[]⟩
+end ParserProofs.Runtime.StdlibArtifactCandidatePaths
+
+namespace ParserProofs.Runtime.StdlibArtifactResolutionAction
+
+open ParserProofs.Runtime.StdlibArtifactResolutionFFI
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.StdlibArtifactResolutionAction.run
+def run (input : Input) : Result :=
+  match resolutionWords input.words.toList with
+  | some words => ⟨true, words.toArray⟩
+  | none => ⟨false, #[]⟩
+end ParserProofs.Runtime.StdlibArtifactResolutionAction
 
 namespace ParserProofs.Runtime.StdlibDelegateFactory
 
