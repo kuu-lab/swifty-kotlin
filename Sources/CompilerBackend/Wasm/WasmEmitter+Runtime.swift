@@ -363,6 +363,7 @@ enum WasmRuntimeHelpers {
         "__kk_char_titlecase_string",
         "__kk_char_uppercase_code", "__kk_char_lowercase_code",
         "__kk_char_titlecase_code",
+        "kk_char_code", "__kk_char_digit_value",
         "__kk_wasm_compare_values",
         "__kk_wasm_string_compare",
         "__kk_wasm_invoke_comparator",
@@ -1956,6 +1957,12 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitStringCapitalizeBody(&code, ctx: ctx, argumentCount: argumentCount,
                                      upper: name.hasSuffix("capitalize"))
+        case "kk_char_code":
+            extraLocals = 0
+            code.localGet(0)
+        case "__kk_char_digit_value":
+            extraLocals = 0
+            emitCharDigitValueBody(&code)
         case "__kk_wasm_char_upper", "__kk_wasm_char_lower",
              "__kk_char_uppercase_code", "__kk_char_lowercase_code",
              "__kk_char_titlecase_code":

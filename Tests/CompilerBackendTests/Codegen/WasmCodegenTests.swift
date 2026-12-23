@@ -288,6 +288,41 @@ struct WasmCodegenTests {
         #expect(run?.stdout == "AZé𐐨ß\n")
     }
 
+    @Test
+    func characterDigitValueHandlesUnicodeDecimalsAndActualCharCodeUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func printInt(_ value: KIRExprID) {
+            let tag = arena.appendExpr(.intLiteral(1))
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [value, tag])))
+        }
+        for codeUnit: UInt32 in [0x30, 0x39, 0x41, 0x7A, 0x663, 0x96F, 0xFF19, 0xFF3A, 0xFF41, 0xD800, 0xDFFF] {
+            let char = arena.appendExpr(.charLiteral(codeUnit))
+            printInt(call("__kk_char_digit_value", [call("kk_char_code", [char])]))
+        }
+        for scalar: Int64 in [-1, 0xB2, 0x2163, 0x1D7D7, 0x1D7D8, 0x110000] {
+            printInt(call("__kk_char_digit_value", [arena.appendExpr(.intLiteral(scalar))]))
+        }
+        body.append(.returnUnit)
+        let declaration = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        let wasm = try emit(module, entry: main)
+        let names = String(decoding: wasm, as: UTF8.self)
+        #expect(!names.contains("$stub___kk_char_digit_value"))
+        #expect(!names.contains("$stub_kk_char_code"))
+        let output = try runUnderNode(wasm)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == "0\n9\n10\n35\n3\n9\n9\n35\n10\n-1\n-1\n-1\n-1\n-1\n9\n0\n-1\n")
+    }
+
     func emit(_ module: KIRModule, entry: SymbolID) throws -> [UInt8] {
         let diagnostics = DiagnosticEngine()
         let result = try WasmEmitter().emitModule(
