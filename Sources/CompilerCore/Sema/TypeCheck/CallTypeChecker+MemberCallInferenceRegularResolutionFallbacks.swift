@@ -122,17 +122,6 @@ extension CallTypeChecker {
             ) {
                 return fallbackType
             }
-            if let fallbackType = tryNativeCInteropReadValueExtensionFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx
-            ) {
-                return fallbackType
-            }
             if let fallbackType = tryFileMemberFallback(
                 request.id,
                 calleeName: request.calleeName,
@@ -812,10 +801,9 @@ extension CallTypeChecker {
                    parameterMapping: resolved.parameterMapping
                )
             {
-                if request.calleeName == request.knownNames.remove,
-                   request.args.count == 1,
-                   ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType),
-                   let fallbackType = tryBindShadowedExtensionCallFallback(
+                // Projection made the selected nominal member inapplicable.
+                // Continue with the ordinary extension tier before diagnosing it.
+                if let fallbackType = tryBindShadowedExtensionCallFallback(
                        request,
                        receiverType: receiverType,
                        lookupReceiverType: lookupReceiverType,
