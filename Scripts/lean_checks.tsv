@@ -259,7 +259,7 @@ sema	^CompilerCoreSemaTests\.DeclarationModifierConflictTests/
 sema	^CompilerCoreSemaTests\.DeclarationPositionValidationTests/(duplicateTypeParameterNames|distinctTypeParameterNames)
 sema	^CompilerCoreSemaTests\.DeferredMutationLeanTests/
 sema	^CompilerCoreSemaTests\.DelegateFactoryCandidateTiersTests/
-sema	^CompilerCoreSemaTests\.EnumEntryOverrideLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.NominalSupertypeDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.FieldAnnotationStorageTests/
 sema	^CompilerCoreSemaTests\.CoroutineBuilderResolutionTests/
 sema	^CompilerCoreSemaTests\.FoldUninferredAccumulatorInferenceTests/
@@ -289,7 +289,6 @@ sema	^CompilerCoreSemaTests\.ReceiverConstraintFeasibilityLeanTests/
 sema	^CompilerCoreSemaTests\.MemberCandidateSelectionTests/
 sema	^CompilerCoreSemaTests\.CallInferenceDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.RequiresOptInArgumentsLeanTests/
-sema	^CompilerCoreSemaTests\.ResolvedSupertypeDiagnosticsLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.SamCallArgumentEligibilityTests/
 sema	^CompilerCoreSemaTests\.SamConstructorFactoryResolutionTests/lean
 sema	^CompilerCoreSemaTests\.SemaSnapshotLambdaSymbolTests/
