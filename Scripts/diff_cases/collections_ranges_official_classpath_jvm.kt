@@ -2,6 +2,10 @@
 // DIFF_SKIP_NATIVE: Preserve the explicit official Kotlin classpath contract.
 // DIFF_JVM_RUNTIME_PARITY: official-class-with-classpath
 
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
+import kotlin.collections.isEmpty as standardEmpty
+
 private var genericClampComparisonCount = 0
 private class GenericClampRank(val rank: Int) : Comparable<GenericClampRank> {
     override fun compareTo(other: GenericClampRank): Int {
@@ -32,6 +36,23 @@ private fun <T> observeClosedFloatingPointRangesSupportContains(value: T) {
     val text = value.toString()
     rowsClosedFloatingPointRangesSupportContains.add(text)
     println(text)
+}
+
+private class CustomOpenIntWindow : OpenEndRange<Int> {
+    override val start: Int get() = 3
+    override val endExclusive: Int get() = 8
+    override operator fun contains(value: Int): Boolean = value == 4
+    override fun isEmpty(): Boolean = false
+}
+
+private fun describeOpenIntWindow(range: OpenEndRange<Int>): String =
+    "${range.start}:${range.endExclusive}:${range.contains(4)}:${range.isEmpty()}"
+
+private fun caseDeclaredOpenRangeInterfaceDispatch() {
+    println(describeOpenIntWindow(CustomOpenIntWindow()))
+    println(describeOpenIntWindow((1..<4) as OpenEndRange<Int>))
+    val range: OpenEndRange<Int>? = null
+    println(range?.contains(4))
 }
 
 private fun caseClosedFloatingPointRangesSupportContains() {
@@ -367,13 +388,25 @@ private fun caseCollectionAggregates() {
     )
 }
 
+fun IntArray.isEmpty(): Boolean = false
+fun UIntArray.isEmpty(): Boolean = false
+private fun caseArrayIsEmptyPreservesExtensionAndMemberPrecedence() {
+    println(IntArray(0).isEmpty())
+    println(IntArray(0).standardEmpty())
+    println(UIntArray(0).isEmpty())
+}
+
 fun main() {
+    println("[array_is_empty_preserves_extension_and_member_precedence]")
+    caseArrayIsEmptyPreservesExtensionAndMemberPrecedence()
     println("[collection_aggregates]")
     caseCollectionAggregates()
     println("[closedFloatingPointRangesSupportContains]")
     rowsClosedFloatingPointRangesSupportContains.clear()
     caseClosedFloatingPointRangesSupportContains()
     check(rowsClosedFloatingPointRangesSupportContains == listOf("true", "false", "true", "false", "true", "true", "true", "true"))
+    println("[declared_open_range_interface_dispatch]")
+    caseDeclaredOpenRangeInterfaceDispatch()
     println("[delegatedGetOrDefaultUsesOverriddenGet]")
     rowsDelegatedGetOrDefaultUsesOverriddenGet.clear()
     caseDelegatedGetOrDefaultUsesOverriddenGet()

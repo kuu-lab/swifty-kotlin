@@ -5,6 +5,28 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+
+    @Test
+    func arraySizePropertyInvocationPreservesArrayLengthAndEvaluationOrder() throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            operator fun Int.invoke(delta: Int): Int = this + delta
+            fun source(): IntArray { print("R"); return IntArray(3) }
+            fun argument(): Int { print("A"); return 40 }
+            fun main() {
+                println(source().size(argument()))
+            }
+            """, root: root, mode: .jvmClass)
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+
+            let bytecode = try jvmTool("javap", ["-c", "-classpath", "classes", "HelloKt"], root: root).stdout
+            #expect(bytecode.contains("arraylength"))
+            let execution = try java(["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
+            #expect(execution.exitCode == 0)
+            #expect(execution.stderr.isEmpty)
+            #expect(execution.stdout == "RA43\n")
+        }
+    }
     @Test
     func arrayConstructorsInlineAndPreserveReifiedComponents() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
