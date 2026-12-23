@@ -971,7 +971,7 @@ interface Holder {
     val value: Int
 }
 
-interface Named {
+interface StoredPropertyNamed {
     val name: String
 }
 
@@ -995,7 +995,7 @@ fun makeObjectComputed(): Holder = object : Holder {
 
 fun readHolder(h: Holder): Int = h.value
 
-fun makeNamed(): Named = object : Named {
+fun makeNamed(): StoredPropertyNamed = object : StoredPropertyNamed {
     override val name: String = "kotlin"
 }
 
