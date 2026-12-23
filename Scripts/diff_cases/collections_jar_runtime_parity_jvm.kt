@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: These suites preserve the original JVM jar emit mode.
 // DIFF_JVM_RUNTIME_PARITY: jar
 
+import kotlin.coroutines.*
+
 class FirstLetterGrouping(val values: List<String>) : Grouping<String, String> {
     override fun sourceIterator(): Iterator<String> = values.iterator()
     override fun keyOf(element: String): String = element.substring(0, 1)
@@ -329,7 +331,66 @@ private fun caseUnsignedStringConversions() {
     ))
 }
 
+private fun caseLongCoerceInLinksPrecompiledKotlin() {
+    println((-9000000000000000000L).coerceIn(-5L, 5L))
+    println(0L.coerceIn(-5L, 5L))
+    println(9000000000000000000L.coerceIn(-5L, 5L))
+    try {
+        println(0L.coerceIn(5L, -5L))
+    } catch (failure: IllegalArgumentException) {
+        println("empty range")
+    }
+}
+
+private fun caseNullableListRemovalMatchesPrecompiledKotlin() {
+    val items = mutableListOf<String?>(null, "left", "right")
+    println(items.removeFirstOrNull())
+    println(items.size)
+    println(items.removeLastOrNull())
+    println(items.removeFirstOrNull())
+    println(items.removeFirstOrNull())
+    println(items.removeLastOrNull())
+}
+
+fun render(value: CharSequence): String {
+    val lines = value.lines()
+    return lines.size.toString() + ":" + lines.joinToString("|")
+}
+private fun caseCharSequenceLinesMatchesPrecompiledKotlinConsumer() {
+    println(render(StringBuilder("a\r\nb\nc\rd\n")))
+    println(render(""))
+    println(render("\r\n\n"))
+    println("hello".lines().single())
+}
+
+private fun caseCreateCoroutineDefersInvocationAndCanOnlyResumeOnce() {
+    val completion = object : Continuation<String> {
+        override val context: CoroutineContext get() = EmptyCoroutineContext
+        override fun resumeWith(result: Result<String>) {
+            println(result.getOrThrow())
+        }
+    }
+    val scoped: suspend String.() -> String = { this + "!" }
+    val coroutine = scoped.createCoroutine("receiver", completion)
+    println("created")
+    coroutine.resume(Unit)
+    try {
+        coroutine.resume(Unit)
+        println("resumed twice")
+    } catch (failure: IllegalStateException) {
+        println("already resumed")
+    }
+    val plain: suspend () -> String = { "plain" }
+    plain.createCoroutine(completion).resume(Unit)
+}
+
 fun main() {
+    println("[longCoerceInLinksPrecompiledKotlin]")
+    caseLongCoerceInLinksPrecompiledKotlin()
+    println("[nullableListRemovalMatchesPrecompiledKotlin]")
+    caseNullableListRemovalMatchesPrecompiledKotlin()
+    println("[charSequenceLinesMatchesPrecompiledKotlinConsumer]")
+    caseCharSequenceLinesMatchesPrecompiledKotlinConsumer()
     println("[unsigned_string_conversions]")
     caseUnsignedStringConversions()
     println("[nested_array_flatten]")
@@ -366,4 +427,6 @@ fun main() {
     caseCharSequenceViews()
     println("[char_predicates]")
     caseCharPredicates()
+    println("[create_coroutine_deferred_one_shot]")
+    caseCreateCoroutineDefersInvocationAndCanOnlyResumeOnce()
 }
