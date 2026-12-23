@@ -267,6 +267,8 @@ final class WasmModuleContext {
         // text is the real target (mirrors NativeEmitter's contract).
         // `kk_lambda_<id>` is the exception — the retained symbol *is* the
         // lowered lambda body (same carve-out as the native emitter).
+        // Function-value adapters are synthesized module bodies too. Their
+        // direct calls can omit a symbol, so retain name/arity resolution.
         // `kk_fn_*` is the kklib link-name form: its symbol points at the
         // klib-materialized body this module already emits, so `.direct`
         // resolution applies (unlike `kk_op_*`/`__kk_*` helper names).
@@ -279,6 +281,7 @@ final class WasmModuleContext {
         // in this arena, unlike the `__kk_` runtime helper family.
         let isRuntimeName = (name.hasPrefix("kk_") || name.hasPrefix("__kk_") || name.hasPrefix("$__"))
             && !name.hasPrefix("kk_lambda_")
+            && !name.hasPrefix("kk_function_value_adapter_")
             && !name.hasPrefix("kk_fn_")
             && !name.hasPrefix("__kk_synthetic_companion_init_")
             && !name.hasPrefix("__kk_library_top_level_init_")
