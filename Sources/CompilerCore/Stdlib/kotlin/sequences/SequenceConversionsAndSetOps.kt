@@ -567,34 +567,12 @@ public fun <T> Sequence<T>.minus(predicate: (T) -> Boolean): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.ifEmpty(defaultValue: () -> Sequence<T>): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            var sourceIterator: Iterator<T>? = null
-            var currentIterator: Iterator<T>? = null
-
-            fun init() {
-                if (currentIterator != null) return
-                val iter = source.iterator()
-                sourceIterator = iter
-                if (iter.hasNext()) {
-                    currentIterator = iter
-                } else {
-                    currentIterator = defaultValue().iterator()
-                }
-            }
-
-            override fun hasNext(): Boolean {
-                init()
-                return currentIterator!!.hasNext()
-            }
-
-            override fun next(): T {
-                init()
-                return currentIterator!!.next()
-            }
-        }
+public fun <T> Sequence<T>.ifEmpty(defaultValue: () -> Sequence<T>): Sequence<T> = sequence {
+    val iterator = this@ifEmpty.iterator()
+    if (iterator.hasNext()) {
+        yieldAll(iterator)
+    } else {
+        yieldAll(defaultValue())
     }
 }
 
