@@ -1,3 +1,6 @@
+import java.util.ArrayDeque
+import java.lang.IllegalArgumentException as JavaIllegalArgumentException
+import java.lang.IllegalArgumentException
 import java.util.NoSuchElementException
 import java.util.NoSuchElementException as JavaNoSuchElementException
 
@@ -15,6 +18,7 @@ import kotlin.uuid.toKotlinUuid
 import kotlin.uuid.getUuid
 import kotlin.uuid.putUuid
 import java.nio.ByteBuffer
+import kotlin.reflect.KClass
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 private fun caseMigratedJavaUuidToKotlinUuidPreservesBothHalvesAndNil() {
@@ -286,7 +290,78 @@ private fun caseKUU2296JavaNoSuchElementException() {
     }
 }
 
+private fun ClassMappingProbemapped(type: java.lang.Class<String>): KClass<String> = type.kotlin
+private fun ClassMappingProbeprimitive(type: KClass<Int>): java.lang.Class<Int>? = type.javaPrimitiveType
+private fun <T : Any> ClassMappingProbegeneric(type: java.lang.Class<T>): KClass<T> = type.kotlin
+
+private class ClassMappingProbeMappingSample
+
+private fun caseJvmClassMappingIssue2062() {
+    println(ClassMappingProbemapped("value".javaClass) == String::class)
+    val integer = ClassMappingProbeprimitive(Int::class)
+    println(integer != null)
+    println(integer!!.kotlin == Int::class)
+    println(integer === ClassMappingProbeprimitive(Int::class))
+    println(ClassMappingProbegeneric(integer) == Int::class)
+    val erased: Any = integer
+    println(erased is java.lang.Class<*>)
+    println((erased as java.lang.Class<Int>).kotlin == Int::class)
+    println(Boolean::class.javaPrimitiveType!!.kotlin == Boolean::class)
+    println(Byte::class.javaPrimitiveType!!.kotlin == Byte::class)
+    println(Short::class.javaPrimitiveType!!.kotlin == Short::class)
+    println(Long::class.javaPrimitiveType!!.kotlin == Long::class)
+    println(Char::class.javaPrimitiveType!!.kotlin == Char::class)
+    println(Float::class.javaPrimitiveType!!.kotlin == Float::class)
+    println(Double::class.javaPrimitiveType!!.kotlin == Double::class)
+    println(String::class.javaPrimitiveType == null)
+    println(Unit::class.javaPrimitiveType == null)
+    println(UInt::class.javaPrimitiveType == null)
+    println(ClassMappingProbeMappingSample::class.javaPrimitiveType == null)
+    println(ClassMappingProbeMappingSample().javaClass.kotlin == ClassMappingProbeMappingSample::class)
+    println(Nothing::class.javaPrimitiveType != null)
+    println(Nothing::class.javaPrimitiveType!!.kotlin == Nothing::class)
+    try {
+        String::class.javaPrimitiveType!!
+        println("unexpected")
+    } catch (e: NullPointerException) {
+        println("null rejected")
+    }
+}
+
+private class ClassMappingProbeJavaClassIdentityBox(val value: Int)
+
+private fun caseJavaClassHandlesAreInternedForSameRuntimeType() {
+    println(ClassMappingProbeJavaClassIdentityBox(5).javaClass == ClassMappingProbeJavaClassIdentityBox(6).javaClass)
+    println(ClassMappingProbeJavaClassIdentityBox(5).javaClass === ClassMappingProbeJavaClassIdentityBox(6).javaClass)
+    println(5.javaClass == 6.javaClass)
+    println(5.javaClass === 6.javaClass)
+    println("x".javaClass == "y".javaClass)
+    println("x".javaClass === "y".javaClass)
+}
+
+private fun ClassMappingProbebox(): String {
+    val voidClass = Void::class
+    val primitiveClass = voidClass.javaPrimitiveType
+    val nothingClass = Nothing::class
+    val nothingPrimitiveClass = nothingClass.javaPrimitiveType
+    return if (primitiveClass?.kotlin == voidClass && nothingPrimitiveClass?.kotlin == nothingClass) {
+        "OK"
+    } else {
+        "FAIL"
+    }
+}
+
+private fun caseJvmClassMappingIssue2391() {
+    println(ClassMappingProbebox())
+}
+
 fun main() {
+    println("[jvm_class_mapping]")
+    caseJvmClassMappingIssue2062()
+    println("[java_class_identity]")
+    caseJavaClassHandlesAreInternedForSameRuntimeType()
+    println("[java_void_primitive_type]")
+    caseJvmClassMappingIssue2391()
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
@@ -315,6 +390,10 @@ fun main() {
     caseJavaClassAssignabilityBooleanType()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+    println("[artifact_java_illegal_argument_alias]")
+    caseArtifactJavaIllegalArgumentAlias()
+    println("[artifact_java_array_deque]")
+    caseArtifactJavaArrayDeque()
 }
 
 private fun caseJavaUtilRandomMembers() {
@@ -327,4 +406,62 @@ private fun caseJavaUtilRandomMembers() {
     println(Random(42).nextDouble())
     println(Random(42).nextBoolean())
     println(Random(42).nextInt(5, 10))
+}
+
+
+private fun caseArtifactJavaIllegalArgumentAlias() {
+    val cause = Throwable("cause")
+    val noArgument = IllegalArgumentException()
+    check(noArgument.message == null)
+
+    val messageOnly = IllegalArgumentException("message")
+    check(messageOnly.message == "message")
+
+    val causeOnly = JavaIllegalArgumentException(cause)
+    check(causeOnly.cause === cause)
+    check(causeOnly.message == cause.toString())
+
+    val messageAndCause = JavaIllegalArgumentException("message and cause", cause)
+    val kotlinType: kotlin.IllegalArgumentException = messageAndCause
+    val importedType: IllegalArgumentException = kotlinType
+    val aliasedType: JavaIllegalArgumentException = importedType
+    check(aliasedType.message == "message and cause")
+    check(aliasedType.cause === cause)
+    check(aliasedType is kotlin.IllegalArgumentException)
+    check(aliasedType.toString() == "java.lang.IllegalArgumentException: message and cause")
+
+    try { require(false) { "bad argument" } }
+    catch (e: IllegalArgumentException) { println(e.message) }
+}
+
+fun llvmArtifactHailstone(n: Int): ArrayDeque<Int> {
+    val hails = ArrayDeque<Int>()
+    hails.addFirst(n)
+    return hails
+}
+
+private fun caseArtifactJavaArrayDeque() {
+    val deque = ArrayDeque<Int>()
+    deque.addFirst(2)
+    deque.addLast(3)
+    println(deque.first)
+    println(deque.last)
+    println(deque.peekFirst())
+    println(deque.peekLast())
+    println(deque.offerFirst(1))
+    println(deque.offerLast(4))
+    println(deque)
+    println(deque.pollFirst())
+    println(deque.pollLast())
+    println(deque)
+    println(deque.removeFirstOccurrence(3))
+    println(deque.first)
+    println(deque.removeLastOccurrence(2))
+    println(deque.isEmpty())
+
+    val copied = ArrayDeque<Int>(listOf(5, 6))
+    println("${copied.remove()} ${copied.element()} ${copied.peek()}")
+    copied.push(4)
+    println("${copied.pop()} ${copied.poll()}")
+    println(llvmArtifactHailstone(7).first)
 }

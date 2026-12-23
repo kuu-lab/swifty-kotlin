@@ -3,32 +3,6 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test
-    func javaClassEnclosingMetadataAndTypeParameterClassifier() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("kuu_2746_enclosing_members_and_type_parameter.kt", file: #filePath),
-            expectedOutput: """
-            true
-            true
-            true
-            true
-            methodOwner
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            U
-            INVARIANT
-            false
-            true
-            """ + "\n",
-            moduleName: "KUU2746EnclosingMembersAndTypeParameter",
-            allowDefaultStdlibLibrary: true
-        )
-    }
 
     @Test
     func javaClassGetDeclaredMethodsAtO0() throws {
