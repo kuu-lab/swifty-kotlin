@@ -101,6 +101,32 @@ def computeManifestVersion (context : USize) (inputCount : UInt64) : IO UInt64 :
 
 end ParserProofs.Runtime.KlibCompatibilityFFI
 
+
+namespace ParserProofs.Runtime.KlibManifestVersion
+
+open ParserProofs.KlibCompatibility
+
+structure Input where
+  units : Array UInt64
+  allowsSuffix : Bool
+
+structure Result where
+  valid : Bool
+  parsed : Bool
+  major : UInt64
+  minor : UInt64
+  patch : UInt64
+
+-- @describe word ParserProofs.Runtime.KlibManifestVersion.run
+def run (input : Input) : Result :=
+  if !input.units.all (· ≤ 65535) then ⟨false, false, 0, 0, 0⟩
+  else
+    match parseVersion input.allowsSuffix (input.units.toList.map UInt64.toNat) with
+    | none => ⟨true, false, 0, 0, 0⟩
+    | some version => ⟨true, true, version.major.toUInt64, version.minor.toUInt64, version.patch.toUInt64⟩
+
+end ParserProofs.Runtime.KlibManifestVersion
+
 namespace ParserProofs.Runtime.KlibDefaultInheritanceFFI
 
 open ParserProofs.KlibDefaultInheritance

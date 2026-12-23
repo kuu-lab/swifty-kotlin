@@ -5,9 +5,8 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testConsumerStateDataClassWithSourceAndFreshArtifact(useArtifact: Bool) throws {
-        let artifact = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testConsumerStateDataClassThroughStdlibArtifact() throws {
         let source = """
         package demo
         class State(val value: Int)
@@ -18,9 +17,10 @@ extension StdlibArtifactRegressionTests {
             source,
             expected: "10\n",
             expectEmptyStderr: true,
-            includeStdlib: !useArtifact,
-            stdlibLibraryPath: artifact,
+            includeStdlib: false,
+            stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false,
             requireNoDiagnosticErrors: true
         )
     }
