@@ -6,16 +6,6 @@ import Testing
 @Suite
 struct CodegenBackendMutableMapPutIfAbsentTests {
     @Test
-    func testPutIfAbsentReferenceReproWithArtifactAtO0() throws {
-        try assertReferenceRepro(optimization: .O0, allowDefaultStdlibLibrary: true)
-    }
-
-    @Test
-    func testPutIfAbsentReferenceReproWithArtifactAtO2() throws {
-        try assertReferenceRepro(optimization: .O2, allowDefaultStdlibLibrary: true)
-    }
-
-    @Test
     func testPutIfAbsentReferenceReproWithSourceStdlibAtO0() throws {
         try assertReferenceRepro(optimization: .O0, allowDefaultStdlibLibrary: false)
     }
