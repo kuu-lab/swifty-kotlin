@@ -130,8 +130,6 @@ extension CallTypeChecker {
         }
 
         let resultType: TypeID? = switch (calleeName, args.count) {
-        case (knownNames.indexOfFirst, 1), (knownNames.indexOfLast, 1):
-            sema.types.intType
         case (knownNames.matches, 1):
             sema.types.booleanType
         case (knownNames.split, 1):
@@ -143,26 +141,11 @@ extension CallTypeChecker {
             return nil
         }
 
-        let charType = sema.types.charType
         if args.indices.contains(0), let regexType {
             let expectedType = calleeName == knownNames.matches || calleeName == knownNames.split
                 ? regexType
                 : nil
             if let expectedType {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-            }
-        }
-        if calleeName == knownNames.indexOfFirst || calleeName == knownNames.indexOfLast {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [charType],
-                returnType: sema.types.booleanType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            if args.indices.contains(0) {
-                if let lambdaExpr = ctx.ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-                }
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
             }
         }
