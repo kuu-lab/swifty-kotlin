@@ -2757,6 +2757,12 @@ fun main() {
     case_enum_companion_and_synthetic_members()
     println("[enum_interface_dispatch_collections_vararg]")
     case_enum_interface_dispatch_collections_vararg()
+    println("[fixture_inherited_nested_fallback]")
+    caseFixtureInheritedNestedFallback()
+    println("[fixture_static_class_initializer]")
+    caseFixtureStaticClassInitializer()
+    println("[fixture_inline_qualified_super]")
+    caseFixtureInlineQualifiedSuper()
 }
 
 data class LoweredDouble(val value: Double)
@@ -2893,4 +2899,57 @@ private fun caseBundledMemberFieldCompoundAssignConvertsPrimitiveAndClassRHS() {
     val nf: BundledCompoundFoo? = null
     h4.s += nf
     println(h4.s)
+}
+
+
+open class FixtureFallbackBase { class FixtureFallbackEntry(val number: Int) }
+class FixtureFallbackEntry(val text: String)
+class FixtureFallbackChild : FixtureFallbackBase() { fun value() = FixtureFallbackEntry("outer") }
+private fun caseFixtureInheritedNestedFallback() { println(FixtureFallbackChild().value().text) }
+
+var fixtureStaticGlobal = "A"
+
+class FixtureStaticInitializerClass {
+    init {
+        fixtureStaticGlobal += "D"
+    }
+
+    companion object {
+        init {
+            fixtureStaticGlobal += "B"
+        }
+
+        init {
+            fixtureStaticGlobal += "C"
+        }
+    }
+}
+
+private fun caseFixtureStaticClassInitializer() {
+    if (fixtureStaticGlobal != "A") {
+        println("fail1: global = $fixtureStaticGlobal")
+        return
+    }
+
+    FixtureStaticInitializerClass()
+    if (fixtureStaticGlobal == "ABCD") println("OK") else println("fail2: global = $fixtureStaticGlobal")
+}
+
+inline fun fixtureQualifiedSuperRun(block: () -> String): String = block()
+
+interface FixtureQualifiedLeft { fun value(): String = "left" }
+interface FixtureQualifiedRight { fun value(): String = "right" }
+
+class FixtureQualifiedBoth : FixtureQualifiedLeft, FixtureQualifiedRight {
+    private inline fun inlineLeft(): String = super<FixtureQualifiedLeft>.value()
+    override fun value(): String = super<FixtureQualifiedRight>.value()
+    fun throughInline(): String = inlineLeft()
+    fun throughLambda(): String = fixtureQualifiedSuperRun { super<FixtureQualifiedLeft>.value() }
+}
+
+private fun caseFixtureInlineQualifiedSuper() {
+    val both = FixtureQualifiedBoth()
+    println(both.throughInline())
+    println(both.throughLambda())
+    println(both.value())
 }
