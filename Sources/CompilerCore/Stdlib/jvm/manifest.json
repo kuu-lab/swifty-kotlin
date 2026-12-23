@@ -105,6 +105,20 @@
       "runtimeFacade": "kotlin/AutoCloseableKt"
     },
     {
+      "path": "kotlin/AutoCloseableUse.kt",
+      "virtualPath": "<kswiftk-jvm>/auto-closeable-use.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/AutoCloseableUseKt",
+      "consumerIdentifiers": ["use"]
+    },
+    {
+      "path": "declarations/AutoCloseableCloseFinally.kt",
+      "virtualPath": "<kswiftk-jvm>/auto-closeable-close-finally.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/jdk7/AutoCloseableKt",
+      "consumerIdentifiers": ["use"]
+    },
+    {
       "path": "kotlin/io/Closeable.kt",
       "virtualPath": "<kswiftk-jvm>/closeable.kt",
       "excludeFromStdlibBuild": true,
@@ -1133,6 +1147,12 @@
       "virtualPath": "<kswiftk-jvm>/grouping-reduce-to.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/GroupingKt"
+    },
+    {
+      "path": "declarations/JavaAutoCloseable.kt",
+      "virtualPath": "<kswiftk-jvm>/jdk-auto-closeable.kt",
+      "excludeFromStdlibBuild": false,
+      "onlyForStdlibBuild": true
     },
     {
       "path": "declarations/JavaLang.kt",
