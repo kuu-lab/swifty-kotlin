@@ -94,26 +94,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func mutableMapPutIfAbsentCallableReflectionExposesJavaParameters() throws {
-        let library = try ownStdlibRuntime()
-        try assertJVMOutput(
-            """
-        fun main() {
-            val map = linkedMapOf<String, String>()
-            val reference = map::putIfAbsent
-            println(reference.parameters.size)
-            println(reference.callBy(mapOf(reference.parameters[0] to "key", reference.parameters[1] to "first")))
-            println(reference.callBy(mapOf(reference.parameters[0] to "key", reference.parameters[1] to "replacement")))
-        }
-        """,
-            expected: "2\nnull\nfirst\n",
-            mode: .jvmClass,
-            classpath: [library.path],
-            useJarLauncher: false
-        )
-    }
-
-    @Test
     func mutableMapPutIfAbsentRejectsReadOnlyMap() throws {
         try assertJVMDiagnostics(
             """

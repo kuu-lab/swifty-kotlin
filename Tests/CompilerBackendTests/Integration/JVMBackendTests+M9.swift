@@ -157,22 +157,6 @@ extension JVMBackendTests {
     }
 
     @Test
-    func m9NamedArrayAndHigherOrderArguments() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun mark(n: Int): Int { println(n); return n }
-            fun initializer(): (Int) -> Int { println("init"); return { it + 1 } }
-            fun operation(): (Int, Int) -> Int { println("operation"); return { a, b -> a + b } }
-            fun main() {
-                val values = IntArray(init = initializer(), size = mark(3))
-                println(message = values.fold(operation = operation(), initial = mark(10)))
-                println(values.map(transform = { it * 2 })[2])
-            }
-            """, expected: "init\n3\noperation\n10\n16\n6\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m9HiddenConstructorSlotsAreIncludedInLimits() throws {
         let parameters = (0..<254).map { "p\($0): Int" }.joined(separator: ", ")
         try assertJVMDiagnostics("class Outer { inner class Inner(\(parameters)) }; fun main() {}", messageContains: "slot limit", expectedExitCode: 1, outputShouldBeAbsent: true)

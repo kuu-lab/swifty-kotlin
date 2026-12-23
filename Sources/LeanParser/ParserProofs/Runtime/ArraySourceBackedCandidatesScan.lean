@@ -1,5 +1,5 @@
 import Std.Data.HashSet
-import ParserProofs.ArrayConstructorToSource
+import ParserProofs.ArrayConstructorPlanning
 
 namespace ParserProofs.Runtime.ArraySourceBackedCandidatesScan
 

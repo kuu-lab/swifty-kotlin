@@ -15,6 +15,10 @@ private struct Fixture: Encodable {
 
 @main
 private enum RuntimeABISnapshotFixture {
+    private enum FixtureError: Error {
+        case incorrectCharPredicateEffect(String)
+    }
+
     static func main() throws {
         let arguments = CommandLine.arguments
         if arguments.count == 1 {
@@ -27,6 +31,19 @@ private enum RuntimeABISnapshotFixture {
         let snapshotData = try encoder.encode(snapshot)
         let decoded = try RuntimeABISnapshot.readCurrent(snapshotData, targetLayout: layout)
         precondition(decoded == snapshot)
+
+        // These runtime exports always return a boxed Boolean, with no
+        // callback or Kotlin exception channel.
+        for name in ["kk_char_isISOControl", "kk_char_isTitleCase"] {
+            guard let declaration = decoded.declarations.first(where: { $0.name == name }),
+                !declaration.isThrowing,
+                declaration.parameters.map(\.type) == [.intptr],
+                declaration.returnType == .intptr,
+                !declaration.returnsRawBoolean
+            else {
+                throw FixtureError.incorrectCharPredicateEffect(name)
+            }
+        }
 
         let wrongLayout: RuntimeABITargetLayout = layout == .pointer32 ? .pointer64 : .pointer32
         try expectError(.targetLayoutMismatch) {
