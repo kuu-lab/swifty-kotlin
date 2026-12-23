@@ -43,7 +43,7 @@ extension OverloadResolver {
         ctx: SemaModule
     ) -> ProbedCallResult {
         ctx.types.attribution?.increment(.probeCallAttempts)
-        let (viable, failures) = withAttributionTiming(.resolveCall, attribution: ctx.types.attribution) {
+        let evaluation = withAttributionTiming(.resolveCall, attribution: ctx.types.attribution) {
             evaluateCandidates(
                 candidates,
                 call: call,
@@ -55,6 +55,7 @@ extension OverloadResolver {
                 ctx: ctx
             )
         }
+        let viable = evaluation.viable
         // A selector result that mentions a candidate type parameter must
         // not rank that candidate using the inferred call-site substitution.
         // The fixed-result case can use ordinary specificity directly; an
@@ -75,10 +76,9 @@ extension OverloadResolver {
            })
         {
             mostSpecificCandidate = selectResult(
-                from: viable,
+                from: evaluation,
                 call: call,
                 typeSystem: ctx.types,
-                candidateFailures: failures,
                 preserveMemberExtensionAmbiguity: false,
                 preferInferredArguments: false
             ).chosenCallee
@@ -87,7 +87,7 @@ extension OverloadResolver {
         }
         return ProbedCallResult(
             viableCandidates: viable.map { $0.toProbedCallCandidate() },
-            failureDiagnostics: failures,
+            failureDiagnostics: evaluation.failures,
             mostSpecificCandidate: mostSpecificCandidate
         )
     }
@@ -105,7 +105,7 @@ extension OverloadResolver {
         requiresUnconstrainedNullaryGenericLambda: Bool = false,
         ctx: SemaModule
     ) -> SymbolID? {
-        let (viable, failures) = evaluateCandidates(
+        let evaluation = evaluateCandidates(
             candidates,
             call: call,
             expectedType: nil,
@@ -115,6 +115,7 @@ extension OverloadResolver {
             resultIsDiscarded: resultIsDiscarded,
             ctx: ctx
         )
+        let viable = evaluation.viable
         if requiresUnconstrainedNullaryGenericLambda,
            !viable.allSatisfy({ candidate in
                hasUnconstrainedNullaryGenericLambda(
@@ -137,10 +138,9 @@ extension OverloadResolver {
               selectorResults.dropFirst().allSatisfy({ $0 == resultType })
         else { return nil }
         return selectResult(
-            from: viable,
+            from: evaluation,
             call: call,
             typeSystem: ctx.types,
-            candidateFailures: failures,
             preserveMemberExtensionAmbiguity: false,
             preferInferredArguments: true
         ).chosenCallee
@@ -495,7 +495,7 @@ extension OverloadResolver {
         resultIsDiscarded: Bool,
         ctx: SemaModule
     ) -> ResolvedCall {
-        let (viable, candidateFailures) = evaluateCandidates(
+        let evaluation = evaluateCandidates(
             candidates,
             call: call,
             expectedType: expectedType,
@@ -506,10 +506,9 @@ extension OverloadResolver {
             ctx: ctx
         )
         let resolved = selectResult(
-            from: viable,
+            from: evaluation,
             call: call,
             typeSystem: ctx.types,
-            candidateFailures: candidateFailures,
             preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
             preferInferredArguments: preferInferredArguments
         )
@@ -528,7 +527,7 @@ extension OverloadResolver {
             return resolved
         }
         let recoveredCall = call.replacingArgumentTypes(errorArgumentTypes)
-        let (recoveredViable, recoveredFailures) = evaluateCandidates(
+        let recovery = evaluateCandidates(
             candidates,
             call: recoveredCall,
             expectedType: expectedType,
@@ -539,10 +538,9 @@ extension OverloadResolver {
             ctx: ctx
         )
         let recovered = selectResult(
-            from: recoveredViable,
+            from: recovery,
             call: recoveredCall,
             typeSystem: ctx.types,
-            candidateFailures: recoveredFailures,
             preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
             preferInferredArguments: preferInferredArguments
         )
@@ -558,7 +556,7 @@ extension OverloadResolver {
         ignoredLambdaReturnTypeArgumentIndices: Set<Int>,
         resultIsDiscarded: Bool,
         ctx: SemaModule
-    ) -> (viable: [ViableCandidate], failures: [Diagnostic]) {
+    ) -> CandidateEvaluationBatch {
         ctx.types.attribution?.increment(.candidatesEvaluated, by: candidates.count)
         let solver = ConstraintSolver()
         var viable: [ViableCandidate] = []
@@ -598,7 +596,7 @@ extension OverloadResolver {
             }
         }
         ctx.types.attribution?.increment(.viableCandidates, by: viable.count)
-        return (viable, failures)
+        return CandidateEvaluationBatch(viable: viable, failures: failures)
     }
 
     private func evaluateCandidate(
@@ -2649,13 +2647,13 @@ extension OverloadResolver {
     }
 
     private func selectResult(
-        from viable: [ViableCandidate],
+        from evaluation: CandidateEvaluationBatch,
         call: CallExpr,
         typeSystem: TypeSystem,
-        candidateFailures: [Diagnostic],
         preserveMemberExtensionAmbiguity: Bool,
         preferInferredArguments: Bool
     ) -> ResolvedCall {
+        let viable = evaluation.viable
         let context = OverloadSelectionContext(
             resolver: self,
             candidates: viable,
@@ -2677,7 +2675,7 @@ extension OverloadResolver {
         }
         switch decision {
         case .noCandidates:
-            if let diagnostic = candidateFailures.first {
+            if let diagnostic = evaluation.failures.first {
                 return ResolvedCall(
                     chosenCallee: nil,
                     substitutedTypeArguments: [:],
@@ -2761,6 +2759,13 @@ extension OverloadResolver {
         func toProbedCallCandidate() -> ProbedCallCandidate {
             ProbedCallCandidate(symbol: symbol)
         }
+    }
+
+    /// The ordered outcomes of one evaluation pass. Selection must read viable
+    /// candidates and their diagnostics from the same pass, including recovery.
+    private struct CandidateEvaluationBatch {
+        let viable: [ViableCandidate]
+        let failures: [Diagnostic]
     }
 
     private enum CandidateEvaluation {
