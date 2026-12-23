@@ -18,7 +18,7 @@ extension CallTypeChecker {
             typeArgumentCount: request.explicitTypeArgs.count,
             hasExplicitType: explicitType != nil,
             hasExpectedType: request.expectedType != nil
-        ) else { return nil }
+        ), plan.kind != .zipWithNext else { return nil }
 
         if plan.kind == .windowed {
             return tryBindStringWindowedTransform(request, plan: plan, explicitType: explicitType, locals: &locals)
@@ -38,15 +38,6 @@ extension CallTypeChecker {
             argument, ctx: request.ctx, locals: &locals,
             expectedType: stringHOFLambdaExpectedType(plan, explicitType: explicitType, sema: sema)
         )
-        if plan.kind == .zipWithNext {
-            let element = plan.resultElement(
-                body: inferredLambdaReturnType(argExpr: argument, ast: request.ast, sema: sema),
-                explicitType: explicitType,
-                types: sema.types
-            ) ?? sema.types.anyType
-            return bindStringZipWithNext(request, receiverType: receiverType, plan: plan, element: element)
-        }
-
         let types = sema.types
         var argumentType = sema.bindings.exprType(for: argument) ?? types.anyType
         let bodyType = plan.refineLambdaArgument
@@ -116,41 +107,6 @@ extension CallTypeChecker {
         }
 
         return bindStringHOFResult(request, result: plan.result, element: element ?? types.anyType)
-    }
-
-    private func bindStringZipWithNext(
-        _ request: MemberCallInferenceRequest,
-        receiverType: TypeID,
-        plan: StringHOFPlan,
-        element: TypeID
-    ) -> TypeID {
-        let sema = request.sema
-        let interner = request.interner
-        if let chosen = sema.symbols.lookupAll(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            request.calleeName,
-        ]).first(where: { candidate in
-            isSyntheticStringMemberCandidate(
-                candidate,
-                named: request.calleeName,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner
-            )
-                && (sema.symbols.functionSignature(for: candidate)?.parameterTypes.count ?? Int.max) == request.args.count
-        }) {
-            sema.bindings.bindCall(
-                request.id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [element],
-                    parameterMapping: [0: 0]
-                )
-            )
-            sema.bindings.bindCallableTarget(request.id, target: .symbol(chosen))
-        }
-        return bindStringHOFResult(request, result: plan.result, element: element)
     }
 
     func stringHOFLambdaExpectedType(_ plan: StringHOFPlan, explicitType: TypeID?, sema: SemaModule) -> TypeID {
