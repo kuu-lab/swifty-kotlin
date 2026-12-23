@@ -245,17 +245,12 @@ extension JVMBackendTests {
         "exceptionsCatchFinallyAndEscapingControlFlow",
         "finallyLexicalScopesOverridesAndPendingConstructors",
         "collectionHigherOrderOperationsAndArrayInitializers",
-        "closuresInMembersInterfacesAndConstructorArguments",
-        "lambdaLocalReturnsAndExceptionsPreserveCapturedCells",
-        "closuresPreserveLexicalBindingsAndCallableCaptures",
         "suspendMainFunctionsReceiverLambdasAndGenericBridges",
         "suspensionResumesLocalsLoopsAndExceptionHandlers",
         "suspendSAMAndSynchronousSafeContinuation",
         "samConstructorsConversionsGenericsAndDefaultMethods",
-        "inlineFunctionsExpandCallbacksAndNonLocalReturns",
         "m9DataObjectsAndDataConstructorDefaults",
         "m9SuspendDefaultCallsUseContinuationBeforeMasks",
-        "m9NamedArrayAndHigherOrderArguments",
     ]
 
     @Test
