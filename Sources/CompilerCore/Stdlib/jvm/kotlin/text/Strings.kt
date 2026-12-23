@@ -476,6 +476,15 @@ public fun String.replaceFirst(oldChar: Char, newChar: Char, ignoreCase: Boolean
     if (found < 0) return this
     return __jvmSubstring(this, 0, found) + newChar + __jvmSubstring(this, found + 1, this.length)
 }
+public fun <C : MutableCollection<in Char>> CharSequence.toCollection(destination: C): C {
+    var index = 0
+    while (index < length) {
+        destination.add(this[index])
+        index++
+    }
+    return destination
+}
+
 public fun String.trim(): String = (this as CharSequence).trim().toString()
 public fun String.trimStart(): String = (this as CharSequence).trimStart().toString()
 public fun String.trimEnd(): String = (this as CharSequence).trimEnd().toString()
