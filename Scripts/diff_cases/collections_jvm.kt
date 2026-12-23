@@ -286,6 +286,25 @@ private fun caseIterableComparatorExtremaJvm() {
     println(map.minWith(byKey).key)
 }
 
+private fun <T> Array<out T>.findFromReceiver(predicate: (T) -> Boolean): T? = findLast(predicate)
+private fun escapeFindLast(source: Array<Int>): String {
+    source.findLast { if (it == 2) return "escaped"; false }
+    return "unexpected"
+}
+private fun caseGenericArrayFindLastInline() {
+    val visits = mutableListOf<String?>()
+    val values = arrayOf<String?>("a", null, "b", "a", "c")
+    println(values.findLast(predicate = { visits.add(it); it == "a" }))
+    println(visits)
+    visits.clear()
+    println(values.findLast { visits.add(it); it == null })
+    println(visits)
+    println(values.findFromReceiver { it == "b" })
+    println(values.findLast { it == "missing" })
+    println(emptyArray<Int>().findLast { true })
+    println(escapeFindLast(arrayOf(1,2,3)))
+}
+
 private fun case_list_index_properties() {
     val values = listOf(1, 2, 3)
     println(values.lastIndex)
@@ -887,6 +906,8 @@ fun main() {
     caseIterableLastPredicate()
     println("[iterable_first_predicate]")
     caseIterableFirstPredicate()
+    println("[generic_array_find_last_inline]")
+    caseGenericArrayFindLastInline()
     println("[list_join_to_string]")
     case_list_join_to_string()
     println("[list_ksp429_safe_join_defaults]")
