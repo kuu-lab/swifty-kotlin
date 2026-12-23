@@ -465,3 +465,46 @@ struct ArrayMemberSourceBackedValidationTests {
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }
+
+@Suite
+struct ArrayDeclaredCopyIntoTests {
+    @Test
+    func copyIntoBindsDeclaredDestinationForProjectedAndPrimitiveArrays() throws {
+        let context = try semaContext(from: """
+            fun projected(source: Array<out String>, destination: Array<Any?>): Array<Any?> =
+                source.copyInto(destination, 0, 0, 1)
+            fun primitive(source: IntArray, destination: IntArray): IntArray =
+                source.copyInto(destination)
+            """, includeStdlib: true)
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let name = context.interner.intern("copyInto")
+        let fqName = ["kotlin", "collections", "copyInto"].map(context.interner.intern)
+        var count = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, callee, _, _, range) = expr, callee == name,
+                  context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let call = ExprID(rawValue: Int32(index))
+            let declaration = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(declaration)?.fqName == fqName)
+            #expect(sema.symbols.isSourceBackedSymbol(declaration))
+            count += 1
+        }
+        #expect(count == 2)
+    }
+
+    @Test
+    func missingCopyIntoDeclarationIsDiagnosedBeforeLowering() throws {
+        let context = makeContextFromSource("""
+            fun copy(source: IntArray, destination: IntArray) {
+                source.copyInto(destination)
+            }
+            """, includeStdlib: false)
+        try runSema(context)
+        #expect(context.errorDiagnostics.contains {
+            $0.message.contains("copyInto") && $0.primaryRange.map {
+                context.sourceManager.lineColumn(of: $0.start).line == 2
+            } == true
+        })
+    }
+}
