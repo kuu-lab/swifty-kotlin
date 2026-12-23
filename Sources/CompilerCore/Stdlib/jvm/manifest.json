@@ -676,6 +676,12 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "declarations/ArrayElementAtOrNull.kt",
+      "virtualPath": "<kswiftk-jvm>/array-element-at-or-null.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
       "path": "declarations/ArraySlicing.kt",
       "virtualPath": "<kswiftk-jvm>/array-slicing.kt",
       "excludeFromStdlibBuild": true,
