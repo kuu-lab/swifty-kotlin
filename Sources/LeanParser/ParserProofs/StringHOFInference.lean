@@ -53,8 +53,6 @@ def plan (name : String) (argumentCount : Nat) (isString isStringLike : Bool)
     (typeArgumentCount : Nat) (hasExplicitType hasExpectedType : Bool) : Option CallPlan :=
   if isStringLike && 2 <= argumentCount && argumentCount <= 4 then
     match name with
-    | "windowed" =>
-      some (transformPlan .windowed .charSequence .list typeArgumentCount hasExplicitType)
     | "windowedSequence" =>
       some (transformPlan .windowed .charSequence .sequence typeArgumentCount hasExplicitType)
     | _ => none
