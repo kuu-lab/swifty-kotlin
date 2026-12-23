@@ -1073,13 +1073,11 @@ package struct KnownCompilerNames {
             [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicReferenceArray")],
         ]
 
-        // The importless-migration policy excludes AtomicArray and includes
-        // AtomicNativePtr, unlike the allocation/factory classifier.
+        // AtomicArray and AtomicNativePtr use ordinary Kotlin member and
+        // extension lookup; no importless migration candidate is needed.
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
             [kotlin, kotlinConcurrent, atomicArrayName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
-        ]).union([
-            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, interner.intern("AtomicNativePtr")],
         ])
 
         // KUU-556: LinkedHashMap is a real HashMap subclass (its own symbol),
