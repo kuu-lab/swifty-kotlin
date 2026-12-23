@@ -54,6 +54,86 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func wasmLibraryExportsAndMaterializesNonInlineDefaultArgumentBodies() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let base = directory.appendingPathComponent("DefaultFixture")
+        func lower(_ source: String, options: CompilerOptions) throws -> CompilationContext {
+            let diagnostics = DiagnosticEngine()
+            let sourceManager = SourceManager()
+            let interner = StringInterner()
+            let ctx = CompilationContext(options: options, sourceManager: sourceManager,
+                                         diagnostics: diagnostics, interner: interner)
+            _ = sourceManager.addFile(path: options.moduleName + ".kt", contents: Data(source.utf8), origin: .user)
+            try LexPhase().run(ctx)
+            try ParsePhase().run(ctx)
+            try BuildASTPhase().run(ctx)
+            try SemaPhase().run(ctx)
+            try BuildKIRPhase().run(ctx)
+            try LoweringPhase().run(ctx)
+            try #require(!diagnostics.hasError, Comment(rawValue: String(describing: diagnostics.diagnostics)))
+            return ctx
+        }
+        let producer = try lower("""
+            package tinydefaults
+            private fun seed(n: Int): Int = n + 3
+            fun score(a: Int = 2, b: Int = seed(a)): Int = a * 10 + b
+            fun longScore(a: Long = 7L): Long = a + 1L
+            """, options: CompilerOptions(
+                moduleName: "DefaultFixture", inputs: [], outputPath: base.path,
+                emit: .library, target: .wasmWASI, includeStdlib: false, allowDefaultStdlibLibrary: false
+            ))
+        try CodegenPhase().run(producer)
+        let library = base.appendingPathExtension("kklib")
+        let metadata = try #require(IndexedMetadataFile(data: Data(contentsOf: library.appendingPathComponent("metadata.bin"))))
+        var defaultLinks: [String: Int] = [:]
+        for (name, parameterCount) in [("score", 3), ("longScore", 2)] {
+            let record = try #require(metadata.entries.first { $0.record.fqName == "tinydefaults." + name }?.record)
+            let link = try #require(record.defaultStubExternalLinkName)
+            let path = library.appendingPathComponent("inline-kir")
+                .appendingPathComponent(MetadataEncoder.inlineKIRFileName(for: link))
+            try #require(FileManager.default.fileExists(atPath: path.path))
+            let body = try Data(contentsOf: path)
+            #expect(!body.isEmpty)
+            defaultLinks[link] = parameterCount
+        }
+
+        let consumer = try lower("""
+            import tinydefaults.score
+            import tinydefaults.longScore
+            fun result1(): Int = score()
+            fun result2(): Int = score(7)
+            fun result3(): Int = score(b = 9)
+            fun result4(): Int = score(5, 6)
+            fun result5(): Long = longScore()
+            fun result6(): Long = longScore(11L)
+            """, options: CompilerOptions(
+                moduleName: "DefaultConsumer", inputs: [], outputPath: directory.appendingPathComponent("consumer").path,
+                emit: .executable, searchPaths: [library.path], target: .wasmWASI,
+                includeStdlib: false, allowDefaultStdlibLibrary: false
+            ))
+        let sema = try #require(consumer.sema)
+        let kir = try #require(consumer.kir)
+        let functions = kir.arena.declarations.compactMap { decl -> KIRFunction? in
+            if case let .function(function) = decl { return function }
+            return nil
+        }
+        for (link, parameterCount) in defaultLinks {
+            let thunk = try #require(functions.first {
+                sema.symbols.externalLinkNameIfKnown(for: $0.symbol) == link
+            })
+            #expect(thunk.params.count == parameterCount)
+            // Imported thunks are real executable bodies, not metadata-only
+            // declarations: they must evaluate defaults and invoke the callee.
+            #expect(thunk.body.contains { instruction in
+                if case .call = instruction { return true }
+                return false
+            })
+        }
+    }
+
+    @Test
     func emitsValidModuleSkeleton() throws {
         let (module, entry) = makeHelloModule()
         let diagnostics = DiagnosticEngine()
