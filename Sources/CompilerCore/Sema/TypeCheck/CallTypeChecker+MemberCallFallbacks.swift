@@ -214,12 +214,6 @@ extension CallTypeChecker {
             sema.types.booleanType
         case (knownNames.split, 1):
             listStringType
-        case (knownNames.windowed, 1):
-            listStringType
-        case (knownNames.windowed, 2):
-            listStringType
-        case (knownNames.windowed, 3):
-            listStringType
         default:
             nil
         }
@@ -263,17 +257,6 @@ extension CallTypeChecker {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-        }
-        if calleeName == knownNames.windowed {
-            if args.indices.contains(0) {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            }
-            if args.indices.contains(1) {
-                _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            }
-            if args.indices.contains(2) {
-                _ = driver.inferExpr(args[2].expr, ctx: ctx, locals: &locals, expectedType: sema.types.booleanType)
-            }
         }
 
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
