@@ -34,7 +34,7 @@ public fun String.format(vararg args: Any?): String = __jvmStringFormat(this, ar
 public fun String.format(locale: java.util.Locale?, vararg args: Any?): String =
     __jvmStringFormatLocale(locale, this, args)
 
-public fun CharSequence.indices(): IntRange = 0..this.length - 1
+public val CharSequence.indices: IntRange get() = 0..this.length - 1
 
 public fun CharSequence.lineSequence(): Sequence<String> {
     val source = this
