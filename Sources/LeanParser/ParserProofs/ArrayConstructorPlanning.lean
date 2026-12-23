@@ -176,7 +176,7 @@ structure Candidate where
 structure Request where
   userCandidates : List Candidate
   sourceCandidates : List Candidate
-  suppressMatchingCharArraySumOf : Bool
+  suppressMatchingSingleArgumentSignature : Bool
   deriving BEq, DecidableEq, Repr
 
 def sameSignature (user source : Candidate) : Bool :=
@@ -193,7 +193,7 @@ def sameSignature (user source : Candidate) : Bool :=
 def isSuppressed (request : Request) (source : Candidate) : Bool :=
   request.userCandidates.any fun user =>
     user.symbol == source.symbol ||
-      (request.suppressMatchingCharArraySumOf &&
+      (request.suppressMatchingSingleArgumentSignature &&
         source.parameterTypes.size == 1 &&
         sameSignature user source)
 
@@ -219,10 +219,10 @@ private def baseUser : Candidate :=
 private def baseSource : Candidate :=
   { baseUser with symbol := 2 }
 
-private def singleRequest (user source : Candidate) (suppressMatchingCharArraySumOf : Bool) : Request :=
+private def singleRequest (user source : Candidate) (suppressMatchingSingleArgumentSignature : Bool) : Request :=
   { userCandidates := [user]
     sourceCandidates := [source]
-    suppressMatchingCharArraySumOf := suppressMatchingCharArraySumOf }
+    suppressMatchingSingleArgumentSignature := suppressMatchingSingleArgumentSignature }
 
 theorem equal_char_array_sum_of_signature_suppresses_source :
     collect (singleRequest baseUser baseSource true) = [1] := rfl
