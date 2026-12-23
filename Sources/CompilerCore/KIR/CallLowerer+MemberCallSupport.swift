@@ -15,6 +15,105 @@ struct MemberCallReceiver {
     }
 }
 
+/// Selects the runtime conversion shared by direct and safe primitive member calls.
+/// Callers still own identity conversions, operand materialization and null handling.
+func primitiveMemberConversionCallee(
+    _ name: String,
+    receiverType: TypeID,
+    resultType: TypeID,
+    types: TypeSystem,
+    interner: StringInterner
+) -> InternedString? {
+    let intType = types.intType
+    let longType = types.longType
+    let uintType = types.uintType
+    let ulongType = types.ulongType
+    let ubyteType = types.ubyteType
+    let ushortType = types.ushortType
+    let byteType = types.byteType
+    let shortType = types.shortType
+    let floatType = types.floatType
+    let doubleType = types.doubleType
+    return switch (name, receiverType, resultType) {
+    case ("toInt", uintType, intType): interner.intern("kk_uint_to_int")
+    case ("toInt", ulongType, intType): interner.intern("kk_ulong_to_int")
+    case ("toInt", ubyteType, intType): interner.intern("kk_ubyte_to_int")
+    case ("toInt", ushortType, intType): interner.intern("kk_ushort_to_int")
+    case ("toInt", doubleType, intType): interner.intern("__kk_double_to_int")
+    case ("toInt", floatType, intType): interner.intern("__kk_float_to_int")
+    case ("toInt", longType, intType): interner.intern("kk_long_to_int")
+    case ("toUInt", intType, uintType): interner.intern("kk_int_to_uint")
+    case ("toUInt", longType, uintType): interner.intern("kk_long_to_uint")
+    case ("toUInt", ubyteType, uintType): interner.intern("kk_ubyte_to_uint")
+    case ("toUInt", ushortType, uintType): interner.intern("kk_ushort_to_uint")
+    case ("toUInt", byteType, uintType): interner.intern("kk_int_to_uint")
+    case ("toUInt", shortType, uintType): interner.intern("kk_int_to_uint")
+    // KSP-1533: ULong.toUInt() narrows 64 bits to 32 and must mask the
+    // high bits away (kk_ulong_to_uint has no dedicated symbol; reuse
+    // kk_long_to_uint, which already truncates via UInt32(truncatingIfNeeded:)
+    // on the same raw-register representation).
+    case ("toUInt", ulongType, uintType): interner.intern("kk_long_to_uint")
+    case ("toLong", intType, longType): interner.intern("kk_int_to_long")
+    case ("toLong", uintType, longType): interner.intern("kk_uint_to_long")
+    case ("toLong", ubyteType, longType): interner.intern("kk_ubyte_to_long")
+    case ("toLong", ushortType, longType): interner.intern("kk_ushort_to_long")
+    case ("toLong", doubleType, longType): interner.intern("__kk_double_to_long")
+    case ("toLong", floatType, longType): interner.intern("__kk_float_to_long")
+    case ("toULong", intType, ulongType): interner.intern("kk_int_to_ulong")
+    case ("toULong", longType, ulongType): interner.intern("kk_long_to_ulong")
+    case ("toULong", uintType, ulongType): interner.intern("kk_uint_to_ulong")
+    case ("toULong", ubyteType, ulongType): interner.intern("kk_ubyte_to_ulong")
+    case ("toULong", ushortType, ulongType): interner.intern("kk_ushort_to_ulong")
+    case ("toULong", byteType, ulongType): interner.intern("kk_int_to_ulong")
+    case ("toULong", shortType, ulongType): interner.intern("kk_int_to_ulong")
+    case ("toFloat", intType, floatType): interner.intern("kk_int_to_float")
+    case ("toFloat", longType, floatType): interner.intern("kk_long_to_float")
+    case ("toFloat", uintType, floatType): interner.intern("kk_uint_to_float")
+    case ("toFloat", ulongType, floatType): interner.intern("kk_ulong_to_float")
+    case ("toFloat", ubyteType, floatType): interner.intern("kk_ubyte_to_float")
+    case ("toFloat", ushortType, floatType): interner.intern("kk_ushort_to_float")
+    case ("toFloat", byteType, floatType): interner.intern("kk_int_to_float")
+    case ("toFloat", shortType, floatType): interner.intern("kk_int_to_float")
+    case ("toFloat", doubleType, floatType): interner.intern("kk_double_to_float")
+    case ("toDouble", uintType, doubleType): interner.intern("kk_uint_to_double")
+    case ("toDouble", ulongType, doubleType): interner.intern("kk_ulong_to_double")
+    case ("toDouble", ubyteType, doubleType): interner.intern("kk_ubyte_to_double")
+    case ("toDouble", ushortType, doubleType): interner.intern("kk_ushort_to_double")
+    case ("toDouble", byteType, doubleType): interner.intern("kk_int_to_double_bits")
+    case ("toDouble", shortType, doubleType): interner.intern("kk_int_to_double_bits")
+    case ("toDouble", longType, doubleType): interner.intern("kk_long_to_double")
+    case ("toDouble", floatType, doubleType): interner.intern("__kk_float_to_double_bits")
+    case ("toByte", intType, byteType): interner.intern("kk_int_to_byte")
+    case ("toByte", longType, byteType): interner.intern("kk_long_to_byte")
+    case ("toByte", uintType, byteType): interner.intern("kk_uint_to_byte")
+    case ("toByte", ulongType, byteType): interner.intern("kk_ulong_to_byte")
+    case ("toByte", ubyteType, byteType): interner.intern("kk_ubyte_to_byte")
+    case ("toByte", ushortType, byteType): interner.intern("kk_ushort_to_byte")
+    case ("toByte", shortType, byteType): interner.intern("kk_int_to_byte")
+    case ("toShort", intType, shortType): interner.intern("kk_int_to_short")
+    case ("toShort", longType, shortType): interner.intern("kk_long_to_short")
+    case ("toShort", uintType, shortType): interner.intern("kk_uint_to_short")
+    case ("toShort", ulongType, shortType): interner.intern("kk_ulong_to_short")
+    case ("toShort", ubyteType, shortType): interner.intern("kk_ubyte_to_short")
+    case ("toShort", ushortType, shortType): interner.intern("kk_ushort_to_short")
+    case ("toUByte", intType, ubyteType): interner.intern("kk_int_to_ubyte")
+    case ("toUByte", longType, ubyteType): interner.intern("kk_long_to_ubyte")
+    case ("toUByte", uintType, ubyteType): interner.intern("kk_uint_to_ubyte")
+    case ("toUByte", ulongType, ubyteType): interner.intern("kk_ulong_to_ubyte")
+    case ("toUByte", ushortType, ubyteType): interner.intern("kk_ushort_to_ubyte")
+    case ("toUByte", byteType, ubyteType): interner.intern("kk_byte_to_ubyte")
+    case ("toUByte", shortType, ubyteType): interner.intern("kk_short_to_ubyte")
+    case ("toUShort", intType, ushortType): interner.intern("kk_int_to_ushort")
+    case ("toUShort", byteType, ushortType): interner.intern("kk_int_to_ushort")
+    case ("toUShort", shortType, ushortType): interner.intern("kk_int_to_ushort")
+    case ("toUShort", longType, ushortType): interner.intern("kk_long_to_ushort")
+    case ("toUShort", uintType, ushortType): interner.intern("kk_uint_to_ushort")
+    case ("toUShort", ulongType, ushortType): interner.intern("kk_ulong_to_ushort")
+    case ("toUShort", ubyteType, ushortType): interner.intern("kk_ubyte_to_ushort")
+    default: nil
+    }
+}
+
 /// Tag scheme shared by every `kk_any_to_string`/`kk_any_hashCode`/`kk_any_equals`
 /// call site (Any-fallback member calls, string concatenation/interpolation,
 /// data class `toString()` synthesis, `println(dataClass)` rewriting, ...):
