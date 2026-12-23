@@ -1581,7 +1581,158 @@ private fun caseClosuresPreserveLexicalBindingsAndCallableCaptures() {
     println(({ wide + decimal })())
 }
 
+class StandaloneM50Box<T>(var value: T) { fun get(): T = value }
+fun <T> standaloneM50Identity(value: T): T = value
+fun <T: Any> standaloneM50Bounded(value: T): T = value
+fun <T: Any> standaloneM50Maybe(value: T?): T? = value
+private fun caseGenericClassesAndFunctionsExecute() {
+    val text = StandaloneM50Box<String>("hello")
+    println(text.get())
+    text.value = "changed"
+    println(text.value)
+    val number = StandaloneM50Box(21)
+    println(number.get() * 2)
+    println(standaloneM50Identity<Int>(7))
+    println(standaloneM50Identity("inferred"))
+    println(standaloneM50Bounded("bound"))
+    println(standaloneM50Maybe<String>(null))
+    val optional: Int? = 8
+    println(optional!! + 1)
+    println(optional == 8)
+    println(standaloneM50Maybe<Int>(null) ?: 7)
+    val nan: Double? = 0.0 / 0.0
+    val zero: Double? = -0.0
+    println(nan == nan)
+    println(zero == 0.0)
+    val erased: Any? = nan
+    println(erased == nan)
+}
+
+fun standaloneM51Sum(values: IntArray): Int { var total = 0; for (value in values) { total += value }; return total }
+private fun casePrimitiveAndReferenceArraysExecute() {
+    val values = intArrayOf(2, 3, 4)
+    values[1] = 8
+    values[2] += 1
+    println(values.size)
+    println(standaloneM51Sum(values))
+    val zero = LongArray(2)
+    zero[0] = 9L
+    println(zero[0] + zero[1])
+    val words = arrayOf("one", "two")
+    words[1] = "three"
+    for (word in words) { println(word) }
+    val nullable = arrayOfNulls<String>(2)
+    nullable[0] = "ok"
+    println(nullable[0])
+    println(nullable[1])
+    val nested = arrayOf(intArrayOf(6))
+    println(nested[0][0])
+    println(booleanArrayOf(true, false)[1])
+    println(doubleArrayOf(1.5, 2.5)[0])
+}
+
+class StandaloneM52Failure(message: String): RuntimeException(message)
+fun standaloneM52Returning(): Int {
+    try { return 7 } finally { println("return-finally") }
+}
+fun standaloneM52Nested(): Int {
+    try {
+        try { throw IllegalArgumentException("inner") }
+        finally { println("inner-finally") }
+    } catch (e: RuntimeException) { println(e.message); return 9 }
+    finally { println("outer-finally") }
+}
+private fun caseExceptionsCatchFinallyAndEscapingControlFlow() {
+    val result = try { throw StandaloneM52Failure("failure"); 0 }
+        catch (e: IllegalArgumentException) { 1 }
+        catch (e: StandaloneM52Failure) { println(e.message); 42 }
+        finally { println("finally") }
+    println(result)
+    println(standaloneM52Returning())
+    println(standaloneM52Nested())
+    for (i in 1..3) {
+        try { if (i == 1) continue; if (i == 2) break }
+        finally { println(i) }
+    }
+    try { println(intArrayOf(1)[5]) }
+    catch (e: IndexOutOfBoundsException) { println("bounds") }
+    try { val n = 0; println(10 / n) }
+    catch (e: ArithmeticException) { println("divide") }
+}
+
+interface StandaloneM53Transform<T> { fun apply(value: T): T }
+class StandaloneM53Increment: StandaloneM53Transform<Int> { override fun apply(value: Int): Int = value + 1 }
+class StandaloneM53Echo: StandaloneM53Transform<String> { override fun apply(value: String): String = value }
+interface StandaloneM53Source<T> { fun get(): T }
+class StandaloneM53IntSource: StandaloneM53Source<Int> { override fun get(): Int = 12 }
+interface StandaloneM53Named { fun name(): String }
+class StandaloneM53Name: StandaloneM53Named { override fun name(): String = "bounded" }
+fun <T: StandaloneM53Named> standaloneM53Same(value: T): T = value
+fun <T: Number> standaloneM53Number(value: T): Int = value.toInt()
+private fun caseGenericInterfaceBridgesAndBounds() {
+    val increment: StandaloneM53Transform<Int> = StandaloneM53Increment()
+    println(increment.apply(41))
+    val echo: StandaloneM53Transform<String> = StandaloneM53Echo()
+    println(echo.apply("bridge"))
+    val source: StandaloneM53Source<Int> = StandaloneM53IntSource()
+    println(source.get())
+    println(standaloneM53Same(StandaloneM53Name()).name())
+    println(standaloneM53Number(42L))
+}
+
+class StandaloneM54Box(val number: Int)
+open class StandaloneM54Parent(val number: Int)
+class StandaloneM54Child(): StandaloneM54Parent(try { val zero = 0; 10 / zero } catch(e: ArithmeticException) { 11 })
+fun standaloneM54Shadow(): Int {
+    val x = 1
+    try { val x = 2; return x } finally { println(x) }
+}
+fun standaloneM54Replace(): Int { try { return 7 } finally { return 8 } }
+fun standaloneM54ReplaceException(flag: Boolean): Int {
+    try {
+        try { return 1 }
+        finally { println("inner"); if (flag) throw IllegalStateException("replacement"); return 2 }
+    } finally { println("outer") }
+}
+fun standaloneM54LexicalBreak(): Int {
+    var n = 0
+    while (n < 2) {
+        try { while (n < 2) { n++; return 7 } }
+        finally { break }
+    }
+    return 9
+}
+private fun caseFinallyLexicalScopesOverridesAndPendingConstructors() {
+    println(standaloneM54Shadow())
+    println(standaloneM54Replace())
+    println(standaloneM54ReplaceException(false))
+    try { println(standaloneM54ReplaceException(true)) } catch(e: IllegalStateException) { println(e.message) }
+    println(standaloneM54LexicalBreak())
+    val box = StandaloneM54Box(try { throw IllegalArgumentException("arg"); 0 } catch(e: IllegalArgumentException) { 42 })
+    println(box.number)
+    println(StandaloneM54Child().number)
+    try {
+        try { throw IllegalArgumentException("first") }
+        catch(e: IllegalArgumentException) { throw IllegalStateException("catch") }
+        finally { println("catch-finally") }
+    } catch(e: IllegalStateException) { println(e.message) }
+    val erased: Any = 42
+    println(erased is Int)
+    println(erased as? String)
+    try { println(erased as String) } catch(e: ClassCastException) { println("cast") }
+}
+
 fun main() {
+    println("[generic_classes_and_functions_execute]")
+    caseGenericClassesAndFunctionsExecute()
+    println("[primitive_and_reference_arrays_execute]")
+    casePrimitiveAndReferenceArraysExecute()
+    println("[exceptions_catch_finally_and_escaping_control_flow]")
+    caseExceptionsCatchFinallyAndEscapingControlFlow()
+    println("[generic_interface_bridges_and_bounds]")
+    caseGenericInterfaceBridgesAndBounds()
+    println("[finally_lexical_scopes_overrides_and_pending_constructors]")
+    caseFinallyLexicalScopesOverridesAndPendingConstructors()
     println("[classes_constructors_properties_and_dynamic_dispatch]")
     caseClassesConstructorsPropertiesAndDynamicDispatch()
     println("[extension_functions_receiver_lambdas_and_nested_receivers]")
