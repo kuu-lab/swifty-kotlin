@@ -6,6 +6,25 @@ import Testing
 @Suite
 struct MultiDollarStringLexerTests {
     @Test
+    func generatedDollarScannerPreservesClassificationAndOffsets() throws {
+        for (following, kind, literal, consumed) in [
+            (UInt8(0), LeanParser.MultiDollarInterpolationKind.expression, 2, 5),
+            (1, .simpleName, 2, 4),
+            (2, .simpleName, 2, 4),
+            (255, .literal, 4, 4),
+        ] {
+            let result = try #require(LeanParser.multiDollarInterpolation(
+                requiredWidth: 2, consecutiveDollars: 4, followingByteKind: following
+            ))
+            #expect(result.kind == kind)
+            #expect(result.literalDollars == literal)
+            #expect(result.consumedLength == consumed)
+        }
+        #expect(LeanParser.multiDollarInterpolation(requiredWidth: -1, consecutiveDollars: 4, followingByteKind: 0) == nil)
+        #expect(LeanParser.multiDollarInterpolation(requiredWidth: 2, consecutiveDollars: -1, followingByteKind: 0) == nil)
+    }
+
+    @Test
     func regularMultiDollarStringsSupportEmptyAndSimpleNameTemplates() {
         let source = #"""
         val empty = $$""
