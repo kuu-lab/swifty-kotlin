@@ -817,7 +817,165 @@ private fun caseCompletionHandler() = runBlocking {
     println("cancelled:$cancelCause")
 }
 
+suspend fun MigratedSuspendFinallyexcs() { throw Exception("!!!") }
+suspend fun MigratedSuspendFinallyfff() {}
+
+class MigratedSuspendFinallyController {
+    var result = ""
+    var count = 0
+
+    suspend fun <T> suspendAndLog(value: T): T = suspendCoroutineUninterceptedOrReturn { continuation ->
+        result += "suspend($value);"
+        continuation.resume(value)
+        COROUTINE_SUSPENDED
+    }
+
+    suspend fun suspendLogAndThrow(exception: Throwable): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
+        result += "throw(${exception.message});"
+        continuation.resumeWithException(exception)
+        COROUTINE_SUSPENDED
+    }
+
+    fun expect(expected: Int) {
+        if (++count != expected) throw Exception("EXPECTED $expected")
+    }
+
+    fun <T> log(value: T) {
+        result += "$value"
+    }
+}
+
+fun MigratedSuspendFinallybuilder(block: suspend MigratedSuspendFinallyController.() -> Unit): String {
+    val controller = MigratedSuspendFinallyController()
+    block.startCoroutine(controller, object : Continuation<Unit> {
+        override val context = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) {
+            val exception = result.exceptionOrNull() ?: return
+            controller.result += "caught(${exception.message});"
+        }
+    })
+    return controller.result
+}
+
+fun MigratedSuspendFinallybuilderValue(block: suspend MigratedSuspendFinallyController.() -> Int): String {
+    val controller = MigratedSuspendFinallyController()
+    block.startCoroutine(controller, object : Continuation<Int> {
+        override val context = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) {
+            val exception = result.exceptionOrNull()
+            if (exception == null) {
+                controller.result += "return(${result.getOrThrow()});"
+            } else {
+                controller.result += "throw(${exception.message});"
+            }
+        }
+    })
+    return controller.result
+}
+
+suspend fun MigratedSuspendFinallybars(): String {
+    var i = 0
+    var text = ""
+    while (i < 3) {
+        ++i
+        text += "FAIL$i;"
+        try {
+            try {
+                MigratedSuspendFinallyfff()
+                return text
+            } finally {
+                MigratedSuspendFinallyexcs()
+            }
+        } catch (exception: Exception) {
+            continue
+        }
+    }
+    return "OK"
+}
+
+suspend fun MigratedSuspendFinallyController.makeException(index: Int): Throwable? {
+    expect(index)
+    return Error("CHECK")
+}
+
+suspend fun MigratedSuspendFinallyController.rethrowException(index: Int, exception: Throwable?) {
+    expect(index)
+    exception?.let { throw it }
+}
+
+suspend fun MigratedSuspendFinallyController.throwFromFinally() {
+    var exception: Throwable? = null
+    expect(1)
+    try {
+        exception = makeException(2)
+        log("try(t);")
+    } finally {
+        rethrowException(3, exception)
+        log("FAIL2")
+        exception?.let { throw it }
+    }
+    log("FAIL3")
+}
+
+private fun caseMigratedSuspendTryFinally() {
+    val finallyCatch = MigratedSuspendFinallybuilder { result = MigratedSuspendFinallybars() }
+    val throwFromCatch = MigratedSuspendFinallybuilder {
+        try {
+            try {
+                suspendAndLog("1")
+                suspendLogAndThrow(RuntimeException("exception"))
+            } catch (exception: RuntimeException) {
+                suspendAndLog("caught")
+                suspendLogAndThrow(RuntimeException("fromCatch"))
+            }
+        } finally {
+            suspendAndLog("finally")
+        }
+        suspendAndLog("ignore")
+    }
+    val throwInTry = MigratedSuspendFinallybuilder {
+        try {
+            suspendAndLog("before")
+            throw RuntimeException("foo")
+        } catch (exception: RuntimeException) {
+            result += "caught(${exception.message});"
+        }
+        suspendAndLog("after")
+    }
+    val returnFromFinally = MigratedSuspendFinallybuilderValue {
+        expect(1)
+        log("log(1);")
+        try {
+            expect(2)
+            suspendAndLog(2)
+        } finally {
+            expect(3)
+            log("log(3);")
+            return@MigratedSuspendFinallybuilderValue 4
+        }
+        log("FAIL")
+        -1
+    }
+    val throwFromFinally = MigratedSuspendFinallybuilder {
+        try {
+            log("try;")
+            throwFromFinally()
+        } catch (exception: Error) {
+            log("catch;")
+        }
+    }
+
+    println("finallyCatch=$finallyCatch")
+    println("throwFromCatch=$throwFromCatch")
+    println("throwInTry=$throwInTry")
+    println("returnFromFinally=$returnFromFinally")
+    println("throwFromFinally=$throwFromFinally")
+}
+
 fun main() {
+    println("[migrated_suspend_try_finally]")
+    caseMigratedSuspendTryFinally()
+
     println("[virtual_yield_continuation]")
     caseVirtualYieldContinuation()
     println("[async_iterator_stored_continuation]")
