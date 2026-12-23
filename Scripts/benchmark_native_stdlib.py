@@ -78,7 +78,10 @@ def parse_args():
     parser.add_argument("--output-dir", type=Path, required=True, help="must not exist")
     parser.add_argument("--profile", choices=("full", "minimal"), default="full")
     parser.add_argument("--target", help="Native target triple; default is compiler host")
-    parser.add_argument("--jobs", type=positive, required=True)
+    frontend = parser.add_mutually_exclusive_group(required=True)
+    frontend.add_argument("--jobs", type=positive)
+    frontend.add_argument("--cli-default", action="store_true",
+                          help="use the packaged Native producer's default CLI flags")
     parser.add_argument("--opt", choices=("O0", "O1", "O2", "O3"), default="O0")
     parser.add_argument("--codegen-parallel", action="store_true")
     parser.add_argument("--sema-serial", action="store_true")
@@ -99,6 +102,9 @@ def run(args):
         raise ValueError("compiler is not executable")
     if args.target and any(name in args.target.lower() for name in ("wasm", "jvm")):
         raise ValueError("this recorder measures the Native backend")
+    if args.cli_default and (args.profile != "full" or args.target or args.opt != "O0"
+                             or args.codegen_parallel or args.sema_serial or args.fixture):
+        raise ValueError("--cli-default models the packaged full Native producer; do not mix overrides")
     if args.output_dir.is_symlink():
         raise ValueError("output directory must not be a symlink")
     output = args.output_dir.resolve()
@@ -141,8 +147,9 @@ def run(args):
         # An implicit caller override would make the receipt ambiguous.
         raise ValueError("pass --llvm-library when KSWIFTK_LLVM_DYLIB is set")
 
-    command = [str(args.compiler), "--no-incremental", "-" + args.opt,
-               "-Xfrontend", f"jobs={args.jobs}"]
+    command = [str(args.compiler)]
+    if not args.cli_default:
+        command += ["--no-incremental", "-" + args.opt, "-Xfrontend", f"jobs={args.jobs}"]
     if not args.no_phase_timing:
         command += ["-Xfrontend", "time-phases"]
     if args.sema_serial:
@@ -160,8 +167,10 @@ def run(args):
         command += ["--no-stdlib", "--emit", "kir", str(args.fixture), "-o", str(artifact)]
     else:
         artifact = output / "KSwiftKStdlib.kklib"
-        command += ["--stdlib-only", "--profile", args.profile, "--emit", "library",
-                    "-o", str(artifact)]
+        command += ["--stdlib-only"]
+        if not args.cli_default:
+            command += ["--profile", args.profile]
+        command += ["--emit", "library", "-o", str(artifact)]
 
     # Record only recognized, numeric compiler controls; never dump the
     # inherited environment or arbitrary values.
@@ -183,11 +192,12 @@ def run(args):
         "profile": args.profile if not args.fixture else None,
         "target": args.target or "compiler-host-default",
         "jobs": args.jobs,
+        "frontend_jobs_mode": "compiler-default" if args.cli_default else "explicit",
         "opt": args.opt,
         "sema_serial": args.sema_serial,
         "codegen_parallel": args.codegen_parallel,
         "phase_timing": not args.no_phase_timing,
-        "incremental": False,
+        "incremental": "compiler-default" if args.cli_default else False,
         "runtime_cache": {"path": str(cache), "mode": "warm-explicit" if args.warm_runtime_cache else "fresh"},
         "compiler_environment_controls": controls,
         "argv": command,
