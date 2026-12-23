@@ -115,7 +115,7 @@ public final class TypeSystem {
     private var nominalTypeParameterSymbolsMap: [SymbolID: [SymbolID]] = [:]
     private var nominalTypeParameterOwnerMap: [SymbolID: (owner: SymbolID, index: Int)] = [:]
     private var nominalSupertypeTypeArgsMap: [SymbolID: [SymbolID: [TypeArg]]] = [:]
-    private var nominalDirectSupertypesVersion: UInt64 = 0
+    private(set) var nominalDirectSupertypesVersion: UInt64 = 0
     private var nominalSupertypeClosures: [SymbolID: NominalSupertypeClosureCacheEntry] = [:]
     private var nominalForwardLinksCache: [SymbolID: (targets: Set<SymbolID>, linkVersion: UInt64)] = [:]
     var activeNominalLUBInputs: Set<Set<TypeID>> = []
