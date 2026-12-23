@@ -2252,7 +2252,28 @@ private fun caseGenericCovariantAbstractBridge(): Any {
     return value.foo()
 }
 
+interface ArtifactExtensionPropertyBase { var Int.foo: String }
+class ArtifactExtensionPropertyImpl : ArtifactExtensionPropertyBase {
+    var value: String = "OK"
+    override var Int.foo: String
+        get() = value
+        set(v) { value = v }
+}
+class ArtifactExtensionPropertyDelegate : ArtifactExtensionPropertyBase by ArtifactExtensionPropertyImpl() {
+    fun read(x: Int) = x.foo
+    fun write(x: Int, value: String) { x.foo = value }
+}
+private fun caseArtifactDelegatedExtensionPropertyReadWrite() {
+    val d = ArtifactExtensionPropertyDelegate()
+    println(d.read(1))
+    d.write(1, "updated")
+    println(d.read(1))
+}
+
 fun main() {
+    println("[artifact_delegated_extension_property_read_write]")
+    caseArtifactDelegatedExtensionPropertyReadWrite()
+
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
     println("[object_literal_lambda_super_ctor_capture]")
