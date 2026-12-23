@@ -93,7 +93,7 @@ public fun <T> Array<T>.joinTo(
     transform: (T) -> Any
 ): StringBuilder = this.asList().joinTo(buffer, separator, prefix, postfix, limit, truncated) { transform(it).toString() }
 
-public fun <T> Array<T>.joinToString(
+public fun <T> Array<out T>.joinToString(
     separator: CharSequence = ", ",
     prefix: CharSequence = "",
     postfix: CharSequence = "",
@@ -101,7 +101,7 @@ public fun <T> Array<T>.joinToString(
     truncated: CharSequence = "..."
 ): String = this.asList().joinToString(separator, prefix, postfix, limit, truncated)
 
-public fun <T> Array<T>.joinToString(
+public fun <T> Array<out T>.joinToString(
     separator: CharSequence = ", ",
     prefix: CharSequence = "",
     postfix: CharSequence = "",
