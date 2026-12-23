@@ -5,10 +5,23 @@ import Testing
 
 struct JVMStdlibCatalogTests {
     @Test
+    func charDigitConversionsUseTheirPackagedSourceAndRuntimeFacade() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/char-digit-functions.kt" })
+        #expect(declaration.path == "kotlin/text/CharsDigits.kt")
+        #expect(declaration.runtimeFacade == "kotlin/text/CharsKt")
+        #expect(declaration.excludeFromStdlibBuild)
+    }
+
+    @Test
     func declarationsArePackagedSeparatelyFromCompiledBodies() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         #expect(manifest.commonSources.contains("kotlin/Function.kt"))
         #expect(manifest.commonSources.contains("kotlin/Unit.kt"))
+        let delimiters = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/string-delimiter-operations.kt" })
+        #expect(delimiters.path == "kotlin/text/StringsDelimiterOperations.kt")
+        #expect(delimiters.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(delimiters.excludeFromStdlibBuild)
         for declaration in manifest.declarations {
             let data = try JVMStdlibCatalog.read(declaration.path, commonSource: declaration.commonSource == true)
             #expect(!data.isEmpty)
@@ -20,9 +33,16 @@ struct JVMStdlibCatalogTests {
             try JVMPreparationPhase().run(context)
             #expect(!context.diagnostics.hasError)
             let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
+            #expect(paths.contains("<kswiftk-jvm>/string-count-slices.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
+            // The producer builds the physical Closeable.kt; consumers use the same
+            // source through the facade without compiling a second copy of its body.
+            #expect(paths.contains("<kswiftk-jvm>/closeable.kt") == !stdlib)
+            #expect(paths.filter { $0.hasSuffix("/Stdlib/jvm/kotlin/io/Closeable.kt") }.count == (stdlib ? 1 : 0))
             #expect(paths.contains("<kswiftk-jvm>/unit.kt") == !stdlib)
+            // Padding defaults are declared in the producer's original Kotlin bodies.
+            #expect(paths.contains("<kswiftk-jvm>/string-padding.kt") == !stdlib)
             if !stdlib {
                 #expect(!paths.contains("<kswiftk-jvm>/path-functions.kt"))
                 #expect(!paths.contains("<kswiftk-jvm>/kotlin-io-path.kt"))
@@ -30,6 +50,17 @@ struct JVMStdlibCatalogTests {
             }
             #expect(paths.contains { $0.hasSuffix("/Stdlib/kotlin/Unit.kt") } == stdlib)
         }
+    }
+
+    @Test
+    func charsetCatalogUsesThePackagedObjectAndPreservesItsTypealias() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let object = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/charsets.kt" })
+        #expect(object.path == "kotlin/text/Charsets.kt")
+        #expect(object.excludeFromStdlibBuild)
+        let alias = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/charset-alias.kt" })
+        let aliasSource = try JVMStdlibCatalog.read(alias.path)
+        #expect(String(decoding: aliasSource, as: UTF8.self).contains("typealias Charset = java.nio.charset.Charset"))
     }
 
     @Test
@@ -42,6 +73,17 @@ struct JVMStdlibCatalogTests {
         )
         let paths = manifest.declarations.map(\.virtualPath)
         #expect(paths.count == Set(paths).count)
+    }
+
+    @Test
+    func textCollectionExtensionsUseTheirPackagedInlineBodies() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declarations = manifest.declarations.filter { $0.path.hasSuffix("/CollectionTextFunctions.kt") }
+        #expect(declarations.count == 1)
+        let declaration = try #require(declarations.first)
+        #expect(declaration.path == "kotlin/text/CollectionTextFunctions.kt")
+        #expect(declaration.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(declaration.excludeFromStdlibBuild)
     }
 
     /// KUU-4586: racing PRs re-added identical top-level contracts in different
@@ -175,6 +217,17 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func textWindowExtensionsUseTheirPackagedSourceAndRuntimeFacade() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declarations = manifest.declarations.filter { $0.path.hasSuffix("/TextWindows.kt") }
+        #expect(declarations.count == 1)
+        let declaration = try #require(declarations.first)
+        #expect(declaration.path == "kotlin/text/TextWindows.kt")
+        #expect(declaration.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(declaration.excludeFromStdlibBuild)
+    }
+
+    @Test
     func nominalNamesIncludeTypeAliases() throws {
         let options = CompilerOptions(moduleName: "Catalog", inputs: ["main.kt"], outputPath: "/private/tmp/catalog.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: false)
         let context = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
@@ -184,6 +237,15 @@ struct JVMStdlibCatalogTests {
         #expect(names.contains("java/lang/IllegalArgumentException"))
         #expect(names.contains("java/lang/IllegalAccessException"))
         #expect(names.contains("kotlin/text/Charset"))
+    }
+
+    @Test
+    func strictBooleanParsersUseTheirPackagedStringsFacade() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/strict-boolean-parsing.kt" })
+        #expect(declaration.path == "kotlin/text/StringsParsingBoolean.kt")
+        #expect(declaration.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(declaration.excludeFromStdlibBuild)
     }
 }
 #endif

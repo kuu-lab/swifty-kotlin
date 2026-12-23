@@ -1,4 +1,4 @@
-import ParserProofs.InheritedInterfaceAccessors
+import ParserProofs.InheritedMemberPlanning
 
 namespace ParserProofs.Runtime.InheritedInterfaceAccessors
 
