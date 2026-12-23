@@ -128,13 +128,7 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
 
-            // KSP-483: `path` reads File's internal state, so it stays a direct
-            // synthetic member (not migrated to Kotlin source). A Kotlin-source
-            // extension property named `path` would collide with the
-            // `kotlin.io.path` package FQName in this compiler's symbol table.
-            // Consumed by `Stdlib/kotlin/io/Files.kt`'s pure-logic extension
-            // properties, `FileIO.kt`'s line-iteration helpers, and by
-            // `kotlin.io.FileSystemException.file`/`.other` (KSP-619).
+            // Preserve the Runtime File contract for stdlib-free/bootstrap users.
             registerFileMemberProperty(
                 named: "path",
                 externalLinkName: "__kk_file_path",
