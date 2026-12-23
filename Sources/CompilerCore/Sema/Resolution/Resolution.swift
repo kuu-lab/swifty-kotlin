@@ -61,7 +61,24 @@ extension OverloadResolver {
         // The fixed-result case can use ordinary specificity directly; an
         // unresolved generic result instead stays open for refinement.
         let mostSpecificCandidate: SymbolID?
-        if compareSpecificityBeforeLambdaRefinement,
+        if ignoringLambdaReturnTypeArgumentIndices.count == 1,
+           viable.count > 1,
+           let winner = viable.first(where: { lhs in
+               isExtension(lhs, typeSystem: ctx.types) && viable.allSatisfy { rhs in
+                   lhs.symbol == rhs.symbol || (
+                       isExtension(rhs, typeSystem: ctx.types)
+                           && lhs.parameterMapping == rhs.parameterMapping
+                           && lhs.contextParameterArgumentMapping == rhs.contextParameterArgumentMapping
+                           && lhs.effectiveDefaultValues == rhs.effectiveDefaultValues
+                           && lhs.usesVararg == rhs.usesVararg
+                           && lhs.isLowPriorityInOverloadResolution == rhs.isLowPriorityInOverloadResolution
+                           && hasMoreSpecificTypeParameterBounds(lhs.signature, than: rhs.signature, typeSystem: ctx.types)
+                   )
+               }
+           })
+        {
+            mostSpecificCandidate = winner.symbol
+        } else if compareSpecificityBeforeLambdaRefinement,
            viable.count > 1,
            ignoringLambdaReturnTypeArgumentIndices.count == 1,
            let lambdaIndex = ignoringLambdaReturnTypeArgumentIndices.first,
@@ -842,9 +859,24 @@ extension OverloadResolver {
                 }
             }
         } else {
+            let constraintReceiver: TypeID?
+            if let actualReceiver = candidateImplicitReceiverType,
+               let declaredReceiver = signature.receiverType,
+               !isNominalMemberFunction(candidate, typeSystem: ctx.types)
+                   || ctx.symbols.memberExtensionOwnerSymbol(for: candidate) != nil
+            {
+                constraintReceiver = captureInvariantExtensionReceiver(
+                    actualReceiver,
+                    declaredReceiver: declaredReceiver,
+                    typeVarBySymbol: typeVarBySymbol,
+                    typeSystem: ctx.types
+                )
+            } else {
+                constraintReceiver = candidateImplicitReceiverType
+            }
             guard let receiverConstraints = buildReceiverConstraints(
                 signature: signature,
-                implicitReceiverType: candidateImplicitReceiverType,
+                implicitReceiverType: constraintReceiver,
                 explicitTypeArgs: call.explicitTypeArgs,
                 typeVarBySymbol: typeVarBySymbol,
                 range: call.range,
@@ -2066,6 +2098,82 @@ extension OverloadResolver {
         )
     }
 
+    // Opening a projected receiver for an invariant extension gives its
+    // argument an existential identity. Using only the readable upper bound
+    // would let an invariant result such as Box<T> escape as Box<String>.
+    private func captureInvariantExtensionReceiver(
+        _ receiver: TypeID,
+        declaredReceiver: TypeID,
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        typeSystem: TypeSystem
+    ) -> TypeID {
+        guard case let .classType(actual) = typeSystem.kind(of: receiver),
+              case let .classType(declared) = typeSystem.kind(of: declaredReceiver),
+              actual.classSymbol == declared.classSymbol
+        else { return receiver }
+
+        let actualArgs = typeSystem.allTypeArguments(for: actual)
+        guard actualArgs.contains(where: { argument in
+            if case .invariant = argument { return false }
+            return true
+        }) else { return receiver }
+        let declaredArgs = typeSystem.allTypeArguments(for: declared)
+        let parameters = typeSystem.allTypeParameterSymbols(for: actual.classSymbol)
+        let variances = typeSystem.allTypeParameterVariances(for: actual.classSymbol)
+        var arguments = actualArgs
+        for index in actualArgs.indices {
+            guard declaredArgs.indices.contains(index),
+                  parameters.indices.contains(index),
+                  variances.indices.contains(index), variances[index] == .invariant,
+                  case let .invariant(declaredArg) = declaredArgs[index],
+                  case let .typeParam(parameter) = typeSystem.kind(of: declaredArg),
+                  parameter.capture == nil,
+                  typeVarBySymbol[parameter.symbol] != nil
+            else { continue }
+
+            let lower: TypeID
+            let upper: TypeID
+            let writeForbidden: Bool
+            switch actualArgs[index] {
+            case .invariant:
+                continue
+            case let .out(type):
+                lower = typeSystem.nothingType
+                upper = type
+                writeForbidden = true
+            case .in, .star:
+                let bounds = typeSystem.declaredUpperBounds(for: parameters[index])
+                guard !bounds.contains(where: { bound in
+                    parameters.contains { typeSystem.typeContainsTypeParam(bound, symbol: $0) }
+                }) else { continue }
+                if case let .in(type) = actualArgs[index] {
+                    lower = type
+                    writeForbidden = false
+                } else {
+                    lower = typeSystem.nothingType
+                    writeForbidden = true
+                }
+                upper = switch bounds.count {
+                case 0: typeSystem.nullableAnyType
+                case 1: bounds[0]
+                default: typeSystem.make(.intersection(bounds))
+                }
+            }
+            // The extension call opens this particular receiver. Do not
+            // reuse another receiver's capture just because its type matches.
+            arguments[index] = .invariant(typeSystem.makeCapturedType(
+                parameter: parameters[index],
+                lower: lower,
+                upper: upper,
+                writeForbidden: writeForbidden
+            ))
+        }
+        guard arguments != actualArgs else { return receiver }
+        return typeSystem.make(.classType(typeSystem.classType(
+            for: actual.classSymbol, arguments: arguments, nullability: actual.nullability
+        )))
+    }
+
     private func receiverBoundMatches(
         bound: TypeID,
         receiverType: TypeID,
@@ -3122,7 +3230,8 @@ extension OverloadResolver {
         // Compare bounds only for alpha-equivalent declaration shapes; concrete
         // instantiations alone lose the distinction between T : Any and Comparable<T>.
         guard lhs.parameterTypes == rhs.parameterTypes.map(renamed),
-              lhs.receiverType == rhs.receiverType.map(renamed)
+              lhs.receiverType == rhs.receiverType.map(renamed),
+              lhs.contextParameterTypes == rhs.contextParameterTypes.map(renamed)
         else { return false }
         func bounds(_ signature: FunctionSignature, _ index: Int) -> [TypeID] {
             let result = inferenceUpperBounds(in: signature, at: index, symbols: symbols)

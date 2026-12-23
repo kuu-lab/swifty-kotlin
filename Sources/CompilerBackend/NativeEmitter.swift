@@ -906,6 +906,23 @@ struct NativeEmitter {
         var emittableFunctions: [(KIRFunction, String)] = []
     }
 
+    func emittableFunctionNames() -> [(KIRFunction, String)] {
+        module.arena.declarations.compactMap { declaration in
+            guard case let .function(function) = declaration,
+                  !function.isInlineOnly
+            else {
+                return nil
+            }
+            return (function, CodegenSymbolSupport.cFunctionSymbol(
+                for: function,
+                interner: interner,
+                moduleName: moduleName,
+                symbols: symbols,
+                fileFacadeNamesByFileID: fileFacadeNamesByFileID
+            ))
+        }
+    }
+
     func declareFunctions(
         llvmModule: LLVMCAPIBindings.LLVMModuleRef,
         int64Type: LLVMCAPIBindings.LLVMTypeRef,
@@ -916,19 +933,8 @@ struct NativeEmitter {
     ) throws -> DeclaredFunctions {
         var declared = DeclaredFunctions()
 
-        for declaration in module.arena.declarations {
-            guard case let .function(function) = declaration,
-                  !function.isInlineOnly
-            else {
-                continue
-            }
-            let functionName = CodegenSymbolSupport.cFunctionSymbol(
-                for: function,
-                interner: interner,
-                moduleName: moduleName,
-                symbols: symbols,
-                fileFacadeNamesByFileID: fileFacadeNamesByFileID
-            )
+        declared.emittableFunctions = emittableFunctionNames()
+        for (function, functionName) in declared.emittableFunctions {
             let usesRuntimeCallbackRawABI = runtimeCallbackRawABISymbols.contains(function.symbol)
             var parameterTypes = function.params.map {
                 if usesRuntimeCallbackRawABI {
@@ -972,7 +978,6 @@ struct NativeEmitter {
             let cSymbolLookupKey = FunctionLookupKey(name: functionName, parameterCount: function.params.count)
             declared.internalFunctionsByLookupKey[functionLookupKey, default: []].append(function)
             declared.internalFunctionsByLookupKey[cSymbolLookupKey, default: []].append(function)
-            declared.emittableFunctions.append((function, functionName))
         }
 
         declared.emittableFunctions.sort { $0.1 < $1.1 }
