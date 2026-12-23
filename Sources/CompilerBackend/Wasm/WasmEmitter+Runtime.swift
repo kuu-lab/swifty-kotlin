@@ -258,6 +258,15 @@ enum WasmRuntimeHelpers {
         "__kk_op_rangeTo",
         "__kk_long_rangeTo",
         "__kk_char_rangeTo",
+        "__kk_double_rangeTo", "__kk_double_rangeUntil",
+        "__kk_float_rangeTo", "__kk_float_rangeUntil",
+        "__kk_double_range_start", "__kk_double_range_endInclusive",
+        "__kk_float_range_start", "__kk_float_range_endInclusive",
+        "__kk_double_range_contains", "__kk_float_range_contains",
+        "__kk_double_range_isEmpty", "__kk_float_range_isEmpty",
+        "__kk_double_range_lessThanOrEquals", "__kk_float_range_lessThanOrEquals",
+        "__kk_floating_range_endpoint_or_null", "__kk_floating_range_contains_or_null",
+        "__kk_floating_range_isEmpty_or_null", "__kk_floating_range_lessThanOrEquals_or_null",
         "__kk_uint_rangeTo",
         "__kk_ulong_rangeTo",
         "__kk_op_rangeUntil",
@@ -1526,6 +1535,22 @@ enum WasmRuntimeHelpers {
         case "kk_iterator_next":
             extraLocals = 1
             emitGenericIteratorDispatch(&code, ctx: ctx, methodSlot: 1)
+        case "__kk_double_rangeTo", "__kk_double_rangeUntil",
+             "__kk_float_rangeTo", "__kk_float_rangeUntil":
+            extraLocals = 1
+            emitFloatingRangeConstructor(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                wide: name.contains("double"), exclusive: name.hasSuffix("Until")
+            )
+        case "__kk_double_range_start", "__kk_double_range_endInclusive",
+             "__kk_float_range_start", "__kk_float_range_endInclusive",
+             "__kk_double_range_contains", "__kk_float_range_contains",
+             "__kk_double_range_isEmpty", "__kk_float_range_isEmpty",
+             "__kk_double_range_lessThanOrEquals", "__kk_float_range_lessThanOrEquals",
+             "__kk_floating_range_endpoint_or_null", "__kk_floating_range_contains_or_null",
+             "__kk_floating_range_isEmpty_or_null", "__kk_floating_range_lessThanOrEquals_or_null":
+            extraLocals = 2
+            emitFloatingRangeQuery(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "__kk_op_rangeTo", "__kk_long_rangeTo", "__kk_char_rangeTo",
              "__kk_uint_rangeTo", "__kk_ulong_rangeTo":
             extraLocals = 1

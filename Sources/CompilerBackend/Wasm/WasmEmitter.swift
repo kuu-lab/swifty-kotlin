@@ -212,6 +212,12 @@ final class WasmModuleContext {
         /// through `__kk_string_concat_flat` on append.
         static let stringBuilderTypeID: Int64 = -9_029
         static let unsignedRangeIteratorTypeID: Int64 = -9_031
+        // Opaque floating ranges have no user itable; the KIR runtime probes
+        // recognize these representation tags and defer other objects.
+        static let closedDoubleRangeTypeID: Int64 = -9_032
+        static let closedFloatRangeTypeID: Int64 = -9_033
+        static let openDoubleRangeTypeID: Int64 = -9_034
+        static let openFloatRangeTypeID: Int64 = -9_035
         static let valueClassBoxMarker: Int64 = -9_030
         static let valueClassBoxMarkerOffset: Int64 = metaOffset
         static let valueClassBoxPayloadOffset: Int64 = 16
