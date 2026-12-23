@@ -57,20 +57,6 @@ public inline fun CharArray.any(predicate: (Char) -> Boolean): Boolean {
     return false
 }
 
-public fun IntArray.first(): Int {
-    if (size == 0) throw NoSuchElementException("Array is empty.")
-    return this[0]
-}
-
-public fun FloatArray.firstOrNull(): Float? = if (size == 0) null else this[0]
-
-public fun FloatArray.last(): Float {
-    if (size == 0) throw NoSuchElementException("Array is empty.")
-    return this[size - 1]
-}
-
-public fun FloatArray.lastOrNull(): Float? = if (size == 0) null else this[size - 1]
-
 @JvmName("minOrThrow")
 public fun FloatArray.min(): Float {
     var result = firstOrNull() ?: throw NoSuchElementException()

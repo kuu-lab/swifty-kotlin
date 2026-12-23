@@ -50,13 +50,6 @@ public fun <T> mutableListOf(vararg elements: T): MutableList<T> {
     return result
 }
 
-public val Collection<*>.indices: IntRange get() = this.indices()
-public val List<*>.lastIndex: Int get() = this.lastIndex()
-
-public fun Collection<*>.indices(): IntRange = 0..this.size - 1
-public fun <T> List<T>.indices(): IntRange = 0..this.size - 1
-public fun <T> List<T>.lastIndex(): Int = this.size - 1
-
 public fun <T> List<T>.slice(indices: IntRange): List<T> {
     if (indices.isEmpty()) return emptyList()
     return subList(indices.first, indices.last + 1).toList()
@@ -69,12 +62,6 @@ public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
     for (index in indices) result.add(this[index])
     return result
 }
-
-public operator fun <T> List<T>.component1(): T = this[0]
-public operator fun <T> List<T>.component2(): T = this[1]
-public operator fun <T> List<T>.component3(): T = this[2]
-public operator fun <T> List<T>.component4(): T = this[3]
-public operator fun <T> List<T>.component5(): T = this[4]
 
 // Official Kotlin consumers select this Collection receiver overload.
 public fun <T> Collection<T>.toMutableList(): MutableList<T> = __jvmCopyList(this)

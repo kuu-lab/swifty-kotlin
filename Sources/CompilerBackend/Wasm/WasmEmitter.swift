@@ -107,6 +107,7 @@ final class WasmModuleContext {
 
     var stubbedCallees: [String] = []
     var notes: [String] = []
+    var monotonicClockImport: Int?
 
     init(kir: KIRModule, interner: StringInterner, symbols: SymbolTable?, types: TypeSystem?, isWASI: Bool) {
         self.kir = kir
@@ -189,10 +190,11 @@ final class WasmModuleContext {
         /// `kotlin.reflect.KTypeParameter` box:
         /// `{identity@16, name@24, variance@32, isReified@40, upperBounds@48}`.
         static let ktypeParameterTypeID: Int64 = -9_024
-        /// `kotlin.reflect.KParameter` box: `{index@16, name@24, type@32,
+        /// `kotlin.reflect.KParameter` box: `{index@16, name@24, legacyType@32,
         /// flags@40, kind@48, typeToken@56, callableOwner@64,
-        /// arrayComponent@72}`.
+        /// arrayComponent@72, reflectedType@80}`.
         static let kparameterTypeID: Int64 = -9_025
+        static let kparameterReflectedTypeOffset: Int64 = 80
         /// `kotlin.reflect.KProperty` stub box: `{name@16, returnType@24}`.
         static let kpropertyStubTypeID: Int64 = -9_026
         /// `kotlin.reflect.KFunction` box: `{name@16, arity@24,
@@ -231,6 +233,10 @@ final class WasmModuleContext {
         static let pairSecondOffset: Int64 = 24
         static let pairMapRefOffset: Int64 = 32
         static let pairMapKeyOffset: Int64 = 40
+        /// Triple box slots: first@16, second@24, third@32.
+        static let tripleFirstOffset: Int64 = 16
+        static let tripleSecondOffset: Int64 = 24
+        static let tripleThirdOffset: Int64 = 32
         /// vtable array holds direct method slots only. itable entries live
         /// in a separate per-object buffer whose pointer is stored in the
         /// vtable header at `vt + vtableItablePtrOffset` — mirroring native's
@@ -267,6 +273,8 @@ final class WasmModuleContext {
         // text is the real target (mirrors NativeEmitter's contract).
         // `kk_lambda_<id>` is the exception — the retained symbol *is* the
         // lowered lambda body (same carve-out as the native emitter).
+        // Function-value adapters are synthesized module bodies too. Their
+        // direct calls can omit a symbol, so retain name/arity resolution.
         // `kk_fn_*` is the kklib link-name form: its symbol points at the
         // klib-materialized body this module already emits, so `.direct`
         // resolution applies (unlike `kk_op_*`/`__kk_*` helper names).
@@ -279,6 +287,7 @@ final class WasmModuleContext {
         // in this arena, unlike the `__kk_` runtime helper family.
         let isRuntimeName = (name.hasPrefix("kk_") || name.hasPrefix("__kk_") || name.hasPrefix("$__"))
             && !name.hasPrefix("kk_lambda_")
+            && !name.hasPrefix("kk_function_value_adapter_")
             && !name.hasPrefix("kk_fn_")
             && !name.hasPrefix("__kk_synthetic_companion_init_")
             && !name.hasPrefix("__kk_library_top_level_init_")
@@ -1087,6 +1096,34 @@ final class WasmModuleContext {
         return procExitImport
     }
 
+    func registerMonotonicClockImportIfNeeded(for functions: [KIRFunction]) {
+        let bridges = WasmRuntimeHelpers.wasiMonotonicClockBridgeArities
+        let internedNames = Set(bridges.keys.map(interner.intern))
+        func isClockBridge(_ symbol: SymbolID?) -> Bool {
+            guard let symbol, let link = symbols?.externalLinkNameIfKnown(for: symbol) else { return false }
+            return bridges[link] != nil
+        }
+        func usesClockBridge(_ instruction: KIRInstruction) -> Bool {
+            switch instruction {
+            case let .call(symbol, callee, _, _, _, _, _, _),
+                 let .virtualCall(symbol, callee, _, _, _, _, _, _):
+                return internedNames.contains(callee) || isClockBridge(symbol)
+            case let .constValue(_, .externSymbolAddress(name)):
+                return internedNames.contains(name)
+            case let .constValue(_, .symbolRef(symbol)):
+                return isClockBridge(symbol)
+            default:
+                return false
+            }
+        }
+        guard functions.contains(where: { $0.body.contains(where: usesClockBridge) }) else { return }
+        monotonicClockImport = module.addImportFunction(
+            module: "wasi_snapshot_preview1",
+            name: "clock_time_get",
+            type: WasmFuncType(params: [.i32, .i64, .i32], results: [.i32])
+        )
+    }
+
     func dataOffset(for bytes: [UInt8]) -> Int64 {
         guard dataPlacementError == nil else { return dataCursor }
         guard let placement = LeanWasmStaticDataLayout.place(cursor: dataCursor, length: bytes.count) else {
@@ -1119,6 +1156,11 @@ final class WasmModuleContext {
     func emittedHelperIndex(for name: String, argumentCount: Int) -> Int {
         let key = "\(name)/\(argumentCount)"
         if let existing = helperIndexByName[key] { return existing }
+        if let arity = WasmRuntimeHelpers.wasiMonotonicClockBridgeArities[name],
+           monotonicClockImport == nil || arity != argumentCount
+        {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
         guard WasmRuntimeHelpers.isEmittedHelperName(name) else {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
@@ -1137,6 +1179,10 @@ final class WasmModuleContext {
         ) {
             module.setBody(body, forFunctionIndex: index)
         } else {
+            // A recognized helper may be unavailable for this target (for
+            // example, WASI console output in a non-WASI module). Report the
+            // same zero-return fallback as an unrecognized runtime callee.
+            stubbedCallees.append(name)
             var body = WasmCode()
             body.u(0)
             body.i64Const(0)
@@ -1183,9 +1229,11 @@ public struct WasmEmitter {
             isWASI: target.isWASI || (!target.isWasmJS && target.isWasm)
         )
 
+        let functions = ctx.emitFunctions()
         if ctx.isWASI {
             _ = ctx.wasmImportFDWrite()
             _ = ctx.wasmImportProcExit()
+            ctx.registerMonotonicClockImportIfNeeded(for: functions)
         }
 
         // Reserve funcref table slot 0 for a dispatch-error thunk. Vtable and
@@ -1203,7 +1251,6 @@ public struct WasmEmitter {
         ctx.module.setBody(dispatchErrorBody.bytes, forFunctionIndex: dispatchErrorIndex)
         _ = ctx.module.tableSlot(forFunction: dispatchErrorIndex)
 
-        let functions = ctx.emitFunctions()
         var ambiguous: Set<String> = []
         var aritySeen: Set<String> = []
         for function in functions {

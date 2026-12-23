@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Use official Kotlin stdlib at compile time and runtime with JVM JAR emission.
 // DIFF_JVM_RUNTIME_PARITY: official-jar-with-classpath
 
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
 import kotlin.toBits as canonicalBits
 
 private val outputNumericRange = mutableListOf<String>()
@@ -71,7 +73,25 @@ private fun caseRangeAverageOfficialStdlib() {
     )
 }
 
+fun intMaybe(values: IntArray?): Boolean? = values?.isEmpty()
+fun uintMaybe(values: UIntArray?): Boolean? = values?.isEmpty()
+fun newInt(): IntArray { print("R"); return IntArray(0) }
+fun UIntArray.emptyImplicit(): Boolean = isEmpty()
+
+private fun caseArrayIsEmptyPreservesSafeCallsCallableReferencesAndReceiverEvaluation() {
+    println(intMaybe(null)); println(intMaybe(IntArray(0))); println(intMaybe(IntArray(3)))
+    println(uintMaybe(null)); println(uintMaybe(UIntArray(0))); println(uintMaybe(UIntArray(3)))
+    println(newInt().isEmpty())
+    val action: (IntArray) -> Boolean = IntArray::isEmpty
+    val bound: () -> Boolean = IntArray(1)::isEmpty
+    val unsigned: (UIntArray) -> Boolean = UIntArray::isEmpty
+    println(action(IntArray(0))); println(bound()); println(unsigned(UIntArray(0)))
+    println(UIntArray(0).emptyImplicit())
+}
+
 fun main() {
+    println("[array_is_empty_preserves_safe_calls_callable_references_and_receiver_evaluation]")
+    caseArrayIsEmptyPreservesSafeCallsCallableReferencesAndReceiverEvaluation()
     println("[bit_intrinsic_side_effects]")
     caseBitIntrinsicSideEffects()
     println("[range_average_official_stdlib]")
