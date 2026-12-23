@@ -3573,6 +3573,30 @@ private fun unsignedOnEachReturn(values: ULongArray): ULong {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayReverseRange() {
+    println("[unsigned_array_reverse_range]")
+    val a = ubyteArrayOf(1u, 255u, 3u, 2u, 0u)
+    val b = ushortArrayOf(1u, 65535u, 3u, 2u, 0u)
+    val c = uintArrayOf(1u, UInt.MAX_VALUE, 3u, 2u, 0u)
+    val d = ulongArrayOf(1u, ULong.MAX_VALUE, 3u, 2u, 0u)
+    a.reverse(fromIndex = 1, toIndex = 4)
+    b.reverse(1, 4)
+    c.reverse(1, 4)
+    d.reverse(1, 4)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    a.reverse(0, 0); b.reverse(5, 5); c.reverse(2, 3); d.reverse(1, 2)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    a.reverse(0,5); b.reverse(0,5); c.reverse(0,5); d.reverse(0,5)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    try { a.reverse(-1,-2) } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { b.reverse(8,6) } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { c.reverse(4,2) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { d.reverse(0,6) } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { ubyteArrayOf().reverse(0,-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    ulongArrayOf().reverse(0,0)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+}
+
 private fun caseUnsignedArrayOnEach() {
     val bytes = ubyteArrayOf(255.toUByte())
     val shorts = ushortArrayOf(65535.toUShort())
@@ -4527,6 +4551,7 @@ fun main() {
     println("[edge_unsigned_primitive_array_to_typed_array]")
     caseEdgeUnsignedPrimitiveArrayToTypedArray()
     println("[unsigned_array_on_each]")
+    caseUnsignedArrayReverseRange()
     caseUnsignedArrayOnEach()
     println("[edge_unsigned_primitive_array_copy_of_new_size_and_init]")
     caseEdgeUnsignedPrimitiveArrayCopyOfNewSizeAndInit()
