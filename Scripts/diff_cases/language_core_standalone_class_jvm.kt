@@ -1242,6 +1242,12 @@ fun nullableSamCreate(present: Boolean): (() -> Unit)? {
     return if (present) ({ nullableSamCalls++ }) else null
 }
 fun nullableSamAccept(action: NullableSamAction?): Boolean { action?.run(); return action == null }
+private fun caseJavaSystemCurrentTimeMillis() {
+    val before: Long = System.currentTimeMillis()
+    val after: Long = java.lang.System.currentTimeMillis()
+    println(before > 0L && after > 0L)
+}
+
 private fun caseNullableSAMConversionsPreserveNullAndEvaluateOnce() {
     observeCaseLine(nullableSamAccept(nullableSamCreate(false)))
     observeCaseLine(nullableSamAccept(nullableSamCreate(true)))
@@ -1676,6 +1682,8 @@ fun main() {
     standaloneOutput = ""
     caseM9MultipleMasksWideValuesAndThrowingDefaults()
     if (!standaloneOutput.equals("100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n")) throw IllegalStateException("Unexpected m9_multiple_masks_wide_values_and_throwing_defaults output")
+    println("[java_system_current_time_millis]")
+    caseJavaSystemCurrentTimeMillis()
     println("[singleton_and_enum_initialization_failures_are_cached_by_j_v_m]")
     standaloneOutput = ""
     caseSingletonAndEnumInitializationFailuresAreCachedByJVM()
