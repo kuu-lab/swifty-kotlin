@@ -817,6 +817,72 @@ private fun caseCompletionHandler() = runBlocking {
     println("cancelled:$cancelCause")
 }
 
+private class SuspendProbeSuccess : Throwable()
+private var SuspendProbecounter = 0
+
+private suspend fun SuspendProbesuspendThenThrow(): Nothing = throw SuspendProbeSuccess()
+private suspend fun SuspendProbefoo(x: Int = 1): Nothing = SuspendProbesuspendThenThrow()
+
+private fun caseSuspendLambdaCallsDefaultedSuspendFunctions() {
+    val continuation = object : Continuation<Unit> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) {
+            result.getOrThrow()
+            println(SuspendProbecounter)
+        }
+    }
+
+    suspend {
+        try { SuspendProbefoo() } catch (e: SuspendProbeSuccess) { SuspendProbecounter++ }
+        try {
+            object {
+                suspend fun SuspendProbefoo(x: Int = 1): Nothing = SuspendProbesuspendThenThrow()
+            }.SuspendProbefoo()
+        } catch (e: SuspendProbeSuccess) { SuspendProbecounter++ }
+        Unit
+    }.startCoroutine(continuation)
+}
+
+private val SuspendProbecompletion = object : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) { result.getOrThrow() }
+}
+
+private inline fun SuspendProbeinlinedLambda(block: () -> Unit) {
+    block()
+}
+
+private suspend fun SuspendProbeuseInlined(): Boolean {
+    SuspendProbeinlinedLambda { return coroutineContext === EmptyCoroutineContext }
+    return false
+}
+
+private fun SuspendProbebuilder(block: suspend () -> Unit) {
+    block.startCoroutine(SuspendProbecompletion)
+}
+
+private fun caseInlineSuspendLambdaOriginalCoroutineContext() {
+    var result = "DIRECT FAIL"
+    SuspendProbebuilder {
+        if (coroutineContext === EmptyCoroutineContext) result = "DIRECT OK"
+    }
+    println(result)
+
+    result = "FAIL 1"
+    SuspendProbebuilder {
+        if (SuspendProbeuseInlined()) result = "OK"
+    }
+    println(result)
+
+    result = "FAIL 2"
+    SuspendProbebuilder {
+        SuspendProbeinlinedLambda {
+            result = if (coroutineContext === EmptyCoroutineContext) "OK" else "FAIL 3"
+        }
+    }
+    println(result)
+}
+
 fun main() {
     println("[virtual_yield_continuation]")
     caseVirtualYieldContinuation()
@@ -847,4 +913,8 @@ fun main() {
     caseCoroutineStartDefault()
     caseSuspendUnitAfterResume()
     caseCompletionHandler()
+    println("[suspend_lambda_defaulted_suspend_functions]")
+    caseSuspendLambdaCallsDefaultedSuspendFunctions()
+    println("[inline_suspend_context_identity]")
+    caseInlineSuspendLambdaOriginalCoroutineContext()
 }
