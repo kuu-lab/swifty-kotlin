@@ -1,4 +1,4 @@
-import ParserProofs.WasmReceiverShim
+import ParserProofs.WasmRuntimeShimPlanning
 
 namespace ParserProofs.Runtime.WasmReceiverShim
 
