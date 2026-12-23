@@ -824,7 +824,28 @@ private fun caseMapPlusPairCollections() {
     println(empty.plus(pairs = emptySequence<Pair<Int, String?>>()))
 }
 
+private fun caseOrdinaryNestedArrayFlatten() {
+    val first = arrayOf(1, 2)
+    val second = arrayOf(3, 4)
+    val values = arrayOf(first, emptyArray<Int>(), second)
+    val flattened = values.flatten()
+    println(flattened)
+    first[0] = 9
+    println(flattened)
+    println(values.flatten())
+    val strings: Array<out Array<out String?>> = arrayOf(arrayOf("a", null), emptyArray<String?>(), arrayOf("b"))
+    println(strings.flatten())
+    val missing: Array<Array<Int>>? = null
+    val present: Array<Array<Int>>? = arrayOf(arrayOf(5))
+    println(missing?.flatten())
+    println(present?.flatten())
+    println(ordinaryNestedArrayFlatten(values))
+}
+private fun <T> ordinaryNestedArrayFlatten(values: Array<out Array<out T>>): List<T> = values.flatten()
+
 fun main() {
+    println("[ordinary_nested_array_flatten]")
+    caseOrdinaryNestedArrayFlatten()
     println("[map_plus_pair_collections]")
     caseMapPlusPairCollections()
     println("[grouping_aggregate]")
