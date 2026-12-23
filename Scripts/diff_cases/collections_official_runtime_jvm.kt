@@ -51,6 +51,14 @@ private fun caseCollectionHigherOrderOperationsAndArrayInitializers() {
     ))
 }
 
+fun String.implicitLength(): Int = length
+fun List<Int>.shadowedSize(): Int { val size = 9; return size }
+
+private fun caseImplicitJvmStringLengthAndLocalSize() {
+    println("a😀".implicitLength())
+    println(listOf(1).shadowedSize())
+}
+
 private fun caseMapIsNotEmptyMatchesKotlinc() {
     val results = mutableListOf<String>()
     val maps: List<Map<String, String?>> = listOf(emptyMap(), mapOf("key" to null))
@@ -75,6 +83,30 @@ private fun caseCollectionIndexPropertiesUseKotlinGetters() {
     for (i in values.indices) observeCollectionOfficial(results, values[i])
     observeCollectionOfficial(results, emptyList<String>().indices.isEmpty())
     check(results == listOf("0..1", "1", "first", "second", "true"))
+}
+
+private val m20CollectionRows = mutableListOf<String>()
+private fun observeCollectionOfficialM20(value: Any?) = observeCollectionOfficial(m20CollectionRows, value)
+
+private fun caseM20PairsGroupingAssociationsAndZip() {
+    observeCollectionOfficialM20(listOf(1, 2).zip(listOf("a", "b")).map { (a, b) -> "$a$b" });
+    observeCollectionOfficialM20(listOf(1) zip listOf(2)); observeCollectionOfficialM20((sequenceOf(1) zip sequenceOf(2)).toList())
+    val p = "a" to 1; observeCollectionOfficialM20(p); observeCollectionOfficialM20(p.first); observeCollectionOfficialM20(p.second); val (a, b) = p; observeCollectionOfficialM20("$a:$b")
+    observeCollectionOfficialM20(p == Pair("a", 1)); observeCollectionOfficialM20(p.copy(second = 2)); observeCollectionOfficialM20(listOf(p).joinToString())
+    val words = listOf("a", "bb", "c", "dd")
+    observeCollectionOfficialM20(words.groupBy { it.length }); observeCollectionOfficialM20(words.groupBy({ it.length }) { it.uppercase() })
+    observeCollectionOfficialM20(words.associate { it.length to it }); observeCollectionOfficialM20(words.associateBy { it.length })
+    observeCollectionOfficialM20(words.associateBy({ it.length }) { it.uppercase() }); observeCollectionOfficialM20(words.associateWith { it.length })
+    val (yes, no) = words.partition { it.length == 1 }; observeCollectionOfficialM20(yes); observeCollectionOfficialM20(no)
+    observeCollectionOfficialM20(words.zip(listOf(1, 2))); observeCollectionOfficialM20(words.zip(arrayOf(1, 2)) { x, y -> "$x$y" })
+    observeCollectionOfficialM20(words.zipWithNext()); observeCollectionOfficialM20(words.zipWithNext { x, y -> x + y })
+    observeCollectionOfficialM20(listOf("a", "b", "a").associateWith { if (it == "a") null else 2 })
+    observeCollectionOfficialM20(words.groupBy { if (it.length == 1) null else 2 })
+    observeCollectionOfficialM20(listOf("b" to 1, "a" to 2, "b" to 3).toMap())
+    observeCollectionOfficialM20(words.joinToString(separator = "/", prefix = "[", postfix = "]", limit = 2) { it.uppercase() })
+    observeCollectionOfficialM20(emptyList<String>().joinToString()); observeCollectionOfficialM20(words.take(2)); observeCollectionOfficialM20(words.drop(2))
+    observeCollectionOfficialM20(listOf(3, 1, 2, 1).distinct().sorted()); observeCollectionOfficialM20(words.sortedBy { it.length })
+    observeCollectionOfficialM20(words.asSequence().zip(sequenceOf(1, 2)).toList())
 }
 
 private fun caseEmptyCollectionFactoriesUsePublicABI() {
@@ -132,6 +164,12 @@ private fun caseMapForLoopEvaluatesIterableOnce() {
     observeCollectionOfficial(officialCollectionAppendResults, calls)
 }
 
+private fun caseDownToProgressionUsesJvmFactory() {
+    val actual = (10 downTo 1).toList()
+    println(actual)
+    check(actual.toString() == "[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]")
+}
+
 private fun caseSteppedRangeAndProgressionExpressions() {
     observeCollectionOfficial(officialCollectionAppendResults, (1..10 step 2).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (1..10).step(3).toList())
@@ -182,6 +220,15 @@ private fun caseCollectionsAndIterationExecute() {
     observeCollectionOfficial(officialCollectionAppendResults, emptyList<String>().isEmpty())
 }
 
+private fun arraySizeAfterNonEmptyCheck(values: Array<out String>?): Int =
+    if (!values.isNullOrEmpty()) values.size else -1
+
+private fun caseArrayIsNullOrEmptyContract() {
+    println(arraySizeAfterNonEmptyCheck(null))
+    println(arraySizeAfterNonEmptyCheck(emptyArray<String>()))
+    println(arraySizeAfterNonEmptyCheck(arrayOf("one", "two")))
+}
+
 private val freshGenericArraySortByCompilesAndRunsRows = mutableListOf<String>()
 private fun <T> observeFreshGenericArraySortByCompilesAndRuns(value: T) {
     val text = value.toString()
@@ -197,19 +244,71 @@ private fun caseGenericArraySortByCompilesAndRuns() {
     observeFreshGenericArraySortByCompilesAndRuns(arrayOf("a", "bb", "c").sortedByDescending { if (it.length == 1) null else it.length })
 }
 
+private fun caseListSliceIterableIndices() {
+    val values = mutableListOf("a", "b", "c")
+    val indices: Iterable<Int> = listOf(2, 0, 2)
+    val result = values.slice(indices = indices)
+    values[2] = "changed"
+    println(result)
+    val empty: Iterable<Int> = emptyList()
+    println(values.slice(indices = empty))
+    println(values.slice(indices = 1..2))
+    try {
+        values.slice(indices = listOf(3))
+    } catch (_: IndexOutOfBoundsException) {
+        println("bounds")
+    }
+}
+
+private fun caseM11MapEntryDestructuringIteration() {
+    val m = mapOf("b" to 2, "a" to 1)
+    for ((k, v) in m) print("$k$v ")
+    println()
+}
+
+private fun caseKuu2832IterableWithIndexDestructuring() {
+    for ((i, v) in listOf("a", "b").withIndex()) print("$i=$v ")
+    println()
+    val indexed = listOf("c", "d").withIndex()
+    for ((i, v) in indexed) print("$i=$v ")
+    println()
+}
+
 fun main() {
+    println("[m11_map_entry_destructuring_iteration]")
+    caseM11MapEntryDestructuringIteration()
+    println("[kuu2832_iterable_with_index_destructuring]")
+    caseKuu2832IterableWithIndexDestructuring()
+    println("[list_slice_iterable_indices]")
+    caseListSliceIterableIndices()
     println("[iterableForEachIndexedPreservesOrderAndReturns]")
     caseIterableForEachIndexedPreservesOrderAndReturns()
     println("[collectionHigherOrderOperationsAndArrayInitializers]")
     caseCollectionHigherOrderOperationsAndArrayInitializers()
+    println("[implicit_jvm_string_length_and_local_size]")
+    caseImplicitJvmStringLengthAndLocalSize()
     println("[mapIsNotEmptyMatchesKotlinc]")
     caseMapIsNotEmptyMatchesKotlinc()
     println("[collectionIndexPropertiesUseKotlinGetters]")
     caseCollectionIndexPropertiesUseKotlinGetters()
     println("[emptyCollectionFactoriesUsePublicABI]")
     caseEmptyCollectionFactoriesUsePublicABI()
+    println("[m20_pairs_grouping_associations_and_zip]")
+    m20CollectionRows.clear()
+    caseM20PairsGroupingAssociationsAndZip()
+    check(m20CollectionRows == listOf(
+        "[1a, 2b]", "[(1, 2)]", "[(1, 2)]", "(a, 1)", "a",
+        "1", "a:1", "true", "(a, 2)", "(a, 1)",
+        "{1=[a, c], 2=[bb, dd]}", "{1=[A, C], 2=[BB, DD]}", "{1=c, 2=dd}", "{1=c, 2=dd}", "{1=C, 2=DD}",
+        "{a=1, bb=2, c=1, dd=2}", "[a, c]", "[bb, dd]", "[(a, 1), (bb, 2)]", "[a1, bb2]",
+        "[(a, bb), (bb, c), (c, dd)]", "[abb, bbc, cdd]", "{a=null, b=2}", "{null=[a, c], 2=[bb, dd]}", "{b=3, a=2}",
+        "[A/BB/...]", "", "[a, bb]", "[c, dd]", "[1, 2, 3]",
+        "[a, c, bb, dd]", "[(a, 1), (bb, 2)]"
+    ))
     println("[kuu2849CollectionTakeDropVariants]")
     caseKuu2849CollectionTakeDropVariants()
+    println("[array_is_null_or_empty_contract]")
+    caseArrayIsNullOrEmptyContract()
     println("[kuu4532ArrayWithIndex]")
     caseKuu4532ArrayWithIndex()
     println("[mapForLoopEvaluatesIterableOnce]")
@@ -218,6 +317,8 @@ fun main() {
     check(officialCollectionAppendResults == listOf(
         "22", "1", "22", "2"
     ))
+    println("[downToProgressionUsesJvmFactory]")
+    caseDownToProgressionUsesJvmFactory()
     println("[steppedRangeAndProgressionExpressions]")
     officialCollectionAppendResults.clear()
     caseSteppedRangeAndProgressionExpressions()
@@ -248,4 +349,27 @@ fun main() {
     freshGenericArraySortByCompilesAndRunsRows.clear()
     caseGenericArraySortByCompilesAndRuns()
     check(freshGenericArraySortByCompilesAndRunsRows == listOf("[2, 1]", "[2, 1]", "[bb, a, c]"))
+
+    println("[m20_arrays_text_and_boxed_values]")
+    caseM20ArraysTextAndBoxedValues()
+}
+
+private fun caseM20ArraysTextAndBoxedValues() {
+    println(arrayOf("a", "bb", "c").groupBy { it.length })
+    println(intArrayOf(1, 2, 3).associate { it to it * 2 })
+    println(charArrayOf('a', 'b').zip(listOf(1, 2)))
+    println(uintArrayOf(0u, UInt.MAX_VALUE, 1u).groupBy { it > 0u })
+    println(ubyteArrayOf(0u, 255u).associateWith { it.toInt() })
+    println(ushortArrayOf(0u, 65535u).partition { it > 0u })
+    val chars: CharSequence = StringBuilder("abcd")
+    val parts = chars.partition { it < 'c' }; println(parts); println(parts.first.javaClass.name)
+    val strings = "abcd".partition { it < 'c' }; println(strings); println(strings.first.javaClass.name)
+    println("abca".groupBy { it }); println("abc".associate { it to it.code })
+    println("abc".zip("XY")); println("abc".zip("XY") { a, b -> "$a$b" })
+    println(intArrayOf(1, 2, 3).joinToString()); println(arrayOf("a", "b").joinToString { it.uppercase() })
+    val array = uintArrayOf(1u, UInt.MAX_VALUE); val sequence = array.asSequence(); array[0] = 2u
+    println(sequence.toList()); println(array.joinToString())
+    println("a界".asSequence().map { it.code }.joinToString())
+    println(arrayOf(1, 2).asSequence().toList()); println(charArrayOf('a', 'b').asSequence().toList())
+    val elements = arrayOf(1, 2); val seq = sequenceOf(*elements, 3); elements[0] = 9; println(seq.toList())
 }
