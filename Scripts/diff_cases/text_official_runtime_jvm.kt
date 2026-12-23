@@ -3,6 +3,8 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
 import kotlin.coroutines.*
+import kotlin.text.lastIndex
+import kotlin.text.lastIndex as textLastIndex
 import kotlin.text.compareTo
 import kotlin.text.compareTo as compareText
 
@@ -400,7 +402,38 @@ private fun caseKotlinStringInternUsesJDKMethod() {
     checkTextOfficial("already".intern() === "already", "true")
 }
 
+private fun caseDeclaredCharSequenceLastIndex() {
+    val sequence: CharSequence = StringBuilder("a😀")
+    println("[char_sequence_last_index] " + sequence.lastIndex + ":" + "".lastIndex)
+    var visits = 0
+    fun read(value: CharSequence?): CharSequence? {
+        visits++
+        return value
+    }
+    println("[char_sequence_last_index_safe] " + read(sequence)?.textLastIndex + ":" + read(null)?.textLastIndex + ":" + visits)
+    fun String.lastIndex(): Int = 87
+    println("[char_sequence_last_index_local] " + "abc".lastIndex())
+}
+
+private fun caseCharSequenceRangeSlices() {
+    val receiver: CharSequence = StringBuilder("abcdef")
+    val missing: CharSequence? = null
+    val range = 1..3
+    println(receiver.substring(range = range))
+    println(receiver.subSequence(range = range))
+    println(receiver.substring(2 until 2))
+    println(missing?.subSequence(range))
+    println(lexicalRangeSlice(receiver, range))
+}
+private fun lexicalRangeSlice(receiver: CharSequence, range: IntRange): String {
+    fun CharSequence.substring(range: IntRange): String = "local:" + range.first
+    return receiver.substring(range)
+}
+
 fun main() {
+    caseDeclaredCharSequenceLastIndex()
+    println("[char_sequence_range_slices]")
+    caseCharSequenceRangeSlices()
     println("[stringComparisonThroughAlias]")
     caseStringComparisonThroughAlias()
     println("[m19BuilderAndInlineText]")
