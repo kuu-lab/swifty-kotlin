@@ -6,6 +6,7 @@ import java.util.NoSuchElementException as JavaNoSuchElementException
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
+import java.util.Arrays
 import java.util.Collections
 import java.util.Comparator
 import java.util.Optional
@@ -178,6 +179,36 @@ private fun caseJavaStreamOptionalBounds() {
     println(Optional.ofNullable<String>(null).isEmpty())
 }
 
+private fun <T> arraySliceStream(values: Array<out T>, start: Int, end: Int): Stream<T> =
+    Arrays.stream(values, start, end)
+
+private fun <T> materializeStream(stream: Stream<T>): Array<Any?> = stream.toArray()
+
+private fun caseJavaGenericStreamArrayMaterialization() {
+    val values = arrayOf<String?>("before", null, "inside", "after")
+    val selected = arraySliceStream(values, 1, 3)
+    println(materializeStream(selected).joinToString())
+    try {
+        selected.count()
+        println("second: missed")
+    } catch (e: IllegalStateException) {
+        println("second: rejected")
+    }
+    println(materializeStream(arraySliceStream(values, 2, 2)).size)
+    try {
+        arraySliceStream(values, -1, 2)
+        println("bounds: missed")
+    } catch (e: IndexOutOfBoundsException) {
+        println("bounds: rejected")
+    }
+    val boxed: Array<Any?> = materializeStream(Stream.of<Any?>(Long.MIN_VALUE, 17, null, "tail"))
+    println(boxed.joinToString())
+    println(boxed[0] is Long)
+    println(boxed[1] is Int)
+    println(boxed[2] == null)
+    println(materializeStream(Stream.empty<String>()).size)
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -324,6 +355,8 @@ fun main() {
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
     println("[java_stream_optional_bounds]")
     caseJavaStreamOptionalBounds()
+    println("[java_generic_stream_array_materialization]")
+    caseJavaGenericStreamArrayMaterialization()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
     println("[artifact_java_illegal_argument_alias]")

@@ -115,7 +115,9 @@ inputs into executable suites.
   coverage with official and self-hosted runtimes. Inlined grouping
   operations and entry-to-pair output live in `collections_jvm.kt`;
   the strict suites still cover concrete grouping destinations, collection
-  runtime overloads, backed views, and boxed and unboxed iterator entry points.
+  runtime overloads, backed views, and boxed and unboxed iterator entry points. The JAR lane
+  also covers stdlib calls (including deferred coroutine creation and one-shot
+  resume) whose original JAR/runtime pairing must not become class emission.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.

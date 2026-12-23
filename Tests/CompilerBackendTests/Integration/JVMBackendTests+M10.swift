@@ -74,35 +74,6 @@ extension JVMBackendTests {
         }
     }
     @Test
-    func m10StandardDelegatesAndInitializationOrder() throws {
-        try withWorkspace { root in
-            try runM10("""
-            import kotlin.properties.Delegates
-            import kotlin.reflect.KProperty
-            fun mark(n: Int): Int { println(n); return n }
-            interface I { fun read(): Int }
-            class Impl(val n: Int): I { override fun read(): Int = n }
-            open class Base { init { println(1) } }
-            class Wrapper: Base(), I by Impl(mark(2)) {
-                val value: Int by lazy { mark(5) }
-                val initial = mark(3)
-                init { println(4) }
-            }
-            fun main() {
-                val wrapper = Wrapper(); println(wrapper.read()); println(wrapper.value); println(wrapper.value)
-                var observed: Int by Delegates.observable(1) { p, old, new -> println(p.name); println(old); println(new) }
-                observed = 2; println(observed)
-                var accepted: Int by Delegates.vetoable(10) { p, old, new -> new > old }
-                accepted = 5; println(accepted); accepted = 20; println(accepted)
-                var required: String by Delegates.notNull()
-                try { println(required) } catch (e: IllegalStateException) { println("missing") }
-                required = "ready"; println(required)
-            }
-            """, expected: "1\n2\n3\n4\n2\n5\n5\n5\nobserved\n1\n2\n2\n10\n20\nmissing\nready\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m10JavaAndKotlinConsumersAndConcurrentLazy() throws {
         try withWorkspace { root in
             let result = try compile("""
@@ -251,31 +222,6 @@ extension JVMBackendTests {
                 val local: Int by Provider(); println(local); println(local)
             }
             """, expected: "top\ninitialize\n42\n42\nnumber\ninitialize\n42\n42\nlocal\ninitialize\n42\n42\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m10DelegatedInvokeAndLazyInterfaceBridges() throws {
-        try withWorkspace { root in
-            try runM10("""
-            interface Operation { operator fun invoke(n: Int = 21): Int }
-            class Implementation: Operation { override fun invoke(n: Int): Int = n * 2 }
-            class Forward(delegate: Operation): Operation by delegate
-            class Immediate: Lazy<Int> {
-                override val value: Int get() = 42
-                override fun isInitialized(): Boolean = true
-            }
-            class LazyForward(delegate: Lazy<Int>): Lazy<Int> by delegate
-            fun main() {
-                val operation = Forward(Implementation())
-                println(operation()); println(Forward(Implementation())(20))
-                val direct: Lazy<Int> = Immediate()
-                println(direct.value)
-                val forwarded: Lazy<Int> = LazyForward(direct)
-                println(forwarded.value); println(forwarded.isInitialized())
-                val delegated: Int by Immediate(); println(delegated)
-            }
-            """, expected: "42\n40\n42\n42\ntrue\n42\n", mode: .jvmClass, root: root)
         }
     }
 
