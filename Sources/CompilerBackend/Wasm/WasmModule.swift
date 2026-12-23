@@ -178,6 +178,9 @@ struct WasmCode {
     mutating func i32Load8U(offset: UInt64 = 0) {
         op(0x2D); u(0); u(offset)
     }
+    mutating func i32Load16U(offset: UInt64 = 0) {
+        op(0x2F); u(0); u(offset)
+    }
     mutating func i32Store8(offset: UInt64 = 0) {
         op(0x3A); u(0); u(offset)
     }

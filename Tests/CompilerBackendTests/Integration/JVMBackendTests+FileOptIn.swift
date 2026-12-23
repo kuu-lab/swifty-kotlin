@@ -32,6 +32,51 @@ extension JVMBackendTests {
         #expect(errors.contains { $0.message.contains("'kotlin.contracts.ExperimentalExtendedContracts'") })
     }
 
+    @Test
+    func mapNullAwareLookupKeepsOptInAndInlineContracts() {
+        let scenarios: [(source: String, code: String, count: Int)] = [
+            ("""
+            fun main() {
+                val values = mutableMapOf<String, Int?>()
+                values.getOrElseIfNull("x") { 1 }
+                values.getOrElseIfMissing("x") { 2 }
+                values.getOrPutIfNull("x") { 3 }
+                values.getOrPutIfMissing("x") { 4 }
+            }
+            """, "KSWIFTK-SEMA-OPT-IN", 4),
+            ("""
+            @file:OptIn(ExperimentalStdlibApi::class)
+            fun badNull(values: MutableMap<String, Int?>): Int {
+                values.getOrPutIfNull("x") { return 1 }
+                return 2
+            }
+            fun badMissing(values: MutableMap<String, Int?>): Int {
+                values.getOrPutIfMissing("x") { return 3 }
+                return 4
+            }
+            """, "KSWIFTK-SEMA-0042", 2),
+            ("""
+            @file:OptIn(ExperimentalStdlibApi::class)
+            fun bad(values: Map<String, Int?>): Int {
+                val assigned: Int
+                values.getOrElseIfMissing("x") { assigned = 1; 2 }
+                return assigned
+            }
+            """, "KSWIFTK-SEMA-0031", 1)
+        ]
+        for (index, scenario) in scenarios.enumerated() {
+            let path = "MapNullAwareDiagnostic\(index).kt"
+            let options = CompilerOptions(
+                moduleName: "MapNullAwareDiagnostics", inputs: [path], outputPath: "/dev/null",
+                emit: .jvmClass, target: .hostDefault(), includeStdlib: false
+            )
+            let frontend = CompilerDriver().runFrontend(options: options, inMemorySources: [path: Data(scenario.source.utf8)])
+            let errors = frontend.diagnostics.filter { $0.severity == .error }
+            #expect(errors.count == scenario.count)
+            #expect(errors.allSatisfy { $0.code == scenario.code })
+        }
+    }
+
 
     @Test
     func fileOptInIsLimitedToItsFileAndMarkers() throws {

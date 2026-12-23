@@ -78,6 +78,16 @@ private fun caseKotlinAutoCloseableAlias() {
     closeNullableAutoCloseable(AutoCloseable { println("factory") })
 }
 
+private class InheritedIOCloseable : java.io.Closeable {
+    override fun close() { println("inherited-close") }
+}
+
+private fun useAsAutoCloseable(resource: java.io.Closeable): kotlin.AutoCloseable = resource
+
+private fun caseCloseableInheritsAutoCloseable() {
+    useAsAutoCloseable(InheritedIOCloseable()).close()
+}
+
 private fun caseNumericIncDecOperatorsUseBundledStdlib() {
     println(1.inc())
     println(1.dec())
@@ -116,6 +126,8 @@ private fun caseCharIncDecOperatorsUseBundledStdlib() {
 }
 
 fun main() {
+    println("[java_closeable_inherits_auto_closeable]")
+    caseCloseableInheritsAutoCloseable()
     println("[kotlin_auto_closeable_alias]")
     caseKotlinAutoCloseableAlias()
     println("[big_decimal_alias_and_reference]")
