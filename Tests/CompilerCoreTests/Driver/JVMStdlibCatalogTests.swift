@@ -5,6 +5,15 @@ import Testing
 
 struct JVMStdlibCatalogTests {
     @Test
+    func charDigitConversionsUseTheirPackagedSourceAndRuntimeFacade() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/char-digit-functions.kt" })
+        #expect(declaration.path == "kotlin/text/CharsDigits.kt")
+        #expect(declaration.runtimeFacade == "kotlin/text/CharsKt")
+        #expect(declaration.excludeFromStdlibBuild)
+    }
+
+    @Test
     func declarationsArePackagedSeparatelyFromCompiledBodies() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         #expect(manifest.commonSources.contains("kotlin/Function.kt"))
