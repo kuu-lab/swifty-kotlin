@@ -19,11 +19,39 @@ class ByteArray(size: Int) { val size: Int get() = 0; operator fun get(index: In
 fun byteArrayOf(vararg elements: Byte): ByteArray = null!!
 class ShortArray(size: Int) { val size: Int get() = 0; operator fun get(index: Int): Short = null!!; operator fun set(index: Int, value: Short) {} }
 fun shortArrayOf(vararg elements: Short): ShortArray = null!!
-class UIntArray(size: Int) { val size: Int get() = 0; operator fun get(index: Int): UInt = null!!; operator fun set(index: Int, value: UInt) {} }
+class UIntArray(size: Int) {
+    val size: Int get() = 0
+    operator fun get(index: Int): UInt = null!!
+    operator fun set(index: Int, value: UInt) {}
+
+    @kotlin.internal.InlineOnly
+    inline fun isEmpty(): Boolean = this.size == 0
+}
 fun uintArrayOf(vararg elements: UInt): UIntArray = null!!
-class ULongArray(size: Int) { val size: Int get() = 0; operator fun get(index: Int): ULong = null!!; operator fun set(index: Int, value: ULong) {} }
+class ULongArray(size: Int) {
+    val size: Int get() = 0
+    operator fun get(index: Int): ULong = null!!
+    operator fun set(index: Int, value: ULong) {}
+
+    @kotlin.internal.InlineOnly
+    inline fun isEmpty(): Boolean = this.size == 0
+}
 fun ulongArrayOf(vararg elements: ULong): ULongArray = null!!
-class UByteArray(size: Int) { val size: Int get() = 0; operator fun get(index: Int): UByte = null!!; operator fun set(index: Int, value: UByte) {} }
+class UByteArray(size: Int) {
+    val size: Int get() = 0
+    operator fun get(index: Int): UByte = null!!
+    operator fun set(index: Int, value: UByte) {}
+
+    @kotlin.internal.InlineOnly
+    inline fun isEmpty(): Boolean = this.size == 0
+}
 fun ubyteArrayOf(vararg elements: UByte): UByteArray = null!!
-class UShortArray(size: Int) { val size: Int get() = 0; operator fun get(index: Int): UShort = null!!; operator fun set(index: Int, value: UShort) {} }
+class UShortArray(size: Int) {
+    val size: Int get() = 0
+    operator fun get(index: Int): UShort = null!!
+    operator fun set(index: Int, value: UShort) {}
+
+    @kotlin.internal.InlineOnly
+    inline fun isEmpty(): Boolean = this.size == 0
+}
 fun ushortArrayOf(vararg elements: UShort): UShortArray = null!!

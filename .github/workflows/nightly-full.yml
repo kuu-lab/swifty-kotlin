@@ -131,13 +131,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
-      # Keep nightly's full incremental build cache separate from the CAS
-      # consumed by pull_request and merge_group jobs.
-      - name: Publish Swift compilation CAS for CI
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.ref == 'refs/heads/master' }}
-        uses: ./.github/actions/setup-swift-compilation-cache
-        with:
-          publish: "true"
 
   verify-core:
     name: Verification 1/5 (CompilerCore and Smoke, shard ${{ matrix.shard_label }}/8)
@@ -381,11 +374,14 @@ jobs:
         if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: |
           bash Scripts/shard_swift_tests.sh \
-            --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests \
+            --mode static --require-matches --tests-dir Tests/RuntimeTests --exclude-subdirectory Parallel --target-prefix RuntimeTests \
             -- --no-parallel $SWIFT_XSWIFTC_FLAGS
-      - name: Run RuntimeTestsParallel with strict concurrency warnings
+      - name: Run RuntimeTests parallel cohort with strict concurrency warnings
         if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
-        run: bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\.' $SWIFT_XSWIFTC_FLAGS
+        run: |
+          bash Scripts/shard_swift_tests.sh \
+            --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel --target-prefix RuntimeTests \
+            -- $SWIFT_XSWIFTC_FLAGS
       - name: Run KSwiftKCLITests with strict concurrency warnings
         if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\.' $SWIFT_XSWIFTC_FLAGS
@@ -402,8 +398,8 @@ jobs:
             echo 'KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 bash Scripts/build_swift_tests.sh -j "$worker_count" $SWIFT_XSWIFTC_FLAGS'
             echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/shard_swift_tests.sh --mode dynamic --require-matches --continue-on-failure --list-filter '^CompilerBackendTests\\.' --target-prefix CompilerBackendTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"
             if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo 'SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS="$worker_count" bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests -- --no-parallel $SWIFT_XSWIFTC_FLAGS'
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\\.' $SWIFT_XSWIFTC_FLAGS"
+              echo 'SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS="$worker_count" bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests --exclude-subdirectory Parallel --target-prefix RuntimeTests -- --no-parallel $SWIFT_XSWIFTC_FLAGS'
+              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel --target-prefix RuntimeTests -- $SWIFT_XSWIFTC_FLAGS"
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\\.' $SWIFT_XSWIFTC_FLAGS"
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^LSPServerTests\\.' $SWIFT_XSWIFTC_FLAGS"
             fi
@@ -440,7 +436,7 @@ jobs:
       - name: Build release kswiftc
         env:
           SWIFT_BUILD_JOBS: "4"
-          SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+          SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency -Xswiftc -gline-tables-only -Xcc -gline-tables-only -Xlinker --compress-debug-sections=zstd
         run: swift build -c release --product kswiftc -j "$SWIFT_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
       - name: Build packaged Native stdlib
         run: |
@@ -461,6 +457,11 @@ jobs:
           archive_path="$RUNNER_TEMP/$archive_name"
           release_bin_dir="$(swift build -c release --show-bin-path)"
           test -x "$release_bin_dir/kswiftc"
+          if command -v llvm-strip >/dev/null 2>&1; then
+            llvm-strip --strip-debug "$release_bin_dir/kswiftc"
+          elif command -v strip >/dev/null 2>&1; then
+            strip --strip-debug "$release_bin_dir/kswiftc"
+          fi
           tar -I 'zstd -T0 -1' -cf "$archive_path" -C "$release_bin_dir" .
           (
             cd "$RUNNER_TEMP"

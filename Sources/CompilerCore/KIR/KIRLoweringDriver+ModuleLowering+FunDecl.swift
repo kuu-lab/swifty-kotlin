@@ -74,7 +74,16 @@ extension KIRLoweringDriver {
         // also passing its context receivers as arguments, producing invalid IR.
         let isContextIntrinsic = function.isInline
             && sema.symbols.symbol(symbol)?.fqName == KnownCompilerNames(interner: shared.interner).kotlinContextFQName
-        let isInlineOnly = explicitlyInlineOnly || (!function.isInline && autoInline) || isContextIntrinsic
+        // Auto-inlining is an optimization, not a restriction of the public
+        // Native library ABI. A separately compiled consumer may take a callable
+        // reference or otherwise need the ordinary entry point.
+        let needsPublicLibraryBody = compilationCtx.options.emit == .library
+            && !compilationCtx.options.target.isWasm
+            && compilationCtx.sourceManager.origin(of: function.range.start.file) == .user
+            && sema.symbols.symbol(symbol)?.visibility == .public
+        let isInlineOnly = explicitlyInlineOnly
+            || (!function.isInline && autoInline && !needsPublicLibraryBody)
+            || isContextIntrinsic
         let kirID = arena.appendDecl(.function(KIRFunction(
             symbol: symbol, name: function.name, params: params,
             returnType: returnType, body: Array(body),
