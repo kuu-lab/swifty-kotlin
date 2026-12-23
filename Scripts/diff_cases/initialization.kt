@@ -2,6 +2,23 @@ import java.nio.charset.Charset
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
 
+// A source declaration named like the stdlib class must keep its own constructor.
+class ArrayList(val value: Int)
+
+private fun caseUserArrayListConstructor() {
+    println(ArrayList(7).value)
+}
+
+enum class Color { RED, GREEN, BLUE }
+
+private fun caseEnumValueOfAndValues() {
+    println(enumValueOf<Color>("GREEN"))
+    val values = enumValues<Color>()
+    println(values.size)
+    println(values.get(0))
+    println(values.get(1))
+}
+
 private val initializationEvents = mutableListOf<String>()
 
 private fun recordInitialization(name: String): String {
@@ -1197,6 +1214,10 @@ private object SecondaryDelegatingDefaultObject : SecondaryDelegatingDefaultBase
 private fun caseSecondaryConstructorDefaultInObjectSuperCall(): String =
     object : SecondaryDelegatingDefaultBase() {}.args
 
+private fun caseFixtureBasicHello() {
+    println("hello")
+}
+
 private var packageStoreCount = 0
 private var packageStoreEffects = 0
 private fun packageStoreSeed(): Int { packageStoreEffects += 1; return 4 }
@@ -1223,6 +1244,8 @@ private fun casePackagePropertyStores(): String {
 }
 
 fun main() {
+    println("[basic_hello]")
+    caseFixtureBasicHello()
     println("[package_property_stores] ${casePackagePropertyStores()}")
     println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
@@ -1297,6 +1320,10 @@ fun main() {
     caseNestedObjectIfaceSuperCtor()
     println("[nested_object_first_member_access]")
     caseNestedObjectFirstMemberAccess()
+    println("[enum_value_of_and_values]")
+    caseEnumValueOfAndValues()
+    println("[user_array_list_constructor]")
+    caseUserArrayListConstructor()
     println("[enum_entries_index_minimal_repro] ${caseEnumEntriesIndexMinimalRepro()}")
     println("[enum_entries_index_receiver_shapes]")
     caseEnumEntriesIndexReceiverShapes()

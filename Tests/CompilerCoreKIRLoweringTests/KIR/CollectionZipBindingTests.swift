@@ -4,14 +4,15 @@ import Testing
 
 @Suite
 struct CollectionZipBindingTests {
-    @Test(arguments: ["List", "Set"])
-    func selectedPairZipUsesKotlinOnConcreteReceivers(_ family: String) throws {
+    @Test(arguments: ["List", "Set", "Array", "Iterable", "Collection"], [false, true])
+    func selectedPairZipUsesKotlinAndUnboundCallsKeepTheBridge(_ family: String, arrayRHS: Bool) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let interner = fixture.interner
         let range = makeRange()
         func nominalType(_ name: String) -> TypeID {
             let symbol = defineSemanticSymbol(
-                in: fixture, kind: .interface, fqName: ["kotlin", "collections", name]
+                in: fixture, kind: .interface,
+                fqName: name == "Array" ? ["kotlin", name] : ["kotlin", "collections", name]
             )
             return fixture.types.make(
                 .classType(ClassType(classSymbol: symbol, args: [.invariant(fixture.types.stringType)], nullability: .nonNull))
@@ -20,7 +21,8 @@ struct CollectionZipBindingTests {
         let concrete = nominalType(family)
         let iterable = nominalType("Iterable")
         let receiver = appendTypedExpr(.intLiteral(0, range), type: concrete, fixture: fixture)
-        let other = appendTypedExpr(.intLiteral(1, range), type: concrete, fixture: fixture)
+        let otherType = arrayRHS ? (family == "Array" ? concrete : nominalType("Array")) : iterable
+        let other = appendTypedExpr(.intLiteral(1, range), type: otherType, fixture: fixture)
         let loweredReceiver = fixture.kirArena.appendTemporary(type: concrete)
         let calleeName = interner.intern("zip")
         let args = [CallArgument(expr: other)]
@@ -48,13 +50,17 @@ struct CollectionZipBindingTests {
                 loweredReceiverOverride: loweredReceiver
             )
             let last = try #require(instructions.last)
-            guard case let .call(symbol, name, arguments, returned, _, _, _, _) = last else {
+            guard case let .call(symbol, name, arguments, returned, canThrow, thrown, _, _) = last else {
                 Issue.record("Expected a direct pair-zip call")
                 return (nil, calleeName)
             }
             #expect(arguments.count == 2)
             #expect(arguments.first == loweredReceiver)
             #expect(returned == result)
+            if selected == nil || fixture.symbols.isSyntheticStubSymbol(selected ?? .invalid) {
+                #expect(!canThrow)
+                #expect(thrown == nil)
+            }
             return (symbol, name)
         }
 
@@ -62,15 +68,23 @@ struct CollectionZipBindingTests {
         #expect(fallbackSymbol == nil)
         #expect(interner.resolve(fallbackName) == "__kk_list_zip")
 
+        let synthetic = defineSemanticSymbol(
+            in: fixture, kind: .function, fqName: ["kotlin", "collections", "syntheticZip"], flags: .synthetic
+        )
+        let signature = FunctionSignature(
+            receiverType: iterable, parameterTypes: [iterable], returnType: fixture.types.anyType
+        )
+        fixture.symbols.setFunctionSignature(signature, for: synthetic)
+        let (syntheticSymbol, syntheticName) = try lower(withBinding: synthetic)
+        #expect(syntheticSymbol == nil)
+        #expect(syntheticName == fallbackName)
+
         let source = fixture.symbols.define(
             kind: .function, name: calleeName,
             fqName: [interner.intern("kotlin"), interner.intern("collections"), calleeName],
             declSite: range, visibility: .public
         )
-        fixture.symbols.setFunctionSignature(
-            FunctionSignature(receiverType: iterable, parameterTypes: [iterable], returnType: fixture.types.anyType),
-            for: source
-        )
+        fixture.symbols.setFunctionSignature(signature, for: source)
         for recovered in [false, true] {
             let (symbol, name) = try lower(withBinding: source, recovered: recovered)
             #expect(symbol == source)
