@@ -5849,7 +5849,21 @@ private fun caseCollectionZip() {
     }
 }
 
+private class CollectionMarkerImpl : RandomAccess
+private class CollectionMarkerPlain
+private fun acceptsCollectionMarker(value: RandomAccess): Boolean = value is CollectionMarkerImpl
+private fun isCollectionMarker(value: Any): Boolean = value is RandomAccess
+
+private fun caseRandomAccessMarkerNominalDeclaration() {
+    println(acceptsCollectionMarker(CollectionMarkerImpl()))
+    println(isCollectionMarker(CollectionMarkerImpl()))
+    println(isCollectionMarker(CollectionMarkerPlain()))
+    println(isCollectionMarker(arrayListOf(1, 2)))
+}
+
 fun main() {
+    println("[random_access_marker_nominal_declaration]")
+    caseRandomAccessMarkerNominalDeclaration()
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")

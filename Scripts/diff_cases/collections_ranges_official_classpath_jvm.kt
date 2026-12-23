@@ -367,7 +367,20 @@ private fun caseCollectionAggregates() {
     )
 }
 
+private class JvmCollectionMarker : RandomAccess
+private fun markerToJava(value: RandomAccess): java.util.RandomAccess = value
+private fun markerFromJava(value: java.util.RandomAccess): RandomAccess = value
+
+private fun caseJvmRandomAccessTypealias() {
+    val marker: RandomAccess = JvmCollectionMarker()
+    println(markerToJava(marker) is JvmCollectionMarker)
+    println(markerFromJava(java.util.ArrayList<Int>()) is java.util.ArrayList<*>)
+    println((java.util.LinkedList<Int>() as Any) is RandomAccess)
+}
+
 fun main() {
+    println("[random_access_jdk_typealias]")
+    caseJvmRandomAccessTypealias()
     println("[collection_aggregates]")
     caseCollectionAggregates()
     println("[closedFloatingPointRangesSupportContains]")
