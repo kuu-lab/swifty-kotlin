@@ -8,33 +8,22 @@ extension LeanParser {
         case entry(key: TypeID, value: TypeID)
     }
 
-    private typealias ComputeCollectionFallbackElement = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
-    private static let collectionFallbackElementEntry = featureSymbol(
-        "kswiftk_lean_parser_collection_fallback_element", as: ComputeCollectionFallbackElement.self
-    )
-
     static func collectionFallbackElement(_ words: [UInt64]) -> CollectionFallbackElement {
-        guard let entry = collectionFallbackElementEntry else {
+        guard wordTransport != nil else {
             preconditionFailure("Lean collection fallback element binding is unavailable")
         }
-        var result: [UInt64] = [0, 0]
-        let count = words.withUnsafeBufferPointer { input in
-            result.withUnsafeMutableBufferPointer { output in
-                entry(input.baseAddress!, input.count, output.baseAddress!, output.count)
-            }
+        guard let result = runScan(CollectionFallbackElementFFIInput(words: words)) else {
+            preconditionFailure("Lean collection fallback element binding failed")
         }
-        guard let first = UInt32(exactly: result[0]) else {
+        guard let first = UInt32(exactly: result.first) else {
             preconditionFailure("Lean collection fallback returned an invalid TypeID")
         }
         let type = TypeID(rawValue: Int32(bitPattern: first))
-        switch count {
+        switch result.count {
         case 1:
             return .element(type)
         case 2:
-            guard let second = UInt32(exactly: result[1]) else {
+            guard let second = UInt32(exactly: result.second) else {
                 preconditionFailure("Lean collection fallback returned an invalid Map.Entry value TypeID")
             }
             return .entry(key: type, value: TypeID(rawValue: Int32(bitPattern: second)))
@@ -45,47 +34,25 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias CollectionLiteralOfInvalidSite = @convention(c) (UInt8) -> UInt8
-
-    private static let collectionLiteralOfInvalidSiteEntry = featureSymbol(
-        "kswiftk_lean_parser_collection_literal_of_invalid_site", as: CollectionLiteralOfInvalidSite.self
-    )
-
-    private static let collectionLiteralOfTargetsEntry = featureSymbol(
-        "kswiftk_lean_parser_collection_literal_of_targets", as: WordPlan.self
-    )
-
     static func collectionLiteralOfInvalidSite(isCompanionMember: Bool) -> Bool {
-        guard let entry = collectionLiteralOfInvalidSiteEntry else {
-            preconditionFailure("Missing Lean collection literal 'of' declaration check")
-        }
-        switch entry(isCompanionMember ? 1 : 0) {
-        case 0: return false
-        case 1: return true
-        default: preconditionFailure("Lean collection literal 'of' declaration check failed")
-        }
+        requireLeanResult(bindings?.scalars.collectionLiteralOfInvalidSite.call(
+            CollectionLiteralOfInvalidSiteInput(isCompanionMember: isCompanionMember)
+        )).invalid
     }
 
     static func collectionLiteralOfDiagnosticTargets(_ members: [FunDecl], interner: StringInterner) -> [Int] {
         guard !members.isEmpty else { return [] }
-        guard let entry = collectionLiteralOfTargetsEntry else {
-            preconditionFailure("Missing Lean collection literal 'of' overload check")
-        }
-
         let input: [UInt64] = members.map { member in
             let hasOfName: UInt64 = interner.resolve(member.name) == "of" ? 1 : 0
             let hasOperator: UInt64 = member.modifiers.contains(.operator) ? 2 : 0
             let hasVararg: UInt64 = member.valueParams.contains(where: \.isVararg) ? 4 : 0
             return hasOfName | hasOperator | hasVararg
         }
-        var output = [UInt64](repeating: 0, count: members.count)
-        let written = input.withUnsafeBufferPointer { source in
-            output.withUnsafeMutableBufferPointer { target in
-                entry(source.baseAddress!, source.count, target.baseAddress!, target.count)
-            }
+        guard let result = runScan(CollectionLiteralOfFFIInput(words: input)) else {
+            preconditionFailure("Lean collection literal 'of' overload check failed")
         }
-        precondition(written <= UInt64(members.count), "Lean collection literal 'of' overload check failed")
-        return output.prefix(Int(written)).map { index in
+        precondition(result.indices.count <= members.count, "Lean collection literal 'of' overload check failed")
+        return result.indices.map { index in
             precondition(index < UInt64(members.count), "Invalid Lean collection literal 'of' diagnostic target")
             return Int(index)
         }
@@ -300,25 +267,11 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias SourceBackedFlatMapOverloadPlan = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
-    private static let sourceBackedFlatMapOverloadEntry = featureSymbol(
-        "kswiftk_lean_parser_source_backed_flat_map_overload",
-        as: SourceBackedFlatMapOverloadPlan.self
-    )
-
     static func sourceBackedFlatMapOverload(_ input: [UInt64]) -> UInt64? {
-        guard let entry = sourceBackedFlatMapOverloadEntry, input.count >= 3 else { return nil }
-        var output = [UInt64.max]
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count == 1 else { return nil }
-        return output[0]
+        guard input.count >= 3,
+              let result = runScan(SourceBackedFlatMapOverloadTypedInput(words: input)),
+              result.valid else { return nil }
+        return result.selected
     }
 }
 
@@ -702,13 +655,8 @@ extension LeanParser {
 // MARK: - MemberTransformInference
 
 extension LeanParser {
-    private typealias MemberTransformInferenceEntry = @convention(c) (
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
-    ) -> UInt32
-
-    private static let memberTransformInferenceEntry = featureSymbol(
-        "kswiftk_lean_member_transform_inference", as: MemberTransformInferenceEntry.self
-    )
+    private static let memberTransformInferencePlan =
+        MemberTransformInferencePlanScalar(resolve: resolveFeatureSymbol)
 
     static func memberTransformInference(
         operation: UInt8,
@@ -719,18 +667,20 @@ extension LeanParser {
         isFallback: UInt8,
         emittedError: UInt8
     ) -> UInt32 {
-        guard let decide = memberTransformInferenceEntry else {
+        guard let plan = memberTransformInferencePlan else {
             preconditionFailure("Lean member transform inference is unavailable")
         }
-        return decide(
-            operation,
-            expectedUseful,
-            expectedSequence,
-            iterableAvailable,
-            sequenceAvailable,
-            isFallback,
-            emittedError
+        let input = MemberTransformInferencePlanInput(
+            operation: operation,
+            expectedUseful: expectedUseful,
+            expectedSequence: expectedSequence,
+            iterableAvailable: iterableAvailable,
+            sequenceAvailable: sequenceAvailable,
+            isFallback: isFallback,
+            emittedError: emittedError
         )
+        // Preserve the prior bridge sentinel on thread preparation failure.
+        return plan.call(input)?.packedPlan ?? .max
     }
 }
 
