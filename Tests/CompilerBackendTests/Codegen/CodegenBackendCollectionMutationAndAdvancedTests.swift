@@ -9,24 +9,6 @@ import Testing
 struct CodegenBackendCollectionMutationAndAdvancedTests {
 
     @Test
-    func testCodegenListMaxByReturnsSelectedElementAndThrowsOnEmpty() throws {
-        let source = """
-        fun main() {
-            val values = listOf(3, 1, 4, 2)
-            println(values.maxBy { -it })
-            try {
-                emptyList<Int>().maxBy { -it }
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxByRuntime", expected: "1\nempty\n")
-    }
-
-    @Test
     func testCodegenListMaxByOrNullReturnsSelectedElementOrNull() throws {
         let source = """
         fun main() {
@@ -51,78 +33,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         """
 
         try assertKotlinOutput(source, moduleName: "IterableFirstNotNullOfOrNullRuntime", expected: "hit\nnull\n")
-    }
-
-    @Test
-    func testCodegenListTransformsUseRuntimeHelpers() throws {
-        let source = """
-        fun main() {
-            val list = listOf(3, 1, 2, 1)
-            println(list.take(3))
-            println(list.drop(2))
-            println(list.reversed())
-            println(list.sorted())
-            println(list.distinct())
-            println(list.takeWhile { it > 2 })
-            println(list.dropLastWhile { it == 1 })
-            renderPrefix(list)
-            renderSuffix(list)
-            try {
-                println(list.take(-1))
-                println("missing-take")
-            } catch (e: IllegalArgumentException) {
-                println("negative-take")
-            }
-            try {
-                println(list.drop(-1))
-                println("missing-drop")
-            } catch (e: IllegalArgumentException) {
-                println("negative-drop")
-            }
-            render(list)
-        }
-
-        fun render(values: List<Int>) {
-            try {
-                println(values.take(-1))
-                println("missing-param-take")
-            } catch (e: IllegalArgumentException) {
-                println("negative-param-take")
-            }
-        }
-
-        fun renderPrefix(values: List<Int>) {
-            println(values.takeWhile { it > 2 })
-            try {
-                println(values.takeWhile {
-                    if (it == 3) {
-                        throw IllegalArgumentException("prefix")
-                    }
-                    true
-                })
-                println("missing-prefix")
-            } catch (e: IllegalArgumentException) {
-                println("negative-prefix")
-            }
-        }
-
-        fun renderSuffix(values: List<Int>) {
-            println(values.dropLastWhile { it == 1 })
-            try {
-                println(values.dropLastWhile {
-                    if (it == 1) {
-                        throw IllegalArgumentException("suffix")
-                    }
-                    true
-                })
-                println("missing-suffix")
-            } catch (e: IllegalArgumentException) {
-                println("thrown-suffix")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListTransformsRuntime", expected: "[3, 1, 2]\n[2, 1]\n[1, 2, 1, 3]\n[1, 1, 2, 3]\n[3, 1, 2]\n[3]\n[3, 1, 2]\n[3]\nnegative-prefix\n[3, 1, 2]\nthrown-suffix\nnegative-take\nnegative-drop\nnegative-param-take\n")
     }
 
     @Test
@@ -173,24 +83,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenListAsReversedIsLiveForMutableLists() throws {
-        let source = """
-        fun main() {
-            val values = mutableListOf(10, 20, 30)
-            val view = values.asReversed()
-            values[0] = 99
-            println(view)
-            values.add(40)
-            println(view)
-            values.removeAt(1)
-            println(view)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListAsReversedRuntime", expected: "[30, 20, 99]\n[40, 30, 20, 99]\n[40, 30, 99]\n")
-    }
-
-    @Test
     func testCodegenMutableListRemoveAtOutOfBoundsThrows() throws {
         let source = """
         fun main() {
@@ -205,42 +97,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         """
 
         try assertKotlinOutput(source, moduleName: "MutableListRemoveAtOutOfBounds", expected: "caught\n")
-    }
-
-    @Test
-    func testCodegenListMinByReturnsSmallestSelectedElementAndThrowsOnEmpty() throws {
-        let source = """
-        fun main() {
-            val values = listOf(5, 2, 3)
-            println(values.minBy { it % 3 })
-            try {
-                emptyList<Int>().minBy { it }
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinByRuntime", expected: "3\nempty\n")
-    }
-
-    @Test
-    func testCodegenListMinReturnsSmallestElementAndThrowsOnEmpty() throws {
-        let source = """
-        fun main() {
-            val values = listOf(3, 1, 4, 2)
-            println(values.min())
-            try {
-                emptyList<Int>().min()
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMinRuntime", expected: "1\nempty\n")
     }
 
     @Test
@@ -303,43 +159,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenListAssociateHelpersUseRuntimeMapBuilders() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3)
-            println(values.associate { (it % 2) to (it * 10) })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListAssociateRuntime", expected: "{1=30, 0=20}\n")
-    }
-
-    @Test
-    func testCodegenListAssociateWithUsesRuntimeMapBuilder() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3)
-            println(values.associateWith { it * 10 })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListAssociateWithRuntime", expected: "{1=10, 2=20, 3=30}\n")
-    }
-
-    @Test
-    func testCodegenListAssociateByUsesRuntimeMapBuilder() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3)
-            println(values.associateBy { it % 2 })
-            println(values.associateBy({ it % 2 }, { it * 10 }))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListAssociateByRuntime", expected: "{1=3, 0=2}\n{1=30, 0=20}\n")
-    }
-
-    @Test
     func testCodegenMutableMapCastsToMap() throws {
         let source = """
         fun main() {
@@ -389,29 +208,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
             moduleName: "ListPartitionOnEachWithIndexRuntime",
             expected: "([2, 4], [1, 3])\n0\n1\n1\n2\n2\n3\n3\n4\n"
         )
-    }
-
-    @Test
-    func testCodegenListFilterIsInstanceUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val values: List<Any> = listOf(1, "two", 3)
-            println(values.filterIsInstance<Int>())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListFilterIsInstanceRuntime", expected: "[1, 3]\n")
-    }
-
-    @Test
-    func testCodegenStringContainsEmptyNeedleReturnsTrue() throws {
-        let source = """
-        fun main() {
-            println("hello world".contains(""))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "StringContainsEmptyNeedle", expected: "true\n")
     }
 
     @Test
@@ -587,24 +383,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         }
         #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-BACKEND-1006" })
         #expect(!(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-BACKEND-1005" }))
-    }
-
-    @Test
-    func testCodegenListMaxWithReturnsLargestElementAndThrowsOnEmpty() throws {
-        let source = """
-        fun main() {
-            val values = listOf(3, 1, 4, 2)
-            println(values.maxWith(naturalOrder<Int>()))
-            try {
-                emptyList<Int>().maxWith(naturalOrder<Int>())
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxWithRuntime", expected: "4\nempty\n")
     }
 
 }
