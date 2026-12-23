@@ -574,6 +574,37 @@ private fun case_list_of() {
     }
 }
 
+private fun casePrimitiveArrayScalarEndpoints() {
+    val bytes = byteArrayOf(-128, 127)
+    val emptyBytes = byteArrayOf()
+    println("${bytes.first()}:${bytes.last()}:${bytes.firstOrNull()}:${bytes.lastOrNull()}:${emptyBytes.firstOrNull()}:${emptyBytes.lastOrNull()}")
+    val shorts = shortArrayOf(-32768, 32767)
+    val emptyShorts = shortArrayOf()
+    println("${shorts.first()}:${shorts.last()}:${shorts.firstOrNull()}:${shorts.lastOrNull()}:${emptyShorts.firstOrNull()}:${emptyShorts.lastOrNull()}")
+    val ints = intArrayOf(-2147483648, 2147483647)
+    val emptyInts = intArrayOf()
+    println("${ints.first()}:${ints.last()}:${ints.firstOrNull()}:${ints.lastOrNull()}:${emptyInts.firstOrNull()}:${emptyInts.lastOrNull()}")
+    val longs = longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE)
+    val emptyLongs = longArrayOf()
+    println("${longs.first()}:${longs.last()}:${longs.firstOrNull()}:${longs.lastOrNull()}:${emptyLongs.firstOrNull()}:${emptyLongs.lastOrNull()}")
+    val floats = floatArrayOf(-0.0f, 0.0f)
+    val emptyFloats = floatArrayOf()
+    println("${floats.first()}:${floats.last()}:${floats.firstOrNull()}:${floats.lastOrNull()}:${emptyFloats.firstOrNull()}:${emptyFloats.lastOrNull()}")
+    val doubles = doubleArrayOf(-0.0, 0.0)
+    val emptyDoubles = doubleArrayOf()
+    println("${doubles.first()}:${doubles.last()}:${doubles.firstOrNull()}:${doubles.lastOrNull()}:${emptyDoubles.firstOrNull()}:${emptyDoubles.lastOrNull()}")
+    val booleans = booleanArrayOf(false, true)
+    val emptyBooleans = booleanArrayOf()
+    println("${booleans.first()}:${booleans.last()}:${booleans.firstOrNull()}:${booleans.lastOrNull()}:${emptyBooleans.firstOrNull()}:${emptyBooleans.lastOrNull()}")
+    val chars = charArrayOf('a', 'z')
+    val emptyChars = charArrayOf()
+    println("${chars.first()}:${chars.last()}:${chars.firstOrNull()}:${chars.lastOrNull()}:${emptyChars.firstOrNull()}:${emptyChars.lastOrNull()}")
+    try { println(byteArrayOf().first()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(longArrayOf().last()) } catch (e: NoSuchElementException) { println(e.message) }
+    val nullable: ShortArray? = null
+    println(nullable?.lastOrNull())
+}
+
 private fun case_list_partition() {
     // Basic partition: even/odd
     val list = listOf(1, 2, 3, 4, 5, 6)
@@ -1011,6 +1042,8 @@ fun main() {
     case_iterable_stable_natural_sort()
     println("[list_of]")
     case_list_of()
+    println("[primitive_array_scalar_endpoints]")
+    casePrimitiveArrayScalarEndpoints()
     println("[primitive_array_to_mutable_list]")
     casePrimitiveArrayToMutableList()
     println("[array_element_at_or_null_inline]")

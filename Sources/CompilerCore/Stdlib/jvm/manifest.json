@@ -659,6 +659,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/collections/PrimitiveArrayEndpoints.kt",
+      "virtualPath": "<kswiftk-jvm>/primitive-array-endpoints.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
       "path": "declarations/ArraySearch.kt",
       "virtualPath": "<kswiftk-jvm>/array-search.kt",
       "excludeFromStdlibBuild": true,
