@@ -9,7 +9,7 @@ sema	^CompilerBackendTests\.CodegenBackendIncrementExpressionPositionTests/testO
 sema	^CompilerBackendTests\.CodegenPhaseTimingTests/reflectionUsesUpdatedSignaturesAndLegacyFallback
 sema	^CompilerBackendTests\.CodegenRuntimeObjectDiscoveryTests/(testPackageRoot|testOverridePackageRoot|testWorkingDirectoryManifestIsNotEvaluated|testDiscovers|testDirectObjects|testBuildDirectory|testFallsBack|testIncludes|testRuntimeABI|testPrefers|testIgnores|testObjectsWithoutManifest|testManifest|testEmptyManifest)
 sema	^CompilerBackendTests\.ConsolePrintPrimitiveLoweringTests/
-sema	^CompilerBackendTests\.DiffStdlibCacheIdentityTests/
+sema	^CompilerBackendTests\.TestStdlibCacheContentAddressingTests/testStdlibEnvironmentIgnoresCIAndShardingNoise
 sema	^CompilerBackendTests\.EnumHashCodeLoweringTests/
 sema	^CompilerBackendTests\.EnumLazyInitGuardExecutionTests/
 sema	^CompilerBackendTests\.GCRootClassificationTests/
@@ -118,7 +118,7 @@ sema	^CompilerCoreFrontendTests\.LocalFunctionHeaderTailLeanTests/
 sema	^CompilerCoreFrontendTests\.LocalNominalHeaderLeanTests/
 sema	^CompilerCoreFrontendTests\.NewlineOperatorTests/newlineBeforeDoWhileConditionContinuesExpression
 sema	^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/
-sema	^CompilerCoreFrontendTests\.PostfixDispatchLeanTests/
+sema	^CompilerCoreFrontendTests\.PostfixExpressionParsingTests/
 sema	^CompilerCoreFrontendTests\.PrimaryConstructorHeaderLeanTests/
 sema	^CompilerCoreFrontendTests\.RawStringLineEndingNormalizationTests/
 sema	^CompilerCoreFrontendTests\.SecondaryConstructorDelegationLeanTests/
@@ -157,7 +157,10 @@ sema	^CompilerCoreKIRLoweringTests\.CollectionHOFRewriteLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.CompanionConstructorInitializationTests/
 sema	^CompilerCoreKIRLoweringTests\.ComparableCharLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.ComparableCharComponentsLeanMigrationTests/
-sema	^CompilerCoreKIRLoweringTests\.ConsolePrintRewriteLeanMigrationTests/
+sema	^CompilerCoreKIRLoweringTests\.ConsolePrintRewriteTests/
+sema	^CompilerCoreKIRLoweringTests\.FloatingPointRangeContainsTests/
+sema	^CompilerCoreKIRLoweringTests\.StringRuntimeDispatchTests/
+sema	^CompilerCoreKIRLoweringTests\.TailResultConversionTests/
 sema	^CompilerCoreKIRLoweringTests\.ConstantCollectorTests/kirReadsOfFoldedFloatingPointPropertiesUseIEEE754
 sema	^CompilerCoreKIRLoweringTests\.CustomIteratorSelectionTests/
 sema	^CompilerCoreKIRLoweringTests\.DelegateHandleStorageContractTests/
@@ -170,7 +173,6 @@ sema	^CompilerCoreKIRLoweringTests\.EnumStringConversionSelectionTests/
 sema	^CompilerCoreKIRLoweringTests\.ErasedBridgeChecksLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSelectorTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSignaturePlannerTests/
-sema	^CompilerCoreKIRLoweringTests\.FloatingPointRangeContainsPlanLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.FlowArgumentClosureLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.FlowBuilderRewriteLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.FlowCollectRoutingLoweringTests/
@@ -212,11 +214,9 @@ sema	^CompilerCoreKIRLoweringTests\.RuntimeBuiltinCalleePlannerTests/(routesChar
 sema	^CompilerCoreKIRLoweringTests\.RuntimeFactorySignatureTests/
 sema	^CompilerCoreKIRLoweringTests\.SpecialBuiltinBarrierDefaultLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.StdlibDelegateKindDetectionTests/
-sema	^CompilerCoreKIRLoweringTests\.StringRuntimeDispatchLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.StringTemplateLoweringLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.SuspendObjectEntryLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.SyntheticCompanionInitializationTests/
-sema	^CompilerCoreKIRLoweringTests\.TailResultConversionLeanMigrationTests/
 sema	^CompilerCoreKIRLoweringTests\.TailrecJoinPruningTests/	env=KSWIFTK_KIR_VERIFY=1
 sema	^CompilerCoreSemaTests\.ArrayClassReferenceTests/
 sema	^CompilerCoreSemaTests\.ComparatorMemberInferenceLeanTests/
@@ -226,9 +226,11 @@ sema	^CompilerCoreSemaTests\.ContractCallSiteEffectsTests/contractInvocationInit
 sema	^CompilerCoreSemaTests\.ContractCallSiteEffectsTests/(conditionalEffectsNarrowOnlyMatchingBranches|typeImplicationsNarrowOnlyMatchingBranches|receiverTypeImplicationsNarrowOnlyTheMatchingBranch|receiverNonNullImplicationsNarrowOnlyTheMatchingBranch|onlyGuaranteedInvocationsInitializeLocals|shadowedLocalDeclarationPreservesExactlyOnceInitialization|nestedCallValInitializedByContractLambdaIsNotReassignment|importedImplicationsNarrowCallArguments|importedReceiverTypeImplicationNarrowsExtensionReceiver)
 sema	^CompilerCoreSemaTests\.DelegateConstraintRefinementTests/
 sema	^CompilerCoreSemaTests\.DelegateReceiverProjectionTests/
-sema	^CompilerCoreSemaTests\.KClassMemberCallLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.KClassMemberCallTests/
+sema	^CompilerCoreSemaTests\.LoopOperatorResolutionTests/
+sema	^CompilerCoreSemaTests\.SuspensionContextTests/
+sema	^CompilerCoreSemaTests\.VtableOverrideMatchingTests/
 sema	^CompilerCoreSemaTests\.LocalFlowStateTests/
-sema	^CompilerCoreSemaTests\.LoopOperatorLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.MemberSiteModifierDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.NegatedBooleanContractTests/
 sema	^CompilerCoreSemaTests\.LeanFFIStdlibIndependentTests/
@@ -237,9 +239,9 @@ sema	^CompilerCoreSemaTests\.AbstractMemberDelegationTests/
 sema	^CompilerCoreSemaTests\.AnnotatedFunctionTypeLeanTests/
 sema	^CompilerCoreSemaTests\.AnnotationFactoryStageTests/
 sema	^CompilerCoreSemaTests\.AnnotationRepeatabilityLeanTests/
-sema	^CompilerCoreSemaTests\.AnonymousExposureLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.ObjectDeclarationExposureTests/
 sema	^CompilerCoreSemaTests\.ArrayCallResolutionTests/(declarationsInCurrentScopeShadowBuiltinArrayName|visibleFunctionBlocksTypeAliasArrayInterception|aliasExpansionSelectsGenericAndPrimitiveArrayTargets|suspendMismatchKeepsTheStandardLibraryCandidate|broaderReceiverDoesNotSuppressTheMoreSpecificStandardLibraryCandidate|namedArgumentAndVarargMismatchKeepTheStandardLibraryCandidate)
-sema	^CompilerCoreSemaTests\.BuilderReceiverConstraintsLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.GenericCallConstraintSelectionTests/
 sema	^CompilerCoreSemaTests\.OperatorTypeResolutionTests/
 sema	^CompilerCoreSemaTests\.CallableReferenceBranchJoinLeanTests/
 sema	^CompilerCoreSemaTests\.CallableReferenceInferenceContextLeanTests/
@@ -258,7 +260,6 @@ sema	^CompilerCoreSemaTests\.DeclarationPositionValidationTests/(duplicateTypePa
 sema	^CompilerCoreSemaTests\.DeferredMutationLeanTests/
 sema	^CompilerCoreSemaTests\.DelegateFactoryCandidateTiersTests/
 sema	^CompilerCoreSemaTests\.EnumEntryOverrideLeanMigrationTests/
-sema	^CompilerCoreSemaTests\.ExplicitTypeArgumentAssignmentLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.FieldAnnotationStorageTests/
 sema	^CompilerCoreSemaTests\.CoroutineBuilderResolutionTests/
 sema	^CompilerCoreSemaTests\.FoldUninferredAccumulatorInferenceTests/
@@ -275,7 +276,6 @@ sema	^CompilerCoreSemaTests\.MemberRuntimeDispatchTests/
 sema	^CompilerCoreSemaTests\.MemberRuntimeDispatchTests/testStringRuntimeDispatch
 sema	^CompilerCoreSemaTests\.NestedClassifierSelectionTests/
 sema	^CompilerCoreSemaTests\.NullableAnyExtensionFallbackLeanTests/
-sema	^CompilerCoreSemaTests\.ObjectOwnerPositionLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.OnlyInputTypesLeanTests/
 sema	^CompilerCoreSemaTests\.OperatorEligibilityTests/
 sema	^CompilerCoreSemaTests\.OrdinaryLambdaReturnTypeLeanTests/
@@ -286,14 +286,13 @@ sema	^CompilerCoreSemaTests\.QualifiedNestedClassifierCallTests/
 sema	^CompilerCoreSemaTests\.QualifiedNestedTypeArgumentValidationTests/
 sema	^CompilerCoreSemaTests\.QualifiedThisBindingLeanTests/
 sema	^CompilerCoreSemaTests\.ReceiverConstraintFeasibilityLeanTests/
-sema	^CompilerCoreSemaTests\.RegularMemberCandidatePlanLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.MemberCandidateSelectionTests/
 sema	^CompilerCoreSemaTests\.CallInferenceDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.RequiresOptInArgumentsLeanTests/
 sema	^CompilerCoreSemaTests\.ResolvedSupertypeDiagnosticsLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.SamCallArgumentEligibilityTests/
 sema	^CompilerCoreSemaTests\.SamConstructorFactoryResolutionTests/lean
 sema	^CompilerCoreSemaTests\.SemaSnapshotLambdaSymbolTests/
-sema	^CompilerCoreSemaTests\.StaticMethodTierLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.StdlibComparisonCallTests/(shadowingKeepsLocalAndTopLevelBindings)
 sema	^CompilerCoreSemaTests\.StdlibComparisonCallTests/(fixedArityCallsBindTheirPrimitiveOverloads)
 sema	^CompilerCoreSemaTests\.StdlibSemaSnapshotArchiveTests/
@@ -306,7 +305,6 @@ sema	^CompilerCoreSemaTests\.TypeQualifierCallPathTests/
 sema	^CompilerCoreSemaTests\.UnsignedRandomExtensionScopeTests/
 sema	^CompilerCoreSemaTests\.UseSiteProjectionConflictTests/
 sema	^CompilerCoreSemaTests\.ValPropertyInitializationLeanTests/
-sema	^CompilerCoreSemaTests\.VtableOverrideMatchingLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.WhenBranchMergeLeanTests/
 sema	^CompilerCoreSemaTests\.WhenConditionKeyTests/
 sema	^CompilerCoreSemaTests\.WhenSiblingRetryLeanTests/
@@ -451,7 +449,6 @@ sema	^CompilerCoreSemaTests\.MangledTypeParameterIdentityTests/
 sema	^CompilerCoreSemaTests\.MetadataConstValueCoderTests/
 sema	^CompilerCoreSemaTests\.MethodIdentityTests/
 sema	^CompilerCoreSemaTests\.MethodTypeParameterBoundsTests/(mergesSignatureAndSymbolTableBoundsInBinderOrder|handlesMissingSymbolTableAndClassOnlySignatures)
-sema	^CompilerCoreSemaTests\.NestedCallExpectedTypeLeanMigrationTests/(overloadRefinesNestedSelectorToTheExpectedElementType)
 sema	^CompilerCoreSemaTests\.NestedCallTypeContainmentLeanTests/(nestedFactoryBindsTheTypeInferredFromTheEarlierArgument)
 sema	^CompilerCoreSemaTests\.NominalInvokeApplicabilityTests/(bindsNominalPropertyInvokeUsingLambdaArity)
 sema	^CompilerCoreSemaTests\.ObjectLiteralOperatorInheritanceLeanTests/
@@ -460,7 +457,6 @@ sema	^CompilerCoreSemaTests\.OptInDiagnosticPrecedenceTests/
 sema	^CompilerCoreSemaTests\.OrphanActualDiagnosticsTests/(reportsOrphanOverloadsAndOwnerAtTheirDeclarationSites|sameNameExpectUsesSignatureDiagnosticsAndKeepsOverloadLinks|bundledActualWithoutExpectIsExempt)
 sema	^CompilerCoreSemaTests\.PropertyDelegateThisRefSelectionTests/(minimalNoStdlibDelegatedPropertyAcceptsMatchingThisRef|minimalNoStdlibDelegatedPropertyRejectsIncompatibleThisRef|localDelegatedPropertyInsideClassKeepsNullableAnyThisRef|memberDelegatedPropertyAcceptsOwnerTypeAsThisRef|memberDelegatedPropertyRejectsThisRefOutsideOwnerType|extensionDelegatedPropertyUsesExtensionReceiverAsThisRef)
 sema	^CompilerCoreSemaTests\.SourceReferenceVarargArtifactABITests/storageCompatibilityAndReifiedArity
-sema	^CompilerCoreSemaTests\.SuspensionContextLeanMigrationTests/(noStdlibPositiveFixtureKeepsSuspendAndInlineContextsAccepted|noStdlibNegativeFixtureKeepsNonInlineBoundariesRejected|noStdlibCoroutineContextFixtureKeepsPropertyDiagnosticEntryAndCode)
 sema	^CompilerCoreSemaTests\.TypeAliasConstructorInferenceTests/specializedSignatureRoutesBoundsAndReifiedIndices
 sema	^CompilerCoreSemaTests\.TypeAnnotationParameterScopeTests/
 sema	^CompilerCoreSemaTests\.TypeArgumentSubstitutionLeanTests/
