@@ -2407,6 +2407,18 @@ private fun caseRandomNextDoubleRejectsNaNBounds() {
     }
 }
 
+private fun caseJavaRandomConstructorAndMembers() {
+    println(JavaRandom().nextInt(100) in 0..99)
+    val r = JavaRandom(42)
+    println(r.nextInt(100))
+    println(r.nextInt(100))
+    println(JavaRandom(42).nextInt())
+    println(JavaRandom(42L).nextLong())
+    println(JavaRandom(42).nextDouble())
+    println(JavaRandom(42).nextBoolean())
+    println(JavaRandom(42).nextInt(5, 10))
+}
+
 private fun caseRandomAsKotlinRandom() {
     val r1: Random = JavaRandom(42).asKotlinRandom()
     val r2: Random = JavaRandom(42).asKotlinRandom()
@@ -2462,6 +2474,8 @@ fun main() {
     caseRandomAsKotlinRandom()
     println("[RandomAsJavaRandom]")
     caseRandomAsJavaRandom()
+    println("[java_random_constructor_and_members]")
+    caseJavaRandomConstructorAndMembers()
     println("[kuu4593_definitely_null_assertion_member]")
     case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")
