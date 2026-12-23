@@ -556,6 +556,10 @@ fun main() {
         "[Ljava.lang.Integer;", "[Ljava.lang.String;", "true", "true", "null", "cast",
         "9", "text", "false", "true"
     ))
+    println("[member_extension_properties_keep_both_receivers]")
+    caseOutputRegressionMemberExtensionProperties()
+    println("[result_map_preserves_unconstrained_lambda_result]")
+    caseOutputRegressionResultMapInference()
     println("[topLevelExtensionPropertiesReadAndWrite]")
     officialGenericsResults.clear()
     caseTopLevelExtensionPropertiesReadAndWrite()
@@ -594,4 +598,43 @@ fun main() {
     officialGenericsResults.clear()
     caseCallableReferenceCallByAllowsInapplicableMemberExtensions()
     check(officialGenericsResults == listOf("control:x", "custom:x", "custom:generic", "42", "42", "42", "map:0", "map:1", "member", "custom:named", "42", "reflect:7", "custom:safe"))
+}
+
+class OutputRegressionFormatter(private val prefix: String) {
+    private var stored = 0
+    private val String.label get() = prefix + this
+    private var String.total: Int
+        get() = prefix.length + length
+        set(value) { stored = value + length }
+    private val String.display get() = label + "=" + total
+
+    fun format(text: String?): String? = text?.display
+    fun update(text: String) {
+        text.total += 4
+        println(stored)
+    }
+}
+
+private fun caseOutputRegressionMemberExtensionProperties() {
+    val formatter = OutputRegressionFormatter("> ")
+    println(formatter.format("abc"))
+    println(formatter.format(null))
+    formatter.update("abc")
+}
+
+interface OutputRegressionOutcome { val message: String }
+class OutputRegressionValue(override val message: String) : OutputRegressionOutcome
+fun outputRegressionExecute() {}
+
+fun outputRegressionAnalyze(run: Boolean): OutputRegressionOutcome {
+    return if (run) {
+        runCatching { outputRegressionExecute() }
+            .map { OutputRegressionValue("success") }
+            .getOrElse { OutputRegressionValue("failure") }
+    } else OutputRegressionValue("skipped")
+}
+
+private fun caseOutputRegressionResultMapInference() {
+    println(outputRegressionAnalyze(true).message)
+    println(outputRegressionAnalyze(false).message)
 }
