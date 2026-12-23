@@ -141,6 +141,9 @@ extension CallTypeChecker {
                 return false
             }
             if !isSequenceReceiver {
+                if request.knownNames.collectionSpecificMembers.contains(request.calleeName) {
+                    return false
+                }
                 if request.calleeName == request.knownNames.flatMapIndexed,
                    (!isIterableReceiver
                        || receiverClassification.isListReceiver
@@ -296,6 +299,13 @@ extension CallTypeChecker {
             // (SEMA-0002/SEMA-0024), matching kotlinc's "no value passed for
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
+
+        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedZeroParameterExtension(
+            callID: request.id, named: request.calleeName, receiverType: receiverType,
+            safeCall: request.safeCall, ctx: request.ctx
+        ) {
+            return nil
+        }
 
         let isSourceBackedGenericOnEach = !isSequenceReceiver
             && !isArrayReceiver

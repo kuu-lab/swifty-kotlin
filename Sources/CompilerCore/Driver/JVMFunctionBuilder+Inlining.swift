@@ -162,7 +162,13 @@ extension JVMFunctionBuilder {
             contextualReceivers[owner] = dispatch
             contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: owner)] = dispatch
         }
-        if let receiver = extensionReceiver ?? dispatch { contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: binding.chosenCallee)] = receiver }
+        if let receiver = extensionReceiver ?? dispatch {
+            contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: binding.chosenCallee)] = receiver
+            if let property = program.sema.symbols.propertySymbol(forAccessor: binding.chosenCallee)
+                ?? program.sema.symbols.accessorOwnerProperty(for: binding.chosenCallee) {
+                contextualReceivers[SyntheticSymbolScheme.receiverParameterSymbol(for: property)] = receiver
+            }
+        }
         inlineStack[binding.chosenCallee, default: 0] += 1
         defer {
             program.inlineTypeArguments = savedTypes
