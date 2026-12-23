@@ -282,22 +282,6 @@ extension CallTypeChecker {
             sema.types.intType
         case (knownNames.indexOfFirst, 1), (knownNames.indexOfLast, 1):
             sema.types.intType
-        case (knownNames.lines, 0):
-            listStringType
-        case (knownNames.lineSequence, 0):
-            makeSyntheticSequenceType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: sema.types.stringType
-            )
-        case (knownNames.asSequence, 0):
-            makeSyntheticSequenceType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: sema.types.charType
-            )
         case (knownNames.trim, 1),
              (knownNames.trimStart, 1),
              (knownNames.trimEnd, 1):
