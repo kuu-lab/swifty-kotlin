@@ -156,7 +156,7 @@ sema	^CompilerCoreKIRLoweringTests\.CollectionCallPropagationTests/
 sema	^CompilerCoreKIRLoweringTests\.CollectionHOFRewriteLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.CompanionConstructorInitializationTests/
 sema	^CompilerCoreKIRLoweringTests\.ComparableCharLoweringTests/
-sema	^CompilerCoreKIRLoweringTests\.ComparableCharComponentsLeanMigrationTests/
+sema	^CompilerCoreKIRLoweringTests\.ComparableCharComponentDispatchTests/
 sema	^CompilerCoreKIRLoweringTests\.ConsolePrintRewriteTests/
 sema	^CompilerCoreKIRLoweringTests\.FloatingPointRangeContainsTests/
 sema	^CompilerCoreKIRLoweringTests\.StringRuntimeDispatchTests/
@@ -170,7 +170,7 @@ sema	^CompilerCoreKIRLoweringTests\.EnumEntryConstructorInitializationLoweringTe
 sema	^CompilerCoreKIRLoweringTests\.EnumLazyInitGuardTests/
 sema	^CompilerCoreKIRLoweringTests\.EnumLazyInitTriggerTests/
 sema	^CompilerCoreKIRLoweringTests\.EnumStringConversionSelectionTests/
-sema	^CompilerCoreKIRLoweringTests\.ErasedBridgeChecksLeanMigrationTests/
+sema	^CompilerCoreKIRLoweringTests\.KIRErasedBridgeChecksTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSelectorTests/
 sema	^CompilerCoreKIRLoweringTests\.ExecutableEntryPointSignaturePlannerTests/
 sema	^CompilerCoreKIRLoweringTests\.FlowArgumentClosureLoweringTests/
@@ -259,7 +259,7 @@ sema	^CompilerCoreSemaTests\.DeclarationModifierConflictTests/
 sema	^CompilerCoreSemaTests\.DeclarationPositionValidationTests/(duplicateTypeParameterNames|distinctTypeParameterNames)
 sema	^CompilerCoreSemaTests\.DeferredMutationLeanTests/
 sema	^CompilerCoreSemaTests\.DelegateFactoryCandidateTiersTests/
-sema	^CompilerCoreSemaTests\.EnumEntryOverrideLeanMigrationTests/
+sema	^CompilerCoreSemaTests\.NominalSupertypeDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.FieldAnnotationStorageTests/
 sema	^CompilerCoreSemaTests\.CoroutineBuilderResolutionTests/
 sema	^CompilerCoreSemaTests\.FoldUninferredAccumulatorInferenceTests/
@@ -289,7 +289,6 @@ sema	^CompilerCoreSemaTests\.ReceiverConstraintFeasibilityLeanTests/
 sema	^CompilerCoreSemaTests\.MemberCandidateSelectionTests/
 sema	^CompilerCoreSemaTests\.CallInferenceDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.RequiresOptInArgumentsLeanTests/
-sema	^CompilerCoreSemaTests\.ResolvedSupertypeDiagnosticsLeanMigrationTests/
 sema	^CompilerCoreSemaTests\.SamCallArgumentEligibilityTests/
 sema	^CompilerCoreSemaTests\.SamConstructorFactoryResolutionTests/lean
 sema	^CompilerCoreSemaTests\.SemaSnapshotLambdaSymbolTests/
