@@ -146,23 +146,6 @@ public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
     }
     return result.toString()
 }
-public fun String.padStart(length: Int, padChar: Char = ' '): String {
-    if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")
-    if (length <= this.length) return this
-    val result = StringBuilder()
-    var n = this.length
-    while (n < length) { result.append(padChar); n++ }
-    result.append(this)
-    return result.toString()
-}
-public fun String.padEnd(length: Int, padChar: Char = ' '): String {
-    if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")
-    if (length <= this.length) return this
-    val result = StringBuilder(this)
-    var n = this.length
-    while (n < length) { result.append(padChar); n++ }
-    return result.toString()
-}
 public fun CharSequence.repeat(n: Int): String {
     if (n < 0) throw IllegalArgumentException("Count 'n' must be non-negative, but was $n.")
     val result = StringBuilder()

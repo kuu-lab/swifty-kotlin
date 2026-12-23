@@ -36,6 +36,8 @@ struct JVMStdlibCatalogTests {
             #expect(paths.contains("<kswiftk-jvm>/closeable.kt") == !stdlib)
             #expect(paths.filter { $0.hasSuffix("/Stdlib/jvm/kotlin/io/Closeable.kt") }.count == (stdlib ? 1 : 0))
             #expect(paths.contains("<kswiftk-jvm>/unit.kt") == !stdlib)
+            // Padding defaults are declared in the producer's original Kotlin bodies.
+            #expect(paths.contains("<kswiftk-jvm>/string-padding.kt") == !stdlib)
             if !stdlib {
                 #expect(!paths.contains("<kswiftk-jvm>/path-functions.kt"))
                 #expect(!paths.contains("<kswiftk-jvm>/kotlin-io-path.kt"))
