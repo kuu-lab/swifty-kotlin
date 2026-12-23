@@ -183,6 +183,29 @@ private fun case_list_drop_last_while() {
     println(emptyList<Int>().dropLastWhile { it > 0 })
 }
 
+private fun <T> List<T>.readFromReceiver(index: Int, fallback: T): T = getOrElse(index) { fallback }
+private fun exitGet(values: List<Int>): Int {
+    values.getOrElse(-1) { return 42 }
+    return -1
+}
+private fun exitElement(values: List<Int>): Int {
+    values.elementAtOrElse(99) { return 43 }
+    return -1
+}
+private fun caseListInlineDefaultIndex() {
+    val values = listOf<String?>("a", null, "c")
+    var calls = 0
+    println(values.getOrElse(index = 1, defaultValue = { calls++; "bad" }))
+    println(values.elementAtOrElse(index = 0, defaultValue = { calls++; "bad" }))
+    println(calls)
+    println(values.getOrElse(-1) { calls++; "default $it" })
+    println(values.elementAtOrElse(Int.MAX_VALUE) { calls++; "default $it" })
+    println(calls)
+    println(values.readFromReceiver(8, "fallback"))
+    println(exitGet(listOf(1)))
+    println(exitElement(listOf(1)))
+}
+
 private fun case_list_element_at() {
     val list = listOf(10, 20, 30, 40, 50)
 
@@ -568,6 +591,8 @@ fun main() {
     case_list_destructuring()
     println("[list_drop_last_while]")
     case_list_drop_last_while()
+    println("[list_inline_default_index]")
+    caseListInlineDefaultIndex()
     println("[list_element_at]")
     case_list_element_at()
     println("[list_get_add_index_messages]")
