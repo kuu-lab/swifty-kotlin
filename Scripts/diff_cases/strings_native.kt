@@ -3847,7 +3847,52 @@ private fun caseCharISOControlBoundaries() {
     println(classifyISOControl('\uffff'))
 }
 
+private class MigratedIfEmptyCountingCharSequence(private val value: String) : CharSequence {
+    var lengthReads: Int = 0
+    var getCalls: Int = 0
+
+    override val length: Int
+        get() {
+            lengthReads++
+            return value.length
+        }
+
+    override fun get(index: Int): Char {
+        getCalls++
+        return value[index]
+    }
+
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        value.substring(startIndex, endIndex)
+}
+
+private fun migratedIfEmptyChoose(value: CharSequence, defaultValue: () -> CharSequence): CharSequence =
+    value.ifEmpty(defaultValue)
+
+private fun caseMigratedCharSequenceIfEmptyOnlyReadsLength() {
+    val nonEmpty = MigratedIfEmptyCountingCharSequence("text")
+    val retained = migratedIfEmptyChoose(nonEmpty) { MigratedIfEmptyCountingCharSequence("fallback") }
+    println(retained === nonEmpty)
+    println(nonEmpty.lengthReads)
+    println(nonEmpty.getCalls)
+
+    val empty = MigratedIfEmptyCountingCharSequence("")
+    val fallback = MigratedIfEmptyCountingCharSequence("replacement")
+    val replaced = migratedIfEmptyChoose(empty) { fallback }
+    println(replaced === fallback)
+    println(empty.lengthReads)
+    println(empty.getCalls)
+
+    val builder = StringBuilder("builder")
+    println(migratedIfEmptyChoose(builder) { StringBuilder("fallback") } === builder)
+    val emptyBuilder = StringBuilder()
+    val builderFallback = StringBuilder("fallback")
+    println(migratedIfEmptyChoose(emptyBuilder) { builderFallback } === builderFallback)
+}
+
 fun main() {
+    println("[migrated_char_sequence_if_empty_only_reads_length]")
+    caseMigratedCharSequenceIfEmptyOnlyReadsLength()
     println("[char_code_property_and_same_named_extension]")
     caseCharCodePropertyAndSameNamedExtension()
     println("[char_iso_control_boundaries]")
