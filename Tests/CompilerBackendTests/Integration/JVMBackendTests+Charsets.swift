@@ -5,7 +5,7 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func standardCharsetsLinkAsStaticFieldsAgainstOwnStdlib() throws {
+    func charsetsLinkAsStaticFieldsAndLazyGettersAgainstOwnStdlib() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             try """
@@ -18,9 +18,9 @@ extension JVMBackendTests {
                     System.out.println(Charsets.UTF_16.name());
                     System.out.println(Charsets.UTF_16BE.name());
                     System.out.println(Charsets.UTF_16LE.name());
-                    System.out.println(Charsets.UTF_32.name());
-                    System.out.println(Charsets.UTF_32BE.name());
-                    System.out.println(Charsets.UTF_32LE.name());
+                    System.out.println(Charsets.INSTANCE.UTF32().name());
+                    System.out.println(Charsets.INSTANCE.UTF32BE().name());
+                    System.out.println(Charsets.INSTANCE.UTF32LE().name());
                     System.out.println(Charsets.US_ASCII.name());
                     System.out.println(Charsets.ISO_8859_1.name());
                 }
