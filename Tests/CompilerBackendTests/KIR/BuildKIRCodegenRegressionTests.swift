@@ -54,6 +54,13 @@ struct BuildKIRCodegenRegressionTests {
         declared.formUnion(compilerBuiltins.map(ctx.interner.intern))
         let module = try #require(ctx.kir)
         declared.formUnion(findAllKIRFunctions(in: module).map(\.name))
+        // Indexed library initializers can be called by link name without
+        // materializing an owner or a function symbol in the consuming KIR.
+        let indexedInitializers = sema.symbols.eagerIndexedLibraryInitializerLinks(
+            materializedOwnerFQNames: []
+        )
+        declared.formUnion(indexedInitializers.beforeEnumEntries.map(ctx.interner.intern))
+        declared.formUnion(indexedInitializers.enumStatic.map(ctx.interner.intern))
         let calledSymbols = Set(body.compactMap { instruction -> SymbolID? in
             guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return nil }
             return symbol
