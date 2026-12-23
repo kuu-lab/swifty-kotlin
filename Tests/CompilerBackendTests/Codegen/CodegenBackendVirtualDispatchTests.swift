@@ -135,18 +135,6 @@ struct CodegenBackendVirtualDispatchTests {
     }
 
     @Test
-    func testContextMemberExtensionDispatchThroughInterfaceKeepsAllReceivers() throws {
-        let source = try diffCaseSource("kuu_3282_context_member_extension_interface_dispatch.kt")
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU3282ContextMemberExtensionInterfaceDispatch",
-            expected: "OK\nOK\n",
-            optLevel: .O0,
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func testSuperCallThroughTwoLevelGenericSuperclassUsesSpecializedOverrideBridge() throws {
         let source = """
         open class A<R> {

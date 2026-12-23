@@ -452,7 +452,24 @@ private fun caseM11CharSequenceTransitiveSourceImplementationDispatch() {
     observeCharSequenceOfficial(word.length(2))
 }
 
+private fun caseCharSequenceRangeSlices() {
+    val receiver: CharSequence = StringBuilder("abcdef")
+    val missing: CharSequence? = null
+    val range = 1..3
+    println(receiver.substring(range = range))
+    println(receiver.subSequence(range = range))
+    println(receiver.substring(2 until 2))
+    println(missing?.subSequence(range))
+    println(lexicalRangeSlice(receiver, range))
+}
+private fun lexicalRangeSlice(receiver: CharSequence, range: IntRange): String {
+    fun CharSequence.substring(range: IntRange): String = "local:" + range.first
+    return receiver.substring(range)
+}
+
 fun main() {
+    println("[char_sequence_range_slices]")
+    caseCharSequenceRangeSlices()
     println("[stringComparisonThroughAlias]")
     caseStringComparisonThroughAlias()
     println("[m19BuilderAndInlineText]")
