@@ -270,6 +270,7 @@ public extension RuntimeABISpec {
         collectionMapABI.nt("__kk_identity_hash_map_init", "mapRaw"),
         collectionMapABI.nt("__kk_hash_map_storage", "mapRaw"),
         collectionMapABI.nt("__kk_map_size", "mapRaw"),
+        collectionMapABI.th("__kk_map_size_checked", "mapRaw outThrown"),
         collectionMapABI.nt("__kk_map_get", "mapRaw key"),
         collectionMapABI.th("__kk_map_get_checked", "mapRaw key outThrown"),
         collectionMapABI.nt("__kk_map_contains_key", "mapRaw key", raw: true),
