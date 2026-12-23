@@ -79,6 +79,10 @@ extension BundledPredeclareRow {
         ),
         .init(packageFQName: ["kotlin", "random"], names: ["Random"]),
         .init(packageFQName: ["java", "util"], names: ["Random"]),
+        .init(
+            packageFQName: ["java", "lang"], kind: .classOnly, names: ["ClassLoader"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "lang", "ClassLoader"]
+        ),
         .init(packageFQName: ["kotlin", "native"], names: ["OsFamily"]),
         // The native allocation intrinsics attach their signatures to this
         // interface before ordinary bundled headers are collected.
