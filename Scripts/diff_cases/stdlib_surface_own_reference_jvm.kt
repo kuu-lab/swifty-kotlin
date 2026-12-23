@@ -3,6 +3,8 @@
 // DIFF_JVM_RUNTIME_PARITY: own-class-with-official-reference
 
 import kotlin.math.*
+import java.nio.charset.Charset
+import kotlin.text.Charsets
 
 private val observedStdlibOutput = mutableListOf<String>()
 
@@ -270,7 +272,39 @@ private fun caseOwnCharSurrogatePredicates() {
     println('\uE000'.isLowSurrogate())
 }
 
+private fun caseM22BundledArraySortByFunctionReferences() {
+    val values = arrayOf(1, 2)
+    val sort: ((Int) -> Int?) -> Unit = values::sortBy
+    sort { -it }
+    println(values.toList())
+
+    val sorted: ((Int) -> Int?) -> List<Int> = arrayOf(2, 1)::sortedByDescending
+    println(sorted { it })
+
+    val nullable: ((String) -> Int?) -> List<String> = arrayOf("a", "bb", "c")::sortedByDescending
+    println(nullable { if (it.length == 1) null else it.length })
+}
+
+private fun caseListAndMapEntryDestructuringUsesBundledComponents() {
+    val (a, b, c, d, e) = listOf(1, 2, 3, 4, 5)
+    val entry = mapOf("a" to 1).entries.first()
+    val (key, value) = entry
+    println("$a$b$c$d$e$key$value")
+}
+
+
+private fun caseStringToByteArrayCharsetFunctionReferenceRunsWithBundledStdlib() {
+    val encode: (String, Charset) -> ByteArray = String::toByteArray
+    println(encode("é", Charsets.UTF_8).contentToString())
+}
+
 fun main() {
+    println("[m22_bundled_array_sort_by_function_references]")
+    caseM22BundledArraySortByFunctionReferences()
+    println("[list_and_map_entry_destructuring_uses_bundled_components]")
+    caseListAndMapEntryDestructuringUsesBundledComponents()
+    println("[string_to_byte_array_charset_function_reference_runs_with_bundled_stdlib]")
+    caseStringToByteArrayCharsetFunctionReferenceRunsWithBundledStdlib()
     println("[own_char_surrogate_predicates]")
     caseOwnCharSurrogatePredicates()
     println("[own_boolean_not_member_matches_unary_not]")
