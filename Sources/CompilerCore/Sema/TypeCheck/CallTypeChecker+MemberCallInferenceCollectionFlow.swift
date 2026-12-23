@@ -306,7 +306,7 @@ extension CallTypeChecker {
             && !isStringReceiver
             && (isCollectionReceiver || isIterableReceiver || isMapReceiver)
             && (calleeStr == "onEach" || calleeStr == "onEachIndexed")
-        if (isCollectionHOF || isIterableDropFamily), hasApplicableScopedCollectionExtension(
+        if isCollectionHOF, hasApplicableScopedCollectionExtension(
             callID: request.id, named: request.calleeName, args: request.args, receiverType: receiverType,
             safeCall: request.safeCall, ctx: request.ctx, locals: locals
         ) {
