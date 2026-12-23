@@ -25,9 +25,8 @@ extension DataFlowSemaPhase {
         // The constructor and field live in bundled Kotlin source. A
         // synthetic constructor here has no body or runtime link name and
         // emits a reference to the undefined `AtomicNativePtr` symbol.
-        // Receiver operations are source-backed extensions in
-        // `Stdlib/kotlin/concurrent/atomics/AtomicNativePtr/`; synthetic member
-        // stubs would also emit unresolved bare-symbol calls.
+        // The receiver operations are members of the bundled Kotlin class;
+        // synthetic member stubs would emit unresolved bare-symbol calls.
     }
 }
 

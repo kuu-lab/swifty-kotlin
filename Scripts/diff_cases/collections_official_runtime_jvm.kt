@@ -260,7 +260,25 @@ private fun caseListSliceIterableIndices() {
     }
 }
 
+private fun caseM11MapEntryDestructuringIteration() {
+    val m = mapOf("b" to 2, "a" to 1)
+    for ((k, v) in m) print("$k$v ")
+    println()
+}
+
+private fun caseKuu2832IterableWithIndexDestructuring() {
+    for ((i, v) in listOf("a", "b").withIndex()) print("$i=$v ")
+    println()
+    val indexed = listOf("c", "d").withIndex()
+    for ((i, v) in indexed) print("$i=$v ")
+    println()
+}
+
 fun main() {
+    println("[m11_map_entry_destructuring_iteration]")
+    caseM11MapEntryDestructuringIteration()
+    println("[kuu2832_iterable_with_index_destructuring]")
+    caseKuu2832IterableWithIndexDestructuring()
     println("[list_slice_iterable_indices]")
     caseListSliceIterableIndices()
     println("[iterableForEachIndexedPreservesOrderAndReturns]")

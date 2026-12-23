@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.DeclarationCacheKey
+import ParserProofs.Runtime.IncrementalCachePlanningRuntime
 
 namespace ParserProofs.Tests.DeclarationCacheKey
 
