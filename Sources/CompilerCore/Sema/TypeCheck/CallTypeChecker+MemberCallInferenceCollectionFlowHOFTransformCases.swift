@@ -8,7 +8,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
              knownNames.associate, knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
              knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile, knownNames.onEach,
-             knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
+             knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
             if calleeName == knownNames.requireNoNulls, !args.isEmpty {
                 // The early requireNoNulls route only implements the receiver-only operation.
