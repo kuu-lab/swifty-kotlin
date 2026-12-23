@@ -385,6 +385,7 @@ final class InlineLoweringPass: LoweringPass {
             let expansion = expandInlineCall(
                 inlineTarget: inlineTarget,
                 arguments: expansionArguments,
+                resultType: result.flatMap { module.arena.exprType($0) },
                 allFunctionsBySymbol: index.allFunctionsBySymbol,
                 module: module,
                 ctx: ctx,
