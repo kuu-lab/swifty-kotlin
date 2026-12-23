@@ -1148,35 +1148,113 @@ class MigratedNominalOperatorInterfaceExtensionImpl: MigratedNominalOperatorInte
 }
 private fun caseMigratedNominalOperatorInterfaceExtension() { val provider: MigratedNominalOperatorInterfaceExtensionProvider = MigratedNominalOperatorInterfaceExtensionImpl(); with(provider) { println(MigratedNominalOperatorInterfaceExtensionH(8).callback(2)) } }
 
-class Holder(val seed: Int)
+class Box<T>(var value: T)
+class Action<T> { operator fun invoke(value: T): T = value }
+var reads = 0
+val <T> Box<T>.read: () -> T get() { reads++; return { value } }
+val <T> Box<T>.callback: Action<T> get() = Action<T>()
+val <T> Box<T>.apply: (Box<T>.() -> Unit) -> Int get() = { block -> block(this); 42 }
+val <T> T.echo: () -> T get() = { this }
+val <T : Any> Box<T>.bounded: T get() = value
+val <T> Box<T>.whereRead: () -> T where T : Any get() = { value }
+var <T> Box<T>.entry: T get() = value; set(v) { value = v }
+val <T> Box<T>.item get() = value
+val <T> Box<T>.transform: (T) -> T get() = { it }
+class Provider<S>(val prefix: S) {
+    val <T> Box<T>.prefixed: () -> S get() = { prefix }
+    fun use(box: Box<Int>): S = box.prefixed()
+}
+class BoundedProvider<S> {
+    val <T : S> Box<T>.boundRead: () -> T get() = { value }
+}
+fun <U> identity(value: U): U = value
+inline val <reified T> T.kind: (Any) -> Boolean get() = { it is T }
+inline fun <reified U> makeKind(value: U): () -> Boolean = { value.kind(1) }
+inline val <reified T> T.nullableKind: (Any?) -> Boolean get() = { it is T }
+inline fun <reified U> makeNullableKind(value: U?): (Any?) -> Boolean = value.nullableKind
+inline fun <reified U> makeNestedNullableKind(value: U?): (Any?) -> Boolean = { value.nullableKind(it) }
+class DeferredAction<S>(val result: S) { operator fun invoke(): S = result }
+class DelayedProvider<S>(val result: S) {
+    val <T> Box<T>.action: DeferredAction<S> get() = DeferredAction(result)
+    fun later(box: Box<Int>): () -> S = { box.action() }
+}
+class Shadow<T> {
+    val <T> Box<T>.shadowed: () -> T get() = { identity<T>(value) }
+    fun use(box: Box<String>): String = box.shadowed()
+}
+private fun caseMigratedGenericExtensionCallback() {
+    val text = Box("typed")
+    println(text.read())
+    val integers = Box(8)
+    println(integers.read())
+    println(integers.callback(2))
+    println(text.callback("nominal"))
+    val block: Box<Int>.() -> Unit = { println(value) }
+    println(integers.apply(block))
+    println("echo".echo())
+    println(9.echo())
+    println(text.bounded)
+    println(text.whereRead())
+    text.entry = "changed"
+    println(text.entry)
+    println(text.read())
+    println(text.transform("identity"))
+    println(Provider("prefix").use(integers))
+    println(Shadow<Int>().use(text))
+    val absent: Box<String>? = null
+    val present: Box<String>? = text
+    println(absent?.read())
+    println("reads:$reads")
+    println(present?.read())
+    println("reads:$reads")
+    val inferred: String = text.item
+    println(inferred)
+    with(Provider("direct")) { println(Box(1).prefixed()) }
+    with(BoundedProvider<String>()) { println(Box("bound").boundRead()) }
+    println(1.kind(1))
+    println(1.kind("x"))
+    println(makeKind(1)())
+    println(makeKind("x")())
+    val nullableKind = makeNullableKind<String>(null)
+    println(nullableKind(null))
+    println(nullableKind("x"))
+    println(nullableKind(1))
+    val nestedNullableKind = makeNestedNullableKind<String>(null)
+    println(nestedNullableKind(null))
+    println(nestedNullableKind("x"))
+    println(nestedNullableKind(1))
+    println(DelayedProvider("captured").later(Box(1))())
+}
+
+class MigratedNominalCallbackHolder(val seed: Int)
 var getterCount = 0
-open class Action(val base: Int) {
+open class MigratedNominalCallbackAction(val base: Int) {
     open operator fun invoke(x: Int = 3): Int = base + x
     operator fun invoke(prefix: String, x: Int): String = prefix + (base + x)
 }
-class DoubleAction(base: Int) : Action(base) {
+class DoubleAction(base: Int) : MigratedNominalCallbackAction(base) {
     override operator fun invoke(x: Int): Int = (base + x) * 2
 }
 interface Callback { operator fun invoke(x: Int): Int }
 class InterfaceAction(val base: Int) : Callback {
     override operator fun invoke(x: Int): Int = base + x
 }
-val Holder.callback: Action get() { getterCount++; return Action(seed) }
-val Holder.virtual: Action get() = DoubleAction(seed)
-val Holder.viaInterface: Callback get() = InterfaceAction(seed)
-class MemberHolder(val callback: Action)
-class GetterHolder(val seed: Int) { val callback: Action get() = Action(seed) }
-open class BaseHolder { open val callback: Action get() = Action(1) }
-class DerivedHolder : BaseHolder() { override val callback: Action get() = Action(20) }
-interface PropertyHolder { val callback: Action }
-class PropertyImpl : PropertyHolder { override val callback: Action get() = Action(30) }
+val MigratedNominalCallbackHolder.callback: MigratedNominalCallbackAction get() { getterCount++; return MigratedNominalCallbackAction(seed) }
+val MigratedNominalCallbackHolder.virtual: MigratedNominalCallbackAction get() = DoubleAction(seed)
+val MigratedNominalCallbackHolder.viaInterface: Callback get() = InterfaceAction(seed)
+class MemberHolder(val callback: MigratedNominalCallbackAction)
+class GetterHolder(val seed: Int) { val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(seed) }
+open class BaseHolder { open val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(1) }
+class DerivedHolder : BaseHolder() { override val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(20) }
+interface PropertyHolder { val callback: MigratedNominalCallbackAction }
+class PropertyImpl : PropertyHolder { override val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(30) }
 class GenericAction<T>(val value: T) { operator fun invoke(): T = value }
 class GenericOwner<T>(val value: T) { val callback: GenericAction<T> get() = GenericAction(value) }
-var sharedAction = Action(1)
-val Holder.shared: Action get() = sharedAction
-fun replaceAction(): Int { sharedAction = Action(100); return 2 }
-fun receiver(): Holder { println("receiver"); return Holder(10) }
-val Holder.ordered: Action get() { println("getter"); return Action(seed) }
+var sharedAction = MigratedNominalCallbackAction(1)
+val MigratedNominalCallbackHolder.shared: MigratedNominalCallbackAction get() = sharedAction
+fun replaceAction(): Int { sharedAction = MigratedNominalCallbackAction(100); return 2 }
+fun receiver(): MigratedNominalCallbackHolder { println("receiver"); return MigratedNominalCallbackHolder(10) }
+val MigratedNominalCallbackHolder.ordered: MigratedNominalCallbackAction get() { println("getter"); return MigratedNominalCallbackAction(seed) }
 fun argument(): Int { println("argument"); return 2 }
 class VariadicAction(val base: Int) {
     operator fun invoke(vararg values: Int): Int {
@@ -1185,7 +1263,7 @@ class VariadicAction(val base: Int) {
         return total
     }
 }
-val Holder.variadic: VariadicAction get() = VariadicAction(seed)
+val MigratedNominalCallbackHolder.variadic: VariadicAction get() = VariadicAction(seed)
 class ExtensionScopeOwner(val seed: Int)
 class BlockAction(val seed: Int) {
     operator fun invoke(block: ExtensionScopeOwner.() -> Unit): Int {
@@ -1195,53 +1273,56 @@ class BlockAction(val seed: Int) {
 }
 val ExtensionScopeOwner.apply: BlockAction get() = BlockAction(seed)
 class MemberScopeOwner(val seed: Int) { val apply: BlockAction get() = BlockAction(seed) }
-val Holder.throwing: Action get() { println("throwing-getter"); throw IllegalStateException("getter") }
+val MigratedNominalCallbackHolder.throwing: MigratedNominalCallbackAction get() { println("throwing-getter"); throw IllegalStateException("getter") }
 fun failingArgument(): Int { println("throwing-argument"); throw IllegalStateException("argument") }
 class ThrowingAction { operator fun invoke(): Int = throw IllegalArgumentException("invoke") }
-val Holder.failure: ThrowingAction get() = ThrowingAction()
+val MigratedNominalCallbackHolder.failure: ThrowingAction get() = ThrowingAction()
 class PairAction { operator fun invoke(a: Int, b: Int): Int = a * 10 + b }
-val Holder.pair: PairAction get() = PairAction()
+val MigratedNominalCallbackHolder.pair: PairAction get() = PairAction()
 private fun caseMigratedNominalCallback() {
-    println(Holder(10).callback(2))
+    println(MigratedNominalCallbackHolder(10).callback(2))
     println("getters:" + getterCount)
-    println(Holder(10).callback())
-    println(Holder(10).callback(x = 4))
-    println(Holder(10).callback(prefix = "sum:", x = 5))
-    println(Holder(10).virtual(2))
-    println(Holder(10).virtual())
-    println(Holder(10).viaInterface(3))
-    println(MemberHolder(Action(4)).callback(2))
+    println(MigratedNominalCallbackHolder(10).callback())
+    println(MigratedNominalCallbackHolder(10).callback(x = 4))
+    println(MigratedNominalCallbackHolder(10).callback(prefix = "sum:", x = 5))
+    println(MigratedNominalCallbackHolder(10).virtual(2))
+    println(MigratedNominalCallbackHolder(10).virtual())
+    println(MigratedNominalCallbackHolder(10).viaInterface(3))
+    println(MemberHolder(MigratedNominalCallbackAction(4)).callback(2))
     println(GetterHolder(5).callback(2))
     val base: BaseHolder = DerivedHolder()
     println(base.callback(2))
     val iface: PropertyHolder = PropertyImpl()
     println(iface.callback(2))
     println(GenericOwner("generic").callback())
-    val absent: Holder? = null
+    val absent: MigratedNominalCallbackHolder? = null
     println(absent?.callback(argument()))
     println("getters:" + getterCount)
-    val present: Holder? = Holder(6)
+    val present: MigratedNominalCallbackHolder? = MigratedNominalCallbackHolder(6)
     println(present?.callback(2))
     println("getters:" + getterCount)
-    println(Holder(0).shared(replaceAction()))
+    println(MigratedNominalCallbackHolder(0).shared(replaceAction()))
     println(receiver().ordered(argument()))
-    println(Holder(10).variadic(1, 2, 3))
-    println(Holder(10).variadic(*intArrayOf(4, 5)))
+    println(MigratedNominalCallbackHolder(10).variadic(1, 2, 3))
+    println(MigratedNominalCallbackHolder(10).variadic(*intArrayOf(4, 5)))
     println(ExtensionScopeOwner(8).apply { println(seed) })
     fun MemberScopeOwner.apply(block: ExtensionScopeOwner.() -> Unit): Int = 99
     println(MemberScopeOwner(9).apply { println(seed) })
-    try { Holder(10).throwing(argument()) } catch (e: IllegalStateException) { println(e.message) }
-    try { Holder(10).callback(failingArgument()) } catch (e: IllegalStateException) { println(e.message) }
+    try { MigratedNominalCallbackHolder(10).throwing(argument()) } catch (e: IllegalStateException) { println(e.message) }
+    try { MigratedNominalCallbackHolder(10).callback(failingArgument()) } catch (e: IllegalStateException) { println(e.message) }
     println("getters:" + getterCount)
-    try { Holder(10).failure() } catch (e: IllegalArgumentException) { println(e.message) }
+    try { MigratedNominalCallbackHolder(10).failure() } catch (e: IllegalArgumentException) { println(e.message) }
     var first = 1
     fun mutate(): Int { first = 9; return 2 }
-    println(Holder(10).pair(first, mutate()))
+    println(MigratedNominalCallbackHolder(10).pair(first, mutate()))
 }
 
 fun main() {
     println("[migrated_nominal_callback]")
     caseMigratedNominalCallback()
+
+    println("[migrated_generic_extension_callback]")
+    caseMigratedGenericExtensionCallback()
 
     println("[nominalOperator_generic]")
     caseMigratedNominalOperatorGeneric()

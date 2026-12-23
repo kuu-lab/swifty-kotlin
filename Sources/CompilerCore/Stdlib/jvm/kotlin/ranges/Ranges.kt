@@ -158,3 +158,9 @@ public operator fun IntProgression.contains(value: Int): Boolean {
 
 public fun IntProgression.reversed(): IntProgression =
     IntProgression.fromClosedRange(last, first, -step)
+
+public fun LongProgression.reversed(): LongProgression =
+    LongProgression.fromClosedRange(last, first, -step)
+
+public fun CharProgression.reversed(): CharProgression =
+    CharProgression.fromClosedRange(last, first, -step)
