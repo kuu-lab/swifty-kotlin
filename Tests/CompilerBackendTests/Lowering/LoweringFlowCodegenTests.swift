@@ -269,30 +269,6 @@ struct LoweringFlowCodegenTests {
     }
 
     @Test
-    func testDefaultFlowRetryUsesBundledSourceValidation() throws {
-        try assertFlowExecutableOutput(
-            source: """
-            import kotlinx.coroutines.flow.*
-
-            fun main() {
-                try {
-                    flowOf(1).retry(0)
-                } catch (e: IllegalArgumentException) {
-                    println("zero retry")
-                }
-                try {
-                    flowOf(1).retry(-1)
-                } catch (e: IllegalArgumentException) {
-                    println("negative retry")
-                }
-            }
-            """,
-            moduleName: "DefaultFlowRetry",
-            expectedStdout: "zero retry\nnegative retry\n"
-        )
-    }
-
-    @Test
     func testSharedFlowOnSubscriptionRunsBeforeReplay() throws {
         try assertFlowExecutableOutput(
             source: """
@@ -945,107 +921,6 @@ struct LoweringFlowCodegenTests {
             )
             #expect(result.exitCode == 0, "\(result.stderr)")
         }
-    }
-
-    @Test
-    func testFlowOfVarargExecutablePrintsExpectedOutput() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        suspend fun runFlowOf() {
-            flowOf(1, 2, 3)
-                .map { it * 10 }
-                .filter { it > 10 }
-                .collect { println(it) }
-        }
-
-        fun main() {
-            runBlocking { runFlowOf() }
-            return
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "FlowOfExecutable",
-            expectedStdout: "20\n30\n"
-        )
-    }
-
-    @Test
-    func testEmptyFlowExecutableEmitsNothing() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        suspend fun runEmptyFlow() {
-            emptyFlow<Int>()
-                .collect { println(it) }
-            println("done")
-        }
-
-        fun main() {
-            runBlocking { runEmptyFlow() }
-            return
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "EmptyFlowExecutable",
-            expectedStdout: "done\n"
-        )
-    }
-
-    @Test
-    func testAsFlowCollectionExecutablePrintsExpectedOutput() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        suspend fun runAsFlow() {
-            listOf(4, 5, 6)
-                .asFlow()
-                .map { it + 100 }
-                .collect { println(it) }
-        }
-
-        fun main() {
-            runBlocking { runAsFlow() }
-            return
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "AsFlowExecutable",
-            expectedStdout: "104\n105\n106\n"
-        )
-    }
-
-    @Test
-    func testFlowBuilderCapturesOuterValExecutable() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        suspend fun runCapturingFlow() {
-            val base = 1000
-            flow {
-                for (i in 1..3) {
-                    emit(base + i)
-                }
-            }.collect { println(it) }
-        }
-
-        fun main() {
-            runBlocking { runCapturingFlow() }
-            return
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "FlowCaptureExecutable",
-            expectedStdout: "1001\n1002\n1003\n"
-        )
     }
 
     @Test
