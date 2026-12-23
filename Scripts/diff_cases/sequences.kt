@@ -64,6 +64,22 @@ private fun caseGenerateSequenceNoArgElementsBoxed() {
     }
 }
 
+// Int alone also matches the backend's numeric fallback. Long and Char
+// must be false for both the boxed seed and every boxed successor.
+private fun caseGenerateSequenceSeededFiniteElementsBoxed() {
+    val values: Sequence<Any> = generateSequence(1) { if (it < 3) it + 1 else null }
+    for (v in values.toList()) {
+        println("" + (v is Int) + " " + (v is Long) + " " + (v is Char))
+    }
+}
+
+private fun caseGenerateSequenceSeededUnboundedElementsBoxed() {
+    val naturals: Sequence<Any> = generateSequence(1) { it + 1 }
+    for (v in naturals.take(3).toList()) {
+        println("" + (v is Int) + " " + (v is Long) + " " + (v is Char))
+    }
+}
+
 private fun caseGenerateSequenceNoArgCapturedState() {
     var n = 0
     val values: Sequence<Any> = generateSequence {
@@ -694,7 +710,7 @@ private fun caseEdgeSequenceMinus() {
         otherReads += 1
         exclude
     }
-    val retained = source.minus(other)
+    val retained = source.minus(elements = other)
     println("$sourceReads/$otherReads")
     println(retained.toList())
     println("$sourceReads/$otherReads")
@@ -708,6 +724,64 @@ private fun caseEdgeSequenceMinus() {
     } catch (_: IllegalStateException) {
         println("right-hand sequence already consumed")
     }
+}
+
+private class SequenceMinusEqualityValue(val key: Int, val label: String, val calls: MutableList<String>) {
+    override fun equals(other: Any?): Boolean {
+        if (other is SequenceMinusEqualityValue) {
+            calls.add("$label:${other.label}")
+            return key == other.key
+        }
+        return false
+    }
+    override fun hashCode(): Int = key
+}
+
+private fun caseSequenceMinusArrayLive() {
+    var reads = 0
+    val source = sequenceOf(1, 2, 3, 1).map {
+        reads++
+        it
+    }
+    val removal = arrayOf(1)
+    val result = source.minus(elements = removal)
+    println("create:$reads")
+    println("first:${result.toList()}:$reads")
+    removal[0] = 2
+    println("replay:${result.toList()}:$reads")
+    val iterator = result.iterator()
+    removal[0] = 1
+    println("live-first:${iterator.next()}:$reads")
+    removal[0] = 3
+    println("live-rest:${iterator.next()}:${iterator.hasNext()}:$reads")
+    println((source - emptyArray<Int>()) === source)
+    val single = sequenceOf(1).constrainOnce()
+    println((single - emptyArray<Int>()) === single)
+    println(single.toList())
+    val nullable = sequenceOf<String?>("b", null, "a", "b", null, "c")
+    println(nullable.minus(elements = arrayOf<String?>(null, "b")).toList())
+    println(nullable.minus(elements = emptyArray<String?>()).toList())
+    val calls = mutableListOf<String>()
+    val key = SequenceMinusEqualityValue(2, "stored", calls)
+    val a = SequenceMinusEqualityValue(1, "a", calls)
+    val b = SequenceMinusEqualityValue(2, "b", calls)
+    val c = SequenceMinusEqualityValue(3, "c", calls)
+    val tracked = sequenceOf(a, b, c).minus(arrayOf(key))
+    println(tracked.map { it.label }.toList())
+    println(calls.joinToString(","))
+}
+
+private fun Sequence<Int>.minusDeclaredInputs(
+    array: Array<Int>, iterable: Iterable<Int>, other: Sequence<Int>
+): List<List<Int>> = listOf(
+    minus(elements = array).toList(),
+    minus(elements = iterable).toList(),
+    minus(elements = other).toList(),
+    minus(element = 2).toList()
+)
+
+private fun caseSequenceMinusImplicitReceiver() {
+    println(sequenceOf(1, 2, 2, 3).minusDeclaredInputs(arrayOf(2), listOf(1), sequenceOf(3)))
 }
 
 private fun caseEdgeSourceSeqTerminalHof() {
@@ -1784,10 +1858,10 @@ private fun case_sequence_plus_minus_collection_inputs() {
 
     println(sequenceOf(1, 2, 2, 3).minus(2).toList())
     println(sequenceOf(1, 2, 2, 3).minusElement(2).toList())
-    println(sequenceOf(1, 2, 2, 3).minus(listOf(2)).toList())
+    println(sequenceOf(1, 2, 2, 3).minus(elements = listOf(2)).toList())
     println(sequenceOf(1, 2, 2, 2, 3, 3).minus(listOf(2, 2, 3)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(emptyList<Int>()).toList())
-    println(sequenceOf(1, 2, 2, 3).minus(arrayOf(2)).toList())
+    println(sequenceOf(1, 2, 2, 3).minus(elements = arrayOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
 
@@ -2322,7 +2396,35 @@ private fun caseArtifactSequenceReduceSharedPath() {
     println(sequenceOf(1, 2, 3).reduce { acc, v -> acc + v })
 }
 
+@JvmInline
+value class TaggedValue(val value: Int)
+
+object SameNameOwner {
+    fun yield(value: Int): Int = value + 10
+}
+
+class InitialProbeFailure : Iterator<Int> {
+    override fun hasNext(): Boolean { throw IllegalArgumentException("probe") }
+    override fun next(): Int = 0
+}
+
+private fun caseMigratedSequenceBuilderRewrite() {
+    println(sequence<Int> { yield(2); yield(3) }.toList())
+    println(sequence<TaggedValue> { yield(TaggedValue(5)); yield(TaggedValue(6)) }.map { it.value }.toList())
+    println(sequence<Int> { yield(SameNameOwner.yield(4)) }.toList())
+    println(sequence<Int> {
+        try {
+            yieldAll(InitialProbeFailure())
+        } catch (error: IllegalArgumentException) {
+            yield(7)
+        }
+    }.toList())
+}
+
 fun main() {
+    println("[migrated_sequence_builder_rewrite]")
+    caseMigratedSequenceBuilderRewrite()
+
     println("[artifact_array_as_sequence_filter]")
     caseArtifactArrayAsSequenceFilterIsInstanceSharedPath()
     println("[artifact_sequence_reduce]")
@@ -2443,6 +2545,10 @@ fun main() {
     caseEdgeSequenceSumOfSelectorException()
     println("[edge_sequence_minus]")
     caseEdgeSequenceMinus()
+    println("[sequence_minus_array_live]")
+    caseSequenceMinusArrayLive()
+    println("[sequence_minus_implicit_receiver]")
+    caseSequenceMinusImplicitReceiver()
     println("[edge_source_seq_terminal_hof]")
     caseEdgeSourceSeqTerminalHof()
     println("[edge_sequence_running_reduce_indexed]")
@@ -2591,6 +2697,10 @@ fun main() {
     caseGenerateSequenceNullTermination()
     println("[GenerateSequenceNoArgElementsBoxed]")
     caseGenerateSequenceNoArgElementsBoxed()
+    println("[generate_sequence_seeded_finite_elements_boxed]")
+    caseGenerateSequenceSeededFiniteElementsBoxed()
+    println("[generate_sequence_seeded_unbounded_elements_boxed]")
+    caseGenerateSequenceSeededUnboundedElementsBoxed()
     println("[GenerateSequenceNoArgCapturedState]")
     caseGenerateSequenceNoArgCapturedState()
     println("[GenerateSequenceFilterIsInstance]")
