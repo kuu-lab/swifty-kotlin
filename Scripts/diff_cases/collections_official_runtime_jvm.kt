@@ -173,6 +173,9 @@ private fun caseDownToProgressionUsesJvmFactory() {
 private fun typedLongProgressionStep(value: LongProgression, stride: Long): LongProgression =
     value.step(step = stride)
 
+private fun typedIntProgressionStep(value: IntProgression): IntProgression = value step 3
+private fun typedCharProgressionStep(value: CharProgression): CharProgression = value.step(step = 2)
+
 private fun caseSteppedRangeAndProgressionExpressions() {
     observeCollectionOfficial(officialCollectionAppendResults, (1..10 step 2).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (1..10).step(3).toList())
@@ -180,6 +183,19 @@ private fun caseSteppedRangeAndProgressionExpressions() {
     observeCollectionOfficial(officialCollectionAppendResults, (1L..6L step 2L).toList())
     observeCollectionOfficial(officialCollectionAppendResults, typedLongProgressionStep(1L..10L, 4L).toList())
     observeCollectionOfficial(officialCollectionAppendResults, ('a'..'f' step 2).toList())
+    observeCollectionOfficial(officialCollectionAppendResults, typedIntProgressionStep(10 downTo 2).toList())
+    observeCollectionOfficial(officialCollectionAppendResults, typedCharProgressionStep('b'..'h').toList())
+}
+
+private fun reversedLongProgression(value: LongProgression): LongProgression = value.reversed()
+private fun reversedCharProgression(value: CharProgression): CharProgression = value.reversed()
+
+private fun caseReversedWideProgressions() {
+    println(reversedLongProgression(1L..7L step 2L).toList())
+    println(reversedLongProgression(Long.MAX_VALUE - 2L..Long.MAX_VALUE).toList())
+    println(reversedLongProgression(3L..2L).toList())
+    println(reversedCharProgression('a'..'h' step 3).toList())
+    println(reversedCharProgression('b'..'a').toList())
 }
 
 private fun caseMaterializedLongAndCharRangeExpressions() {
@@ -415,8 +431,10 @@ fun main() {
     officialCollectionAppendResults.clear()
     caseSteppedRangeAndProgressionExpressions()
     check(officialCollectionAppendResults == listOf(
-        "[1, 3, 5, 7, 9]", "[1, 4, 7, 10]", "[10, 7, 4, 1]", "[1, 3, 5]", "[1, 5, 9]", "[a, c, e]"
+        "[1, 3, 5, 7, 9]", "[1, 4, 7, 10]", "[10, 7, 4, 1]", "[1, 3, 5]", "[1, 5, 9]", "[a, c, e]", "[10, 7, 4]", "[b, d, f, h]"
     ))
+    println("[reversedWideProgressions]")
+    caseReversedWideProgressions()
     println("[materializedLongAndCharRangeExpressions]")
     officialCollectionAppendResults.clear()
     caseMaterializedLongAndCharRangeExpressions()
