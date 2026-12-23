@@ -1,3 +1,6 @@
+import java.util.ArrayDeque
+import java.lang.IllegalArgumentException as JavaIllegalArgumentException
+import java.lang.IllegalArgumentException
 import java.util.NoSuchElementException
 import java.util.NoSuchElementException as JavaNoSuchElementException
 
@@ -210,6 +213,10 @@ fun main() {
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
+    println("[artifact_java_illegal_argument_alias]")
+    caseArtifactJavaIllegalArgumentAlias()
+    println("[artifact_java_array_deque]")
+    caseArtifactJavaArrayDeque()
 }
 
 private fun caseJavaUtilRandomMembers() {
@@ -222,4 +229,62 @@ private fun caseJavaUtilRandomMembers() {
     println(Random(42).nextDouble())
     println(Random(42).nextBoolean())
     println(Random(42).nextInt(5, 10))
+}
+
+
+private fun caseArtifactJavaIllegalArgumentAlias() {
+    val cause = Throwable("cause")
+    val noArgument = IllegalArgumentException()
+    check(noArgument.message == null)
+
+    val messageOnly = IllegalArgumentException("message")
+    check(messageOnly.message == "message")
+
+    val causeOnly = JavaIllegalArgumentException(cause)
+    check(causeOnly.cause === cause)
+    check(causeOnly.message == cause.toString())
+
+    val messageAndCause = JavaIllegalArgumentException("message and cause", cause)
+    val kotlinType: kotlin.IllegalArgumentException = messageAndCause
+    val importedType: IllegalArgumentException = kotlinType
+    val aliasedType: JavaIllegalArgumentException = importedType
+    check(aliasedType.message == "message and cause")
+    check(aliasedType.cause === cause)
+    check(aliasedType is kotlin.IllegalArgumentException)
+    check(aliasedType.toString() == "java.lang.IllegalArgumentException: message and cause")
+
+    try { require(false) { "bad argument" } }
+    catch (e: IllegalArgumentException) { println(e.message) }
+}
+
+fun llvmArtifactHailstone(n: Int): ArrayDeque<Int> {
+    val hails = ArrayDeque<Int>()
+    hails.addFirst(n)
+    return hails
+}
+
+private fun caseArtifactJavaArrayDeque() {
+    val deque = ArrayDeque<Int>()
+    deque.addFirst(2)
+    deque.addLast(3)
+    println(deque.first)
+    println(deque.last)
+    println(deque.peekFirst())
+    println(deque.peekLast())
+    println(deque.offerFirst(1))
+    println(deque.offerLast(4))
+    println(deque)
+    println(deque.pollFirst())
+    println(deque.pollLast())
+    println(deque)
+    println(deque.removeFirstOccurrence(3))
+    println(deque.first)
+    println(deque.removeLastOccurrence(2))
+    println(deque.isEmpty())
+
+    val copied = ArrayDeque<Int>(listOf(5, 6))
+    println("${copied.remove()} ${copied.element()} ${copied.peek()}")
+    copied.push(4)
+    println("${copied.pop()} ${copied.poll()}")
+    println(llvmArtifactHailstone(7).first)
 }
