@@ -93,6 +93,12 @@ extension CallTypeChecker {
             }
         }
         let receiverClassification = receiverClassifier.classify(receiverID: receiverID)
+        if prefersDeclaredEagerNaturalSort(
+            named: calleeName, receiverID: receiverID, receiverType: receiverType,
+            ctx: ctx, locals: locals
+        ) {
+            return nil
+        }
         // Once List.slice has source declarations, argument labels and
         // receiver/parameter applicability belong to normal overload resolution.
         // The legacy range-vs-indices shortcut otherwise binds even an unknown

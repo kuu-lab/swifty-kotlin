@@ -15,6 +15,12 @@ extension CallTypeChecker {
         if request.args.isEmpty, !request.ast.arena.isExplicitCall(request.id) {
             return nil
         }
+        if prefersDeclaredEagerNaturalSort(
+            named: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
+            ctx: request.ctx, locals: locals
+        ) {
+            return nil
+        }
         // Primitive-array source members are bundled Kotlin extensions, not collection or
         // sequence operations. Unsigned arrays currently also classify as
         // synthetic sequences, so let exact primitive-array source lookup run

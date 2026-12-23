@@ -2843,6 +2843,13 @@ private fun caseTestCodegenListSumByUsesListRuntime() {
     println(emptyList<Int>().sumBy { it * 10 })
 }
 
+private fun caseNaturalSortLexicalExtensions() {
+    fun List<Int>.sorted(): String = "list-local"
+    fun Set<Int>.sortedDescending(): String = "set-local"
+    println(listOf(1, 2, 3).sorted())
+    println(setOf(1, 2, 3).sortedDescending())
+}
+
 private fun case_list_sorted_variants() {
     val list = listOf(3, 1, 4, 1, 5, 9, 2, 6)
 
@@ -6456,6 +6463,8 @@ fun main() {
     case_list_sort_max_min()
     println("[list_sorted_variants]")
     case_list_sorted_variants()
+    println("[natural_sort_lexical_extensions]")
+    caseNaturalSortLexicalExtensions()
     println("[codegen_list_sorted_by_descending_uses_primitive_and_object_selector_paths]")
     caseTestCodegenListSortedByDescendingUsesPrimitiveAndObjectSelectorPaths()
     println("[codegen_list_sorted_by_uses_primitive_and_object_selector_paths]")
