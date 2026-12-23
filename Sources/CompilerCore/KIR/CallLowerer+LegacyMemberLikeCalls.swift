@@ -608,19 +608,6 @@ extension CallLowerer {
             ) {
                 return result
             }
-            if let lowered = lowerLegacyZeroArgStringMemberCall(
-                receiverExpr: receiverExpr,
-                calleeName: calleeName,
-                args: args,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                loweredReceiverID: loweredReceiverID,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
             if let lowered = lowerLegacySingleArgStringMemberCall(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
