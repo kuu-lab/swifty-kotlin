@@ -98,6 +98,20 @@ private fun caseBundledTriple() {
     )
 }
 
+var ownAlsoCalls = 0
+fun ownAlsoSource(): String { ownAlsoCalls++; return "value" }
+fun ownAlsoReturned(): Int { 7.also { return it + 1 }; return 0 }
+private fun caseOwnAlsoReceiverAndNonLocalReturn() {
+    val value = ownAlsoSource().also { println(it) }.also { println(it.length) }
+    println(value)
+    println(ownAlsoCalls)
+    val empty: String? = null
+    println(empty.also { println(it == null) } == null)
+    println(ownAlsoReturned())
+    val callback: (Int) -> Unit = { println(it * 2) }
+    println(9.also(callback))
+}
+
 private enum class ArrayQueryChannel { BLOG, VIDEO }
 private fun caseOwnEnumArrayFirstOrNullAndLastIndex() {
     val channels = ArrayQueryChannel.values()
@@ -259,6 +273,8 @@ fun main() {
     caseOwnPrimitiveRangeBounds()
     println("[bundled_triple]")
     caseBundledTriple()
+    println("[own_also_receiver_and_non_local_return]")
+    caseOwnAlsoReceiverAndNonLocalReturn()
     println("[own_enum_array_first_or_null_and_last_index]")
     caseOwnEnumArrayFirstOrNullAndLastIndex()
     println("[put_if_absent_reflection]")
