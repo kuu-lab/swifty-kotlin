@@ -1932,6 +1932,52 @@ private fun case_string_unsigned_int_radix_boundaries() {
     string_unsigned_int_radix_boundaries_throwing("4294967296", 10)
 }
 
+private fun string_unsigned_long_radix_boundaries_throwing(text: String, radix: Int) {
+    try { println(text.toULong(radix)) }
+    catch (e: NumberFormatException) { println("NFE:" + e.message) }
+    catch (e: IllegalArgumentException) { println("IAE:" + e.message) }
+}
+private fun string_unsigned_long_radix_boundaries_nullable(text: String, radix: Int) {
+    try { println(text.toULongOrNull(radix)) }
+    catch (e: IllegalArgumentException) { println("IAE:" + e.message) }
+}
+private fun string_unsigned_long_radix_boundaries_show(value: Any?) {
+    println(value)
+    println(value is ULong)
+}
+private fun case_string_unsigned_long_radix_boundaries() {
+    println("18446744073709551615".toULong())
+    println("18446744073709551616".toULongOrNull())
+    println("9223372036854775807".toULongOrNull())
+    println("9223372036854775808".toULongOrNull())
+    println("9223372036854775809".toULongOrNull())
+    string_unsigned_long_radix_boundaries_show("9223372036854775808".toULongOrNull())
+    string_unsigned_long_radix_boundaries_show("18446744073709551615".toULongOrNull())
+    string_unsigned_long_radix_boundaries_show("18446744073709551616".toULongOrNull())
+    string_unsigned_long_radix_boundaries_throwing("+ffffffffffffffff", 16)
+    string_unsigned_long_radix_boundaries_nullable("10000000000000000", 16)
+    string_unsigned_long_radix_boundaries_nullable("3w5e11264sgsf", 36)
+    string_unsigned_long_radix_boundaries_nullable("3w5e11264sgsg", 36)
+    string_unsigned_long_radix_boundaries_nullable("1".repeat(64), 2)
+    string_unsigned_long_radix_boundaries_nullable("1" + "0".repeat(64), 2)
+    string_unsigned_long_radix_boundaries_nullable("٢Ｆ", 16)
+    string_unsigned_long_radix_boundaries_nullable("𝟙", 10)
+    string_unsigned_long_radix_boundaries_nullable("²", 10)
+    string_unsigned_long_radix_boundaries_nullable("7\uD800", 10)
+    string_unsigned_long_radix_boundaries_nullable("−1", 10)
+    string_unsigned_long_radix_boundaries_nullable("-0", 10)
+    string_unsigned_long_radix_boundaries_nullable("-1", 10)
+    string_unsigned_long_radix_boundaries_nullable("+0", 10)
+    string_unsigned_long_radix_boundaries_nullable("+", 10)
+    string_unsigned_long_radix_boundaries_nullable("", 10)
+    string_unsigned_long_radix_boundaries_nullable(" 1", 10)
+    string_unsigned_long_radix_boundaries_nullable("2", 2)
+    string_unsigned_long_radix_boundaries_nullable("٠".repeat(2048) + "١", 10)
+    string_unsigned_long_radix_boundaries_nullable("", 1)
+    string_unsigned_long_radix_boundaries_throwing("1", 37)
+    string_unsigned_long_radix_boundaries_throwing("18446744073709551616", 10)
+}
+
 class ConcatOverrideFoo(val x: Int) {
     override fun toString(): String = "Foo(" + x + ")"
 }
@@ -4031,6 +4077,8 @@ fun main() {
     case_string_signed_long_radix_boundaries()
     println("[string_unsigned_int_radix_boundaries]")
     case_string_unsigned_int_radix_boundaries()
+    println("[string_unsigned_long_radix_boundaries]")
+    case_string_unsigned_long_radix_boundaries()
     println("[string_affixes_replace]")
     case_string_affixes_replace()
     println("[string_builder_get_chars_native]")
