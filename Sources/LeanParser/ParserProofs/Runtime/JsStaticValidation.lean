@@ -1,4 +1,4 @@
-import ParserProofs.JsStaticValidation
+import ParserProofs.Annotation
 
 namespace ParserProofs.Runtime.JsStaticValidation
 
