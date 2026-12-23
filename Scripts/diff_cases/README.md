@@ -92,6 +92,15 @@ itself or its reference user classes. The stock artifact runs via
 identical stdout and no program stderr; external flags and classpaths
 aren't permitted. It does not build or load the self-hosted stdlib.
 
+For former M22 class tests that compile without an explicit classpath and
+launch the same artifact with both runtimes, use
+`// DIFF_JVM_RUNTIME_PARITY: m22-blank-class-dual-runtime`. The candidate
+compiles `main.kt` once as `M22` (Java 8). Both launches use `MainKt` and take
+only the unmodified classes plus their respective runtime classpath. A
+stock `kotlinc` build of the same source provides the stdout reference on the
+official runtime. Keep any original fixed expectations as Kotlin checks.
+No option or classpath overrides and no `XFAIL` are allowed.
+
 ## Standalone exceptions
 
 Keep a case standalone only when combining it would change the execution
@@ -102,15 +111,28 @@ contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
 - `collections_class_runtime_parity_jvm.kt` and
-  `collections_jar_runtime_parity_jvm.kt` are strict JVM-only suites with
-  different emission modes. They compare official and self-hosted runtimes.
+  `collections_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
+  coverage with official and self-hosted runtimes. Inlined grouping
+  operations and entry-to-pair output live in `collections_jvm.kt`;
+  the strict suites still cover concrete grouping destinations, collection
+  runtime overloads, backed views, and boxed and unboxed iterator entry points.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
+- `coroutines_flow_builder_inference.kt` is the exact shared source for Sema
+  builder inference and a distinct producer/consumer library test that splits
+  its top-level declarations from its main; retain this standalone source so
+  the import aliases and module boundary remain isolated.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
+- `annotation_instances.kt` retains `package annotationmethods` because
+  annotation rendering includes those fully qualified names.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
+
+- `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
+  adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
+  would change the candidate scope for other ordinary bulk-operation cases.

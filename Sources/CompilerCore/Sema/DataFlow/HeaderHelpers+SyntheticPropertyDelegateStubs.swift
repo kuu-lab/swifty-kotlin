@@ -1532,38 +1532,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    func patchKTypeArgumentsType(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let listFQName: [InternedString] = [
-            interner.intern("kotlin"), interner.intern("collections"), interner.intern("List"),
-        ]
-        let reflectPkg = [interner.intern("kotlin"), interner.intern("reflect")]
-        guard let listSymbol = symbols.lookupNominal(fqName: listFQName),
-              let kTypeSymbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KType")]),
-              let kTypeProjectionSymbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KTypeProjection")]),
-              let kTypeInfo = symbols.symbol(kTypeSymbol)
-        else {
-            return
-        }
-        let projectionType = types.make(.classType(ClassType(
-            classSymbol: kTypeProjectionSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let listOfProjections = types.make(.classType(ClassType(
-            classSymbol: listSymbol,
-            args: [.out(projectionType)],
-            nullability: .nonNull
-        )))
-        let argumentsFQName = kTypeInfo.fqName + [interner.intern("arguments")]
-        if let argumentsSymbol = symbols.lookup(fqName: argumentsFQName) {
-            symbols.setPropertyType(listOfProjections, for: argumentsSymbol)
-        }
-    }
-
     func patchKTypeParameterUpperBoundsType(
         symbols: SymbolTable,
         types: TypeSystem,

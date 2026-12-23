@@ -36,6 +36,22 @@ LEGACY_WORD_PLAN_EXPORTS = {
         "kswiftk_lean_parser_class_ref_receiver_nullability",
         "kswiftk_lean_class_ref_receiver_nullability_compute",
     ),
+    "ParserProofs.Runtime.WasmBoxUnboxFFI.run": (
+        "kswiftk_lean_parser_wasm_box_unbox_classify",
+        "kswiftk_lean_wasm_box_unbox_classify",
+    ),
+    "ParserProofs.Runtime.CollectionLiteralOfFFI.run": (
+        "kswiftk_lean_parser_collection_literal_of_targets",
+        "kswiftk_lean_collection_literal_of_targets",
+    ),
+    "ParserProofs.Runtime.WasmMemberThunkFFI.run": (
+        "kswiftk_lean_parser_wasm_member_thunk",
+        "kswiftk_lean_wasm_member_thunk_compute",
+    ),
+    "ParserProofs.Runtime.WasmModuleSectionsFFI.run": (
+        "kswiftk_lean_parser_wasm_module_sections",
+        "kswiftk_lean_wasm_module_sections_compute",
+    ),
 }
 
 
@@ -439,6 +455,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.NativeVTableRootABIFFI.run"] = (
 )
 
 
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.LibraryManifestSchemaFFI.run": (
+        "kswiftk_lean_parser_library_manifest_schema",
+        "kswiftk_lean_library_manifest_schema_compute",
+    ),
+    "ParserProofs.Runtime.LinkPhaseObjectSelectionFFI.run": (
+        "kswiftk_lean_parser_link_phase_object_selection",
+        "kswiftk_lean_link_phase_object_selection_compute",
+    ),
+})
+
+
 def register_shard_enum(table, prefix, spec):
     name = spec["name"]
     entry = table.get(name)
@@ -496,6 +524,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.NativeAssignmentTargetsFFI.run"] 
 )
 
 
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run": (
+        "kswiftk_lean_parser_inline_copy_target_type_update",
+        "kswiftk_lean_inline_copy_target_type_update_compute",
+    ),
+    "ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI.run": (
+        "kswiftk_lean_parser_inline_primitive_invoke_results",
+        "kswiftk_lean_inline_primitive_invoke_results_compute",
+    ),
+})
+
+
 def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
     lean_f = lean_ident(field)
     if typ == "Bool":
@@ -549,6 +589,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ExternalCalleeNamesFFI.run"] = (
     "kswiftk_lean_parser_callee_max_argument_counts",
     "kswiftk_lean_callee_max_argument_counts_compute",
 )
+
+
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.CollectionFallbackElementFFI.run": (
+        "kswiftk_lean_parser_collection_fallback_element",
+        "kswiftk_lean_collection_fallback_element_compute",
+    ),
+    "ParserProofs.Runtime.SourceBackedFlatMapOverloadTyped.run": (
+        "kswiftk_lean_parser_source_backed_flat_map_overload",
+        "kswiftk_lean_source_backed_flat_map_overload_compute",
+    ),
+})
 
 
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
@@ -744,6 +796,18 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ArrayClassLiteralFFI.run"] = (
     "kswiftk_lean_array_class_literal",
     "kswiftk_lean_array_class_literal_compute",
 )
+
+
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.AndroidSDKPlatformFFI.run": (
+        "kswiftk_lean_parser_android_sdk_platform",
+        "kswiftk_lean_android_sdk_platform_compute",
+    ),
+    "ParserProofs.Runtime.AndroidXMLAttributeOrderFFI.run": (
+        "kswiftk_lean_parser_android_xml_attribute_order",
+        "kswiftk_lean_android_xml_attribute_order_compute",
+    ),
+})
 
 
 def swift_word_encode_scalar(typ, expr):
