@@ -752,7 +752,7 @@ extension JVMClasspathIndex {
                 name: "java/util/ArrayList",
                 flags: 0x0001,
                 superclass: "java/util/AbstractList",
-                interfaces: ["java/util/List"],
+                interfaces: ["java/util/List", "java/util/RandomAccess"],
                 methods: [method("java/util/ArrayList", "<init>", [], .reference("java/util/ArrayList", nullable: false))]
             )
             sourceClasses[file] = info
