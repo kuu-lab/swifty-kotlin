@@ -1,4 +1,4 @@
-import ParserProofs.QualifiedClassReference
+import ParserProofs.QualifiedTypePathPlanning
 
 namespace ParserProofs.Runtime.QualifiedClassReference
 

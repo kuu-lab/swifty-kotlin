@@ -6,6 +6,7 @@ enum WasmRuntimeHelpers {
 
     static let functionCalleeNames: Set<String> = [
         "$__kk_wasm_alloc",
+        "$__kk_wasm_string_slice_bytes",
         "$__kk_wasm_vtable",
         "$__kk_wasm_is_assignable",
         "__kk_wasm_itable_lookup",
@@ -304,6 +305,7 @@ enum WasmRuntimeHelpers {
         "__kk_function_set_enclosing_class",
         "kk_iterable_iterator", "__kk_collection_size",
         "kk_string_from_flat", "kk_string_to_flat",
+        "kk_char_code",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
         // Floating-point boxes and sentinel-colliding Long/ULong boxes carry
         // nominal type IDs; other primitive boxes keep the raw i64 ABI.
@@ -319,6 +321,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_double_ulp", "__kk_float_ulp",
         "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
         "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits",
         "__kk_float_toBits", "__kk_float_toRawBits",
@@ -396,6 +399,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_iterable_element_at", "__kk_wasm_iterable_element_at_or_null",
         "__kk_wasm_prim_array_sum_int", "__kk_wasm_prim_array_sum_fp",
         "__kk_wasm_int_array_sorted", "__kk_wasm_int_array_sorted_desc",
+        "__kk_wasm_println_int", "__kk_wasm_print_int",
         "__kk_println_any", "__kk_print_any", "__kk_wasm_println_empty",
         "__kk_wasm_noop",
         "__kk_wasm_list_to_string", "__kk_wasm_map_to_string",
@@ -1545,6 +1549,11 @@ enum WasmRuntimeHelpers {
         case "__kk_collection_size":
             extraLocals = 2
             emitCollectionSizeBody(&code, ctx: ctx)
+        case "kk_char_code":
+            // The Wasm Char ABI carries a raw UTF-16 unit even through its
+            // primitive boxing lane. No text decoding or heap read is needed.
+            extraLocals = 0
+            code.localGet(0)
         case "kk_string_from_flat", "kk_string_to_flat":
             // Flat string aggregates already carry the boxed-handle layout on
             // wasm — `{typeID@-16, data@0, len@8, byteLen@16}` — so the
@@ -1687,6 +1696,9 @@ enum WasmRuntimeHelpers {
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
+        case "__kk_double_ulp", "__kk_float_ulp":
+            extraLocals = 1
+            emitUlpBody(&code, exponentLocal: argumentCount, fractionBits: name == "__kk_double_ulp" ? 52 : 23)
         case "__kk_double_toBits":
             extraLocals = 0
             code.localGet(0)
@@ -1766,7 +1778,10 @@ enum WasmRuntimeHelpers {
                                upper: name == "__kk_wasm_string_upper" || name == "kk_string_uppercase")
         case "__kk_wasm_string_substring", "__kk_wasm_string_substring_to":
             extraLocals = 3
-            emitSubstringBody(&code, ctx: ctx, argumentCount: argumentCount)
+            emitStringByteSliceBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "$__kk_wasm_string_slice_bytes":
+            extraLocals = 3
+            emitStringByteSliceBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_repeat":
             extraLocals = 7
             emitStringRepeatBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -2052,12 +2067,15 @@ enum WasmRuntimeHelpers {
             extraLocals = 5
             emitPrimArrayScanBody(&code, ctx: ctx, mode: .sortedCopyDesc,
                                   argumentCount: argumentCount)
-        case "__kk_println_any", "__kk_print_any":
+        case "__kk_println_any", "__kk_print_any", "__kk_wasm_println_int", "__kk_wasm_print_int":
             guard ctx.isWASI else { return nil }
             ctx.module.addDataSegment(offset: L.newlineAddress, bytes: [0x0A])
             extraLocals = 1
-            emitPrintAnyBody(&code, ctx: ctx,
-                             newline: name == "__kk_println_any")
+            emitPrintAnyBody(
+                &code, ctx: ctx,
+                newline: name == "__kk_println_any" || name == "__kk_wasm_println_int",
+                stringificationTag: name.hasSuffix("_int") ? 14 : 1
+            )
         case "__kk_wasm_noop":
             extraLocals = 0
             code.i64Const(0)
@@ -2241,5 +2259,58 @@ enum WasmRuntimeHelpers {
         emitAddress(&code, baseLocal: baseLocal, byteOffset: byteOffset)
         code.i64Const(value)
         code.i64Store(offset: 0)
+    }
+}
+
+extension WasmRuntimeHelpers {
+    /// Compute positive spacing from the unbiased magnitude, keeping the raw-bit ABI.
+    static func emitUlpBody(_ code: inout WasmCode, exponentLocal: Int, fractionBits: Int) {
+        let maxExponent: Int64 = fractionBits == 52 ? 2047 : 255
+        code.localGet(0)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64ShrU)
+        code.i64Const(maxExponent)
+        code.op(WasmOpcode.i64And)
+        code.localTee(exponentLocal)
+        code.i64Const(maxExponent)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        // Infinity has infinite spacing; NaN remains NaN.
+        code.localGet(0)
+        code.i64Const((Int64(1) << fractionBits) - 1)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(maxExponent << fractionBits)
+        code.elseBranch()
+        code.i64Const((maxExponent << fractionBits) | (1 << (fractionBits - 1)))
+        code.end()
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(exponentLocal)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64LeU)
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(exponentLocal)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64LeU)
+        code.openIf(result: .i64)
+        code.i64Const(1)
+        code.localGet(exponentLocal)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64Shl)
+        code.elseBranch()
+        code.localGet(exponentLocal)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64Sub)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64Shl)
+        code.end()
     }
 }
