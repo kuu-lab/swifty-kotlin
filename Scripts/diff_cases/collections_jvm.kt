@@ -87,6 +87,26 @@ private fun <T> primitiveMutableCopyMatches(xs: MutableList<T>, expected: T, app
     xs.add(appended)
     return ok && xs.size == 2 && xs[1] == appended
 }
+private fun <T> Array<out T>.safeElement(index: Int): T? = elementAtOrNull(index)
+private fun caseArrayElementAtOrNullInline() {
+    val values = arrayOf<String?>("a", null, "c")
+    println(listOf(values.elementAtOrNull(index = -1), values.elementAtOrNull(index = 1), values.elementAtOrNull(index = 2), values.elementAtOrNull(index = 3)))
+    println(listOf(byteArrayOf(3,4).elementAtOrNull(0), byteArrayOf(3,4).elementAtOrNull(2)))
+    println(listOf(shortArrayOf(5,6).elementAtOrNull(1), shortArrayOf(5,6).elementAtOrNull(-1)))
+    println(listOf(intArrayOf(7,8).elementAtOrNull(1), intArrayOf(7,8).elementAtOrNull(2)))
+    println(listOf(longArrayOf(4294967296L).elementAtOrNull(0), longArrayOf(4294967296L).elementAtOrNull(-1)))
+    println(listOf(floatArrayOf(1.5f).elementAtOrNull(0), floatArrayOf(1.5f).elementAtOrNull(1)))
+    println(listOf(doubleArrayOf(2.25).elementAtOrNull(0), doubleArrayOf(2.25).elementAtOrNull(1)))
+    println(listOf(booleanArrayOf(false,true).elementAtOrNull(1), booleanArrayOf(false,true).elementAtOrNull(2)))
+    println(listOf(charArrayOf('a','b').elementAtOrNull(0), charArrayOf('a','b').elementAtOrNull(2)))
+    println(emptyArray<String>().elementAtOrNull(0))
+    println(listOf(values.safeElement(Int.MIN_VALUE), values.safeElement(Int.MAX_VALUE), values.safeElement(0)))
+    var accesses = 0
+    fun index(): Int { accesses++; return 1 }
+    println(intArrayOf(10,20).elementAtOrNull(index()))
+    println(accesses)
+}
+
 private fun casePrimitiveArrayToMutableList() {
     val int = intArrayOf(1)
     val result = int.toMutableList()
@@ -899,6 +919,8 @@ fun main() {
     case_list_of()
     println("[primitive_array_to_mutable_list]")
     casePrimitiveArrayToMutableList()
+    println("[array_element_at_or_null_inline]")
+    caseArrayElementAtOrNullInline()
     println("[list_partition]")
     case_list_partition()
     println("[list_plus_minus]")
