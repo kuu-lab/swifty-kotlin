@@ -26,6 +26,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
@@ -1197,6 +1200,101 @@ private fun caseCompletionHandler() = runBlocking {
     println("cancelled:$cancelCause")
 }
 
+private fun caseFlowFirstAndFirstOrNullStopAtTheMatchingElement() = runBlocking<Unit> {
+    val nullable = flow<String?> {
+        emit(null)
+        error("collected past null")
+    }
+    println(nullable.first() == null)
+    println(nullable.firstOrNull() == null)
+    println(emptyFlow<String?>().firstOrNull() == null)
+    val numbers = flow {
+        emit(1)
+        try {
+            emit(2)
+            error("collected past the match")
+        } finally {
+            println("finished")
+        }
+    }
+    println(numbers.first { it == 2 })
+    println(numbers.firstOrNull { it == 2 })
+    println(flowOf(1, 2).firstOrNull { it == 3 } == null)
+    try {
+        emptyFlow<Int>().first()
+    } catch (caught: NoSuchElementException) {
+        println(caught.message)
+    }
+    try {
+        flowOf(1, 2).first { it == 3 }
+    } catch (caught: NoSuchElementException) {
+        println(caught.message)
+    }
+    val cancellation = CancellationException("predicate cancelled")
+    try {
+        flowOf(1).first { throw cancellation }
+    } catch (caught: CancellationException) {
+        println(caught === cancellation)
+    }
+    try {
+        flowOf(1).firstOrNull { throw cancellation }
+    } catch (caught: CancellationException) {
+        println(caught === cancellation)
+    }
+}
+
+private suspend fun publicMergeWideProbe(iterable: Boolean): Boolean {
+    val early = Channel<Unit>(16)
+    val release = CompletableDeferred<Unit>()
+    val inputs = mutableListOf<Flow<Int>>()
+    for (index in 0 until 16) {
+        inputs.add(flow {
+            early.send(Unit)
+            release.await()
+            emit(index)
+        })
+    }
+    inputs.add(flow {
+        repeat(16) { early.receive() }
+        release.complete(Unit)
+        emit(16)
+    })
+    val result = withTimeoutOrNull(4000L) {
+        if (iterable) inputs.merge().toList() else merge(*inputs.toTypedArray()).toList()
+    }
+    return result?.sorted() == (0..16).toList()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun casePublicMergeStartsAllSourcesWithoutFlattenMergeLimit() = runBlocking<Unit> {
+    println(publicMergeWideProbe(false))
+    println(publicMergeWideProbe(true))
+
+    val ready = CompletableDeferred<Unit>()
+    val cleaned = CompletableDeferred<Unit>()
+    val failure = IllegalStateException("upstream")
+    val parked = flow<Int> {
+        try {
+            ready.complete(Unit)
+            awaitCancellation()
+        } finally {
+            cleaned.complete(Unit)
+        }
+    }
+    val failing = flow<Int> {
+        ready.await()
+        throw failure
+    }
+    try {
+        merge(parked, failing).collect { }
+    } catch (caught: IllegalStateException) {
+        println(caught === failure)
+    }
+    println(cleaned.isCompleted)
+
+    println(flowOf(flowOf(0, 1), flowOf(10, 11)).flattenMerge(1).toList())
+}
+
 @Suppress("CANNOT_CHECK_FOR_ERASED")
 private fun caseSuspendFunctionTypeChecks() {
     val suspendedZero: suspend () -> Int = { 5 }
@@ -1494,6 +1592,10 @@ fun main() {
     caseFlowFlattenAndMergeOperators()
     println("[flow_combine_transform_operators]")
     caseFlowCombineTransformOperators()
+    println("[flow_first_terminal_controls]")
+    caseFlowFirstAndFirstOrNullStopAtTheMatchingElement()
+    println("[public_merge_starts_all_sources]")
+    casePublicMergeStartsAllSourcesWithoutFlattenMergeLimit()
     println("[flow_flat_map_operators]")
     caseFlowFlatMapOperators()
     println("[coroutine_start_default]")
