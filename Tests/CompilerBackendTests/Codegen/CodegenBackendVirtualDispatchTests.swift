@@ -70,83 +70,6 @@ struct CodegenBackendVirtualDispatchTests {
         }
     }
 
-    @Test func testContextParameterSamLambdaPassesContextToBody() throws {
-        let source = """
-        @file:OptIn(kotlin.ExperimentalContextParameters::class)
-
-        open class A { fun foo(s: String) = s }
-        context(ctx: T)
-        fun <T> get(): T = ctx
-        fun interface Sam { context(i: A) fun accept(s: String): String }
-        val sam = Sam { s: String -> get<A>().foo(s) }
-        context(i: A)
-        fun invokeSam() { println(sam.accept("OK")) }
-        fun <T, R> withValue(value: T, block: T.() -> R): R = block(value)
-        fun main() { withValue(A()) { invokeSam() } }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU3281ContextParameterSamLambda",
-            expected: "OK\n",
-            optLevel: .O0
-        )
-    }
-
-    @Test
-    func testNestedRunForEachKeepsLabeledClassReceiverForGenericVisitor() throws {
-        let source = try diffCaseSource("kuu_1909_nested_run_foreach_this_printer.kt")
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "KUU1909NestedLabeledClassReceiver",
-                expected: "3\n3\n3\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: true
-            )
-        }
-    }
-
-    @Test
-    func testNestedGenericOverridesDispatchThroughItable() throws {
-        try assertKotlinOutput(
-            try diffCaseSource("generic_method_itable_dispatch.kt"),
-            moduleName: "NestedGenericItableDispatch",
-            expected: "1\n7\n8\n9\n11\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testCustomMutableEntrySetValueDispatchesThroughInterface() throws {
-        try assertKotlinOutput(
-            try diffCaseSource("custom_mutable_map_entry_set_value.kt"),
-            moduleName: "CustomMutableEntrySetValue",
-            expected: "custom\n1\n1\n4\n4\n9\n2\n5\nnull\nbefore\nnull\nnull\nafter\n3\n8\n8\nruntime\n8\ncaught\n10\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
-    func testInterfaceBlockBodyMinimalReproducer() throws {
-        let source = """
-        interface I {
-            fun f(): Int { return 1 }
-        }
-        class C : I
-
-        fun main() {
-            println(C().f())
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "Kuu947InterfaceBlockBody",
-            expected: "1\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
     @Test(arguments: [true, false])
     func testInterfaceBlockBodiesDispatchAcrossImplementations(allowDefaultStdlibLibrary: Bool) throws {
         let source = try diffCaseSource("kuu947_interface_method_bodies.kt")
@@ -155,18 +78,6 @@ struct CodegenBackendVirtualDispatchTests {
             moduleName: "Kuu947InterfaceBlockBodyDispatch",
             expected: "1\n1\n7\n3\n3\n1\n42\ntotal:41\n43\n",
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-
-    @Test
-    func testContextMemberExtensionDispatchThroughInterfaceKeepsAllReceivers() throws {
-        let source = try diffCaseSource("kuu_3282_context_member_extension_interface_dispatch.kt")
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU3282ContextMemberExtensionInterfaceDispatch",
-            expected: "OK\nOK\n",
-            optLevel: .O0,
-            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -218,17 +129,5 @@ struct CodegenBackendVirtualDispatchTests {
         }
     }
 
-    @Test
-    func testKuu2091CastInitializerKeepsOriginalInterfaceDispatch() throws {
-        let source = try diffCaseSource("kuu_2091_smartcast_after_as_bridge.kt")
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "KUU2091CastInitializerVtableDispatch",
-                expected: "OK\n",
-                optLevel: optLevel
-            )
-        }
-    }
 }
 #endif

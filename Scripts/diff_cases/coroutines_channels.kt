@@ -1,3 +1,6 @@
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -7,6 +10,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.channels.produce
+import kotlinx.coroutines.channels.actor
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
@@ -85,6 +89,77 @@ private fun caseStoredSuspendReceiverTimeout() = runBlocking {
     val block: suspend CoroutineScope.() -> Int = { bonus }
     println(withTimeout(1000L, block))
 }
+private val completion = object : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) {}
+}
+
+private fun builder(block: suspend String.() -> Unit) {
+    block.startCoroutine("OK", completion)
+}
+
+private fun <T> builder(receiver: T, block: suspend T.() -> Unit) {
+    block.startCoroutine(receiver, completion)
+}
+
+private interface Holder {
+    var result: String
+    fun test(): String {
+        builder { result = this }
+        return result
+    }
+}
+
+private interface GenericHolder<T> {
+    var result: T
+    fun test(receiver: T): T {
+        builder(receiver) { result = this }
+        return result
+    }
+}
+
+private fun caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendLambda() {
+    println(object : Holder { override var result = "Fail" }.test())
+    println(object : GenericHolder<String> { override var result = "Fail" }.test("OK"))
+}
+
+private fun caseDeepRecursiveTrampolineKeepsStoredCapturedEntry() {
+    val step = 3
+    val body: suspend DeepRecursiveScope<Int, Int>.(Int) -> Int = { n ->
+        if (n <= 0) 0 else callRecursive(n - step) + 1
+    }
+    val countDown = DeepRecursiveFunction<Int, Int>(body)
+    println(countDown(9))
+}
+
+private suspend fun invokeBody(receiver: String, body: suspend String.() -> Unit) {
+    body(receiver)
+}
+
+private suspend fun invokeValue(receiver: Int, body: suspend Int.(Int) -> String): String {
+    return body(receiver, 3)
+}
+
+private fun caseStoredReceiverValueRetainsCapturesThroughSuspendParameter() {
+    val label = "v"
+    val body: suspend String.() -> Unit = {
+        println("$label:$this")
+        delay(1)
+        println("$label:$this")
+    }
+    val number = 7
+    val value: suspend Int.(Int) -> String = { extra ->
+        delay(1)
+        "$label:$number:${this + extra}"
+    }
+    runBlocking {
+        body("direct")
+        invokeBody("forwarded", body)
+        println(invokeValue(10, value))
+    }
+    println("done")
+}
+
 private suspend fun <T> doWork(action: () -> T): T = action()
 
 private suspend fun caseChannelAndStructuredConcurrency(): String = coroutineScope {
@@ -419,6 +494,28 @@ private fun caseCoroutineScopeMemberLaunchCollects() = runBlocking {
     flowOf(7).receiverScopedLaunchIn(this).join()
 }
 
+// Former testSuspendProducerAndActorCallablesPreserveReceiverAndCaptures output contract.
+private fun caseLoweringSuspendProducerActor() = runBlocking {
+    val base = 7
+    val producer = produce {
+        delay(1)
+        send(base + 1)
+        send(base * 10)
+    }
+    for (value in producer) println(value)
+    val offset = 100
+    val done = Channel<Int>(1)
+    val worker = actor<Int> {
+        for (value in channel) {
+            delay(1)
+            done.send(value + offset)
+        }
+    }
+    worker.send(2)
+    worker.close()
+    println(done.receive())
+}
+
 private fun caseNestedDispatcherResults() {
     runBlocking {
         println(withContext(Dispatchers.Default) {
@@ -462,6 +559,21 @@ private fun caseCoroutineExecutorAdapters() {
     RecordingDispatcher().asExecutor().execute(Runnable {
         println("adapter ran")
     })
+}
+
+private fun caseMigratedDurationFactoryTimeout() = runBlocking {
+    println(1.milliseconds.inWholeNanoseconds)
+    println(1L.milliseconds.inWholeNanoseconds)
+    println(1.0.milliseconds.inWholeNanoseconds)
+    println(0.milliseconds.inWholeNanoseconds)
+    println((-1).milliseconds.inWholeNanoseconds)
+    println(1.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(1L.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(1.0.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(withTimeoutOrNull(1.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1L.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1.0.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1000.milliseconds) { 42 })
 }
 
 private class GeneratedInterceptionRecorder(private val wrap: Boolean) : ContinuationInterceptor {
@@ -546,6 +658,9 @@ private fun caseGeneratedCoroutineInterception() {
 fun main() {
     println("[generated_coroutine_interception]")
     caseGeneratedCoroutineInterception()
+    println("[migrated_duration_factory_timeout]")
+    caseMigratedDurationFactoryTimeout()
+
     println("[nested_dispatcher_results]")
     caseNestedDispatcherResults()
     println("[coroutine_executor_adapters]")
@@ -558,8 +673,16 @@ fun main() {
     caseCallbackFlowAwaitCloseLaunch()
     caseProduceConsumeEachAndCasts()
     caseProduceLaunchInsideBlock()
+    println("[lowering_suspend_producer_actor]")
+    caseLoweringSuspendProducerActor()
     caseProducerFlowFromSuspendStateMachine()
     caseStoredSuspendReceiverTimeout()
+    println("[interface_default_method_assigns_through_captured_receiver_from_suspend_lambda]")
+    caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendLambda()
+    println("[deep_recursive_trampoline_keeps_stored_captured_entry]")
+    caseDeepRecursiveTrampolineKeepsStoredCapturedEntry()
+    println("[stored_receiver_value_retains_captures_through_suspend_parameter]")
+    caseStoredReceiverValueRetainsCapturesThroughSuspendParameter()
     caseNonpositiveDurationTimeout()
     caseCoroutineContextEmptyIdentity()
     runChannelCases()

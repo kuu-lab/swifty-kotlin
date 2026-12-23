@@ -96,6 +96,8 @@ struct FlowSemaTests {
         """,
         """
         package sample8
+        import kotlinx.coroutines.flow.collect
+        import kotlinx.coroutines.flow.take
         fun main() {
             runBlocking {
                 val taken = flow { emit(1); emit(2); emit(3) }.take(2)
@@ -167,6 +169,7 @@ struct FlowSemaTests {
         package sample12
         import kotlinx.coroutines.flow.fold
         import kotlinx.coroutines.flow.reduce
+        import kotlinx.coroutines.flow.take
 
         fun main() {
             runBlocking {
