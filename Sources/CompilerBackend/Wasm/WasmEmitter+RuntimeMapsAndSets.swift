@@ -209,25 +209,27 @@ extension WasmRuntimeHelpers {
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
 
-    /// The checked Map.size bridge follows the registered getter, not an
-    /// assumed map-box layout. Wasm transports the exception through the
-    /// ordinary global throw channel, so the indirect call uses the normal
-    /// single-receiver signature and leaves its thrown value intact.
-    static func emitCheckedMapSizeBody(
+    /// Checked Map properties follow the registered getter, not an assumed
+    /// map-box layout. Wasm's ordinary exception channel travels through the
+    /// normal single-receiver indirect call.
+    static func emitCheckedMapPropertyBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        argumentCount: Int
+        argumentCount: Int,
+        methodSlot: Int64,
+        propertyName: String,
+        fallbackHelper: String
     ) {
         let methodLocal = argumentCount
         code.localGet(0)
         code.i64Const(stableNominalTypeID("kotlin.collections.Map"))
-        code.i64Const(6)
+        code.i64Const(methodSlot)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
         code.localTee(methodLocal)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
-        // Older map boxes can lack the registration. Only recognized built-in
-        // layouts may use the historical count field.
+        // Only recognized built-in map layouts may use their direct
+        // nonthrowing helper when no source getter is registered.
         for fqName in [
             "kotlin.collections.Map", "kotlin.collections.MutableMap",
             "kotlin.collections.HashMap", "kotlin.collections.LinkedHashMap",
@@ -236,11 +238,12 @@ extension WasmRuntimeHelpers {
             code.i64Const(stableNominalTypeID(fqName))
             code.op(WasmOpcode.i64Eq)
             code.openIf()
-            emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, fallbackHelper, 1)
             code.op(WasmOpcode.return)
             code.end()
         }
-        emitLiteralString(&code, ctx: ctx, "Map.size getter is unavailable")
+        emitLiteralString(&code, ctx: ctx, "Map.\(propertyName) getter is unavailable")
         emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_state_exception_new_message")
         code.op(WasmOpcode.return)
         code.end()

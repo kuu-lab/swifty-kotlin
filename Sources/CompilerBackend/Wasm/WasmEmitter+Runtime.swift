@@ -148,7 +148,7 @@ enum WasmRuntimeHelpers {
         "__kk_map_contains_value",
         "__kk_map_keys",
         "__kk_map_values",
-        "__kk_map_entries",
+        "__kk_map_entries", "__kk_map_entries_checked",
         "__kk_mutable_map_put",
         "__kk_mutable_map_remove",
         "__kk_mutable_map_clear",
@@ -882,7 +882,10 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
         case "__kk_map_size_checked":
             extraLocals = 1
-            emitCheckedMapSizeBody(&code, ctx: ctx, argumentCount: argumentCount)
+            emitCheckedMapPropertyBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                methodSlot: 6, propertyName: "size", fallbackHelper: "__kk_map_size"
+            )
         case "__kk_map_is_empty":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
@@ -911,6 +914,12 @@ enum WasmRuntimeHelpers {
         case "__kk_map_entries":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .entries, argumentCount: argumentCount)
+        case "__kk_map_entries_checked":
+            extraLocals = 1
+            emitCheckedMapPropertyBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                methodSlot: 4, propertyName: "entries", fallbackHelper: "__kk_map_entries"
+            )
         case "__kk_mutable_map_put":
             extraLocals = 8
             emitMutableMapPutBody(&code, ctx: ctx, argumentCount: argumentCount)

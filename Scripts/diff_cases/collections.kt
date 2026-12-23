@@ -4993,6 +4993,8 @@ private fun caseCollectionZip() {
 }
 
 fun main() {
+    println("[declared_map_entries_getter]")
+    caseDeclaredMapEntriesGetter()
     println("[declared_map_size_getter]")
     caseDeclaredMapSizeGetter()
     println("[collection_zip]")
@@ -5697,4 +5699,80 @@ private fun caseDeclaredMapSizeGetter() {
     try { readSafe(throwing); println("unexpected") } catch (e: IllegalStateException) { println("safe:${e.message}") }
     try { throwing.readImplicit(); println("unexpected") } catch (e: IllegalStateException) { println("implicit:${e.message}") }
     try { readBound(throwing); println("unexpected") } catch (e: IllegalStateException) { println("bound:${e.message}") }
+}
+
+private class ObservedEntriesMap(
+    private val content: Map<String, Int>,
+    private val fail: Boolean
+) : Map<String, Int> {
+    override val size: Int get() = content.size
+    override val keys: Set<String> get() = content.keys
+    override val values: Collection<Int> get() = content.values
+    override fun isEmpty(): Boolean = content.isEmpty()
+    override fun containsKey(key: String): Boolean = content.containsKey(key)
+    override fun containsValue(value: Int): Boolean = content.containsValue(value)
+    override fun get(key: String): Int? = content[key]
+    override val entries: Set<Map.Entry<String, Int>>
+        get() {
+            if (fail) throw IllegalStateException("entries")
+            return content.entries
+        }
+}
+
+private class ObservedMutableEntriesMap(
+    private val content: MutableMap<String, Int>,
+    private val fail: Boolean
+) : MutableMap<String, Int> {
+    override val size: Int get() = content.size
+    override val keys: MutableSet<String> get() = content.keys
+    override val values: MutableCollection<Int> get() = content.values
+    override fun isEmpty(): Boolean = content.isEmpty()
+    override fun containsKey(key: String): Boolean = content.containsKey(key)
+    override fun containsValue(value: Int): Boolean = content.containsValue(value)
+    override fun get(key: String): Int? = content[key]
+    override fun put(key: String, value: Int): Int? = content.put(key, value)
+    override fun putAll(from: Map<out String, Int>) { content.putAll(from) }
+    override fun remove(key: String): Int? = content.remove(key)
+    override fun clear() { content.clear() }
+    override val entries: MutableSet<MutableMap.MutableEntry<String, Int>>
+        get() {
+            if (fail) throw IllegalStateException("mutable entries")
+            return content.entries
+        }
+}
+
+private fun readEntries(map: Map<String, Int>): Int = map.entries.size
+private fun readSafeEntries(map: Map<String, Int>?): Int? = map?.entries?.size
+private fun Map<String, Int>.readImplicitEntries(): Int = entries.size
+private fun readMutableEntries(map: MutableMap<String, Int>): Int = map.entries.size
+private fun MutableMap<String, Int>.readImplicitMutableEntries(): Int = entries.size
+private fun readBoundEntries(map: Map<String, Int>): Int {
+    val getter: () -> Set<Map.Entry<String, Int>> = map::entries
+    return getter().size
+}
+
+private fun caseDeclaredMapEntriesGetter() {
+    val backing = mutableMapOf("a" to 1, "b" to 2)
+    val custom: Map<String, Int> = ObservedEntriesMap(backing, false)
+    val mutable: MutableMap<String, Int> = ObservedMutableEntriesMap(backing, false)
+    println(readEntries(backing))
+    println(readEntries(custom))
+    println(readSafeEntries(custom))
+    println(readSafeEntries(null))
+    println(custom.readImplicitEntries())
+    println(readMutableEntries(mutable))
+    println(mutable.readImplicitMutableEntries())
+    println(readBoundEntries(custom))
+    val entry = mutable.entries.first { it.key == "a" }
+    entry.setValue(5)
+    println(backing["a"])
+    println(entry.value)
+    val throwing: Map<String, Int> = ObservedEntriesMap(backing, true)
+    val throwingMutable: MutableMap<String, Int> = ObservedMutableEntriesMap(backing, true)
+    try { readEntries(throwing); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { readSafeEntries(throwing); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { throwing.readImplicitEntries(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { readBoundEntries(throwing); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { readMutableEntries(throwingMutable); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { throwingMutable.readImplicitMutableEntries(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
 }
