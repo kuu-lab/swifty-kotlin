@@ -132,9 +132,15 @@ struct WellKnownSymbolsTests {
     }
 
     @Test
-    func fullyQualifiedEnumCollectionCallsStayOnIntrinsicPath() throws {
+    func enumCollectionCallsKeepIntrinsicLoweringAfterResolution() throws {
         let source = """
+        import kotlin.enumValues
+        import kotlin.enumValues as allValues
         enum class Direction { NORTH, SOUTH }
+        fun direct() = enumValues<Direction>()
+        fun inferred(): Array<Direction> = enumValues()
+        fun aliased() = allValues<Direction>()
+        inline fun <reified T : Enum<T>> forwarded(): Array<T> = allValues<T>()
         fun values() = kotlin.enumValues<Direction>()
         fun entries() = kotlin.enums.enumEntries<Direction>()
         """
@@ -146,13 +152,14 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
-                    && $0.value.chosenCallee == valuesSymbol
-            },
-            "kotlin.enumValues<Direction>() must take the enumValues intrinsic path"
-        )
+        let valueCalls = sema.bindings.callBindings.filter {
+            $0.value.chosenCallee == valuesSymbol
+        }
+        #expect(valueCalls.count == 5)
+        #expect(valueCalls.allSatisfy {
+            sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
+                && $0.value.substitutedTypeArguments.count == 1
+        })
         #expect(
             sema.bindings.callBindings.contains {
                 sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
@@ -389,6 +396,8 @@ struct KnownCompilerNamesCacheTests {
 
 @Suite
 struct SyntheticSymbolSchemeTests {
+    /// Last original in the persisted positive-symbol encoding.
+    private static let lastEncodableOriginal: Int32 = 11_221_110
 
     @Test
     func leanMigrationRoundTripsBoundaryAndMirrorBands() {
@@ -396,7 +405,7 @@ struct SyntheticSymbolSchemeTests {
         #expect(SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: firstProperty).rawValue == -10_001)
         #expect(SyntheticSymbolScheme.propertySetterAccessorSymbol(for: firstProperty).rawValue == -10_002)
 
-        let lastProperty = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let lastProperty = SymbolID(rawValue: Self.lastEncodableOriginal)
         let lastGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: lastProperty)
         #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(lastGetter) == lastProperty)
 
@@ -467,7 +476,7 @@ struct SyntheticSymbolSchemeTests {
     /// miscompile the interleaved layout was introduced to remove.
     @Test
     func bandStaysCollisionFreeAtItsCapacityLimit() {
-        let last = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let last = SymbolID(rawValue: Self.lastEncodableOriginal)
         let setter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: last)
         let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: last)
 
