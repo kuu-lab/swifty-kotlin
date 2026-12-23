@@ -54,6 +54,11 @@ extension BundledPredeclareRow {
             paths: ["__bundled_kotlin/Comparator.kt"], bundledStdlibOnly: true,
             skipFileIfDefined: ["kotlin", "Comparator"]
         ),
+        // Keep existing synthetic free overloads on the real interface.
+        .init(
+            packageFQName: ["kotlinx", "cinterop"], kind: .interfaceOnly,
+            names: ["NativeFreeablePlacement"], bundledStdlibOnly: true
+        ),
         .init(
             packageFQName: ["kotlin"], paths: ["__bundled_kotlin/ArrayIntrinsics.kt"],
             bundledStdlibOnly: true, skipFileIfDefined: ["kotlin", "Array"],
@@ -68,6 +73,10 @@ extension BundledPredeclareRow {
             skipSweepIfDefined: ["java", "nio", "charset", "Charset"]
         ),
         .init(paths: ["__bundled_java/util/Locale.kt"], skipSweepIfDefined: ["java", "util", "Locale"]),
+        .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["SequenceInputStream"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "SequenceInputStream"]
+        ),
         .init(packageFQName: ["kotlin", "random"], names: ["Random"]),
         .init(packageFQName: ["java", "util"], names: ["Random"]),
         .init(packageFQName: ["kotlin", "native"], names: ["OsFamily"]),
@@ -98,8 +107,18 @@ extension BundledPredeclareRow {
             packageFQName: ["kotlin", "coroutines", "cancellation"], kind: .classOnly,
             names: ["CancellationException"]
         ),
+        .init(
+            packageFQName: ["kotlinx", "cinterop"], kind: .interfaceOnly,
+            names: ["CEnum"], bundledStdlibOnly: true
+        ),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["GCInfo"]),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["RootSetStatistics"]),
+        // The Native stdlib supplies File's nominal ABI-facing members.
+        // Claim it before the Java I/O bootstrap registers fallback members.
+        .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["File"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "File"]
+        ),
     ]
 }
 
