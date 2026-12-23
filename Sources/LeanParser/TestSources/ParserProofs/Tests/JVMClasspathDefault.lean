@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.JVMClasspathDefault
+import ParserProofs.Runtime.JVMDefaultMethodPlanningRuntime
 
 namespace ParserProofs.Runtime.JVMClasspathDefault
 

@@ -510,30 +510,37 @@ private fun <T> buildRemovalElements(other: Sequence<T>): MutableList<T> {
     return elements
 }
 
-private fun <T> buildRemovalElements(other: Array<out T>): MutableList<T> {
-    val elements = mutableListOf<T>()
-    for (e in other) {
-        elements.add(e)
-    }
-    return elements
-}
+public operator fun <T> Sequence<T>.minus(elements: Iterable<T>): Sequence<T> =
+    minusRemoving(buildRemovalElements(elements))
 
-public operator fun <T> Sequence<T>.minus(other: Iterable<T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(other))
-
-public operator fun <T> Sequence<T>.minus(other: Sequence<T>): Sequence<T> {
+public operator fun <T> Sequence<T>.minus(elements: Sequence<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> {
-            val removalElements = buildRemovalElements(other)
+            val removalElements = buildRemovalElements(elements)
             if (removalElements.isEmpty()) return source.iterator()
             return source.minusRemoving(removalElements).iterator()
         }
     }
 }
 
-public operator fun <T> Sequence<T>.minus(other: Array<out T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(other))
+public operator fun <T> Sequence<T>.minus(elements: Array<out T>): Sequence<T> {
+    if (elements.isEmpty()) return this
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> = source.filterNot { item ->
+            // Read the live array at each predicate call. Kotlin's Array.indexOf
+            // compares the lookup value to the stored element, in that order.
+            var index = 0
+            var found = false
+            while (index < elements.size && !found) {
+                found = item == elements[index]
+                index++
+            }
+            found
+        }.iterator()
+    }
+}
 
 public fun <T> Sequence<T>.minusElement(element: T): Sequence<T> = minus(element)
 
