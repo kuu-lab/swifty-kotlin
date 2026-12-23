@@ -109,6 +109,29 @@ extension DataFlowSemaPhase {
             symbols: symbols, types: types
         )
         if !hasSourceBackedKCallable, let kCallableInfo = symbols.symbol(kCallableSymbol) {
+            // Reflective calls need a genuine vararg declaration even when the
+            // bundled KCallable interface is not loaded. Its body and itable
+            // slot are provided by the existing callable-reference runtime.
+            let resultType = types.make(.typeParam(TypeParamType(
+                symbol: returnTypeParameterSymbol, nullability: .nonNull
+            )))
+            let receiverType = types.make(.classType(ClassType(
+                classSymbol: kCallableSymbol, args: [.invariant(resultType)], nullability: .nonNull
+            )))
+            registerSyntheticFunctionStub(
+                named: "call", ownerFQName: kCallableInfo.fqName, parentSymbol: kCallableSymbol,
+                receiverType: receiverType,
+                parameters: [("args", types.nullableAnyType, false, true)],
+                returnType: resultType,
+                externalLinkName: "",
+                canThrow: true,
+                typeParameterSymbols: [returnTypeParameterSymbol],
+                typeParameterUpperBoundsList: [[types.nullableAnyType]],
+                classTypeParameterCount: 1,
+                symbols: symbols,
+                interner: interner
+            )
+
             let namePropName = interner.intern("name")
             let namePropFQ = kCallableInfo.fqName + [namePropName]
             if symbols.lookup(fqName: namePropFQ) == nil {
@@ -227,6 +250,19 @@ extension DataFlowSemaPhase {
             named: "KFunction", in: kotlinReflectPkg, symbols: symbols, interner: interner
         )
         types.kFunctionInterfaceSymbol = kFunctionSymbol
+        if !hasSourceBackedKCallable, let kFunctionInfo = symbols.symbol(kFunctionSymbol) {
+            let parameter = symbols.define(
+                kind: .typeParameter, name: returnTypeParameterName,
+                fqName: kFunctionInfo.fqName + [returnTypeParameterName],
+                declSite: nil, visibility: .private, flags: [.synthetic]
+            )
+            symbols.setParentSymbol(kFunctionSymbol, for: parameter)
+            types.setNominalTypeParameterSymbols([parameter], for: kFunctionSymbol)
+            types.setNominalTypeParameterVariances([.out], for: kFunctionSymbol)
+            let result = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+            symbols.setSupertypeTypeArgs([.invariant(result)], for: kFunctionSymbol, supertype: kCallableSymbol)
+            types.setNominalSupertypeTypeArgs([.invariant(result)], for: kFunctionSymbol, supertype: kCallableSymbol)
+        }
         addSyntheticDirectSupertypes(
             [kCallableSymbol], to: kFunctionSymbol,
             symbols: symbols, types: types
@@ -1529,38 +1565,6 @@ extension DataFlowSemaPhase {
         if let paramsPropSymbol = symbols.lookup(fqName: paramsPropFQ),
            !symbols.isSourceBackedSymbol(paramsPropSymbol) {
             symbols.setPropertyType(listOfAnyNullable, for: paramsPropSymbol)
-        }
-    }
-
-    func patchKTypeArgumentsType(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let listFQName: [InternedString] = [
-            interner.intern("kotlin"), interner.intern("collections"), interner.intern("List"),
-        ]
-        let reflectPkg = [interner.intern("kotlin"), interner.intern("reflect")]
-        guard let listSymbol = symbols.lookupNominal(fqName: listFQName),
-              let kTypeSymbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KType")]),
-              let kTypeProjectionSymbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KTypeProjection")]),
-              let kTypeInfo = symbols.symbol(kTypeSymbol)
-        else {
-            return
-        }
-        let projectionType = types.make(.classType(ClassType(
-            classSymbol: kTypeProjectionSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let listOfProjections = types.make(.classType(ClassType(
-            classSymbol: listSymbol,
-            args: [.out(projectionType)],
-            nullability: .nonNull
-        )))
-        let argumentsFQName = kTypeInfo.fqName + [interner.intern("arguments")]
-        if let argumentsSymbol = symbols.lookup(fqName: argumentsFQName) {
-            symbols.setPropertyType(listOfProjections, for: argumentsSymbol)
         }
     }
 
