@@ -12,7 +12,7 @@ import Testing
 /// This lint scans Swift Testing test sources for un-isolated calls to those
 /// APIs so the mistake fails deterministically in the offending PR instead of
 /// crashing unrelated CI runs. Tests that genuinely need these APIs must use
-/// `.runtimeIsolation(...)` (or `RuntimeTestIsolationLease`) to serialize and
+/// `.runtimeIsolation(...)` to serialize and
 /// reset runtime state before/after each test.
 @Suite
 struct RuntimeSwiftTestingIsolationLintTests {
@@ -70,33 +70,30 @@ struct RuntimeSwiftTestingIsolationLintTests {
     func testSwiftTestingSuitesDoNotResetGlobalRuntimeState() throws {
         let callPattern = try Self.forbiddenCallPattern()
         let thisFile = URL(fileURLWithPath: #filePath)
-        let testsRoot = thisFile.deletingLastPathComponent().deletingLastPathComponent()
+        let runtimeTestsDir = thisFile.deletingLastPathComponent()
         var violations: [String] = []
         var scannedSwiftTestingFiles = 0
 
-        for target in ["RuntimeTests", "RuntimeTestsParallel"] {
-            let dir = testsRoot.appendingPathComponent(target)
-            let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-            for file in files.sorted(by: { $0.path < $1.path }) where file.pathExtension == "swift" {
-                if file.lastPathComponent == thisFile.lastPathComponent { continue }
-                let source = try String(contentsOf: file, encoding: .utf8)
-                guard source.contains(Self.swiftTestingMarker) else { continue }
-                // Isolated suites/leases acquire process-wide runtime locks and reset
-                // state around each test, so calling reset/GC inside them is safe.
-                let isIsolated = source.contains(".runtimeIsolation(")
-                    || source.contains("RuntimeTestIsolationLease(")
-                guard !isIsolated else { continue }
-                scannedSwiftTestingFiles += 1
+        let paths = try FileManager.default.subpathsOfDirectory(atPath: runtimeTestsDir.path)
+        for path in paths.sorted() where path.hasSuffix(".swift") {
+            let file = runtimeTestsDir.appendingPathComponent(path)
+            if file == thisFile { continue }
+            let source = try String(contentsOf: file, encoding: .utf8)
+            guard source.contains(Self.swiftTestingMarker) else { continue }
+            // Isolated suites hold the process gate while accessing global
+            // state, so calling reset/GC inside them is safe.
+            let isIsolated = source.contains(".runtimeIsolation(")
+            guard !isIsolated else { continue }
+            scannedSwiftTestingFiles += 1
 
-                for (index, rawLine) in source.components(separatedBy: "\n").enumerated() {
-                    let line = rawLine.trimmingCharacters(in: .whitespaces)
-                    if line.hasPrefix("//") { continue }
-                    let lineRange = NSRange(line.startIndex..<line.endIndex, in: line)
-                    for match in callPattern.matches(in: line, range: lineRange) {
-                        let range = try #require(Range(match.range(at: 1), in: line))
-                        let call = String(line[range])
-                        violations.append("\(target)/\(file.lastPathComponent):\(index + 1): \(call)()")
-                    }
+            for (index, rawLine) in source.components(separatedBy: "\n").enumerated() {
+                let line = rawLine.trimmingCharacters(in: .whitespaces)
+                if line.hasPrefix("//") { continue }
+                let lineRange = NSRange(line.startIndex..<line.endIndex, in: line)
+                for match in callPattern.matches(in: line, range: lineRange) {
+                    let range = try #require(Range(match.range(at: 1), in: line))
+                    let call = String(line[range])
+                    violations.append("RuntimeTests/\(path):\(index + 1): \(call)()")
                 }
             }
         }
@@ -111,7 +108,7 @@ struct RuntimeSwiftTestingIsolationLintTests {
             Swift Testing suites must not mutate process-global runtime state without \
             `.runtimeIsolation(...)`: they run concurrently in one process, and a global \
             reset/GC deallocates handles owned by other suites (TODO.md BUG-135). Either \
-            add `.runtimeIsolation(...)` to the suite or use `RuntimeTestIsolationLease`.
+            add `.runtimeIsolation(...)` to the suite.
             \(violations.joined(separator: "\n"))
             """
         )

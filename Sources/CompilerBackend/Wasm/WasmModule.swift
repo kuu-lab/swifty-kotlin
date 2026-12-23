@@ -59,6 +59,7 @@ enum WasmOpcode {
     static let i32And: UInt8 = 0x71
     static let i32Or: UInt8 = 0x72
     static let i32Shl: UInt8 = 0x74
+    static let i32ShrS: UInt8 = 0x75
     static let i32ShrU: UInt8 = 0x76
     static let i64Eqz: UInt8 = 0x50
     static let i64Eq: UInt8 = 0x51
@@ -113,6 +114,7 @@ enum WasmOpcode {
     static let f64Nearest: UInt8 = 0x9E
     static let f64Ceil: UInt8 = 0x9B
     static let f64Floor: UInt8 = 0x9C
+    static let f64Sqrt: UInt8 = 0x9F
     static let f64Add: UInt8 = 0xA0
     static let f64Sub: UInt8 = 0xA1
     static let f64Mul: UInt8 = 0xA2
