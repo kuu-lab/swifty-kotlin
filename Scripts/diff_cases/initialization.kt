@@ -2,6 +2,23 @@ import java.nio.charset.Charset
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
 
+// A source declaration named like the stdlib class must keep its own constructor.
+class ArrayList(val value: Int)
+
+private fun caseUserArrayListConstructor() {
+    println(ArrayList(7).value)
+}
+
+enum class Color { RED, GREEN, BLUE }
+
+private fun caseEnumValueOfAndValues() {
+    println(enumValueOf<Color>("GREEN"))
+    val values = enumValues<Color>()
+    println(values.size)
+    println(values.get(0))
+    println(values.get(1))
+}
+
 private val initializationEvents = mutableListOf<String>()
 
 private fun recordInitialization(name: String): String {
@@ -763,6 +780,70 @@ private fun caseNestedObjectLazyInitialization() {
     println(NestedInitConstants.Values.value)
 }
 
+// KUU-2385: constructor-body writes must update the instance backing field read by a custom getter.
+class A {
+    val value: String
+        get() = field + "K"
+    constructor(o: String) {
+        value = o
+    }
+}
+
+class Secondary {
+    val value: String get() = field + "K"
+    constructor(input: String) { value = input }
+}
+
+class Primary(input: String) {
+    val value: String = input
+        get() = field + "K"
+}
+
+class InitBlock(input: String) {
+    val value: String get() = field + "K"
+    init { value = input }
+}
+
+class SecondaryAuto {
+    val value: String
+    constructor(input: String) { value = input }
+}
+
+class SecondarySetter {
+    var value: String = "I"
+        get() = field + "K"
+        set(value) { field = value + "S" }
+    constructor(input: String) { value = input }
+}
+
+class InitSetter(input: String) {
+    var value: String = "I"
+        get() = field + "K"
+        set(value) { field = value + "S" }
+    init { value = input }
+}
+
+class DefaultSetter(input: String) {
+    var value: String = input
+        get() = field + "K"
+}
+
+private fun box() = A("O").value
+
+private fun caseSecondaryConstructorCustomGetterBackingField() {
+    println(box())
+    println(listOf(
+        Secondary("A").value,
+        Secondary("B").value,
+        Primary("O").value,
+        InitBlock("O").value,
+        SecondaryAuto("O").value,
+        SecondarySetter("O").value,
+        InitSetter("O").value,
+        DefaultSetter("O").value
+    ).joinToString("|"))
+}
+
 // Adapted from Kotlin 2.3.10 compiler/testData/codegen/box/constructorCall/regularConstructorCallEvaluationOrder.kt.
 var nestedCtorOrderLog = ""
 
@@ -1038,6 +1119,59 @@ private fun caseEnumEntriesIndexReceiverShapes() {
 }
 
 private enum class EnumAnyWideningMinimalReproDirection { NORTH, SOUTH }
+// KUU-3672: a class nested inside an enum entry's anonymous class body never
+// got delegation storage (`$delegate_I` field / forwarders), so
+// `inner class Inner : IFoo by FOO` produced an uninitialized itable slot and
+// `z.foo()` fell through to null. Separately, an enum entry used as a `by`
+// delegate expression (even from a top-level class, `D : IFoo by Test.BAR`)
+// stored the raw ordinal into the object field — ordinal 0 is a null handle —
+// instead of the tagged enum box. JetBrains
+// enum/enumEntryReferenceFromInnerClassConstructor3.kt + sibling variants.
+
+interface IFoo {
+    fun foo(): String
+}
+
+interface IBar {
+    fun bar(): String
+}
+
+enum class Test : IFoo, IBar {
+    FOO {
+        // FOO referenced from inner class constructor with initialized 'this',
+        // in delegate initializer.
+        inner class Inner : IFoo by FOO
+
+        val z = Inner()
+
+        override fun foo() = "OK"
+
+        override fun bar() = z.foo()
+    },
+    ;
+}
+
+enum class Other : IFoo {
+    A { override fun foo() = "A-OK" },
+    B { override fun foo() = "B-OK" },
+    ;
+}
+
+// The same raw-ordinal store broke delegation to an enum entry from an
+// ordinary class field too.
+class Delegator : IFoo by Other.B
+
+// ... and from another enum's class-level delegation (per-entry side slot).
+enum class Deleg : IFoo by Other.A { X, Y }
+
+private fun caseEnumEntryInnerClassDelegation() {
+    println(Test.FOO.bar())
+    println(Test.FOO.foo())
+    println(Delegator().foo())
+    println(Deleg.X.foo())
+    println(Deleg.Y.foo())
+}
+
 private fun caseEnumAnyWideningMinimalRepro() {
     val x: Any = EnumAnyWideningMinimalReproDirection.NORTH
     println(x)
@@ -1133,7 +1267,13 @@ private object SecondaryDelegatingDefaultObject : SecondaryDelegatingDefaultBase
 private fun caseSecondaryConstructorDefaultInObjectSuperCall(): String =
     object : SecondaryDelegatingDefaultBase() {}.args
 
+private fun caseFixtureBasicHello() {
+    println("hello")
+}
+
 fun main() {
+    println("[basic_hello]")
+    caseFixtureBasicHello()
     println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
     caseSuperConstructorClosureCapture1()
@@ -1199,17 +1339,25 @@ fun main() {
     println("[named_object_top_level_arg] ${caseNamedObjectTopLevelArg()}")
     println("[named_object_init_order] ${caseNamedObjectInitOrder()}")
     println("[named_object_override_dispatch] ${caseNamedObjectOverrideDispatch()}")
+    println("[secondary_constructor_custom_getter_backing_field]")
+    caseSecondaryConstructorCustomGetterBackingField()
     println("[nested_object_super_ctor_args]")
     caseNestedObjectSuperCtorArgs()
     println("[nested_object_iface_super_ctor]")
     caseNestedObjectIfaceSuperCtor()
     println("[nested_object_first_member_access]")
     caseNestedObjectFirstMemberAccess()
+    println("[enum_value_of_and_values]")
+    caseEnumValueOfAndValues()
+    println("[user_array_list_constructor]")
+    caseUserArrayListConstructor()
     println("[enum_entries_index_minimal_repro] ${caseEnumEntriesIndexMinimalRepro()}")
     println("[enum_entries_index_receiver_shapes]")
     caseEnumEntriesIndexReceiverShapes()
     println("[enum_any_widening_minimal_repro]")
     caseEnumAnyWideningMinimalRepro()
+    println("[enum_entry_inner_class_delegation]")
+    caseEnumEntryInnerClassDelegation()
     println("[enum_any_widening_is_as]")
     caseEnumAnyWideningIsAs()
     println("[enum_entry_body_implicit_name] ${caseEnumEntryBodyImplicitName()}")

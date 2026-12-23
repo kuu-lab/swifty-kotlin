@@ -61,7 +61,7 @@ extension WasmRuntimeHelpers {
     }
 
     /// `object_new(11, metaRecordTypeID)` record `{token@16, s0..s3@24..48,
-    /// regHead@80}` on a miss.
+    /// enumEntries@56, castName@64, regHead@80}` on a miss.
     static func emitTokenRecordBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext
@@ -400,6 +400,48 @@ extension WasmRuntimeHelpers {
         code.localGet(ktL)
     }
 
+    static func emitKParameterReflectedTypeBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        set: Bool
+    ) {
+        let missing = set ? 1 : L.nullSentinel
+        // Mirror the Native no-op setter / absent getter for non-KParameter
+        // handles before accessing either metadata field.
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64GeU)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(missing)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.kparameterTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.i64Const(missing)
+        code.op(WasmOpcode.return)
+        code.end()
+        if set {
+            emitStoreAt(&code, baseLocal: 0, byteOffset: L.kparameterReflectedTypeOffset, valueLocal: 1)
+            code.i64Const(1)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.kparameterReflectedTypeOffset)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf(result: .i64)
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+            code.elseBranch()
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.kparameterReflectedTypeOffset)
+            code.end()
+        }
+    }
+
     static func emitSmallBoxBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -641,7 +683,7 @@ extension WasmRuntimeHelpers {
         code.localGet(2)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
         code.localSet(recL)
-        emitLoadAt(&code, baseLocal: recL, byteOffset: 56)
+        emitLoadAt(&code, baseLocal: recL, byteOffset: L.metaRecordEnumEntriesOffset)
         code.localTee(boxL)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
@@ -670,7 +712,7 @@ extension WasmRuntimeHelpers {
             &code, ctx: ctx, typeID: L.listTypeID, readOnly: true,
             arrayLocal: arrL, countLocal: safeL, objectLocal: boxL
         )
-        emitStoreAt(&code, baseLocal: recL, byteOffset: 56, valueLocal: boxL)
+        emitStoreAt(&code, baseLocal: recL, byteOffset: L.metaRecordEnumEntriesOffset, valueLocal: boxL)
         code.end()
         code.localGet(boxL)
     }
