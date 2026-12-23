@@ -218,6 +218,85 @@ private fun caseImportedSingletonReceivers() {
     ))
 }
 
+class Outer(private var value: Int) {
+    private fun read(): Int = value
+    inner class Inner(val extra: Int = value) {
+        fun sum(): Int = read() + extra
+        fun change(n: Int) { value = n }
+        fun owner(): Outer = this@Outer
+        inner class Deep { fun sum(): Int = this@Inner.sum() + this@Outer.read() }
+    }
+    fun make(): Inner = Inner()
+}
+class Names(val p0: Int) { inner class Inner(val p1: Int = p0, val p2: Int = p1 + 1) }
+private fun caseOwnedM9InnerInstancesAndNestedOuterChains() {
+    println(Names(40).Inner().p2)
+    val first = Outer(10)
+    val second = Outer(20)
+    val a = first.Inner(extra = 2)
+    val b = second.make()
+    println(a.sum()); println(b.sum())
+    a.change(30)
+    println(a.sum()); println(b.sum())
+    println(a.owner() == first)
+    println(a.Deep().sum())
+}
+
+interface Counter { fun next(): Int }
+open class Base(val seed: Int = 10) { open fun next(): Int = seed }
+fun counter(start: Int): Counter {
+    var n = start
+    val first = object: Counter { override fun next(): Int { n++; return n } }
+    val second = object: Counter { override fun next(): Int { n += 10; return n } }
+    first.next()
+    second.next()
+    return first
+}
+class Owner(private var n: Int) {
+    private fun read(): Int = n
+    fun make(): Counter = object: Counter {
+        override fun next(): Int { n++; return read() }
+    }
+}
+private fun caseOwnedM9AnonymousObjectsCaptureAndInitializePerInstance() {
+    val a = counter(0); val b = counter(100)
+    println(a.next()); println(b.next()); println(a.next())
+    var local = 2
+    val x = object: Base(seed = local + 1), Counter {
+        val initial = local
+        init { local += 10 }
+        override fun next(): Int = super.next() + local + initial
+        fun own(): Int = initial
+    }
+    println(x.next()); println(x.own()); println(local)
+    val owner = Owner(20)
+    val c = owner.make(); val d = owner.make()
+    println(c.next()); println(d.next())
+    val anonymous = object { val answer = 42; fun read(): Int = answer }
+    println(anonymous.read())
+}
+
+open class OwnedM9InitBase { init { println(value()) }; open fun value(): Int = 0 }
+class OwnedM9InitOuter(private val x: Int) {
+    open inner class Parent: OwnedM9InitBase() { override fun value(): Int = x }
+    inner class Child: Parent()
+    fun anonymous(): OwnedM9InitBase = object: Parent() { override fun value(): Int = x + 1 }
+}
+private fun caseOwnedM9CapturesExistDuringBaseInitializationAndAnonymousDefaults() {
+    val x = 42
+    val a = object: OwnedM9InitBase() { override fun value(): Int = x }
+    val b = object { fun result(n: Int = x): Int = n }
+    println(b.result())
+    val outer = OwnedM9InitOuter(20)
+    outer.Child()
+    outer.anonymous()
+}
+
+interface Getter<T> { fun get(): T }
+fun <T> getter(value: T): Getter<T> = object: Getter<T> { override fun get(): T = value }
+class OwnedM9GenericOuter<T>(val value: T) { inner class Inner<U>(val other: U) { fun first(): T = value; fun second(): U = other } }
+private fun caseOwnedM9GenericAnonymousAndInnerClasses() { val x = OwnedM9GenericOuter(42).Inner("inner"); println(x.first()); println(x.second()); println(getter("anonymous").get()) }
+
 fun main() {
     println("[any_identity]")
     caseAnyIdentity()
@@ -241,4 +320,12 @@ fun main() {
     ))
     println("[imported_singleton_receivers]")
     caseImportedSingletonReceivers()
+    println("[owned_m9_inner_instances_and_nested_outer_chains]")
+    caseOwnedM9InnerInstancesAndNestedOuterChains()
+    println("[owned_m9_anonymous_objects_capture_and_initialize_per_instance]")
+    caseOwnedM9AnonymousObjectsCaptureAndInitializePerInstance()
+    println("[owned_m9_captures_exist_during_base_initialization_and_anonymous_defaults]")
+    caseOwnedM9CapturesExistDuringBaseInitializationAndAnonymousDefaults()
+    println("[owned_m9_generic_anonymous_and_inner_classes]")
+    caseOwnedM9GenericAnonymousAndInnerClasses()
 }

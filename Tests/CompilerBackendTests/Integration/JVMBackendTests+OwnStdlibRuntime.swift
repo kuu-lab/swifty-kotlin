@@ -260,12 +260,8 @@ extension JVMBackendTests {
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
-        "m9InnerInstancesAndNestedOuterChains",
-        "m9AnonymousObjectsCaptureAndInitializePerInstance",
         "m9DataObjectsAndDataConstructorDefaults",
-        "m9CapturesExistDuringBaseInitializationAndAnonymousDefaults",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
-        "m9GenericAnonymousAndInnerClasses",
         "m9SuspendDefaultCallsUseContinuationBeforeMasks",
         "m9NamedArrayAndHigherOrderArguments",
     ]
