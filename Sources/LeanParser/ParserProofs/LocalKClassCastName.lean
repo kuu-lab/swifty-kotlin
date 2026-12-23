@@ -1,5 +1,3 @@
-import Std
-
 namespace ParserProofs.LocalKClassCastName
 
 structure DeclRange where
