@@ -242,7 +242,6 @@ extension CallTypeChecker {
              knownNames.asIterable,
              knownNames.toList, knownNames.reversed,
             knownNames.asReversed, knownNames.sorted,
-             knownNames.withIndex,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
              knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.toMutableList, knownNames.sum, knownNames.average,
