@@ -36,7 +36,8 @@ extension CallTypeChecker {
                 signature: signature,
                 typeVarBySymbol: typeVarBySymbol,
                 knownArgumentTypes: knownArgumentTypes,
-                typeSystem: ctx.sema.types
+                typeSystem: ctx.sema.types,
+                implicitReceiverType: receiverType
             )
             if !substitution.isEmpty {
                 for index in args.indices {

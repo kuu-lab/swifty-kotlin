@@ -2,10 +2,37 @@
 
 import kotlin.math.nextDown
 import kotlin.math.nextUp
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.ulp
+import kotlin.math.IEEErem
+
+private fun caseCurrentKotlinVersionABI() {
+    println("[kotlin_version_current_abi]")
+    val current = KotlinVersion.CURRENT
+    println(current.major)
+    println(current.minor)
+    println(current.patch)
+    println(current.isAtLeast(2, 4))
+    println(current.isAtLeast(2, 5))
+}
 
 private fun printBits(bits: Int) {
     println(Float.fromBits(bits).toRawBits())
+}
+
+private fun caseIEEEremainder() {
+    println("[floating_ieee_remainder]")
+    for (a in doubleArrayOf(0.0, -0.0, 1.0, -1.0, 3.0, -3.0, 5.0, -5.0, 7.0, Double.MIN_VALUE, -Double.MIN_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(0.0, -0.0, 2.0, -2.0, 3.0, 0.1, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(a.IEEErem(b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 5.0f, 7.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, 2.0f, -2.0f, 0.1f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(a.IEEErem(b).toBits())
+        }
+    }
 }
 
 private fun combine(first: Int, second: Int): Int = first or second
@@ -37,10 +64,97 @@ private fun caseFloatBitABI() {
     println(combine(0x0123_4500, 0x67))
 }
 
+private class NullableScalarBox(val value: Int)
+private fun optionalInt(value: Int?): Int? = value
+private fun optionalUInt(value: UInt?): UInt? = value
+private fun optionalBoolean(value: Boolean?): Boolean? = value
+private fun optionalChar(value: Char?): Char? = value
+private fun optionalBox(value: NullableScalarBox?): NullableScalarBox? = value
+private fun optionalString(value: String?): String? = value
+
+private fun caseNullableScalarLiteralEquality() {
+    println("[nullable_scalar_literal_equality]")
+    println((optionalBoolean(false) == null).toString())
+    println((null == optionalBoolean(null)).toString())
+    println((null != optionalBoolean(false)).toString())
+    println((optionalInt(0) == null).toString())
+    println((optionalInt(null) != null).toString())
+    println((null == optionalUInt(0u)).toString())
+    println((optionalUInt(null) == null).toString())
+    println((optionalChar('\u0000') != null).toString())
+    println((null != optionalChar(null)).toString())
+    println((optionalBox(NullableScalarBox(0)) != null).toString())
+    println((optionalBox(null) == null).toString())
+    println((optionalString("text") != null).toString())
+    println((optionalString(null) == null).toString())
+}
+
+private fun caseNullableScalarZeroABI() {
+    println("[nullable_scalar_zero_abi]")
+    val values = arrayOf<Int?>(0, null, 1)
+    val filled = arrayOfNulls<Int>(2)
+    filled[0] = 0
+    println(optionalInt(0) ?: -1)
+    println(optionalInt(null) ?: -1)
+    println(optionalInt(1) ?: -1)
+    println(if ((optionalUInt(0u) ?: 1u) == 0u) "uint zero" else "wrong uint zero")
+    println(if ((optionalUInt(null) ?: 1u) == 1u) "uint null" else "wrong uint null")
+    println(if ((optionalBoolean(false) ?: true) == false) "false" else "wrong false")
+    println(if (optionalBoolean(null) ?: true) "boolean null" else "wrong boolean null")
+    println(if ((optionalChar('\u0000') ?: 'x') == '\u0000') "char zero" else "wrong char zero")
+    println(if ((optionalChar(null) ?: 'x') == 'x') "char null" else "wrong char null")
+    println(values[0] ?: -1)
+    println(values[1] ?: -1)
+    println(values[2] ?: -1)
+    println(filled[0] ?: -1)
+    println(filled[1] ?: -1)
+    println(optionalBox(null)?.value ?: -1)
+    println(optionalBox(NullableScalarBox(0))?.value ?: -1)
+    println(optionalString(null)?.length ?: -1)
+    println(optionalString("")?.length ?: -1)
+}
+
 private fun printShifts(value: Int, count: Int) {
     println(value shl count)
     println(value shr count)
     println(value ushr count)
+}
+
+private fun printIntegerRounding(value: Double) {
+    println(value.roundToInt())
+    println(value.roundToLong())
+}
+private fun printIntegerRounding(value: Float) {
+    println(value.roundToInt())
+    println(value.roundToLong())
+}
+private fun printNaNFailure(value: Double) {
+    try { println(value.roundToInt()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+    try { println(value.roundToLong()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+}
+private fun printNaNFailure(value: Float) {
+    try { println(value.roundToInt()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+    try { println(value.roundToLong()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+}
+private fun caseIntegerRoundingABI() {
+    println("[integer_rounding_abi]")
+    printIntegerRounding(0.49999999999999994)
+    printIntegerRounding(-0.5000000000000001)
+    printIntegerRounding(2.5)
+    printIntegerRounding(-2.5)
+    printIntegerRounding(2147483647.5)
+    printIntegerRounding(-2147483648.6)
+    printIntegerRounding(9223372036854774784.0)
+    printIntegerRounding(1.0 / 0.0)
+    printIntegerRounding(-1.0 / 0.0)
+    printIntegerRounding(-0.0)
+    printIntegerRounding(0.49999997f)
+    printIntegerRounding(2.5f)
+    printIntegerRounding(-2.5f)
+    printIntegerRounding(2147483648.0f)
+    printIntegerRounding(-1.0f / 0.0f)
+    printNaNFailure(0.0 / 0.0)
+    printNaNFailure(0.0f / 0.0f)
 }
 
 private fun caseIntShiftABI() {
@@ -51,6 +165,8 @@ private fun caseIntShiftABI() {
     printShifts(1, -1)
     printShifts(Int.MIN_VALUE, 1)
     printShifts(Int.MIN_VALUE, 31)
+    caseNullableScalarZeroABI()
+    caseNullableScalarLiteralEquality()
 }
 
 private fun printShifts(value: Long, count: Int) {
@@ -59,7 +175,16 @@ private fun printShifts(value: Long, count: Int) {
     println(value ushr count)
 }
 
+private fun caseLongProgressionStepABI() {
+    println((4L..12L).step)
+    println(((4L..12L) step 3L).step)
+    println(((12L downTo 4L) step 3L).step)
+    println(((0L..9000000000L) step 3000000000L).step)
+    println(((9000000000L downTo 0L) step 3000000000L).step)
+}
+
 private fun caseLongShiftABI() {
+    caseLongProgressionStepABI()
     println("[long_shift_abi]")
     printShifts(-5L, 0)
     printShifts(-5L, 64)
@@ -203,6 +328,7 @@ private fun caseBitwiseComplementABI() {
 }
 
 private fun caseDoubleAdjacentValues() {
+    caseIntegerRoundingABI()
     println("[double_adjacent_values]")
     for (bits in longArrayOf(
         0L, Long.MIN_VALUE, 1L, Long.MIN_VALUE + 1L,
@@ -215,6 +341,24 @@ private fun caseDoubleAdjacentValues() {
     )) {
         printNeighbors(bits)
     }
+}
+
+private fun invertMember(value: Boolean): Boolean = value.not()
+private fun invertOperator(value: Boolean): Boolean = !value
+private fun compareInverse(left: Int, right: Int): Boolean = !(left < right)
+private fun doubleInverse(value: Boolean): Boolean = !value.not()
+
+private fun caseBooleanNotABI() {
+    println("[boolean_not_abi]")
+    println(invertMember(false))
+    println(invertMember(true))
+    println(invertOperator(false))
+    println(invertOperator(true))
+    println(compareInverse(1, 2))
+    println(compareInverse(2, 1))
+    println(doubleInverse(false))
+    println(doubleInverse(true))
+    println(if (invertOperator(false)) 22 else 11)
 }
 
 private fun caseDoubleSignalingNaNPayload() {
@@ -243,11 +387,14 @@ private fun caseFloatingUlp() {
 }
 
 fun main() {
+    caseBooleanNotABI()
     caseFloatingUlp()
     caseFloatAdjacentValues()
     caseBitwiseXorABI()
     caseFloatSignalingNaNPayload()
+    caseCurrentKotlinVersionABI()
     caseDoubleAdjacentValues()
+    caseFloatingRoundingABI()
     caseDoubleSignalingNaNPayload()
     caseBitwiseComplementABI()
     caseFloatBitABI()
@@ -255,4 +402,38 @@ fun main() {
     caseIntShiftABI()
     caseSquareRootABI()
     caseLongShiftABI()
+    caseIEEEremainder()
+}
+
+private fun printDoubleRounding(value: Double) {
+    println(kotlin.math.ceil(value).toRawBits())
+    println(kotlin.math.floor(value).toRawBits())
+    println(kotlin.math.round(value).toRawBits())
+    println(kotlin.math.truncate(value).toRawBits())
+}
+private fun printFloatRounding(value: Float) {
+    println(kotlin.math.ceil(value).toRawBits())
+    println(kotlin.math.floor(value).toRawBits())
+    println(kotlin.math.round(value).toRawBits())
+    println(kotlin.math.truncate(value).toRawBits())
+}
+private fun checkRoundNaN(d: Double, f: Float) {
+    println(kotlin.math.ceil(d).isNaN() && kotlin.math.floor(d).isNaN() &&
+        kotlin.math.round(d).isNaN() && kotlin.math.truncate(d).isNaN())
+    println(kotlin.math.ceil(f).isNaN() && kotlin.math.floor(f).isNaN() &&
+        kotlin.math.round(f).isNaN() && kotlin.math.truncate(f).isNaN())
+}
+private fun caseFloatingRoundingABI() {
+    println("[floating_rounding_abi]")
+    printDoubleRounding(1.5)
+    printDoubleRounding(2.5)
+    printDoubleRounding(-1.5)
+    printDoubleRounding(-0.4)
+    printDoubleRounding(1.0 / 0.0)
+    printDoubleRounding(-1.0 / 0.0)
+    printDoubleRounding(9007199254740992.0)
+    printFloatRounding(2.5f)
+    printFloatRounding(-0.4f)
+    printFloatRounding(-0.0f)
+    checkRoundNaN(0.0 / 0.0, 0.0f / 0.0f)
 }

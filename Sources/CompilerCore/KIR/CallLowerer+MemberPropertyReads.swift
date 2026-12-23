@@ -1848,7 +1848,10 @@ extension CallLowerer {
             callee: interner.intern(externalLinkName),
             arguments: propertyReadArguments,
             result: result,
-            canThrow: false
+            canThrow: declaredExternalPropertyGetterCanThrow(
+                property: propertySymbol, linkName: externalLinkName,
+                argumentCount: propertyReadArguments.count, sema: sema
+            )
         ))
         return wrapLateinitReadIfNeeded(
             result,
