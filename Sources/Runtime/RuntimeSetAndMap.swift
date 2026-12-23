@@ -772,6 +772,17 @@ public func kk_map_size(_ mapRaw: Int) -> Int {
     return map.count
 }
 
+@_cdecl("__kk_map_size_checked")
+public func kk_map_size_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have attached native backing storage. Its virtual
+    // size getter still owns the property read (including thrown exceptions).
+    if let sourceSize = runtimeSourceMapSize(mapRaw, outThrown: outThrown) {
+        return sourceSize
+    }
+    return runtimeMapBox(from: mapRaw)?.count ?? 0
+}
+
 @_cdecl("__kk_map_get")
 public func kk_map_get(_ mapRaw: Int, _ key: Int) -> Int {
     runtimeMapGet(mapRaw, key: key)
