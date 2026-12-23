@@ -144,6 +144,72 @@ class C(val x: Int) {
     fun df(a: Int): Int = a + x
 }
 
+private fun interface ConstructorReferenceRunnable { fun run() }
+private val constructorReferenceRunnable = ::ConstructorReferenceRunnable
+
+private fun constructorReferenceBox(): String {
+    val ctor: (() -> Unit) -> ConstructorReferenceRunnable = ::ConstructorReferenceRunnable
+    var called = false
+    val value = ctor { called = true }
+    value.run()
+    return if (called) "OK" else "Fail"
+}
+
+private fun caseSamConstructorReferenceKFunction() {
+    println(if (constructorReferenceRunnable is kotlin.reflect.KFunction<*>) constructorReferenceBox() else "Fail")
+}
+
+private fun interface SamDefaultMembersInterface {
+    fun foo()
+    val value: String get() = helper()
+    fun defaultValue(): String = helper()
+    private fun helper(): String = "OK"
+}
+
+private fun interface SamAnyFunctionRunnable { fun invoke() }
+
+private fun samDefaultInvokeFromAny(value: Any?) {
+    val function = value as () -> Unit
+    SamAnyFunctionRunnable(function).invoke()
+}
+
+private fun caseSamDefaultMembersAndAnyFunction() {
+    val value = SamDefaultMembersInterface {}
+    println(value.value)
+    println(value.defaultValue())
+
+    var called = false
+    val function: () -> Unit = { called = true }
+    samDefaultInvokeFromAny(function)
+    println(if (called) "OK" else "Fail")
+}
+
+private fun interface SamCastedAnyRunnable { fun invoke() }
+
+private fun invokeCastedAnyRunnable(a: Any) {
+    a as () -> Unit
+    SamCastedAnyRunnable(a).invoke()
+}
+
+private fun caseSamConstructorAnyFunctionCast() {
+    var result = "Fail"
+    invokeCastedAnyRunnable { result = "OK" }
+    println(result)
+}
+
+private fun interface SamCastedNullableAnyRunnable { fun invoke() }
+
+private fun invokeCastedNullableAnyRunnable(a: Any?) {
+    a as () -> Unit
+    SamCastedNullableAnyRunnable(a).invoke()
+}
+
+private fun caseSamConstructorNullableAnyFunctionCast() {
+    var called = false
+    invokeCastedNullableAnyRunnable { called = true }
+    println(if (called) "OK" else "Fail")
+}
+
 private fun caseConstructorReflectionToStringRendersJvmSignature() {
     println(C::class.primaryConstructor)
     println(C::class.constructors)
@@ -708,6 +774,14 @@ fun main() {
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")
     println("[callable_reference_sam_conversion] ${caseCallableReferenceSamConversion()}")
+    println("[sam_constructor_reference_kfunction]")
+    caseSamConstructorReferenceKFunction()
+    println("[sam_default_members_and_any_function]")
+    caseSamDefaultMembersAndAnyFunction()
+    println("[sam_constructor_any_function_cast]")
+    caseSamConstructorAnyFunctionCast()
+    println("[sam_constructor_nullable_any_function_cast]")
+    caseSamConstructorNullableAnyFunctionCast()
     caseReifiedTokenThroughLambda()
     caseKuu4022ReifiedTypeEquality()
     caseKuu4022ReifiedTypeCapture()
