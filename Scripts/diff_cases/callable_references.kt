@@ -1,18 +1,196 @@
+import kotlin.reflect.KFunction
 import VarargCallableReferenceHost.foo
 import kotlin.reflect.KCallable
 import kotlin.reflect.KMutableProperty
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty
+import kotlin.reflect.KProperty0
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.*
 import kotlin.reflect.full.primaryConstructor
 import kotlin.coroutines.*
 import kotlin.reflect.typeOf
 import kotlin.reflect.KType
+import kotlin.reflect.KParameter
+
+private class PrimitiveReferenceLabel {
+    override fun toString(): String = "label"
+}
+
+private fun casePrimitiveToStringCallableReference() {
+    val boolToString: (Boolean) -> String = Boolean::toString
+    println(boolToString(true))
+    println(boolToString(false))
+    val sameReference: (Boolean) -> String = Boolean::toString
+    println(boolToString == sameReference)
+    println(boolToString is kotlin.reflect.KFunction<*>)
+    val reflected = boolToString as kotlin.reflect.KFunction<*>
+    println(reflected.name)
+    println(reflected.call(true))
+    println(reflected.call(false))
+    val inferred = Boolean::toString
+    println(inferred(true))
+    println(inferred(false))
+    val boundTrue: () -> String = true::toString
+    val boundFalse: () -> String = false::toString
+    println(boundTrue())
+    println(boundFalse())
+    println(true.toString())
+    println(false.toString())
+
+    val nullableToString: (Boolean?) -> String = Boolean?::toString
+    println(nullableToString(null))
+    println(nullableToString(true))
+    println(nullableToString(false))
+    val nullableValue: Boolean? = null
+    val nullableBound: () -> String = nullableValue::toString
+    println(nullableBound())
+    val nullableTrue: Boolean? = true
+    val nullableFalse: Boolean? = false
+    val nullableBoundTrue: () -> String = nullableTrue::toString
+    val nullableBoundFalse: () -> String = nullableFalse::toString
+    println(nullableBoundTrue())
+    println(nullableBoundFalse())
+
+    val erased: Any = boolToString
+    val restored = erased as (Boolean) -> String
+    println(restored(true))
+    println(restored(false))
+    val optional: ((Boolean) -> String)? = boolToString
+    println(optional?.invoke(true))
+    println(optional?.invoke(false))
+    println(listOf(true, false).map(Boolean::toString))
+
+    val anyToString: (Any) -> String = Any::toString
+    println(anyToString(PrimitiveReferenceLabel()))
+    val boundAny: () -> String = (true as Any)::toString
+    println(boundAny())
+    val intToString: (Int) -> String = Int::toString
+    val longToString: (Long) -> String = Long::toString
+    val charToString: (Char) -> String = Char::toString
+    val stringToString: (String) -> String = String::toString
+    println(intToString(1))
+    println(longToString(123L))
+    println(charToString('A'))
+    println(stringToString("text"))
+
+    val boundChar: () -> String = 'Z'::toString
+    val nullableCharToString: (Char?) -> String = Char?::toString
+    println(boundChar())
+    println('A'.toString())
+    println(nullableCharToString(null))
+    println(nullableCharToString('A'))
+    println((charToString as kotlin.reflect.KFunction<*>).call('B'))
+
+    val floatToString: (Float) -> String = Float::toString
+    val boundFloat: () -> String = (1.5f)::toString
+    val nullableFloatToString: (Float?) -> String = Float?::toString
+    println(floatToString(1.5f))
+    println(floatToString(-0.0f))
+    println(boundFloat())
+    println(1.5f.toString())
+    println(nullableFloatToString(null))
+    println(nullableFloatToString(-0.0f))
+    println((floatToString as kotlin.reflect.KFunction<*>).call(1.5f))
+
+    val doubleToString: (Double) -> String = Double::toString
+    val boundDouble: () -> String = (2.5)::toString
+    val nullableDoubleToString: (Double?) -> String = Double?::toString
+    val nullableNegativeZero: Double? = -0.0
+    println(doubleToString(2.5))
+    println(doubleToString(-0.0))
+    println(boundDouble())
+    println(2.5.toString())
+    println(nullableDoubleToString(null))
+    println(nullableDoubleToString(nullableNegativeZero))
+    println((doubleToString as kotlin.reflect.KFunction<*>).call(2.5))
+
+    val boundLong: () -> String = Long.MIN_VALUE::toString
+    val nullableLongToString: (Long?) -> String = Long?::toString
+    println(longToString(Long.MIN_VALUE))
+    println(longToString(Long.MAX_VALUE))
+    println(boundLong())
+    println(Long.MIN_VALUE.toString())
+    println(nullableLongToString(null))
+    println(nullableLongToString(1L))
+    println((longToString as kotlin.reflect.KFunction<*>).call(Long.MIN_VALUE))
+
+    val ulongToString: (ULong) -> String = ULong::toString
+    val boundULong: () -> String = 18446744073709551615uL::toString
+    val nullableULongToString: (ULong?) -> String = ULong?::toString
+    val nullableHighBit: ULong? = 9223372036854775808uL
+    println(ulongToString(0uL))
+    println(ulongToString(9223372036854775808uL))
+    println(ulongToString(18446744073709551615uL))
+    println(boundULong())
+    println(18446744073709551615uL.toString())
+    println(nullableULongToString(null))
+    println(nullableULongToString(nullableHighBit))
+    println((ulongToString as kotlin.reflect.KFunction<*>).call(18446744073709551615uL))
+
+    val uintToString: (UInt) -> String = UInt::toString
+    val ubyteToString: (UByte) -> String = UByte::toString
+    val ushortToString: (UShort) -> String = UShort::toString
+    println(uintToString(4294967295u))
+    println(ubyteToString(255u.toUByte()))
+    println(ushortToString(65535u.toUShort()))
+}
 
 private fun combine(value: Int, offset: Int): Int = value + offset
 
 private fun combine(value: String, suffix: String): String = value + suffix
+
+private class MemberReflectionEqualityProbe {
+    fun foo() {}
+    fun quux(x: Int) {}
+    suspend fun susp() {}
+    operator fun plus(other: MemberReflectionEqualityProbe): MemberReflectionEqualityProbe = this
+    val bar = 42
+    var mutableProp = "m"
+}
+
+private fun caseMemberReflectionHandleEqualsUnboundCallableReference() {
+    val c = MemberReflectionEqualityProbe()
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "foo" } == MemberReflectionEqualityProbe::foo)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "quux" } == MemberReflectionEqualityProbe::quux)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "susp" } == MemberReflectionEqualityProbe::susp)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "plus" } == MemberReflectionEqualityProbe::plus)
+    println(MemberReflectionEqualityProbe::class.memberProperties.find { it.name == "bar" } == MemberReflectionEqualityProbe::bar)
+    println(MemberReflectionEqualityProbe::class.memberProperties.find { it.name == "mutableProp" } == MemberReflectionEqualityProbe::mutableProp)
+    println(MemberReflectionEqualityProbe::class.members.find { it.name == "foo" } == MemberReflectionEqualityProbe::foo)
+    println(MemberReflectionEqualityProbe::class.members.find { it.name == "bar" } == MemberReflectionEqualityProbe::bar)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "foo" } != c::foo)
+    println(MemberReflectionEqualityProbe::class.memberProperties.find { it.name == "bar" } != c::bar)
+    println(c::foo == c::foo)
+    println(c::bar == c::bar)
+    println(MemberReflectionEqualityProbe::foo != MemberReflectionEqualityProbe::quux)
+    println(MemberReflectionEqualityProbe::foo == MemberReflectionEqualityProbe::foo)
+    println(c::foo != MemberReflectionEqualityProbe()::foo)
+    println(MemberReflectionEqualityProbe::class.functions.find { it.name == "foo" }?.hashCode() == MemberReflectionEqualityProbe::foo.hashCode())
+    println(MemberReflectionEqualityProbe::class.memberProperties.find { it.name == "bar" }?.hashCode() == MemberReflectionEqualityProbe::bar.hashCode())
+}
+
+private class MemberExtensionReflectionProbe {
+    var String.ext: Int
+        get() = length
+        set(value) {}
+    fun String.extFn(): Int = length
+    val normal: Int = 1
+    fun normalFn() = 0
+}
+
+private fun caseMemberExtensionsAreExcludedFromOrdinaryMemberAccessors() {
+    println(MemberExtensionReflectionProbe::class.memberProperties.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.declaredMemberProperties.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.memberProperties.any { it.name == "normal" })
+    println(MemberExtensionReflectionProbe::class.declaredMemberExtensionProperties.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.memberExtensionProperties.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.members.any { it.name == "ext" })
+    println(MemberExtensionReflectionProbe::class.memberFunctions.any { it.name == "extFn" })
+    println(MemberExtensionReflectionProbe::class.memberFunctions.any { it.name == "normalFn" })
+    println(MemberExtensionReflectionProbe::class.memberExtensionFunctions.any { it.name == "extFn" })
+    println(MemberExtensionReflectionProbe::class.members.any { it.name == "extFn" })
+}
 
 fun typedAdapterIdentity(value: Int): Int = value
 fun typedAdapterDefault(value: Int = 42): Int = value
@@ -142,6 +320,72 @@ fun caseCallableReferenceSamConversion(): String {
 
 class C(val x: Int) {
     fun df(a: Int): Int = a + x
+}
+
+private fun interface ConstructorReferenceRunnable { fun run() }
+private val constructorReferenceRunnable = ::ConstructorReferenceRunnable
+
+private fun constructorReferenceBox(): String {
+    val ctor: (() -> Unit) -> ConstructorReferenceRunnable = ::ConstructorReferenceRunnable
+    var called = false
+    val value = ctor { called = true }
+    value.run()
+    return if (called) "OK" else "Fail"
+}
+
+private fun caseSamConstructorReferenceKFunction() {
+    println(if (constructorReferenceRunnable is kotlin.reflect.KFunction<*>) constructorReferenceBox() else "Fail")
+}
+
+private fun interface SamDefaultMembersInterface {
+    fun foo()
+    val value: String get() = helper()
+    fun defaultValue(): String = helper()
+    private fun helper(): String = "OK"
+}
+
+private fun interface SamAnyFunctionRunnable { fun invoke() }
+
+private fun samDefaultInvokeFromAny(value: Any?) {
+    val function = value as () -> Unit
+    SamAnyFunctionRunnable(function).invoke()
+}
+
+private fun caseSamDefaultMembersAndAnyFunction() {
+    val value = SamDefaultMembersInterface {}
+    println(value.value)
+    println(value.defaultValue())
+
+    var called = false
+    val function: () -> Unit = { called = true }
+    samDefaultInvokeFromAny(function)
+    println(if (called) "OK" else "Fail")
+}
+
+private fun interface SamCastedAnyRunnable { fun invoke() }
+
+private fun invokeCastedAnyRunnable(a: Any) {
+    a as () -> Unit
+    SamCastedAnyRunnable(a).invoke()
+}
+
+private fun caseSamConstructorAnyFunctionCast() {
+    var result = "Fail"
+    invokeCastedAnyRunnable { result = "OK" }
+    println(result)
+}
+
+private fun interface SamCastedNullableAnyRunnable { fun invoke() }
+
+private fun invokeCastedNullableAnyRunnable(a: Any?) {
+    a as () -> Unit
+    SamCastedNullableAnyRunnable(a).invoke()
+}
+
+private fun caseSamConstructorNullableAnyFunctionCast() {
+    var called = false
+    invokeCastedNullableAnyRunnable { called = true }
+    println(if (called) "OK" else "Fail")
 }
 
 private fun caseConstructorReflectionToStringRendersJvmSignature() {
@@ -366,6 +610,74 @@ private fun case_migrated_property_reference_sam_conversion_dispatch() {
     println(callableBatch6_useSam(::callableBatch6_readV))
     println(callableBatch6_useSam { sample -> sample.v })
     println(callableBatch6_useSupplier(callableBatch6_Sample(3)::v))
+}
+
+// STDLIB-REFLECT-064: KConstructor complete implementation
+
+class PrimaryConstructorCaseSimple
+
+data class PrimaryConstructorCasePerson(val name: String, val age: Int)
+
+class PrimaryConstructorCaseWithSecondary(val x: Int) {
+    constructor() : this(0)
+}
+
+private fun caseMigratedPrimaryConstructor() {
+    // KClass.constructors returns a collection
+    val personClass = PrimaryConstructorCasePerson::class
+    val constructors = personClass.constructors
+    println("Person constructors count: ${constructors.size}")
+
+    // KClass.primaryConstructor
+    val primaryCtor = personClass.primaryConstructor
+    println("Person has primary constructor: ${primaryCtor != null}")
+
+    // PrimaryConstructorCaseSimple class constructors
+    val simpleClass = PrimaryConstructorCaseSimple::class
+    val simpleCtors = simpleClass.constructors
+    println("Simple constructors count: ${simpleCtors.size}")
+
+    // PrimaryConstructorCaseWithSecondary has both primary and secondary constructors
+    val wsClass = PrimaryConstructorCaseWithSecondary::class
+    val wsCtors = wsClass.constructors
+    println("WithSecondary constructors count: ${wsCtors.size}")
+}
+
+fun kparameterCaseInspectIndex(p: KParameter): Int = p.index
+fun kparameterCaseInspectName(p: KParameter): String? = p.name
+fun kparameterCaseInspectType(p: KParameter): KType = p.type
+fun kparameterCaseInspectOptional(p: KParameter): Boolean = p.isOptional
+fun kparameterCaseInspectVararg(p: KParameter): Boolean = p.isVararg
+fun kparameterCaseInspectKind(p: KParameter): KParameter.Kind = p.kind
+fun kparameterCaseInspectKindEntry(): KParameter.Kind = KParameter.Kind.INSTANCE
+
+fun kparameterCaseDescribeKind(p: KParameter): String {
+    return when (p.kind) {
+        KParameter.Kind.INSTANCE -> "INSTANCE"
+        KParameter.Kind.EXTENSION_RECEIVER -> "EXTENSION_RECEIVER"
+        else -> "VALUE"
+    }
+}
+
+fun kparameterCaseLabel(p: KParameter): String {
+    val n = p.name ?: "<no-name>"
+    val opt = if (p.isOptional) "?" else ""
+    return n + opt
+}
+
+class KParameterProbe {
+    fun call(value: Int = 10, vararg text: String): Int = value + text.size
+}
+fun String.kparameterProbeExtension(): Int = length
+private fun caseMigratedKParameterProperties() {
+    val p = KParameterProbe::call.parameters
+    for (x in p) {
+        println("${kparameterCaseInspectIndex(x)}:${kparameterCaseInspectName(x)}:${kparameterCaseInspectType(x)}:${kparameterCaseInspectOptional(x)}:${kparameterCaseInspectVararg(x)}:${kparameterCaseInspectKind(x)}")
+        println(kparameterCaseDescribeKind(x) + ":" + kparameterCaseLabel(x))
+    }
+    val ext = String::kparameterProbeExtension.parameters.single()
+    println(kparameterCaseInspectKindEntry())
+    println(kparameterCaseDescribeKind(ext) + ":" + kparameterCaseLabel(ext))
 }
 
 private fun caseMemberMutableProperty() {
@@ -652,13 +964,306 @@ private fun caseKUU2341BooleanNotReference() {
     println(!true)
 }
 
+annotation class Label(val value: String = "ok")
+
+@Label("hello")
+class Tagged
+
+class Plain
+
+private annotation class A(val v: Int = 1)
+private annotation class B
+@A
+private class AnnotationIdentityTagged
+private fun AnnotationIdentityshow(annotation: Annotation) {
+    println(annotation.annotationClass)
+    println(annotation.annotationClass.simpleName)
+}
+private fun caseAnnotationClass() {
+    println(A().annotationClass)
+    AnnotationIdentityshow(A())
+    AnnotationIdentityshow(B())
+    val annotation: Annotation? = B()
+    println(annotation?.annotationClass?.simpleName)
+    println(AnnotationIdentityTagged::class.annotations[0].annotationClass)
+}
+
+private class CompanionRefProbeSample {
+    companion object {
+        const val maxValue = 1
+        val ordinary = 2
+    }
+}
+
+private class CompanionRefProbeHolder(val value: Int)
+
+private fun CompanionRefProbetake(property: KProperty0<Int>): Int = property.get()
+private fun CompanionRefProbetakeInstance(property: KProperty1<CompanionRefProbeHolder, Int>): Int = property.get(CompanionRefProbeHolder(1))
+
+private abstract class CompanionRefProbeChecker {
+    fun check(): String = run(CompanionRefProbeSample::maxValue, { value -> value == 1 })
+    abstract fun <T1> run(method: KProperty0<T1>, fn: (T1) -> Boolean): String
+}
+
+private fun CompanionRefProbebox(): String {
+    val original = object : CompanionRefProbeChecker() {
+        override fun <T1> run(method: KProperty0<T1>, fn: (T1) -> Boolean): String =
+            if (fn(method.get())) "OK" else "FAIL"
+    }.check()
+    val minimal = CompanionRefProbetake(CompanionRefProbeSample::maxValue)
+    val direct = CompanionRefProbeSample.maxValue + CompanionRefProbeSample.ordinary
+    val instance = CompanionRefProbetakeInstance(CompanionRefProbeHolder::value)
+    return if (original == "OK" && minimal == 1 && direct == 3 && instance == 1) "OK" else "FAIL"
+}
+
+private fun caseCompanionPropertyCallableReference() {
+    println(CompanionRefProbebox())
+}
+
+private fun caseAnnotationReflectionHidesCompilerMetadata() {
+    println(Tagged::class.annotations.size)
+    println(Plain::class.annotations.size)
+}
+
+// KUU-1753: reflected annotations must be instances of the declared class.
+private annotation class Named(val value: String)
+@Named("wire.Record") class TypedAnnotationProbeTagged
+private fun caseOriginalReproducerMatchesJVM() {
+    val tags = TypedAnnotationProbeTagged::class.annotations
+    println(tags.size)
+    println(tags[0].annotationClass.simpleName)
+    println(tags[0] is Named)
+    println(tags.filterIsInstance<Named>().size)
+}
+
+// KUU-4418: reflection-materialized annotation instances render through the
+// JVM AnnotationInvocationHandler proxy format — members in memberValues
+// order (defaulted members in HashMap order, then required members in
+// declaration order), String/Char quoted, arrays as `{a, b}`, KClass as
+// `<name>.class`, and nested annotations recursively in proxy format —
+// while directly constructed instances keep the bare kotlinc-style
+// rendering.
+private annotation class M(val z: String = "d", val a: Int = 7)
+private annotation class Arr(val names: Array<String>)
+private annotation class K(val k: kotlin.reflect.KClass<*>)
+private annotation class Outer(val inner: M, val tag: String)
+private annotation class Mixed(val a: Int, val b: Int = 5, val c: String)
+private annotation class Defs(val p: String = "p", val q: Int, val r: Boolean = true)
+private enum class E { CLASS }
+private annotation class Full(val e: E, val nums: IntArray, val k: kotlin.reflect.KClass<*>, val flag: Boolean = true)
+private annotation class Wrap(val items: Array<M>)
+
+@M @Arr(arrayOf("p", "r")) @K(String::class) @Outer(M(z = "q", a = 2), "t")
+@Mixed(1, c = "c") @Defs(q = 9, p = "z") @Full(E.CLASS, intArrayOf(4, 5), Int::class)
+@Wrap(arrayOf(M(z = "x", a = 1), M()))
+private class AnnotationProxyProbeTarget
+
+private fun caseAnnotationProxyToStringMatchesJVM() {
+    for (a in AnnotationProxyProbeTarget::class.annotations) println(a)
+    println("---")
+    println(M())
+    println(Arr(arrayOf("p", "r")))
+    println(Outer(M(z = "q", a = 2), "t"))
+    println(Mixed(1, c = "c"))
+    println(Defs(q = 9, p = "z"))
+    println(Full(E.CLASS, intArrayOf(4, 5), Int::class))
+    println(Wrap(arrayOf(M(z = "x", a = 1), M())))
+}
+
+inline fun <reified T> typeName(value: T): String = T::class.simpleName ?: "unknown"
+inline fun <reified T> T.receiverName(): String = typeName(this)
+inline fun <reified T> T.receiverNullable(): Boolean = typeOf<T>().isMarkedNullable
+inline fun <reified T> nullableType(value: T): Boolean = typeOf<T>().isMarkedNullable
+inline fun <reified T> nameReference(): (T) -> String = ::typeName
+inline fun <reified T> lazyNameReference(): () -> ((T) -> String) = { ::typeName }
+interface RefMaker<T> { fun reference(): (T) -> String }
+inline fun <reified T> objectMaker(): RefMaker<T> = object : RefMaker<T> {
+    override fun reference(): (T) -> String = ::typeName
+}
+inline fun <reified A, reified B> pairName(first: A, second: B): String = typeName(first) + ":" + typeName(second)
+inline fun <reified T> nullableReference(): (T?) -> Boolean = ::nullableType
+inline fun <reified T> throwingName(value: T): String { throw IllegalStateException(typeName(value)) }
+class Holder<T>(val value: T) {
+    inline fun <reified U> label(other: U): String = typeName(other) + ":" + value.toString()
+}
+inline fun <reified T> mapLabels(holder: Holder<Int>, values: List<T>): List<String> = values.map(holder::label)
+fun interface GenericName<T> { fun get(value: T): String }
+inline fun <reified T> boundSam(holder: Holder<Int>): GenericName<T> = GenericName<T>(holder::label)
+inline fun <reified T> nestedObjectMaker(): () -> RefMaker<T> = {
+    object : RefMaker<T> { override fun reference(): (T) -> String = ::typeName }
+}
+fun interface Name { fun get(value: String): String }
+fun printSam(name: Name) { println(name.get("sam")) }
+fun exceptionName(error: Throwable): String {
+    var cause = error
+    while (cause.cause != null) cause = cause.cause!!
+    return cause::class.simpleName ?: "unknown"
+}
+private fun caseMigratedReifiedCallableReference() {
+    val stringName: (String) -> String = ::typeName
+    val intName: (Int) -> String = ::typeName
+    val nullableName: (String?) -> String = ::typeName
+    println(stringName("a"))
+    println(intName.invoke(1))
+    println(nullableName(null))
+    val nullableFlag: (String?) -> Boolean = ::nullableType
+    val nonNullableFlag: (String) -> Boolean = ::nullableType
+    println(nullableFlag(null))
+    println(nonNullableFlag("a"))
+    val escapedString = nameReference<String>()
+    val escapedInt = nameReference<Int>()
+    println(escapedString("b"))
+    println(escapedInt(2))
+    println(escapedString("c"))
+    val delayedString = lazyNameReference<String>()
+    val delayedInt = lazyNameReference<Int>()
+    println(delayedString()("delayed"))
+    println(delayedInt()(4))
+    println(objectMaker<String>().reference()("object"))
+    val holder = Holder(3)
+    val bound: (String) -> String = holder::label
+    println(bound("bound"))
+    println(listOf("x", "y").map(::typeName))
+    printSam(::typeName)
+    val pair: (String, Int) -> String = ::pairName
+    println(pair("first", 5))
+    println(nullableReference<String>()(null))
+    val throwing: (String) -> String = ::throwingName
+    try { throwing("throw") } catch (error: IllegalStateException) { println(error.message) }
+    println(mapLabels(holder, listOf("first", "second")))
+    println(boundSam<String>(holder).get("generic-sam"))
+    println(nestedObjectMaker<String>()().reference()("nested-object"))
+    val receiverOnly = "receiver"::receiverName
+    println(receiverOnly())
+    val receiverFunction: String.() -> String = String::receiverName
+    println("function".receiverFunction())
+    val nullableReceiver: String? = null
+    val nullableReceiverOnly = nullableReceiver::receiverNullable
+    val nullableReceiverContextual: () -> Boolean = nullableReceiver::receiverNullable
+    println(nullableReceiverOnly())
+    println(nullableReceiverContextual())
+    val unboundNullableReceiver: (String?) -> Boolean = String?::receiverNullable
+    println(unboundNullableReceiver(null))
+    val reflected = stringName as KFunction<*>
+    println(reflected.name)
+    println(reflected.isInline)
+    println(reflected.parameters.size)
+    try { reflected.call("reflect") } catch (error: Throwable) { println(exceptionName(error)) }
+}
+
+
+// KUU-1723: explicit invocation uses the reference's function signature.
+fun add(a: Int, b: Int): Int = a + b
+fun subtract(a: Int, b: Int): Int = a - b
+fun zero(): Int = 12
+fun Int.bump(delta: Int): Int = this + delta
+fun <T> identity(value: T): T = value
+fun apply(block: () -> Int): Int = block()
+fun applyOne(block: (Int) -> Int): Int = block(14)
+fun applyAt(value: Int, block: () -> Int): Int = value + block()
+fun asByte(value: Byte): Int = value.toInt()
+fun inferredReference() = ::add
+fun inferredHigherOrderReference() = ::applyOne
+fun forwardReference() = ::applyLater
+fun applyLater(block: (Int) -> Int): Int = block(20)
+inline fun explicitInline(block: (Int) -> Int): Int = block(30)
+fun nullableReference(present: Boolean) = if (present) ::add else null
+class Counter(val seed: Int) {
+    fun add(value: Int): Int = seed + value
+    fun applyMapped(block: (Int) -> Int): Int = block(seed)
+}
+class Operator {
+    operator fun invoke(value: Int): Int = value + 20
+}
+
+private fun caseMigratedExplicitCallableReference() {
+    val reference = ::add
+    println(reference.invoke(3, 4))
+    println(reference(3, 4))
+    println(reference.name)
+    println(reference.call(3, 4))
+    var changing = ::add
+    changing = ::subtract
+    println(changing.invoke(9, 4))
+    val bound = Counter(10)::add
+    val unbound = Counter::add
+    println(bound.invoke(2))
+    println(unbound.invoke(Counter(10), 3))
+    val boundExtension = 5::bump
+    val unboundExtension = Int::bump
+    println(boundExtension.invoke(2))
+    println(unboundExtension.invoke(5, 3))
+    val constructor = ::Counter
+    println(constructor.invoke(8).add(2))
+    val noArgs = ::zero
+    println(noArgs.invoke())
+    val generic: (String) -> String = ::identity
+    println(generic.invoke("generic"))
+    val higherOrder = ::apply
+    println(higherOrder.invoke { 14 })
+    val contextual = ::applyOne
+    println(contextual.invoke { it + 1 })
+    val byte = ::asByte
+    println(byte.invoke(127))
+    val present: ((Int, Int) -> Int)? = ::add
+    val absent: ((Int, Int) -> Int)? = null
+    println(present?.invoke(3, 4))
+    println(absent?.invoke(3, 4))
+    val inferredPresent = nullableReference(true)
+    val inferredAbsent = nullableReference(false)
+    println(inferredPresent?.invoke(3, 4))
+    println(inferredAbsent?.invoke(3, 4))
+    val receiver: Int.(Int) -> Int = { delta -> this + delta }
+    println(receiver.invoke(4, 5))
+    println(Operator().invoke(1))
+    val imported = inferredReference()
+    println(imported.invoke(4, 5))
+    println(imported.name)
+    println(imported.call(4, 5))
+    val returnedHigher = inferredHigherOrderReference()
+    println(returnedHigher.invoke { it + 2 })
+    println(returnedHigher.name)
+    val forwarded = forwardReference()
+    println(forwarded.invoke { it + 2 })
+    val boundHigher = Counter(10)::applyMapped
+    println(boundHigher.invoke { it + 3 })
+    val explicitlyInline = ::explicitInline
+    println(explicitlyInline.invoke { it + 1 })
+    val receiverReference: Int.(() -> Int) -> Int = ::applyAt
+    println(receiverReference.invoke(10) { 2 })
+    val thrown = IllegalStateException("callback")
+    val throwing = ::apply
+    try {
+        throwing.invoke { throw thrown }
+        println("missed exception")
+    } catch (e: IllegalStateException) {
+        println(e === thrown)
+    }
+}
+
 fun main() {
+    println("[migrated_explicit_callable_reference]")
+    caseMigratedExplicitCallableReference()
+
+    println("[migrated_reified_callable_reference]")
+    caseMigratedReifiedCallableReference()
+
+    println("[annotation_reflection_hides_compiler_metadata]")
+    caseAnnotationReflectionHidesCompilerMetadata()
+    println("[annotation_instance_class_identity]")
+    caseAnnotationClass()
+    println("[companion_property_callable_reference]")
+    caseCompanionPropertyCallableReference()
     println("[kuu_4092_boolean_bitwise_reference]")
     caseKUU4092BooleanBitwiseReference()
     println("[kuu_2341_boolean_not_reference]")
     caseKUU2341BooleanNotReference()
     println("[kuu_4137_qualified_primitive_callable_reference]")
     caseKUU4137QualifiedPrimitiveCallableReference()
+    println("[migrated_primary_constructor]")
+    caseMigratedPrimaryConstructor()
+    println("[migrated_kparameter_properties]")
+    caseMigratedKParameterProperties()
     caseBoundCrossinlineReference()
     caseVarargAndDefaultReferenceAdaptation()
     println("[migrated_virtual_vararg_callable_reference]")
@@ -686,15 +1291,33 @@ fun main() {
     println("[migrated_property_reference_sam_conversion_dispatch]")
     case_migrated_property_reference_sam_conversion_dispatch()
     caseMemberMutableProperty()
+    println("[primitive_tostring_callable_reference]")
+    casePrimitiveToStringCallableReference()
     println("[overloaded_callable_reference] ${caseOverloadedCallableReference()}")
     caseDirectlyTypedSuspendAdapters()
     caseInheritedCallableDefaults()
     caseNonSuspendReferenceToSuspendParameter()
     caseTypedConstructorReferences()
+    println("[member_reflection_handle_callable_equality]")
+    caseMemberReflectionHandleEqualsUnboundCallableReference()
+    println("[member_extension_reflection_accessor_visibility]")
+    caseMemberExtensionsAreExcludedFromOrdinaryMemberAccessors()
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
     println("[overloaded_member_callable_reference] ${caseOverloadedMemberCallableReference()}")
     println("[callable_reference_sam_conversion] ${caseCallableReferenceSamConversion()}")
+    println("[sam_constructor_reference_kfunction]")
+    caseSamConstructorReferenceKFunction()
+    println("[sam_default_members_and_any_function]")
+    caseSamDefaultMembersAndAnyFunction()
+    println("[sam_constructor_any_function_cast]")
+    caseSamConstructorAnyFunctionCast()
+    println("[sam_constructor_nullable_any_function_cast]")
+    caseSamConstructorNullableAnyFunctionCast()
     caseReifiedTokenThroughLambda()
     caseKuu4022ReifiedTypeEquality()
     caseKuu4022ReifiedTypeCapture()
+    println("[typed_annotation_instances]")
+    caseOriginalReproducerMatchesJVM()
+    println("[annotation_proxy_to_string]")
+    caseAnnotationProxyToStringMatchesJVM()
 }

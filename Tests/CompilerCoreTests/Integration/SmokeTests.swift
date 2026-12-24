@@ -6,7 +6,7 @@ import Testing
 
 @Suite struct SmokeTests {
     @Test func testSmokeDriverKirDumpSucceedsForMinimalProgram() throws {
-        try assertKotlinCompilesToKIR("fun main() = 0", moduleName: "SmokeKir", allowDefaultStdlibLibrary: true)
+        try assertKotlinCompilesToKIR("fun main() = 0", moduleName: "SmokeKir", allowDefaultStdlibLibrary: true, includeStdlib: false)
     }
 
     @Test func testSmokeDriverSemanticErrorReportsNonZeroExit() throws {
@@ -28,7 +28,8 @@ import Testing
                 inputs: [path],
                 outputPath: outputBase,
                 emit: .kirDump,
-            allowDefaultStdlibLibrary: true
+                allowDefaultStdlibLibrary: true,
+                includeStdlib: false
             )
             let result = makeTestDriver().runForTesting(options: options)
 
@@ -57,7 +58,8 @@ import Testing
             inputs: [missingPath],
             outputPath: outputBase,
             emit: .kirDump,
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: true,
+            includeStdlib: false
         )
         let result = makeTestDriver().runForTesting(options: options)
 
@@ -97,7 +99,8 @@ import Testing
         try assertKotlinSourcesToKIR(
             ["fun greet(): String = \"hello\"", "fun main() = 0"],
             moduleName: "SmokeMultiFile",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: true,
+            includeStdlib: false
         )
     }
 
@@ -106,7 +109,7 @@ import Testing
         // under a larger-than-trivial input without triggering semantic errors.
         var lines: [String] = (0 ..< 200).map { "fun smokeFunc\($0)(x: Int): Int = x + \($0)" }
         lines.append("fun main() = 0")
-        try assertKotlinCompilesToKIR(lines.joined(separator: "\n"), moduleName: "SmokeLargeFile", allowDefaultStdlibLibrary: true)
+        try assertKotlinCompilesToKIR(lines.joined(separator: "\n"), moduleName: "SmokeLargeFile", allowDefaultStdlibLibrary: true, includeStdlib: false)
     }
 
     // MARK: - New smoke tests (TEST-SMOKE-005)
@@ -133,7 +136,7 @@ import Testing
             area(c)
             area(r)
         }
-        """, moduleName: "SmokeSealedWhen", allowDefaultStdlibLibrary: true)
+        """, moduleName: "SmokeSealedWhen", allowDefaultStdlibLibrary: true, includeStdlib: false)
     }
 
     @Test func testSmokeEnumClassWhenExpressionCompilesToKIR() throws {
@@ -155,7 +158,7 @@ import Testing
             describe(Direction.NORTH)
             describe(Direction.WEST)
         }
-        """, moduleName: "SmokeEnumWhen", allowDefaultStdlibLibrary: true)
+        """, moduleName: "SmokeEnumWhen", allowDefaultStdlibLibrary: true, includeStdlib: false)
     }
 
     @Test func testSmokeDefaultParameterForwardingCompilesToKIR() throws {
@@ -171,7 +174,7 @@ import Testing
             greet("Kotlin", greeting = "Hi")
             greet("KSwiftK", greeting = "Hey", punctuation = ".")
         }
-        """, moduleName: "SmokeDefaultParams", allowDefaultStdlibLibrary: true)
+        """, moduleName: "SmokeDefaultParams", allowDefaultStdlibLibrary: true, includeStdlib: false)
     }
 
     @Test func testSmokeTypealiasAndExtensionFunctionCompilesToKIR() throws {
@@ -191,7 +194,7 @@ import Testing
             val s: Score = 85
             s.grade()
         }
-        """, moduleName: "SmokeTypealiasExtension", allowDefaultStdlibLibrary: true)
+        """, moduleName: "SmokeTypealiasExtension", allowDefaultStdlibLibrary: true, includeStdlib: false)
     }
 
     @Test func testSmokeEnumClassConstructorPropertyCompilesToKIR() throws {
