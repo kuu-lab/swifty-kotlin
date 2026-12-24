@@ -45,6 +45,7 @@ extension JVMProgramBuilder {
             }
             let mapsDurationValues = owner == "kotlin/time/Duration"
                 || owner == "kotlin/time/Duration$Companion"
+                || owner == "kotlin/time/DurationKt"
                 || owner == "kotlin/time/MeasureTimeKt"
             let parameters = mapsDurationValues ? signatureParameters.map(durationPhysical) : signatureParameters
             let result: JVMValueType
@@ -467,7 +468,7 @@ extension JVMProgramBuilder {
                           methods[symbol] == nil, references[symbol] == nil,
                           sema.symbols.annotations(for: symbol).contains(where: {
                               $0.annotationFQName == KnownCompilerAnnotation.inlineOnly.qualifiedName
-                          })
+                          }) || function.modifiers.contains(.final) && function.modifiers.contains(.override)
                     else { continue }
                     if case .unit = function.body { continue }
                     // Retain metadata for callable references, but emit the

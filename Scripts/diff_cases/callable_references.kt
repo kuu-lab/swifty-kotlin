@@ -149,6 +149,20 @@ private class MemberReflectionEqualityProbe {
     var mutableProp = "m"
 }
 
+fun f(value: Int): Int = 0
+fun f(value: String): String = ""
+fun g(value: Int): Int = 0
+
+fun captureInt(function: (Int) -> Int): (Int) -> Int = function
+
+private fun caseOverloadedReferenceEquality() {
+    val first = captureInt(::f)
+    val second = captureInt(::f)
+    println(first == second)
+    println(first.hashCode() == second.hashCode())
+    println(first == captureInt(::g))
+}
+
 private fun caseMemberReflectionHandleEqualsUnboundCallableReference() {
     val c = MemberReflectionEqualityProbe()
     println(MemberReflectionEqualityProbe::class.functions.find { it.name == "foo" } == MemberReflectionEqualityProbe::foo)
@@ -1300,6 +1314,8 @@ fun main() {
     caseTypedConstructorReferences()
     println("[member_reflection_handle_callable_equality]")
     caseMemberReflectionHandleEqualsUnboundCallableReference()
+    println("[overloaded_reference_equality]")
+    caseOverloadedReferenceEquality()
     println("[member_extension_reflection_accessor_visibility]")
     caseMemberExtensionsAreExcludedFromOrdinaryMemberAccessors()
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
