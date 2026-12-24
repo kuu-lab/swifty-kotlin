@@ -1538,7 +1538,6 @@ package struct KnownCompilerNames {
             "clear",
         ].map { interner.intern($0) })
         mapOnlyMembers = Set([
-            "containsKey",
         ].map { interner.intern($0) })
         // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
         // by the legacy collection-member fallback. This is `collectionMembers`
@@ -1553,7 +1552,6 @@ package struct KnownCompilerNames {
             "iterator",
             "filter",
             "getOrElse",
-            "containsKey",
             "getOrPut",
             "putAll",
         ].map { interner.intern($0) })
