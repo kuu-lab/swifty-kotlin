@@ -779,7 +779,130 @@ private fun caseEnumEntryVarargConstructor() {
     println(Ordered.A.items === Ordered.A.items)
 }
 
+// KUU-3670 regression adapted from Kotlin 2.4.20 bridges/test20.kt.
+open class BridgeGetterA<T> {
+    val s: T = "zzz" as T
+}
+
+interface BridgeGetterC {
+    val s: String
+}
+
+class BridgeGetterB : BridgeGetterC, BridgeGetterA<String>()
+
+class BridgeGetterData(val x: Int)
+
+fun BridgeGetterbox(): String {
+    val b = BridgeGetterB()
+    try {
+        val s = (b as BridgeGetterA<BridgeGetterData>).s
+        return "FAIL: ${s.x}"
+    } catch (e: ClassCastException) {
+        return "OK"
+    }
+}
+
+fun caseBridgeGetter() {
+    println(BridgeGetterbox())
+}
+
+// KUU-3670 regression adapted from Kotlin 2.4.20 bridges/test21.kt.
+open class BridgeNullablePropertyBase<T> {
+    open var x: T? = null
+}
+
+open class BridgeNullablePropertyDerived : BridgeNullablePropertyBase<String>()
+
+class BridgeNullablePropertyData(val x: Int)
+
+fun BridgeNullablePropertygarble(d: BridgeNullablePropertyDerived) {
+    (d as BridgeNullablePropertyBase<BridgeNullablePropertyData>).x = BridgeNullablePropertyData(42)
+}
+
+fun BridgeNullablePropertybox(): String {
+    val d = BridgeNullablePropertyDerived()
+    BridgeNullablePropertygarble(d)
+    try {
+        val x = d.x
+        return "FAIL: ${x?.length}"
+    } catch (e: ClassCastException) {
+        return "OK"
+    }
+}
+
+fun caseBridgeNullableProperty() {
+    println(BridgeNullablePropertybox())
+}
+
+// KUU-3172 regression adapted from Kotlin 2.4.20 bridges/test22.kt.
+open class BridgePrimitiveBase<T> {
+    open fun foo(x: T): Int = 42
+}
+
+open class BridgePrimitiveDerived : BridgePrimitiveBase<Int>() {
+    override fun foo(x: Int) = x
+}
+
+class BridgePrimitiveData(val s: String)
+
+fun BridgePrimitivebox(): String {
+    val d = BridgePrimitiveDerived()
+    try {
+        val x = (d as BridgePrimitiveBase<BridgePrimitiveData>).foo(BridgePrimitiveData("zzz"))
+        return "FAIL: $x"
+    } catch (e: ClassCastException) {
+        return "OK"
+    }
+}
+
+fun caseBridgePrimitive() {
+    println(BridgePrimitivebox())
+}
+
+// KUU-3172: primitive parameters of generic-base overrides must checkcast
+// the erased argument in the dispatch bridge; wrong types must throw
+// ClassCastException while correct-type calls still dispatch.
+open class BridgeVariantsBase<T> { open fun foo(x: T): Int = 42 }
+open class BridgeVariantsLongB<T> { open fun foo(x: T): Long = 0L }
+class BridgeVariantsDLong : BridgeVariantsLongB<Long>() { override fun foo(x: Long) = x }
+class BridgeVariantsDBool : BridgeVariantsBase<Boolean>() { override fun foo(x: Boolean) = if (x) 1 else 0 }
+class BridgeVariantsDDouble : BridgeVariantsBase<Double>() { override fun foo(x: Double) = x.toInt() }
+class BridgeVariantsData(val s: String)
+
+fun BridgeVariantsbox(): String {
+    try {
+        (BridgeVariantsDLong() as BridgeVariantsLongB<BridgeVariantsData>).foo(BridgeVariantsData("a"))
+        return "FAIL-long"
+    } catch (e: ClassCastException) {}
+    try {
+        (BridgeVariantsDBool() as BridgeVariantsBase<BridgeVariantsData>).foo(BridgeVariantsData("b"))
+        return "FAIL-bool"
+    } catch (e: ClassCastException) {}
+    try {
+        (BridgeVariantsDDouble() as BridgeVariantsBase<BridgeVariantsData>).foo(BridgeVariantsData("c"))
+        return "FAIL-double"
+    } catch (e: ClassCastException) {}
+    val l: BridgeVariantsLongB<Long> = BridgeVariantsDLong()
+    if (l.foo(37L) != 37L) return "FAIL-dispatch-long"
+    val b: BridgeVariantsBase<Boolean> = BridgeVariantsDBool()
+    if (b.foo(true) != 1) return "FAIL-dispatch-bool"
+    return "OK"
+}
+
+fun caseBridgeVariants() {
+    println(BridgeVariantsbox())
+}
+
 fun main() {
+    println("[generic_property_getter_erasure]")
+    caseBridgeGetter()
+    println("[generic_nullable_property_erasure]")
+    caseBridgeNullableProperty()
+    println("[generic_primitive_vtable_argument]")
+    caseBridgePrimitive()
+    println("[generic_primitive_vtable_variants]")
+    caseBridgeVariants()
+
     println("[nested_generic_itable_dispatch]")
     caseNestedGenericItableDispatch()
     println("[custom_mutable_entry_interface_dispatch]")
