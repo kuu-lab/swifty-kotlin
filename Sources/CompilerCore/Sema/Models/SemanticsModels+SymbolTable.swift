@@ -1217,6 +1217,17 @@ public final class SymbolTable {
         return true
     }
 
+    /// Read existing FQName binding versions without looking up or
+    /// materializing unrelated declarations. These versions track ancestor
+    /// mutations, signatures, annotations and flags of overload dependencies.
+    func overloadBindingVersions(for dependencies: [SymbolID]) -> [Int?] {
+        lock.lock()
+        defer { lock.unlock() }
+        return dependencies.map { id in
+            symbol(id).map { fqNameListVersions[$0.fqName, default: 0] }
+        }
+    }
+
     /// Bumps the member-scope dependency version of one parent. Callers hold
     /// `lock` (or run in the single-threaded phase `setDirectSupertypes`
     /// already assumes).

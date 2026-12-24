@@ -144,6 +144,59 @@ private fun casePutIfAbsentReflection() {
     )
 }
 
+class PutIfAbsentDelegatingMap(private val backing: MutableMap<String, String>) : MutableMap<String, String> by backing {
+    override fun get(key: String): String? {
+        println("get override")
+        return backing.get(key)
+    }
+    override fun put(key: String, value: String): String? {
+        println("put override")
+        return backing.put(key, value)
+    }
+}
+open class PutIfAbsentBaseMap : MutableMap<String, String> by mutableMapOf()
+class PutIfAbsentChildMap : PutIfAbsentBaseMap() {
+    fun addMissing() = super.putIfAbsent("super", "inserted")
+}
+open class PutIfAbsentQualifiedBaseMap(private val backing: MutableMap<String, String>) : MutableMap<String, String> by backing {
+    override fun putIfAbsent(key: String, value: String): String? {
+        println("qualified base putIfAbsent")
+        return backing.putIfAbsent(key, value)
+    }
+}
+class PutIfAbsentQualifiedChildMap : PutIfAbsentQualifiedBaseMap(mutableMapOf()), MutableMap<String, String> by mutableMapOf() {
+    fun addMissing() = super<MutableMap>.putIfAbsent("qualified", "inserted")
+}
+
+private fun caseMutableMapPutIfAbsent() {
+    val values = linkedMapOf<String, String?>("null" to null, "present" to "old")
+    println(values.putIfAbsent("new", "first"))
+    println(values.putIfAbsent("present", "replacement"))
+    println(values.putIfAbsent("null", "filled"))
+    println(values.entries.joinToString(",") { "${it.key}=${it.value}" })
+
+    val typed: MutableMap<String, String?> = linkedMapOf("present" to "old")
+    println(typed.putIfAbsent("present", "replacement"))
+    println(typed.putIfAbsent("new", "first"))
+
+    val delegated = PutIfAbsentDelegatingMap(mutableMapOf())
+    println(delegated.putIfAbsent("key", "first"))
+    println(delegated.putIfAbsent("key", "replacement"))
+
+    println(PutIfAbsentChildMap().addMissing())
+    val qualifiedChild = PutIfAbsentQualifiedChildMap()
+    println(qualifiedChild.addMissing())
+    println(qualifiedChild.get("qualified"))
+
+    val referenceMap: MutableMap<String, String> = linkedMapOf()
+    val reference: (String, String) -> String? = referenceMap::putIfAbsent
+    println(reference("reference", "first"))
+    println(reference("reference", "replacement"))
+    val unitReference: (String, String) -> Unit = referenceMap::putIfAbsent
+    unitReference("unit", "inserted")
+    println(referenceMap.get("unit"))
+}
+
 class Checked { constructor(value: Int) { check(value == 11) } }
 fun checked(value: String?): Int { check(value != null); return value.length }
 fun checkedType(value: Any?): Int { check(value is String) { "type" }; return value.length }
@@ -707,7 +760,20 @@ private fun caseSequenceRuntimeBoundaries() {
     elementAtOrElseControls()
 }
 
+private fun caseOwnCharSurrogatePredicates() {
+    println('\uD7FF'.isHighSurrogate())
+    println('\uD800'.isHighSurrogate())
+    println('\uDBFF'.isHighSurrogate())
+    println('\uDC00'.isHighSurrogate())
+    println('\uDBFF'.isLowSurrogate())
+    println('\uDC00'.isLowSurrogate())
+    println('\uDFFF'.isLowSurrogate())
+    println('\uE000'.isLowSurrogate())
+}
+
 fun main() {
+    println("[own_char_surrogate_predicates]")
+    caseOwnCharSurrogatePredicates()
     println("[own_boolean_not_member_matches_unary_not]")
     caseOwnBooleanNotMemberMatchesUnaryNot()
     println("[own_math_surface]")
@@ -728,6 +794,8 @@ fun main() {
     caseOwnEnumArrayFirstOrNullAndLastIndex()
     println("[put_if_absent_reflection]")
     casePutIfAbsentReflection()
+    println("[mutable_map_put_if_absent]")
+    caseMutableMapPutIfAbsent()
     println("[own_collection_destructuring]")
     caseOwnCollectionDestructuring()
     println("[own_iterable_map_to_identity]")

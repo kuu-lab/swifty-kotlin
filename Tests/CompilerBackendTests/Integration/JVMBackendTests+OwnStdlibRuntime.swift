@@ -107,9 +107,9 @@ extension JVMBackendTests {
             """
             try source.write(to: root.appendingPathComponent("JavaMapFilter.java"), atomically: true, encoding: .utf8)
             let compilation = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaMapFilter.java"], root: root)
-            try #require(compilation.exitCode == 0, compilation.stderr)
+            try #require(compilation.exitCode == 0, Comment(rawValue: compilation.stderr))
             let execution = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, "JavaMapFilter"])
-            #expect(execution.exitCode == 0, execution.stderr)
+            #expect(execution.exitCode == 0, Comment(rawValue: execution.stderr))
             #expect(execution.stdout == "{7=seven, 9=nine}\n{7=seven, 8=null, 9=nine}\n")
             #expect(execution.stderr.isEmpty)
         }
@@ -385,7 +385,6 @@ extension JVMBackendTests {
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
         "inheritedOnlyGenericDefaultReferenceAdapters",
-        "iteratorForUsesCursor",
         "boundedNestedGenericOverloads",
         "callableReferenceCallByExtensionContracts",
         "reifiedCapturedCollectionChecks",
