@@ -405,7 +405,6 @@ extension JVMBackendTests {
         "m10DelegatedInvokeAndLazyInterfaceBridges",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
-        "m11AliasesAndCallableReflection",
         "m11AnnotationConstantsAndReflection",
         "m11LoweredCallableSignaturesAndClassInitialization",
         "m11PropertyAnnotationsAndVarargs",
