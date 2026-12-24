@@ -432,49 +432,6 @@ extension CallTypeChecker {
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
         }
-        if request.args.isEmpty {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if receiverTypeForCheck == request.sema.types.charType {
-                if let member = syntheticCharMemberSpec(named: request.calleeStr),
-                   !request.ast.arena.isExplicitCall(request.id) || !["code", "category", "directionality"].contains(request.calleeStr)
-                {
-                    let resultType = member.returnKind.typeID(
-                        in: request.sema.types,
-                        symbols: request.sema.symbols,
-                        interner: request.interner
-                    )
-                    let kotlinTextFQName = [
-                        request.interner.intern("kotlin"),
-                        request.interner.intern("text"),
-                        request.calleeName,
-                    ]
-                    if let chosen = request.sema.symbols.lookupAll(fqName: kotlinTextFQName).first(where: { symbolID in
-                        guard let signature = request.sema.symbols.functionSignature(for: symbolID) else {
-                            return false
-                        }
-                        return signature.receiverType == request.sema.types.charType
-                            && signature.parameterTypes.isEmpty
-                    }) {
-                        _ = bindCallAndResolveReturnType(
-                            request.id,
-                            chosen: chosen,
-                            resolved: ResolvedCall(
-                                chosenCallee: chosen,
-                                substitutedTypeArguments: [:],
-                                parameterMapping: [:],
-                                diagnostic: nil
-                            ),
-                            sema: request.sema
-                        )
-                    }
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            }
-        }
         if request.args.count == 1, request.calleeStr == "digitToInt" {
             let receiverTypeForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
@@ -497,21 +454,6 @@ extension CallTypeChecker {
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
-                }
-                if request.calleeName == request.knownNames.and
-                    || request.calleeName == request.knownNames.or
-                    || request.calleeName == request.knownNames.xor,
-                   request.args.count == 1
-                {
-                    let booleanType = request.sema.types.booleanType
-                    let argumentType = driver.inferExpr(
-                        request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: booleanType
-                    )
-                    if request.sema.types.isSubtype(argumentType, booleanType) {
-                        let finalType = request.safeCall ? request.sema.types.makeNullable(booleanType) : booleanType
-                        request.sema.bindings.bindExprType(request.id, type: finalType)
-                        return finalType
-                    }
                 }
             }
         }
@@ -575,16 +517,6 @@ extension CallTypeChecker {
                 let resultType = request.sema.types.booleanType
                 request.sema.bindings.bindExprType(request.id, type: resultType)
                 return resultType
-            }
-            if !isNullLiteralReceiver,
-               request.calleeStr == "isNullOrEmpty"
-            {
-                let baseType = request.sema.types.makeNonNullable(lookupReceiverType)
-                if request.sema.types.isSubtype(baseType, request.sema.types.stringType) {
-                    let resultType = request.sema.types.booleanType
-                    request.sema.bindings.bindExprType(request.id, type: resultType)
-                    return resultType
-                }
             }
         }
         let stringHOFReceiverType = request.safeCall
