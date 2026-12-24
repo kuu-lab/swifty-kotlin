@@ -168,8 +168,8 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testProduceRetainsCapturedFlow(useArtifact: Bool) throws {
+    @Test
+    func testProduceRetainsCapturedFlowFromSource() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -183,7 +183,7 @@ struct StdlibArtifactParitySmokeTests {
             }
             """,
             expectedOutput: "4\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 

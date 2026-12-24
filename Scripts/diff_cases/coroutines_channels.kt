@@ -373,6 +373,12 @@ private fun caseProduceConsumeEachAndCasts() = runBlocking {
     println("done")
 }
 
+private fun caseProduceRetainsCapturedFlow() = runBlocking {
+    val source = flowOf(4)
+    val channel = produce<Int> { source.collect { send(it) } }
+    println(channel.receive())
+}
+
 private fun caseProduceLaunchInsideBlock() = runBlocking {
     println("[produce_launch_inside_block]")
     val ch = produce<Int> {
@@ -729,6 +735,8 @@ fun main() {
     caseCallbackFlowAwaitCloseLaunch()
     caseProduceConsumeEachAndCasts()
     caseProduceLaunchInsideBlock()
+    println("[produce_retains_captured_flow]")
+    caseProduceRetainsCapturedFlow()
     println("[lowering_suspend_producer_actor]")
     caseLoweringSuspendProducerActor()
     caseProducerFlowFromSuspendStateMachine()
