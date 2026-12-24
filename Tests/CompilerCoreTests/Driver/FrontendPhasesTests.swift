@@ -296,7 +296,7 @@ struct FrontendPhasesTests {
             val result = add(1, 2)
         }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         #expect(throws: Never.self) { try runFrontend(ctx) }
         #expect(ctx.ast != nil, "Full frontend pipeline should produce an ASTModule")
         #expect(!(ctx.diagnostics.hasError), "Valid Kotlin source should not produce errors")

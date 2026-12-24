@@ -6,6 +6,17 @@ import Testing
 struct KlibDefaultInheritanceTests {
 
     @Test
+    func defaultOwnerTransportPreservesEmptyRootsAndMissingOwners() {
+        #expect(LeanParser.klibDefaultOwners(nodes: [], roots: []).isEmpty)
+        let nodes = [
+            LeanParser.KlibDefaultNode(arity: 1, flagCount: 1, hasDefault: true, knownOwner: nil, bases: []),
+            LeanParser.KlibDefaultNode(arity: 1, flagCount: 0, hasDefault: false, knownOwner: nil, bases: [0]),
+            LeanParser.KlibDefaultNode(arity: nil, flagCount: 0, hasDefault: false, knownOwner: nil, bases: [])
+        ]
+        #expect(LeanParser.klibDefaultOwners(nodes: nodes, roots: [0, 1, 2]) == [nil, 0, nil])
+    }
+
+    @Test
     func importsSharedDefaultOwnerAcrossKlibFiles() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("Fixtures/Kotlin2_4_21/OverrideDiamond/diamond.klib")
