@@ -167,6 +167,42 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesCollectionAndMutableIteratorContracts() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            private class ReadOnly(private val values: List<Int>) : Collection<Int> {
+                override val size: Int get() = values.size
+                override fun isEmpty(): Boolean = values.isEmpty()
+                override fun contains(element: Int): Boolean = values.contains(element)
+                override fun containsAll(elements: Collection<Int>): Boolean = values.containsAll(elements)
+                override fun iterator(): Iterator<Int> = values.iterator()
+            }
+            fun main() {
+                val values: Collection<Int> = ReadOnly(listOf(1, 2, 3))
+                println(values.containsAll(listOf(1, 3)))
+                println(values.containsAll(listOf(4)))
+                val mutable: MutableCollection<Int> = mutableListOf(1, 2, 3)
+                val iterator: MutableIterator<Int> = mutable.iterator()
+                println(iterator.next())
+                iterator.remove()
+                mutable.addAll(listOf(4, 5))
+                mutable.removeAll(listOf(3))
+                mutable.retainAll(listOf(2, 4))
+                println(mutable)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\nfalse\n1\n[2, 4]\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownedIntArrayLastIndexPreservesKotlinSourceAndJavaGetter() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
