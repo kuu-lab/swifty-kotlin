@@ -35,6 +35,7 @@
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
+    "kotlin/collections/IterableShuffled.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
@@ -1362,6 +1363,13 @@
       "path": "kotlin/collections/IterableJoining.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-joining.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableShuffled.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-shuffled-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
