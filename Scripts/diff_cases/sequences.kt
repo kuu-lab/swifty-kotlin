@@ -3,6 +3,10 @@ import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.random.Random
 import kotlin.sequences.lastIndexOf
 import kotlin.sequences.lastIndexOf as sequenceLastIndexOf
+import kotlin.sequences.flatMap
+import kotlin.sequences.flatMap as expandSequence
+import kotlin.sequences.flatMapIndexed
+import kotlin.sequences.flatMapIndexed as expandSequenceIndexed
 
 private fun case_stdlib_kotlin_collections_Sequence_n() {
     val source = sequenceOf("first" to 1, "second" to 2, "first" to 3)
@@ -138,6 +142,29 @@ private fun caseSequenceFlatMapLazy() {
     println(result)
     // flatMap of first input (1) produces [1, 10]; take(2) gets them → edgeSequenceFlatMapLazyCounter == 1
     println(edgeSequenceFlatMapLazyCounter)
+
+    val source = sequenceOf(1, 2)
+    val trace = mutableListOf<String>()
+    val iterable = source.expandSequence(transform = { value ->
+        trace.add("iterable:$value")
+        listOf(value, value + 10)
+    })
+    val indexed = source.expandSequenceIndexed(transform = { index, value ->
+        trace.add("indexed:$index")
+        sequenceOf(value + index)
+    })
+    println(trace)
+    println(iterable.toList())
+    println(indexed.toList())
+    println(trace)
+    try {
+        println(source.flatMapIndexed { index, value ->
+            if (index == 1) throw IllegalStateException("indexed")
+            listOf(value)
+        }.toList())
+    } catch (failure: IllegalStateException) {
+        println(failure.message)
+    }
 }
 
 private fun caseGenerateSequenceDouble() {
@@ -2153,6 +2180,13 @@ private fun case_sequence_plus_minus_collection_inputs() {
     println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
 
+    // The selected element overload must not flatten collection-valued T.
+    val nestedList: Sequence<List<Int>> = sequenceOf(listOf(1))
+    println(nestedList.plus<List<Int>>(element = listOf(2, 3)).toList())
+    val nestedArray: Sequence<Array<Int>> = sequenceOf(arrayOf(1))
+    println(nestedArray.plus<Array<Int>>(element = arrayOf(2, 3)).map { it.toList() }.toList())
+    val nestedSequence: Sequence<Sequence<Int>> = sequenceOf(sequenceOf(1))
+    println(nestedSequence.plus<Sequence<Int>>(element = sequenceOf(2, 3)).map { it.toList() }.toList())
     val mapping = mapOf("key" to 1)
     println(sequenceOf(mapping).plus(mapping).toList())
     println(sequenceOf(mapping, mapping).minus(mapping).toList())
@@ -2762,6 +2796,8 @@ private fun caseFixtureSequencesTerminalAndCollectionOperations() {
 }
 
 fun main() {
+    println("[checked_sequence_materializers]")
+    caseCheckedSequenceMaterializers()
     println("[sequences_terminal_and_collection_operations]")
     caseFixtureSequencesTerminalAndCollectionOperations()
     println("[migrated_sequence_builder_rewrite]")
@@ -3333,4 +3369,28 @@ private fun caseSequenceMapTakeLazy() {
         .toList()
     println(result)
     println(edgeSequenceMapTakeLazyCounter)
+}
+
+private class MaterializationFailureSequence : Sequence<Pair<Int, Int>> {
+    var advances = 0
+    override fun iterator(): Iterator<Pair<Int, Int>> = object : Iterator<Pair<Int, Int>> {
+        override fun hasNext(): Boolean = true
+        override fun next(): Pair<Int, Int> {
+            advances++
+            if (advances > 1) throw IllegalStateException("sequence materialization")
+            return Pair(7, 9)
+        }
+    }
+}
+
+private fun caseCheckedSequenceMaterializers() {
+    val list = MaterializationFailureSequence()
+    try { println(list.toMutableList()) } catch (e: IllegalStateException) { println(e.message) }
+    println(list.advances)
+    val unzip = MaterializationFailureSequence()
+    try { println(unzip.unzip()) } catch (e: IllegalStateException) { println(e.message) }
+    println(unzip.advances)
+    val copy = sequenceOf(Pair(7, 9), Pair(8, 10)).toMutableList()
+    println(copy.joinToString())
+    println(sequenceOf(Pair(7, 9), Pair(8, 10)).unzip())
 }

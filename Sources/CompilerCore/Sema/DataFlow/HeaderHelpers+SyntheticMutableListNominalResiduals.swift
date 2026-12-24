@@ -8,7 +8,7 @@ extension DataFlowSemaPhase {
         listInterfaceSymbol: SymbolID,
         mutableCollectionInterfaceSymbol: SymbolID,
         mutableIterableInterfaceSymbol: SymbolID
-    ) {
+    ) -> SymbolID {
         let listTypeParamName = interner.intern("E")
         let mutableListName = interner.intern("MutableList")
         let mutableListFQName = kotlinCollectionsPkg + [mutableListName]
@@ -57,14 +57,7 @@ extension DataFlowSemaPhase {
             types.setNominalSupertypeTypeArgs([.invariant(mlTypeParamType)], for: mutableListInterfaceSymbol, supertype: mutableIterableInterfaceSymbol)
         }
 
-        _ = registerSyntheticAbstractMutableListStub(
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinCollectionsPkg: kotlinCollectionsPkg,
-            listInterfaceSymbol: listInterfaceSymbol,
-            mutableListInterfaceSymbol: mutableListInterfaceSymbol
-        )
+        return mutableListInterfaceSymbol
     }
 
     func patchSourceBackedMutableListSupertypes(

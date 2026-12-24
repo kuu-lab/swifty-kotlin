@@ -170,6 +170,10 @@ inputs into executable suites.
   duplicating the original program or changing its isolated declarations.
 - `annotation_instances.kt` retains `package annotationmethods` because
   annotation rendering includes those fully qualified names.
+- `inferred_mutable_callable_references_jvm.kt` and
+  `reflection_parameter_names_jvm.kt` preserve the original distinct owned
+  JVM class/stock-producer fixtures and their fixed outputs. Both declare
+  Counter and have differing mutable-reference vs reflection contracts.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
@@ -181,3 +185,9 @@ inputs into executable suites.
   value-class carrier and constructor cases with observed generated simple
   names (Box, Text, V, Wide). Keep the official-only declaration route and
   separate observed names rather than silently changing expected output.
+
+- `inherited_generic_default_reference_adapters_jvm.kt` and
+  `inherited_only_generic_default_reference_adapters_jvm.kt` keep distinct
+  owned JVM class/stock-producer fixtures and their fixed adjacent outputs.
+  Both declare Api/IntBase/IntLeaf, with explicit overrides versus inherited
+  implementations respectively; do not merge their conflicting declarations.

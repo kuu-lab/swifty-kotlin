@@ -83,17 +83,6 @@ public inline fun <T, R> Sequence<T>.fold(initial: R, operation: (acc: R, T) -> 
     return accumulator
 }
 
-public inline fun <T, R> Sequence<T>.foldIndexed(initial: R, operation: (index: Int, acc: R, T) -> R): R {
-    var index = 0
-    var accumulator = initial
-    for (element in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        accumulator = operation(index, accumulator, element)
-        index += 1
-    }
-    return accumulator
-}
-
 // KSP-1357: single()/singleOrNull() stop after the second element instead of
 // materializing the sequence.
 public fun <T> Sequence<T>.single(): T {
@@ -238,18 +227,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: 
 }
 
 
-// KSP-1355: The accumulator may widen to a supertype of the element type
-// (`<S, T : S>`), matching the Iterable declarations.
-public inline fun <S, T : S> Sequence<T>.reduce(operation: (acc: S, T) -> S): S {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty sequence can't be reduced.")
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
-    }
-    return accumulator
-}
-
 public inline fun <S, T : S> Sequence<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
     val iterator = this.iterator()
     if (!iterator.hasNext()) throw UnsupportedOperationException("Empty sequence can't be reduced.")
@@ -258,16 +235,6 @@ public inline fun <S, T : S> Sequence<T>.reduceIndexed(operation: (index: Int, a
     while (iterator.hasNext()) {
         accumulator = operation(index, accumulator, iterator.next())
         index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Sequence<T>.reduceOrNull(operation: (acc: S, T) -> S): S? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
     }
     return accumulator
 }

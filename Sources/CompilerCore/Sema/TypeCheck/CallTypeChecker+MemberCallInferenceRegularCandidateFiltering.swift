@@ -57,7 +57,6 @@ extension CallTypeChecker {
         isNullLiteralReceiver: Bool,
         isFlowReceiver: Bool,
         flowElementType: TypeID,
-        hasLeadingLocaleArgument: Bool,
         isSuperCall: Bool,
         supertypeSymbols: Set<SymbolID>,
         locals: inout LocalBindings
@@ -232,11 +231,6 @@ extension CallTypeChecker {
             )
             request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
             return (candidates, request.sema.types.errorType)
-        }
-        if hasLeadingLocaleArgument {
-            candidates.removeAll { candidate in
-                isSyntheticStringFormatCandidate(candidate, sema: request.sema, interner: request.interner)
-            }
         }
         if candidates.isEmpty {
             return (candidates, inferRegularMemberCallWithoutCandidates(
