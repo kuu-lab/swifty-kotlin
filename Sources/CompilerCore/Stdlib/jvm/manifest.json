@@ -28,6 +28,7 @@
     "kotlin/collections/ArrayForEachIndexed.kt",
     "kotlin/collections/MapNullableMapping/Maps.kt",
     "kotlin/collections/MapCount/Maps.kt",
+    "kotlin/sequences/SequenceSortedSetComparator.kt",
     "kotlin/collections/IterableSortedSet.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
     "kotlin/IgnorableReturnValue.kt",
@@ -1607,6 +1608,13 @@
       "path": "kotlin/sequences/SequenceElementAccess.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-shared-access.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceSortedSetComparator.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-sorted-set-comparator-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
