@@ -1240,6 +1240,35 @@ private fun case_iterable_named_scalar_slices() {
     println(values.drop(n = 8).size)
 }
 
+private fun firstPositiveArrayTakeEscape(values: Array<Int>): Int {
+    values.takeWhile { if (it > 0) return it; true }
+    return -1
+}
+
+private fun caseArrayPredicateSlices() {
+    val values: Array<out String?> = arrayOf("a", null, "bb", "c")
+    val trace = mutableListOf<String?>()
+    println(values.takeWhile(predicate = { trace.add(it); it == null || it.length == 1 }))
+    println(trace)
+    trace.clear()
+    println(values.dropWhile(predicate = { trace.add(it); it == null || it.length == 1 }))
+    println(trace)
+    println(emptyArray<String>().takeWhile { error("unexpected") })
+    println(emptyArray<String>().dropWhile { error("unexpected") })
+    println(values.takeWhile { true })
+    println(values.dropWhile { true })
+    println(values.takeWhile { false })
+    println(values.dropWhile { false })
+    val mutable = arrayOf(1, 2, 3)
+    println(mutable.dropWhile { if (it == 1) mutable[1] = 9; it < 3 })
+    println(mutable.toList())
+    trace.clear()
+    try {
+        values.takeWhile { trace.add(it); if (it == null) error("stop"); true }
+    } catch (e: IllegalStateException) { println("$trace:${e.message}") }
+    println(firstPositiveArrayTakeEscape(arrayOf(-1, 4, 8)))
+}
+
 private fun case_list_take_drop_last() {
     val list = listOf(1, 2, 3, 4, 5)
     println(list.takeLast(3))
@@ -2548,6 +2577,8 @@ fun main() {
     case_list_sublist()
     println("[iterable_named_scalar_slices]")
     case_iterable_named_scalar_slices()
+    println("[array_predicate_slices]")
+    caseArrayPredicateSlices()
     println("[list_take_drop_last]")
     case_list_take_drop_last()
     println("[list_take_last_while]")
