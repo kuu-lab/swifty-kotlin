@@ -6,7 +6,7 @@ import Testing
 
 // MARK: - KSP-CAP-003: Companion-receiver extension function shorthand calls
 
-/// `CompanionObjectTests+PrivateAccess.swift` only exercises the fully
+/// `CompanionObjectTests+MemberVisibility.swift` only exercises the fully
 /// qualified call form (`MyClass.Companion.extensionFun()`), which resolves
 /// through plain member access on `Companion` and never reaches the
 /// class-name-receiver companion fallback in
