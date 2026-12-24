@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Regression controls for the opt-in JVM worker diagnostic recorder."""
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -9,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from diagnose_jvm_stdlib_workers import run  # noqa: E402
+from diagnose_jvm_stdlib_workers import failure_excerpt, run  # noqa: E402
 
 
 class WorkerDiagnosticTests(unittest.TestCase):
@@ -29,6 +31,11 @@ print(jobs, flush=True)
 print("producer stderr", file=sys.stderr)
 if os.environ.get("FAIL_ARM") == jobs:
     os.kill(os.getpid(), signal.SIGTERM)
+if os.environ.get("ERROR_ARM") == jobs:
+    print("stdlib/ListTakeLastWhile.kt:13:26: error KSWIFTK-SEMA-0023: Unresolved function 'ArrayList'.", file=sys.stderr)
+    for i in range(20):
+        print(f"warning {i}", file=sys.stderr)
+    sys.exit(1)
 if os.environ.get("SLEEP_ARM") == jobs:
     time.sleep(10)
 ''')
@@ -84,6 +91,37 @@ sys.exit(1 if os.environ.get("INVALID_ARM") == value else 0)
         self.assertFalse(receipt["trials"][0]["artifact_present"])
         self.assertIsNone(receipt["trials"][0]["validator"])
         self.assertTrue(receipt["trials"][1]["success"])
+
+    def test_failed_arm_console_preserves_diagnostic_before_warnings(self):
+        console = io.StringIO()
+        with contextlib.redirect_stdout(console):
+            code, receipt = self.perform({"ERROR_ARM": "jobs=1"})
+        self.assertEqual(code, 1)
+        self.assertTrue(receipt["trials"][1]["success"])
+        text = console.getvalue()
+        self.assertIn("producer stderr: stdlib/ListTakeLastWhile.kt:13:26: error KSWIFTK-SEMA-0023", text)
+        self.assertNotIn("warning 19", text)
+        self.assertIn("warning 19", (self.out / "jobs1/producer.stderr.log").read_text())
+
+    def test_failed_validator_and_missing_artifact_are_distinct_console_failures(self):
+        console = io.StringIO()
+        with contextlib.redirect_stdout(console):
+            code, receipt = self.perform({"NO_ARTIFACT_ARM": "jobs=1", "INVALID_ARM": "jobs=4"})
+        self.assertEqual(code, 1)
+        text = console.getvalue()
+        self.assertIn("producer exited successfully but emitted no stdlib jar", text)
+        self.assertIn("validator failure: exit=1", text)
+        self.assertIn("validator stdout: validator jobs=4", text)
+        self.assertFalse(receipt["success"])
+
+    def test_failure_excerpt_is_bounded_and_has_tail_fallback(self):
+        path = self.root / "log"
+        path.write_text("\n".join("error: " + "x" * 1000 for _ in range(20)))
+        excerpt = failure_excerpt(path)
+        self.assertEqual(len(excerpt), 8)
+        self.assertTrue(all(len(line) <= 501 for line in excerpt))
+        path.write_text("line 1\nline 2\n")
+        self.assertEqual(failure_excerpt(path, limit=1), ["line 2"])
 
     def test_timeout_is_retained_and_second_arm_runs(self):
         code, receipt = self.perform({"SLEEP_ARM": "jobs=1"}, timeout=0.5)

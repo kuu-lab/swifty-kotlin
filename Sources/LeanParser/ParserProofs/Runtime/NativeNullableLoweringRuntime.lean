@@ -1,4 +1,4 @@
-import ParserProofs.PhysicalTypeLowering
+import ParserProofs.PhysicalValueClassPlans
 
 namespace ParserProofs.Runtime.NativeElvis
 

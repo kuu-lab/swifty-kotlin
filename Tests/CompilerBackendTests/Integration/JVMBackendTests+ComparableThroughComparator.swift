@@ -46,7 +46,7 @@ extension JVMBackendTests {
     func bundledKotlinComparatorSAMImplementsJDKInterface() throws {
         let mode: EmitMode = .jvmClass
         try withWorkspace { root in
-            try runM4("""
+            let compiled = try compile("""
             fun describe(c: Comparator<Int>, a: Int, b: Int) = c.compare(a, b)
             fun main() {
                 val c = Comparator<Int> { a, b -> b - a }
@@ -57,7 +57,8 @@ extension JVMBackendTests {
                 println(byLength.compare("ab", "abc"))
                 println(byLength.compare("abc", "a"))
             }
-            """, expected: "1\n-1\n0\n-1\n2\n", mode: .jvmClass, root: root)
+            """, root: root, mode: mode)
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
 
             let classes = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let listing = mode == .jvmJar

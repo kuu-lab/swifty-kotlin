@@ -1,4 +1,4 @@
-import ParserProofs.TypeConstraintBoundPlans
+import SemaProofs.TypeConstraintBoundPlans
 
 set_option warningAsError true
 

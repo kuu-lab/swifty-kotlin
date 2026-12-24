@@ -34,7 +34,7 @@ public extension RuntimeABISpec {
         charABI.nt("kk_char_code", "value"),
         charABI.nt("kk_char_directionality", "value"),
         charABI.nt("kk_char_toDouble", "value"),
-        charABI.th("kk_char_toDoubleOrNull", "value"),
+        charABI.nt("kk_char_toDoubleOrNull", "value"),
         charABI.nt("kk_char_toInt", "value"),
         charABI.nt("kk_char_toIntOrNull", "value"),
         numericConversionABI.nt("__kk_double_toBits", "value"),
@@ -110,7 +110,7 @@ public extension RuntimeABISpec {
         systemABI.nt("kk_instant_now"),
         systemABI.nt("kk_instant_plus_duration", "instantRaw durationRaw"),
         systemABI.nt("kk_instant_until", "fromRaw toRaw"),
-        systemABI.th("kk_instant_from_epoch_seconds", "epochSeconds nanoOfSecond"),
+        systemABI.nt("kk_instant_from_epoch_seconds", "epochSeconds nanoOfSecond"),
         systemABI.nt("kk_platform_memoryModel", "platformRaw"),
         nativeABI.nt("kk_native_identityHashCode", "objectRaw"),
         nativeABI.nt("__kk_immutable_blob_of", "elements count"),
@@ -149,12 +149,12 @@ public extension RuntimeABISpec {
     ]
 
     static let dispatchBridgeFunctions: [RuntimeABIFunctionSpec] = [
-        delegateABI.th("kk_itable_lookup", "receiver ifaceSlot methodSlot"),
-        delegateABI.th("kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
-        delegateABI.th("kk_vtable_lookup", "receiver slot"),
+        delegateABI.nt("kk_itable_lookup", "receiver ifaceSlot methodSlot"),
+        delegateABI.nt("kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
+        delegateABI.nt("kk_vtable_lookup", "receiver slot"),
         // KUU-3910: guarded vtable lookup for `CoroutineDispatcher.isDispatchNeeded`
         // — native dispatcher objects have no Kotlin vtable, so they resolve the
         // source default while Kotlin dispatchers keep their vtable entry.
-        delegateABI.th("kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
+        delegateABI.nt("kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
     ]
 }

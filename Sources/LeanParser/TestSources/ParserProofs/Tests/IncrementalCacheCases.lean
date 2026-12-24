@@ -1,6 +1,7 @@
 import ParserProofs.Contracts.IncrementalBuildKeyProofs
 import ParserProofs.IncrementalCache
 import ParserProofs.Runtime.IncrementalCachePlanningRuntime
+import ParserProofs.Runtime.IncrementalCacheRuntime
 
 /- Original module: IncrementalCacheCases. -/
 
@@ -149,3 +150,91 @@ private def decode (tail : List (List UInt8)) : Option ByteArray :=
 #guard (decode [[97], [2]]).isNone
 
 end ParserProofs.Tests.DeclarationCacheKey
+
+section
+
+/-! ## IncrementalFileChanges -/
+
+namespace ParserProofs.Tests.IncrementalFileChanges
+
+open ParserProofs.Runtime.IncrementalFileChanges
+
+example (current previous : UInt64) :
+    hasChanged true current previous = false ↔
+      current ≠ 0 ∧ previous ≠ 0 ∧ current = previous := by
+  simp [hasChanged, bne, Bool.or_eq_false_iff, beq_eq_false_iff_ne, and_assoc]
+
+example (current previous : UInt64) :
+    hasChanged false current previous = true ↔ previous ≠ 0 := by
+  simp [hasChanged, bne, beq_eq_false_iff_ne]
+
+example : (run ⟨#[]⟩).positions = #[] := by decide +kernel
+
+example : (run ⟨#[1, 1, 1, 1, 0, 2, 0, 2, 2, 1, 2, 0, 1, 2, 3, 0, 1, 0]⟩).positions =
+    #[1, 2, 3, 4] := by decide +kernel
+
+end ParserProofs.Tests.IncrementalFileChanges
+
+end
+
+section
+
+/-! ## DeclarationHashRangesWordPlan -/
+
+set_option warningAsError true
+
+namespace ParserProofs.Tests.DeclarationHashRangesWordPlan
+
+open ParserProofs.Runtime.DeclarationHashRangesFFI
+
+#guard (run ⟨#[32]⟩).valid && (run ⟨#[32]⟩).ranges.isEmpty
+#guard !(run ⟨#[]⟩).valid
+#guard !(run ⟨#[32, 0, 16]⟩).valid
+#guard (run ⟨#[32, 18446744073709551615, 20, 5, 10, 1, 1, 0, 0, 0]⟩).ranges ==
+  #[0, 20, 5, 10, 0, 5, 10, 20, 1]
+#guard (run ⟨#[8, 9223372036854775808, 9223372036854775807, 3, 11, 7, 0, 0, 2, 1]⟩).ranges ==
+  #[0, 8, 3, 8, 0, 3, 8, 8, 1]
+#guard (run ⟨#[20, 0, 10, 3, 8, 1, 1, 1, 1, 0]⟩).ranges ==
+  #[0, 10, 0, 10, 0, 10, 10, 10, 0]
+#guard (run ⟨#[20, 2, 10, 0, 0, 0, 0, 0, 0, 0, 13, 18, 14, 17, 1, 0, 0, 0, 1]⟩).ranges ==
+  #[0, 10, 0, 10, 0, 10, 10, 10, 0, 10, 18, 14, 17, 10, 14, 17, 18, 0]
+
+end ParserProofs.Tests.DeclarationHashRangesWordPlan
+
+end
+
+section
+
+/-! ## WatchIncremental -/
+
+namespace ParserProofs.Tests.WatchIncremental
+
+open ParserProofs.CLIArguments
+open ParserProofs.WatchIncremental
+
+private def args (strings : List String) : List (List UInt8) :=
+  strings.map asciiBytes
+
+example : shouldAppend false (args ["-Xfrontend", "", "incremental"]) = true := by
+  decide
+
+example : shouldAppend false (args ["-Xfrontend", "-Xfrontend", "incremental"]) = false := by
+  decide
+
+example : shouldAppend false (args ["--incremental-cache"]) = false := by
+  decide
+
+example : parseInput (ParserProofs.CLIArguments.encodeInput
+    (args ["", "日本語", "-Xfrontend", "no-incremental"])) =
+    some (args ["", "日本語", "-Xfrontend", "no-incremental"]) := by
+  decide
+
+example : parseInput (ParserProofs.CLIArguments.encodeInput (args ["input.kt"]) ++ [0]) = none := by
+  decide
+
+example : parseInput ((ParserProofs.CLIArguments.encodeInput (args ["input.kt"])).take 20) = none := by
+  decide
+
+end ParserProofs.Tests.WatchIncremental
+
+end

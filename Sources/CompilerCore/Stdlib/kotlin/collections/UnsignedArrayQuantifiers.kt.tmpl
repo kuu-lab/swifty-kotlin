@@ -48,3 +48,16 @@ public inline fun {{T}}Array.none(predicate: ({{T}}) -> Boolean): Boolean {
     }
     return true
 }
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
+    var count = 0
+    var i = 0
+    while (i < this.size) {
+        if (predicate(this[i])) count++
+        i++
+    }
+    return count
+}
