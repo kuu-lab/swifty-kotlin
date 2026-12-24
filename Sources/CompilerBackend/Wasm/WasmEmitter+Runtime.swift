@@ -514,6 +514,14 @@ enum WasmRuntimeHelpers {
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
+        "kk_atomic_int_array_create": 1,
+        "kk_atomic_int_array_size": 1,
+        "__kk_atomic_int_array_load": 2,
+        "__kk_atomic_int_array_store": 3,
+        "__kk_atomic_int_array_exchange": 3,
+        "__kk_atomic_int_array_compareAndExchange": 4,
+        "__kk_atomic_int_array_fetchAndAdd": 3,
+        "__kk_atomic_int_array_addAndFetch": 3,
         "kk_char_toIntOrNull": 1,
     ]
 
@@ -1700,6 +1708,18 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         // `LazyImpl` field words mirror the class layout
         // `initializer@2, mode@3, lock@4, cached@5, computed@6` (byte 16...48).
+        case "kk_atomic_int_array_create":
+            extraLocals = 1
+            emitAtomicIntArrayNewBody(&code, ctx: ctx)
+        case "kk_atomic_int_array_size",
+             "__kk_atomic_int_array_load",
+             "__kk_atomic_int_array_store",
+             "__kk_atomic_int_array_exchange",
+             "__kk_atomic_int_array_compareAndExchange",
+             "__kk_atomic_int_array_fetchAndAdd",
+             "__kk_atomic_int_array_addAndFetch":
+            extraLocals = 3
+            emitAtomicIntArrayAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_lazy_new":
             if argumentCount >= 6 {
                 extraLocals = 0
