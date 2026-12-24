@@ -1871,7 +1871,6 @@ package struct KnownCompilerNames {
             "count",
             "indices",
             "lastIndex",
-            "iterator",
             "withIndex",
             "maxOf",
         ].map { interner.intern($0) })
