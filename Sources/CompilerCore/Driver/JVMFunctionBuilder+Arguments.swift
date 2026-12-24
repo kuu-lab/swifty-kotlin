@@ -191,13 +191,16 @@ extension JVMFunctionBuilder {
         }
         var values: [JVMValue] = [], masks = Array(repeating: UInt32(0), count: (parameters.count + maskBitWidth - 1) / maskBitWidth)
         for (i, type) in parameters.enumerated() {
-            if i == varargIndex {
+            let sourceDefault = declarations.flatMap { $0.indices.contains(i) ? $0[i].hasDefaultValue : nil }
+                ?? (signature.map { $0.valueParameterHasDefaultValues.indices.contains(i) && $0.valueParameterHasDefaultValues[i] } ?? false)
+            let importedDefault = importedDefaults?.indices.contains(i) == true && importedDefaults![i]
+            // An omitted vararg with a default belongs to the default bridge.
+            // An explicit empty spread is still supplied (varargValues contains
+            // its array), so it must pack an empty array rather than use the default.
+            if i == varargIndex && (!varargValues.isEmpty || !(sourceDefault || importedDefault)) {
                 values.append(try textVararg(varargValues, element: varargElement!))
             } else if let value = supplied[i] { values.append(value) }
             else {
-                let sourceDefault = declarations.flatMap { $0.indices.contains(i) ? $0[i].hasDefaultValue : nil }
-                    ?? (signature.map { $0.valueParameterHasDefaultValues.indices.contains(i) && $0.valueParameterHasDefaultValues[i] } ?? false)
-                let importedDefault = importedDefaults?.indices.contains(i) == true && importedDefaults![i]
                 guard sourceDefault || importedDefault else { throw fail("Missing JVM argument without a default.", id) }
                 masks[i / maskBitWidth] |= UInt32(1) << UInt32(i % maskBitWidth)
                 values.append(try zero(type))

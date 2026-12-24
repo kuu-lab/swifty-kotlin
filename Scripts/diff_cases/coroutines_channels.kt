@@ -201,6 +201,24 @@ private suspend fun caseMutexContention(): String = coroutineScope {
     value.toString()
 }
 
+private fun caseSemaphoreConstructorPermitValidation() {
+    for (permits in listOf(0, -1)) {
+        try {
+            println("accepted:" + Semaphore(permits).availablePermits)
+        } catch (e: IllegalArgumentException) {
+            println("invalid:" + permits)
+        }
+    }
+    println(Semaphore(2).availablePermits)
+    println(Semaphore(2, 1).availablePermits)
+    try {
+        Semaphore(2, 3)
+        println("accepted")
+    } catch (e: IllegalArgumentException) {
+        println("invalid-acquired")
+    }
+}
+
 private suspend fun caseSemaphoreLimit(): String = coroutineScope {
     val semaphore = Semaphore(3)
     val current = AtomicInteger(0)
@@ -746,6 +764,8 @@ fun main() {
     caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
     println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
     caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
+    println("[semaphore_constructor_permit_validation]")
+    caseSemaphoreConstructorPermitValidation()
     println("[llvm_boxed_channel_close_callback]")
     caseLLVMBoxedChannelCloseCallback()
     println("[llvm_channel_receive_pointer]")
