@@ -1517,7 +1517,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
-            "binarySearch",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
             "firstOrNull",
