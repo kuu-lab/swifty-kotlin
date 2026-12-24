@@ -1,5 +1,5 @@
 import ParserProofs.CoroutineGC
-import ParserProofs.LocalDestructuring
+import ParserProofs.LambdaAndDestructuring
 
 -- Original module: ParserProofs.AnonymousFunctionStart
 /-!
