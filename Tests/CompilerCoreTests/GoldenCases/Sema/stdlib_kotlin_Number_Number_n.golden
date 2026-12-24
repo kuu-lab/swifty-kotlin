@@ -12,6 +12,10 @@ symbol fq=golden.sema.numberToLong.$5.n[kind=vparam;origin=fixture] kind=valuePa
 symbol fq=golden.sema.numberToLong[kind=fun;params=kotlin.Number;ret=Long;names=[n];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.Number] ret=Long
 symbol fq=golden.sema.numberToShort.$6.n[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.numberToShort[kind=fun;params=kotlin.Number;ret=Short;names=[n];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.Number] ret=Short
+symbol fq=golden.sema.sumOf.$7.T[kind=tparam;origin=fixture] kind=typeParameter vis=private flags=_
+symbol fq=golden.sema.sumOf.$7.a[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.sumOf.$7.b[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.sumOf[kind=fun;params=T0,T0;ret=Double;gen=1;bounds=[kotlin.Number];names=[a,b];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[golden.sema.sumOf.$7.T,golden.sema.sumOf.$7.T] ret=Double bounds=[kotlin.Number]
 file fstdlib_kotlin_Number_Number_n package=golden.sema
   decl golden.sema.numberToChar[kind=fun;params=kotlin.Number;ret=Char;names=[n];origin=fixture] fun numberToChar sym=golden.sema.numberToChar[kind=fun;params=kotlin.Number;ret=Char;names=[n];origin=fixture]
   decl golden.sema.numberToDouble[kind=fun;params=kotlin.Number;ret=Double;names=[n];origin=fixture] fun numberToDouble sym=golden.sema.numberToDouble[kind=fun;params=kotlin.Number;ret=Double;names=[n];origin=fixture]
@@ -20,6 +24,7 @@ file fstdlib_kotlin_Number_Number_n package=golden.sema
   decl golden.sema.numberToLong[kind=fun;params=kotlin.Number;ret=Long;names=[n];origin=fixture] fun numberToLong sym=golden.sema.numberToLong[kind=fun;params=kotlin.Number;ret=Long;names=[n];origin=fixture]
   decl golden.sema.numberToShort[kind=fun;params=kotlin.Number;ret=Short;names=[n];origin=fixture] fun numberToShort sym=golden.sema.numberToShort[kind=fun;params=kotlin.Number;ret=Short;names=[n];origin=fixture]
   decl golden.sema.numberToByte[kind=fun;params=kotlin.Number;ret=Byte;names=[n];origin=fixture] fun numberToByte sym=golden.sema.numberToByte[kind=fun;params=kotlin.Number;ret=Byte;names=[n];origin=fixture]
+  decl golden.sema.sumOf[kind=fun;params=T0,T0;ret=Double;gen=1;bounds=[kotlin.Number];names=[a,b];origin=fixture] fun sumOf sym=golden.sema.sumOf[kind=fun;params=T0,T0;ret=Double;gen=1;bounds=[kotlin.Number];names=[a,b];origin=fixture]
 expr e@4:37 name(n) type=kotlin.Number ref=golden.sema.numberToChar.$1.n[kind=vparam;origin=fixture]
 expr e@4:37#1 memberCall recv=e@4:37 callee=toChar args=[] type=Char call=kotlin.Number.toChar[kind=fun;recv=kotlin.Number;params=;ret=Char]
 expr e@6:41 name(n) type=kotlin.Number ref=golden.sema.numberToDouble.$2.n[kind=vparam;origin=fixture]
@@ -34,6 +39,11 @@ expr e@10:39 name(n) type=kotlin.Number ref=golden.sema.numberToShort.$6.n[kind=
 expr e@10:39#1 memberCall recv=e@10:39 callee=toShort args=[] type=Short call=kotlin.Number.toShort[kind=fun;recv=kotlin.Number;params=;ret=Short]
 expr e@11:37 name(n) type=kotlin.Number ref=golden.sema.numberToByte.$0.n[kind=vparam;origin=fixture]
 expr e@11:37#1 memberCall recv=e@11:37 callee=toByte args=[] type=Byte call=kotlin.Number.toByte[kind=fun;recv=kotlin.Number;params=;ret=Byte]
+expr e@13:46 name(a) type=golden.sema.sumOf.$7.T ref=golden.sema.sumOf.$7.a[kind=vparam;origin=fixture]
+expr e@13:46#1 memberCall recv=e@13:46 callee=toDouble args=[] type=Double call=kotlin.Number.toDouble[kind=fun;recv=kotlin.Number;params=;ret=Double]
+expr e@13:61 name(b) type=golden.sema.sumOf.$7.T ref=golden.sema.sumOf.$7.b[kind=vparam;origin=fixture]
+expr e@13:61#1 memberCall recv=e@13:61 callee=toDouble args=[] type=Double call=kotlin.Number.toDouble[kind=fun;recv=kotlin.Number;params=;ret=Double]
+expr e@13:46#2 binary(add) lhs=e@13:46#1 rhs=e@13:61#1 type=Double
 expr e@3:11 string(DEPRECATION) type=String
 expr e@3:2 call callee=e@3:2#1 args=[_:e@3:11] type=kotlin.Suppress call=kotlin.Suppress.<init>[kind=ctor;recv=kotlin.Suppress;params=*String;ret=kotlin.Suppress;vararg=[1];names=[names]]
 diagnostic severity=error code=KSWIFTK-SEMA-DEPRECATED at=4:37 msg='kotlin.Number.toChar' is deprecated. Direct conversion to Char is deprecated. Use toInt().toChar() or Char constructor instead.
