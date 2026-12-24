@@ -152,10 +152,6 @@ extension LeanParser {
         let reifiedIndices: Set<Int>
     }
 
-    private static let typeAliasConstructorPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_type_alias_constructor_plan", as: WordPlan.self
-    )
-
     static func typeAliasConstructorPlan(
         classCount: Int,
         parameterCount: Int,
@@ -164,27 +160,21 @@ extension LeanParser {
         reifiedIndices: Set<Int>
     ) -> AliasConstructorPlan? {
         guard let classCount = UInt64(exactly: classCount) else { return nil }
-        let entry = requireLeanResult(typeAliasConstructorPlanEntry)
+
         var input = [classCount, UInt64(parameterCount), UInt64(ownerArguments.count), UInt64(aliasSymbols.count)]
         input.append(contentsOf: ownerArguments.map(\.word))
         input.append(contentsOf: aliasSymbols.map { UInt64(UInt32(bitPattern: $0.rawValue)) })
         input.append(contentsOf: reifiedIndices.compactMap(UInt64.init(exactly:)))
-        var output = [UInt64](repeating: 0, count: 2 + parameterCount + reifiedIndices.count)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        if written == 1, output[0] == 0 { return nil }
-        let constructorStart = 2 + ownerArguments.count
-        precondition(written >= UInt64(constructorStart) && written <= UInt64(output.count) && output[0] == 1,
-                     "Invalid Lean type alias constructor plan")
-        precondition(output[1] <= written - UInt64(constructorStart), "Invalid Lean constructor parameter count")
-        let reifiedStart = constructorStart + Int(output[1])
+        let result = requireLeanResult(runScan(TypeAliasConstructorPlanFFIInput(words: input)))
+        if !result.valid { return nil }
+        precondition(classCount <= UInt64(parameterCount)
+            && result.constructorCount == UInt64(parameterCount) - classCount
+            && result.words.count >= ownerArguments.count,
+            "Invalid Lean type alias constructor plan")
         return AliasConstructorPlan(
-            aliasBoundTargets: output[2 ..< constructorStart].map { $0 == UInt64.max ? nil : Int($0) },
-            constructorIndices: output[constructorStart ..< reifiedStart].map(Int.init),
-            reifiedIndices: Set(output[reifiedStart ..< Int(written)].map(Int.init))
+            aliasBoundTargets: result.words.prefix(ownerArguments.count).map { $0 == UInt64.max ? nil : Int($0) },
+            constructorIndices: Array(Int(classCount) ..< parameterCount),
+            reifiedIndices: Set(result.words.dropFirst(ownerArguments.count).map(Int.init))
         )
     }
 }
