@@ -108,7 +108,8 @@ final class WasmModuleContext {
 
     var stubbedCallees: [String] = []
     var notes: [String] = []
-    var monotonicClockImport: Int?
+    var clockTimeGetImport: Int?
+    var randomGetImport: Int?
     var typeEdgeEpochGlobal = -1
 
     init(kir: KIRModule, interner: StringInterner, symbols: SymbolTable?, types: TypeSystem?, isWASI: Bool) {
@@ -130,6 +131,9 @@ final class WasmModuleContext {
         /// element 1 — the two never collide because dispatch never runs on
         /// plain arrays).
         static let vtableSlotOffset: Int64 = 8
+        // Opaque Instant payload follows the ordinary object dispatch slots.
+        static let instantEpochSecondsOffset: Int64 = 16
+        static let instantNanoOfSecondOffset: Int64 = 24
         static let arrayTypeID: Int64 = -9_001
         static let stringTypeID: Int64 = -9_002
         static let listTypeID: Int64 = -9_010
@@ -1106,32 +1110,53 @@ final class WasmModuleContext {
         return procExitImport
     }
 
-    func registerMonotonicClockImportIfNeeded(for functions: [KIRFunction]) {
-        let bridges = WasmRuntimeHelpers.wasiMonotonicClockBridgeArities
-        let internedNames = Set(bridges.keys.map(interner.intern))
-        func isClockBridge(_ symbol: SymbolID?) -> Bool {
-            guard let symbol, let link = symbols?.externalLinkNameIfKnown(for: symbol) else { return false }
-            return bridges[link] != nil
-        }
-        func usesClockBridge(_ instruction: KIRInstruction) -> Bool {
-            switch instruction {
-            case let .call(symbol, callee, _, _, _, _, _, _),
-                 let .virtualCall(symbol, callee, _, _, _, _, _, _):
-                return internedNames.contains(callee) || isClockBridge(symbol)
-            case let .constValue(_, .externSymbolAddress(name)):
-                return internedNames.contains(name)
-            case let .constValue(_, .symbolRef(symbol)):
-                return isClockBridge(symbol)
-            default:
-                return false
+    func registerWASIHostBridgeImports(for functions: [KIRFunction]) {
+        func usedRuntimeBridges(in names: Set<String>) -> Set<String> {
+            let lookup = Dictionary(uniqueKeysWithValues: names.map { (interner.intern($0), $0) })
+            var used: Set<String> = []
+            func recordLink(_ symbol: SymbolID?) {
+                guard let symbol,
+                      let link = symbols?.externalLinkNameIfKnown(for: symbol),
+                      names.contains(link)
+                else { return }
+                used.insert(link)
             }
+            for function in functions {
+                for instruction in function.body {
+                    switch instruction {
+                    case let .call(symbol, callee, _, _, _, _, _, _),
+                         let .virtualCall(symbol, callee, _, _, _, _, _, _):
+                        if let name = lookup[callee] { used.insert(name) }
+                        recordLink(symbol)
+                    case let .constValue(_, .externSymbolAddress(name)):
+                        if let name = lookup[name] { used.insert(name) }
+                    case let .constValue(_, .symbolRef(symbol)):
+                        recordLink(symbol)
+                    default:
+                        break
+                    }
+                    if used == names { return used }
+                }
+            }
+            return used
         }
-        guard functions.contains(where: { $0.body.contains(where: usesClockBridge) }) else { return }
-        monotonicClockImport = module.addImportFunction(
-            module: "wasi_snapshot_preview1",
-            name: "clock_time_get",
-            type: WasmFuncType(params: [.i32, .i64, .i32], results: [.i32])
-        )
+        let clockNames = Set(WasmRuntimeHelpers.wasiClockBridgeArities.keys)
+        let randomName = WasmRuntimeHelpers.wasiRandomSeedBridge
+        let used = usedRuntimeBridges(in: clockNames.union([randomName]))
+        if !used.isDisjoint(with: clockNames) {
+            clockTimeGetImport = module.addImportFunction(
+                module: "wasi_snapshot_preview1",
+                name: "clock_time_get",
+                type: WasmFuncType(params: [.i32, .i64, .i32], results: [.i32])
+            )
+        }
+        if used.contains(randomName) {
+            randomGetImport = module.addImportFunction(
+                module: "wasi_snapshot_preview1",
+                name: "random_get",
+                type: WasmFuncType(params: [.i32, .i32], results: [.i32])
+            )
+        }
     }
 
     func dataOffset(for bytes: [UInt8]) -> Int64 {
@@ -1166,8 +1191,16 @@ final class WasmModuleContext {
     func emittedHelperIndex(for name: String, argumentCount: Int) -> Int {
         let key = "\(name)/\(argumentCount)"
         if let existing = helperIndexByName[key] { return existing }
-        if let arity = WasmRuntimeHelpers.wasiMonotonicClockBridgeArities[name],
-           monotonicClockImport == nil || arity != argumentCount
+        if let arity = WasmRuntimeHelpers.wasiClockBridgeArities[name],
+           clockTimeGetImport == nil || arity != argumentCount
+        {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
+        if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil, !isWASI || argumentCount != 1 {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
+        if name == WasmRuntimeHelpers.wasiRandomSeedBridge,
+           randomGetImport == nil || argumentCount != 0
         {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
@@ -1246,7 +1279,7 @@ public struct WasmEmitter {
         if ctx.isWASI {
             _ = ctx.wasmImportFDWrite()
             _ = ctx.wasmImportProcExit()
-            ctx.registerMonotonicClockImportIfNeeded(for: functions)
+            ctx.registerWASIHostBridgeImports(for: functions)
         }
 
         // Reserve funcref table slot 0 for a dispatch-error thunk. Vtable and

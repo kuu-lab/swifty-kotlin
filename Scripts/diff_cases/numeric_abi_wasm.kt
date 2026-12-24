@@ -1,5 +1,6 @@
 // DIFF_WASM
 
+import kotlin.math.hypot
 import kotlin.math.nextDown
 import kotlin.math.nextUp
 import kotlin.math.roundToInt
@@ -112,6 +113,20 @@ private fun caseNullableScalarZeroABI() {
     println(optionalBox(NullableScalarBox(0))?.value ?: -1)
     println(optionalString(null)?.length ?: -1)
     println(optionalString("")?.length ?: -1)
+}
+
+private fun caseHypot() {
+    println("[floating_hypot]")
+    for (a in doubleArrayOf(0.0, -0.0, 3.0, -3.0, 4.0, 1.0e300, 1.0e-300, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(0.0, 4.0, -4.0, 1.0e300, 1.0e-300, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(hypot(a, b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 4.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, 4.0f, -4.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(hypot(a, b).toBits())
+        }
+    }
 }
 
 private fun printShifts(value: Int, count: Int) {
@@ -434,6 +449,31 @@ private fun caseFloatFma() {
     }
 }
 
+private fun compareTypedChar(a: Char, b: Char): Int = a.compareTo(b)
+private fun charCompareOperand(marker: Int, value: Char): Char { println(marker); return value }
+private fun charCompareRow(a: Char) {
+    println(compareTypedChar(a, Char.MIN_VALUE))
+    println(compareTypedChar(a, 'a'))
+    println(compareTypedChar(a, 'z'))
+    println(compareTypedChar(a, '\u7FFF'))
+    println(compareTypedChar(a, '\u8000'))
+    println(compareTypedChar(a, '\uD800'))
+    println(compareTypedChar(a, '\uDFFF'))
+    println(compareTypedChar(a, Char.MAX_VALUE))
+}
+private fun caseStaticCharCompare() {
+    println("[static_char_compare]")
+    println(charCompareOperand(301, 'z').compareTo(charCompareOperand(302, 'a')))
+    charCompareRow(Char.MIN_VALUE)
+    charCompareRow('a')
+    charCompareRow('z')
+    charCompareRow('\u7FFF')
+    charCompareRow('\u8000')
+    charCompareRow('\uD800')
+    charCompareRow('\uDFFF')
+    charCompareRow(Char.MAX_VALUE)
+}
+
 private fun compareInt(a: Int, b: Int): Int = a.compareTo(b)
 private fun compareLong(a: Long, b: Long): Int = a.compareTo(b)
 private fun compareUInt(a: UInt, b: UInt): Int = a.compareTo(b)
@@ -482,6 +522,7 @@ private fun caseStaticPrimitiveCompare() {
 fun main() {
     caseBooleanNotABI()
     caseFloatFma()
+    caseStaticCharCompare()
     caseStaticPrimitiveCompare()
     caseMathScalb()
     caseFloatingUlp()
@@ -494,6 +535,7 @@ fun main() {
     caseDoubleSignalingNaNPayload()
     caseBitwiseComplementABI()
     caseFloatBitABI()
+    caseHypot()
     caseSignedFloorDivModABI()
     caseIntShiftABI()
     caseSquareRootABI()

@@ -447,23 +447,12 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.toList
-            || memberName == knownNames.slice,
+        if memberName == knownNames.toList,
            let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName)
         {
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
                 args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toByteArray,
-           let byteArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinByteArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: byteArraySymbol,
-                args: [],
                 nullability: .nonNull
             )))
         }

@@ -396,7 +396,7 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = receiverTypeOverride ?? sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if chosenCallee == nil,
-           let compatibilityCallee = sequenceReceiverOnlyCompatibilityCallee(
+           let compatibilityCallee = sequenceNonthrowingCompatibilityCallee(
                memberName: fallback, receiverExpr: receiverExpr, receiverType: receiverType,
                sourceArgumentCount: callArgumentCount, sema: sema, interner: interner
            )
@@ -529,6 +529,19 @@ extension CallLowerer {
                    fallbackName == "hasNext" || fallbackName == "next"
                 {
                     return fallback
+                }
+                // An ordinary declaration on the exact receiver owns its ABI.
+                // The compatibility remap below is only for inherited or
+                // synthetic iterator links, not a selected declared member.
+                if fallbackName == "iterator",
+                   sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+                   let owner = sema.symbols.parentSymbol(for: chosenCallee),
+                   let (_, receiverSymbol) = resolveClassTypeSymbol(
+                       sema.types.makeNonNullable(receiverType), sema: sema
+                   ), owner == receiverSymbol.id
+                {
+                    return interner.intern(externalLinkName)
                 }
                 if fallbackName == "iterator",
                    let collectionIterator = unresolvedCollectionMemberCallee(
