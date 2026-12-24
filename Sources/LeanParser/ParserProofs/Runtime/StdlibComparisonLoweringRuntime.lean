@@ -1,4 +1,4 @@
-import ParserProofs.StdlibComparisonLowering
+import ParserProofs.StdlibRuntimeCallPlans
 
 namespace ParserProofs.Runtime.StdlibComparisonCall
 

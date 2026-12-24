@@ -3,7 +3,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct KUU3521InterfaceDiamondSemaTests {
+struct InterfaceDiamondSemaTests {
     @Test
     func subinterfaceOverrideSatisfiesDirectParentDiamond() throws {
         let source = """

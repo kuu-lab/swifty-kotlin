@@ -372,7 +372,6 @@ package struct KnownCompilerNames {
     let asSequence: InternedString
     let average: InternedString
     let binarySearch: InternedString
-    let binarySearchBy: InternedString
     let chunked: InternedString
     let coerceAtLeast: InternedString
     let coerceAtMost: InternedString
@@ -394,9 +393,7 @@ package struct KnownCompilerNames {
     let mapValues: InternedString
     let mapKeys: InternedString
     let takeWhile: InternedString
-    let takeLastWhile: InternedString
     let dropWhile: InternedString
-    let dropLastWhile: InternedString
     let onEach: InternedString
     let drop: InternedString
     let eachCount: InternedString
@@ -595,7 +592,6 @@ package struct KnownCompilerNames {
     let catchName: InternedString
     let retryWhen: InternedString
     let mapMember: InternedString
-    let retry: InternedString
     let cancel: InternedString
     let join: InternedString
     let awaitName: InternedString
@@ -791,7 +787,6 @@ package struct KnownCompilerNames {
     let coroutineBuilderNames: Set<InternedString>
     let knownJvmPropertyNames: Set<InternedString>
     let inheritedOperatorNames: Set<InternedString>
-    let coroutineHandleBoolProperties: Set<InternedString>
 
     let builtinFlowMemberNames: Set<InternedString>
     let flowChainMemberNames: Set<InternedString>
@@ -860,6 +855,7 @@ package struct KnownCompilerNames {
     let mutableMapLikeFQNames: Set<[InternedString]>
     let mutableSetLikeFQNames: Set<[InternedString]>
     let reusableSyntheticSourceBackedFQNames: Set<[InternedString]>
+    private let coroutineContextLikeNames: Set<InternedString>
 
     package init(interner: StringInterner) {
         self = interner.cachedCompilerNames {
@@ -1107,7 +1103,6 @@ package struct KnownCompilerNames {
         asSequence = interner.intern("asSequence")
         average = interner.intern("average")
         binarySearch = interner.intern("binarySearch")
-        binarySearchBy = interner.intern("binarySearchBy")
         chunked = interner.intern("chunked")
         coerceAtLeast = interner.intern("coerceAtLeast")
         coerceAtMost = interner.intern("coerceAtMost")
@@ -1294,7 +1289,6 @@ package struct KnownCompilerNames {
         catchName = interner.intern("catch")
         retryWhen = interner.intern("retryWhen")
         mapMember = interner.intern("map")
-        retry = interner.intern("retry")
         cancel = interner.intern("cancel")
         join = interner.intern("join")
         awaitName = interner.intern("await")
@@ -1513,12 +1507,6 @@ package struct KnownCompilerNames {
             "reduceOrNull",
             "reduceIndexed",
             "reduceIndexedOrNull",
-            "scan",
-            "scanIndexed",
-            "runningFold",
-            "runningFoldIndexed",
-            "runningReduce",
-            "runningReduceIndexed",
             "sortedBy",
             "unzip",
             "min",
@@ -1527,7 +1515,6 @@ package struct KnownCompilerNames {
             "asSequence",
             "toList",
             "toCollection",
-            "toByteArray",
             "reversed",
             "asReversed",
             "sorted",
@@ -1535,21 +1522,14 @@ package struct KnownCompilerNames {
             "distinctBy",
             "chunked",
             "windowed",
-            "firstNotNullOf",
-            "firstNotNullOfOrNull",
             "sortedDescending",
             "sortedByDescending",
             "joinToString",
             "toMutableList",
-            "sum",
-            "average",
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
-            "subList",
-            "slice",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
             "firstOrNull",
@@ -1570,9 +1550,7 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         mapOnlyMembers = Set([
             "containsKey",
-            "getValue",
             "getOrDefault",
-            "plus",
         ].map { interner.intern($0) })
         // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
         // by the legacy collection-member fallback. This is `collectionMembers`
@@ -1584,18 +1562,10 @@ package struct KnownCompilerNames {
         // forEach — stays on regular overload resolution, which binds the
         // bundled declarations and their exact result types.
         mapMembers = Set([
-            "contains",
             "iterator",
             "filter",
-            "firstNotNullOf",
-            "firstNotNullOfOrNull",
-            "toList",
-            "plus",
-            "minus",
             "getOrElse",
             "containsKey",
-            "getValue",
-            "getOrDefault",
             "getOrPut",
             "putAll",
         ].map { interner.intern($0) })
@@ -1617,14 +1587,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "toCollection",
-            "subList",
-            "slice",
-            "scan",
-            "scanIndexed",
-            "runningFold",
-            "runningFoldIndexed",
-            "runningReduce",
-            "runningReduceIndexed",
             "toMutableList",
         ].map { interner.intern($0) })
         intReturningMembers = Set([
@@ -1634,7 +1596,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         boolReturningMembers = Set([
             "contains",
@@ -1731,20 +1692,11 @@ package struct KnownCompilerNames {
             "foldRightIndexed",
             "reduceIndexed",
             "reduceIndexedOrNull",
-            "scan",
-            "scanIndexed",
-            "runningFold",
-            "runningFoldIndexed",
             "runningReduce",
             "runningReduceIndexed",
             "sortedBy",
             "count",
-            "associateBy",
-            "associateWith",
-            "associate",
-            "associateTo",
             "associateByTo",
-            "associateWithTo",
             "groupByTo",
             "filterTo",
             "filterNotTo",
@@ -1758,14 +1710,12 @@ package struct KnownCompilerNames {
             "filterNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
-            "onEach",
             "onEachIndexed",
             "requireNoNulls",
             "sumOf",
             "sumBy",
             "sumByDouble",
             "binarySearch",
-            "binarySearchBy",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -1779,15 +1729,11 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "takeLastWhile",
-            "dropLastWhile",
             "distinctBy",
             "zipWithNext",
-            "asSequence",
             "sum",
             "average",
             "reversed",
-            "asReversed",
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
@@ -1797,15 +1743,9 @@ package struct KnownCompilerNames {
             "collect",
         ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
-            "map",
             "mapNotNull",
-            "mapKeys",
-            "mapValues",
-            "filterKeys",
-            "filterValues",
             "flatMap",
             "contains",
-            "onEach",
             "onEachIndexed",
             "maxBy",
             "minBy",
@@ -1829,8 +1769,6 @@ package struct KnownCompilerNames {
             "sortByDescending",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "dropLastWhile",
-            "takeLastWhile",
             "reversed",
             "reduceRight",
             "reduceRightIndexed",
@@ -1862,7 +1800,6 @@ package struct KnownCompilerNames {
             "mapIndexedTo",
             "mapIndexedNotNullTo",
             "flatMapIndexedTo",
-            "associateTo",
             "filterIndexedTo",
         ].map { interner.intern($0) })
         sourceBackedListFilterNames = []
@@ -1879,21 +1816,9 @@ package struct KnownCompilerNames {
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
-            "mapNotNull",
             "flatMap",
-            "first",
-            "firstOrNull",
-            "last",
-            "lastOrNull",
-            "any",
-            "all",
-            "none",
-            "count",
-            "contentEquals",
             "indices",
             "lastIndex",
-            "iterator",
-            "withIndex",
             "maxOf",
         ].map { interner.intern($0) })
         arraySourceBackedNames = Set([
@@ -2088,18 +2013,13 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "collectLatest",
-            "toList",
             "first",
             "single",
             "transform",
-            "takeWhile",
-            "dropWhile",
             "flatMapConcat",
             "flatMapMerge",
             "flatMapLatest",
-            "buffer",
             "catch",
-            "retry",
             "retryWhen",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
@@ -2109,7 +2029,6 @@ package struct KnownCompilerNames {
             "collect",
             "single",
             "catch",
-            "retry",
             "retryWhen",
         ].map { interner.intern($0) })
         use = interner.intern("use")
@@ -2128,11 +2047,7 @@ package struct KnownCompilerNames {
             "recover",
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
-            "toMutableList",
             "copyOf",
-            "fill",
-            "get",
-            "contains",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([
@@ -2290,23 +2205,18 @@ package struct KnownCompilerNames {
         mapValues = interner.intern("mapValues")
         mapKeys = interner.intern("mapKeys")
         takeWhile = interner.intern("takeWhile")
-        takeLastWhile = interner.intern("takeLastWhile")
         dropWhile = interner.intern("dropWhile")
-        dropLastWhile = interner.intern("dropLastWhile")
         onEach = interner.intern("onEach")
-        coroutineHandleBoolProperties = Set([
-            "isActive",
-            "isCompleted",
-            "isCancelled",
-            "isClosedForReceive",
-            "isClosedForSend",
-        ].map { interner.intern($0) })
         js = interner.intern("js")
         javaClass = interner.intern("javaClass")
         objectInstance = interner.intern("objectInstance")
         sealedSubclasses = interner.intern("sealedSubclasses")
         constructors = interner.intern("constructors")
         isInstance = interner.intern("isInstance")
+        coroutineContextLikeNames = Set([
+            "CoroutineContext", "CoroutineDispatcher", "CoroutineName",
+            "CoroutineExceptionHandler", "Job",
+        ].map(interner.intern))
     }
 
 
@@ -2332,6 +2242,15 @@ package struct KnownCompilerNames {
 
     func isSequenceSymbol(_ symbol: SemanticSymbol) -> Bool {
         symbol.name == sequence || symbolMatches(symbol, fqName: kotlinSequenceFQName)
+    }
+
+    /// The pre-existing context-composition compatibility route also accepts
+    /// names nested under either coroutine package. Preserve that scope while
+    /// classifying the symbol's interned name rather than its display text.
+    func isCoroutineContextLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
+        (symbol.fqName.starts(with: kotlinCoroutinesFQName)
+            || symbol.fqName.starts(with: kotlinxCoroutinesJobFQName.dropLast()))
+            && coroutineContextLikeNames.contains(symbol.name)
     }
 
     func isCoroutineHandleSymbol(_ symbol: SemanticSymbol) -> Bool {
