@@ -1,4 +1,4 @@
-import ParserProofs.SpecialBuiltinBarrierDefault
+import ParserProofs.JavaCollectionInteropPlans
 
 namespace ParserProofs.Runtime.SpecialBuiltinBarrierDefault
 
