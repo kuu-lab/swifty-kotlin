@@ -1,5 +1,5 @@
 import ParserProofs.GeneratedEnumCodes
-import ParserProofs.SemaExpectActual
+import SemaProofs.SemaExpectActual
 
 namespace ParserProofs.Tests.ExpectActualTypeShape
 
