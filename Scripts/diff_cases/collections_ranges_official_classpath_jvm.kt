@@ -55,6 +55,24 @@ private fun caseDeclaredOpenRangeInterfaceDispatch() {
     println(range?.contains(4))
 }
 
+private fun describeClosedIntRange(range: ClosedRange<Int>): String =
+    "${range.start}:${range.endInclusive}:${range.contains(2)}:${range.isEmpty()}"
+
+private fun caseIntRangeNominalInterfaces() {
+    val range: IntRange = 1..<4
+    println(describeOpenIntWindow(range))
+    println(describeClosedIntRange(range))
+    println(range.start)
+    println(range.endInclusive)
+    println(range.endExclusive)
+    val maximum: OpenEndRange<Int> = 0..Int.MAX_VALUE
+    try {
+        println(maximum.endExclusive)
+    } catch (_: IllegalStateException) {
+        println("overflow")
+    }
+}
+
 private fun caseClosedFloatingPointRangesSupportContains() {
     observeClosedFloatingPointRangesSupportContains((1.0..2.0).contains(1.5))
     observeClosedFloatingPointRangesSupportContains((1.0..2.0).contains(2.5))
@@ -66,6 +84,20 @@ private fun caseClosedFloatingPointRangesSupportContains() {
     val floatRange = 1.0f..2.0f
     observeClosedFloatingPointRangesSupportContains(doubleRange.contains(2.0))
     observeClosedFloatingPointRangesSupportContains(floatRange.contains(2.0f))
+}
+
+private fun ClosedFloatingPointRange<Double>.start(): String = "extension:" + start
+private fun ClosedFloatingPointRange<Float>.endInclusive(): String = "extension:" + endInclusive
+
+private fun caseTypedFloatingRangeEndpoints() {
+    val doubles: ClosedFloatingPointRange<Double> = 1.0..3.0
+    val floats: ClosedFloatingPointRange<Float> = 1f..3f
+    println(doubles.start)
+    println(floats.endInclusive)
+    println(doubles.start())
+    println(floats.endInclusive())
+    println(doubles.lessThanOrEquals(2.0, 3.0))
+    println(floats.lessThanOrEquals(3f, 2f))
 }
 
 private val rowsDelegatedGetOrDefaultUsesOverriddenGet = mutableListOf<String>()
@@ -443,8 +475,12 @@ fun main() {
     rowsClosedFloatingPointRangesSupportContains.clear()
     caseClosedFloatingPointRangesSupportContains()
     check(rowsClosedFloatingPointRangesSupportContains == listOf("true", "false", "true", "false", "true", "true", "true", "true"))
+    println("[typed_floating_range_endpoints]")
+    caseTypedFloatingRangeEndpoints()
     println("[declared_open_range_interface_dispatch]")
     caseDeclaredOpenRangeInterfaceDispatch()
+    println("[int_range_nominal_interfaces]")
+    caseIntRangeNominalInterfaces()
     println("[delegatedGetOrDefaultUsesOverriddenGet]")
     rowsDelegatedGetOrDefaultUsesOverriddenGet.clear()
     caseDelegatedGetOrDefaultUsesOverriddenGet()

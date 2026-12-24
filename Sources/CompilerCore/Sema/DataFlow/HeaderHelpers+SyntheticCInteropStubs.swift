@@ -595,7 +595,6 @@ extension DataFlowSemaPhase {
         registerCInteropPointerConversionStubs(
             cinteropPkg: cinteropPkg,
             cPointerSymbol: cPointerSymbol,
-            cPointedType: cPointedType,
             symbols: symbols,
             types: types,
             interner: interner
