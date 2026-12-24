@@ -1168,7 +1168,7 @@ struct RuntimeGCTests {
         let slice = RuntimeListBox(subListOf: reversed, fromIndex: 0, toIndex: 1)
         #expect(Set(slice.childRefs).isSuperset(of: [valuesHandle, map]))
         let reversedHandle = registerRuntimeObject(reversed)
-        _ = kk_freeze_object(reversedHandle)
+        _ = runtimeFreezeObject(reversedHandle)
         #expect(kk_is_frozen(valuesHandle) == 1)
         #expect(kk_is_frozen(map) == 1)
         #expect(kk_object_release(reversedHandle) == 1)
@@ -1196,7 +1196,7 @@ struct RuntimeGCTests {
         let intermediate = RuntimeListBox(mapValuesOf: map)
         let intermediateRaw = Int(bitPattern: Unmanaged.passUnretained(intermediate).toOpaque())
         let reversed = registerRuntimeObject(RuntimeListBox(reversedViewOf: intermediate))
-        _ = kk_freeze_object(reversed)
+        _ = runtimeFreezeObject(reversed)
         #expect(kk_is_frozen(intermediateRaw) == 0)
         #expect(kk_is_frozen(map) == 1)
         #expect(kk_object_release(reversed) == 1)
@@ -1207,7 +1207,7 @@ struct RuntimeGCTests {
         withDummyTypeInfo { typeInfo in
             let value = Int(bitPattern: kk_alloc(16, typeInfo))
             let weak = kk_weak_ref_create(value)
-            _ = kk_freeze_object(value)
+            _ = runtimeFreezeObject(value)
             #expect(kk_is_frozen(value) == 1)
             kk_gc_collect()
             #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
@@ -1225,7 +1225,7 @@ struct RuntimeGCTests {
         #expect(view.childRefs.contains(baseHandle))
         #expect(view.childRefs.contains(outside))
         let viewHandle = registerRuntimeObject(view)
-        _ = kk_freeze_object(viewHandle)
+        _ = runtimeFreezeObject(viewHandle)
         #expect(kk_is_frozen(baseHandle) == 1)
         #expect(kk_object_release(viewHandle) == 1)
         #expect(kk_object_release(baseHandle) == 1)
@@ -3754,15 +3754,9 @@ struct RuntimeGCTests {
     }
 
     @Test func testLastGCInfoCountsRootSetByPool() {
-        // This suite only holds gc+metadata isolation; borrow the threadLocal
-        // lock as well so the root we plant here cannot leak into another
-        // thread-local suite's pass (or survive into a later test's heap
-        // census — `__kk_thread_local_store` has no dispose counterpart).
-        let threadLocalLease = RuntimeTestIsolationLease(lockSet: .threadLocalOnly)
-        defer {
-            kk_runtime_reset_thread_local()
-            threadLocalLease.release()
-        }
+        // The suite already holds the process gate. Clear this extra root store
+        // before releasing it; thread-local state has no dispose operation.
+        defer { kk_runtime_reset_thread_local() }
         // Count each pool as a delta over a baseline pass so ambient roots
         // left behind by other suites cannot skew the attribution.
         kk_gc_collect()

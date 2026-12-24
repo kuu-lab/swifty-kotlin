@@ -1,4 +1,4 @@
-import ParserProofs.SequenceAsSequenceDecision
+import ParserProofs.SequenceCallPlans
 
 namespace ParserProofs.Runtime.SequenceAsSequenceDecision
 

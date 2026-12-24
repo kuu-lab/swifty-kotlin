@@ -94,7 +94,7 @@ extension BuildKIRRegressionTests {
         fun safeDivide(a: Int, b: Int): Int {
             try {
                 return a / b
-            } catch (e: Any) {
+            } catch (e: Throwable) {
                 return 0
             }
         }

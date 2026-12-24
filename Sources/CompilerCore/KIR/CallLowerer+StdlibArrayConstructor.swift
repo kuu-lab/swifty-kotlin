@@ -117,6 +117,7 @@ extension CallLowerer {
         instructions.append(.jumpIfEqual(lhs: conditionExpr, rhs: falseExpr, target: exitLabel))
 
         var lambdaResultExpr: KIRExprID?
+        var deferredResultHasDeclaredOrdinalABI = false
         if plan.deferInitializer {
             guard case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[initializerIndex].expr) else {
                 preconditionFailure("Lean deferred an array initializer that is not a lambda literal")
@@ -127,6 +128,7 @@ extension CallLowerer {
             )
             let previousLocalValue = driver.ctx.localValue(for: lambdaParamSymbol)
             driver.ctx.setLocalValue(indexExpr, for: lambdaParamSymbol)
+            let bodyStart = instructions.count
             let bodyResult = driver.lowerExpr(
                 bodyExpr,
                 ast: ast,
@@ -137,6 +139,21 @@ extension CallLowerer {
                 instructions: &instructions
             )
             lambdaResultExpr = bodyResult
+            // A nominal expression alone is not a raw ordinal: casts and
+            // already-erased flows can preserve a boxed handle.
+            if let resultType = arena.exprType(bodyResult),
+               case let .classType(nominal) = sema.types.kind(of: resultType),
+               nominal.nullability == .nonNull,
+               sema.symbols.symbol(nominal.classSymbol)?.kind == .enumClass,
+               let last = instructions[bodyStart...].last,
+               case let .call(target?, _, _, result?, _, _, _, _) = last,
+               result == bodyResult,
+               sema.symbols.isSourceBackedSymbol(target),
+               sema.symbols.externalLinkNameIfKnown(for: target) == nil,
+               sema.symbols.functionSignature(for: target)?.returnType == resultType
+            {
+                deferredResultHasDeclaredOrdinalABI = true
+            }
             if let previousLocalValue {
                 driver.ctx.setLocalValue(previousLocalValue, for: lambdaParamSymbol)
             } else {
@@ -217,8 +234,32 @@ extension CallLowerer {
         }
 
         if let lambdaResult = lambdaResultExpr {
+            let storedValue: KIRExprID
+            if deferredResultHasDeclaredOrdinalABI,
+               let component = referenceArrayElementType(
+                   sema.bindings.exprTypes[exprID], sema: sema, interner: interner
+               ),
+               case .any = sema.types.kind(of: component),
+               let resultType = arena.exprType(lambdaResult),
+               case let .classType(enumType) = sema.types.kind(of: resultType),
+               enumType.nullability == .nonNull,
+               let enumSymbol = sema.symbols.symbol(enumType.classSymbol),
+               enumSymbol.kind == .enumClass,
+               enumBoxingHasOrdinalNameHelper(enumSymbol, symbols: sema.symbols, interner: interner)
+            {
+                // A deferred expression is lowered at its concrete type.
+                // Array<Any?> stores an erased object, not that enum's
+                // ordinal. Opaque callback results use their own invoke ABI.
+                storedValue = boxValueForAnySlot(
+                    lambdaResult, sourceType: resultType, types: sema.types,
+                    symbols: sema.symbols, interner: interner, arena: arena,
+                    sema: sema, into: &instructions
+                )
+            } else {
+                storedValue = lambdaResult
+            }
             let setResult = arena.appendTemporary(type: anyType)
-            instructions.append(.call(callee: arraySetCallee, arguments: [arrayExpr, indexExpr, lambdaResult], result: setResult, canThrow: false))
+            instructions.append(.call(callee: arraySetCallee, arguments: [arrayExpr, indexExpr, storedValue], result: setResult, canThrow: false))
         }
 
         let nextIndexBoxedExpr = arena.appendTemporary(type: intType)

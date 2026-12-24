@@ -6,6 +6,12 @@ import Foundation
 // default debug configuration, based on A/B measurements that showed a ~40%
 // total job time reduction for the CompilerCore test shards.
 let optimizeCompilerCore = ProcessInfo.processInfo.environment["KSWIFTK_OPTIMIZE_COMPILER_CORE"] == "1"
+let dynamicBuild = ProcessInfo.processInfo.environment["KSWIFTK_DYNAMIC_BUILD"] == "1"
+let disableReflectionMetadata = ProcessInfo.processInfo.environment["KSWIFTK_DISABLE_REFLECTION_METADATA"] != "0"
+
+let noReflectionSwiftSettings: [SwiftSetting] = disableReflectionMetadata
+    ? [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"])]
+    : []
 
 // `-enable-testing` is required for `@testable import CompilerCore` from
 // GoldenHarnessSupport in release builds. Optionally add `-O` in debug when CI
@@ -66,11 +72,6 @@ let allTestTargets: [Target] = [
         path: "Tests/RuntimeTests"
     ),
     .testTarget(
-        name: "RuntimeTestsParallel",
-        dependencies: ["Runtime", "RuntimeABI"],
-        path: "Tests/RuntimeTestsParallel"
-    ),
-    .testTarget(
         name: "KSwiftKCLITests",
         dependencies: ["KSwiftKCLI", "CompilerCore", "CompilerBackend"],
         path: "Tests/KSwiftKCLITests"
@@ -126,7 +127,8 @@ let package = Package(
     products: [
         .library(
             name: "CompilerCore",
-            targets: ["CompilerCore"]
+            type: dynamicBuild ? .dynamic : nil,
+            targets: dynamicBuild ? ["CompilerCore", "CompilerBackend"] : ["CompilerCore"]
         ),
         .executable(
             name: "kswiftc",
@@ -148,13 +150,17 @@ let package = Package(
         ),
         .target(
             name: "SHA256Support",
-            dependencies: ["CSHA256"]
+            dependencies: ["CSHA256"],
+            swiftSettings: noReflectionSwiftSettings
         ),
         .target(
             name: "CompilerSyntaxModel",
             swiftSettings: compilerCoreSwiftSettings
         ),
-        .target(name: "CompilerProcessSupport"),
+        .target(
+            name: "CompilerProcessSupport",
+            swiftSettings: noReflectionSwiftSettings
+        ),
         .target(
             name: "CompilerCore",
             dependencies: ["CompilerProcessSupport", "CompilerSyntaxModel", "RuntimeABI", "SHA256Support"],
@@ -167,7 +173,8 @@ let package = Package(
         ),
         .target(
             name: "CompilerBackend",
-            dependencies: ["CompilerCore", "RuntimeABI"]
+            dependencies: ["CompilerCore", "RuntimeABI"],
+            swiftSettings: noReflectionSwiftSettings
         ),
         .target(
             name: "TestStdlibCache",
@@ -197,15 +204,18 @@ let package = Package(
         ),
         .executableTarget(
             name: "KSwiftKCLI",
-            dependencies: ["CompilerCore", "CompilerBackend"]
+            dependencies: ["CompilerCore", "CompilerBackend"],
+            swiftSettings: noReflectionSwiftSettings
         ),
         .target(
             name: "LSPServer",
-            dependencies: ["CompilerCore"]
+            dependencies: ["CompilerCore"],
+            swiftSettings: noReflectionSwiftSettings
         ),
         .executableTarget(
             name: "KSwiftLSPCLI",
-            dependencies: ["LSPServer", "CompilerCore", "CompilerBackend"]
+            dependencies: ["LSPServer", "CompilerCore", "CompilerBackend"],
+            swiftSettings: noReflectionSwiftSettings
         ),
         .target(name: "RuntimeCAtomics"),
         .systemLibrary(name: "CSQLite", providers: [.apt(["libsqlite3-dev"])]),

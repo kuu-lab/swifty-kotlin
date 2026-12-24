@@ -112,7 +112,7 @@ public fun <T : Comparable<T>> Array<out T>.sortDescending(): Unit = null!!
 public fun <T> Array<T>.sortWith(comparator: Comparator<in T>): Unit = null!!
 public fun <T : Comparable<T>> Array<T>.sortedArray(): Array<T> = null!!
 public fun <T : Comparable<T>> Array<T>.sortedArrayDescending(): Array<T> = null!!
-public fun <T> Array<T>.sortedArrayWith(comparator: Comparator<in T>): Array<T> = null!!
+public fun <T> Array<out T>.sortedArrayWith(comparator: Comparator<in T>): Array<out T> = null!!
 public fun <T> Array<out T>.binarySearch(element: T, fromIndex: Int = 0, toIndex: Int = size): Int = null!!
 public fun <T> Array<out T>.binarySearch(
     element: T,

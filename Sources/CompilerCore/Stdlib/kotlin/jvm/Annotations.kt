@@ -85,3 +85,7 @@ public annotation class JvmExposeBoxed(val jvmName: String = "")
 // Annotation upper bound, as with the source-backed KClass extension properties.
 public val Annotation.annotationClass: KClass<out Annotation>
     get() = this::class
+
+@Target(AnnotationTarget.FILE)
+@Retention(AnnotationRetention.SOURCE)
+internal annotation class JvmPackageName(val name: String)

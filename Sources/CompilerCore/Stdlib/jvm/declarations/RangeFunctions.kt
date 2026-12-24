@@ -7,6 +7,12 @@ public interface ClosedRange<T : Comparable<T>> {
     public fun isEmpty(): Boolean = start > endInclusive
 }
 
+public interface ClosedFloatingPointRange<T : Comparable<T>> : ClosedRange<T> {
+    public fun lessThanOrEquals(a: T, b: T): Boolean
+    public override operator fun contains(value: T): Boolean
+    public override fun isEmpty(): Boolean
+}
+
 public interface OpenEndRange<T : Comparable<T>> {
     public val start: T
     public val endExclusive: T
@@ -26,10 +32,15 @@ external fun Float.coerceAtLeast(minimumValue: Float): Float
 external fun Float.coerceAtMost(maximumValue: Float): Float
 external fun Double.coerceAtLeast(minimumValue: Double): Double
 external fun Double.coerceAtMost(maximumValue: Double): Double
+external fun <T : Comparable<T>> T.coerceAtLeast(minimumValue: T): T
 
+external fun Int.coerceIn(minimumValue: Int, maximumValue: Int): Int
+external fun Int.coerceIn(range: ClosedRange<Int>): Int
 external fun Long.coerceIn(minimumValue: Long, maximumValue: Long): Long
+external fun Float.coerceIn(minimumValue: Float, maximumValue: Float): Float
 external fun Double.coerceIn(minimumValue: Double, maximumValue: Double): Double
 external fun <T : Comparable<T>> T.coerceIn(minimumValue: T?, maximumValue: T?): T
+external fun <T : Comparable<T>> T.coerceIn(range: ClosedFloatingPointRange<T>): T
 
 external operator fun <T : Comparable<T>> T.rangeTo(that: T): ClosedRange<T>
 

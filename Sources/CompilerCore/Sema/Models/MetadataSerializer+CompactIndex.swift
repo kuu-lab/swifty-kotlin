@@ -96,6 +96,34 @@ enum CompactMetadataIndex {
         CompactIndexScalarCodec.append(value, to: &data)
     }
 
+    // Match the legacy join/split semantics without constructing the joined
+    // text. Printable ASCII and tabs cannot contain a newline. Any other
+    // control or non-ASCII byte takes the original Character-based splitter,
+    // including CRLF, Unicode line separators, and empty fragments.
+    static func bodyLines(from legacyLines: [String]) -> [Substring] {
+        var result: [Substring] = []
+        result.reserveCapacity(max(0, legacyLines.count - 1))
+        for line in legacyLines.dropFirst() {
+            if line.utf8.contains(where: { $0 >= 0x7f || ($0 < 0x20 && $0 != 0x09) }) {
+                result.append(contentsOf: line.split(whereSeparator: \.isNewline))
+            } else if !line.isEmpty {
+                result.append(line[...])
+            }
+        }
+        return result
+    }
+
+    static func appendBodyLine(_ line: Substring, to body: inout Data) -> (offset: Int, length: Int) {
+        let offset = body.count
+        let appended = line.utf8.withContiguousStorageIfAvailable { bytes -> Bool in
+            if let base = bytes.baseAddress { body.append(base, count: bytes.count) }
+            return true
+        } ?? false
+        if !appended { body.append(Data(line.utf8)) }
+        body.append(0x0a)
+        return (offset, body.count - offset)
+    }
+
     static let recordBatchSize = 1024
     private static let parallelChunkSize = 1024
 
@@ -246,10 +274,11 @@ enum CompactMetadataIndex {
 
 extension MetadataEncoder {
     package func serializeCompactIndexed(_ records: [MetadataRecord]) -> Data {
-        let lines = serialize(records).split(whereSeparator: \.isNewline).dropFirst()
+        let lines = CompactMetadataIndex.bodyLines(from: serializedMetadataLines(records))
         let rows = zip(records, lines)
         let strings = LeanParser.compactMetadataStrings(rows.lazy.flatMap { Self.compactStringFields($0.0) })
         var body = Data()
+        body.reserveCapacity(lines.reduce(0) { $0 + $1.utf8.count + 1 })
         var table = Data()
         var stringIndexOffset = 0
         var requests: [CompactMetadataRecordEncodeInput] = []
@@ -279,11 +308,11 @@ extension MetadataEncoder {
             if record.modality == .open { flags |= 1 << 16 }
             if record.modality == .abstract { flags |= 2 << 16 }
             let setterVisibility = property ? record.propertySetterVisibility : nil
-            let bodyLine = Data((line + "\n").utf8)
+            let bodyRange = CompactMetadataIndex.appendBodyLine(line, to: &body)
             let ids = strings.indices[stringIndexOffset ..< stringIndexOffset + 12].map(UInt64.init)
             stringIndexOffset += 12
             requests.append(CompactMetadataRecordEncodeInput(
-                offset: UInt64(body.count), length: UInt64(bodyLine.count),
+                offset: UInt64(bodyRange.offset), length: UInt64(bodyRange.length),
                 arity: UInt32(callable ? record.arity : 0), flags: flags,
                 kind: UInt32(CompactMetadataIndex.kinds.firstIndex(of: record.kind)!),
                 visibility: UInt32(CompactMetadataIndex.visibilities.firstIndex(of: record.visibility)!),
@@ -297,7 +326,6 @@ extension MetadataEncoder {
                 CompactMetadataIndex.appendRecords(requests, to: &table)
                 requests.removeAll(keepingCapacity: true)
             }
-            body.append(bodyLine)
         }
         CompactMetadataIndex.appendRecords(requests, to: &table)
         var result = CompactMetadataIndex.magic

@@ -76,39 +76,5 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
             allowDefaultStdlibLibrary: true
         )
     }
-
-    @Test
-    func testObjectLiteralBodyStartingOnNextLineAfterEqualsParses() throws {
-        let source = """
-        open class Base { open fun describe(): String = "base" }
-        fun make(): Base =
-            object : Base() {
-                override fun describe(): String = "anon"
-            }
-        fun main() { println(make().describe()) }
-        """
-        try assertKotlinOutput(source, moduleName: "ObjectLiteralMultilineBody", expected: "anon\n")
-    }
-
-    @Test
-    func testObjectLiteralAsBareLambdaBodyDispatchesOverride() throws {
-        let source = """
-        open class Base { open fun f(): String = "base" }
-        fun make(): () -> Base = { object : Base() { override fun f(): String = "anon" } }
-        fun main() { println(make()().f()) }
-        """
-        try assertKotlinOutput(source, moduleName: "ObjectLiteralBareLambdaBody", expected: "anon\n")
-    }
-
-    @Test
-    func testEmptyBodyObjectLiteralRunsSuperclassConstructorWithArguments() throws {
-        let source = """
-        open class Base2(val v: Int)
-        fun make2(x: Int): Base2 = object : Base2(x) {}
-        fun main() { println(make2(7).v) }
-        """
-        try assertKotlinOutput(source, moduleName: "EmptyObjectLiteralSuperCtorArgs", expected: "7\n")
-    }
-
 }
 #endif

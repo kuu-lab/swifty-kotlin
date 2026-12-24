@@ -1,4 +1,4 @@
-import ParserProofs.JVMValueGenericSignature
+import ParserProofs.JVMGenericSignaturePlans
 
 namespace ParserProofs.Runtime.JVMValueGenericSignature
 

@@ -274,9 +274,34 @@ public func kk_instant_to_epoch_millis(_ instantRaw: Int) -> Int {
     return Int(millis)
 }
 
+// Keep the private ABI robust for direct runtime callers as well as the
+// bundled Kotlin companion, which normally supplies already-normalized nanos.
+// Bounds mirror kotlin/time/InstantParsing.kt.
+private func runtimeNormalizeInstantEpochSeconds(
+    _ epochSeconds: Int64, _ nanosecondAdjustment: Int64
+) -> (seconds: Int64, nanos: Int32) {
+    let nanosPerSecond: Int64 = 1_000_000_000
+    let minSecond: Int64 = -31_557_014_167_219_200
+    let maxSecond: Int64 = 31_556_889_864_403_199
+    var secondsAdjustment = nanosecondAdjustment / nanosPerSecond
+    var nanos = nanosecondAdjustment % nanosPerSecond
+    if nanos < 0 {
+        secondsAdjustment -= 1
+        nanos += nanosPerSecond
+    }
+    let (seconds, overflow) = epochSeconds.addingReportingOverflow(secondsAdjustment)
+    if overflow {
+        return secondsAdjustment < 0 ? (minSecond, 0) : (maxSecond, 999_999_999)
+    }
+    if seconds < minSecond { return (minSecond, 0) }
+    if seconds > maxSecond { return (maxSecond, 999_999_999) }
+    return (seconds, Int32(nanos))
+}
+
 @_cdecl("kk_instant_from_epoch_seconds")
 public func kk_instant_from_epoch_seconds(_ epochSeconds: Int, _ nanoOfSecond: Int) -> Int {
+    let normalized = runtimeNormalizeInstantEpochSeconds(Int64(epochSeconds), Int64(nanoOfSecond))
     return registerRuntimeInstantBox(
-        RuntimeInstantBox(epochSeconds: Int64(epochSeconds), nanoOfSecond: Int32(nanoOfSecond))
+        RuntimeInstantBox(epochSeconds: normalized.seconds, nanoOfSecond: normalized.nanos)
     )
 }

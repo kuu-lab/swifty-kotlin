@@ -640,11 +640,11 @@ extension CallTypeChecker {
            args.count == 1,
            locals[calleeName] == nil
         {
-            let calleeNameStr = interner.resolve(calleeName)
-            if (calleeNameStr == "compareBy" || calleeNameStr == "compareByDescending"),
+            let knownNames = KnownCompilerNames(interner: interner)
+            if (calleeName == knownNames.compareBy || calleeName == knownNames.compareByDescending),
                sourceOrSyntheticStdlibFunctionSymbol(
                    calleeName,
-                   fqComponents: ["kotlin", "comparisons", calleeNameStr],
+                   fqComponents: ["kotlin", "comparisons", interner.resolve(calleeName)],
                    ctx: ctx
                ) != nil {
                 let elementType: TypeID = if let explicitT = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {

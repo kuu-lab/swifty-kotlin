@@ -1,4 +1,4 @@
-import ParserProofs.SequenceAccumulationToTerminal
+import ParserProofs.SequenceCallPlans
 
 set_option warningAsError true
 
