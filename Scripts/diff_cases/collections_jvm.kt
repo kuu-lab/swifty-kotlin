@@ -873,6 +873,14 @@ private fun case_map_collection_destinations() {
     println(set)
 }
 
+private fun case_shared_map_or_empty() {
+    val missing: Map<Int, String?>? = null
+    val present: Map<Int, String?>? = linkedMapOf(7 to null)
+    println(missing.orEmpty() === emptyMap<Int, String?>())
+    println(present.orEmpty() === present)
+    println(present.orEmpty())
+}
+
 private fun case_list_partition() {
     // Basic partition: even/odd
     val list = listOf(1, 2, 3, 4, 5, 6)
@@ -1031,6 +1039,14 @@ private fun case_list_take_last_while() {
     println(safeTakeLastWhile(null))
     println(takeLastWhileNonLocal(listOf(7, 3, 2, 1)))
     println(takeLastWhileNonLocal(listOf(7, 3, 1)))
+}
+
+private fun case_iterable_named_scalar_slices() {
+    val values: Iterable<String?> = listOf("first", null, "middle", "last")
+    println(values.take(n = 0).size)
+    println(values.take(n = 2).joinToString(","))
+    println(values.drop(n = 2).joinToString(","))
+    println(values.drop(n = 8).size)
 }
 
 private fun case_list_take_drop_last() {
@@ -1749,6 +1765,8 @@ fun main() {
     case_list_sort_by_nullable_stable_keys()
     println("[list_sublist]")
     case_list_sublist()
+    println("[iterable_named_scalar_slices]")
+    case_iterable_named_scalar_slices()
     println("[list_take_drop_last]")
     case_list_take_drop_last()
     println("[list_take_last_while]")
@@ -1777,6 +1795,8 @@ fun main() {
     case_list_unzip()
     println("[unzip_array_iterable_sequence]")
     case_unzip_array_iterable_sequence()
+    println("[shared_map_or_empty]")
+    case_shared_map_or_empty()
     println("[list_zip]")
     case_list_zip()
 }

@@ -262,13 +262,14 @@ struct ArrayCallResolutionTests {
             private fun IntArray.copyOfRange(fromIndex: Int, toIndex: Int): IntArray = this
             fun positional(a: IntArray) = a.copyOfRange(0, 2)
             fun named(a: IntArray) = a.copyOfRange(fromIndex = 0, toIndex = 2)
+            fun reordered(a: IntArray) = a.copyOfRange(toIndex = 2, fromIndex = 0)
             """,
         ], includeStdlib: false)
         let ast = try #require(ctx.ast)
         let calls = memberCallExprIDs(named: "copyOfRange", in: ast, interner: ctx.interner)
             .filter { isUserSourceExpr($0, in: ctx) }
         let sema = try #require(ctx.sema)
-        #expect(calls.count == 2)
+        #expect(calls.count == 3)
         for call in calls {
             let binding = try #require(sema.bindings.callBinding(for: call))
             let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
@@ -492,4 +493,39 @@ struct ArrayDeclaredCandidateTests {
     }
 }
 
+extension ArrayDeclaredCandidateTests {
+    @Test(arguments: [false, true])
+    func primitiveQuantifiersUseOrdinaryExtensionScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.any(): Boolean = true
+        fun IntArray.all(predicate: (Int) -> Boolean): Boolean = true
+        fun IntArray.none(predicate: (Int) -> Boolean): Boolean = false
+        fun IntArray.count(predicate: (Int) -> Boolean): Int = 0
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun nonempty(values: IntArray?): Boolean? = values?.any()
+            fun every(values: IntArray): Boolean = values.all { it > 0 }
+            fun empty(values: IntArray): Boolean = values.none(predicate = { it < 0 })
+            fun tally(values: IntArray): Int = values.count { it > 0 }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["any", "all", "none", "count"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+}
 #endif

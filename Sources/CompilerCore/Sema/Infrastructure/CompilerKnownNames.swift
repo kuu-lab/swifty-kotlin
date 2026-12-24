@@ -1535,8 +1535,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "joinToString",
             "toMutableList",
-            "sum",
-            "average",
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
@@ -1578,7 +1576,6 @@ package struct KnownCompilerNames {
             "iterator",
             "filter",
             "toList",
-            "plus",
             "getOrElse",
             "containsKey",
             "getValue",
@@ -1780,8 +1777,6 @@ package struct KnownCompilerNames {
         mapCollectionHOFNames = Set([
             "map",
             "mapNotNull",
-            "mapKeys",
-            "mapValues",
             "filterKeys",
             "filterValues",
             "flatMap",
@@ -1860,10 +1855,6 @@ package struct KnownCompilerNames {
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
             "flatMap",
-            "any",
-            "all",
-            "none",
-            "count",
             "indices",
             "lastIndex",
             "withIndex",
@@ -2061,7 +2052,6 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "collectLatest",
-            "toList",
             "first",
             "single",
             "transform",
@@ -2101,7 +2091,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
             "copyOf",
-            "get",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([

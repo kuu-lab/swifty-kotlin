@@ -271,6 +271,17 @@ struct RuntimeRangeStepTests {
         #expect(kk_range_count(range) == 10)
     }
 
+    @Test func testULongStepGetterReturnsStoredSignedStep() {
+        let ascending = __kk_ulong_rangeTo(1, 10)
+        let descending = __kk_ulong_downTo(-1, Int.min)
+        let stepped = __kk_ulong_progression_fromClosedRange(0, 10, 1, -3, nil)
+        let empty = __kk_ulong_progression_fromClosedRange(0, 10, 1, 3, nil)
+        #expect(kk_ulong_range_step(ascending) == 1)
+        #expect(kk_ulong_range_step(descending) == -1)
+        #expect(kk_ulong_range_step(stepped) == -3)
+        #expect(kk_ulong_range_step(empty) == 3)
+    }
+
     @Test func testULongStep() {
         let range = __kk_ulong_rangeTo(1, 10)
         let stepped = __kk_ulong_step(range, 3)

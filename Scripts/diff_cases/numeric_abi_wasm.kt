@@ -475,6 +475,51 @@ private fun caseStaticCharCompare() {
     charCompareRow(Char.MAX_VALUE)
 }
 
+private fun compareInt(a: Int, b: Int): Int = a.compareTo(b)
+private fun compareLong(a: Long, b: Long): Int = a.compareTo(b)
+private fun compareUInt(a: UInt, b: UInt): Int = a.compareTo(b)
+private fun compareULong(a: ULong, b: ULong): Int = a.compareTo(b)
+private fun compareBool(a: Boolean, b: Boolean): Int = a.compareTo(b)
+private fun compareFloat(a: Float, b: Float): Int = a.compareTo(b)
+private fun compareDouble(a: Double, b: Double): Int = a.compareTo(b)
+private fun compareOperand(marker: Int, value: Int): Int {
+    println(marker)
+    return value
+}
+private fun caseStaticPrimitiveCompare() {
+    println("[static_primitive_compare]")
+    println(compareOperand(101, 2).compareTo(compareOperand(102, 5)))
+    println(compareInt(Int.MIN_VALUE, Int.MAX_VALUE))
+    println(compareInt(Int.MAX_VALUE, Int.MIN_VALUE))
+    println(compareInt(-1, -1))
+    println(compareLong(Long.MIN_VALUE, Long.MAX_VALUE))
+    println(compareLong(Long.MAX_VALUE, Long.MIN_VALUE))
+    println(compareLong(Long.MIN_VALUE, Long.MIN_VALUE))
+    println(compareUInt(UInt.MAX_VALUE, 1u))
+    println(compareUInt(1u, UInt.MAX_VALUE))
+    println(compareUInt(UInt.MAX_VALUE, UInt.MAX_VALUE))
+    println(compareULong(ULong.MAX_VALUE, 1uL))
+    println(compareULong(1uL, ULong.MAX_VALUE))
+    println(compareULong(ULong.MAX_VALUE, ULong.MAX_VALUE))
+    println(compareBool(false, true))
+    println(compareBool(true, false))
+    println(compareBool(true, true))
+    println(compareFloat(Float.fromBits(Int.MIN_VALUE + 0x7FC0_0001), Float.NaN))
+    println(compareFloat(Float.fromBits(0x7F80_0001), Float.POSITIVE_INFINITY))
+    println(compareDouble(Double.fromBits(Long.MIN_VALUE + 0x7FF8_0000_0000_0001L), Double.NaN))
+    println(compareDouble(Double.fromBits(0x7FF0_0000_0000_0001L), Double.POSITIVE_INFINITY))
+    for (a in floatArrayOf(Float.NEGATIVE_INFINITY, -1.5f, -Float.MIN_VALUE, -0.0f, 0.0f, Float.MIN_VALUE, 1.5f, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(Float.NEGATIVE_INFINITY, -0.0f, 0.0f, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(compareFloat(a, b))
+        }
+    }
+    for (a in doubleArrayOf(Double.NEGATIVE_INFINITY, -1.5, -Double.MIN_VALUE, -0.0, 0.0, Double.MIN_VALUE, 1.5, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(Double.NEGATIVE_INFINITY, -0.0, 0.0, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(compareDouble(a, b))
+        }
+    }
+}
+
 private fun caseNextTowards() {
     println("[floating_next_towards]")
     for (a in doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 1.0, -1.0, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
@@ -494,6 +539,7 @@ fun main() {
     caseNextTowards()
     caseFloatFma()
     caseStaticCharCompare()
+    caseStaticPrimitiveCompare()
     caseMathScalb()
     caseFloatingUlp()
     caseFloatAdjacentValues()

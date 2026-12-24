@@ -3531,6 +3531,8 @@ private fun case_list_zipwithnext_orempty() {
     val nonNullMap: Map<String, Int>? = mapOf("a" to 1)
     println(nonNullMap.orEmpty())
     println(nonNullMap.orEmpty().size)
+    println(nullMap.orEmpty() === emptyMap<String, Int>())
+    println(nonNullMap.orEmpty() === nonNullMap)
 
     // --- String?.orEmpty() ---
     val nullStr: String? = null
@@ -4301,6 +4303,28 @@ private fun caseDeclaredMapMinus() {
     println(absent?.minus(key = 7))
     println(lexicalMapMinusControl(raw))
     println(listOf(2, 7, 11).minus(7))
+}
+
+private fun lexicalMapPlusControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.plus(marker: String): String = marker + size
+    return source.plus("local")
+}
+
+private fun caseDeclaredMapPlus() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven")
+    val projected: Map<out Number, String?> = raw
+    val result: Map<Number, String?> = projected.plus(pair = 7 to "updated")
+    println(result.entries.map { "${it.key}:${it.value}" })
+    println((projected + (9 to "nine")).keys.toList())
+    println(projected.plus(map = mapOf<Number, String?>(7 to null, 9 to "nine")).values.toList())
+    println(projected.plus(pairs = listOf(11 to "eleven")).keys.toList())
+    println(projected.plus(pairs = arrayOf<Pair<Number, String?>>(11 to "eleven")).keys.toList())
+    println(projected.plus(pairs = sequenceOf(11 to "eleven")).keys.toList())
+    println(raw.values.toList())
+    val absent: Map<out Number, String?>? = null
+    println(absent?.plus(pair = 7 to null))
+    println(lexicalMapPlusControl(raw))
+    println(listOf(2, 7) + 11)
 }
 
 private fun caseMapMaxByOrNullEmptyMap() {
@@ -6719,6 +6743,8 @@ fun main() {
     case_list_associate_group_hofs()
     println("[map_keys_collapses_duplicate_transformed_keys_keeping_the_last_write]")
     caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite()
+    println("[declared_map_transforms_on_projected_receiver]")
+    caseDeclaredMapTransformsOnProjectedReceiver()
     println("[filter_and_transform_preserve_insertion_order]")
     caseFilterAndTransformPreserveInsertionOrder()
     println("[declared_map_filter_destinations]")
@@ -7181,6 +7207,8 @@ fun main() {
     caseDeclaredMapContains()
     println("[declared_map_minus]")
     caseDeclaredMapMinus()
+    println("[declared_map_plus]")
+    caseDeclaredMapPlus()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
@@ -7407,6 +7435,12 @@ private fun caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite() {
     val collapsed = m.mapKeys { it.key % 10 }
     println(collapsed.size)
     println(collapsed[1])
+}
+
+private fun caseDeclaredMapTransformsOnProjectedReceiver() {
+    val values: Map<out Int, String> = mapOf(1 to "one", -2 to "two", 11 to "eleven")
+    println(values.mapKeys(transform = { entry -> entry.key % 10 }))
+    println(values.mapValues(transform = { entry -> if (entry.key < 0) null else entry.value.length }))
 }
 
 private fun caseFilterAndTransformPreserveInsertionOrder() {
