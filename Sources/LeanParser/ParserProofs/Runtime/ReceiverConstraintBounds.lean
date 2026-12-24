@@ -1,5 +1,5 @@
 import Std.Data.HashSet
-import ParserProofs.ReceiverConstraintPlans
+import ParserProofs.TypeConstraintBoundPlans
 
 namespace ParserProofs.Runtime.ReceiverConstraintBounds
 

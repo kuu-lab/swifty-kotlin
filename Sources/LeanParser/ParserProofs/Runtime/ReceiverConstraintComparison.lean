@@ -1,4 +1,4 @@
-import ParserProofs.ReceiverConstraintPlans
+import ParserProofs.TypeConstraintBoundPlans
 
 namespace ParserProofs.Runtime.ReceiverConstraintComparison
 
