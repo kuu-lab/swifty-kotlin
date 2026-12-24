@@ -788,7 +788,6 @@ package struct KnownCompilerNames {
 
     let builtinFlowMemberNames: Set<InternedString>
     let flowChainMemberNames: Set<InternedString>
-    let resultMemberNames: Set<InternedString>
     let use: InternedString
     let usePinned: InternedString
     let useContents: InternedString
@@ -2031,12 +2030,6 @@ package struct KnownCompilerNames {
         forEachBlock = interner.intern("forEachBlock")
         forEachLine = interner.intern("forEachLine")
         useLines = interner.intern("useLines")
-        resultMemberNames = Set([
-            "getOrElse",
-            "map",
-            "fold",
-            "recover",
-        ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
             "copyOf",
             "concatToString",
