@@ -37,6 +37,7 @@ extension DataFlowSemaPhase {
             includeGetAndAddAlias: true,
             includeDecrementAndGetAlias: true,
             includeAddAndGetAlias: true,
+            compareAndSetLinkName: "kk_atomic_int_compareAndSet",
             symbols: symbols,
             interner: interner,
             types: types
@@ -58,6 +59,7 @@ extension DataFlowSemaPhase {
             includeGetAndAddAlias: true,
             includeDecrementAndGetAlias: true,
             includeAddAndGetAlias: true,
+            compareAndSetLinkName: "kk_atomic_long_compareAndSet",
             symbols: symbols,
             interner: interner,
             types: types
