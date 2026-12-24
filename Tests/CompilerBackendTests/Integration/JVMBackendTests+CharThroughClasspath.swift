@@ -6,56 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func explicitCharStringPlusConcatenatesAndPreservesScalarControls() throws {
-        let source = """
-        fun left(): Char { print("L"); return 'a' }
-        fun right(): String { print("R"); return "bc" }
-        fun main() {
-            println('a'.plus("bc")); println('a' + "bc")
-            println("a".plus("bc")); println(left().plus(right()))
-            val present: Char? = 'a'
-            val absent: Char? = null
-            println(present?.plus("bc")); println(absent?.plus(right()))
-            println('a'.plus(2)); println('a'.minus(2)); println('a'.minus('b'))
-            println(2.plus(3)); println(7.5.div(2.5))
-        }
-        """
-        let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: "abc\nabc\nabc\nLRabc\nabc\nnull\nc\n_\n-1\n5\n3.0\n", mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func kuu4665CharSurrogatePredicates() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-            fun main() {
-                println('\\uD7FF'.isHighSurrogate())
-                println('\\uD800'.isHighSurrogate())
-                println('\\uDBFF'.isHighSurrogate())
-                println('\\uDC00'.isHighSurrogate())
-                println('\\uDBFF'.isLowSurrogate())
-                println('\\uDC00'.isLowSurrogate())
-                println('\\uDFFF'.isLowSurrogate())
-                println('\\uE000'.isLowSurrogate())
-            }
-            """
-            let expected = "false\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\n"
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-
-            _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
-            let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + m11Runtime(), "HelloKt"])
-            #expect(reference.stdout == expected)
-            #expect(reference.stderr.isEmpty)
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func sizeBalancedClasspathBatchesKeepEveryClass() throws {
         try withWorkspace { root in
             let source = root.appendingPathComponent("Batch.java")

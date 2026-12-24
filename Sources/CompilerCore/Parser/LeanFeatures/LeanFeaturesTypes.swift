@@ -112,6 +112,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
+    private static let typeRefArgumentPlan = TypeRefArgumentPlanScalar(resolve: resolveFeatureSymbol)
+
     enum TypeRefArgumentPhase: UInt8 {
         case opening = 0
         case firstArgument = 1
@@ -119,16 +121,7 @@ extension LeanParser {
         case afterArgument = 3
     }
 
-    enum TypeRefArgumentAction: Int32 {
-        case reject = 0
-        case opened = 1
-        case close = 2
-        case comma = 3
-        case star = 4
-        case invariant = 5
-        case inProjection = 6
-        case outProjection = 7
-    }
+    typealias TypeRefArgumentAction = LeanBindings.TypeRefArgumentSteps.Action
 
     static func typeRefArgumentAction(
         for kind: TokenKind,
@@ -137,9 +130,8 @@ extension LeanParser {
         range: SourceRange?
     ) -> TypeRefArgumentAction? {
         let kindCode = UInt8(truncatingIfNeeded: tokenCode(kind).rawValue)
-        guard let result = bindings?.scalars.parserTypeRefArgumentStep.call(
-            ParserTypeRefArgumentStepInput(phase: phase.rawValue, kind: kindCode)
-        ), let action = TypeRefArgumentAction(rawValue: Int32(result.action)) else {
+        let input = TypeRefArgumentPlanInput(phase: phase.rawValue, kind: kindCode)
+        guard let action = typeRefArgumentPlan?.call(input)?.action else {
             reportUnavailable(diagnostics, at: range)
             return nil
         }

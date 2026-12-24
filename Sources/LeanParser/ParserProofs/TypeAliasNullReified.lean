@@ -1,6 +1,6 @@
 import Init.Data.Array.Lemmas
 import ParserProofs.CoroutineGC
-import ParserProofs.NullabilitySubtype
+import ParserProofs.NullabilityRules
 import Std.Data.HashMap
 import Std.Data.HashSet
 import ParserProofs.GeneratedEnumCodes
