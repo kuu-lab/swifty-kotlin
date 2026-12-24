@@ -2611,7 +2611,18 @@ class ObservedEmptinessCollection(private val empty: Boolean) : Collection<Int> 
     override fun iterator(): Iterator<Int> = throw IllegalStateException("iterator must not run")
 }
 
+private inline fun <reified R> sharedArrayFilterTypes(values: Array<*>): List<R> = values.filterIsInstance<R>()
+
+private fun caseSharedArrayReifiedFilterJvm() {
+    val values: Array<Any?> = arrayOf("a", 1, null, "b", 2L, true)
+    println(sharedArrayFilterTypes<String?>(values))
+    println(sharedArrayFilterTypes<Number>(values))
+    println(sharedArrayFilterTypes<Boolean>(values))
+}
+
 fun main() {
+    println("[shared_array_reified_filter_jvm]")
+    caseSharedArrayReifiedFilterJvm()
     println("[iterable_search]")
     caseIterableSearch()
     println("[collection_nullable_ends]")

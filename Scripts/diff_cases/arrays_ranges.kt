@@ -15,6 +15,15 @@ fun defaultStep(): Int {
     return 2
 }
 
+private fun caseSharedArrayFilterIsInstance() {
+    val mixed: Array<Any?> = arrayOf("a", 1, null, "b", 2L, true)
+    println(mixed.filterIsInstance<String>())
+    println(mixed.filterIsInstance<Int>())
+    println(mixed.filterIsInstance<String?>())
+    println(mixed.filterIsInstance<Number>())
+    println(emptyArray<Any>().filterIsInstance<String>())
+}
+
 private fun caseArrayRequireNoNulls() {
     val nullable: Array<Int?> = arrayOf(1, 2)
     val nonNull: Array<Int> = nullable.requireNoNulls()
@@ -6199,6 +6208,8 @@ private fun caseSignedExplicitRangeRandom() {
 fun main() {
     println("[array_require_no_nulls]")
     caseArrayRequireNoNulls()
+    println("[shared_array_filter_is_instance]")
+    caseSharedArrayFilterIsInstance()
     println("[array_group_by_to]")
     caseArrayGroupByTo()
     println("[stdlib_ksp848_floatarray_constructor]")
