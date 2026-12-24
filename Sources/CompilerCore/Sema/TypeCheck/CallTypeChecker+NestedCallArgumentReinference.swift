@@ -179,6 +179,7 @@ extension CallTypeChecker {
         originalExpectedTypeOverrides: [Int: TypeID],
         explicitTypeArgs: [TypeID],
         implicitReceiverType: TypeID?,
+        callRange: SourceRange,
         lambdaLiteralIndices: Set<Int>,
         ctx: TypeInferenceContext,
         locals: LocalBindings
@@ -207,6 +208,19 @@ extension CallTypeChecker {
             guard let signature = ctx.sema.symbols.functionSignature(for: candidate) else {
                 return nil
             }
+            // Keep the provisional slot lookup for incomplete/error recovery, but
+            // when the whole call maps, contextual inference must use the same
+            // value slots as resolution (in particular after a named vararg).
+            let callMapping = signature.contextParameterSymbols.isEmpty
+                ? parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx)
+                : nil
+            func provisionalParameterIndex(at index: Int) -> Int? {
+                parameterIndexForCallArgument(at: index, label: args[index].label, in: signature, sema: ctx.sema)
+            }
+            func candidateParameterIndex(at index: Int) -> Int? {
+                if let callMapping { return callMapping[index] }
+                return provisionalParameterIndex(at: index)
+            }
             let typeVarBySymbol = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
 
             var knownArgumentTypes: [Int: TypeID] = [:]
@@ -214,12 +228,7 @@ extension CallTypeChecker {
             for index in args.indices
             where !lambdaLiteralIndices.contains(index) && !callableReferenceIndices.contains(index) {
                 guard originalArgumentTypes.indices.contains(index),
-                      let parameterIndex = parameterIndexForCallArgument(
-                          at: index,
-                          label: args[index].label,
-                          in: signature,
-                          sema: ctx.sema
-                      )
+                      let parameterIndex = candidateParameterIndex(at: index)
                 else {
                     continue
                 }
@@ -234,36 +243,34 @@ extension CallTypeChecker {
                 knownArgumentTypes[parameterIndex] = argumentType
                 parameterIndexByArgumentIndex[index] = parameterIndex
             }
-            var substitution = ctx.resolver.probeArgumentTypeSubstitution(
-                signature: signature,
-                typeVarBySymbol: typeVarBySymbol,
-                knownArgumentTypes: knownArgumentTypes,
-                typeSystem: ctx.sema.types,
-                implicitReceiverType: implicitReceiverType
-            )
-            let explicitTypeArgumentOffset = ctx.sema.symbols.symbol(candidate)?.kind == .constructor
+            let explicitOffset = ctx.sema.symbols.symbol(candidate)?.kind == .constructor
                 ? 0 : signature.classTypeParameterCount
-            for (index, typeArgument) in explicitTypeArgs.enumerated() {
+            let explicitSubstitution = explicitTypeArgs.enumerated().reduce(into: [TypeVarID: TypeID]()) { result, entry in
+                let (index, typeArgument) = entry
+                let signatureIndex = explicitOffset + index
                 guard typeArgument != TypeID.invalid,
-                      signature.typeParameterSymbols.indices.contains(explicitTypeArgumentOffset + index),
-                      let variable = typeVarBySymbol[
-                          signature.typeParameterSymbols[explicitTypeArgumentOffset + index]
-                      ]
+                      signature.typeParameterSymbols.indices.contains(signatureIndex),
+                      let variable = typeVarBySymbol[signature.typeParameterSymbols[signatureIndex]]
                 else {
-                    continue
+                    return
                 }
-                substitution[variable] = typeArgument
+                result[variable] = typeArgument
             }
+            func candidateSubstitution(using arguments: [Int: TypeID]) -> [TypeVarID: TypeID] {
+                ctx.resolver.probeArgumentTypeSubstitution(
+                    signature: signature,
+                    typeVarBySymbol: typeVarBySymbol,
+                    knownArgumentTypes: arguments,
+                    typeSystem: ctx.sema.types,
+                    implicitReceiverType: implicitReceiverType
+                ).merging(explicitSubstitution) { _, explicit in explicit }
+            }
+            let substitution = candidateSubstitution(using: knownArgumentTypes)
 
             var candidateExpectedTypes: [Int: TypeID] = [:]
             var candidateCannotMapArgument = false
             for index in nestedArgumentIndices {
-                guard let parameterIndex = parameterIndexForCallArgument(
-                    at: index,
-                    label: args[index].label,
-                    in: signature,
-                    sema: ctx.sema
-                ), parameterIndex < signature.parameterTypes.count else {
+                guard let parameterIndex = candidateParameterIndex(at: index), parameterIndex < signature.parameterTypes.count else {
                     // The argument binds no parameter of this overload —
                     // e.g. a `maxOf(a, b)` overload next to
                     // `maxOf(a, b, comparator)`, where the trailing
@@ -279,7 +286,8 @@ extension CallTypeChecker {
                 let rawParameterType = contextualCallArgumentType(
                     args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
                 )
-                if let existingOverride = originalExpectedTypeOverrides[index] {
+                if parameterIndex == provisionalParameterIndex(at: index),
+                   let existingOverride = originalExpectedTypeOverrides[index] {
                     expectedType = existingOverride
                 } else if let parameterType = rawParameterType {
                     expectedType = ctx.sema.types.substituteTypeParameters(
@@ -316,26 +324,7 @@ extension CallTypeChecker {
                 {
                     var reducedKnownArgumentTypes = knownArgumentTypes
                     reducedKnownArgumentTypes[ownParameterIndex] = nil
-                    var reducedSubstitution = ctx.resolver.probeArgumentTypeSubstitution(
-                        signature: signature,
-                        typeVarBySymbol: typeVarBySymbol,
-                        knownArgumentTypes: reducedKnownArgumentTypes,
-                        typeSystem: ctx.sema.types,
-                        implicitReceiverType: implicitReceiverType
-                    )
-                    for (typeArgumentIndex, typeArgument) in explicitTypeArgs.enumerated() {
-                        guard typeArgument != TypeID.invalid,
-                              signature.typeParameterSymbols.indices.contains(
-                                  explicitTypeArgumentOffset + typeArgumentIndex
-                              ),
-                              let variable = typeVarBySymbol[
-                                  signature.typeParameterSymbols[explicitTypeArgumentOffset + typeArgumentIndex]
-                              ]
-                        else {
-                            continue
-                        }
-                        reducedSubstitution[variable] = typeArgument
-                    }
+                    let reducedSubstitution = candidateSubstitution(using: reducedKnownArgumentTypes)
                     let reducedExpectedType = ctx.sema.types.substituteTypeParameters(
                         in: parameterType,
                         substitution: reducedSubstitution,

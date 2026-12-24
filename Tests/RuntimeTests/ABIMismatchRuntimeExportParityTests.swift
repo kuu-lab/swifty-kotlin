@@ -194,15 +194,7 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.listMaxWithOrNullSpec,
             RuntimeABISpec.listMinWithSpec,
             RuntimeABISpec.listMinWithOrNullSpec,
-            RuntimeABISpec.listSortedSpec,
-            RuntimeABISpec.listSortedDescendingSpec,
-            RuntimeABISpec.listSortedWithSpec,
-            RuntimeABISpec.listSortedPrimitiveSpec,
             RuntimeABISpec.listSortedBySpec,
-            RuntimeABISpec.listSortedByDescendingSpec,
-            RuntimeABISpec.listSortedByPrimitiveSpec,
-            RuntimeABISpec.listSortedByDescendingPrimitiveSpec,
-            RuntimeABISpec.listZipTransformSpec,
             // KSP-445: Sequence reduce-indexed compatibility specs.
             RuntimeABISpec.sequenceReduceIndexedSpec,
             RuntimeABISpec.sequenceReduceIndexedOrNullSpec,
@@ -383,6 +375,19 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABICType.nullableRawPointerPointer.rawValue
         default:
             throw RuntimeExportParseError.unknownSwiftType(swiftType, source: source)
+        }
+    }
+
+    @Test
+    func testCharCategoryReadersAreNonthrowingWithUnchangedExportSignatures() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_char_unicode_category", "kk_char_category"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
         }
     }
 

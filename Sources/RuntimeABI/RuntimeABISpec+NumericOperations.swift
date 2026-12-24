@@ -91,7 +91,7 @@ public extension RuntimeABISpec {
     static let charFunctions: [RuntimeABIFunctionSpec] = [
         charABI.th("__kk_char_rangeTo", "startValue endValue"),
         charABI.nt("kk_char_compareTo", "lhsRaw rhsRaw"),
-        charABI.th("__kk_char_unicode_category", "code"),
+        charABI.nt("__kk_char_unicode_category", "code"),
         charABI.th("__kk_char_is_uppercase", "code"),
         charABI.th("__kk_char_is_lowercase", "code"),
     ]
