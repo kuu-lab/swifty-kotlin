@@ -52,16 +52,6 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
-            fqName: nativeConcurrentPkg + [interner.intern("ThreadLocal")]
-        ) {
-            registerNativeThreadLocalAnnotationConstructor(
-                packageFQName: nativeConcurrentPkg,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        }
     }
 }
 
@@ -294,26 +284,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-
-        if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
-            fqName: packageFQName + [interner.intern("ThreadLocal")]
-        ) {
-            let threadLocalNativeAnnotationSymbol = ensureAnnotationClassSymbol(
-                named: "ThreadLocal",
-                in: packageFQName,
-                symbols: symbols,
-                interner: interner
-            )
-            if let pkgSymbol {
-                symbols.setParentSymbol(pkgSymbol, for: threadLocalNativeAnnotationSymbol)
-            }
-            appendStandardAnnotationMetadata(
-                to: threadLocalNativeAnnotationSymbol,
-                targets: ["AnnotationTarget.PROPERTY", "AnnotationTarget.CLASS"],
-                retention: "AnnotationRetention.BINARY",
-                symbols: symbols
-            )
-        }
     }
 }
 

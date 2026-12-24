@@ -1062,7 +1062,12 @@ package struct KnownCompilerNames {
         // AtomicArray and AtomicNativePtr use ordinary Kotlin member and
         // extension lookup; no importless migration candidate is needed.
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
             [kotlin, kotlinConcurrent, atomicArrayName],
+            // These scalar classes already declare their core members.
+            // Their helper extensions must follow ordinary import scope.
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
         ])
 
@@ -2149,7 +2154,9 @@ package struct KnownCompilerNames {
     }
 
     func isRegexSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == regex || symbolMatches(symbol, fqName: kotlinRegexFQName)
+        // Only the declared Kotlin Regex nominal owns its flat runtime ABI.
+        // A user-defined class with the same short name is unrelated.
+        symbolMatches(symbol, fqName: kotlinRegexFQName)
     }
 
     /// True for runtime-backed atomic box classes whose constructors are

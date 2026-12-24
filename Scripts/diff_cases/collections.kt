@@ -5958,6 +5958,17 @@ private fun caseArrayListRuntimeBacking() {
     sub.add(9)
     println(sub)
     println(list)
+
+    val items = arrayListOf(0, 7)
+    val cursor = items.listIterator()
+    try { println(cursor.previous()) } catch (_: NoSuchElementException) { println("start") }
+    println(cursor.next())
+    println(cursor.next())
+    println(cursor.previous())
+    items.add(9)
+    try { println(cursor.previous()) } catch (_: ConcurrentModificationException) { println("modified") }
+    val empty = arrayListOf<Int>().listIterator()
+    try { println(empty.previous()) } catch (_: NoSuchElementException) { println("empty") }
 }
 
 private fun caseMutableListIteratorSetAddRemove() {

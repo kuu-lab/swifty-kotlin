@@ -173,8 +173,8 @@ public extension RuntimeABISpec {
         // runtimeInvokeSuspendFunction) — no (fnPtr, env) pair is emitted, so
         // this bridge is (flowHandle, mapperFnPtr, outThrown).
         coroutineABI.th("__kk_flow_flat_map_latest_external", "flowHandle mapperFnPtr outThrown"),
-        coroutineABI.th("kk_dispatcher_main"),
-        coroutineABI.th("__kk_dispatcher_named", "kind"),
+        coroutineABI.nt("kk_dispatcher_main"),
+        coroutineABI.nt("__kk_dispatcher_named", "kind"),
         coroutineABI.th("__kk_dispatcher_immediate", "dispatcher getterSlot outThrown"),
         coroutineABI.th("__kk_dispatcher_limited_parallelism", "dispatcher parallelism nameRaw"),
         coroutineABI.nt("__kk_dispatcher_immediate_or_self", "dispatcher"),
@@ -191,7 +191,7 @@ public extension RuntimeABISpec {
         coroutineABI.nt("kk_continuation_interceptor_key"),
         coroutineABI.nt("kk_coroutine_dispatcher_key"),
         coroutineABI.nt("kk_exception_handler_key"),
-        coroutineABI.th("kk_exception_handler_create", "handlerFnPtr"),
+        coroutineABI.nt("kk_exception_handler_create", "handlerFnPtr"),
         coroutineABI.nt("kk_exception_handler_invoke", "handlerRaw contextRaw exceptionRaw"),
         coroutineABI.nt("kk_handle_coroutine_exception", "contextRaw exceptionRaw"),
         coroutineABI.nt("kk_context_plus", "leftRaw rightRaw"),
@@ -331,7 +331,7 @@ public extension RuntimeABISpec {
         bridgeMutexIsLockedSpec,
         bridgeMutexHoldsLockSpec,
         bridgeLockWithLockSpec,
-        coroutineABI.th("__kk_semaphore_create", "permits"),
+        coroutineABI.nt("__kk_semaphore_create", "permits"),
         coroutineABI.th("kk_semaphore_acquire", "handle continuation"),
         semaphoreReleaseSpec,
         coroutineABI.th("__kk_semaphore_tryAcquire", "handle"),
@@ -576,8 +576,8 @@ public extension RuntimeABISpec {
             ret: .intptr
         ),
         gcABI.nt("kk_gc_frame_exit", "result thrown", ret: .intptr),
-        gcABI.th("kk_register_coroutine_root", "value:nullableOpaquePointer", ret: .void),
-        gcABI.th("kk_unregister_coroutine_root", "value:nullableOpaquePointer", ret: .void),
+        gcABI.nt("kk_register_coroutine_root", "value:nullableOpaquePointer", ret: .void),
+        gcABI.nt("kk_unregister_coroutine_root", "value:nullableOpaquePointer", ret: .void),
     ]
 }
 
