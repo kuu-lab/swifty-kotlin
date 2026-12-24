@@ -1464,6 +1464,24 @@ private fun caseMigratedScopeCallbackPriority() {
 }
 
 
+fun migratedOuterLocalCaptureBox(): String {
+    var s: Any? = null
+    var log = ""
+    for (t in arrayOf("1", "2", "3")) {
+        class C {
+            inner class D {
+                fun foo() = t
+            }
+        }
+        if (s == null) s = C()
+        log += (s as C).D().foo()
+    }
+    return log
+}
+private fun caseMigratedOuterLocalCapture() { print(migratedOuterLocalCaptureBox()) }
+
+
+
 class MigratedNominalCallbackHolder(val seed: Int)
 var getterCount = 0
 open class MigratedNominalCallbackAction(val base: Int) {
@@ -1560,6 +1578,9 @@ private fun caseMigratedNominalCallback() {
 fun main() {
     println("[migrated_nominal_callback]")
     caseMigratedNominalCallback()
+    println("[migrated_outer_local_capture]")
+    caseMigratedOuterLocalCapture()
+    println()
     println("[scopePriority_any]")
     caseMigratedScopePriorityAny()
     println("[scopePriority_sam]")

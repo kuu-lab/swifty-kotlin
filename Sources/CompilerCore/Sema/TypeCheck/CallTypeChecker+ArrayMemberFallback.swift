@@ -32,32 +32,6 @@ extension CallTypeChecker {
         }
     }
 
-    // Seed nested comparator factories before regular argument inference caches
-    // their selector lambda without the Array receiver's element type (KUU-1248).
-    func contextualizeArrayComparatorArgument(
-        calleeName: InternedString, receiverID: ExprID, receiverType: TypeID,
-        args: [CallArgument], ctx: TypeInferenceContext, locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard calleeName == knownNames.sortedWith, args.count == 1,
-              let (_, receiverSymbol) = resolveClassTypeSymbol(
-                  sema.types.makeNonNullable(receiverType), sema: sema
-              ),
-              receiverSymbol.fqName == knownNames.kotlinArrayFQName,
-              ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true,
-              let comparatorSymbol = sema.symbols.lookup(fqName: [
-                  interner.intern("kotlin"), interner.intern("Comparator"),
-              ])
-        else { return }
-        let elementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
-        let expected = sema.types.make(.classType(ClassType(
-            classSymbol: comparatorSymbol, args: [.in(elementType)], nullability: .nonNull
-        )))
-        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expected)
-    }
-
     // Recheck the callback with the solved accumulator type. Imported generic
     // parameters otherwise survive in lambda locals and lose numeric boxing.
     func contextualizeArrayReduceRightLambda(
@@ -321,17 +295,6 @@ extension CallTypeChecker {
         }
 
         let receiverElementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
-        if calleeName == knownNames.get, let argument = args.first {
-            if let label = argument.label, label != interner.intern("index") {
-                sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for call.",
-                    range: ctx.ast.arena.exprRange(argument.expr)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
-        }
         if fallbackDecision.returnsCollection {
             sema.bindings.markCollectionExpr(id)
         }
@@ -383,7 +346,6 @@ extension CallTypeChecker {
         guard isSupportedArrayMember(calleeName, knownNames: knownNames) else { return nil }
         return switch calleeName {
         case knownNames.copyOf: 3
-        case knownNames.get: 8
         case knownNames.concatToString: 11
         default:
             nil
