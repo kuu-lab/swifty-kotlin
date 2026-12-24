@@ -293,7 +293,13 @@ extension JVMFunctionBuilder {
                 program.methods[$0] ?? context.jvmImports?.method(for: $0) ?? program.textLibraryMethods[$0]?.method
             }
             let result: JVMValue
-            if let method {
+            if let symbol, let expectedResult = declaredStorage ?? method?.result,
+               let inlined = try inlineBoundCall(
+                   [], binding: CallBinding(chosenCallee: symbol, substitutedTypeArguments: [], parameterMapping: [:]),
+                   receiverValue: object, id: id, expectedResult: expectedResult
+               )?.value {
+                result = inlined
+            } else if let method {
                 if method.owner == "kotlin/text/MatchResult$Destructured" { result = try textMatchComponent(object, index: i) }
                 else if let symbol, program.textLibraryMethods[symbol]?.extensionReceiver != nil {
                     guard let receiverType = method.parameters.first else { throw fail("JVM destructuring extension has no receiver parameter.", id) }

@@ -20,12 +20,10 @@ private func runtime_runcatching_failure_lambda(
     return 0
 }
 
-@Suite(.serialized)
+@Suite(.serialized, .runtimeIsolation(.noReset))
 struct RuntimeRunCatchingTests {
     @Test
     func testRunCatchingWrapsSuccessAsResult() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
 
         var thrown = 0
         let fn = unsafeBitCast(runtime_runcatching_success_lambda as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int, to: Int.self)
@@ -39,8 +37,6 @@ struct RuntimeRunCatchingTests {
 
     @Test
     func testRunCatchingWrapsFailureWithoutThrowingOutward() {
-        let lease = RuntimeTestIsolationLease(lockSet: .all)
-        defer { lease.release() }
 
         var thrown = 0
         let fn = unsafeBitCast(runtime_runcatching_failure_lambda as @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int, to: Int.self)
