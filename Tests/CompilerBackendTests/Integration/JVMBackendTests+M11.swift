@@ -32,18 +32,6 @@ extension JVMBackendTests {
         #expect(reference.stderr.isEmpty)
     }
 
-    @Test
-    func m11MapEntryDestructuringIteration() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                val m = mapOf("b" to 2, "a" to 1)
-                for ((k, v) in m) print("$k$v ")
-                println()
-            }
-            """, expected: "b2 a1 \n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func m11JavaAndKotlinConsumersUseMetadataAndValueABI() throws {

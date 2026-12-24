@@ -10,6 +10,8 @@ final class TypeCheckAttribution {
         case memberScopeCandidatesScanned
         case symbolTableLookups
         case indexDrainCalls
+        case overloadMemoHits
+        case overloadMemoMisses
         case resolveCallAttempts
         case probeCallAttempts
         case candidatesEvaluated
@@ -86,6 +88,7 @@ final class TypeCheckAttribution {
         symbol-table fqName lookups:         \(value(.symbolTableLookups))
           compact-index drains:              \(value(.indexDrainCalls))
         resolveCall / probeCall attempts:    \(value(.resolveCallAttempts)) / \(value(.probeCallAttempts))
+        overload memo hits / misses:         \(value(.overloadMemoHits)) / \(value(.overloadMemoMisses))
         candidates evaluated:                \(evaluated) (avg \(averageCandidates)/attempt)
         viable candidates:                   \(value(.viableCandidates))
         generic instantiations:              \(value(.genericInstantiations))

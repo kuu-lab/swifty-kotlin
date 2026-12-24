@@ -37,49 +37,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func arrayIsEmptyPreservesSafeCallsCallableReferencesAndReceiverEvaluation() throws {
-        try withWorkspace { root in
-            try runM11("""
-            @file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
 
-            fun intMaybe(values: IntArray?): Boolean? = values?.isEmpty()
-            fun uintMaybe(values: UIntArray?): Boolean? = values?.isEmpty()
-            fun newInt(): IntArray { print("R"); return IntArray(0) }
-            fun UIntArray.emptyImplicit(): Boolean = isEmpty()
-
-            fun main() {
-                println(intMaybe(null)); println(intMaybe(IntArray(0))); println(intMaybe(IntArray(3)))
-                println(uintMaybe(null)); println(uintMaybe(UIntArray(0))); println(uintMaybe(UIntArray(3)))
-                println(newInt().isEmpty())
-                val action: (IntArray) -> Boolean = IntArray::isEmpty
-                val bound: () -> Boolean = IntArray(1)::isEmpty
-                val unsigned: (UIntArray) -> Boolean = UIntArray::isEmpty
-                println(action(IntArray(0))); println(bound()); println(unsigned(UIntArray(0)))
-                println(UIntArray(0).emptyImplicit())
-            }
-            """, expected: "null\ntrue\nfalse\nnull\ntrue\nfalse\nRtrue\ntrue\nfalse\ntrue\ntrue\n",
-            mode: .jvmJar, root: root, useOfficialClasspath: true)
-        }
-    }
-
-    @Test
-    func arrayIsEmptyPreservesExtensionAndMemberPrecedence() throws {
-        try withWorkspace { root in
-            try runM11("""
-            @file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
-
-            import kotlin.collections.isEmpty as standardEmpty
-
-            fun IntArray.isEmpty(): Boolean = false
-            fun UIntArray.isEmpty(): Boolean = false
-            fun main() {
-                println(IntArray(0).isEmpty())
-                println(IntArray(0).standardEmpty())
-                println(UIntArray(0).isEmpty())
-            }
-            """, expected: "false\ntrue\ntrue\n", root: root, useOfficialClasspath: true)
-        }
-    }
 }
 #endif

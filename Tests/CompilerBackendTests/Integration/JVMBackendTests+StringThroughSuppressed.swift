@@ -4,9 +4,6 @@
 import Foundation
 import Testing
 
-extension JVMBackendTests {
-
-}
 
 extension JVMBackendTests {
     @Test

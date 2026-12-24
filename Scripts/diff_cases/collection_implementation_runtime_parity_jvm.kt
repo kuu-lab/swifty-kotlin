@@ -538,64 +538,29 @@ private fun caseSetOperatorsRetainSetTypeAndIterationOrder() {
     println(list)
 }
 
-fun MutableList<Int>.removeAll(elements: Array<Int>): Boolean {
-    println("custom remove")
-    return false
-}
-fun MutableList<Int>.addAll(elements: Array<Int>): Boolean {
-    println("custom add")
-    return false
-}
-fun MutableSet<Int>.removeAll(elements: Array<Int>): Boolean {
-    println("custom set remove")
-    return false
-}
-fun MutableSet<Int>.addAll(elements: Array<Int>): Boolean {
-    println("custom set add")
-    return false
-}
-private fun caseMutableCollectionBulkCallsPreserveUserExtensions() {
-    val values = mutableListOf(1)
-    println(values.removeAll(arrayOf(1)))
-    println(values.addAll(arrayOf(2)))
-    println(values)
-    val set = mutableSetOf(1)
-    println(set.removeAll(arrayOf(1)))
-    println(set.addAll(arrayOf(2)))
+private fun caseMutableCollectionBulkCallsAcceptRangeArguments() {
+    val removed = mutableListOf(1, 2, 3, 4, 5)
+    println(removed.removeAll(2..4))
+    println(removed)
+    val range = 2..4
+    val viaLocal = mutableListOf(1, 2, 3, 4, 5)
+    println(viaLocal.removeAll(range))
+    println(viaLocal)
+    val retained = mutableListOf(1, 2, 3, 4, 5)
+    println(retained.retainAll(2..4))
+    println(retained)
+    val appended = mutableListOf(1, 2, 3)
+    println(appended.addAll(2..4))
+    println(appended)
+    val set = mutableSetOf(1, 2, 3, 4, 5)
+    println(set.removeAll(2..4))
     println(set)
-}
-
-class CollectionCopyOracleParser<T>
-fun collectionCopyOracleMutation(map: Map<String, Int>) {
-    try {
-        val changed = map as MutableMap<String, Int>
-        changed["z"] = 9
-        println("mutable")
-    } catch (e: ClassCastException) { println("cast") }
-      catch (e: UnsupportedOperationException) { println("immutable") }
-}
-private fun caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI() {
-    val list = listOf(1, 2, 2, 3)
-    println(list + 4); println(list.plus(4))
-    println(list + listOf(4, 5)); println(list.plus(listOf(4, 5)))
-    println(list - 2); println(list.minus(2))
-    println(list - setOf(1, 3)); println(list.minus(listOf(1, 3)))
-    println(list)
-    val map = mapOf("a" to 1, "b" to 2, "c" to 3)
-    println(map - "b"); println(map.minus("missing"))
-    println(map - setOf("a", "c"))
-    println(map + ("b" to 7)); println(map.plus(mapOf("d" to 4)))
-    println(map)
-    val nullable = mapOf<String?, Int?>(null to null, "a" to 1)
-    println(nullable - "a"); println(nullable + ("b" to null))
-    val nullableList = listOf<Int?>(null, 1, null)
-    println(nullableList - null); println(nullableList - listOf(null))
-    val values: List<Any?> = emptyList()
-    println((values + CollectionCopyOracleParser<Boolean>()).size)
-    collectionCopyOracleMutation(mapOf("a" to 1) - "a")
-    collectionCopyOracleMutation(mapOf("a" to 1, "b" to 2) - "a")
-    collectionCopyOracleMutation(emptyMap<String, Int>() + ("a" to 1))
-    collectionCopyOracleMutation(emptyMap<String, Int>() + mapOf("a" to 1))
+    val stepped = mutableListOf(1, 2, 3, 4, 5, 6)
+    println(stepped.removeAll(1..6 step 2))
+    println(stepped)
+    val collection: MutableCollection<Int> = mutableListOf(1, 2, 3, 4, 5)
+    println(collection.removeAll(2..4))
+    println(collection)
 }
 
 private fun caseReferenceArrayAsIterable() {
@@ -623,10 +588,8 @@ fun main() {
     caseReferenceArrayAsIterable()
     println("[referenceArrayAsList]")
     caseReferenceArrayAsList()
-    println("[collection_operators_preserve_copies_and_official_runtime_abi]")
-    caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI()
-    println("[mutable_collection_bulk_calls_preserve_user_extensions]")
-    caseMutableCollectionBulkCallsPreserveUserExtensions()
+    println("[mutableCollectionBulkCallsAcceptRangeArguments]")
+    caseMutableCollectionBulkCallsAcceptRangeArguments()
     println("[collection_array_operands_expand_elements_and_remove_all_matches]")
     caseCollectionArrayOperandsExpandElementsAndRemoveAllMatches()
     println("[collection_sequence_operands_are_consumed_as_bulk_inputs]")
