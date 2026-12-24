@@ -1,3 +1,6 @@
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -7,6 +10,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.channels.produce
+import kotlinx.coroutines.channels.actor
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
@@ -25,12 +29,25 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.*
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.channels.*
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
+import java.lang.Runnable
+import java.util.concurrent.Executor
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.createCoroutineUnintercepted
+import kotlin.coroutines.intrinsics.intercepted
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.asExecutor
 
 private fun caseNonpositiveDurationTimeout() = runBlocking {
     println("[nonpositive_duration_timeout]")
@@ -74,6 +91,77 @@ private fun caseStoredSuspendReceiverTimeout() = runBlocking {
     val block: suspend CoroutineScope.() -> Int = { bonus }
     println(withTimeout(1000L, block))
 }
+private val completion = object : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) {}
+}
+
+private fun builder(block: suspend String.() -> Unit) {
+    block.startCoroutine("OK", completion)
+}
+
+private fun <T> builder(receiver: T, block: suspend T.() -> Unit) {
+    block.startCoroutine(receiver, completion)
+}
+
+private interface Holder {
+    var result: String
+    fun test(): String {
+        builder { result = this }
+        return result
+    }
+}
+
+private interface GenericHolder<T> {
+    var result: T
+    fun test(receiver: T): T {
+        builder(receiver) { result = this }
+        return result
+    }
+}
+
+private fun caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendLambda() {
+    println(object : Holder { override var result = "Fail" }.test())
+    println(object : GenericHolder<String> { override var result = "Fail" }.test("OK"))
+}
+
+private fun caseDeepRecursiveTrampolineKeepsStoredCapturedEntry() {
+    val step = 3
+    val body: suspend DeepRecursiveScope<Int, Int>.(Int) -> Int = { n ->
+        if (n <= 0) 0 else callRecursive(n - step) + 1
+    }
+    val countDown = DeepRecursiveFunction<Int, Int>(body)
+    println(countDown(9))
+}
+
+private suspend fun invokeBody(receiver: String, body: suspend String.() -> Unit) {
+    body(receiver)
+}
+
+private suspend fun invokeValue(receiver: Int, body: suspend Int.(Int) -> String): String {
+    return body(receiver, 3)
+}
+
+private fun caseStoredReceiverValueRetainsCapturesThroughSuspendParameter() {
+    val label = "v"
+    val body: suspend String.() -> Unit = {
+        println("$label:$this")
+        delay(1)
+        println("$label:$this")
+    }
+    val number = 7
+    val value: suspend Int.(Int) -> String = { extra ->
+        delay(1)
+        "$label:$number:${this + extra}"
+    }
+    runBlocking {
+        body("direct")
+        invokeBody("forwarded", body)
+        println(invokeValue(10, value))
+    }
+    println("done")
+}
+
 private suspend fun <T> doWork(action: () -> T): T = action()
 
 private suspend fun caseChannelAndStructuredConcurrency(): String = coroutineScope {
@@ -408,7 +496,231 @@ private fun caseCoroutineScopeMemberLaunchCollects() = runBlocking {
     flowOf(7).receiverScopedLaunchIn(this).join()
 }
 
+// Former testSuspendProducerAndActorCallablesPreserveReceiverAndCaptures output contract.
+private fun caseLoweringSuspendProducerActor() = runBlocking {
+    val base = 7
+    val producer = produce {
+        delay(1)
+        send(base + 1)
+        send(base * 10)
+    }
+    for (value in producer) println(value)
+    val offset = 100
+    val done = Channel<Int>(1)
+    val worker = actor<Int> {
+        for (value in channel) {
+            delay(1)
+            done.send(value + offset)
+        }
+    }
+    worker.send(2)
+    worker.close()
+    println(done.receive())
+}
+
+private fun caseNestedDispatcherResults() {
+    runBlocking {
+        println(withContext(Dispatchers.Default) {
+            withContext(Dispatchers.IO) { "nested" }
+        })
+        val prefix = "captured"
+        val value = 40
+        println(withContext(Dispatchers.Default) {
+            withContext(Dispatchers.IO) {
+                delay(1)
+                "$prefix:${value + 2}"
+            }
+        })
+        println("resumed")
+    }
+}
+
+private class RecordingExecutor : Executor {
+    var executions: Int = 0
+    override fun execute(command: Runnable) {
+        executions += 1
+        command.run()
+    }
+}
+
+private class RecordingDispatcher : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        println("dispatcher dispatched")
+        block.run()
+    }
+}
+
+private fun caseCoroutineExecutorAdapters() {
+    val executor = RecordingExecutor()
+    val dispatcher = executor.asCoroutineDispatcher()
+    runBlocking {
+        println(withContext(dispatcher) { "executor dispatched" })
+    }
+    println(executor.executions > 0)
+
+    RecordingDispatcher().asExecutor().execute(Runnable {
+        println("adapter ran")
+    })
+}
+
+
+private suspend fun artifactSetterSuspendHere(): String = suspendCoroutineUninterceptedOrReturn { continuation ->
+    continuation.resume("OK")
+    COROUTINE_SUSPENDED
+}
+
+private fun artifactSetterBuilder(block: suspend () -> Unit) {
+    block.startCoroutine(Continuation(EmptyCoroutineContext) {})
+}
+
+private var artifactSetterCalls = 0
+private var artifactSetterProperty: String = ""
+    set(value) {
+        artifactSetterCalls++
+        field = value
+    }
+
+private fun caseArtifactFinalSuspendLambdaSetter() {
+    artifactSetterBuilder {
+        if (artifactSetterSuspendHere() != "OK") println("fail5")
+        artifactSetterProperty = "OK"
+    }
+    println("$artifactSetterProperty:$artifactSetterCalls")
+}
+
+private fun caseMigratedDurationFactoryTimeout() = runBlocking {
+    println(1.milliseconds.inWholeNanoseconds)
+    println(1L.milliseconds.inWholeNanoseconds)
+    println(1.0.milliseconds.inWholeNanoseconds)
+    println(0.milliseconds.inWholeNanoseconds)
+    println((-1).milliseconds.inWholeNanoseconds)
+    println(1.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(1L.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(1.0.toDuration(DurationUnit.MILLISECONDS).inWholeNanoseconds)
+    println(withTimeoutOrNull(1.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1L.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1.0.milliseconds) { delay(5000); 42 })
+    println(withTimeoutOrNull(1000.milliseconds) { 42 })
+}
+
+private class GeneratedInterceptionRecorder(private val wrap: Boolean) : ContinuationInterceptor {
+    override val key: CoroutineContext.Key<*> = ContinuationInterceptor.Key
+    var calls = 0
+    var releases = 0
+    var resumes = 0
+    var last: Continuation<*>? = null
+    override fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T> {
+        calls++
+        if (!wrap) return continuation
+        val wrapper = object : Continuation<T> {
+            override val context: CoroutineContext = continuation.context
+            override fun resumeWith(result: Result<T>) {
+                resumes++
+                continuation.resumeWith(result)
+            }
+        }
+        last = wrapper
+        return wrapper
+    }
+    override fun releaseInterceptedContinuation(continuation: Continuation<*>) {
+        println("release-identity=${continuation === last}")
+        releases++
+    }
+}
+
+private suspend fun generatedInterceptionAnswer(): Int = 42
+private suspend fun generatedInterceptionFail(): Int = throw IllegalStateException("body failure")
+private var generatedInterceptionPending: Continuation<Int>? = null
+private suspend fun generatedInterceptionDelayed(): Int = suspendCoroutineUninterceptedOrReturn { continuation ->
+    generatedInterceptionPending = continuation
+    COROUTINE_SUSPENDED
+}
+
+private fun probeGeneratedInterception(block: suspend () -> Int, wrap: Boolean, failStart: Boolean) {
+    val interceptor = GeneratedInterceptionRecorder(wrap)
+    val completion = Continuation<Int>(interceptor) { result ->
+        println("completed-releases=${interceptor.releases}")
+        val failure = result.exceptionOrNull()
+        if (failure == null) println(result.getOrThrow()) else println(failure.message)
+    }
+    val coroutine = block.createCoroutineUnintercepted(completion)
+    println(coroutine.context === interceptor)
+    val first = coroutine.intercepted()
+    println(first === coroutine.intercepted())
+    println(first === coroutine)
+    println(first.intercepted() === first)
+    println("calls=${interceptor.calls}")
+    if (failStart) first.resumeWithException(IllegalStateException("start failure")) else first.resume(Unit)
+    println("resumes=${interceptor.resumes},releases=${interceptor.releases}")
+}
+
+private fun caseGeneratedCoroutineInterception() {
+    // The original identity-returning reproducer must intercept exactly once.
+    probeGeneratedInterception(::generatedInterceptionAnswer, false, false)
+    probeGeneratedInterception(::generatedInterceptionAnswer, true, false)
+    probeGeneratedInterception(::generatedInterceptionFail, true, false)
+    probeGeneratedInterception(::generatedInterceptionAnswer, true, true)
+
+    val interceptor = GeneratedInterceptionRecorder(true)
+    var completed = false
+    val completion = Continuation<Int>(interceptor) { result ->
+        println("delayed=${result.getOrThrow()},releases=${interceptor.releases}")
+        completed = true
+    }
+    val coroutine = (::generatedInterceptionDelayed).createCoroutineUnintercepted(completion)
+    val first = coroutine.intercepted()
+    first.resume(Unit)
+    println("suspended-releases=${interceptor.releases}")
+    println(first === coroutine.intercepted())
+    generatedInterceptionPending!!.resume(73)
+    runBlocking {
+        while (!completed) delay(1)
+    }
+
+    val ordinary = Continuation<Int>(interceptor) {}
+    println(ordinary.intercepted() === ordinary)
+    println("ordinary-calls=${interceptor.calls}")
+}
+
+private class InterceptedSourceBodyProbe : Continuation<String> {
+    override val context: CoroutineContext
+        get() = throw IllegalStateException("context must not be read")
+    override fun resumeWith(result: Result<String>) {
+        println(result.getOrThrow())
+    }
+}
+
+private suspend fun interceptedSourceBodyValue(): Int = 42
+
+private fun caseInterceptedSourceBodyIdentity() {
+    val source: Continuation<String> = InterceptedSourceBodyProbe()
+    println(source.intercepted() === source)
+    source.intercepted().resume("ok")
+    val completion = Continuation<Int>(EmptyCoroutineContext) { result ->
+        println(result.getOrThrow())
+    }
+    println(completion.intercepted() === completion)
+    val pending = (::interceptedSourceBodyValue).createCoroutineUnintercepted(completion)
+    println(pending.intercepted() === pending)
+    println(pending.intercepted() === pending.intercepted())
+    pending.intercepted().resume(Unit)
+}
+
 fun main() {
+    println("[intercepted_source_body_identity]")
+    caseInterceptedSourceBodyIdentity()
+    println("[generated_coroutine_interception]")
+    caseGeneratedCoroutineInterception()
+    println("[migrated_duration_factory_timeout]")
+    caseMigratedDurationFactoryTimeout()
+
+    println("[artifact_final_suspend_lambda_setter]")
+    caseArtifactFinalSuspendLambdaSetter()
+
+    println("[nested_dispatcher_results]")
+    caseNestedDispatcherResults()
+    println("[coroutine_executor_adapters]")
+    caseCoroutineExecutorAdapters()
     caseLaunchThisIsCoroutineScope()
     caseCoroutineThisSurvivesSuspension()
     caseCoroutineScopeMemberLaunchCollects()
@@ -417,8 +729,16 @@ fun main() {
     caseCallbackFlowAwaitCloseLaunch()
     caseProduceConsumeEachAndCasts()
     caseProduceLaunchInsideBlock()
+    println("[lowering_suspend_producer_actor]")
+    caseLoweringSuspendProducerActor()
     caseProducerFlowFromSuspendStateMachine()
     caseStoredSuspendReceiverTimeout()
+    println("[interface_default_method_assigns_through_captured_receiver_from_suspend_lambda]")
+    caseInterfaceDefaultMethodAssignsThroughCapturedReceiverFromSuspendLambda()
+    println("[deep_recursive_trampoline_keeps_stored_captured_entry]")
+    caseDeepRecursiveTrampolineKeepsStoredCapturedEntry()
+    println("[stored_receiver_value_retains_captures_through_suspend_parameter]")
+    caseStoredReceiverValueRetainsCapturesThroughSuspendParameter()
     caseNonpositiveDurationTimeout()
     caseCoroutineContextEmptyIdentity()
     runChannelCases()
@@ -426,4 +746,30 @@ fun main() {
     caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
     println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
     caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
+    println("[llvm_boxed_channel_close_callback]")
+    caseLLVMBoxedChannelCloseCallback()
+    println("[llvm_channel_receive_pointer]")
+    caseLLVMChannelReceivePointer()
+}
+
+
+private fun caseLLVMBoxedChannelCloseCallback() {
+    val channel = Channel<Int>(1)
+    var calls = 0
+    val callback: (Throwable?) -> Unit = { cause ->
+        calls++
+        println(cause == null)
+    }
+    channel.invokeOnClose(callback)
+    println(channel.close())
+    println(calls)
+}
+
+private fun caseLLVMChannelReceivePointer() = runBlocking {
+    val channel = Channel<Int>()
+    launch {
+        channel.send(42)
+        channel.close()
+    }
+    println(channel.receive())
 }

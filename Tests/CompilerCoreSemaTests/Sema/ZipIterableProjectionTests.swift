@@ -35,4 +35,25 @@ struct ZipIterableProjectionTests {
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
         }
     }
+
+    @Test
+    func zipTransformWithoutADeclarationIsUnresolved() throws {
+        let ctx = try semaContext(from: """
+        fun zipWithoutStdlib(left: List<Int>, right: List<String>): List<Int> =
+            left.zip(right) { a, b -> a }
+        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let ids = memberCallExprIDs(
+            named: "zip",
+            in: ast,
+            path: ctx.inputPath(),
+            ctx: ctx,
+            interner: ctx.interner
+        )
+        let id = try #require(ids.first)
+        #expect(ids.count == 1)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+        #expect(sema.bindings.callBinding(for: id) == nil)
+    }
 }
