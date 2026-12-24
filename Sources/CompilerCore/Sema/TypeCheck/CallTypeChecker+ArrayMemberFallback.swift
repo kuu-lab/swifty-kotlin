@@ -347,30 +347,6 @@ extension CallTypeChecker {
         return finalType
     }
 
-    private func inferArrayMemberIntArgument(
-        _ expression: ExprID,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        let argumentType = driver.inferExpr(
-            expression,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: sema.types.intType
-        )
-        driver.emitSubtypeConstraint(
-            left: argumentType,
-            right: sema.types.intType,
-            range: ctx.ast.arena.exprRange(expression),
-            solver: ConstraintSolver(),
-            sema: sema,
-            diagnostics: sema.diagnostics,
-            diagnosticCode: "KSWIFTK-SEMA-0473",
-            failureMessage: "Argument type mismatch."
-        )
-    }
-
     func isSupportedArrayMember(_ calleeName: InternedString, knownNames: KnownCompilerNames) -> Bool {
         knownNames.arrayFallbackMemberNames.contains(calleeName)
     }
@@ -381,7 +357,6 @@ extension CallTypeChecker {
     ) -> UInt8? {
         guard isSupportedArrayMember(calleeName, knownNames: knownNames) else { return nil }
         return switch calleeName {
-        case knownNames.copyOf: 3
         case knownNames.concatToString: 11
         default:
             nil

@@ -877,16 +877,25 @@ public func kk_list_iterator_hasPrevious(_ iterRaw: Int) -> Int {
 }
 
 @_cdecl("kk_list_iterator_previous")
-public func kk_list_iterator_previous(_ iterRaw: Int) -> Int {
-    guard let iter = runtimeListIteratorBox(from: iterRaw) else {
-        return 0
+public func kk_list_iterator_previous(
+    _ iterRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeExceptionCaughtSentinel) {
+        guard let iter = runtimeListIteratorBox(from: iterRaw) else {
+            return runtimeThrowIteratorExhausted(outThrown)
+        }
+        guard iter.isInSyncWithBackingCollection() else {
+            runtimeSetThrown(outThrown, runtimeAllocateConcurrentModificationException(message: nil))
+            return runtimeExceptionCaughtSentinel
+        }
+        guard listIteratorCanGoBack(iter) else {
+            return runtimeThrowIteratorExhausted(outThrown)
+        }
+        iter.index -= 1
+        iter.lastReturnedIndex = iter.index
+        return runtimeCollectionABIValue(iter.currentValue?(iter.index) ?? iter.values[iter.index])
     }
-    guard listIteratorCanGoBack(iter) else {
-        return 0
-    }
-    iter.index -= 1
-    iter.lastReturnedIndex = iter.index
-    return runtimeCollectionABIValue(iter.currentValue?(iter.index) ?? iter.values[iter.index])
 }
 
 @_cdecl("kk_list_iterator_nextIndex")
@@ -1626,8 +1635,16 @@ public func kk_collection_toArrayList(_ collRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_collection_toTypedArray")
-public func kk_collection_toTypedArray(_ collRaw: Int) -> Int {
-    let values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) ?? []
+public func kk_collection_toTypedArray(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    let values: [RuntimeValue]
+    if let outThrown {
+        guard let checked = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        values = checked
+    } else {
+        values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) ?? []
+    }
     let box = RuntimeArrayBox(length: values.count)
     box.values = values
     return registerRuntimeObject(box)

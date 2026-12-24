@@ -1,19 +1,44 @@
 import ParserProofs.ListViewModificationChecks
 
-namespace ParserProofs.Runtime.ListViewCheckTargetsFFI
+namespace ParserProofs.Runtime.ListViewMemberCheck
 
-open ParserProofs.ListViewCheckTargets
+structure Input where
+  bytes : ByteArray
+  ownerByteCount : UInt64
 
-@[export kswiftk_lean_list_view_member_needs_check]
-def memberCheck (owner member : String) : Bool :=
-  memberNeedsCheck owner member
+structure Result where
+  valid : Bool
+  needsCheck : Bool
 
-@[export kswiftk_lean_list_view_bridge_checks_itself]
-def bridgeCheck (bridge : String) : Bool :=
-  bridgeChecksItself bridge
+-- @describe word ParserProofs.Runtime.ListViewMemberCheck.run
+def run (input : Input) : Result := Id.run do
+  let split := input.ownerByteCount.toNat
+  if split > input.bytes.size then
+    return ⟨false, false⟩
+  let some owner := String.fromUTF8? (input.bytes.extract 0 split)
+    | return ⟨false, false⟩
+  let some member := String.fromUTF8? (input.bytes.extract split input.bytes.size)
+    | return ⟨false, false⟩
+  return ⟨true, ParserProofs.ListViewCheckTargets.memberNeedsCheck owner member⟩
 
-@[export kswiftk_lean_list_view_argument_needs_check]
-def argumentCheck (parameter : String) : Bool :=
-  argumentNeedsCheck parameter
+end ParserProofs.Runtime.ListViewMemberCheck
 
-end ParserProofs.Runtime.ListViewCheckTargetsFFI
+namespace ParserProofs.Runtime.ListViewABINameCheck
+
+structure Input where
+  bytes : ByteArray
+  isBridge : Bool
+
+structure Result where
+  valid : Bool
+  needsCheck : Bool
+
+-- @describe word ParserProofs.Runtime.ListViewABINameCheck.run
+def run (input : Input) : Result := Id.run do
+  let some name := String.fromUTF8? input.bytes
+    | return ⟨false, false⟩
+  return ⟨true, if input.isBridge then
+    ParserProofs.ListViewCheckTargets.bridgeChecksItself name
+  else ParserProofs.ListViewCheckTargets.argumentNeedsCheck name⟩
+
+end ParserProofs.Runtime.ListViewABINameCheck

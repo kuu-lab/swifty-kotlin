@@ -36,6 +36,7 @@ private fun case_associate_to_destinations() {
     val transform: (String) -> Pair<Char, Int> = { it.first() to it.length }
     val actual = words.associateTo(destination = mutableMapOf<Char, Number>(), transform = transform)
     println(actual)
+    println(words.associateTo(mutableMapOf()) { it to it.length })
     val fromExpectedType: MutableMap<String, Int> = words.associateTo(mutableMapOf()) { it to it.length }
     println(fromExpectedType)
     val returned = words.associateTo(destination = destination) { it.take(1) to it.length }
@@ -48,9 +49,34 @@ private fun case_associate_to_destinations() {
     println(absent?.associateTo(mutableMapOf<Char, Int>(), transform))
 }
 
+private class DestinationBag<T>(val item: T)
+
+private fun <T, R, L : MutableList<in R>> DestinationBag<T>.populate(
+    destination: L,
+    transform: (T) -> R
+): L {
+    destination.add(transform(item))
+    return destination
+}
+
+private fun acceptBroadResult(value: Any?) {
+    println(value)
+}
+
+private fun case_nested_factory_under_broad_context() {
+    val bag = DestinationBag("abc")
+    val result = bag.populate(mutableListOf()) { it.length }
+    result.add(25)
+    println(result)
+    acceptBroadResult(bag.populate(mutableListOf()) { it.length })
+    println(bag.populate(mutableListOf()) { it.length })
+}
+
 fun main() {
     println("[bundled_stdlib_collection_aggregates]")
     caseBundledStdlibCollectionAggregates()
     println("[associate_to_destinations]")
     case_associate_to_destinations()
+    println("[nested_factory_under_broad_context]")
+    case_nested_factory_under_broad_context()
 }

@@ -9,6 +9,15 @@ public open class BufferedReader : Reader {
     @KsSymbolName("__kk_buffered_reader_readLine")
     public external fun readLine(): String?
 
+    // KSwiftK compatibility members implemented by the existing native bridges.
+    // Stock Kotlin exposes readLines as a closing extension and iteration via
+    // lineSequence; these existing members keep their non-closing bridge contract.
+    @KsSymbolName("__kk_buffered_reader_readLines")
+    public external fun readLines(): List<out String>
+
+    @KsSymbolName("__kk_buffered_reader_iterator")
+    public external operator fun iterator(): Iterator<out String>
+
     @KsSymbolName("__kk_buffered_reader_ready")
     public external fun ready(): Boolean
 

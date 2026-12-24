@@ -17,7 +17,7 @@ struct InlineParameterUsageValidationTests {
             launchIt(block)
         }
         fun main() { use { } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
@@ -31,7 +31,7 @@ struct InlineParameterUsageValidationTests {
             Runner().launchIt(block)
         }
         fun main() { use { } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
@@ -43,7 +43,7 @@ struct InlineParameterUsageValidationTests {
             f()
         }
         fun main() { use { } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
@@ -54,7 +54,7 @@ struct InlineParameterUsageValidationTests {
             block.hashCode()
         }
         fun main() { use { } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
@@ -66,7 +66,7 @@ struct InlineParameterUsageValidationTests {
             inner(block)
         }
         fun main() { use { } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
@@ -78,7 +78,7 @@ struct InlineParameterUsageValidationTests {
             launchIt(block)
         }
         fun main() { use { } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
@@ -90,7 +90,7 @@ struct InlineParameterUsageValidationTests {
             inner(block)
         }
         fun main() { use { } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0450", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0450", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0450", in: ctx)
     }
 
@@ -102,7 +102,7 @@ struct InlineParameterUsageValidationTests {
             launchIt { block() }
         }
         fun main() { use { } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0450", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0450", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0450", in: ctx)
     }
 
@@ -146,7 +146,7 @@ struct InlineParameterUsageValidationTests {
             block.invoke()
         }
         fun main() { use { } }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -160,7 +160,7 @@ struct InlineParameterUsageValidationTests {
             builder.block()
         }
         fun main() { use(Builder()) { run() } }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -173,7 +173,7 @@ struct InlineParameterUsageValidationTests {
             inner { block() }
         }
         fun main() { use { } }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -187,7 +187,7 @@ struct InlineParameterUsageValidationTests {
             f()
         }
         fun main() { use { } }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -199,7 +199,7 @@ struct InlineParameterUsageValidationTests {
             launchIt { block() }
         }
         fun main() { use { } }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -211,7 +211,7 @@ struct InlineParameterUsageValidationTests {
             inner(block)
         }
         fun main() { use { } }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -223,7 +223,7 @@ struct InlineParameterUsageValidationTests {
             launchIt(block)
         }
         fun main() { }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
@@ -247,7 +247,7 @@ struct InlineParameterUsageValidationTests {
         ) {
             this.withError(transform, block)
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -266,7 +266,7 @@ struct InlineParameterUsageValidationTests {
         ) {
             this.withError(transform, block)
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -285,7 +285,7 @@ struct InlineParameterUsageValidationTests {
         ) {
             this.withError(transform, block)
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -306,7 +306,7 @@ struct InlineParameterUsageValidationTests {
         ) {
             this.withError(transform, block)
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -334,7 +334,7 @@ struct InlineParameterUsageValidationTests {
                 raise.withErrorExt(transform, block)
             }
             """,
-        ], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        ], includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -353,7 +353,7 @@ struct InlineParameterUsageValidationTests {
         ) {
             this.withError(transform, block)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0449", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0449", in: ctx)
     }
 
