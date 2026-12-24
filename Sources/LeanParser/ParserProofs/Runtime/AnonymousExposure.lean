@@ -1,4 +1,4 @@
-import ParserProofs.AnonymousExposure
+import ParserProofs.DeclarationTypePublicationPlans
 
 namespace ParserProofs.Runtime.AnonymousExposure
 
