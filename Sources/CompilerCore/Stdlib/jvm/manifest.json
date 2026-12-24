@@ -1400,6 +1400,12 @@
       "consumerIdentifiers": ["CharProgression", "CharRange"]
     },
     {
+      "path": "declarations/ListDefaultIndex.kt",
+      "virtualPath": "<kswiftk-jvm>/list-default-index.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/ListBuilders.kt",
       "virtualPath": "<kswiftk-jvm>/list-builders.kt",
       "excludeFromStdlibBuild": true,
