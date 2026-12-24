@@ -1,0 +1,273 @@
+import ParserProofs.FrontendLiterals
+import ParserProofs.ConstantFloatingPointComparison
+import ParserProofs.PlatformInterop
+import ParserProofs.PrefixUnaryDispatch
+
+section
+
+/- Original module: ComparableCharCompareToComponents. -/
+
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Tests.ComparableCharCompareTo
+
+open ParserProofs.ComparableCharCompareTo
+
+private def cleanFacts (safeCall receiverNullable : Bool) : Facts := {
+  singleArgument := true
+  compareToName := true
+  knownComparableCallee := true
+  receiverShape := .directName
+  receiverNonEscaping := true
+  safeCall := safeCall
+  receiverNullable := receiverNullable
+}
+
+example : route (cleanFacts false false) = .directPrimitiveCompare := by decide
+example : route (cleanFacts true false) = .nullMergedPrimitiveCompare := by decide
+example : unwrapReceiver (cleanFacts true true) = true := by decide
+example : unwrapReceiver (cleanFacts true false) = false := by decide
+example : usesNullableResult (cleanFacts true true) = true := by decide
+example : defersArgumentEvaluation (cleanFacts true true) = true := by decide
+example : usesNullableResult (cleanFacts false false) = false := by decide
+example : defersArgumentEvaluation (cleanFacts false false) = false := by decide
+
+example : route { cleanFacts false false with compareToName := false } = .fallback := by decide
+example : route { cleanFacts false false with knownComparableCallee := false } = .fallback := by decide
+example : route { cleanFacts false false with receiverShape := .other } = .fallback := by decide
+example : route { cleanFacts false false with receiverNonEscaping := false } = .fallback := by decide
+example : route { cleanFacts false false with singleArgument := false } = .fallback := by decide
+
+example : route { cleanFacts true true with receiverShape := .nullAssertedName } =
+    .nullMergedPrimitiveCompare := by decide
+example : receiverShapeFromCode 99 = .other := by decide
+example : routeCode .fallback = 0 := by decide
+example : routeCode .directPrimitiveCompare = 1 := by decide
+example : routeCode .nullMergedPrimitiveCompare = 2 := by decide
+
+end ParserProofs.Tests.ComparableCharCompareTo
+end
+
+section
+namespace ParserProofs.Tests.ComparableCharComponents
+
+open ParserProofs.ComparableCharComponents
+
+example : selectIndices 4 [(0, 1), (1, 2)] [] = [0, 1, 2, 3] := by decide
+example : selectIndices 4 [(0, 1), (1, 2), (2, 0)] [1] = [3] := by decide
+example : selectIndices 3 [(0, 1)] [2] = [0, 1] := by decide
+example : selectIndices 4 [(0, 1), (1, 2)] [2] = [3] := by decide
+example : selectIndices 5 [(2, 1), (0, 1), (3, 4)] [4] =
+    selectIndices 5 [(3, 4), (1, 2), (1, 0)] [4] := by decide
+
+end ParserProofs.Tests.ComparableCharComponents
+end
+
+end
+
+section
+
+/- Original module: ConstantFloatingPointComparison. -/
+
+namespace ParserProofs.Tests.ConstantFloatingPointComparison
+
+open ParserProofs.ConstantFloatingPointComparison
+
+theorem totalOrder_nan_equal {format : Format} {lhs rhs : UInt64}
+    (left : isNaN format lhs = true) (right : isNaN format rhs = true) :
+    totalOrder format lhs rhs = .eq := by
+  simp [totalOrder, left, right]
+
+theorem totalOrder_nan_last {format : Format} {lhs rhs : UInt64}
+    (left : isNaN format lhs = true) (right : isNaN format rhs = false) :
+    totalOrder format lhs rhs = .gt ∧ totalOrder format rhs lhs = .lt := by
+  simp [totalOrder, left, right]
+
+theorem ieee_nan_unordered {format : Format} {lhs rhs : UInt64}
+    (nan : (isNaN format lhs || isNaN format rhs) = true) :
+    order .ieee754 format lhs rhs = none := by
+  simp [order, nan]
+
+theorem unordered_only_matches_inequality (op : Comparison) :
+    op.matches none = true ↔ op = .notEqual := by
+  cases op <;> simp [Comparison.matches]
+
+theorem const_signed_zero_order (format : Format) :
+    order .constantEvaluation format format.signMask 0 = some .lt ∧
+    order .constantEvaluation format 0 format.signMask = some .gt := by
+  cases format <;> decide
+
+theorem ieee_signed_zero_equal (format : Format) :
+    order .ieee754 format format.signMask 0 = some .eq ∧
+    order .ieee754 format 0 format.signMask = some .eq := by
+  cases format <;> decide
+
+theorem infinities_bound_finite_endpoints (format : Format) (semantics : Semantics) :
+    let infinity := format.infinityMagnitude
+    let sign := format.signMask
+    order semantics format (sign ||| infinity) (sign ||| (infinity - 1)) = some .lt ∧
+    order semantics format (infinity - 1) infinity = some .lt ∧
+    order semantics format infinity infinity = some .eq := by
+  cases format <;> cases semantics <;> decide
+
+theorem smallest_subnormals_order (format : Format) (semantics : Semantics) :
+    order semantics format (format.signMask ||| 1) format.signMask = some .lt ∧
+    order semantics format 0 1 = some .lt := by
+  cases format <;> cases semantics <;> decide
+
+end ParserProofs.Tests.ConstantFloatingPointComparison
+
+end
+
+section
+
+/- Original module: PlatformNumericCases. -/
+
+section
+namespace ParserProofs.Tests.ConstantIntegerArithmetic
+
+open ParserProofs.ConstantIntegerArithmetic
+
+private theorem width_le (width : Width) : width.bits ≤ 64 := by
+  cases width <;> decide
+
+theorem result_in_signed_range {width : Width} {op : Operation}
+    {lhs rhs : BitVec 64} {result : BitVec width.bits}
+    (_ : evaluate width op lhs rhs = some result) :
+    -2 ^ (width.bits - 1) ≤ result.toInt ∧ result.toInt < 2 ^ (width.bits - 1) :=
+  ⟨BitVec.le_toInt result, BitVec.toInt_lt⟩
+
+private theorem narrow_wrapped (width : Width) (value : Int) :
+    (value.bmod (2 ^ 64)).bmod (2 ^ width.bits) = value.bmod (2 ^ width.bits) :=
+  Int.bmod_bmod_of_dvd (Nat.pow_dvd_pow _ (width_le width))
+
+theorem add_wraps (width : Width) (lhs rhs : BitVec 64) :
+    (evaluate width .add lhs rhs).map BitVec.toInt =
+      some ((lhs.toInt + rhs.toInt).bmod (2 ^ width.bits)) := by
+  simp only [evaluate, Option.map_some,
+    BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_add, narrow_wrapped]
+
+theorem subtract_wraps (width : Width) (lhs rhs : BitVec 64) :
+    (evaluate width .subtract lhs rhs).map BitVec.toInt =
+      some ((lhs.toInt - rhs.toInt).bmod (2 ^ width.bits)) := by
+  simp only [evaluate, Option.map_some,
+    BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_sub, narrow_wrapped]
+
+theorem multiply_wraps (width : Width) (lhs rhs : BitVec 64) :
+    (evaluate width .multiply lhs rhs).map BitVec.toInt =
+      some ((lhs.toInt * rhs.toInt).bmod (2 ^ width.bits)) := by
+  simp only [evaluate, Option.map_some,
+    BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_mul, narrow_wrapped]
+
+theorem fails_iff_zero_divisor (width : Width) (op : Operation) (lhs rhs : BitVec 64) :
+    evaluate width op lhs rhs = none ↔ rhs = 0 ∧ (op = .divide ∨ op = .remainder) := by
+  cases op <;> by_cases h : rhs = 0 <;> simp [evaluate, h]
+
+theorem division_truncates (width : Width) (lhs rhs : BitVec 64) (h : rhs ≠ 0) :
+    (evaluate width .divide lhs rhs).map BitVec.toInt =
+      some ((lhs.toInt.tdiv rhs.toInt).bmod (2 ^ width.bits)) := by
+  rw [evaluate, ite_eq_right h]
+  simp
+
+theorem remainder_truncates (width : Width) (lhs rhs : BitVec 64) (h : rhs ≠ 0) :
+    (evaluate width .remainder lhs rhs).map BitVec.toInt =
+      some ((lhs.toInt.tmod rhs.toInt).bmod (2 ^ width.bits)) := by
+  rw [evaluate, ite_eq_right h]
+  simp
+
+theorem shift_count_is_masked (width : Width) (rhs : BitVec 64) :
+    shiftCount width rhs = rhs.toNat &&& (width.bits - 1) := by
+  cases width
+  · exact (Nat.and_two_pow_sub_one_eq_mod rhs.toNat 5).symm
+  · exact (Nat.and_two_pow_sub_one_eq_mod rhs.toNat 6).symm
+
+theorem shift_count_in_range (width : Width) (rhs : BitVec 64) :
+    shiftCount width rhs < width.bits :=
+  Nat.mod_lt _ (by cases width <;> decide)
+
+theorem left_shift_wraps (width : Width) (lhs rhs : BitVec 64) :
+    (evaluate width .shl lhs rhs).map BitVec.toInt =
+      some ((lhs.toNat <<< shiftCount width rhs : Int).bmod (2 ^ width.bits)) := by
+  simp only [evaluate, Option.map_some,
+    BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_shiftLeft, narrow_wrapped]
+
+theorem arithmetic_shift_preserves_sign_before_narrowing (width : Width) (lhs rhs : BitVec 64) :
+    (evaluate width .shr lhs rhs).map BitVec.toInt =
+      some ((lhs.toInt >>> shiftCount width rhs).bmod (2 ^ width.bits)) := by
+  simp only [evaluate, Option.map_some,
+    BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_sshiftRight]
+
+theorem logical_shift_uses_operand_width (width : Width) (lhs rhs : BitVec 64) :
+    (evaluate width .ushr lhs rhs).map BitVec.toNat =
+      some ((lhs.toNat % (2 ^ width.bits)) >>> shiftCount width rhs) := by
+  simp [evaluate]
+
+theorem min_divided_by_minus_one (width : Width) :
+    (evaluate width .divide (BitVec.ofInt 64 (-2 ^ (width.bits - 1))) (-1)).map BitVec.toInt =
+      some (-2 ^ (width.bits - 1)) := by
+  cases width <;> decide
+
+theorem min_remainder_by_minus_one (width : Width) :
+    (evaluate width .remainder (BitVec.ofInt 64 (-2 ^ (width.bits - 1))) (-1)).map BitVec.toInt =
+      some 0 := by
+  cases width <;> decide
+
+end ParserProofs.Tests.ConstantIntegerArithmetic
+
+end
+
+section
+namespace ParserProofs.Tests.FloatingPointRangeContains
+
+open ParserProofs.FloatingPointRangeContains
+
+example : plan ⟨true, 10, 10, 10, 11, 0⟩ = .floatDirect := by decide
+example : plan ⟨true, 10, 11, 10, 11, 17⟩ = .promoteFloatBoundsInclusive := by decide
+example : plan ⟨true, 10, 11, 10, 11, 18⟩ = .promoteFloatBoundsExclusive := by decide
+example : plan ⟨true, 10, 11, 10, 11, 0⟩ = .truncateValueToFloat := by decide
+example : plan ⟨true, 10, 11, 10, 11, 19⟩ = .truncateValueToFloat := by decide
+example : plan ⟨true, 11, 10, 10, 11, 0⟩ = .doubleDirect := by decide
+example : plan ⟨true, 11, 11, 10, 11, 18⟩ = .doubleDirect := by decide
+example : plan ⟨true, 12, 10, 10, 11, 0⟩ = .none := by decide
+example : plan ⟨true, 10, 12, 10, 11, 0⟩ = .none := by decide
+example : plan ⟨false, 10, 10, 10, 11, 0⟩ = .none := by decide
+example : decodePlan (encodePlan .promoteFloatBoundsExclusive) = some .promoteFloatBoundsExclusive := by decide
+
+end ParserProofs.Tests.FloatingPointRangeContains
+
+end
+
+end
+
+section
+
+/- Original module: PrefixUnaryDispatch. -/
+
+namespace ParserProofs.Tests.PrefixUnaryDispatch
+
+open ParserProofs
+
+def bit (n : Nat) : Nat := 2 ^ n
+
+#eval puDispatch (bit 0) 0 == puActionAnnotated
+#eval puDispatch (bit 1) 0 == puActionDoubleNot
+#eval puDispatch (bit 2) (bit 7) == puActionPostfixOrPrimary
+#eval puDispatch (bit 2) (bit 8) == puActionPostfixOrPrimary
+#eval puDispatch (bit 2) 0 == puActionLogicalNot
+#eval puDispatch (bit 3) (bit 9) == puActionNegativeIntMin
+#eval puDispatch (bit 3) 0 == puActionUnaryMinus
+#eval puDispatch (bit 4) 0 == puActionUnaryPlus
+#eval puDispatch (bit 5) 0 == puActionPrefixMutation
+#eval puDispatch (bit 6) 0 == puActionPrefixMutation
+#eval puDispatch 0 0 == puActionPostfixOrPrimary
+
+theorem plusplus_selects_prefix_mutation :
+    puDispatch (bit 5) 0 = puActionPrefixMutation := by
+  decide
+
+end ParserProofs.Tests.PrefixUnaryDispatch
+
+end

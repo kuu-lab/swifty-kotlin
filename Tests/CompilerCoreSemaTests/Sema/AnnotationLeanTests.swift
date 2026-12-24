@@ -5,7 +5,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct AnnotationConstantLeanMigrationTests {
+struct AnnotationConstantEvaluationTests {
     private static let arrayFactories = """
         package kotlin
         fun <T> arrayOf(vararg elements: T): Array<T> = elements as Array<T>
@@ -202,7 +202,7 @@ struct AnnotationSymbolResolutionLeanTests {
 }
 
 @Suite(.serialized)
-struct AnnotationTypeArgumentPlanLeanMigrationTests {
+struct AnnotationTypeArgumentResolutionTests {
     private func semaContext(for source: String) throws -> CompilationContext {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
