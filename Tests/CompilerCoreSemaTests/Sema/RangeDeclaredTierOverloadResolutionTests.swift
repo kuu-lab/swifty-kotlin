@@ -76,4 +76,38 @@ struct RangeDeclaredTierOverloadResolutionTests {
             """,
         ], expecting: [.error("KSWIFTK-SEMA-0473", count: 3)])
     }
+
+    @Test
+    func preservesCanonicalRangeSourceBindingForScalarArguments() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange
+            fun IntRange.random(seed: Int): Int = seed
+            """,
+            """
+            fun typed(range: IntRange): Int = range.random(seed = 1)
+            fun literal(): Int = (1..3).random(seed = 1)
+            fun safe(range: IntRange?): Int? = range?.random(seed = 1)
+            """,
+        ])
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let callee = ctx.interner.intern("random")
+        var calls = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            switch expression {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                guard name == callee else { continue }
+            default:
+                continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: ExprID(rawValue: Int32(index))))
+            let declaration = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "ranges", "random"])
+            #expect(binding.parameterMapping == [0: 0])
+            calls += 1
+        }
+        #expect(calls == 3)
+    }
 }
