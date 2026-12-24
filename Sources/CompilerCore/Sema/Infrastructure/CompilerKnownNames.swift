@@ -2029,7 +2029,6 @@ package struct KnownCompilerNames {
             "first",
             "single",
             "transform",
-            "takeWhile",
             "dropWhile",
             "flatMapConcat",
             "flatMapMerge",
