@@ -577,7 +577,7 @@ func runtimeObjectEqualsOverride(
     return equals(lhs, rhs, outThrown) != 0
 }
 
-func runtimeObjectHashCodeOverride(_ value: Int) -> Int? {
+func runtimeObjectHashCodeOverride(_ value: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: value),
           let functionRaw = runtimeStorage.withMetadataLock({ state in
               state.objectHashCodeOverrides[UInt(bitPattern: ptr)]
@@ -589,7 +589,7 @@ func runtimeObjectHashCodeOverride(_ value: Int) -> Int? {
         functionRaw,
         to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
     )
-    return Int(Int32(truncatingIfNeeded: hashCode(value, nil)))
+    return Int(Int32(truncatingIfNeeded: hashCode(value, outThrown)))
 }
 
 func runtimeAnyObjectEquality(_ lhs: Int, _ rhs: Int) -> Bool? {

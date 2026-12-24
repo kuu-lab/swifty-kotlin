@@ -6563,6 +6563,8 @@ fun main() {
     caseUnsignedZipArrays()
     println("[seeded_range_random_and_random_or_null]")
     caseSeededRangeRandomAndRandomOrNull()
+    println("[deep_hash_checked_element]")
+    caseDeepHashCheckedElement()
     caseVirtualDispatch()
     println("[unsigned_array_by_throwing]")
     caseUnsignedArrayByThrowing()
@@ -6577,4 +6579,27 @@ private fun primitiveArrayReduceNonLocalReturn(): String {
         element
     }
     return "miss"
+}
+
+private class DeepHashThrowingElement {
+    override fun hashCode(): Int { throw IllegalStateException("deep hash callback") }
+}
+
+private class DeepHashCountingElement {
+    var calls = 0
+    override fun hashCode(): Int { calls++; return 7 }
+}
+
+private fun caseDeepHashCheckedElement() {
+    val counting = DeepHashCountingElement()
+    try {
+        println(arrayOf(arrayOf<Any?>(DeepHashThrowingElement(), counting)).contentDeepHashCode())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(counting, counting)).contentDeepHashCode())
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(null, counting)).contentDeepHashCode())
+    println(counting.calls)
 }
