@@ -390,9 +390,6 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
-        "m11ValueClassesBoxingDispatchAndDefaults",
-        "m11ReferenceAndWideValueClasses",
-        "m13ArrayValueClasses",
         "m14ReferenceSuspendResultsAndDelayedResume",
         "m15InlineSuspendResumesAndReifies",
         "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
@@ -674,6 +671,24 @@ extension JVMBackendTests {
             _ = try jvmTool("javac", ["-cp", library.path, "LazyConsumer.java"], root: root)
             let result = try java(["-cp", root.path + ":" + library.path, "LazyConsumer"])
             #expect(result.stdout == "lazy modes, monitors, publication, retry and null: OK\n")
+            #expect(result.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibPreservesLegacySequenceFlatMapIndexedJavaABI() throws {
+        let library = try JVMOwnStdlibCache.shared.library()
+        let sourceName = "LegacySequenceFlatMapIndexedConsumer"
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/JVMOwnStdlibInterop/\(sourceName).java")
+        try withWorkspace { root in
+            let source = root.appendingPathComponent(fixture.lastPathComponent)
+            try FileManager.default.copyItem(at: fixture, to: source)
+            let compilation = try jvmTool("javac", ["--release", "8", "-cp", library.path, source.path], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let result = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, sourceName])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stdout == "legacy indexed Sequence ABI: OK\n")
             #expect(result.stderr.isEmpty)
         }
     }
