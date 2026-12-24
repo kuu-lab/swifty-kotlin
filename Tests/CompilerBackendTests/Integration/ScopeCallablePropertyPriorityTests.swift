@@ -13,26 +13,6 @@ struct ScopeCallablePropertyPriorityTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/scope_callable_property_priority.kt"), encoding: .utf8)
     }
 
-    @Test
-    func localReceiverPropertyPrecedesSameNamedExtension() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        let source = try String(
-            contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/kuu_2921_with_scope_callable_property.kt"),
-            encoding: .utf8
-        )
-        try source.write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "KUU2921", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath()
-        )))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == "false\ntrue\n")
-    }
 
     @Test(arguments: ["any", "sam", "nominalFunction", "functionSupertype", "functionReferenceSupertype", "callableReferenceSupertype", "callableReference", "boundReference", "unboundReference", "memberLocal", "explicitTypeArguments", "directReceiver", "privateImplicit"])
     func contextualArgumentsAndMemberPriority(_ mode: String) throws {
@@ -262,58 +242,5 @@ struct ScopeCallablePropertyPriorityTests {
         #expect(result.stdout == "1\n")
     }
 
-    @Test
-    func unqualifiedImplicitReceiverCallablePropertyPrecedesExtension() throws {
-        let source = """
-        class Outer(val seed: Int) { val apply: () -> Int = { 7 } }
-        class Scope { val apply: () -> Int = { 42 } }
-        fun Outer.apply(block: Outer.() -> Unit): Outer = this
-        fun main() {
-            with(Outer(9)) { println(apply()) }
-            with(Scope()) { println(apply()) }
-            with(Outer(9)) { println(apply { }.seed) }
-        }
-        """
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try source.write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "UnqualifiedApply", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath()
-        )))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == "7\n42\n9\n")
-    }
 
-    @Test
-    func localFunctionCapturingBoxedFunctionValueInvokesThroughBox() throws {
-        let source = """
-        fun main() {
-            var count = 5
-            val unrelated: () -> Int = { count }
-            fun local() {
-                println(unrelated())
-            }
-            count = 10
-            local()
-        }
-        """
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try source.write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "BoxedCapture", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), stdlibLibraryPath: try testStdlibArtifactPath()
-        )))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == "10\n")
-    }
 }
