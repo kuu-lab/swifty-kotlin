@@ -31,6 +31,27 @@ struct CovariantFactoryCallbackInferenceTests {
     }
 
     @Test
+    func incompatibleProducerOverloadDoesNotWidenSeededCallback() throws {
+        _ = try semaContext(from: """
+            class Holder<out T>(val value: T)
+
+            fun <T : Any> build(seed: T?, next: (T) -> T?): Holder<T> =
+                Holder(next(seed!!) ?: seed)
+            fun <T : Any> build(seedFunction: () -> T?, next: (T) -> T?): Holder<T> =
+                build(seedFunction(), next)
+
+            fun body(seed: Int) {
+                val literal: Holder<Any> = build(1) { it + 1 }
+                val local: Holder<Any> = build(seed) { it + 1 }
+                val long: Holder<Any> = build(1L) { it + 1 }
+                val explicit: Holder<Any> = build<Int>(1) { it + 1 }
+                val contextual: Holder<Long> = build(1) { it + 1 }
+                val producer: Holder<Int> = build(seedFunction = { 1 }) { it + 1 }
+            }
+            """, includeStdlib: false)
+    }
+
+    @Test
     func contextualResultStillInformsOtherArguments() throws {
         _ = try semaContext(from: """
             \(Self.factories)

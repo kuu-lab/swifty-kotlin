@@ -35,6 +35,12 @@ struct SuspensionContext {
     var lambdas: [ExprID] = []
 }
 
+/// The receivers and DSL hiding belong to one lookup pass, not two walks.
+struct ImplicitReceiverLookupTower {
+    let entries: [(type: TypeID, symbol: SymbolID?)]
+    let hiddenReceiverTypes: Set<TypeID>
+}
+
 struct TypeInferenceContext: CustomStringConvertible {
     let ast: ASTModule
     let sema: SemaModule
@@ -1069,16 +1075,21 @@ struct TypeInferenceContext: CustomStringConvertible {
     }
 
     func dslHiddenImplicitReceiverTypes() -> Set<TypeID> {
+        implicitReceiverLookupTower().hiddenReceiverTypes
+    }
+
+    func implicitReceiverLookupTower() -> ImplicitReceiverLookupTower {
+        let entries = implicitReceiverMemberLookupEntries()
         var hidden: Set<TypeID> = []
         var nearerMarkers: Set<String> = []
-        for entry in implicitReceiverMemberLookupEntries() {
+        for entry in entries {
             let markers = collectDslMarkerAnnotations(for: entry.type)
             if !nearerMarkers.isDisjoint(with: markers) {
                 hidden.insert(entry.type)
             }
             nearerMarkers.formUnion(markers)
         }
-        return hidden
+        return ImplicitReceiverLookupTower(entries: entries, hiddenReceiverTypes: hidden)
     }
 
     var description: String {
