@@ -938,10 +938,9 @@ public func __kk_input_stream_read(_ streamRaw: Int, _ outThrown: UnsafeMutableP
     }
 }
 
-@_cdecl("__kk_input_stream_available")
-public func __kk_input_stream_available(_ streamRaw: Int) -> Int {
+func runtimeInputStreamAvailable(_ streamRaw: Int) -> Int {
     guard let stream = runtimeInputStreamBox(from: streamRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_available received invalid InputStream handle")
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: runtimeInputStreamAvailable received invalid InputStream handle")
     }
     return stream.available()
 }
@@ -1064,10 +1063,9 @@ public func __kk_input_stream_mark_supported(_ streamRaw: Int) -> Int {
     return kk_box_bool(stream.markSupported() ? 1 : 0)
 }
 
-@_cdecl("__kk_input_stream_close")
-public func __kk_input_stream_close(_ streamRaw: Int) -> Int {
+func runtimeInputStreamClose(_ streamRaw: Int) -> Int {
     guard let stream = runtimeInputStreamBox(from: streamRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_close received invalid InputStream handle")
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: runtimeInputStreamClose received invalid InputStream handle")
     }
     stream.close()
     return 0
