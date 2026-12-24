@@ -50,6 +50,38 @@ public class AtomicReferenceArray<T> {
 
     public fun length(): Int = size
 
+    public fun getAndUpdate(index: Int, transform: (T?) -> T?): T? {
+        while (true) {
+            val old: T? = loadAt(index)
+            val newValue: T? = transform(old)
+            if (compareAndSetAt(index, old, newValue)) return old
+        }
+    }
+
+    public fun updateAndGet(index: Int, transform: (T?) -> T?): T? {
+        while (true) {
+            val old: T? = loadAt(index)
+            val newValue: T? = transform(old)
+            if (compareAndSetAt(index, old, newValue)) return newValue
+        }
+    }
+
+    public fun getAndAccumulate(index: Int, x: T?, accumulator: (T?, T?) -> T?): T? {
+        while (true) {
+            val old: T? = loadAt(index)
+            val newValue: T? = accumulator(old, x)
+            if (compareAndSetAt(index, old, newValue)) return old
+        }
+    }
+
+    public fun accumulateAndGet(index: Int, x: T?, accumulator: (T?, T?) -> T?): T? {
+        while (true) {
+            val old: T? = loadAt(index)
+            val newValue: T? = accumulator(old, x)
+            if (compareAndSetAt(index, old, newValue)) return newValue
+        }
+    }
+
     public val size: Int
         get() = __kkAtomicRefArraySize()
 
