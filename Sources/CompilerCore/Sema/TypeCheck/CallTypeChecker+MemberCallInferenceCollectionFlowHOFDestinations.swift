@@ -307,7 +307,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // value or a named function returning a primitive. A lexical
             // overload may accept these values; ordinary applicability decides.
             // Preserve deferred destination inference and contextual callbacks.
-            if calleeName == knownNames.flatMapTo,
+            if calleeName == knownNames.flatMapTo || calleeName == knownNames.flatMapIndexedTo,
                !destinationNeedsDeferredInference,
                let (_, destinationSymbol) = resolveClassTypeSymbol(nonNullableDestinationType, sema: sema),
                destinationSymbol.fqName == knownNames.kotlinCollectionsMutableListFQName,

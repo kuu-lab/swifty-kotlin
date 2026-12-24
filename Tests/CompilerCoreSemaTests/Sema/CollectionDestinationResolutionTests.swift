@@ -81,28 +81,36 @@ extension CollectionDestinationResolutionTests {
         "fun invalid(xs: Set<Int>, dest: MutableList<Int>) = xs.flatMapTo(dest,1)",
         "fun invalid(xs: List<Int>, dest: MutableList<Int>, f:(Int)->Int) = xs.flatMapTo(dest,f)",
         "fun invalid(xs: Set<Int>, dest: MutableList<Int>, f:(Int)->Int) = xs.flatMapTo(dest,f)",
+        "fun invalid(xs: List<Int>, dest: MutableList<Int>) = xs.flatMapIndexedTo(dest,1)",
+        "fun invalid(xs: Set<Int>, dest: MutableList<Int>) = xs.flatMapIndexedTo(dest,1)",
+        "fun invalid(xs: List<Int>, dest: MutableList<Int>, f:(Int,Int)->Int) = xs.flatMapIndexedTo(dest,f)",
+        "fun invalid(xs: Set<Int>, dest: MutableList<Int>, f:(Int,Int)->Int) = xs.flatMapIndexedTo(dest,f)",
     ])
     func flatMapDestinationRequiresFlattenableTransform(source: String) throws {
         _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
-    @Test func flatMapDestinationPreservesSourceAndLexicalTransforms() throws {
+    @Test(arguments: [false, true])
+    func flatMapDestinationPreservesSourceAndLexicalTransforms(indexed: Bool) throws {
+        let member = indexed ? "flatMapIndexedTo" : "flatMapTo"
+        let params = indexed ? "Int,Int" : "Int"
+        let invoke = indexed ? "f(1,3)" : "f(3)"
         let ctx = try semaContext(from: """
             package probe
-            fun List<Int>.flatMapTo(dest: MutableList<Int>, a:Int): String = "list:"+a
-            fun Set<Int>.flatMapTo(dest: MutableList<Int>, f:(Int)->Int): String = "set:"+f(3)
-            fun a(xs: List<Int>, dest: MutableList<Int>, f:(Int)->List<Int>): MutableList<Int> =
-                xs.flatMapTo(dest,f)
-            fun b(xs: Set<Int>, dest: MutableList<Int>, f:(Int)->Iterable<Int>): MutableList<Int> =
-                xs.flatMapTo(dest,f)
-            fun l(xs: List<Int>, dest: MutableList<Int>): String = xs.flatMapTo(dest,3)
-            fun s(xs: Set<Int>, dest: MutableList<Int>, f:(Int)->Int): String = xs.flatMapTo(dest,f)
+            fun List<Int>.\(member)(dest: MutableList<Int>, a:Int): String = "list:"+a
+            fun Set<Int>.\(member)(dest: MutableList<Int>, f:(\(params))->Int): String = "set:"+\(invoke)
+            fun a(xs: List<Int>, dest: MutableList<Int>, f:(\(params))->List<Int>): MutableList<Int> =
+                xs.\(member)(dest,f)
+            fun b(xs: Set<Int>, dest: MutableList<Int>, f:(\(params))->Iterable<Int>): MutableList<Int> =
+                xs.\(member)(dest,f)
+            fun l(xs: List<Int>, dest: MutableList<Int>): String = xs.\(member)(dest,3)
+            fun s(xs: Set<Int>, dest: MutableList<Int>, f:(\(params))->Int): String = xs.\(member)(dest,f)
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
             guard case let .memberCall(_, name, _, _, _) = expression else { return false }
-            return ctx.interner.resolve(name) == "flatMapTo"
+            return ctx.interner.resolve(name) == member
         }
         var targets: [String] = []
         for call in calls {
@@ -111,8 +119,8 @@ extension CollectionDestinationResolutionTests {
             targets.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
         }
         #expect(targets.sorted() == [
-            "kotlin.collections.flatMapTo", "kotlin.collections.flatMapTo",
-            "probe.flatMapTo", "probe.flatMapTo",
+            "kotlin.collections.\(member)", "kotlin.collections.\(member)",
+            "probe.\(member)", "probe.\(member)",
         ])
     }
 }
