@@ -500,7 +500,7 @@ extension CallLowerer {
             )
         }
 
-        if let lowered = lowerLegacyPrimitiveConversionCall(
+        if let lowered = lowerPrimitiveMemberConversionCall(
             exprID,
             receiverExpr: receiverExpr,
             calleeNameStr: calleeNameStr,

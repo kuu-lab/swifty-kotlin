@@ -140,7 +140,7 @@ extension CallLowerer {
         return nil
     }
 
-    func lowerLegacyPrimitiveConversionCall(
+    func lowerPrimitiveMemberConversionCall(
         _ exprID: ExprID,
         receiverExpr: ExprID,
         calleeNameStr: String,
@@ -152,65 +152,31 @@ extension CallLowerer {
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        if args.isEmpty {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = sema.types.make(.primitive(.ubyte, .nonNull))
-            let ushortType = sema.types.make(.primitive(.ushort, .nonNull))
-            let byteType = sema.types.byteType
-            let shortType = sema.types.shortType
-            let charType = sema.types.charType
-            let floatType = sema.types.make(.primitive(.float, .nonNull))
-            let doubleType = sema.types.make(.primitive(.double, .nonNull))
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let rawNonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            let nonNullReceiverType = smartcastNarrowedPrimitiveType(of: rawNonNullReceiverType, sema: sema)
-                ?? rawNonNullReceiverType
-            let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-            let nonNullResultType = sema.types.makeNonNullable(resultType)
-            // The lowered receiver can still carry its erased/boxed
-            // representation (an `Any` slot holds e.g. a RuntimeCharBox
-            // after `x is Char`) while the bound type names a non-null
-            // primitive. Materialize the raw value so conversion callees —
-            // and the identity `.copy` below, which ABI lowering would
-            // otherwise map to the *result* type's unboxer — consume the
-            // primitive payload, not the box handle.
-            let conversionReceiverID = materializePrimitiveValue(
-                loweredReceiverID, toType: nonNullReceiverType, sema: sema,
-                arena: arena, instructions: &instructions
-            ) ?? loweredReceiverID
-            let calleeStr = calleeNameStr
-            let conversionCallee = primitiveMemberConversionCallee(
-                calleeStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
-                types: sema.types, interner: interner
-            )
-            if let callee = conversionCallee {
-                instructions.append(.call(callee: callee, arguments: [conversionReceiverID], result: result, canThrow: false))
-                return result
-            }
-            let isRepresentationPreservingConversion =
-                (calleeStr == "toLong" && nonNullReceiverType == ulongType && nonNullResultType == longType)
-                    || (calleeStr == "toULong" && nonNullReceiverType == longType && nonNullResultType == ulongType)
-                    || (calleeStr == "toInt" && nonNullReceiverType == charType && nonNullResultType == intType)
-                    || (calleeStr == "toInt" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == intType)
-                    || (calleeStr == "toLong" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == longType)
-                    || (calleeStr == "toShort" && nonNullReceiverType == byteType && nonNullResultType == shortType)
-            if ["toInt", "toUInt", "toLong", "toULong", "toFloat", "toDouble", "toByte", "toShort", "toUByte", "toUShort", "toChar"].contains(calleeStr),
-               nonNullReceiverType == nonNullResultType || isRepresentationPreservingConversion,
-               nonNullReceiverType == intType || nonNullReceiverType == longType
-               || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
-               || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
-               || nonNullReceiverType == byteType || nonNullReceiverType == shortType
-               || nonNullReceiverType == floatType || nonNullReceiverType == doubleType
-               || nonNullReceiverType == charType
-            {
-                instructions.append(.copy(from: conversionReceiverID, to: result))
-                return result
-            }
+        guard args.isEmpty else { return nil }
+        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
+        let rawNonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        let nonNullReceiverType = smartcastNarrowedPrimitiveType(of: rawNonNullReceiverType, sema: sema)
+            ?? rawNonNullReceiverType
+        let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
+        let nonNullResultType = sema.types.makeNonNullable(resultType)
+        guard let plan = primitiveMemberConversionPlan(
+            calleeNameStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
+            types: sema.types, interner: interner
+        ) else { return nil }
+
+        // Materialize the receiver's primitive payload rather than unboxing
+        // its erased box using the conversion's result type.
+        let conversionReceiverID = materializePrimitiveValue(
+            loweredReceiverID, toType: nonNullReceiverType, sema: sema,
+            arena: arena, instructions: &instructions
+        ) ?? loweredReceiverID
+        switch plan {
+        case let .runtime(callee):
+            instructions.append(.call(callee: callee, arguments: [conversionReceiverID], result: result, canThrow: false))
+        case .identity, .representationPreserving:
+            instructions.append(.copy(from: conversionReceiverID, to: result))
         }
-        return nil
+        return result
     }
 
     // A declared primitive member and an applicable source overload both
