@@ -59,6 +59,33 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testNullableFloatingStringParsersHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_string_toDoubleOrNull", "__kk_string_toFloatOrNull"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+            #expect(spec.returnTypeString == export.returnType)
+
+            let flat = try #require(RuntimeABISpec.byName[name + "_flat"])
+            #expect(!flat.isThrowing)
+            #expect(!flat.parameters.contains(where: \.isThrownResult))
+        }
+
+        for name in ["__kk_string_toDouble", "__kk_string_toFloat",
+                     "__kk_string_toDouble_flat", "__kk_string_toFloat_flat"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(spec.parameters.contains(where: \.isThrownResult))
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        }
+    }
+
+    @Test
     func testCdeclExportsAreDetectedWithEitherAttributeOrder() throws {
         let source = """
         @_cdecl("kk_test_after")
