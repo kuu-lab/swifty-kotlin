@@ -1,5 +1,7 @@
 // swiftlint:disable file_length
 
+import RuntimeABI
+
 extension CallLowerer {
     func memberExtensionOwnerSymbol(for callee: SymbolID, sema: SemaModule) -> SymbolID? {
         sema.symbols.memberExtensionOwnerSymbol(for: callee)
@@ -1368,7 +1370,6 @@ extension CallLowerer {
             // (KUU-1434).
             if bridgeCall.callee == interner.intern("__kk_list_chunked_transform")
                 || bridgeCall.callee == interner.intern("__kk_list_windowed_transform")
-                || bridgeCall.callee == interner.intern("__kk_list_zip_transform")
                 || bridgeCall.callee == interner.intern("__kk_list_zipWithNextTransform"),
                bridgeArguments.count >= 3,
                let transformArgExprID = sourceArgExprs.last
@@ -1756,37 +1757,30 @@ extension CallLowerer {
         }
 
         let callee: String
-        let canThrow: Bool
         switch (calleeName, argumentCount) {
         case (knownNames.chunked, 2):
             callee = "__kk_list_chunked"
-            canThrow = true
         case (knownNames.chunked, 4):
             callee = "__kk_list_chunked_transform"
-            canThrow = true
         case (knownNames.windowed, 4):
             callee = "__kk_list_windowed"
-            canThrow = true
         case (knownNames.windowed, 6):
             callee = "__kk_list_windowed_transform"
-            canThrow = true
         case (knownNames.zip, 2):
             guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
             callee = "__kk_list_zip"
-            canThrow = false
-        case (knownNames.zip, 4):
-            callee = "__kk_list_zip_transform"
-            canThrow = true
         case (knownNames.zipWithNext, 1):
             guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
             callee = "__kk_list_zipWithNext"
-            canThrow = false
         case (knownNames.zipWithNext, 3):
             callee = "__kk_list_zipWithNextTransform"
-            canThrow = true
         default:
             return nil
         }
+        let spec = RuntimeABISpec.byName[callee]
+        // A throwing effect requires the explicit exception-result slot at
+        // this runtime call site, rather than a second per-name flag table.
+        let canThrow = spec?.isThrowing == true && spec?.parameters.last?.isThrownResult == true
         return (interner.intern(callee), canThrow)
     }
 
