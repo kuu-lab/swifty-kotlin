@@ -21,6 +21,8 @@ public class AtomicBoolean {
         __kkAtomicBooleanStore(this, value)
     }
 
+    public override fun toString(): String = load().toString()
+
     public fun get(): Boolean = load()
 
     public fun set(value: Boolean) {
