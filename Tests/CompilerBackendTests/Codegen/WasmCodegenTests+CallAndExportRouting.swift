@@ -296,35 +296,53 @@ extension WasmCodegenTests {
 
     @Test
     func functionNameResolvesAndRunsWasmHelper() throws {
-        let arena = KIRArena()
-        let main = SymbolID(rawValue: 1)
-        let text = arena.appendExpr(.unit)
-        let needle = arena.appendExpr(.unit)
-        let zero = arena.appendExpr(.unit)
-        let index = arena.appendExpr(.unit)
-        let output = arena.appendExpr(.unit)
-        let address = arena.appendExpr(.unit)
-        let body: [KIRInstruction] = [
-            .constValue(result: text, value: .stringLiteral(interner.intern("xxneedle"))),
-            .constValue(result: needle, value: .stringLiteral(interner.intern("needle"))),
-            .constValue(result: zero, value: .intLiteral(0)),
-            .constValue(result: address, value: .externSymbolAddress(interner.intern("kk_fn_isInitialized_s٣__kotlin"))),
-            .call(symbol: nil, callee: interner.intern("kk_fn_indexOf$default_٣__kotlin"),
-                  arguments: [text, needle, zero, zero, zero], result: index,
-                  canThrow: false, thrownResult: nil),
-            .call(symbol: nil, callee: interner.intern("kk_any_to_string"),
-                  arguments: [index], result: output, canThrow: false, thrownResult: nil),
-            println(interner.intern("__kk_println_raw"), output),
-            .returnUnit,
-        ]
-        let function = makeFunction(symbol: main, name: "main", params: [], body: body)
-        let declaration = arena.appendDecl(.function(function))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
-        let bytes = try emit(module, entry: main)
-        let names = String(decoding: bytes, as: UTF8.self)
-        #expect(names.contains("$__kk_wasm_string_index_of"))
-        #expect(names.contains("$kk_lazy_is_initialized"))
-        if let run = try runUnderNode(bytes) {
+        func emitWithAddress(_ linkName: InternedString?) throws -> WasmEmissionResult {
+            let arena = KIRArena()
+            let main = SymbolID(rawValue: 1)
+            let text = arena.appendExpr(.unit)
+            let needle = arena.appendExpr(.unit)
+            let zero = arena.appendExpr(.unit)
+            let index = arena.appendExpr(.unit)
+            let output = arena.appendExpr(.unit)
+            var body: [KIRInstruction] = [
+                .constValue(result: text, value: .stringLiteral(interner.intern("xxneedle"))),
+                .constValue(result: needle, value: .stringLiteral(interner.intern("needle"))),
+                .constValue(result: zero, value: .intLiteral(0)),
+            ]
+            if let linkName {
+                let address = arena.appendExpr(.unit)
+                body.append(.constValue(result: address, value: .externSymbolAddress(linkName)))
+            }
+            body += [
+                .call(symbol: nil, callee: interner.intern("kk_fn_indexOf$default_٣__kotlin"),
+                      arguments: [text, needle, zero, zero, zero], result: index,
+                      canThrow: false, thrownResult: nil),
+                .call(symbol: nil, callee: interner.intern("kk_any_to_string"),
+                      arguments: [index], result: output, canThrow: false, thrownResult: nil),
+                println(interner.intern("__kk_println_raw"), output),
+                .returnUnit,
+            ]
+            let function = makeFunction(symbol: main, name: "main", params: [], body: body)
+            let declaration = arena.appendDecl(.function(function))
+            let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+            let diagnostics = DiagnosticEngine()
+            let result = try WasmEmitter().emitModule(
+                module: module, interner: interner, symbols: nil, types: nil,
+                entrySymbol: main, target: .wasmWASI, diagnostics: diagnostics
+            )
+            #expect(!diagnostics.hasError)
+            #expect(result.stubbedCallees.isEmpty)
+            return result
+        }
+
+        // The extern address, unlike an ordinary direct call, needs an
+        // initialized table element, regardless of the helper's debug name.
+        let direct = try emitWithAddress(nil)
+        let withAddress = try emitWithAddress(interner.intern("kk_fn_isInitialized_s٣__kotlin"))
+        let directElements = try wasmSection(9, in: direct.bytes)
+        let addressElements = try #require(try wasmSection(9, in: withAddress.bytes))
+        #expect(addressElements != directElements)
+        if let run = try runUnderNode(withAddress.bytes) {
             #expect(run.status == 0, "\(run.stderr)")
             #expect(run.stdout == "2\n")
         }
@@ -350,6 +368,138 @@ extension WasmCodegenTests {
             inner = String(inner[..<range.lowerBound])
         }
         return inner
+    }
+
+    @Test
+    func checkedCastsThrowTheKotlinExceptionType() throws {
+        guard nodePath() != nil else { return }
+        let source = """
+        class Cedar
+        class Fir
+        fun hard(value: Any?): Cedar = value as Cedar
+        fun soft(value: Any?): Cedar? = value as? Cedar
+        fun nullable(value: Any?): Cedar? = value as Cedar?
+        fun kind(value: Any): Int = when (value) {
+            is kotlin.ClassCastException -> 1
+            is kotlin.NullPointerException -> 2
+            else -> 0
+        }
+        fun failure(value: Any?): Int {
+            try { hard(value) }
+            catch (e: Throwable) { return kind(e) }
+            return 0
+        }
+        fun main(): Int {
+            val cedar = Cedar()
+            if (hard(cedar) !== cedar || soft(cedar) !== cedar) return 0
+            if (soft(Fir()) != null || nullable(null) != null) return 0
+            if (failure(Fir()) != 1 || failure(0) != 1 || failure(null) != 2) return 0
+            return 1
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-checked-cast-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmCheckedCast", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            // No stdlib build: provide only the classifier names for the
+            // objects produced by the real runtime exception constructors.
+            _ = context.sourceManager.addFile(
+                path: "/wasm-cast-test/kotlin/CastExceptionClassifiers.kt",
+                contents: Data("""
+                package kotlin
+                class ClassCastException
+                class NullPointerException
+                """.utf8), origin: .bundledStdlib
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let script = """
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            import { WASI } from "node:wasi";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            assert.equal(instance.exports.main(), 1n);
+            """
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let run = try #require(try runUnderNode(Array(bytes), script: script))
+            #expect(run.status == 0, "\(run.stderr)")
+        }
+    }
+
+    @Test
+    func copiesReferenceArrayStorageWithoutAliasingOrReboxing() throws {
+        guard nodePath() != nil else { return }
+        let source = """
+        enum class Entry { ZERO, ONE }
+        class Item
+        fun <T> capture(vararg values: T): Array<out T> = values
+        fun erase(values: Array<out Any>, index: Int): Any = values[index]
+        fun main(): Int {
+            val item = Item()
+            val source: Array<Any?> = arrayOf(item, null, 42)
+            val copy = capture(*source)
+            if (copy === source || copy.size != 3 || copy[0] !== item || copy[1] != null || copy[2] != 42) return 0
+            source[0] = "changed"
+            if (copy[0] !== item) return 0
+            val choices = Entry.values()
+            val copiedChoices = capture(*choices)
+            if (copiedChoices === choices || erase(copiedChoices, 1) !== erase(choices, 1)) return 0
+            val empty = arrayOf<Any?>()
+            val copiedEmpty = capture(*empty)
+            if (empty === copiedEmpty || copiedEmpty.size != 0) return 0
+            return 1
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-reference-array-copy-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmReferenceArrayCopy", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            _ = context.sourceManager.addFile(
+                path: "/wasm-array-copy-test/kotlin/ArrayOf.kt", contents: Data("""
+                package kotlin
+                @KsSymbolName("kk_array_of")
+                public external fun <T> arrayOf(vararg elements: T): Array<T>
+                """.utf8), origin: .bundledStdlib
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let script = """
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            import { WASI } from "node:wasi";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            assert.equal(instance.exports.main(), 1n);
+            """
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let result = try #require(try runUnderNode(Array(bytes), script: script))
+            #expect(result.status == 0, "\(result.stderr)")
+        }
     }
 
     @Test
