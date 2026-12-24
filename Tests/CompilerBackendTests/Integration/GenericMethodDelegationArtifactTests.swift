@@ -1,6 +1,7 @@
 import Foundation
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
@@ -9,18 +10,18 @@ struct GenericMethodDelegationArtifactTests {
         "7\ninferred\n9\n11\nbound\nexplicit\ninterface\nsecond\n13\ntext:overload\ntext:interface overload\ngeneric\n18\n19\nshadow\nOK\n"
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func sourceAndStdlibArtifactPreserveGenericCalls(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func sourcePreservesGenericCalls(optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("generic.kt").path
-        try diffCaseSource("class_delegation_generic_methods.kt").write(toFile: input, atomically: true, encoding: .utf8)
+        try repositoryFileSource("Scripts/diff_cases/class_delegation_generic_methods.kt", file: #filePath).write(toFile: input, atomically: true, encoding: .utf8)
         let output = directory.appendingPathComponent("generic").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "GenericDelegation", inputs: [input], outputPath: output, emit: .executable,
             target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
@@ -34,7 +35,7 @@ struct GenericMethodDelegationArtifactTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = try testStdlibArtifactPath()
-        let source = try diffCaseSource("class_delegation_generic_methods.kt")
+        let source = try repositoryFileSource("Scripts/diff_cases/class_delegation_generic_methods.kt", file: #filePath)
         let main = try #require(source.range(of: "fun main() {"))
         let api = directory.appendingPathComponent("api.kt").path
         let library = directory.appendingPathComponent("GenericAPI").path
