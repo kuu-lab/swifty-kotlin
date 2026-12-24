@@ -9,11 +9,10 @@ package kotlinx.coroutines.test
 import kotlin.internal.KsSymbolName
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 
-// KSP-1583: TestCoroutineScheduler is an opaque runtime-handle type (see
-// HeaderHelpers+SyntheticCoroutineRegistry.swift): the clock and scheduled
-// task queue live in `RuntimeTestScheduler` because scheduler state must be
-// reachable through a TestScope handle, and extension properties cannot
-// carry per-receiver state.
+// KSP-1583: the scheduler is an opaque runtime handle. The clock and task
+// queue remain in RuntimeTestScheduler; the Kotlin declaration owns only
+// the existing public constructor and has no Kotlin object storage.
+public class TestCoroutineScheduler @KsSymbolName("kk_test_scheduler_new") constructor()
 
 @KsSymbolName("kk_test_scheduler_current_time")
 private external fun kkTestSchedulerCurrentTime(scheduler: TestCoroutineScheduler): Long

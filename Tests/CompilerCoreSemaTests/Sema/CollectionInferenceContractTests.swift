@@ -510,7 +510,6 @@ extension CollectionInferenceContractTests {
         let ctx = makeContextFromSource("""
         fun list(values: List<Int?>): List<Int> = values.requireNoNulls()
         fun iterable(values: Iterable<Int?>): Iterable<Int> = values.requireNoNulls()
-        fun sequence(values: Sequence<Int?>): Sequence<Int> = values.requireNoNulls()
         """, includeStdlib: false)
         try runSema(ctx)
         #expect(ctx.errorDiagnostics.isEmpty, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")

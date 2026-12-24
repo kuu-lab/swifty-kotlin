@@ -1,157 +1,53 @@
 import Foundation
 
-enum SyntheticCharMemberReturnKind {
-    case boolean
-    case string
-    case char
-    case int
-    case double
-    case nullableInt
-    case nullableDouble
-    case charCategory
-    case charDirectionality
-
-    func typeID(
-        in types: TypeSystem,
-        charCategoryType: TypeID? = nil,
-        charDirectionalityType: TypeID? = nil
-    ) -> TypeID {
-        switch self {
-        case .boolean:
-            types.booleanType
-        case .string:
-            types.stringType
-        case .char:
-            types.charType
-        case .int:
-            types.intType
-        case .double:
-            types.doubleType
-        case .nullableInt:
-            types.make(.primitive(.int, .nullable))
-        case .nullableDouble:
-            types.make(.primitive(.double, .nullable))
-        case .charCategory:
-            charCategoryType ?? types.intType
-        case .charDirectionality:
-            charDirectionalityType ?? types.intType
-        }
-    }
-
-    func typeID(
-        in types: TypeSystem,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> TypeID {
-        typeID(
-            in: types,
-            charCategoryType: syntheticCharCategoryTypeID(
-                symbols: symbols,
-                types: types,
-                interner: interner
-            ),
-            charDirectionalityType: syntheticCharDirectionalityTypeID(
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        )
-    }
-
-    var stubTypeRef: SyntheticStubTypeRef {
-        switch self {
-        case .boolean:
-            .boolean
-        case .string:
-            .string
-        case .char:
-            .char
-        case .int:
-            .int
-        case .double:
-            .double
-        case .nullableInt:
-            .nullable(.int)
-        case .nullableDouble:
-            .nullable(.double)
-        case .charCategory:
-            .namedClass(["kotlin", "text", "CharCategory"])
-        case .charDirectionality:
-            .namedClass(["kotlin", "text", "CharDirectionality"])
-        }
-    }
-}
-
-struct SyntheticCharMemberSpec {
-    let name: String
-    let externalLinkName: String
-    let returnKind: SyntheticCharMemberReturnKind
-
-    var functionSpec: SyntheticFunctionStubSpec {
-        SyntheticFunctionStubSpec(
-            name: name,
-            externalLinkName: externalLinkName,
-            receiverType: .char,
-            returnType: returnKind.stubTypeRef
-        )
-    }
-}
-
-private let syntheticCharMemberSpecs: [SyntheticCharMemberSpec] = [
-    SyntheticCharMemberSpec(
+private let syntheticCharMemberSpecs: [SyntheticFunctionStubSpec] = [
+    SyntheticFunctionStubSpec(
         name: "toInt",
         externalLinkName: "kk_char_toInt",
-        returnKind: .int
+        receiverType: .char,
+        returnType: .int
     ),
-    SyntheticCharMemberSpec(
+    SyntheticFunctionStubSpec(
         name: "toDouble",
         externalLinkName: "kk_char_toDouble",
-        returnKind: .double
+        receiverType: .char,
+        returnType: .double
     ),
-    SyntheticCharMemberSpec(
+    SyntheticFunctionStubSpec(
         name: "toIntOrNull",
         externalLinkName: "kk_char_toIntOrNull",
-        returnKind: .nullableInt
+        receiverType: .char,
+        returnType: .nullable(.int)
     ),
-    SyntheticCharMemberSpec(
+    SyntheticFunctionStubSpec(
         name: "toDoubleOrNull",
         externalLinkName: "kk_char_toDoubleOrNull",
-        returnKind: .nullableDouble
+        receiverType: .char,
+        returnType: .nullable(.double)
     ),
-    SyntheticCharMemberSpec(
-        name: "isISOControl",
-        externalLinkName: "kk_char_isISOControl",
-        returnKind: .boolean
-    ),
-    SyntheticCharMemberSpec(
+    SyntheticFunctionStubSpec(
         name: "isTitleCase",
         externalLinkName: "kk_char_isTitleCase",
-        returnKind: .boolean
+        receiverType: .char,
+        returnType: .boolean
     ),
-    SyntheticCharMemberSpec(
-        name: "isJavaIdentifierPart",
-        externalLinkName: "kk_char_isJavaIdentifierPart",
-        returnKind: .boolean
-    ),
-    SyntheticCharMemberSpec(
-        name: "isJavaIdentifierStart",
-        externalLinkName: "kk_char_isJavaIdentifierStart",
-        returnKind: .boolean
-    ),
-    SyntheticCharMemberSpec(
+    SyntheticFunctionStubSpec(
         name: "code",
         externalLinkName: "kk_char_code",
-        returnKind: .int
+        receiverType: .char,
+        returnType: .int
     ),
-    SyntheticCharMemberSpec(
+    SyntheticFunctionStubSpec(
         name: "category",
         externalLinkName: "kk_char_category",
-        returnKind: .charCategory
+        receiverType: .char,
+        returnType: .namedClass(["kotlin", "text", "CharCategory"])
     ),
-    SyntheticCharMemberSpec(
+    SyntheticFunctionStubSpec(
         name: "directionality",
         externalLinkName: "kk_char_directionality",
-        returnKind: .charDirectionality
+        receiverType: .char,
+        returnType: .namedClass(["kotlin", "text", "CharDirectionality"])
     ),
 ]
 
@@ -187,48 +83,6 @@ private let syntheticCharCategoryEntries = [
     "INITIAL_QUOTE_PUNCTUATION",
     "FINAL_QUOTE_PUNCTUATION",
 ]
-
-func syntheticCharMemberSpec(named name: String) -> SyntheticCharMemberSpec? {
-    syntheticCharMemberSpecs.first { $0.name == name }
-}
-
-func syntheticCharCategoryTypeID(
-    symbols: SymbolTable,
-    types: TypeSystem,
-    interner: StringInterner
-) -> TypeID? {
-    guard let symbol = symbols.lookup(fqName: [
-        interner.intern("kotlin"),
-        interner.intern("text"),
-        interner.intern("CharCategory"),
-    ]) else {
-        return nil
-    }
-    return types.make(.classType(ClassType(
-        classSymbol: symbol,
-        args: [],
-        nullability: .nonNull
-    )))
-}
-
-func syntheticCharDirectionalityTypeID(
-    symbols: SymbolTable,
-    types: TypeSystem,
-    interner: StringInterner
-) -> TypeID? {
-    guard let symbol = symbols.lookup(fqName: [
-        interner.intern("kotlin"),
-        interner.intern("text"),
-        interner.intern("CharDirectionality"),
-    ]) else {
-        return nil
-    }
-    return types.make(.classType(ClassType(
-        classSymbol: symbol,
-        args: [],
-        nullability: .nonNull
-    )))
-}
 
 extension DataFlowSemaPhase {
     func registerSyntheticCharStubs(
@@ -278,7 +132,7 @@ extension DataFlowSemaPhase {
             parentSymbol: symbols.lookup(fqName: kotlinTextPkg)
         )
         registerSyntheticFunctionStubs(
-            syntheticCharMemberSpecs.map(\.functionSpec),
+            syntheticCharMemberSpecs,
             context: kotlinTextContext,
             symbols: symbols,
             types: types,

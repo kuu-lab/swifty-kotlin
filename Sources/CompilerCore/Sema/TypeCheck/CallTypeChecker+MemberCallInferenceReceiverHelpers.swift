@@ -680,17 +680,8 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.single:
-            guard args.isEmpty else {
-                return nil
-            }
-            let singleType = receiverElementType
-            let finalType = safeCall ? sema.types.makeNullable(singleType) : singleType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
         case knownNames.mapMember, knownNames.filter, knownNames.collect,
-             knownNames.flatMapConcat, knownNames.flatMapMerge:
+             knownNames.flatMapMerge:
             let lambdaArgIndex: Int
             if calleeName == knownNames.flatMapMerge && args.count == 2 {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
@@ -717,7 +708,7 @@ extension CallTypeChecker {
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [receiverElementType],
                 returnType: lambdaReturnType,
-                isSuspend: [knownNames.collect, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge].contains(calleeName),
+                isSuspend: [knownNames.collect, knownNames.mapMember, knownNames.filter, knownNames.flatMapMerge].contains(calleeName),
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {
@@ -733,7 +724,7 @@ extension CallTypeChecker {
                                                    let mappedType = sema.bindings.exprType(for: bodyExpr)
                 {
                     mappedType
-                } else if calleeName == knownNames.flatMapConcat || calleeName == knownNames.flatMapMerge,
+                } else if calleeName == knownNames.flatMapMerge,
                           case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[lambdaArgIndex].expr)
                 {
                     if let elem = sema.bindings.flowElementType(forExpr: bodyExpr) {

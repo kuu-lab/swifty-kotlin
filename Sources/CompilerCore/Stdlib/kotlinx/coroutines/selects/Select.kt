@@ -12,7 +12,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.SendChannel
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.__kkEnsureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.yield
 
@@ -213,7 +213,7 @@ public class SelectImplementation<R>(override val context: CoroutineContext) : S
     public suspend fun doSelect(): R {
         try {
             while (true) {
-                ensureActive()
+                __kkEnsureActive()
                 for (clause in clauses) {
                     if (clause.ready(clause.reg) && __kkSelectTrySelect(clause.reg) != 0) {
                         complete()

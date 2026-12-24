@@ -1,4 +1,4 @@
-import ParserProofs.ComparatorMemberInference
+import ParserProofs.HOFMemberInferencePlans
 
 namespace ParserProofs.Runtime.ComparatorMemberInference
 

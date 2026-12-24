@@ -1635,8 +1635,16 @@ public func kk_collection_toArrayList(_ collRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_collection_toTypedArray")
-public func kk_collection_toTypedArray(_ collRaw: Int) -> Int {
-    let values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) ?? []
+public func kk_collection_toTypedArray(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    let values: [RuntimeValue]
+    if let outThrown {
+        guard let checked = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        values = checked
+    } else {
+        values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) ?? []
+    }
     let box = RuntimeArrayBox(length: values.count)
     box.values = values
     return registerRuntimeObject(box)

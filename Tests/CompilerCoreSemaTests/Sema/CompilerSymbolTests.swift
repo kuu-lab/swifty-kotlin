@@ -9,7 +9,7 @@ struct WellKnownSymbolsTests {
 
     @Test
     func resolvesRepresentativeSymbolsByExactSymbolID() throws {
-        let (sema, interner) = try Self.fixture.shared()
+        let (sema, interner) = try Self.fixture.make(source: "fun noop() {}")
 
         let collectionCases: [([String], WellKnownCollectionFactory)] = [
             (["kotlin", "collections", "emptyList"], .emptyList),

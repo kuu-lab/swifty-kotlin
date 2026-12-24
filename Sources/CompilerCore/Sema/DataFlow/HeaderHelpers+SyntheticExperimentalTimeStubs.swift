@@ -159,36 +159,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let abstractDoubleTimeSourceSymbol = ensureClassSymbol(
-            named: "AbstractDoubleTimeSource",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.insertFlags([.abstractType, .synthetic], for: abstractDoubleTimeSourceSymbol)
-        symbols.setDirectSupertypes([withComparableMarksSymbol], for: abstractDoubleTimeSourceSymbol)
-        types.setNominalDirectSupertypes([withComparableMarksSymbol], for: abstractDoubleTimeSourceSymbol)
-
-        let abstractLongTimeSourceSymbol = ensureClassSymbol(
-            named: "AbstractLongTimeSource",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.insertFlags([.abstractType, .synthetic], for: abstractLongTimeSourceSymbol)
-        symbols.setDirectSupertypes([withComparableMarksSymbol], for: abstractLongTimeSourceSymbol)
-        types.setNominalDirectSupertypes([withComparableMarksSymbol], for: abstractLongTimeSourceSymbol)
-
-        let testTimeSourceSymbol = ensureClassSymbol(
-            named: "TestTimeSource",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.insertFlags([.synthetic], for: testTimeSourceSymbol)
-        symbols.setDirectSupertypes([abstractLongTimeSourceSymbol], for: testTimeSourceSymbol)
-        types.setNominalDirectSupertypes([abstractLongTimeSourceSymbol], for: testTimeSourceSymbol)
-
         let monotonicFQName = ensureExperimentalTimeNestedObject(
             named: "Monotonic",
             ownerSymbol: timeSourceSymbol,
