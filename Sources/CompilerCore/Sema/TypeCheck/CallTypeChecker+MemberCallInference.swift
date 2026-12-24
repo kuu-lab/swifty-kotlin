@@ -27,22 +27,6 @@ extension CallTypeChecker {
 
         markDeferredCollectionHOFLambdaIfNeeded(request)
 
-        defer {
-            if request.calleeStr == "firstNotNullOfOrNull", let transform = request.args.first,
-               let chosen = request.bindings.callBindings[request.id]?.chosenCallee,
-               request.symbols.isSourceBackedSymbol(chosen),
-               !request.symbols.isSyntheticStubSymbol(chosen),
-               let declaredReceiver = request.symbols.functionSignature(for: chosen)?.receiverType,
-               let receiverSymbol = driver.helpers.nominalSymbol(
-                   of: request.types.makeNonNullable(declaredReceiver), types: request.types
-               ),
-               request.symbols.symbol(receiverSymbol)?.fqName == [
-                   request.knownNames.kotlin, request.interner.intern("Array"),
-               ] {
-                request.bindings.unmarkCollectionHOFLambdaExpr(transform.expr)
-            }
-        }
-
         if let result = tryInferMemberCallWithoutReceiverSpecials(request, locals: &locals) {
             return enforceFunctionInvocationSyntax(request, result: result)
         }
@@ -354,18 +338,17 @@ extension CallTypeChecker {
             return false
         }
         var allowsSyntheticStub = false
-        switch interner.resolve(symbol.name) {
-        case "lastIndex", "indices", "javaClass":
+        let knownNames = KnownCompilerNames(interner: interner)
+        switch symbol.name {
+        case knownNames.lastIndex, knownNames.indices, knownNames.javaClass:
             break
-        case "java":
+        case knownNames.java:
             guard symbol.fqName == [
                 interner.intern("kotlin"), interner.intern("jvm"), interner.intern("java"),
             ] else { return false }
-        case "code", "category", "directionality":
+        case knownNames.code, knownNames.category, knownNames.directionality:
             guard signature.receiverType == sema.types.charType,
-                  symbol.fqName == [
-                      interner.intern("kotlin"), interner.intern("text"), symbol.name,
-                  ]
+                  symbol.fqName == knownNames.kotlinTextPackage + [symbol.name]
             else {
                 return false
             }

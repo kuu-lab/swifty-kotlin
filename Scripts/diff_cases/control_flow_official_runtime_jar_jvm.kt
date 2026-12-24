@@ -2,6 +2,9 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-jar
 
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
 private val officialLanguageJarResults = mutableListOf<String>()
 
 private fun <T> observeLanguageJarOfficial(actual: T) {
@@ -153,6 +156,24 @@ private fun caseGroupingByFoldToInlinesAndSupportsNonLocalReturn() {
     observeGroupingByFoldToInlinesAndSupportsNonLocalReturn(selectorTotal(listOf("a", "b")))
 }
 
+private fun caseDurationPlusValueClassAbiMatchesKotlinc() {
+    val sum = 30.seconds.plus(20.seconds)
+    observeLanguageJarOfficial(sum.inWholeSeconds)
+}
+
+private fun caseDurationPlusAssignValueClassAbiMatchesKotlinc() {
+    var duration = 30.seconds
+    duration += 20.seconds
+    observeLanguageJarOfficial(duration.inWholeSeconds)
+}
+
+private fun caseDurationNullablePlusValueClassAbiMatchesKotlincWithoutClasspath() {
+    val duration: Duration? = 30.seconds
+    observeLanguageJarOfficial(duration?.plus(20.seconds)?.inWholeSeconds)
+    val absent: Duration? = null
+    observeLanguageJarOfficial(absent?.plus(20.seconds)?.inWholeSeconds)
+}
+
 fun String.trimIndent(): String = "mine:" + this
 
 private fun caseKuu4734UserTextExtensionReferenceIsNotRedirected() {
@@ -176,7 +197,28 @@ private fun caseArrayWithIndexUsesUserDefinedExtension() {
     for ((index, value) in indexed) observeLanguageJarOfficial("$index:$value")
 }
 
+class OverloadedObjectReceiver
+interface OverloadedObjectValue { fun result(): Int }
+
+fun OverloadedObjectReceiver.transform(seed: Int, transform: (Int) -> Int): OverloadedObjectValue =
+    object : OverloadedObjectValue {
+        override fun result(): Int = transform(seed)
+    }
+
+fun OverloadedObjectReceiver.transform(seed: String, transform: (String) -> Int): OverloadedObjectValue =
+    object : OverloadedObjectValue {
+        override fun result(): Int = transform(seed)
+    }
+
+private fun caseOverloadedExtensionAnonymousObjectsHaveDistinctNames() {
+    val receiver = OverloadedObjectReceiver()
+    println(receiver.transform(3) { it + 4 }.result())
+    println(receiver.transform("abc") { it.length }.result())
+}
+
 fun main() {
+    println("[overloadedExtensionAnonymousObjectsHaveDistinctNames]")
+    caseOverloadedExtensionAnonymousObjectsHaveDistinctNames()
     println("[annotatedCatchParameterPreservesExceptionBinding]")
     officialLanguageJarResults.clear()
     caseAnnotatedCatchParameterPreservesExceptionBinding()
@@ -206,6 +248,25 @@ fun main() {
     caseMultilineElvisAfterTrailingLambda()
     check(officialLanguageJarResults == listOf(
         "value", "empty", "reference", "null"
+    ))
+    println("[durationPlusValueClassAbiMatchesKotlinc]")
+    officialLanguageJarResults.clear()
+    caseDurationPlusValueClassAbiMatchesKotlinc()
+    check(officialLanguageJarResults == listOf(
+        "50"
+    ))
+    println("[durationPlusAssignValueClassAbiMatchesKotlinc]")
+    officialLanguageJarResults.clear()
+    caseDurationPlusAssignValueClassAbiMatchesKotlinc()
+    check(officialLanguageJarResults == listOf(
+        "50"
+    ))
+    println("[durationNullablePlusValueClassAbiMatchesKotlincWithoutClasspath]")
+    officialLanguageJarResults.clear()
+    caseDurationNullablePlusValueClassAbiMatchesKotlincWithoutClasspath()
+    check(officialLanguageJarResults == listOf(
+        "50",
+        "null"
     ))
     println("[qualifiedKotlinUnitValuesUseJvmObjects]")
     rowsQualifiedKotlinUnitValuesUseJvmObjects.clear()
