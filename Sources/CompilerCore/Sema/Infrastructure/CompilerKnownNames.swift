@@ -1440,7 +1440,6 @@ package struct KnownCompilerNames {
         kotlinReflectKClassFQName = [kotlin, interner.intern("reflect"), interner.intern("KClass")]
         kotlinReflectKDeclarationContainerFQName = [kotlin, interner.intern("reflect"), interner.intern("KDeclarationContainer")]
         reusableSyntheticSourceBackedFQNames = Set([
-            ["kotlinx", "coroutines", "CoroutineName"],
             ["java", "io", "BufferedReader"],
             ["kotlin", "collections", "Iterator"],
             ["kotlin", "collections", "Map", "Entry"],

@@ -463,6 +463,20 @@ struct CoroutineNominalSourceTests {
 @Suite
 struct CoroutineNameSourceTests {
     @Test
+    func coroutineNameRequiresAVisibleDeclaration() throws {
+        let ctx = try semaContext(
+            from: "fun marker(): Int = 1",
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let name = ["kotlinx", "coroutines", "CoroutineName"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: name).isEmpty)
+        #expect(ctx.symbol("kotlin.coroutines.CoroutineContext") != nil)
+    }
+
+    @Test
     func indexedArgumentsUseCompanionTypesForUserDefinedKeys() throws {
         let ctx = try semaContext(from: """
         interface Key<E>
@@ -491,6 +505,7 @@ struct CoroutineNameSourceTests {
         fun name(element: CoroutineName): String = element.name
         fun elementKey(element: CoroutineName): CoroutineContext.Key<*> = element.key
         fun create(): CoroutineName = CoroutineName(name = "worker")
+        fun compose(left: CoroutineName, right: CoroutineContext): CoroutineContext = left + right
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -501,6 +516,10 @@ struct CoroutineNameSourceTests {
         #expect(nominals.count == 1)
         let nameSymbol = try #require(nominals.first)
         #expect(sema.symbols.isSourceBackedSymbol(nameSymbol))
+        #expect(sema.symbols.symbol(nameSymbol)?.declSite != nil)
+        #expect(sema.symbols.lookupAll(fqName: fqName).allSatisfy {
+            sema.symbols.symbol($0)?.kind != .function
+        })
         let elementSymbol = try #require(ctx.symbol("kotlin.coroutines.CoroutineContext.Element"))
         #expect(sema.symbols.directSupertypes(for: nameSymbol).contains(elementSymbol))
         #expect(sema.symbols.nominalLayout(for: elementSymbol)?.vtableSize == 3)
