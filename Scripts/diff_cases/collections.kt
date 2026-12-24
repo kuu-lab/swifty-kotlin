@@ -4278,6 +4278,20 @@ private fun caseMapMapNotNullFiltersNulls() {
     println(result)
 }
 
+private fun case_projected_map_nullable_mapping() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight", 9 to "n")
+    val order = mutableListOf<Number>()
+    val mapped: List<Int> = source.mapNotNull(transform = { order.add(it.key); it.value?.length })
+    println(mapped)
+    println(order)
+    println(exit_map_nullable_mapping(source))
+}
+
+private fun exit_map_nullable_mapping(source: Map<out Number, String?>): String {
+    source.mapNotNull { if (it.value == null) return "nonlocal:${it.key}"; it.value?.length }
+    return "ordinary"
+}
+
 private fun caseMapMapNotNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.mapNotNull { "${it.key}:${it.value}" }
@@ -4425,6 +4439,25 @@ private fun caseDeclaredMapContainsKey() {
     println(missing?.containsKey(key = 3))
     println(lexicalMapContainsKeyControl(raw))
     println(raw.containsValue("seven"))
+}
+
+private fun lexicalMapGetOrElseControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getOrElse(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrElse(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrElse() {
+    val input: Map<Int, String?> = linkedMapOf(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrElse(key = 7, defaultValue = ::fallback))
+    println(input.getOrElse(defaultValue = { fallback() }, key = 2))
+    println(input.getOrElse(9) { fallback() })
+    val optional: Map<Int, String?>? = null
+    println(optional?.getOrElse(7) { fallback() })
+    println(evaluations)
+    println(lexicalMapGetOrElseControl(input))
+    println(listOf(2, 7).getOrElse(5) { it + 1 })
 }
 
 private fun caseMapMaxByOrNullEmptyMap() {
@@ -7307,6 +7340,8 @@ fun main() {
     caseDeclaredMapAsIterable()
     println("[MapMapNotNullFiltersNulls]")
     caseMapMapNotNullFiltersNulls()
+    println("[projected_map_nullable_mapping]")
+    case_projected_map_nullable_mapping()
     println("[MapMapNotNullEmptyMap]")
     caseMapMapNotNullEmptyMap()
     println("[declared_map_contains]")
@@ -7323,6 +7358,8 @@ fun main() {
     caseDeclaredMapGetOrDefault()
     println("[declared_map_contains_key]")
     caseDeclaredMapContainsKey()
+    println("[declared_map_get_or_else]")
+    caseDeclaredMapGetOrElse()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

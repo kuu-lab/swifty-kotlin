@@ -1505,7 +1505,6 @@ package struct KnownCompilerNames {
             "asSequence",
             "toList",
             "toCollection",
-            "reversed",
             "sorted",
             "shuffled",
             "distinctBy",
@@ -1550,7 +1549,6 @@ package struct KnownCompilerNames {
         mapMembers = Set([
             "iterator",
             "filter",
-            "getOrElse",
             "getOrPut",
             "putAll",
         ].map { interner.intern($0) })
@@ -1561,7 +1559,6 @@ package struct KnownCompilerNames {
             "reduceTo",
             "zip",
             "toList",
-            "reversed",
             "asReversed",
             "sorted",
             "distinctBy",
@@ -1603,7 +1600,6 @@ package struct KnownCompilerNames {
             "sortedDescending",
             "sortedWith",
             "shuffled",
-            "reversed",
             "asReversed",
             "distinctBy",
         ].map { interner.intern($0) })
@@ -1661,7 +1657,6 @@ package struct KnownCompilerNames {
             "toString",
         ].map { interner.intern($0) })
         collectionHOFNames = Set([
-            "map",
             "forEach",
             "flatMap",
             "flatMapIndexed",
@@ -1989,7 +1984,6 @@ package struct KnownCompilerNames {
             "collectLatest",
             "first",
             "single",
-            "transform",
             "flatMapConcat",
             "flatMapMerge",
             "flatMapLatest",

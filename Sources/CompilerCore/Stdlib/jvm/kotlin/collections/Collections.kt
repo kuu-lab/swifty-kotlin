@@ -62,14 +62,6 @@ public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
     return result
 }
 
-public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        for (nestedElement in element) result.add(nestedElement)
-    }
-    return result
-}
-
 public fun <T> List<T>.takeLast(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return emptyList<T>()
@@ -119,13 +111,6 @@ public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
     }
     return result
 }
-public fun <T> Iterable<T>.asSequence(): kotlin.sequences.Sequence<T> {
-    val source = this
-    return object: kotlin.sequences.Sequence<T> {
-        override fun iterator(): Iterator<T> = source.iterator()
-    }
-}
-
 public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
 
 public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
