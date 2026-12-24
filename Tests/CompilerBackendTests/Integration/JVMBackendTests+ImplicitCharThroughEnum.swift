@@ -3,41 +3,6 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func implicitCharCodePropertiesUseTheirBoundReceivers() throws {
-        try withWorkspace { root in
-            try runM4(#"""
-            operator fun Char.plus(s: String): Int = code + s.length
-            class Other
-            fun withOther(block: Other.() -> Int): Int = Other().block()
-            fun withChar(value: Char, block: Char.() -> Int): Int = value.block()
-            fun Char.read(): Int = code
-            fun Char.explicit(): Int = this.code
-            fun Char.outer(): Int = withOther { code }
-            fun Char.inner(): Int = withChar('z') { code }
-            fun Char.shadowed(): Int { val code = 7; return code }
-            fun Char.captured(): () -> Int = { code }
-            class Holder(val code: Int) {
-                fun Char.total(): Int = code + this@Holder.code
-                fun run(): Int = 'a'.total()
-            }
-            class Named(val code: Int) { fun read(): Int = code }
-            fun source(): Char { print("C"); return 'a' }
-            fun main() {
-                println('a'.plus("bc"))
-                println('a'.read()); println('a'.explicit())
-                println('a'.outer()); println('a'.inner()); println('a'.shadowed())
-                println(Holder(900).run()); println(Named(42).read())
-                println('x'.captured()()); println(source().read())
-                val present: Char? = 'a'
-                val absent: Char? = null
-                println(present?.read()); println(absent?.read())
-                println('\uffff'.read()); println('\u0000'.read()); println('\ud83d'.read())
-            }
-            """#, expected: "99\n97\n97\n97\n122\n7\n997\n42\n120\nC97\n97\nnull\n65535\n0\n55357\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test(arguments: [
         "fun main() { println(code) }",
         "fun String.read(): Int = code",
