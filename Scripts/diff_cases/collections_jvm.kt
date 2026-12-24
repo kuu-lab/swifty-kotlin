@@ -1883,6 +1883,24 @@ private fun caseMapPlusPairCollections() {
     println(empty.plus(pairs = emptySequence<Pair<Int, String?>>()))
 }
 
+private class ArraySortedKey(val label: String, val rank: Int) {
+    override fun toString(): String = label
+}
+
+private fun caseArraySortedSets() {
+    val source: Array<out Int> = arrayOf(3, 1, 3, 2)
+    val natural = source.toSortedSet()
+    println("natural=$natural:${natural.first()}:${natural.last()}:${source.toList()}")
+    val first = ArraySortedKey("first", 2)
+    val second = ArraySortedKey("second", 2)
+    val low = ArraySortedKey("low", 1)
+    val order: Comparator<Any> = Comparator { a, b -> (b as ArraySortedKey).rank.compareTo((a as ArraySortedKey).rank) }
+    val values: Array<out ArraySortedKey> = arrayOf(first, second, low)
+    val sorted = values.toSortedSet(comparator = order)
+    println("comparator=$sorted:${sorted.first() === first}:${sorted.comparator() === order}")
+    println("empty=${emptyArray<Int>().toSortedSet()}")
+}
+
 private fun caseJvmArrayComponents() {
     val refs = arrayOf<String?>("a", null, "c", "d", "e")
     println(listOf(refs.component1(), refs.component2(), refs.component3(), refs.component4(), refs.component5()))
@@ -2363,6 +2381,8 @@ fun main() {
     caseJvmSequenceMinusOperators()
     println("[sequence_minus_laziness]")
     caseJvmSequenceMinusLaziness()
+    println("[array_sorted_sets]")
+    caseArraySortedSets()
     println("[array_components]")
     caseJvmArrayComponents()
     println("[ordinary_nested_array_flatten]")
