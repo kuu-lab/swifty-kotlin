@@ -1,4 +1,4 @@
-import ParserProofs.FunctionShapeAdaptation
+import ParserProofs.LambdaConversionPlans
 
 namespace ParserProofs.Runtime.ContextualFunctionConversion
 
