@@ -2,7 +2,7 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFAggregateAndSortCases(locals: inout LocalBindings) -> TypeID? {
-        if checker.requiresDeclaredSequenceReductionValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+        if checker.requiresDeclaredReductionValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
             didReturnNil = true
             return nil
         }
