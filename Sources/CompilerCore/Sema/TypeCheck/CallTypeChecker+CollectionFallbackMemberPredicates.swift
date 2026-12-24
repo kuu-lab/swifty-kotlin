@@ -123,10 +123,10 @@ extension CallTypeChecker {
             return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
         if memberName == knownNames.getOrElse {
-            return isListReceiver || isMapReceiver
+            return isMapReceiver
         }
         if memberName == knownNames.minus {
-            return isMapReceiver || isListReceiver || isSetReceiver
+            return isListReceiver || isSetReceiver
         }
         if mapOnlyMembers.contains(memberName) {
             return isMapReceiver
@@ -241,7 +241,7 @@ extension CallTypeChecker {
             knownNames.asReversed, knownNames.sorted,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
              knownNames.firstOrNull, knownNames.lastOrNull,
-             knownNames.toMutableList, knownNames.sum, knownNames.average,
+             knownNames.toMutableList,
              knownNames.requireNoNulls:
             return argCount == 0
         case knownNames.joinToString:
@@ -299,11 +299,9 @@ extension CallTypeChecker {
         case knownNames.plus:
             return isMapReceiver && argCount == 1
         case knownNames.minus:
-            return (isMapReceiver || isListReceiver || isSetReceiver) && argCount == 1
+            return (isListReceiver || isSetReceiver) && argCount == 1
         case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed:
             return argCount == 2
-        case knownNames.slice:
-            return argCount == 1
         case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
             return argCount == 1
         case knownNames.windowed:
@@ -398,7 +396,7 @@ extension CallTypeChecker {
 
     /// KUU-4330: Map members admitted by the synthetic fallback
     /// (`contains`/`containsKey`/`containsValue`/`getValue`/`getOrDefault`/
-    /// `getOrElse`/`getOrPut`/`putAll`/`plus`/`minus`) are not in
+    /// `getOrElse`/`getOrPut`/`putAll`/`plus`) are not in
     /// `sourceBackedCollectionMemberNames`, so they bind here before regular
     /// overload resolution without consulting their real `K`/`V` parameter
     /// signatures — `map.containsValue(2..4)` compiled even though kotlinc
@@ -420,7 +418,7 @@ extension CallTypeChecker {
         guard [
             knownNames.containsKey, knownNames.containsValue, knownNames.getValue,
             knownNames.getOrDefault, knownNames.getOrElse, knownNames.getOrPut,
-            knownNames.putAll, knownNames.plus, knownNames.minus,
+            knownNames.putAll, knownNames.plus,
         ].contains(memberName) else {
             return true
         }
@@ -476,16 +474,6 @@ extension CallTypeChecker {
             nullability: .nonNull
         )))
 
-        var minusKeyCollectionShapes: [TypeID] = []
-        for fqName in [
-            knownNames.kotlinCollectionsIterableFQName,
-            knownNames.kotlinArrayFQName,
-            knownNames.kotlinSequenceFQName,
-        ] {
-            if let shape = nominalArgumentType(fqName, arguments: [.out(keyType)]) {
-                minusKeyCollectionShapes.append(shape)
-            }
-        }
         var plusPairCollectionShapes: [TypeID] = []
         if let pairArgumentType {
             for fqName in [
@@ -516,7 +504,6 @@ extension CallTypeChecker {
                     }
                 case knownNames.fromLabel where memberName == knownNames.putAll:
                     return mapArgumentType.map { [$0] } ?? []
-                case knownNames.keysLabel where memberName == knownNames.minus: return minusKeyCollectionShapes
                 case knownNames.pairLabel where memberName == knownNames.plus:
                     return pairArgumentType.map { [$0] } ?? []
                 case knownNames.mapMember where memberName == knownNames.plus:
@@ -540,8 +527,6 @@ extension CallTypeChecker {
                 return [defaultValueFunctionType]
             case (knownNames.putAll, 0):
                 return mapArgumentType.map { [$0] } ?? []
-            case (knownNames.minus, 0):
-                return [keyType] + minusKeyCollectionShapes
             case (knownNames.plus, 0):
                 return plusUnlabeledShapes
             default:

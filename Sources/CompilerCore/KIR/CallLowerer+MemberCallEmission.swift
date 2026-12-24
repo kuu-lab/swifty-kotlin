@@ -398,6 +398,7 @@ extension CallLowerer {
         calleeName: InternedString,
         chosenCallee: SymbolID?,
         prependReceiverForUnresolvedCollectionCall: Bool,
+        sourceArgumentCount: Int? = nil,
         sema: SemaModule,
         interner: StringInterner,
         arguments: inout [KIRExprID]
@@ -451,9 +452,9 @@ extension CallLowerer {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
-        if sequenceReceiverOnlyCompatibilityCallee(
+        if sequenceMemberCompatibilityCallee(
             memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
-            sourceArgumentCount: arguments.count, sema: sema, interner: interner
+            sourceArgumentCount: sourceArgumentCount ?? arguments.count, sema: sema, interner: interner
         ) != nil {
             arguments.insert(loweredReceiverID, at: 0)
             return

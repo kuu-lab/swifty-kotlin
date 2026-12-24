@@ -1,4 +1,4 @@
-import ParserProofs.AssignmentOverloadEligibility
+import ParserProofs.AssignmentCallPlans
 import ParserProofs.Runtime.CoroutineGCRuntime
 
 namespace ParserProofs.Runtime.AssignmentOverloadEligibility
