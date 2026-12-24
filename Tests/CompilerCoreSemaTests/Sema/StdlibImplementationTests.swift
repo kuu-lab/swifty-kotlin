@@ -33,11 +33,27 @@ struct AbstractListOpenMemberTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil,
+                                             allowDefaultStdlibLibrary: false)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
             let ast = try #require(ctx.ast)
+            let collectionPkg = ["kotlin", "collections"].map(ctx.interner.intern)
+            for (name, variance) in [("AbstractCollection", TypeVariance.out), ("AbstractMutableCollection", .invariant),
+                                     ("AbstractList", .out), ("AbstractMutableList", .invariant)] {
+                let namePath = collectionPkg + [ctx.interner.intern(name)]
+                let nominal = try #require(sema.symbols.lookupNominal(fqName: namePath))
+                #expect(sema.symbols.isSourceBackedSymbol(nominal))
+                #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+                #expect(sema.types.nominalTypeParameterVariances(for: nominal) == [variance])
+                let constructors = sema.symbols.lookupAll(fqName: namePath + [ctx.interner.intern("<init>")])
+                    .filter { sema.symbols.symbol($0)?.kind == .constructor }
+                let ctor = try #require(constructors.first)
+                #expect(constructors.count == 1)
+                #expect(sema.symbols.isSourceBackedSymbol(ctor))
+                #expect(sema.symbols.symbol(ctor)?.visibility == .protected)
+            }
             let fqName = ["kotlin", "collections", "AbstractList"].map(ctx.interner.intern)
             let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
             let listFQName = ["kotlin", "collections", "List"].map(ctx.interner.intern)

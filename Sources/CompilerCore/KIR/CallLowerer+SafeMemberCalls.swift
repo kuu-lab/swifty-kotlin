@@ -245,7 +245,18 @@ extension CallLowerer {
             return result
         }
 
-        if calleeStr == "cancel",
+        // A selected user extension owns its safe call as well as its
+        // ordinary call. The general safe-call route preserves null short
+        // circuiting, result type and the declaration's argument signature.
+        let hasSelectedContextCancelDeclaration = calleeStr == "cancel" && (
+            sema.bindings.callBindings[exprID].map { binding in
+                let selected = binding.chosenCallee
+                return sema.symbols.isSourceBackedSymbol(selected)
+                    && !sema.symbols.isSyntheticStubSymbol(selected)
+                    && sema.symbols.functionSignature(for: selected)?.receiverType != nil
+            } ?? false
+        )
+        if calleeStr == "cancel", !hasSelectedContextCancelDeclaration,
            isCoroutineContextReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
             let nonNullLabel = driver.ctx.makeLoopLabel()
@@ -280,12 +291,9 @@ extension CallLowerer {
             return nullableResult
         }
 
-        let selectedNumericCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee
-        // As with a selected numeric extension, a declared primitive member
-        // owns its call rather than using the compatibility operator table.
         let selectsUserNumericExtension = selectsUserNumericExtension(
-            calleeStr, chosenCallee: selectedNumericCallee, sema: sema, interner: interner
-        ) || hasOrdinaryPrimitiveMemberSelection(selectedNumericCallee, sema: sema, interner: interner)
+            calleeStr, chosenCallee: sema.bindings.callBinding(for: exprID)?.chosenCallee, sema: sema, interner: interner
+        )
         if !selectsUserNumericExtension, args.count == 1,
            calleeStr == "mod"
         {

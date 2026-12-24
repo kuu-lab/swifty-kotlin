@@ -14,7 +14,7 @@ import Testing
             abstract val value: Int
             abstract var mutable: Int
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)], includeStdlib: false)
 
         for name in ["f", "value", "mutable"] {
             #expect(ctx.diagnostics.diagnostics.contains {
@@ -51,7 +51,7 @@ import Testing
                 abstract fun f(): Int
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)], includeStdlib: false)
 
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-MODIFIER-CONFLICT"
@@ -68,7 +68,7 @@ import Testing
             abstract val value: Int
             abstract var mutable: Int
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError)
     }

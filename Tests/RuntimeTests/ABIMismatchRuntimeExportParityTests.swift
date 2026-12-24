@@ -623,6 +623,26 @@ struct ABIMismatchRuntimeExportParityTests {
         return exports.sorted { $0.name < $1.name }
     }
 
+    @Test
+    func testChannelAndDispatcherViewAllocationAreNonthrowing() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for (name, arity) in [("kk_channel_create", 1), ("__kk_dispatcher_limited_parallelism", 3)] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == Array(repeating: RuntimeABICType.intptr.rawValue, count: arity))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        // Suspend/send/receive contracts are independent of allocation.
+        for name in ["kk_channel_send", "kk_channel_receive"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        }
+    }
+
     private func runtimeExportedABIs(in source: String, sourcePath: String) throws -> [RuntimeExportedABI] {
         let concretePatterns = [
             #"@_cdecl\("([^"]+)"\)\s*(?:@discardableResult\s*)?(?:public\s+)?func\s+[A-Za-z0-9_]+\s*\((.*?)\)\s*(?:->\s*([^{\n]+))?"#,
@@ -698,6 +718,23 @@ struct ABIMismatchRuntimeExportParityTests {
             let swiftType = normalizedSwiftType(String(parameter[typeStart...]))
             return try cTypeString(forSwiftType: swiftType, source: source)
         }
+    }
+
+    @Test
+    func testKClassMemberRegistrationHasNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_kclass_register_member", "__kk_kclass_register_member_extension"] {
+            let registration = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!registration.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(registration.parameterTypeStrings == export.parameterTypes)
+            #expect(registration.returnTypeString == export.returnType)
+        }
+        let cast = try #require(RuntimeABISpec.byName["__kk_kclass_cast"])
+        #expect(cast.isThrowing)
+        let hasThrownResult = cast.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
     }
 
     private func normalizedSwiftType(_ type: String) -> String {
