@@ -418,7 +418,16 @@ struct TypeCheckHelpers {
         if let entryType = mapEntryElementType(for: iterableType, sema: sema, interner: interner) {
             return entryType
         }
-        if let arrayElement = arrayElementType(for: iterableType, sema: sema, interner: interner) {
+        // The generic element helper also extracts the first type argument
+        // from arbitrary classes. A type argument alone is not an iterator
+        // convention. Keep the bootstrap route only for nominal iterable
+        // receivers and arrays; ordinary operator resolution precedes this.
+        let classifier = ReceiverClassifier(sema: sema, interner: interner)
+        if classifier.isArrayLikeType(iterableType)
+            || classifier.isIterableSubtypeType(iterableType)
+            || classifier.isSequenceSubtypeType(iterableType),
+           let arrayElement = arrayElementType(for: iterableType, sema: sema, interner: interner)
+        {
             return arrayElement
         }
         if let customElement = customIteratorElementType(for: iterableType, sema: sema, interner: interner) {
