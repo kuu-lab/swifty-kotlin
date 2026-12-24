@@ -241,6 +241,26 @@ private fun case_sequence_factories_source_backed() {
     println(generateSequence(nullSeed) { it + 1 }.toList())
 }
 
+private fun case_sequence_flat_transforms() {
+    var visits = 0
+    val input = sequenceOf(1, 2, 3)
+    val toSequence: (Int) -> Sequence<String> = { n -> visits++; if (n == 1) emptySequence() else sequenceOf("s$n", "e$n") }
+    val toList: (Int) -> Iterable<String> = { n -> visits++; if (n == 1) emptyList() else listOf("l$n", "e$n") }
+    val seq = input.flatMap(toSequence)
+    val list = input.flatMap(toList)
+    println(visits)
+    println(seq.take(1).toList())
+    println(visits)
+    println(list.take(2).toList())
+    println(visits)
+    println(seq.toList())
+    println(visits)
+    println(sequenceOf(emptySequence<Int>(), sequenceOf(1, 2), sequenceOf(3)).flatten().toList())
+    println(sequenceOf(emptyList<Int>(), listOf(1, 2), listOf(3)).flatten().toList())
+    println(input.flatMap { sequenceOf(it, -it) }.toList())
+    println(input.flatMap { listOf(it, -it) }.toList())
+}
+
 private fun case_sequence_forEach_flatMap() {
     sequenceOf(1, 2, 3).forEach { print(it) }
     println()
@@ -656,6 +676,29 @@ private fun case_sequence_selector_extrema() {
     for (m in 0..3) println(escapeSequenceSelectorExtrema(sequenceOf("escape", "other"), m))
 }
 
+private class NullableExtremaKey(val label: String, val rank: Int) {
+    override fun toString(): String = label
+}
+
+private fun caseSequenceComparatorNullableExtrema() {
+    val first = NullableExtremaKey("first", 2)
+    val second = NullableExtremaKey("second", 2)
+    val low = NullableExtremaKey("low", 1)
+    val data = listOf(first, second, low)
+    var trace = ""
+    val comparator: Comparator<NullableExtremaKey> = Comparator { a, b -> trace += "${a.label}:${b.label};"; a.rank.compareTo(b.rank) }
+    val biggest = data.asSequence().maxWithOrNull(comparator)
+    println("max=$biggest:${biggest === first}:$trace")
+    trace = ""
+    val smallest = data.asSequence().minWithOrNull(comparator)
+    println("min=$smallest:${smallest === low}:$trace")
+    trace = ""
+    println("empty=${emptySequence<NullableExtremaKey>().minWithOrNull(comparator)}:single=${sequenceOf(first).maxWithOrNull(comparator)}:$trace")
+    val nullable = sequenceOf("b", null, "a")
+    val order: Comparator<String?> = Comparator { a, b -> (a ?: "").compareTo(b ?: "") }
+    println("nullable=${nullable.minWithOrNull(order)}:${nullable.maxWithOrNull(order)}")
+}
+
 private fun case_sequence_sorted_descending() {
     println(sequenceOf(3, 1, 2, 1).sortedDescending().toList())
     println(sequenceOf("b", "a", "c").sortedDescending().toList())
@@ -955,6 +998,25 @@ private fun case_sequence_views_laziness_and_once() {
     println(rejectSecond(shortOnce))
 }
 
+private class GroupingSequenceTrace : Sequence<String> {
+    var trace = ""
+    override fun iterator(): Iterator<String> {
+        trace += "iterator;"
+        return listOf("ab", "c", "de").iterator()
+    }
+}
+
+private fun caseSequenceGroupingBy() {
+    val source = GroupingSequenceTrace()
+    var keys = ""
+    val grouped = source.groupingBy { value -> keys += "$value;"; value.length }
+    println("before=${source.trace}:$keys")
+    println("counts=${grouped.eachCount()}:${source.trace}:$keys")
+    println("again=${grouped.eachCount()}:${source.trace}:$keys")
+    val empty = emptySequence<String>().groupingBy { error("unexpected") }
+    println("empty=${empty.eachCount()}")
+}
+
 private fun case_sequence_materialization() {
     val source: Sequence<String?> = sequenceOf("b", null, "a", "b")
     val list = source.toMutableList()
@@ -1015,6 +1077,8 @@ fun main() {
     case_sequence_identity_view()
     println("[sequence_scalar_terminals]")
     case_sequence_scalar_terminals()
+    println("[sequence_grouping_by]")
+    caseSequenceGroupingBy()
     println("[sequence_materialization]")
     case_sequence_materialization()
     println("[sequence_views_laziness_and_once]")
@@ -1041,6 +1105,8 @@ fun main() {
     case_sequence_inline_find()
     println("[sequence_factories_source_backed]")
     case_sequence_factories_source_backed()
+    println("[sequence_flat_transforms]")
+    case_sequence_flat_transforms()
     println("[sequence_forEach_flatMap]")
     case_sequence_forEach_flatMap()
     println("[sequence_contains]")
@@ -1075,6 +1141,8 @@ fun main() {
     case_sequence_sorted_by_descending()
     println("[sequence_selector_extrema]")
     case_sequence_selector_extrema()
+    println("[sequence_comparator_nullable_extrema]")
+    caseSequenceComparatorNullableExtrema()
     println("[sequence_sorted_descending]")
     case_sequence_sorted_descending()
     println("[sequence_sum]")

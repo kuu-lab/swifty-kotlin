@@ -1,7 +1,7 @@
 import Init.Data.BitVec.Lemmas
 import Init.Omega
 import ParserProofs.FrontendOperators
-import ParserProofs.OverrideVisibility
+import SemaProofs.InheritedMemberPlans
 
 namespace ParserProofs.CollectionFallbackElement
 

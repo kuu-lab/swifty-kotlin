@@ -1,4 +1,4 @@
-import ParserProofs.StringHOFInference
+import ParserProofs.HOFMemberInferencePlans
 
 namespace ParserProofs.Runtime.StringHOFInference
 

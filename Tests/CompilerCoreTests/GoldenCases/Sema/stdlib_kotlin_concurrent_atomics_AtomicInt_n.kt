@@ -2,7 +2,7 @@
 
 package golden.sema
 
-import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.*
 
 fun atomicIntIncrementAndFetch(atomic: AtomicInt): Int = atomic.incrementAndFetch()
 
