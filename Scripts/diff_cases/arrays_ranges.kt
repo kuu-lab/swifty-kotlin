@@ -6079,6 +6079,29 @@ private fun caseArrayGroupByTo() {
     println(absent?.groupByTo(mutableMapOf(), key))
 }
 
+private class DeepEqualsThrowingElement {
+    override fun equals(other: Any?): Boolean { throw IllegalStateException("deep equals callback") }
+    override fun hashCode(): Int = 1
+}
+
+private class DeepEqualsNullElement {
+    override fun equals(other: Any?): Boolean = other == null
+    override fun hashCode(): Int = 0
+}
+
+private fun caseDeepEqualsCheckedElement() {
+    val left = arrayOf(arrayOf<Any?>(DeepEqualsThrowingElement()))
+    for (right in listOf(arrayOf(arrayOf<Any?>(DeepEqualsThrowingElement())), arrayOf(arrayOf<Any?>(null)))) {
+        try {
+            println(left.contentDeepEquals(right))
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+    }
+    println(left.contentDeepEquals(left))
+    println(arrayOf(arrayOf<Any?>(DeepEqualsNullElement())).contentDeepEquals(arrayOf(arrayOf<Any?>(null))))
+}
+
 fun main() {
     println("[array_group_by_to]")
     caseArrayGroupByTo()
@@ -6569,6 +6592,8 @@ fun main() {
     println("[unsigned_array_by_or_null]")
     caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
+    println("[deep_equals_checked_element]")
+    caseDeepEqualsCheckedElement()
 }
 
 private fun primitiveArrayReduceNonLocalReturn(): String {
