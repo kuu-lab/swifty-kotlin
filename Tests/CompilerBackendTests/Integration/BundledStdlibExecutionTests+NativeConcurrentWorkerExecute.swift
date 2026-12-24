@@ -177,13 +177,35 @@ extension BundledStdlibExecutionTests {
 
             import kotlin.native.concurrent.Worker
 
+            import kotlin.native.concurrent.executeAfter
+
+            fun Worker.forward(delay: Long, operation: () -> Unit) {
+                executeAfter(delay, operation)
+            }
+
             fun main() {
                 val worker = Worker.start()
-                worker.executeAfter(0L) { println("ran") }
-                worker.requestTermination(true)
+                try {
+                    try {
+                        worker.executeAfter(-1L) { println("unexpected explicit operation") }
+                        println("missing explicit exception")
+                    } catch (failure: IllegalArgumentException) {
+                        println(failure.message)
+                    }
+                    try {
+                        worker.forward(-2L) { println("unexpected implicit operation") }
+                        println("missing implicit exception")
+                    } catch (failure: IllegalArgumentException) {
+                        println(failure.message)
+                    }
+                    // Preserve the original positive trailing-lambda path.
+                    worker.executeAfter(0L) { println("ran") }
+                } finally {
+                    worker.requestTermination(true).result
+                }
             }
             """,
-            expectedOutput: "ran\n"
+            expectedOutput: "Timeout parameter must be non-negative\nTimeout parameter must be non-negative\nran\n"
         )
     }
 }

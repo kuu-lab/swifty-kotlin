@@ -1159,6 +1159,26 @@ extension CallLowerer {
             return [loweredArguments[0], loweredArguments[1]] + producerArgs + jobArgs
         }
 
+        // The bundled Worker.executeAfter validates its delay before calling
+        // the private external bridge. Both syntactic receiver forms must
+        // forward the operation as the four-slot runtime ABI
+        // (worker, delay, fnPtr, closureRaw), never a boxed function value.
+        if externalLinkName == "kk_worker_execute_after",
+           loweredArguments.count == 3,
+           originalArgs.count == 2 || originalArgs.count == 3,
+           let operation = originalArgs.last
+        {
+            let operationArgs = makeClosureThunkExpandedArguments(
+                loweredArgID: loweredArguments[2],
+                argExprID: operation.expr,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                instructions: &instructions
+            )
+            return Array(loweredArguments.prefix(2)) + operationArgs
+        }
+
         guard loweredArguments.count == originalArgs.count else {
             return loweredArguments
         }

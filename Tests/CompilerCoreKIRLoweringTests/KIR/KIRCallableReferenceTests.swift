@@ -493,6 +493,51 @@ struct KIRErasedBridgeChecksTests {
 }
 
 @Suite
+struct WorkerExecuteAfterClosureAdapterTests {
+    @Test(arguments: [false, true])
+    func forwardedOperationUsesRuntimeFunctionAndEnvironment(includeReceiverInSourceArguments: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let functionType = fixture.types.make(.functionType(FunctionType(
+            params: [], returnType: fixture.types.unitType,
+            isSuspend: false, nullability: .nonNull
+        )))
+        let range = makeRange()
+        let receiverSource = appendTypedExpr(.nameRef(fixture.interner.intern("worker"), range),
+            type: fixture.types.anyType, fixture: fixture)
+        let delaySource = appendTypedExpr(.intLiteral(1, range),
+            type: fixture.types.longType, fixture: fixture)
+        let operationSource = appendTypedExpr(.nameRef(fixture.interner.intern("operation"), range),
+            type: functionType, fixture: fixture)
+        let receiver = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let delay = fixture.kirArena.appendTemporary(type: fixture.types.longType)
+        let operation = fixture.kirArena.appendTemporary(type: functionType)
+        let bridge = defineSemanticSymbol(in: fixture, kind: .function,
+            fqName: ["kotlin", "native", "concurrent", "__kkWorkerExecuteAfter"])
+        fixture.symbols.setExternalLinkName("kk_worker_execute_after", for: bridge)
+        let originalArgs = (includeReceiverInSourceArguments ? [CallArgument(expr: receiverSource)] : [])
+            + [CallArgument(expr: delaySource), CallArgument(expr: operationSource)]
+        var instructions: [KIRInstruction] = []
+        let expanded = fixture.driver.callLowerer.appendClosureArgumentsIfNeeded(
+            [receiver, delay, operation], originalArgs: originalArgs,
+            chosenCallee: bridge, sema: fixture.sema, arena: fixture.kirArena,
+            interner: fixture.interner, instructions: &instructions
+        )
+        try #require(expanded.count == 4)
+        #expect(expanded.prefix(2).elementsEqual([receiver, delay]))
+        let calls = kirCalls(in: instructions)
+        try #require(calls.count == 2)
+        #expect(calls.map(\.arguments) == [[operation], [operation]])
+        #expect(calls.map(\.callee) == [
+            fixture.interner.intern("kk_function_value_fn_ptr"),
+            fixture.interner.intern("kk_function_value_closure_raw"),
+        ])
+        #expect(calls[0].result == expanded[2])
+        #expect(calls[1].result == expanded[3])
+        #expect(calls.allSatisfy { !$0.canThrow && $0.thrownResult == nil })
+    }
+}
+
+@Suite
 struct FutureInvokeClosureAdapterTests {
     @Test(arguments: [false, true])
     func callbackExpandsToFunctionAndEnvironment(knownCallable: Bool) throws {
