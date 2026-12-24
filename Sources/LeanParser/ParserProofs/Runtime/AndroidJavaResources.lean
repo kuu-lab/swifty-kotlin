@@ -1,4 +1,4 @@
-import ParserProofs.AndroidJavaResources
+import ParserProofs.AndroidArchiveResources
 
 namespace ParserProofs.Runtime.AndroidJavaResources
 
