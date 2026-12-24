@@ -2189,6 +2189,107 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func stringPaddingUsesUtf16LengthAndRejectsNegativeTargets() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 80)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
+                  thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        for (index, text) in ["ab", "é😀", " \t é😀 \t ", "", "é"].enumerated() {
+            let literal = KIRExprKind.stringLiteral(interner.intern(text))
+            let value = arena.appendExpr(literal)
+            var body: [KIRInstruction] = [.constValue(result: value, value: literal)]
+            // A byte-sliced string can have a legacy header length in bytes.
+            let input = index == 2 ? call("__kk_wasm_string_trim", [value], &body) : value
+            body.append(.returnValue(input))
+            function(Int32(index + 1), "input\(index)", [], body)
+        }
+        let parameters = (0..<3).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
+        for (index, name) in ["__kk_wasm_string_pad_start", "__kk_wasm_string_pad_end"].enumerated() {
+            let arguments = parameters.map { arena.appendExpr(.symbolRef($0.symbol)) }
+            var body: [KIRInstruction] = zip(arguments, parameters).map {
+                .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+            }
+            body.append(.storeGlobal(value: int(0), symbol: lastError))
+            let thrown = arena.appendExpr(.unit)
+            let result = call(name, arguments, &body, thrown: thrown)
+            body.append(.storeGlobal(value: thrown, symbol: lastError))
+            body.append(.returnValue(result))
+            function(Int32(index + 10), "pad\(index)", parameters, body)
+        }
+        let error = arena.appendExpr(.unit)
+        function(20, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
+        function(21, "argumentErrorType", [], [
+            .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.IllegalArgumentException"))),
+        ])
+        for (i, name) in ["__kk_throwable_message", "kk_string_length"].enumerated() {
+            let parameter = parameters[0]
+            let value = arena.appendExpr(.symbolRef(parameter.symbol))
+            var body: [KIRInstruction] = [.constValue(result: value, value: .symbolRef(parameter.symbol))]
+            let result = call(name, [value], &body)
+            body.append(.returnValue(result))
+            function(Int32(i + 22), i == 0 ? "message" : "length", [parameter], body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const e = (await WebAssembly.instantiate(module)).exports;
+        function units(p) {
+            const v = new DataView(e.memory.buffer), ptr = Number(p);
+            const data = Number(v.getBigInt64(ptr,true)), length = Number(v.getBigInt64(ptr+16,true));
+            const bytes = new Uint8Array(e.memory.buffer,data,length), result = [];
+            for(let i=0;i<length;){
+                let cp=bytes[i],width=1;
+                if(cp>=0xF0){width=4;cp&=7;} else if(cp>=0xE0){width=3;cp&=15;} else if(cp>=0xC0){width=2;cp&=31;}
+                for(let j=1;j<width;++j)cp=(cp<<6)|(bytes[i+j]&63);
+                if(cp>0xFFFF){cp-=0x10000;result.push(0xD800+(cp>>10),0xDC00+(cp&1023));}else result.push(cp);
+                i+=width;
+            }
+            return result;
+        }
+        const expected = [[0,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[0,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[0,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[0,0,0,120,[97,98],true],[0,0,2,120,[97,98],true],[0,0,3,120,[120,97,98],false],[0,0,4,120,[120,120,97,98],false],[0,0,5,35486,[35486,35486,35486,97,98],false],[0,0,5,55296,[55296,55296,55296,97,98],false],[0,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[0,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[0,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[0,1,0,120,[97,98],true],[0,1,2,120,[97,98],true],[0,1,3,120,[97,98,120],false],[0,1,4,120,[97,98,120,120],false],[0,1,5,35486,[97,98,35486,35486,35486],false],[0,1,5,55296,[97,98,55296,55296,55296],false],[1,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[1,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[1,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[1,0,0,120,[233,55357,56832],true],[1,0,2,120,[233,55357,56832],true],[1,0,3,120,[233,55357,56832],true],[1,0,4,120,[120,233,55357,56832],false],[1,0,5,35486,[35486,35486,233,55357,56832],false],[1,0,5,55296,[55296,55296,233,55357,56832],false],[1,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[1,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[1,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[1,1,0,120,[233,55357,56832],true],[1,1,2,120,[233,55357,56832],true],[1,1,3,120,[233,55357,56832],true],[1,1,4,120,[233,55357,56832,120],false],[1,1,5,35486,[233,55357,56832,35486,35486],false],[1,1,5,55296,[233,55357,56832,55296,55296],false],[2,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[2,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[2,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[2,0,0,120,[233,55357,56832],true],[2,0,2,120,[233,55357,56832],true],[2,0,3,120,[233,55357,56832],true],[2,0,4,120,[120,233,55357,56832],false],[2,0,5,35486,[35486,35486,233,55357,56832],false],[2,0,5,55296,[55296,55296,233,55357,56832],false],[2,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[2,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[2,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[2,1,0,120,[233,55357,56832],true],[2,1,2,120,[233,55357,56832],true],[2,1,3,120,[233,55357,56832],true],[2,1,4,120,[233,55357,56832,120],false],[2,1,5,35486,[233,55357,56832,35486,35486],false],[2,1,5,55296,[233,55357,56832,55296,55296],false],[3,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[3,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[3,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[3,0,0,120,[],true],[3,0,2,120,[120,120],false],[3,0,3,120,[120,120,120],false],[3,0,4,120,[120,120,120,120],false],[3,0,5,35486,[35486,35486,35486,35486,35486],false],[3,0,5,55296,[55296,55296,55296,55296,55296],false],[3,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[3,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[3,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[3,1,0,120,[],true],[3,1,2,120,[120,120],false],[3,1,3,120,[120,120,120],false],[3,1,4,120,[120,120,120,120],false],[3,1,5,35486,[35486,35486,35486,35486,35486],false],[3,1,5,55296,[55296,55296,55296,55296,55296],false],[4,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[4,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[4,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[4,0,0,120,[233],true],[4,0,2,120,[120,233],false],[4,0,3,120,[120,120,233],false],[4,0,4,120,[120,120,120,233],false],[4,0,5,35486,[35486,35486,35486,35486,233],false],[4,0,5,55296,[55296,55296,55296,55296,233],false],[4,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[4,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[4,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[4,1,0,120,[233],true],[4,1,2,120,[233,120],false],[4,1,3,120,[233,120,120],false],[4,1,4,120,[233,120,120,120],false],[4,1,5,35486,[233,35486,35486,35486,35486],false],[4,1,5,55296,[233,55296,55296,55296,55296],false]];
+        for (const [i, mode, length, pad, text, identity] of expected) {
+            const input = e["input"+i]();
+            const result = e["pad"+mode](input, BigInt(length), BigInt(pad));
+            if (length < 0) {
+                const error=e.lastError(), v=new DataView(e.memory.buffer);
+                assert.equal(result,0n);assert.notEqual(error,0n);
+                assert.equal(v.getBigInt64(Number(error)-16,true),e.argumentErrorType());
+                assert.equal(String.fromCharCode(...units(e.message(error))),identity);
+            } else {
+                assert.equal(e.lastError(),0n);
+                assert.deepEqual(units(result),text);
+                assert.equal(e.length(result),BigInt(text.length));
+                assert.equal(result===input,identity);
+            }
+        }
+        console.log(expected.length+" pad cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "90 pad cases\n")
+    }
+
+    @Test
     func runsStructuralEqualityAndTextHelpersUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
