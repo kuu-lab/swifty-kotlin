@@ -1915,28 +1915,30 @@ enum WasmRuntimeHelpers {
             )
         case "__kk_op_rangeUntil", "__kk_long_rangeUntil", "__kk_char_rangeUntil":
             extraLocals = 1
+            let minimum: Int64 = name == "__kk_long_rangeUntil" ? Int64.min
+                : name == "__kk_char_rangeUntil" ? 0 : Int64(Int32.min)
+            code.localGet(1)
+            code.i64Const(minimum)
+            code.op(WasmOpcode.i64LeS)
+            code.openIf()
+            // Kotlin returns the canonical signed EMPTY (1..0) at the
+            // minimum exclusive endpoint, irrespective of the start.
+            code.i64Const(1)
+            code.localSet(0)
+            code.i64Const(0)
+            code.localSet(1)
+            code.elseBranch()
+            code.localGet(1)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.localSet(1)
+            code.end()
             emitRangeBoxBody(
                 &code, ctx: ctx,
                 typeID: Self.rangeBoxTypeID(for: name),
                 objectLocal: argumentCount,
                 emitFirst: { $0.localGet(0) },
-                emitLast: { code in
-                    // `until` end is exclusive: last = rhs - 1. Guard the
-                    // Int64.min boundary so the decrement can't wrap into a
-                    // non-empty range.
-                    code.localGet(1)
-                    code.i64Const(Int64.min)
-                    code.op(WasmOpcode.i64Eq)
-                    code.openIf(result: .i64)
-                    code.localGet(0)
-                    code.i64Const(1)
-                    code.op(WasmOpcode.i64Sub)
-                    code.elseBranch()
-                    code.localGet(1)
-                    code.i64Const(1)
-                    code.op(WasmOpcode.i64Sub)
-                    code.end()
-                },
+                emitLast: { $0.localGet(1) },
                 emitStep: { $0.i64Const(1) }
             )
         case "__kk_uint_rangeUntil", "__kk_op_ulong_rangeUntil":
@@ -2031,7 +2033,7 @@ enum WasmRuntimeHelpers {
                 &code, argumentCount: argumentCount, unsignedBounds: name != "__kk_range_for_in_next"
             )
         case "__kk_range_to_list":
-            extraLocals = 6
+            extraLocals = 7
             emitRangeToListBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_range_count":
             extraLocals = 0
@@ -2043,7 +2045,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 3
             emitRangeSumBody(&code)
         case "__kk_range_reversed":
-            extraLocals = 1
+            extraLocals = 2
             emitRangeReversedBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_range_contains":
             extraLocals = 0
@@ -2425,10 +2427,10 @@ enum WasmRuntimeHelpers {
             extraLocals = 7
             emitStringRepeatBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_trim":
-            extraLocals = 4
+            extraLocals = 7
             emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_trim_start", "__kk_wasm_string_trim_end":
-            extraLocals = 4
+            extraLocals = 7
             emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount,
                                trimStart: name.hasSuffix("_start"),
                                trimEnd: name.hasSuffix("_end"))
@@ -2512,12 +2514,12 @@ enum WasmRuntimeHelpers {
                                      upper: !name.contains("lowercase"))
         case "__kk_wasm_string_is_empty", "__kk_wasm_string_is_not_empty":
             extraLocals = 3
-            emitStringIsEmptyOrBlankBody(&code, blank: false,
+            emitStringIsEmptyOrBlankBody(&code, ctx: ctx, blank: false,
                                          negate: name.hasSuffix("not_empty"),
                                          argumentCount: argumentCount)
         case "__kk_wasm_string_is_blank", "__kk_wasm_string_is_not_blank":
-            extraLocals = 3
-            emitStringIsEmptyOrBlankBody(&code, blank: true,
+            extraLocals = 5
+            emitStringIsEmptyOrBlankBody(&code, ctx: ctx, blank: true,
                                          negate: name.hasSuffix("not_blank"),
                                          argumentCount: argumentCount)
         case "__kk_wasm_string_reversed":
@@ -2764,7 +2766,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 1
             emitEntryToStringBody(&code, ctx: ctx)
         case "__kk_wasm_range_to_string":
-            extraLocals = 2
+            extraLocals = 3
             emitRangeToStringBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_indexed_value_to_string":
             extraLocals = 1
