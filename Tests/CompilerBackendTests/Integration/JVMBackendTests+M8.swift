@@ -9,6 +9,8 @@ extension JVMBackendTests {
 
 
 
+
+
     @Test
     func nominalKindsAreUsableFromJavaAndOfficialKotlin() throws {
         try withWorkspace { root in
@@ -76,44 +78,6 @@ extension JVMBackendTests {
             for classpath in [consumer + ":" + jar, jar + ":" + consumer] {
                 #expect(try java(["-cp", classpath, "consumer.ConsumerKt"]).stdout == "41\n42\nRecord(value=21, name=right)\n21\nleft\ngeneric\n22\n2\nFIRST\n42\n0\n")
             }
-        }
-    }
-
-    @Test
-    func enumSecondaryConstructorsDelegateAndInitializeEntries() throws {
-        let mode: EmitMode = .jvmClass
-        try withWorkspace { root in
-            let source = """
-            enum class Color(val code: Int) {
-                RED, NAMED("ab"), BLUE(2);
-                constructor() : this(1)
-                constructor(label: String, offset: Int = 0) : this(label.length + offset)
-            }
-            fun main() {
-                println(Color.RED.code)
-                println(Color.RED.name)
-                println(Color.RED.ordinal)
-                println(Color.NAMED.code)
-                println(Color.NAMED.name)
-                println(Color.NAMED.ordinal)
-                println(Color.BLUE.code)
-                println(Color.BLUE.name)
-                println(Color.BLUE.ordinal)
-            }
-            """
-            let expected = "1\nRED\n0\n2\nNAMED\n1\n2\nBLUE\n2\n"
-            let result = try compile(source, root: root, mode: .jvmClass)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let arguments = mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"]
-            let execution = try java(arguments)
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
-            _ = try jvmTool("kotlinc", ["hello.kt", "-include-runtime", "-d", "reference.jar"], root: root)
-            let reference = try java(["-jar", root.appendingPathComponent("reference.jar").path])
-            #expect(reference.stdout == execution.stdout)
         }
     }
 

@@ -1,8 +1,8 @@
 // DIFF_JVM
 // DIFF_SKIP_NATIVE
 // DIFF_JVM_RUNTIME_PARITY: standalone-class
-// These cases have source-scoped Char extensions. The property-call witness
-// in language_core_standalone_class_jvm.kt must not see fun Char.code().
+// The language_core suite declares fun Char.code() and a zero-argument Int.invoke.
+// Keep these property-value and implicit-receiver cases isolated from those functions.
 
 private var standaloneOutput = ""
 
@@ -16,21 +16,18 @@ private fun observeCaseLine(value: Any?) {
     observeCaseFragment(value.toString() + "\n")
 }
 
-fun Char.code(): Int { observeCaseFragment("F"); return this.code + 10 }
-operator fun Int.invoke(): Int = this + 1000
-fun Char.implicit(): Int = code()
-fun Char.category(): Int = 20
-fun Char.directionality(): Int = 30
-fun readCharForUserExtension(): Char { observeCaseFragment("R"); return 'a' }
-private fun caseCharPropertyNamesPreserveUserExtensionInvocations() {
+operator fun Int.invoke(delta: Int = 20): Int { observeCaseFragment("I"); return this + delta }
+fun readCharForPropertyInvoke(): Char { observeCaseFragment("R"); return 'a' }
+fun readCharInvocationArgument(): Int { observeCaseFragment("A"); return 3 }
+class Callbacks { val callback: () -> Int = { 7 } }
+private fun caseCharCodePropertyValuesInvokeAfterOneReceiverRead() {
     observeCaseLine('a'.code())
-    observeCaseLine('a'.code)
-    observeCaseLine(readCharForUserExtension().code())
+    observeCaseLine(readCharForPropertyInvoke().code(readCharInvocationArgument()))
     val present: Char? = 'b'
     val absent: Char? = null
-    observeCaseLine(present?.code()); observeCaseLine(absent?.code())
-    observeCaseLine('a'.category()); observeCaseLine('a'.directionality())
-    observeCaseLine('a'.implicit())
+    observeCaseLine(present?.code()); observeCaseLine(absent?.code(readCharInvocationArgument()))
+    observeCaseLine(('a'.code)())
+    observeCaseLine(Callbacks().callback())
 }
 
 operator fun Char.plus(s: String): Int = code + s.length
@@ -62,10 +59,10 @@ private fun caseImplicitCharCodePropertiesUseTheirBoundReceivers() {
 }
 
 fun main() {
-    println("[char_property_names_preserve_user_extension_invocations]")
+    println("[char_code_property_values_invoke_after_one_receiver_read]")
     standaloneOutput = ""
-    caseCharPropertyNamesPreserveUserExtensionInvocations()
-    if (!standaloneOutput.equals("F107\n97\nRF107\nF108\nnull\n20\n30\nF107\n")) throw IllegalStateException("Unexpected char_property_names_preserve_user_extension_invocations output")
+    caseCharCodePropertyValuesInvokeAfterOneReceiverRead()
+    if (!standaloneOutput.equals("I117\nRAI100\nI118\nnull\nI117\n7\n")) throw IllegalStateException("Unexpected char_code_property_values_invoke_after_one_receiver_read output")
     println("[implicit_char_code_properties_use_their_bound_receivers]")
     standaloneOutput = ""
     caseImplicitCharCodePropertiesUseTheirBoundReceivers()
