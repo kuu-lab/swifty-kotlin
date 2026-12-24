@@ -667,4 +667,227 @@ extension WasmCodegenTests {
             "1", "Index: -1, Size: 9", "1", "Index: 10, Size: 9", "1", "1", "1", "5", "1", "kept", "",
         ].joined(separator: "\n"))
     }
+    @Test
+    func checkedAddAllSnapshotsAliasesAndCommitsRootsOnlyAfterReading() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let sourceOverride = SymbolID(rawValue: 2)
+        let iterate = SymbolID(rawValue: 3)
+        let hasNext = SymbolID(rawValue: 4)
+        let next = SymbolID(rawValue: 5)
+        let iteratorGlobal = SymbolID(rawValue: 6)
+        let seen = SymbolID(rawValue: 7)
+        let printlnRaw = interner.intern("__kk_println_raw")
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func printInt(_ value: KIRExprID) {
+            body.append(println(printlnRaw, call("kk_any_to_string", [value, int(1)])))
+        }
+        func newList(_ values: [KIRExprID]) -> KIRExprID {
+            let list = call("__kk_array_list_of", [call("kk_array_new", [int(0)]), int(0)])
+            for value in values { _ = call("__kk_mutable_list_add", [list, value]) }
+            return list
+        }
+        func addAll(_ dest: KIRExprID, _ src: KIRExprID) -> (returned: KIRExprID, thrown: KIRExprID) {
+            let error = arena.appendExpr(.unit)
+            return (call("__kk_mutable_list_addAll_checked", [dest, src], thrown: error), error)
+        }
+        func isError(_ error: KIRExprID, _ name: String) {
+            let type = WasmRuntimeHelpers.stableNominalTypeID("kotlin." + name)
+            let token = int(Int64(bitPattern: UInt64(type) << 9 | 6))
+            printInt(call("kk_op_is", [error, token]))
+        }
+
+        let null = arena.appendExpr(.null)
+        let one = int(1)
+        let root = newList([one, null, int(3), int(4), int(5)])
+        let alias = call("kk_list_subList", [root, one, int(3)])
+        let before = call("__kk_wasm_list_modcount", [root])
+        printInt(addAll(root, alias).returned)
+        printInt(call("kk_op_eq", [
+            call("__kk_wasm_list_modcount", [root]), call("kk_op_add", [before, one]),
+        ]))
+        isError(addAll(root, alias).thrown, "ConcurrentModificationException")
+        printInt(addAll(root, root).returned)
+        printInt(call("__kk_list_size", [root]))
+        printInt(call("kk_op_eq", [call("__kk_list_get", [root, int(12)]), null]))
+        printInt(call("__kk_list_get", [root, int(13)]))
+
+        let empty = newList([])
+        let view = call("kk_list_subList", [root, int(0), one])
+        printInt(addAll(root, empty).returned)
+        isError(addAll(root, view).thrown, "ConcurrentModificationException")
+        let fresh = call("kk_list_subList", [root, int(0), one])
+        isError(addAll(fresh, root).thrown, "UnsupportedOperationException")
+        _ = call("__kk_builder_list_freeze", [root])
+        isError(addAll(root, empty).thrown, "UnsupportedOperationException")
+        printInt(call("__kk_list_size", [root]))
+
+        func register(_ object: KIRExprID, _ name: String, _ methods: [(Int64, SymbolID)]) {
+            _ = call("kk_object_register_itable_iface", [
+                object, int(WasmRuntimeHelpers.stableNominalTypeID(name)), int(0),
+            ])
+            for (slot, fn) in methods {
+                _ = call("kk_object_register_itable_method", [object, int(0), int(slot), arena.appendExpr(.symbolRef(fn))])
+            }
+        }
+        func object(_ name: String) -> KIRExprID {
+            call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID(name))])
+        }
+        let customDestination = object("test.CustomDestination")
+        register(customDestination, "kotlin.collections.MutableList", [(4, sourceOverride)])
+        printInt(addAll(customDestination, empty).returned)
+
+        let customSource = object("test.CustomSource")
+        let customIterator = object("test.CustomIterator")
+        body.append(.storeGlobal(value: customIterator, symbol: iteratorGlobal))
+        register(customSource, "kotlin.collections.Iterable", [(0, iterate)])
+        register(customIterator, "kotlin.collections.Iterator", [(0, hasNext), (1, next)])
+        let beforeException = newList([int(50)])
+        let unchanged = call("__kk_wasm_list_modcount", [beforeException])
+        isError(addAll(beforeException, customSource).thrown, "IllegalStateException")
+        printInt(call("__kk_list_size", [beforeException]))
+        printInt(call("__kk_list_get", [beforeException, int(0)]))
+        printInt(call("kk_op_eq", [unchanged, call("__kk_wasm_list_modcount", [beforeException])]))
+        body.append(.returnUnit)
+
+        func function(_ symbol: SymbolID, _ name: String, _ arity: Int, _ body: [KIRInstruction]) -> KIRDeclID {
+            let params = (0..<arity).map {
+                KIRParameter(symbol: SymbolID(rawValue: 100 + Int32($0)), type: TypeID(rawValue: 0))
+            }
+            return arena.appendDecl(.function(makeFunction(symbol: symbol, name: name, params: params, body: body)))
+        }
+        let iteratorValue = arena.appendExpr(.unit)
+        let alreadySeen = arena.appendExpr(.unit)
+        let error = arena.appendExpr(.unit)
+        let type = TypeSystem().anyType
+        let decls = [
+            function(main, "main", 0, body),
+            arena.appendDecl(.global(KIRGlobal(symbol: iteratorGlobal, type: type))),
+            arena.appendDecl(.global(KIRGlobal(symbol: seen, type: type))),
+            function(sourceOverride, "sourceAddAll", 2, [.returnValue(one)]),
+            function(iterate, "sourceIterator", 1, [.loadGlobal(result: iteratorValue, symbol: iteratorGlobal),
+                                                   .returnValue(iteratorValue)]),
+            function(hasNext, "sourceHasNext", 1, [.returnValue(one)]),
+            function(next, "sourceNext", 1, [
+                .loadGlobal(result: alreadySeen, symbol: seen),
+                .jumpIfEqual(lhs: alreadySeen, rhs: one, target: 20),
+                .storeGlobal(value: one, symbol: seen),
+                .returnValue(int(71)),
+                .label(20),
+                .call(callee: interner.intern("__kk_illegal_state_exception_new"), arguments: [],
+                      result: error, canThrow: false),
+                .rethrow(value: error),
+            ]),
+        ]
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: decls)], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let run = try runUnderNode(wasm.bytes)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == ["1", "1", "1", "1", "14", "1", "3", "0", "1", "1", "1", "14", "1", "1", "1", "50", "1", ""]
+            .joined(separator: "\n"))
+    }
+
+    @Test
+    func indexedAddAllSnapshotsAliasesAndShiftsTheLiveRootTailOnce() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let override = SymbolID(rawValue: 2)
+        let rawPrint = interner.intern("__kk_println_raw")
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func report(_ value: KIRExprID) {
+            body.append(println(rawPrint, call("kk_any_to_string", [value, int(1)])))
+        }
+        func list(_ values: [KIRExprID]) -> KIRExprID {
+            let root = call("__kk_array_list_of", [call("kk_array_new", [int(0)]), int(0)])
+            for value in values { _ = call("__kk_mutable_list_add", [root, value]) }
+            return root
+        }
+        func insert(_ root: KIRExprID, _ index: KIRExprID, _ source: KIRExprID) -> (KIRExprID, KIRExprID) {
+            let thrown = arena.appendExpr(.unit)
+            return (call("__kk_mutable_list_addAll_at", [root, index, source], thrown: thrown), thrown)
+        }
+        func typed(_ thrown: KIRExprID, _ name: String) {
+            let type = WasmRuntimeHelpers.stableNominalTypeID("kotlin." + name)
+            report(call("kk_op_is", [thrown, int(Int64(bitPattern: UInt64(type) << 9 | 6))]))
+        }
+
+        let zero = int(0), one = int(1)
+        let null = arena.appendExpr(.null)
+        let root = list([one, null, int(3), int(4)])
+        // In-capacity first insertion, then alias snapshot and middle shift.
+        report(insert(root, zero, list([int(9)])).0)
+        let alias = call("kk_list_subList", [root, zero, int(2)])
+        let initialEpoch = call("__kk_wasm_list_modcount", [root])
+        report(insert(root, int(2), alias).0)
+        report(call("kk_op_eq", [call("__kk_wasm_list_modcount", [root]),
+                                 call("kk_op_add", [initialEpoch, one])]))
+        let invalid = insert(root, int(-1), alias).1
+        typed(invalid, "IndexOutOfBoundsException")
+        body.append(println(rawPrint, call("__kk_throwable_message", [invalid])))
+        typed(insert(root, zero, alias).1, "ConcurrentModificationException")
+        report(insert(root, int(7), list([int(8), int(7)])).0)
+        // Growing and aliasing the entire backing must still insert one copy.
+        report(insert(root, one, root).0)
+        report(call("__kk_list_size", [root]))
+        report(call("__kk_list_get", [root, int(8)]))
+        report(call("kk_op_eq", [call("__kk_list_get", [root, int(13)]), null]))
+        report(call("__kk_list_get", [root, int(17)]))
+
+        let view = call("kk_list_subList", [root, zero, one])
+        report(insert(root, zero, list([])).0)
+        typed(insert(root, zero, view).1, "ConcurrentModificationException")
+        let fresh = call("kk_list_subList", [root, zero, one])
+        typed(insert(fresh, zero, list([int(88)])).1, "UnsupportedOperationException")
+        _ = call("__kk_builder_list_freeze", [root])
+        typed(insert(root, int(-1), list([])).1, "UnsupportedOperationException")
+
+        let custom = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.BulkList"))])
+        _ = call("kk_object_register_itable_iface", [
+            custom, int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.MutableList")), zero,
+        ])
+        _ = call("kk_object_register_itable_method", [custom, zero, int(5), arena.appendExpr(.symbolRef(override))])
+        report(insert(custom, zero, list([])).0)
+        body.append(.returnUnit)
+
+        let params = (0..<3).map {
+            KIRParameter(symbol: SymbolID(rawValue: 100 + Int32($0)), type: TypeID(rawValue: 0))
+        }
+        let own = makeFunction(symbol: override, name: "sourceIndexedAddAll", params: params, body: [.returnValue(one)])
+        let entry = makeFunction(symbol: main, name: "main", params: [], body: body)
+        let decls = [entry, own].map { arena.appendDecl(.function($0)) }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: decls)], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let run = try runUnderNode(wasm.bytes)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == [
+            "1", "1", "1", "1", "Index: -1, Size: 7", "1", "1", "1",
+            "18", "8", "1", "7", "0", "1", "1", "1", "1", "",
+        ].joined(separator: "\n"))
+    }
 }

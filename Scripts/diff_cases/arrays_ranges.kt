@@ -5683,6 +5683,14 @@ private fun caseEdgeProgressionConstructorsPureKotlin() {
     }
 }
 
+private fun primitiveArrayQuantifierNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).all { element ->
+        if (element == 4) return "found:$element"
+        true
+    }
+    return "miss"
+}
+
 private fun caseCollectionMemberRewriteRanges() {
     val empty = 4..1
     val nonEmpty = 1..4
@@ -5956,6 +5964,14 @@ private fun caseUnsignedEndpointNonLocalReturns(): String {
     return "miss"
 }
 
+private fun primitiveArrayIndexedFoldNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).foldIndexed("") { index, acc, element ->
+        if (element == 4) return "$index:$acc"
+        "$acc$element"
+    }
+    return "miss"
+}
+
 private fun caseNullableReferenceArrayEmptiness() {
     fun summarize(value: Array<out Number>?) {
         println(value.isNullOrEmpty().toString())
@@ -6066,6 +6082,8 @@ fun main() {
     readonlyVarargArraySearch("present", "other", "present", "prefix")
     println("[unsigned_array_predicate_endpoint_non_local_return]")
     println(caseUnsignedEndpointNonLocalReturns())
+    println("[primitive_array_indexed_fold_inline_return]")
+    println(primitiveArrayIndexedFoldNonLocalReturn())
     println("[primitive_array_find_inline_returns]")
     casePrimitiveArrayFindInlineReturns()
     println("[array_index_of_first_short_circuit]")
@@ -6080,6 +6098,8 @@ fun main() {
     println(primitiveArrayIndexedFilterNonLocalReturn())
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
+    println("[primitive_array_quantifier_inline_return]")
+    println(primitiveArrayQuantifierNonLocalReturn())
     println("[unsigned_array_drop_last_while]")
     unsignedArrayDropLastWhile()
     println("[migrated_uint_range_hof_execution]")
