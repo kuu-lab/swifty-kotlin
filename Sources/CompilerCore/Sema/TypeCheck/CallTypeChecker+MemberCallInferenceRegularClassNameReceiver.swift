@@ -618,7 +618,9 @@ extension CallTypeChecker {
                         )
                     }
                 }()
-                let (visibleNested, invisibleNested) = request.ctx.filterByVisibility(nestedCtorCandidates)
+                let (visibleNested, invisibleNested) = request.ctx.filterByVisibility(
+                    nestedCtorCandidates, usageRange: request.range
+                )
                 if visibleNested.isEmpty, let firstInvisible = invisibleNested.first {
                     if hasFactoryFunctionCandidates {
                         return nil
