@@ -1,5 +1,5 @@
 import Std.Data.HashSet
-import ParserProofs.ArrayConstructorPlanning
+import SemaProofs.ArrayConstructorPlanning
 
 namespace ParserProofs.Runtime.ArraySourceBackedCandidatesScan
 
@@ -57,8 +57,9 @@ private def collectFast (request : Request) : Array UInt64 := Id.run do
     output := output.push user.symbol
   for source in request.sourceCandidates do
     let signatureSuppressed :=
-      request.suppressMatchingCharArraySumOf &&
-        source.parameterTypes.size == 1 &&
+      ParserProofs.ArraySourceBackedCandidates.signatureArityCanShadow
+        request.shadowedSignatureArity source.parameterTypes.size &&
+        source.labelMatches &&
         !source.hasTypeParameters &&
         !source.hasVararg &&
         matchingSignatures.contains (signatureKey source)
@@ -113,14 +114,14 @@ private def decodeRequest (values : Array UInt64) :
   if values.size < 3 then none
   let userCount := (inputAt values 0).toNat
   let sourceCount := (inputAt values 1).toNat
-  let suppressMatchingCharArraySumOf := inputAt values 2 != 0
+  let shadowedSignatureArity := (inputAt values 2).toNat
   let (userCandidates, afterUsers) ← decodeCandidates values userCount 3
   let (sourceCandidates, afterSources) ← decodeCandidates values sourceCount afterUsers
   if afterSources != values.size then none
   pure {
     userCandidates := userCandidates,
     sourceCandidates := sourceCandidates,
-    suppressMatchingCharArraySumOf := suppressMatchingCharArraySumOf
+    shadowedSignatureArity := shadowedSignatureArity
   }
 
 -- @describe word

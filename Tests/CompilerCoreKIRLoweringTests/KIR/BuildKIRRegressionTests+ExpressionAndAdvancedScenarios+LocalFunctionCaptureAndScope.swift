@@ -167,7 +167,7 @@ extension BuildKIRRegressionTests {
         try Self._sharedLocalFunctionCtx.get()
     }
 
-    private static let _sharedLocalFunctionErrorCtx = Result<CompilationContext, any Error> {
+    private func sharedLocalFunctionErrorCtx() throws -> CompilationContext {
         let sources: [String] = [
             """
             package sample9
@@ -183,10 +183,6 @@ extension BuildKIRRegressionTests {
         let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToKIR(ctx)
         return ctx
-    }
-
-    private func sharedLocalFunctionErrorCtx() throws -> CompilationContext {
-        try Self._sharedLocalFunctionErrorCtx.get()
     }
 
     @Test
@@ -414,12 +410,18 @@ extension BuildKIRRegressionTests {
             "Expected the captured box invoke to lower to kk_function_invoke_0"
         )
         let directBody = try findKIRFunctionBody(named: "localDirect", in: module, interner: ctx.interner)
-        #expect(directBody.contains { instruction in
-            guard case let .call(_, _, arguments, result?, _, _, _, _) = instruction,
-                  arguments.contains(where: { module.arena.expr($0) == .intLiteral(3) })
-            else { return false }
-            return directBody.contains(.returnValue(result))
-        }, "The captured callable must receive the explicit argument and supply the return value.")
+        let invokes = kirCalls(to: .functionInvoke(arity: 1), in: directBody, interner: ctx.interner)
+        let invoke = try #require(invokes.first)
+        try #require(invoke.arguments.count == 2)
+        let argument = invoke.arguments[1]
+        let isLiteral = module.arena.expr(argument) == .intLiteral(3)
+        let isAdaptedLiteral = kirCalls(in: directBody).contains { producer in
+            producer.index < invoke.index && producer.result == argument
+                && producer.arguments.count == 1 && module.arena.expr(producer.arguments[0]) == .intLiteral(3)
+        }
+        #expect(isLiteral || isAdaptedLiteral, "The captured callable must receive the explicit argument.")
+        let result = try #require(invoke.result)
+        #expect(directBody.contains(.returnValue(result)), "The captured callable must supply the return value.")
     }
 }
 #endif

@@ -2,17 +2,30 @@
 // DIFF_SKIP_NATIVE: Original JVM class-only launch must have no Kotlin runtime classpath.
 // DIFF_JVM_RUNTIME_PARITY: standalone-class
 
+@file:OptIn(StandaloneScopeExampleExperimental::class)
+
 import java.lang.ref.WeakReference
+import java.nio.charset.Charset
+import java.util.SortedMap
 import java.util.ArrayDeque
+import java.util.HashMap
+import java.util.HashMap as JavaHashMap
 import java.util.ArrayList
 import java.util.LinkedList
+import java.util.Locale
 import java.util.PriorityQueue
 import java.util.Queue
+import java.util.concurrent.atomic.AtomicReference
 import java.util.function.ToDoubleFunction
 import java.util.function.ToLongFunction
 import java.util.stream.Collectors
 import java.util.stream.IntStream
 import java.util.stream.StreamSupport
+import java.util.function.DoublePredicate
+import java.util.function.IntFunction
+import java.util.function.IntPredicate
+import java.util.function.Predicate
+import java.util.stream.Stream
 import kotlin.text.Charsets
 
 private var standaloneOutput = ""
@@ -35,6 +48,20 @@ fun absolute(n: Int): Int {
     if (n < 0) { return -n } else { return n }
 }
 fun shadow(x: Int): Int { val x = x + 1; return x }
+private fun caseJdkAvailableCharsets() {
+    val available: SortedMap<String, Charset> = Charset.availableCharsets()
+    println(available.containsKey("UTF-8"))
+    println(available["ISO-8859-1"]?.name())
+}
+
+// KUU-4649: Charset.defaultCharset() must resolve against the JVM JDK
+// declaration of java.nio.charset.Charset, not just Charset.forName().
+private fun caseJdkDefaultCharset() {
+    println(Charset.defaultCharset().name())
+    val charset: Charset = Charset.defaultCharset()
+    println(charset.name() == Charset.forName("UTF-8").name())
+}
+
 private fun caseVariablesFunctionsRecursionAndBranches() {
     val greeting: String = "M2"
     observeCaseLine(greeting)
@@ -53,6 +80,76 @@ private fun caseVariablesFunctionsRecursionAndBranches() {
     if (false) observeCaseLine("wrong")
     if (true) { val count = 100; observeCaseLine(count) }
     observeCaseLine(count)
+}
+
+private fun caseCollectionPredicateIndicesMatchTraversalAndFailure() {
+    val values = listOf(1, 2, 3, 2)
+    val iterable: Iterable<Int> = values
+    observeCaseLine(values.indexOfFirst { it == 2 })
+    observeCaseLine(values.indexOfLast { it == 2 })
+    observeCaseLine(values.indexOfFirst { it == 5 })
+    observeCaseLine(iterable.indexOfFirst { it > 2 })
+    observeCaseLine(iterable.indexOfLast { it == 2 })
+    val empty: List<Int> = java.util.ArrayList<Int>()
+    observeCaseLine(empty.indexOfLast { true })
+}
+
+interface SecondaryInitializerListener { fun signal() }
+class SecondaryInitializerEntry {
+    constructor()
+    constructor(other: String, extra: String) { if (other == extra) changes = 8 }
+    var changes = 0
+    val callback = object : SecondaryInitializerListener {
+        override fun signal() { changes += 1 }
+    }
+}
+private fun caseObjectInitializerIgnoresUnrelatedSecondaryConstructorParameters() {
+    val first = SecondaryInitializerEntry()
+    val second = SecondaryInitializerEntry("a", "b")
+    first.callback.signal()
+    second.callback.signal()
+    second.callback.signal()
+    observeCaseLine(first.changes)
+    observeCaseLine(second.changes)
+}
+
+class Inspector {
+    fun direct() = javaClass.simpleName
+    fun sameClass() = javaClass == this.javaClass
+    fun String.extension() = javaClass.simpleName
+    fun wrapped() = "text".extension()
+    fun shadowed(): String {
+        val javaClass = "local"
+        return javaClass
+    }
+}
+private fun caseImplicitJavaClassUsesTheActiveReceiver() {
+    val inspector = Inspector()
+    observeCaseLine(inspector.direct())
+    observeCaseLine(inspector.sameClass())
+    observeCaseLine(inspector.wrapped())
+    observeCaseLine(inspector.shadowed())
+}
+
+fun primitiveElvisLeft(): Boolean { observeCaseLine("left"); return true }
+fun primitiveElvisRight(): Boolean { observeCaseLine("right"); return false }
+fun primitiveElvisMaybe(value: Boolean?): Boolean = value ?: primitiveElvisRight()
+private fun caseElvisOnNonNullPrimitiveSkipsFallback() {
+    observeCaseLine(primitiveElvisLeft() ?: primitiveElvisRight())
+    observeCaseLine(primitiveElvisMaybe(null))
+    observeCaseLine(primitiveElvisMaybe(true))
+}
+
+class SafeStoreItem(var text: String)
+class SafeStoreOuter(val item: SafeStoreItem?)
+fun safeStoreValue(): String { observeCaseLine("rhs"); return "set" }
+fun safeStoreOuter(item: SafeStoreItem?): SafeStoreOuter { observeCaseLine("receiver"); return SafeStoreOuter(item) }
+fun safeStoreWrite(item: SafeStoreItem?) { safeStoreOuter(item).item?.text = safeStoreValue() }
+private fun caseSafePropertyAssignmentSkipsRightHandSideForNull() {
+    safeStoreWrite(null)
+    val item = SafeStoreItem("start")
+    safeStoreWrite(item)
+    observeCaseLine(item.text)
 }
 
 fun twice(x: Double): Double = x * 2.0
@@ -227,6 +324,35 @@ tailrec fun template(n:Int):Int {
     val value="${if(n>0) return template(n-1) else 0}"
     return value.length - 1
 }
+fun sequence(block: () -> Int): Int = block()
+fun iterator(block: () -> Int): Int = block()
+private fun caseUserFunctionsShadowBuilderNames() {
+    observeCaseLine(sequence { 42 })
+    observeCaseLine(iterator { 43 })
+}
+
+private fun multilineIdentity(x: Int): Int = x
+private fun caseMultilineDelimitedBinaryExpressions() {
+    println(if (1
+        == 1) 7 else 9)
+    println((2
+        + 3
+        * 4))
+    println(multilineIdentity(10
+        - 3))
+    val values = intArrayOf(10, 20)
+    println(values[0
+        + 1])
+    val n = 1
+    + 2
+    println(n)
+    println(multilineIdentity({
+        val x = 4
+        + 5
+        x
+    }()))
+}
+
 private fun caseTailrecExplicitReturnsInsideExpressionChildren() {
     observeCaseLine(whileCondition(100000))
     observeCaseLine(doCondition(100000))
@@ -947,6 +1073,80 @@ private fun caseAbstractClassesCovariantBridgesAndInterfaceSuper() {
     observeCaseLine(inherited.current.number())
 }
 
+class InstanceChainOuter(private var value: Int) {
+    private fun read(): Int = value
+    inner class Inner(val extra: Int = value) {
+        fun sum(): Int = read() + extra
+        fun change(n: Int) { value = n }
+        fun owner(): InstanceChainOuter = this@InstanceChainOuter
+        inner class Deep { fun sum(): Int = this@Inner.sum() + this@InstanceChainOuter.read() }
+    }
+    fun make(): Inner = Inner()
+}
+class Names(val p0: Int) { inner class Inner(val p1: Int = p0, val p2: Int = p1 + 1) }
+private fun caseInnerInstancesAndNestedOuterChains() {
+    observeCaseLine(Names(40).Inner().p2)
+    val first = InstanceChainOuter(10)
+    val second = InstanceChainOuter(20)
+    val a = first.Inner(extra = 2)
+    val b = second.make()
+    observeCaseLine(a.sum()); observeCaseLine(b.sum())
+    a.change(30)
+    observeCaseLine(a.sum()); observeCaseLine(b.sum())
+    observeCaseLine(a.owner() == first)
+    observeCaseLine(a.Deep().sum())
+}
+
+interface AnonymousCapturedCounter { fun next(): Int }
+open class AnonymousCaptureSeedBase(val seed: Int = 10) { open fun next(): Int = seed }
+fun counter(start: Int): AnonymousCapturedCounter {
+    var n = start
+    val first = object: AnonymousCapturedCounter { override fun next(): Int { n++; return n } }
+    val second = object: AnonymousCapturedCounter { override fun next(): Int { n += 10; return n } }
+    first.next()
+    second.next()
+    return first
+}
+class Owner(private var n: Int) {
+    private fun read(): Int = n
+    fun make(): AnonymousCapturedCounter = object: AnonymousCapturedCounter {
+        override fun next(): Int { n++; return read() }
+    }
+}
+private fun caseAnonymousObjectsCaptureAndInitializePerInstance() {
+    val a = counter(0); val b = counter(100)
+    observeCaseLine(a.next()); observeCaseLine(b.next()); observeCaseLine(a.next())
+    var local = 2
+    val x = object: AnonymousCaptureSeedBase(seed = local + 1), AnonymousCapturedCounter {
+        val initial = local
+        init { local += 10 }
+        override fun next(): Int = super.next() + local + initial
+        fun own(): Int = initial
+    }
+    observeCaseLine(x.next()); observeCaseLine(x.own()); observeCaseLine(local)
+    val owner = Owner(20)
+    val c = owner.make(); val d = owner.make()
+    observeCaseLine(c.next()); observeCaseLine(d.next())
+    val anonymous = object { val answer = 42; fun read(): Int = answer }
+    observeCaseLine(anonymous.read())
+}
+
+open class CaptureInitializationBase { init { observeCaseLine(value()) }; open fun value(): Int = 0 }
+class CaptureInitializationOuter(private val x: Int) {
+    open inner class Parent: CaptureInitializationBase() { override fun value(): Int = x }
+    inner class Child: Parent()
+    fun anonymous(): CaptureInitializationBase = object: Parent() { override fun value(): Int = x + 1 }
+}
+private fun caseCapturesExistDuringBaseInitializationAndAnonymousDefaults() {
+    val x = 42
+    val a = object: CaptureInitializationBase() { override fun value(): Int = x }
+    val b = object { fun result(n: Int = x): Int = n }
+    observeCaseLine(b.result())
+    val outer = CaptureInitializationOuter(20)
+    outer.Child()
+    outer.anonymous()
+}
+
 interface Getter<T> { fun get(): T }
 fun <T> getter(value: T): Getter<T> = object: Getter<T> { override fun get(): T = value }
 class Outer<T>(val value: T) { inner class Inner<U>(val other: U) { fun first(): T = value; fun second(): U = other } }
@@ -1031,6 +1231,30 @@ class M4IncrementHolder {
 var receiverCalls = 0
 val holder = M4IncrementHolder()
 fun makeHolder(): M4IncrementHolder { receiverCalls++; return holder }
+private fun <T : Comparable<T>> boundedDescending(): Comparator<T> = object : Comparator<T> {
+    override fun compare(a: T, b: T): Int = b.compareTo(a)
+}
+
+private interface BoundedMeasure<T> { fun size(value: T): Int }
+private fun <T : CharSequence> boundedMeasure(): BoundedMeasure<T> = object : BoundedMeasure<T> {
+    override fun size(value: T): Int = value.length
+}
+private class BoundedWrong
+
+private fun caseBoundedAnonymousOverridesExposeErasedBridges() {
+    val comparator = boundedDescending<String>()
+    println(comparator.compare("a", "b"))
+    println(boundedMeasure<String>().size("abc"))
+    @Suppress("UNCHECKED_CAST")
+    val wrongComparator = comparator as Comparator<Any>
+    try { wrongComparator.compare(BoundedWrong(), BoundedWrong()); println("unexpected") }
+    catch (e: ClassCastException) { println("comparator cast") }
+    @Suppress("UNCHECKED_CAST")
+    val wrongMeasure = boundedMeasure<String>() as BoundedMeasure<Any>
+    try { wrongMeasure.size(BoundedWrong()); println("unexpected") }
+    catch (e: ClassCastException) { println("measure cast") }
+}
+
 private fun casePropertyIncrementDecrementUsesCachedReadsAndSetterResults() {
     observeCaseLine(value++); observeCaseLine("$reads,$writes,$stored")
     observeCaseLine(++value); observeCaseLine("$reads,$writes,$stored")
@@ -1068,6 +1292,25 @@ class M4NominalOwner {
 class M4NominalBox<T>(val action: T)
 fun owner(): M4NominalOwner { m4NominalTrace += "r"; return M4NominalOwner() }
 fun argument(): Int { m4NominalTrace += "a"; return 2 }
+private fun caseConcreteJavaMapGetOrElse() {
+    val map = HashMap<Int, String>()
+    map.put(1, "stored")
+    println(map.getOrElse(1, { "unexpected" }))
+    println(map.getOrElse(2, { "missing" }))
+}
+
+private fun caseConcreteHashMapGetOrDefault() {
+    val hm: kotlin.collections.HashMap<String, Int> = JavaHashMap()
+    hm.put("present", 10)
+    println(hm.getOrDefault("present", -1))
+    println(hm.getOrDefault("missing", -1))
+
+    val nullable: kotlin.collections.HashMap<String, Int?> = JavaHashMap()
+    nullable.put("present", null)
+    println(nullable.getOrDefault("present", 9))
+    println(nullable.getOrDefault("missing", 9))
+}
+
 private fun caseNominalPropertyInvocationsReadGetterBeforeArguments() {
     observeCaseLine(H.value()); observeCaseLine(H.value.invoke()); observeCaseLine(H?.value())
     observeCaseLine(M4NominalTest.fn()); observeCaseLine(M4NominalTest.fn.invoke())
@@ -1126,6 +1369,23 @@ private fun caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder() {
     observeCaseLine(SecondaryOnly.SECOND.ordinal)
 }
 
+private enum class M8SecondaryColor(val code: Int) {
+    RED, NAMED("ab"), BLUE(2);
+    constructor() : this(1)
+    constructor(label: String, offset: Int = 0) : this(label.length + offset)
+}
+private fun caseM8SecondaryEnumConstructors() {
+    println(M8SecondaryColor.RED.code)
+    println(M8SecondaryColor.RED.name)
+    println(M8SecondaryColor.RED.ordinal)
+    println(M8SecondaryColor.NAMED.code)
+    println(M8SecondaryColor.NAMED.name)
+    println(M8SecondaryColor.NAMED.ordinal)
+    println(M8SecondaryColor.BLUE.code)
+    println(M8SecondaryColor.BLUE.name)
+    println(M8SecondaryColor.BLUE.ordinal)
+}
+
 open class M4SuperDefaultBase(val a: Int = 20, val b: Int = 22)
 object M4SuperDefaultChild: M4SuperDefaultBase(b = 42)
 enum class Entry(val value: Int = 42) { FIRST, SECOND(value = 21) { override fun read(): Int = value * 2 }; open fun read(): Int = value }
@@ -1174,6 +1434,12 @@ fun nullableSamCreate(present: Boolean): (() -> Unit)? {
     return if (present) ({ nullableSamCalls++ }) else null
 }
 fun nullableSamAccept(action: NullableSamAction?): Boolean { action?.run(); return action == null }
+private fun caseJavaSystemCurrentTimeMillis() {
+    val before: Long = System.currentTimeMillis()
+    val after: Long = java.lang.System.currentTimeMillis()
+    println(before > 0L && after > 0L)
+}
+
 private fun caseNullableSAMConversionsPreserveNullAndEvaluateOnce() {
     observeCaseLine(nullableSamAccept(nullableSamCreate(false)))
     observeCaseLine(nullableSamAccept(nullableSamCreate(true)))
@@ -1229,6 +1495,12 @@ private fun caseJavaCollectionSizeProperty() {
     observeCaseLine(heap.size)
 }
 
+private fun caseJavaLocaleLanguageFields() {
+    println(Locale.ENGLISH.language)
+    println(Locale.JAPANESE.language)
+    println(Locale.JAPAN.language)
+}
+
 private fun caseJavaLangDefaultImportIllegalAccessError() { observeCaseLine(IllegalAccessError() != null) }
 
 private fun caseKuu3473CharSequenceAndStringBuilderCodePointMethods() {
@@ -1242,6 +1514,41 @@ private fun caseKuu3473CharSequenceAndStringBuilderCodePointMethods() {
     observeCaseLine(builder.codePointBefore(3))
     observeCaseLine(builder.codePointCount(0, builder.length))
     observeCaseLine(builder.codePointCount(1, 3))
+}
+
+private fun caseJavaCharacterUppercaseOverloads() {
+    println(Character.toUpperCase('é'))
+    println(Character.toUpperCase(0x10428))
+}
+
+private fun caseJavaLangStaticsAndQualifiedArrayList() {
+    println(System.getProperty("java.specification.version") != null)
+    println(java.lang.System.getProperty("KSWIFTK_KUU2895_MISSING", "fallback"))
+    println(Math.max(3, 4))
+    println(Math.max(3L, 4L))
+    println(Math.max(3.0, 4.0))
+    println(Math.max(3.0f, 4.0f))
+    println(Integer.parseInt("42"))
+    println(Character.isDigit('5'))
+    println(Character.isDigit(53))
+    val list = java.util.ArrayList<Int>()
+    println(list.size)
+}
+
+class JdkAtomicSourceConfig(val value: String)
+
+class JdkAtomicHolder(val sourceConfig: AtomicReference<JdkAtomicSourceConfig>) {
+    fun currentValue(): String? = sourceConfig.get()?.value
+}
+
+private fun caseJavaAtomicReferenceMemberCalls() {
+    val holder = JdkAtomicHolder(AtomicReference<JdkAtomicSourceConfig>(JdkAtomicSourceConfig("a")))
+    println(holder.currentValue())
+    holder.sourceConfig.set(JdkAtomicSourceConfig("c"))
+    println(holder.currentValue())
+    val previous = holder.sourceConfig.getAndSet(JdkAtomicSourceConfig("e"))
+    println(previous?.value)
+    println(holder.currentValue())
 }
 
 private fun caseCollectionJavaStreamBridgeMatchesJDK() {
@@ -1261,13 +1568,520 @@ private fun caseCollectionJavaStreamBridgeMatchesJDK() {
     observeCaseLine(values.stream().mapToDouble(ToDoubleFunction<Int> { it.toDouble() }).findFirst().getAsDouble())
 }
 
+private fun caseCharSequenceStreamCallbacksAndShortCircuit() {
+    val charsBuilder = StringBuilder("A")
+    var intCalls = 0
+    var objectCalls = 0
+    var objectFilterCalls = 0
+    var doubleCalls = 0
+    var doubleFilterCalls = 0
+    val charsPipeline = (charsBuilder as CharSequence).chars()
+        .filter(IntPredicate { intCalls++; it > 65 })
+        .mapToObj(IntFunction<Int> { objectCalls++; it })
+        .filter(Predicate<Int> { objectFilterCalls++; it > 0 })
+        .mapToDouble(ToDoubleFunction<Int> { doubleCalls++; it.toDouble() })
+        .filter(DoublePredicate { doubleFilterCalls++; it >= 66.0 })
+    charsBuilder.append("BC")
+    println("chars-before=$intCalls,$objectCalls,$objectFilterCalls,$doubleCalls,$doubleFilterCalls")
+    println("chars-first=" + charsPipeline.findFirst().getAsDouble())
+    println("chars-after=$intCalls,$objectCalls,$objectFilterCalls,$doubleCalls,$doubleFilterCalls")
+
+    val pointsBuilder = StringBuilder("A")
+    var pointsCalls = 0
+    val pointsPipeline = (pointsBuilder as CharSequence).codePoints()
+        .filter(IntPredicate { pointsCalls++; it > 65 })
+        .mapToObj(IntFunction<Int> { it })
+        .filter(Predicate<Int> { it >= 66 })
+        .mapToDouble(ToDoubleFunction<Int> { it.toDouble() })
+        .filter(DoublePredicate { it > 0.0 })
+    pointsBuilder.append("😀B")
+    println("points-before=$pointsCalls")
+    println("points-sum=" + pointsPipeline.sum())
+    println("points-after=$pointsCalls")
+}
+
+private fun caseImportedStreamPrimitiveResultTypes() {
+    val values = ArrayList<Int>()
+    values.add(7)
+    val longValues: Stream<Int> = values.stream()
+    val doubleValues: Stream<Int> = values.stream()
+    println(longValues.mapToLong { it.toLong() }.findFirst().getAsLong())
+    println(doubleValues.mapToDouble { it.toDouble() }.findFirst().getAsDouble())
+}
+
 private fun caseStringToBigDecimalResolvesAndExecutes() {
     observeCaseLine("1.5".toBigDecimal().toString())
     observeCaseLine("42".toBigDecimal().toString())
     observeCaseLine("1.5".toBigDecimal() > "1.4".toBigDecimal())
 }
 
+interface StandaloneM4Named {
+    val name: String
+    fun label(): String = name
+}
+open class StandaloneM4Base(val start: Int) {
+    protected fun adjusted(value: Int): Int = value + start
+    open fun score(): Int = start
+}
+class StandaloneM4Counter(var count: Int): StandaloneM4Base(count), StandaloneM4Named {
+    override val name: String = "counter"
+    val doubled: Int get() = count * 2
+    init { count += 1 }
+    constructor(): this(10) { count += 2 }
+    override fun score(): Int = super.score() + count
+    fun add(n: Int): Int { count += n; return count }
+    fun protectedCall(): Int = adjusted(count)
+    private fun secret(): Int = 3
+    fun privateCall(): Int = secret()
+}
+fun standaloneM4Show(x: StandaloneM4Named): String = x.label()
+private fun caseClassesConstructorsPropertiesAndDynamicDispatch() {
+    val c = StandaloneM4Counter()
+    println(c.count)
+    c.count = 20
+    println(c.add(2))
+    println(c.doubled)
+    println(c.score())
+    println(standaloneM4Show(c))
+    val b: StandaloneM4Base = c
+    println(b.score())
+    println(c.protectedCall())
+    println(c.privateCall())
+}
+
+fun Int.standaloneM6Twice(): Int = this * 2
+fun Int.withOperation(block: Int.() -> Int): Int = block()
+fun String?.orFallback(): String = if (this == null) "fallback" else this!!
+fun <T> T.standaloneM6Pipe(block: (T) -> T): T = block(this)
+class StandaloneM6Counter(var value: Int) {
+    private fun add(n: Int): Int { value += n; return value }
+    fun make(): (Int) -> Int = { n -> add(n) }
+    fun Int.shift(): Int = this + value
+    fun run(): Int = 2.shift()
+}
+class StandaloneM6Outer(val n: Int) { fun score(): Int = n }
+class StandaloneM6Inner
+class StandaloneM6MemberPriority { fun pick(): Int = 5 }
+fun standaloneM6Exercise(): Int {
+    val f: StandaloneM6Outer.() -> Int = outer@ {
+        val g: StandaloneM6Inner.() -> Int = { score() + this@outer.n }
+        g(StandaloneM6Inner())
+    }
+    return f(StandaloneM6Outer(7))
+}
+private fun caseExtensionFunctionsReceiverLambdasAndNestedReceivers() {
+    println(21.standaloneM6Twice())
+    println(20.withOperation { this + 22 })
+    println((null as String?).orFallback())
+    val c = StandaloneM6Counter(1)
+    val change = c.make()
+    println(change(2))
+    println(c.run())
+    val receiver: Int.(Int) -> Int = { other -> this + other }
+    println(20.receiver(22))
+    println(standaloneM6Exercise())
+    println(21.standaloneM6Pipe { it * 2 })
+    val pick: StandaloneM6MemberPriority.() -> Int = { 99 }
+    println(StandaloneM6MemberPriority().pick())
+    val increment: Int.() -> Int = { this + 1 }
+    val escaped = { 41.increment() }
+    println(escaped())
+    val outer: Int.() -> Int = {
+        val callback: Int.() -> Int = { this * 2 }
+        val inner: StandaloneM6Inner.() -> Int = { callback() }
+        inner(StandaloneM6Inner())
+    }
+    println(outer(21))
+}
+
+open class StandaloneM6Parent(val block: () -> Int) { fun result(): Int = block() }
+class StandaloneM6Child(start: Int): StandaloneM6Parent({ start + 1 })
+interface StandaloneM6Source {
+    fun base(): Int
+    fun callback(): () -> Int = { base() }
+}
+class StandaloneM6Impl: StandaloneM6Source { override fun base(): Int = 11 }
+interface StandaloneM6Extension<T> { fun T.score(): Int; fun run(value: T): Int = value.score() }
+class StandaloneM6IntExtension: StandaloneM6Extension<Int> { override fun Int.score(): Int = this * 2 }
+class StandaloneM6Accessor {
+    var value: Int = 7
+        get() { val read = { val nested = { field }; nested() }; return read() }
+        set(value) { val write = { val nested = { field = value }; nested() }; write() }
+}
+class StandaloneM6Owner(private var number: Int) {
+    private fun plus(value: Int): Int { number += value; return number }
+    val callback: (Int) -> Int = { value -> plus(value) }
+    fun action(): () -> Int = { number += 1; number }
+}
+private fun caseClosuresInMembersInterfacesAndConstructorArguments() {
+    println(StandaloneM6Child(41).result())
+    println(StandaloneM6Impl().callback()())
+    val owner = StandaloneM6Owner(10)
+    println(owner.callback(2))
+    println(owner.action()())
+    val accessor = StandaloneM6Accessor()
+    println(accessor.value)
+    accessor.value = 9
+    println(accessor.value)
+    val extension: StandaloneM6Extension<Int> = StandaloneM6IntExtension()
+    println(extension.run(21))
+}
+
+fun standaloneM6Operate(block: (Int) -> Int): Int = block(2)
+private fun caseLambdaLocalReturnsAndExceptionsPreserveCapturedCells() {
+    var total = 0
+    val change: (Int) -> Int = action@ { n ->
+        try {
+            total += n
+            if (n < 0) throw IllegalStateException("negative")
+            if (n == 0) return@action total
+            total
+        } finally { println("finally") }
+    }
+    println(change(3))
+    try { change(-1) } catch(e: IllegalStateException) { println(e.message) }
+    println(change(0))
+    println(standaloneM6Operate { value -> if (value == 2) return@standaloneM6Operate 42; 0 })
+    var index = 0
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) { callbacks.add { i } }
+    while (index < callbacks.size) { println(callbacks[index]()); index++ }
+}
+
+fun standaloneM6Later(callback: (Int) -> Int): () -> Int = { callback(21) }
+private fun caseClosuresPreserveLexicalBindingsAndCallableCaptures() {
+    val outer = 7
+    val read = { outer }
+    println(({ val outer = 100; read() + outer })())
+    val typed = { left: Int, right: Int -> left + right }
+    val callback = standaloneM6Later { typed(it, it) }
+    println(callback())
+    var operation: ((Int) -> Int)? = null
+    val replace = { operation = { it * 2 } }
+    replace()
+    println(operation!!(21))
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) {
+        var value = i
+        callbacks.add { value += 10; value }
+    }
+    println(callbacks[0]())
+    println(callbacks[1]())
+    println(callbacks[0]())
+    val wide = 20L
+    val decimal = 0.5
+    println(({ wide + decimal })())
+}
+
+class StandaloneM50Box<T>(var value: T) { fun get(): T = value }
+fun <T> standaloneM50Identity(value: T): T = value
+fun <T: Any> standaloneM50Bounded(value: T): T = value
+fun <T: Any> standaloneM50Maybe(value: T?): T? = value
+private fun caseGenericClassesAndFunctionsExecute() {
+    val text = StandaloneM50Box<String>("hello")
+    println(text.get())
+    text.value = "changed"
+    println(text.value)
+    val number = StandaloneM50Box(21)
+    println(number.get() * 2)
+    println(standaloneM50Identity<Int>(7))
+    println(standaloneM50Identity("inferred"))
+    println(standaloneM50Bounded("bound"))
+    println(standaloneM50Maybe<String>(null))
+    val optional: Int? = 8
+    println(optional!! + 1)
+    println(optional == 8)
+    println(standaloneM50Maybe<Int>(null) ?: 7)
+    val nan: Double? = 0.0 / 0.0
+    val zero: Double? = -0.0
+    println(nan == nan)
+    println(zero == 0.0)
+    val erased: Any? = nan
+    println(erased == nan)
+}
+
+fun standaloneM51Sum(values: IntArray): Int { var total = 0; for (value in values) { total += value }; return total }
+private fun casePrimitiveAndReferenceArraysExecute() {
+    val values = intArrayOf(2, 3, 4)
+    values[1] = 8
+    values[2] += 1
+    println(values.size)
+    println(standaloneM51Sum(values))
+    val zero = LongArray(2)
+    zero[0] = 9L
+    println(zero[0] + zero[1])
+    val words = arrayOf("one", "two")
+    words[1] = "three"
+    for (word in words) { println(word) }
+    val nullable = arrayOfNulls<String>(2)
+    nullable[0] = "ok"
+    println(nullable[0])
+    println(nullable[1])
+    val nested = arrayOf(intArrayOf(6))
+    println(nested[0][0])
+    println(booleanArrayOf(true, false)[1])
+    println(doubleArrayOf(1.5, 2.5)[0])
+}
+
+class StandaloneM52Failure(message: String): RuntimeException(message)
+fun standaloneM52Returning(): Int {
+    try { return 7 } finally { println("return-finally") }
+}
+fun standaloneM52Nested(): Int {
+    try {
+        try { throw IllegalArgumentException("inner") }
+        finally { println("inner-finally") }
+    } catch (e: RuntimeException) { println(e.message); return 9 }
+    finally { println("outer-finally") }
+}
+private fun caseExceptionsCatchFinallyAndEscapingControlFlow() {
+    val result = try { throw StandaloneM52Failure("failure"); 0 }
+        catch (e: IllegalArgumentException) { 1 }
+        catch (e: StandaloneM52Failure) { println(e.message); 42 }
+        finally { println("finally") }
+    println(result)
+    println(standaloneM52Returning())
+    println(standaloneM52Nested())
+    for (i in 1..3) {
+        try { if (i == 1) continue; if (i == 2) break }
+        finally { println(i) }
+    }
+    try { println(intArrayOf(1)[5]) }
+    catch (e: IndexOutOfBoundsException) { println("bounds") }
+    try { val n = 0; println(10 / n) }
+    catch (e: ArithmeticException) { println("divide") }
+}
+
+interface StandaloneM53Transform<T> { fun apply(value: T): T }
+class StandaloneM53Increment: StandaloneM53Transform<Int> { override fun apply(value: Int): Int = value + 1 }
+class StandaloneM53Echo: StandaloneM53Transform<String> { override fun apply(value: String): String = value }
+interface StandaloneM53Source<T> { fun get(): T }
+class StandaloneM53IntSource: StandaloneM53Source<Int> { override fun get(): Int = 12 }
+interface StandaloneM53Named { fun name(): String }
+class StandaloneM53Name: StandaloneM53Named { override fun name(): String = "bounded" }
+fun <T: StandaloneM53Named> standaloneM53Same(value: T): T = value
+fun <T: Number> standaloneM53Number(value: T): Int = value.toInt()
+private fun caseGenericInterfaceBridgesAndBounds() {
+    val increment: StandaloneM53Transform<Int> = StandaloneM53Increment()
+    println(increment.apply(41))
+    val echo: StandaloneM53Transform<String> = StandaloneM53Echo()
+    println(echo.apply("bridge"))
+    val source: StandaloneM53Source<Int> = StandaloneM53IntSource()
+    println(source.get())
+    println(standaloneM53Same(StandaloneM53Name()).name())
+    println(standaloneM53Number(42L))
+}
+
+class StandaloneM54Box(val number: Int)
+open class StandaloneM54Parent(val number: Int)
+class StandaloneM54Child(): StandaloneM54Parent(try { val zero = 0; 10 / zero } catch(e: ArithmeticException) { 11 })
+fun standaloneM54Shadow(): Int {
+    val x = 1
+    try { val x = 2; return x } finally { println(x) }
+}
+fun standaloneM54Replace(): Int { try { return 7 } finally { return 8 } }
+fun standaloneM54ReplaceException(flag: Boolean): Int {
+    try {
+        try { return 1 }
+        finally { println("inner"); if (flag) throw IllegalStateException("replacement"); return 2 }
+    } finally { println("outer") }
+}
+fun standaloneM54LexicalBreak(): Int {
+    var n = 0
+    while (n < 2) {
+        try { while (n < 2) { n++; return 7 } }
+        finally { break }
+    }
+    return 9
+}
+private fun caseFinallyLexicalScopesOverridesAndPendingConstructors() {
+    println(standaloneM54Shadow())
+    println(standaloneM54Replace())
+    println(standaloneM54ReplaceException(false))
+    try { println(standaloneM54ReplaceException(true)) } catch(e: IllegalStateException) { println(e.message) }
+    println(standaloneM54LexicalBreak())
+    val box = StandaloneM54Box(try { throw IllegalArgumentException("arg"); 0 } catch(e: IllegalArgumentException) { 42 })
+    println(box.number)
+    println(StandaloneM54Child().number)
+    try {
+        try { throw IllegalArgumentException("first") }
+        catch(e: IllegalArgumentException) { throw IllegalStateException("catch") }
+        finally { println("catch-finally") }
+    } catch(e: IllegalStateException) { println(e.message) }
+    val erased: Any = 42
+    println(erased is Int)
+    println(erased as? String)
+    try { println(erased as String) } catch(e: ClassCastException) { println("cast") }
+}
+
+interface StandaloneM80Provider {
+    fun get(): Int
+    companion object { fun answer(): Int = 42 }
+}
+open class StandaloneM80Base(protected val n: Int) { init { println("base") }; open fun value(): Int = n }
+object StandaloneM80Answer: StandaloneM80Base(20), StandaloneM80Provider {
+    init { println("answer") }
+    override fun value(): Int = n + 22
+    override fun get(): Int = value()
+}
+private fun caseObjectsInheritClassesAndInterfaces() { println(StandaloneM80Answer.get()); println(StandaloneM80Answer.value()); println(StandaloneM80Provider.answer()) }
+
+object StandaloneM81Counter {
+    var value = 1
+    val self = StandaloneM81Counter
+    val delayed: Int
+    init { println("counter"); value += 1; delayed = 42 }
+    fun add(n: Int): Int { value += n; return value }
+}
+class StandaloneM81Factory private constructor(private val value: Int) {
+    private fun read(): Int = value
+    companion object Named {
+        private val offset: Int
+        init { offset = 20 }
+        fun create(n: Int): StandaloneM81Factory = StandaloneM81Factory(n + offset)
+        fun read(factory: StandaloneM81Factory): Int = factory.read()
+    }
+}
+private fun caseObjectsCompanionsInitializationAndPrivateAccess() {
+    println(StandaloneM81Counter.add(40))
+    println(StandaloneM81Counter.value)
+    println(StandaloneM81Counter.delayed)
+    println(StandaloneM81Counter == StandaloneM81Counter.self)
+    println(StandaloneM81Factory.read(StandaloneM81Factory.create(22)))
+    println(StandaloneM81Factory.Named.read(StandaloneM81Factory.create(1)))
+}
+
+class StandaloneReceiver0Converter(private val action: Int.() -> String) {
+    fun lexical(value: Int): String = value.action()
+    fun explicit(value: Int): String = action.invoke(value)
+    fun snapshot(value: Int): String { val callback = action; return callback(value) }
+}
+class StandaloneReceiver0Holder(val action: Int.() -> String)
+var standaloneReceiver0Reads = 0
+val standaloneReceiver0Tracked: String.(Int) -> String
+    get() { standaloneReceiver0Reads += 1; return { n -> this + n.toString() } }
+inline fun standaloneReceiver0InlineReceiver(value: Int, action: Int.() -> String): String = value.action()
+private fun caseCallablePropertiesSeparateDispatchAndFunctionReceivers() {
+    val converter = StandaloneReceiver0Converter { "n=" + this.toString() }
+    println(converter.lexical(7))
+    println(converter.explicit(8))
+    println(converter.snapshot(9))
+    val holder = StandaloneReceiver0Holder { "h=" + this.toString() }
+    println(holder.action(10))
+    println(holder.action.invoke(11))
+    println(standaloneReceiver0InlineReceiver(12) { "i=" + this.toString() })
+    val absent: String? = null
+    println(absent?.standaloneReceiver0Tracked(1)); println(standaloneReceiver0Reads)
+    println("x".standaloneReceiver0Tracked(2)); println(standaloneReceiver0Reads)
+    val present: String? = "y"
+    println(present?.standaloneReceiver0Tracked(3)); println(standaloneReceiver0Reads)
+}
+
+open class StandaloneReceiver2Base(protected val value: Int) {
+    fun read(): Int = value
+}
+open class StandaloneReceiver2Owner(value: Int) : StandaloneReceiver2Base(value) {
+    fun StandaloneReceiver2Owner.direct(): Int = read() + this@StandaloneReceiver2Owner.read()
+    fun StandaloneReceiver2Owner.capture(): () -> Int = { read() + this@StandaloneReceiver2Owner.read() }
+    fun <T : StandaloneReceiver2Owner> T.generic(): Int = read() + this@StandaloneReceiver2Owner.read()
+    fun StandaloneReceiver2Owner.peer(): Int = read() + this@StandaloneReceiver2Owner.read()
+    fun StandaloneReceiver2Owner.forward(): Int = this.peer()
+    fun run(other: StandaloneReceiver2Owner) {
+        println(other.direct())
+        println(other.capture()())
+        println(other.generic())
+        println(other.forward())
+    }
+}
+class StandaloneReceiver2Offset(private val offset: Int) {
+    fun StandaloneReceiver2Offset.direct(): Int = offset + this@StandaloneReceiver2Offset.offset
+    fun readOffset(): Int = offset
+    fun StandaloneReceiver2Offset.method(): Int = readOffset() + this@StandaloneReceiver2Offset.offset
+    fun StandaloneReceiver2Offset.capture(): () -> Int = { offset + this@StandaloneReceiver2Offset.offset }
+    fun StandaloneReceiver2Offset.defaulted(extra: Int = offset): Int = extra + this@StandaloneReceiver2Offset.offset
+    fun run(other: StandaloneReceiver2Offset) {
+        println(other.direct())
+        println(other.method())
+        println(other.capture()())
+        println(other.defaulted())
+    }
+}
+private fun caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers() { StandaloneReceiver2Offset(10).run(StandaloneReceiver2Offset(4)); StandaloneReceiver2Owner(10).run(StandaloneReceiver2Owner(4)) }
+
+fun Char.code(): Int { print("F"); return this.code + 10 }
+operator fun Int.invoke(): Int = this + 1000
+fun Char.standaloneScopeImplicit(): Int = code()
+fun Char.category(): Int = 20
+fun Char.directionality(): Int = 30
+fun standaloneScopeSource(): Char { print("R"); return 'a' }
+private fun caseCharPropertyNamesPreserveUserExtensionInvocations() {
+    println('a'.code())
+    println('a'.code)
+    println(standaloneScopeSource().code())
+    val present: Char? = 'b'
+    val absent: Char? = null
+    println(present?.code()); println(absent?.code())
+    println('a'.category()); println('a'.directionality())
+    println('a'.standaloneScopeImplicit())
+}
+
+@RequiresOptIn annotation class StandaloneScopeExampleExperimental
+@StandaloneScopeExampleExperimental fun standaloneScopeChecked(): Int = 42
+private fun caseFileOptInEnablesExperimentalCalls() { println(standaloneScopeChecked()) }
+
+class Optional<T>
+
+fun standaloneJdkFirst(stream: java.util.stream.Stream<String>): java.util.Optional<String> = stream.findFirst()
+private fun caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional() {
+    println("ok")
+}
+
+fun describeComparatorSam(c: Comparator<Int>, a: Int, b: Int) = c.compare(a, b)
+private fun caseBundledComparatorSam() {
+    val c = Comparator<Int> { a, b -> b - a }
+    println(describeComparatorSam(c, 1, 2))
+    println(describeComparatorSam(c, 2, 1))
+    println(describeComparatorSam(c, 5, 5))
+    val byLength: Comparator<String> = Comparator { a, b -> a.length - b.length }
+    println(byLength.compare("ab", "abc"))
+    println(byLength.compare("abc", "a"))
+}
+
 fun main() {
+    println("[stream_find_first_uses_java_optional_when_user_declares_optional]")
+    caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional()
+    println("[char_property_names_preserve_user_extension_invocations]")
+    caseCharPropertyNamesPreserveUserExtensionInvocations()
+    println("[file_opt_in_enables_experimental_calls]")
+    caseFileOptInEnablesExperimentalCalls()
+    println("[callable_properties_separate_dispatch_and_function_receivers]")
+    caseCallablePropertiesSeparateDispatchAndFunctionReceivers()
+    println("[member_extensions_prefer_their_own_receiver_for_unqualified_members]")
+    caseMemberExtensionsPreferTheirOwnReceiverForUnqualifiedMembers()
+    println("[objects_inherit_classes_and_interfaces]")
+    caseObjectsInheritClassesAndInterfaces()
+    println("[objects_companions_initialization_and_private_access]")
+    caseObjectsCompanionsInitializationAndPrivateAccess()
+    println("[generic_classes_and_functions_execute]")
+    caseGenericClassesAndFunctionsExecute()
+    println("[primitive_and_reference_arrays_execute]")
+    casePrimitiveAndReferenceArraysExecute()
+    println("[exceptions_catch_finally_and_escaping_control_flow]")
+    caseExceptionsCatchFinallyAndEscapingControlFlow()
+    println("[generic_interface_bridges_and_bounds]")
+    caseGenericInterfaceBridgesAndBounds()
+    println("[finally_lexical_scopes_overrides_and_pending_constructors]")
+    caseFinallyLexicalScopesOverridesAndPendingConstructors()
+    println("[classes_constructors_properties_and_dynamic_dispatch]")
+    caseClassesConstructorsPropertiesAndDynamicDispatch()
+    println("[extension_functions_receiver_lambdas_and_nested_receivers]")
+    caseExtensionFunctionsReceiverLambdasAndNestedReceivers()
+    println("[closures_in_members_interfaces_and_constructor_arguments]")
+    caseClosuresInMembersInterfacesAndConstructorArguments()
+    println("[lambda_local_returns_and_exceptions_preserve_captured_cells]")
+    caseLambdaLocalReturnsAndExceptionsPreserveCapturedCells()
+    println("[closures_preserve_lexical_bindings_and_callable_captures]")
+    caseClosuresPreserveLexicalBindingsAndCallableCaptures()
     println("[anonymous_object_inside_member_is_emitted_and_runs]")
     standaloneOutput = ""
     caseAnonymousObjectInsideMemberIsEmittedAndRuns()
@@ -1276,6 +2090,8 @@ fun main() {
     standaloneOutput = ""
     caseUtf32beCharsetReadsResolveForKotlinSource()
     if (!standaloneOutput.equals("UTF-32BE\n")) throw IllegalStateException("Unexpected utf32be_charset_reads_resolve_for_kotlin_source output")
+    println("[java_locale_language_fields]")
+    caseJavaLocaleLanguageFields()
     println("[weak_reference_get_preserves_class_type_argument]")
     standaloneOutput = ""
     caseWeakReferenceGetPreservesClassTypeArgument()
@@ -1292,14 +2108,28 @@ fun main() {
     standaloneOutput = ""
     caseKuu3473CharSequenceAndStringBuilderCodePointMethods()
     if (!standaloneOutput.equals("4\n3\n128643\n128512\n128512\n3\n1\n")) throw IllegalStateException("Unexpected kuu3473_char_sequence_and_string_builder_code_point_methods output")
+    println("[java_character_uppercase_overloads]")
+    caseJavaCharacterUppercaseOverloads()
+    println("[java_lang_statics_and_qualified_arraylist]")
+    caseJavaLangStaticsAndQualifiedArrayList()
+    println("[java_atomic_reference_member_calls]")
+    caseJavaAtomicReferenceMemberCalls()
     println("[collection_java_stream_bridge_matches_jdk]")
     standaloneOutput = ""
     caseCollectionJavaStreamBridgeMatchesJDK()
     if (!standaloneOutput.equals("12\n2\n[1, 2, 3]\n3\n6\n1\n1\n1\n1.0\n")) throw IllegalStateException("Unexpected collection_java_stream_bridge_matches_jdk output")
+    println("[char_sequence_stream_callbacks_and_short_circuit]")
+    caseCharSequenceStreamCallbacksAndShortCircuit()
+    println("[imported_stream_primitive_result_types]")
+    caseImportedStreamPrimitiveResultTypes()
     println("[string_to_big_decimal_resolves_and_executes]")
     standaloneOutput = ""
     caseStringToBigDecimalResolvesAndExecutes()
     if (!standaloneOutput.equals("1.5\n42\ntrue\n")) throw IllegalStateException("Unexpected string_to_big_decimal_resolves_and_executes output")
+    println("[jdk_available_charsets]")
+    caseJdkAvailableCharsets()
+    println("[jdk_default_charset]")
+    caseJdkDefaultCharset()
     println("[variables_functions_recursion_and_branches]")
     standaloneOutput = ""
     caseVariablesFunctionsRecursionAndBranches()
@@ -1328,6 +2158,12 @@ fun main() {
     standaloneOutput = ""
     caseTailrecLoopsAndOrdinaryMemberDefaultCalls()
     if (!standaloneOutput.equals("0\n0\n0\n7\n42\n")) throw IllegalStateException("Unexpected tailrec_loops_and_ordinary_member_default_calls output")
+    println("[user_functions_shadow_builder_names]")
+    standaloneOutput = ""
+    caseUserFunctionsShadowBuilderNames()
+    if (!standaloneOutput.equals("42\n43\n")) throw IllegalStateException("Unexpected user_functions_shadow_builder_names output")
+    println("[multiline_delimited_binary_expressions]")
+    caseMultilineDelimitedBinaryExpressions()
     println("[tailrec_explicit_returns_inside_expression_children]")
     standaloneOutput = ""
     caseTailrecExplicitReturnsInsideExpressionChildren()
@@ -1480,14 +2316,40 @@ fun main() {
     standaloneOutput = ""
     caseSamConstructorsConversionsGenericsAndDefaultMethods()
     if (!standaloneOutput.equals("42\n9\n42\n63\nsam\n7\n")) throw IllegalStateException("Unexpected sam_constructors_conversions_generics_and_default_methods output")
+    println("[collection_predicate_indices_match_traversal_and_failure]")
+    standaloneOutput = ""
+    caseCollectionPredicateIndicesMatchTraversalAndFailure()
+    if (!standaloneOutput.equals("1\n3\n-1\n2\n3\n-1\n")) throw IllegalStateException("Unexpected collection_predicate_indices_match_traversal_and_failure output")
+    println("[object_initializer_ignores_unrelated_secondary_constructor_parameters]")
+    standaloneOutput = ""
+    caseObjectInitializerIgnoresUnrelatedSecondaryConstructorParameters()
+    if (!standaloneOutput.equals("1\n2\n")) throw IllegalStateException("Unexpected object_initializer_ignores_unrelated_secondary_constructor_parameters output")
+    println("[implicit_java_class_uses_the_active_receiver]")
+    standaloneOutput = ""
+    caseImplicitJavaClassUsesTheActiveReceiver()
+    if (!standaloneOutput.equals("Inspector\ntrue\nString\nlocal\n")) throw IllegalStateException("Unexpected implicit_java_class_uses_the_active_receiver output")
+    println("[elvis_on_non_null_primitive_skips_fallback]")
+    standaloneOutput = ""
+    caseElvisOnNonNullPrimitiveSkipsFallback()
+    if (!standaloneOutput.equals("left\ntrue\nright\nfalse\ntrue\n")) throw IllegalStateException("Unexpected elvis_on_non_null_primitive_skips_fallback output")
+    println("[safe_property_assignment_skips_right_hand_side_for_null]")
+    standaloneOutput = ""
+    caseSafePropertyAssignmentSkipsRightHandSideForNull()
+    if (!standaloneOutput.equals("receiver\nreceiver\nrhs\nset\n")) throw IllegalStateException("Unexpected safe_property_assignment_skips_right_hand_side_for_null output")
     println("[implicit_text_length_properties_use_their_bound_receivers]")
     standaloneOutput = ""
     caseImplicitTextLengthPropertiesUseTheirBoundReceivers()
     if (!standaloneOutput.equals("3\n4\n5\n7\n4\n")) throw IllegalStateException("Unexpected implicit_text_length_properties_use_their_bound_receivers output")
+    println("[bounded_anonymous_overrides_and_erased_bridges]")
+    caseBoundedAnonymousOverridesExposeErasedBridges()
     println("[property_increment_decrement_uses_cached_reads_and_setter_results]")
     standaloneOutput = ""
     casePropertyIncrementDecrementUsesCachedReadsAndSetterResults()
     if (!standaloneOutput.equals("10\n1,1,11\n12\n3,2,12\n12\n4,3,11\n10\n6,4,10\n22\n2\n22\n3\n0\n1,1,1,1\n2\n2,3,2,2\n7,5,11\n")) throw IllegalStateException("Unexpected property_increment_decrement_uses_cached_reads_and_setter_results output")
+    println("[concrete_java_map_get_or_else]")
+    caseConcreteJavaMapGetOrElse()
+    println("[concrete_hash_map_get_or_default]")
+    caseConcreteHashMapGetOrDefault()
     println("[nominal_property_invocations_read_getter_before_arguments]")
     standaloneOutput = ""
     caseNominalPropertyInvocationsReadGetterBeforeArguments()
@@ -1496,6 +2358,8 @@ fun main() {
     standaloneOutput = ""
     caseEnumEntryInitializationPreservesArgumentBodyAndOrdinalOrder()
     if (!standaloneOutput.equals("extra\ncode\nbase:1\nbody-code\nprimary-default\nbase:3\nprimary-body\nsecondary-default\nplain\nbase:30\nsecondary:plain\nsecondary-default\nchild\nbase:30\nsecondary:child\nsecondary-body\nbonus\nexplicit\nbase:4\nsecondary:explicit\nexplicit-body\nPLAIN:0:3\nPRIMARY_BODY:1:123\nSECONDARY:2:30\nSECONDARY_BODY:3:230\nSECONDARY_EXPLICIT:4:4\nonly:1\nonly-body\nonly-delegated\nonly:2\n0\n1\n")) throw IllegalStateException("Unexpected enum_entry_initialization_preserves_argument_body_and_ordinal_order output")
+    println("[m8_secondary_enum_constructors]")
+    caseM8SecondaryEnumConstructors()
     println("[m9_object_enum_super_defaults_and_explicit_noarg]")
     standaloneOutput = ""
     caseM9ObjectEnumSuperDefaultsAndExplicitNoarg()
@@ -1504,12 +2368,54 @@ fun main() {
     standaloneOutput = ""
     caseM9MultipleMasksWideValuesAndThrowingDefaults()
     if (!standaloneOutput.equals("100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n")) throw IllegalStateException("Unexpected m9_multiple_masks_wide_values_and_throwing_defaults output")
+    println("[java_system_current_time_millis]")
+    caseJavaSystemCurrentTimeMillis()
     println("[singleton_and_enum_initialization_failures_are_cached_by_j_v_m]")
     standaloneOutput = ""
     caseSingletonAndEnumInitializationFailuresAreCachedByJVM()
     if (!standaloneOutput.equals("1\n1\n2\n2\n")) throw IllegalStateException("Unexpected singleton_and_enum_initialization_failures_are_cached_by_j_v_m output")
+    println("[nullable_assertion_messages_before_unboxing]")
+    caseNullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing()
+    println("[nullable_numeric_bounds_keep_non_null_evidence]")
+    caseNullableNumericBoundsUseNonNullEvidence()
     println("[nullable_s_a_m_conversions_preserve_null_and_evaluate_once]")
     standaloneOutput = ""
     caseNullableSAMConversionsPreserveNullAndEvaluateOnce()
     if (!standaloneOutput.equals("true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n2\n15\n")) throw IllegalStateException("Unexpected nullable_s_a_m_conversions_preserve_null_and_evaluate_once output")
+    println("[inner_instances_and_nested_outer_chains]")
+    standaloneOutput = ""
+    caseInnerInstancesAndNestedOuterChains()
+    if (!standaloneOutput.equals("41\n12\n40\n32\n40\ntrue\n62\n")) throw IllegalStateException("Unexpected inner_instances_and_nested_outer_chains output")
+    println("[anonymous_objects_capture_and_initialize_per_instance]")
+    standaloneOutput = ""
+    caseAnonymousObjectsCaptureAndInitializePerInstance()
+    if (!standaloneOutput.equals("12\n112\n13\n17\n2\n12\n21\n22\n42\n")) throw IllegalStateException("Unexpected anonymous_objects_capture_and_initialize_per_instance output")
+    println("[captures_exist_during_base_initialization_and_anonymous_defaults]")
+    standaloneOutput = ""
+    caseCapturesExistDuringBaseInitializationAndAnonymousDefaults()
+    if (!standaloneOutput.equals("42\n42\n20\n21\n")) throw IllegalStateException("Unexpected captures_exist_during_base_initialization_and_anonymous_defaults output")
+    println("[bundledComparatorSam]")
+    caseBundledComparatorSam()
+}
+
+private fun caseNullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing() {
+    val n: Int? = null
+    val s: String? = null
+    try { println(n!!) }
+    catch (e: Exception) { println("${e.javaClass.simpleName}: ${e.message}") }
+    try { println(s!!.length) }
+    catch (e: Exception) { println("${e.javaClass.simpleName}: ${e.message}") }
+}
+
+fun <T : Double?> numericNullAsserted(v: T): Double = v!! * v!!
+fun <T : Double?> numericNullChecked(v: T): Double = if (v != null) v * v else 0.0
+fun <T : Double?, U : T?> numericNullTransitive(v: U): Double = v!! * v!!
+fun <T : Double?, U : T?> numericNullTransitiveChecked(v: U): Double = if (v != null) v * v else 0.0
+private fun caseNullableNumericBoundsUseNonNullEvidence() {
+    println(numericNullAsserted(2.0)); println(numericNullChecked(2.0)); println(numericNullChecked<Double?>(null))
+    try { println(numericNullAsserted<Double?>(null)) } catch (e: NullPointerException) { println("null") }
+    println(numericNullTransitive<Double?, Double?>(2.0))
+    try { println(numericNullTransitive<Double?, Double?>(null)) } catch (e: NullPointerException) { println("null") }
+    println(numericNullTransitiveChecked<Double?, Double?>(2.0))
+    println(numericNullTransitiveChecked<Double?, Double?>(null))
 }

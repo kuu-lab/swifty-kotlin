@@ -45,10 +45,6 @@ extension LeanParser {
         case nonLocalReturn = 4
     }
 
-    private static let inlineCalleeInstructionFactsEntry = featureSymbol(
-        "kswiftk_lean_batch_inline_callee_instruction_facts", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func inlineCalleeInstructionFacts(in function: KIRFunction) -> InlineCalleeInstructionFactsResult? {
         var events: [UInt64] = []
         events.reserveCapacity(function.body.count * 3)
@@ -99,37 +95,28 @@ extension LeanParser {
         }
 
         let eventCount = events.count / 3
-        var input: [UInt64] = [symbolWord(function.symbol), UInt64(eventCount)]
-        input.append(contentsOf: events)
-        let result = LeanBatchCall.invoke(
-            inlineCalleeInstructionFactsEntry,
-            input: input,
-            outputCapacity: eventCount + 5
-        )
-        guard case let .success(words) = result,
-              words.count >= 5,
-              let inlineReturnCount = Int(exactly: words[0]),
-              words[1] <= 1,
-              words[2] <= 1,
-              words[3] <= 1,
-              let mergeSlotCount = Int(exactly: words[4]),
-              mergeSlotCount <= eventCount,
-              words.count == 5 + mergeSlotCount
+        guard let result = runScan(InlineCalleeFactsInput(
+            words: events,
+            functionSymbol: symbolWord(function.symbol)
+        )), result.valid,
+              let inlineReturnCount = Int(exactly: result.inlineReturnCount),
+              result.mergeSlots.count <= eventCount
         else {
             return nil
         }
 
+        let mergeSlotCount = result.mergeSlots.count
         var mergeSlotExprs: Set<KIRExprID> = []
         mergeSlotExprs.reserveCapacity(mergeSlotCount)
-        for word in words.dropFirst(5) {
+        for word in result.mergeSlots {
             guard let rawValue = UInt32(exactly: word) else { return nil }
             mergeSlotExprs.insert(KIRExprID(rawValue: Int32(bitPattern: rawValue)))
         }
         return InlineCalleeInstructionFactsResult(
             inlineReturnCount: inlineReturnCount,
-            hasValueReturn: words[1] == 1,
-            hasReturnIfEqual: words[2] == 1,
-            bodyOwnsNonLocalReturn: words[3] == 1,
+            hasValueReturn: result.hasValueReturn,
+            hasReturnIfEqual: result.hasReturnIfEqual,
+            bodyOwnsNonLocalReturn: result.bodyOwnsNonLocalReturn,
             mergeSlotExprs: mergeSlotExprs
         )
     }
@@ -142,10 +129,6 @@ extension LeanParser {
         case rebindTarget
     }
 
-    private static let inlineCopyTargetTypeUpdateEntry = featureSymbol(
-        "kswiftk_lean_parser_inline_copy_target_type_update", as: WordPlan.self
-    )
-
     static func inlineCopyTargetTypeUpdate(
         isUnitPlaceholder: Bool,
         sourceIsUnit: Bool,
@@ -154,23 +137,16 @@ extension LeanParser {
         targetHasType: Bool,
         targetTypeMatchesSource: Bool
     ) -> InlineCopyTargetTypeDecision? {
-        guard let entry = inlineCopyTargetTypeUpdateEntry else { return nil }
-        let input: [UInt64] = [
-            isUnitPlaceholder ? 1 : 0,
-            sourceIsUnit ? 1 : 0,
-            sourceMatchesInlineReturn ? 1 : 0,
-            targetHasExpression ? 1 : 0,
-            targetHasType ? 1 : 0,
-            targetTypeMatchesSource ? 1 : 0,
-        ]
-        var output: [UInt64] = [UInt64.max]
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written == 1 else { return nil }
-        switch output[0] {
+        let row = InlineCopyTargetTypeUpdateFFIInput(
+            isUnitPlaceholder: isUnitPlaceholder,
+            sourceIsUnit: sourceIsUnit,
+            sourceMatchesInlineReturn: sourceMatchesInlineReturn,
+            targetHasExpression: targetHasExpression,
+            targetHasType: targetHasType,
+            targetTypeMatchesSource: targetTypeMatchesSource
+        )
+        guard let result = try? wordTransport?.call(row) else { return nil }
+        switch result.decision {
         case 0: return .keep
         case 1: return .setTargetType
         case 2: return .rebindTarget
@@ -320,10 +296,6 @@ extension LeanParser {
         case write = 3
     }
 
-    private static let inlineParameterRebindingEntry = featureSymbol(
-        "kswiftk_lean_batch_inline_parameter_rebinding", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func inlineReboundSymbols(in body: [KIRInstruction]) -> Set<SymbolID>? {
         var words: [UInt64] = []
         var symbolRefCount = 0
@@ -351,12 +323,12 @@ extension LeanParser {
         }
 
         guard symbolRefCount > 0 else { return [] }
-        guard case let .success(result) = LeanBatchCall.invoke(
-            inlineParameterRebindingEntry, input: words, outputCapacity: symbolRefCount
-        ) else { return nil }
+        guard let result = runScan(InlineParameterRebindingInput(words: words)), result.valid,
+              result.symbols.count <= symbolRefCount
+        else { return nil }
 
         var rebound: Set<SymbolID> = []
-        for word in result {
+        for word in result.symbols {
             guard let rawValue = UInt32(exactly: word) else { return nil }
             rebound.insert(SymbolID(rawValue: Int32(bitPattern: rawValue)))
         }
@@ -368,10 +340,6 @@ extension LeanParser {
     private enum InlineInvokeOperation: UInt64 {
         case constant, copy, redefine, call, virtualCall
     }
-
-    private static let inlinePrimitiveInvokeResultsEntry = featureSymbol(
-        "kswiftk_lean_parser_inline_primitive_invoke_results", as: WordPlan.self
-    )
 
     private static let callbackInvokeNames: Set<String> = Set([
         "kk_function_invoke",
@@ -445,26 +413,42 @@ extension LeanParser {
         }
 
         guard callCount > 0 else { return [:] }
-        guard let entry = inlinePrimitiveInvokeResultsEntry else {
-            preconditionFailure("Lean imported inline invoke result inference is unavailable")
-        }
-        var output = [UInt64](repeating: 0, count: callCount * 2)
-        let count = input.withUnsafeBufferPointer { input in
-            output.withUnsafeMutableBufferPointer { output in
-                entry(input.baseAddress!, input.count, output.baseAddress!, output.count)
-            }
-        }
-        guard count <= UInt64(output.count), count.isMultiple(of: 2) else {
-            preconditionFailure("Lean imported inline invoke result inference returned an invalid plan")
-        }
+        let output = inlinePrimitiveInvokeResultWords(input, callCount: callCount)
         var result: [KIRExprID: TypeID] = [:]
-        for index in stride(from: 0, to: Int(count), by: 2) {
+        for index in stride(from: 0, to: output.count, by: 2) {
             let expression = KIRExprID(rawValue: Int32(bitPattern: UInt32(output[index])))
             let type = TypeID(rawValue: Int32(bitPattern: UInt32(output[index + 1])))
             result[expression] = type
         }
         return result
     }
+
+    private static func inlinePrimitiveInvokeResultWords(_ words: [UInt64], callCount: Int) -> [UInt64] {
+        guard let invoke = wordTransport?.invoke else {
+            preconditionFailure("Lean imported inline invoke result inference is unavailable")
+        }
+
+        // Use the generated framing, but keep the output buffer bounded by
+        // the number of calls, rather than by the size of the instruction stream.
+        typealias Request = InlinePrimitiveInvokeResultsFFIInput
+        let input = Request(words: words).encodeInvocationWords()
+        let (pairWords, pairOverflow) = callCount.multipliedReportingOverflow(by: 2)
+        let (capacity, capacityOverflow) = pairWords.addingReportingOverflow(Request.fixedOutputWidth)
+        guard !pairOverflow, !capacityOverflow, capacity <= Int.max / MemoryLayout<UInt64>.stride else {
+            preconditionFailure("Lean imported inline invoke result inference returned an invalid plan")
+        }
+        return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: capacity) { output in
+            output.initialize(repeating: 0)
+            let written = input.withUnsafeBufferPointer { invoke($0.baseAddress, $0.count, output.baseAddress, capacity) }
+            guard written >= UInt64(Request.fixedOutputWidth), written <= UInt64(capacity),
+                  let result = Request.decode(UnsafeBufferPointer(output), at: 0, written: Int(written)),
+                  result.valid == 1, result.words.count.isMultiple(of: 2) else {
+                preconditionFailure("Lean imported inline invoke result inference returned an invalid plan")
+            }
+            return result.words
+        }
+    }
+
 }
 
 extension LeanParser {
@@ -611,10 +595,6 @@ extension LeanParser {
 // MARK: - InlineTypeSubstitution
 
 extension LeanParser {
-    private static let inlineTypeSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_batch_inline_type_substitution", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func inlineTypeSubstitutions(
         _ pairs: [(TypeID, TypeID)],
         types: TypeSystem,
@@ -680,14 +660,16 @@ extension LeanParser {
         }
         input[0] = UInt64(nodes.count)
 
-        guard case let .success(output) = LeanBatchCall.invoke(
-            inlineTypeSubstitutionEntry, input: input, outputCapacity: variableCount
-        ), output.count == variableCount else { return nil }
+        guard let result = runScan(InlineTypeSubstitutionInput(words: input)),
+              result.valid, result.pairs.count.isMultiple(of: 2) else { return nil }
 
         var substitution: [TypeVarID: TypeID] = [:]
-        for (variable, node) in output.enumerated() where node != .max {
-            guard node < UInt64(nodes.count) else { return nil }
-            substitution[TypeVarID(rawValue: Int32(variable))] = nodes[Int(node)]
+        for offset in stride(from: 0, to: result.pairs.count, by: 2) {
+            let variable = result.pairs[offset]
+            let node = result.pairs[offset + 1]
+            guard variable < UInt64(variableCount), let id = Int32(exactly: variable),
+                  node < UInt64(nodes.count) else { return nil }
+            substitution[TypeVarID(rawValue: id)] = nodes[Int(node)]
         }
         return substitution
     }

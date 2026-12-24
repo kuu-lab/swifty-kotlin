@@ -31,12 +31,13 @@ struct VisibilityAccessControlTests {
     @Test
     func testRunSemaClean() throws {
 
+        // Each fixture has exactly one package declaration because these
+        // previously independent sources share one Sema context.
         let sources: [String] = [
             // testPublicFunctionAccessibleWithinSameFile
             """
             package sample0
 
-                    package test
                     public fun greet(): Int = 1
                     fun main(): Int = greet()
 
@@ -45,7 +46,6 @@ struct VisibilityAccessControlTests {
             """
             package sample1
 
-                    package test
                     internal fun helper(): Int = 1
                     fun main(): Int = helper()
 
@@ -54,7 +54,6 @@ struct VisibilityAccessControlTests {
             """
             package sample2
 
-                    package test
                     private fun secret(): Int = 42
                     fun main(): Int = secret()
 
@@ -63,7 +62,6 @@ struct VisibilityAccessControlTests {
             """
             package sample3
 
-                    package test
                     private val secretVal: Int = 99
                     fun main(): Int = secretVal
 
@@ -123,7 +121,6 @@ struct VisibilityAccessControlTests {
             """
             package sample13
 
-                    package test
                     class Holder private constructor(msb: Long) {
                         companion object {
                             private val state: HelperState = HelperState()
@@ -142,7 +139,6 @@ struct VisibilityAccessControlTests {
             """
             package sample14
 
-                    package test
                     private class Widget(val value: Int)
                     fun makeWidget(): Int = Widget(1).value
                     fun main(): Int = makeWidget()
@@ -154,7 +150,6 @@ struct VisibilityAccessControlTests {
             """
             package sample15
 
-                    package test
                     private class Gadget {
                         val value: Int
                         constructor(value: Int) {
@@ -169,13 +164,15 @@ struct VisibilityAccessControlTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
 
             try runSema(ctx)
 
             _ = try #require(ctx.ast)
 
             _ = try #require(ctx.sema)
+
+            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
 
             // === testPublicFunctionAccessibleWithinSameFile ===
@@ -535,7 +532,7 @@ struct VisibilityAccessControlTests {
             return d.c + d.foo() + d.b
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
     }
 
@@ -567,7 +564,7 @@ struct VisibilityAccessControlTests {
             a.y += "K"
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
     }
 

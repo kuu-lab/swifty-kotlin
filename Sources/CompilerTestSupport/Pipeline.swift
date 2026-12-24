@@ -38,7 +38,8 @@ func makeCompilationContext(
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     jvmTarget: JVMTarget? = nil,
-    reuseBundledStdlib: Bool = false
+    reuseBundledStdlib: Bool = false,
+    timing: PhaseTimer? = nil
 ) -> CompilationContext {
     let destination = outputPath ?? FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
@@ -60,35 +61,51 @@ func makeCompilationContext(
     if let jvmTarget {
         options.jvmTarget = jvmTarget
     }
-    if reuseBundledStdlib, interner == nil, diagnostics == nil,
-       let context = StdlibSemaSnapshot.makeContext(options: options) {
-        return context
+    if reuseBundledStdlib, interner == nil, diagnostics == nil {
+        if let context = StdlibSemaSnapshot.makeContext(options: options, timing: timing) {
+            if let timing { context.installPhaseTimer(timing) }
+            return context
+        }
+    } else {
+        withSubPhaseTiming(
+            reuseBundledStdlib ? "snapshot.customState" : "snapshot.notRequested", timer: timing
+        ) {}
     }
-    return CompilationContext(
+    let context = CompilationContext(
         options: options,
         sourceManager: SourceManager(),
         diagnostics: diagnostics ?? DiagnosticEngine(),
         interner: interner ?? StringInterner()
     )
+    if let timing { context.installPhaseTimer(timing) }
+    return context
 }
 
-func runFrontend(_ ctx: CompilationContext) throws {
-    try runFrontendSyntaxPhases(ctx)
+private func withTestPhase(_ name: String, timing: PhaseTimer?, _ body: () throws -> Void) rethrows {
+    timing?.beginPhase(name)
+    defer { timing?.endPhase() }
+    try body()
 }
 
-func runSema(_ ctx: CompilationContext) throws {
-    try runFrontend(ctx)
-    try SemaPhase().run(ctx)
+func runFrontend(_ ctx: CompilationContext, timing: PhaseTimer? = nil) throws {
+    try withTestPhase("TestSema.frontend", timing: timing) {
+        try runFrontendSyntaxPhases(ctx, timing: timing)
+    }
 }
 
-func runToKIR(_ ctx: CompilationContext) throws {
-    try runSema(ctx)
-    try BuildKIRPhase().run(ctx)
+func runSema(_ ctx: CompilationContext, timing: PhaseTimer? = nil) throws {
+    try runFrontend(ctx, timing: timing)
+    try withTestPhase("TestSema.sema", timing: timing) { try SemaPhase().run(ctx) }
 }
 
-func runToLowering(_ ctx: CompilationContext) throws {
-    try runToKIR(ctx)
-    try LoweringPhase().run(ctx)
+func runToKIR(_ ctx: CompilationContext, timing: PhaseTimer? = nil) throws {
+    try runSema(ctx, timing: timing)
+    try withTestPhase("TestSema.buildKIR", timing: timing) { try BuildKIRPhase().run(ctx) }
+}
+
+func runToLowering(_ ctx: CompilationContext, timing: PhaseTimer? = nil) throws {
+    try runToKIR(ctx, timing: timing)
+    try withTestPhase("TestSema.lowering", timing: timing) { try LoweringPhase().run(ctx) }
 }
 
 func makeContextFromSource(

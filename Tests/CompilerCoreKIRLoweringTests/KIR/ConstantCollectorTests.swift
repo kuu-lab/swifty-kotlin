@@ -44,13 +44,9 @@ struct ConstantCollectorTests {
         try Self._sharedPosCtx.get()
     }
 
-    private static let _sharedNegCtx = Result<CompilationContext, any Error> {
+    private func sharedNegCtx() throws -> CompilationContext {
         let ctx = try semaContext(from: Self.sharedNegSources, includeStdlib: true)
         return ctx
-    }
-
-    private func sharedNegCtx() throws -> CompilationContext {
-        try Self._sharedNegCtx.get()
     }
 
     private func buildSourceByFileID(ctx: CompilationContext) -> [Int32: String] {
@@ -256,7 +252,8 @@ struct ConstantCollectorTests {
         ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)
+        let inputFile = try #require(ast.sortedFiles.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
+        let declID = try #require(inputFile.topLevelDecls.first)
         let propertySymbol = try #require(sema.bindings.declSymbols[declID])
         let mapping = collector.collectPropertyConstantInitializers(
             ast: ast,
@@ -278,7 +275,8 @@ struct ConstantCollectorTests {
         ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)
+        let inputFile = try #require(ast.sortedFiles.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
+        let declID = try #require(inputFile.topLevelDecls.first)
         let propertySymbol = try #require(sema.bindings.declSymbols[declID])
         let mapping = collector.collectPropertyConstantInitializers(
             ast: ast,

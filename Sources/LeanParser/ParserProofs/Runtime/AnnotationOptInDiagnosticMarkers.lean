@@ -1,7 +1,7 @@
 /-
 Array-backed input for the generated annotation opt-in diagnostic binding.
 -/
-import ParserProofs.AnnotationOptInDiagnosticMarkers
+import ParserProofs.AnnotationDiagnosticPolicyPlans
 
 namespace ParserProofs.Runtime.AnnotationOptInDiagnosticMarkers
 

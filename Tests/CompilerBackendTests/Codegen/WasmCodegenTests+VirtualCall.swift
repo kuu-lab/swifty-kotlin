@@ -4,6 +4,270 @@ import Testing
 
 extension WasmCodegenTests {
 
+    @Test
+    func joinToStringHonorsLimitAndStopsAtFirstException() throws {
+        let arena = KIRArena()
+        let type = TypeSystem().anyType
+        let stage = SymbolID(rawValue: 30)
+        let iterator = SymbolID(rawValue: 31)
+        let firstError = SymbolID(rawValue: 32)
+        let lastError = SymbolID(rawValue: 33)
+        let renderObject = SymbolID(rawValue: 34)
+        let size = SymbolID(rawValue: 35)
+        // Iterator factory, hasNext, next, transform, rendering.
+        let counts = (0..<5).map { SymbolID(rawValue: Int32(40 + $0)) }
+        var declarations = ([stage, iterator, firstError, lastError, renderObject, size] + counts).map {
+            arena.appendDecl(.global(KIRGlobal(symbol: $0, type: type)))
+        }
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func str(_ value: String) -> KIRExprID { arena.appendExpr(.stringLiteral(interner.intern(value))) }
+        func call(
+            _ name: String, _ arguments: [KIRExprID], _ body: inout [KIRInstruction],
+            thrown: KIRExprID? = nil
+        ) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: arguments,
+                              result: result, canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        let parameter = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        func callback(_ index: Int, _ name: String, _ success: (inout [KIRInstruction]) -> Void) {
+            var body: [KIRInstruction] = []
+            let previous = arena.appendExpr(.unit)
+            let currentStage = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: previous, symbol: counts[index]))
+            let next = call("kk_op_add", [previous, int(1)], &body)
+            body.append(.storeGlobal(value: next, symbol: counts[index]))
+            body.append(.loadGlobal(result: currentStage, symbol: stage))
+            body.append(.jumpIfEqual(lhs: currentStage, rhs: int(Int64(index + 1)), target: 10))
+            success(&body)
+            body.append(.label(10))
+            let error = call("__kk_illegal_state_exception_new", [], &body)
+            let previousError = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: previousError, symbol: firstError))
+            body.append(.jumpIfEqual(lhs: previousError, rhs: int(0), target: 11))
+            body.append(.rethrow(value: error))
+            body.append(.label(11))
+            body.append(.storeGlobal(value: error, symbol: firstError))
+            body.append(.rethrow(value: error))
+            function(Int32(index + 1), name, [parameter], body)
+        }
+        callback(0, "createIterator") { body in
+            let value = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: value, symbol: iterator))
+            body.append(.returnValue(value))
+        }
+        callback(1, "hasNext") { body in
+            let value = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: value, symbol: counts[2]))
+            let count = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: count, symbol: size))
+            let has = call("kk_op_lt", [value, count], &body)
+            body.append(.returnValue(has))
+        }
+        callback(2, "next") { body in
+            let currentStage = arena.appendExpr(.unit)
+            let value = arena.appendExpr(.unit)
+            let nextCount = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: currentStage, symbol: stage))
+            // Stage 6 throws specifically while pulling the discarded
+            // third element for a limit of two.
+            body.append(.jumpIfEqual(lhs: currentStage, rhs: int(6), target: 22))
+            body.append(.jump(23))
+            body.append(.label(22))
+            body.append(.loadGlobal(result: nextCount, symbol: counts[2]))
+            body.append(.jumpIfEqual(lhs: nextCount, rhs: int(3), target: 10))
+            body.append(.label(23))
+            body.append(.jumpIfEqual(lhs: currentStage, rhs: int(5), target: 20))
+            body.append(.returnValue(int(7)))
+            body.append(.label(20))
+            body.append(.loadGlobal(result: value, symbol: renderObject))
+            body.append(.returnValue(value))
+        }
+        callback(3, "transform") { body in body.append(.returnValue(str("ok"))) }
+        callback(4, "render") { body in body.append(.returnValue(str("rendered"))) }
+
+        let stageParam = SymbolID(rawValue: 101)
+        let stageExpr = arena.appendExpr(.symbolRef(stageParam))
+        let limitParam = SymbolID(rawValue: 102)
+        let limit = arena.appendExpr(.symbolRef(limitParam))
+        let sizeParam = SymbolID(rawValue: 103)
+        let sizeExpr = arena.appendExpr(.symbolRef(sizeParam))
+        let maskParam = SymbolID(rawValue: 104)
+        let mask = arena.appendExpr(.symbolRef(maskParam))
+        var body: [KIRInstruction] = [
+            .constValue(result: stageExpr, value: .symbolRef(stageParam)),
+            .storeGlobal(value: stageExpr, symbol: stage),
+            .constValue(result: limit, value: .symbolRef(limitParam)),
+            .constValue(result: sizeExpr, value: .symbolRef(sizeParam)),
+            .storeGlobal(value: sizeExpr, symbol: size),
+        ]
+        for global in counts + [firstError, lastError] {
+            body.append(.storeGlobal(value: int(0), symbol: global))
+        }
+        func object(_ name: String) -> KIRExprID {
+            call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID(name))], &body)
+        }
+        let source = object("test.Iterable")
+        let iteratorObject = object("test.Iterator")
+        body.append(.storeGlobal(value: iteratorObject, symbol: iterator))
+        let render = object("test.Element")
+        _ = call("kk_object_register_any_to_string",
+                 [render, arena.appendExpr(.symbolRef(SymbolID(rawValue: 5)))], &body)
+        body.append(.storeGlobal(value: render, symbol: renderObject))
+        func register(_ value: KIRExprID, _ name: String, _ methods: [(Int64, Int32)]) {
+            _ = call("kk_object_register_itable_iface",
+                     [value, int(WasmRuntimeHelpers.stableNominalTypeID(name)), int(0)], &body)
+            for (slot, id) in methods {
+                _ = call("kk_object_register_itable_method",
+                         [value, int(0), int(slot), arena.appendExpr(.symbolRef(SymbolID(rawValue: id)))], &body)
+            }
+        }
+        register(source, "kotlin.collections.Iterable", [(0, 1)])
+        register(iteratorObject, "kotlin.collections.Iterator", [(0, 2), (1, 3)])
+        // Stage 5 exercises the ordinary toString path with no transform.
+        let transform = arena.appendExpr(.unit)
+        body.append(.constValue(result: transform, value: .symbolRef(SymbolID(rawValue: 4))))
+        body.append(.jumpIfEqual(lhs: stageExpr, rhs: int(5), target: 50))
+        body.append(.jump(51))
+        body.append(.label(50))
+        body.append(.constValue(result: transform, value: .intLiteral(0)))
+        body.append(.label(51))
+        let params = [stageParam, limitParam, sizeParam].map { KIRParameter(symbol: $0, type: type) }
+        let arguments = [source, str(","), str("["), str("]"), limit, str("..."), transform]
+        var maskedBody = body
+        let thrown = arena.appendExpr(.unit)
+        let result = call("__kk_wasm_join_to_string_full", arguments, &body, thrown: thrown)
+        body.append(.storeGlobal(value: thrown, symbol: lastError))
+        body.append(.returnValue(result))
+        function(6, "join", params, body)
+
+        let maskedThrown = arena.appendExpr(.unit)
+        maskedBody.append(.constValue(result: mask, value: .symbolRef(maskParam)))
+        let maskedResult = call("__kk_wasm_join_to_string_full", arguments + [mask],
+                                &maskedBody, thrown: maskedThrown)
+        maskedBody.append(.storeGlobal(value: maskedThrown, symbol: lastError))
+        maskedBody.append(.returnValue(maskedResult))
+        function(7, "joinMasked", params + [KIRParameter(symbol: maskParam, type: type)], maskedBody)
+        for (index, global) in (counts + [firstError, lastError]).enumerated() {
+            let value = arena.appendExpr(.unit)
+            function(Int32(50 + index), "state\(index)", [], [
+                .loadGlobal(result: value, symbol: global), .returnValue(value),
+            ])
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const cases = [];
+        for (const size of [0, 3])
+            for (const limit of [-2, -1, 0, 1, 2, 3, 4]) cases.push([0, limit, size, 0]);
+        cases.push([6, 2, 3, 0], [0, 0, 3, 8]);
+        for (const stage of [1, 2, 3, 4, 5]) cases.push([stage, -1, 3, 0]);
+        const failureCounts = {
+            1: [1, 0, 0, 0, 0], 2: [1, 1, 0, 0, 0], 3: [1, 1, 1, 0, 0],
+            4: [1, 1, 1, 1, 0], 5: [1, 1, 1, 0, 1], 6: [1, 3, 3, 2, 0],
+        };
+        let tested = 0;
+        for (const masked of [false, true]) for (const [stage, limit, size, mask] of cases) {
+            if (!masked && mask !== 0) continue;
+            const instance = await WebAssembly.instantiate(module);
+            const e = instance.exports;
+            const result = masked
+                ? e.joinMasked(BigInt(stage), BigInt(limit), BigInt(size), BigInt(mask))
+                : e.join(BigInt(stage), BigInt(limit), BigInt(size));
+            const counts = [0, 1, 2, 3, 4].map(i => Number(e["state" + i]()));
+            if (stage === 0) {
+                const effective = mask === 8 ? -1 : limit;
+                const take = effective < 0 ? size : Math.min(size, effective);
+                const truncated = effective >= 0 && size > effective;
+                const visited = take + Number(truncated);
+                assert.deepEqual(counts, [1, visited + Number(!truncated), visited, take, 0]);
+                const p = Number(result), view = new DataView(e.memory.buffer);
+                const data = Number(view.getBigInt64(p, true));
+                const length = Number(view.getBigInt64(p + 16, true));
+                const expected = "[" + Array(take).fill("ok").concat(truncated ? ["..."] : []).join(",") + "]";
+                assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)), expected);
+                assert.equal(e.state5(), 0n);
+                assert.equal(e.state6(), 0n);
+            } else {
+                assert.deepEqual(counts, failureCounts[stage]);
+                assert.equal(result, 0n);
+                assert.notEqual(e.state5(), 0n);
+                assert.equal(e.state6(), e.state5());
+            }
+            ++tested;
+        }
+        console.log(tested + " joinToString cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "41 joinToString cases\n")
+    }
+
+    @Test
+    func flatStringKeepsItsNominalInterfaces() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let entry = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func integer(_ value: Int64) -> KIRExprID {
+            arena.appendExpr(.intLiteral(value))
+        }
+        func token(_ type: String) -> KIRExprID {
+            integer(Int64(bitPattern: UInt64(WasmRuntimeHelpers.stableNominalTypeID(type)) << 9 | 6))
+        }
+        func call(_ name: String, _ args: [KIRExprID], canThrow: Bool = false) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: canThrow))
+            return result
+        }
+        func printInt(_ value: KIRExprID) {
+            let formatted = call("kk_any_to_string", [value, integer(1)])
+            body.append(println(interner.intern("__kk_println_raw"), formatted))
+        }
+
+        let text = arena.appendExpr(.unit)
+        body.append(.constValue(result: text, value: .stringLiteral(interner.intern("a"))))
+        let comparable = token("kotlin.Comparable")
+        printInt(call("kk_op_is", [text, token("kotlin.String")]))
+        printInt(call("kk_op_is", [text, token("kotlin.CharSequence")]))
+        printInt(call("kk_op_is", [text, comparable]))
+        printInt(call("kk_op_is", [text, token("example.Unrelated")]))
+        printInt(call("kk_op_is", [arena.appendExpr(.null), comparable]))
+
+        let plainObject = call("kk_object_new", [integer(3), integer(100)])
+        printInt(call("kk_op_is", [plainObject, comparable]))
+        let marker = WasmRuntimeHelpers.stableNominalTypeID("example.Marker")
+        _ = call("kk_type_register_iface", [integer(100), integer(marker)])
+        printInt(call("kk_op_is", [plainObject, token("example.Marker")]))
+
+        let cast = call("kk_op_cast", [text, comparable], canThrow: true)
+        body.append(println(interner.intern("__kk_println_raw"), cast))
+        body.append(.returnUnit)
+
+        let main = makeFunction(symbol: entry, name: "main", params: [], body: body)
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [arena.appendDecl(.function(main))])],
+            arena: arena
+        )
+        let run = try #require(runUnderNode(try emit(module, entry: entry)))
+        #expect(run.status == 0, Comment(rawValue: run.stderr))
+        #expect(run.stdout == "1\n1\n1\n0\n0\n0\n1\na\n")
+    }
+
     @Test(arguments: [false, true], [false, true])
     func virtualCallItableUsesReceiverAndArgumentOrTraps(dynamic: Bool, registersMethod: Bool) throws {
         guard nodePath() != nil else { return }
@@ -73,6 +337,117 @@ extension WasmCodegenTests {
             #expect(run.stderr.contains("RuntimeError: unreachable"))
             #expect(run.stdout.isEmpty)
         }
+    }
+
+    @Test(arguments: [false, true])
+    func lazyHelperRetriesFailedInitializerWithoutCommittingCache(viaVirtualCall: Bool) throws {
+        let arena = KIRArena()
+        let initialize = SymbolID(rawValue: 1)
+        let attempts = SymbolID(rawValue: 30)
+        let expectedError = SymbolID(rawValue: 31)
+        let lastError = SymbolID(rawValue: 32)
+        let type = TypeSystem().anyType
+        var declarations = [attempts, expectedError, lastError].map {
+            arena.appendDecl(.global(KIRGlobal(symbol: $0, type: type)))
+        }
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        let count = arena.appendExpr(.unit)
+        let next = arena.appendExpr(.unit)
+        let error = arena.appendExpr(.unit)
+        function(1, "initialize", [], [
+            .loadGlobal(result: count, symbol: attempts),
+            .call(callee: interner.intern("kk_op_add"), arguments: [count, int(1)],
+                  result: next, canThrow: false),
+            .storeGlobal(value: next, symbol: attempts),
+            .jumpIfEqual(lhs: next, rhs: int(1), target: 10),
+            .returnValue(int(42)),
+            .label(10),
+            .call(callee: interner.intern("__kk_illegal_state_exception_new"), arguments: [],
+                  result: error, canThrow: false),
+            .storeGlobal(value: error, symbol: expectedError),
+            .rethrow(value: error),
+        ])
+        let lazy = arena.appendExpr(.unit)
+        function(2, "makeLazy", [], [
+            .call(callee: interner.intern("kk_lazy_new"),
+                  arguments: [arena.appendExpr(.symbolRef(initialize))],
+                  result: lazy, canThrow: false),
+            .returnValue(lazy),
+        ])
+        let parameter = SymbolID(rawValue: 100)
+        let param = KIRParameter(symbol: parameter, type: type)
+        let object = arena.appendExpr(.symbolRef(parameter))
+        let result = arena.appendExpr(.unit)
+        let thrown = arena.appendExpr(.unit)
+        let getter: KIRInstruction = if viaVirtualCall {
+            .virtualCall(symbol: nil, callee: interner.intern("get"), receiver: object, arguments: [],
+                         result: result, canThrow: true, thrownResult: thrown,
+                         dispatch: .itableDynamic(
+                             interfaceTypeID: WasmRuntimeHelpers.stableNominalTypeID("kotlin.Lazy"),
+                             methodSlot: 1
+                         ))
+        } else {
+            .call(callee: interner.intern("kk_lazy_get_value"), arguments: [object],
+                  result: result, canThrow: true, thrownResult: thrown)
+        }
+        function(3, "getValue", [param], [
+            .constValue(result: object, value: .symbolRef(parameter)),
+            getter,
+            .storeGlobal(value: thrown, symbol: lastError),
+            .returnValue(result),
+        ])
+        let object2 = arena.appendExpr(.symbolRef(parameter))
+        let initialized = arena.appendExpr(.unit)
+        function(4, "isInitialized", [param], [
+            .constValue(result: object2, value: .symbolRef(parameter)),
+            .call(callee: interner.intern("kk_lazy_is_initialized"), arguments: [object2],
+                  result: initialized, canThrow: false),
+            .returnValue(initialized),
+        ])
+        for (index, item) in [("attempts", attempts), ("expectedError", expectedError),
+                              ("lastError", lastError)].enumerated() {
+            let value = arena.appendExpr(.unit)
+            function(Int32(5 + index), item.0, [], [
+                .loadGlobal(result: value, symbol: item.1), .returnValue(value),
+            ])
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]));
+        const e = instance.exports, lazy = e.makeLazy();
+        assert.equal(e.isInitialized(lazy), 0n);
+        assert.equal(e.attempts(), 0n);
+        assert.equal(e.getValue(lazy), 0n);
+        const error = e.lastError();
+        assert.notEqual(error, 0n);
+        assert.equal(error, e.expectedError());
+        assert.equal(e.isInitialized(lazy), 0n);
+        assert.equal(e.attempts(), 1n);
+        assert.equal(e.getValue(lazy), 42n);
+        assert.equal(e.lastError(), 0n);
+        assert.equal(e.isInitialized(lazy), 1n);
+        assert.equal(e.attempts(), 2n);
+        assert.equal(e.getValue(lazy), 42n);
+        assert.equal(e.lastError(), 0n);
+        assert.equal(e.attempts(), 2n);
+        console.log("retry preserved exception and cache");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "retry preserved exception and cache\n")
     }
 
     @Test

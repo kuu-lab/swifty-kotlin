@@ -6,7 +6,10 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID? {
-        if request.sema.bindings.isRangeExpr(request.receiverID),
+        // Preserve early literal-width selection for the range membership
+        // operator. Other range calls go through the regular resolver first.
+        if request.calleeName == request.knownNames.contains,
+           request.sema.bindings.isRangeExpr(request.receiverID),
            !request.args.isEmpty
         {
             if let fallbackType = tryRangeMemberFallback(
@@ -21,43 +24,6 @@ extension CallTypeChecker {
             ) {
                 return fallbackType
             }
-        }
-
-        let stringHOFReceiverType = request.safeCall
-            ? request.sema.types.makeNonNullable(receiverType)
-            : receiverType
-        if request.calleeName == request.knownNames.toCollection,
-           request.args.count == 1,
-           isSyntheticStringLikeType(stringHOFReceiverType, sema: request.sema)
-        {
-            let destinationExpectedType = mutableCollectionDestinationExpectedType(
-                argumentExpr: request.args[0].expr,
-                elementType: request.sema.types.make(.primitive(.char, .nonNull)),
-                expectedType: request.expectedType,
-                sema: request.sema,
-                interner: request.interner,
-                ast: request.ast
-            )
-            let destinationType = driver.inferExpr(
-                request.args[0].expr,
-                ctx: request.ctx,
-                locals: &locals,
-                expectedType: destinationExpectedType
-            )
-            bindSyntheticStringMemberDirectlyIfAvailable(
-                request.id,
-                calleeName: request.calleeName,
-                argumentCount: request.args.count,
-                receiverType: stringHOFReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-            let finalType = request.safeCall ? request.sema.types.makeNullable(destinationType) : destinationType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
-        }
-        if let boundType = tryInferStringHOF(request, receiverType: stringHOFReceiverType, locals: &locals) {
-            return boundType
         }
 
         prepareComparatorMemberCall(request, receiverType: receiverType, locals: &locals)

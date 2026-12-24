@@ -61,37 +61,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        // NonCancellable is referenced bare (not via member access), so it
-        // resolves through the object-with-externalLinkName path in ExprLowerer.
-        let nonCancellableSymbol = ensureSyntheticObjectSymbol(
-            named: "NonCancellable",
-            in: coroutinesPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let nonCancellableType = types.make(.classType(ClassType(
-            classSymbol: nonCancellableSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(nonCancellableType, for: nonCancellableSymbol)
-        // KSP-1568: NonCancellable is now a bundled `object : AbstractCoroutineContextElement(Key)`
-        // (Stdlib/kotlinx/coroutines/NonCancellable.kt) implementing the
-        // degenerate always-active Job surface in source. The bundled decl is
-        // reused by ensureSyntheticObjectSymbol above and keeps the
-        // `kk_non_cancellable_instance` external link name so bare references
-        // still materialize the runtime job handle. Graft `Job` onto its
-        // supertypes so `val j: Job = NonCancellable` / Job-typed parameters
-        // conform, preferring the bundled AbstractCoroutineContextElement as
-        // the element supertype so the inherited `key` member keeps
-        // resolving.
-        let nonCancellableElementSupertype = symbols.lookup(
-            fqName: kotlinCoroutinesPkg + [interner.intern("AbstractCoroutineContextElement")]
-        ) ?? coroutineContextElementSymbol
-        symbols.setDirectSupertypes([nonCancellableElementSupertype, jobSymbol], for: nonCancellableSymbol)
-        types.setNominalDirectSupertypes([nonCancellableElementSupertype, jobSymbol], for: nonCancellableSymbol)
-        symbols.setExternalLinkName("kk_non_cancellable_instance", for: nonCancellableSymbol)
-
         let coroutineContextKeySymbol = ensureInterfaceSymbol(
             named: "Key",
             in: coroutineContextFQName,
@@ -100,29 +69,36 @@ extension DataFlowSemaPhase {
             visibility: .public
         )
         symbols.setParentSymbol(coroutineContextSymbol, for: coroutineContextKeySymbol)
-        let coroutineContextKeyTypeParamName = interner.intern("E")
-        let coroutineContextKeyTypeParamSymbol = symbols.define(
-            kind: .typeParameter,
-            name: coroutineContextKeyTypeParamName,
-            fqName: coroutineContextFQName + [interner.intern("Key"), interner.intern("$synthetic"), coroutineContextKeyTypeParamName],
-            declSite: nil,
-            visibility: .private,
-            flags: [.synthetic]
-        )
-        symbols.setParentSymbol(coroutineContextKeySymbol, for: coroutineContextKeyTypeParamSymbol)
-        types.setNominalTypeParameterSymbols([coroutineContextKeyTypeParamSymbol], for: coroutineContextKeySymbol)
-        types.setNominalTypeParameterVariances([.invariant], for: coroutineContextKeySymbol)
-        let coroutineContextKeyTypeParamType = types.make(.typeParam(TypeParamType(
-            symbol: coroutineContextKeyTypeParamSymbol,
-            nullability: .nonNull
-        )))
-        symbols.setTypeParameterUpperBounds([coroutineContextElementType], for: coroutineContextKeyTypeParamSymbol)
-        let coroutineContextKeyType = types.make(.classType(ClassType(
-            classSymbol: coroutineContextKeySymbol,
-            args: [.invariant(coroutineContextKeyTypeParamType)],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(coroutineContextKeyType, for: coroutineContextKeySymbol)
+        // Source headers install the generic parameter and its Element bound.
+        // Keep the shell for early references, but only define the parameter
+        // here when neither source nor imported metadata owns the interface.
+        if !bundledIndex.containsNominal(fqName: coroutineContextFQName + [interner.intern("Key")]),
+           !symbols.isSourceBackedSymbol(coroutineContextKeySymbol)
+        {
+            let coroutineContextKeyTypeParamName = interner.intern("E")
+            let coroutineContextKeyTypeParamSymbol = symbols.define(
+                kind: .typeParameter,
+                name: coroutineContextKeyTypeParamName,
+                fqName: coroutineContextFQName + [interner.intern("Key"), interner.intern("$synthetic"), coroutineContextKeyTypeParamName],
+                declSite: nil,
+                visibility: .private,
+                flags: [.synthetic]
+            )
+            symbols.setParentSymbol(coroutineContextKeySymbol, for: coroutineContextKeyTypeParamSymbol)
+            types.setNominalTypeParameterSymbols([coroutineContextKeyTypeParamSymbol], for: coroutineContextKeySymbol)
+            types.setNominalTypeParameterVariances([.invariant], for: coroutineContextKeySymbol)
+            let coroutineContextKeyTypeParamType = types.make(.typeParam(TypeParamType(
+                symbol: coroutineContextKeyTypeParamSymbol,
+                nullability: .nonNull
+            )))
+            symbols.setTypeParameterUpperBounds([coroutineContextElementType], for: coroutineContextKeyTypeParamSymbol)
+            let coroutineContextKeyType = types.make(.classType(ClassType(
+                classSymbol: coroutineContextKeySymbol,
+                args: [.invariant(coroutineContextKeyTypeParamType)],
+                nullability: .nonNull
+            )))
+            symbols.setPropertyType(coroutineContextKeyType, for: coroutineContextKeySymbol)
+        }
 
         let coroutineContextKeyTypeParamBound = coroutineContextElementType
 
@@ -330,25 +306,6 @@ extension DataFlowSemaPhase {
             coroutineContextMembers.fn("cancel", "kk_context_cancel", [(name: "cause", type: types.makeNullable(rootCancellationType))], ret: types.unitType, flags: [.synthetic])
         }
 
-        let coroutineNameSymbol = ensureClassSymbol(
-            named: "CoroutineName",
-            in: coroutinesPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let coroutineNameType = types.make(.classType(ClassType(
-            classSymbol: coroutineNameSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(coroutineNameType, for: coroutineNameSymbol)
-        let coroutineNameFQName = coroutinesPkg + [interner.intern("CoroutineName")]
-        let hasBundledCoroutineName = bundledIndex.containsNominal(fqName: coroutineNameFQName)
-        if !hasBundledCoroutineName {
-            symbols.setDirectSupertypes([coroutineContextElementSymbol], for: coroutineNameSymbol)
-            types.setNominalDirectSupertypes([coroutineContextElementSymbol], for: coroutineNameSymbol)
-        }
-
         // KUU-4361: kotlinx declares `interface CoroutineExceptionHandler`,
         // not a class — `class X : CoroutineExceptionHandler by Y` delegation
         // and `object :` implementations reject a class symbol. Prefer an
@@ -428,26 +385,6 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
-        if !hasBundledCoroutineName {
-            registerSyntheticCoroutineTopLevelFunction(
-                named: "CoroutineName",
-                packageFQName: coroutinesPkg,
-                parameters: [(name: "name", type: types.stringType)],
-                returnType: coroutineNameType,
-                externalLinkName: "kk_coroutine_name_create",
-                symbols: symbols,
-                interner: interner
-            )
-            registerSyntheticCoroutineConstructor(
-                ownerSymbol: coroutineNameSymbol,
-                ownerType: coroutineNameType,
-                externalLinkName: "kk_coroutine_name_create",
-                parameters: [(name: "name", type: types.stringType)],
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
         registerSyntheticCoroutineTopLevelFunction(
             named: "CoroutineExceptionHandler",
             packageFQName: coroutinesPkg,
@@ -501,9 +438,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        context.coroutineNameSymbol = coroutineNameSymbol
-        context.coroutineNameType = coroutineNameType
-        context.hasBundledCoroutineName = hasBundledCoroutineName
         context.coroutineExceptionHandlerSymbol = coroutineExceptionHandlerSymbol
         context.coroutineExceptionHandlerType = coroutineExceptionHandlerType
         context.flowBuilderLambdaType = flowBuilderLambdaType
@@ -519,9 +453,6 @@ extension DataFlowSemaPhase {
         let kotlinCoroutineContextType = context.kotlinCoroutineContextType!
         let dispatcherSymbol = context.dispatcherSymbol!
         let dispatcherType = context.dispatcherType!
-        let hasBundledCoroutineName = context.hasBundledCoroutineName
-        let coroutineNameSymbol = context.coroutineNameSymbol!
-        let coroutineNameType = context.coroutineNameType!
         let coroutineExceptionHandlerSymbol = context.coroutineExceptionHandlerSymbol!
         let coroutineExceptionHandlerType = context.coroutineExceptionHandlerType!
         let jobSymbol = context.jobSymbol!
@@ -543,13 +474,6 @@ extension DataFlowSemaPhase {
             "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
             ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
         )
-        if !hasBundledCoroutineName {
-            let coroutineNameMembers = coroutineMemberRows(of: coroutineNameSymbol, type: coroutineNameType, symbols: symbols, interner: interner)
-            coroutineNameMembers.fn(
-                "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
-                ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
-            )
-        }
         let coroutineExceptionHandlerMembers = coroutineMemberRows(of: coroutineExceptionHandlerSymbol, type: coroutineExceptionHandlerType, symbols: symbols, interner: interner)
         coroutineExceptionHandlerMembers.fn(
             "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],

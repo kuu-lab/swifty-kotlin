@@ -40,19 +40,17 @@ extension LeanParser {
         let extraBitCount: Int
     }
 
-    private typealias ReadDeflateBackReferenceTables =
-        @convention(c) (UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
     static let deflateBackReferenceTables: (lengths: [DeflateBackReferenceCode?], distances: [DeflateBackReferenceCode?])? = {
-        guard let readTables = featureSymbol(
-            "kswiftk_lean_parser_deflate_back_reference_tables", as: ReadDeflateBackReferenceTables.self
-        ) else { return nil }
-
         let lengthSymbolCount = 288
         let distanceSymbolCount = 32
-        var words = [UInt64](repeating: 0, count: 2 * (lengthSymbolCount + distanceSymbolCount))
-        let count = words.withUnsafeMutableBufferPointer { readTables($0.baseAddress!, $0.count) }
-        guard count == UInt64(words.count) else { return nil }
+        guard let lengths = runScan(
+            DeflateBackReferenceFFIInput(distance: false), capacityBoost: 2 * lengthSymbolCount
+        )?.words, lengths.count == 2 * lengthSymbolCount,
+            let distances = runScan(
+                DeflateBackReferenceFFIInput(distance: true), capacityBoost: 2 * distanceSymbolCount
+            )?.words, distances.count == 2 * distanceSymbolCount
+        else { return nil }
+        let words = lengths + distances
 
         let entries: [DeflateBackReferenceCode?] = stride(from: 0, to: words.count, by: 2).map { index in
             guard words[index] > 0 else { return nil }
@@ -647,35 +645,20 @@ extension LeanParser {
 
 
 extension LeanParser {
-    private static let klibManifestVersionEntry = featureSymbol(
-        "kswiftk_lean_parser_klib_manifest_version", as: WordPlan.self
-    )
-
     static func klibManifestVersion(
         _ string: String,
         allowsSuffix: Bool
     ) -> (major: Int, minor: Int, patch: Int)? {
-        guard let plan = klibManifestVersionEntry else {
-            preconditionFailure("Lean Klib manifest version parsing is unavailable")
-        }
-
         // Digits, separators and signs only count as standalone extended grapheme clusters.
-        var input: [UInt64] = [allowsSuffix ? 1 : 0]
-        for character in string {
-            input.append(UInt64(character.asciiValue ?? 0))
+        let units = string.map { UInt64($0.asciiValue ?? 0) }
+        guard let result = runScan(KlibManifestVersionInput(units: units, allowsSuffix: allowsSuffix)),
+              result.valid else {
+            preconditionFailure("Lean Klib manifest version parsing returned an invalid result")
         }
-        var output = [UInt64](repeating: 0, count: 3)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                plan(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        if written == 0 { return nil }
-        guard written == 3,
-              let major = Int(exactly: output[0]),
-              let minor = Int(exactly: output[1]),
-              let patch = Int(exactly: output[2])
-        else {
+        if !result.parsed { return nil }
+        guard let major = Int(exactly: result.major),
+              let minor = Int(exactly: result.minor),
+              let patch = Int(exactly: result.patch) else {
             preconditionFailure("Lean Klib manifest version parsing returned an invalid result")
         }
         return (major, minor, patch)
@@ -729,10 +712,6 @@ extension LeanParser {
         let bases: [Int]
     }
 
-    private static let klibDefaultInheritance = featureSymbol(
-        "kswiftk_lean_batch_klib_default_inheritance", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func klibDefaultOwners(nodes: [KlibDefaultNode], roots: [Int]) -> [Int?] {
         var input: [UInt64] = [UInt64(nodes.count), UInt64(roots.count)]
         input.append(contentsOf: roots.map(UInt64.init))
@@ -744,10 +723,9 @@ extension LeanParser {
             input.append(UInt64(node.bases.count))
             input.append(contentsOf: node.bases.map(UInt64.init))
         }
-        let output = requireLeanResult(try? LeanBatchCall.invoke(
-            klibDefaultInheritance, input: input, outputCapacity: roots.count
-        ).get())
-        precondition(output.count == roots.count)
+        let result = requireLeanResult(runScan(KlibDefaultInheritanceInput(words: input)))
+        precondition(result.valid && result.owners.count == roots.count)
+        let output = result.owners
         return output.map { word in
             guard word != .max else { return nil }
             precondition(word < UInt64(nodes.count))
@@ -757,60 +735,46 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ComputeKlibDependencyOrder = @convention(c) (
-        UnsafePointer<UInt>, Int, UInt, UInt, UInt8, UnsafeMutablePointer<UInt>, Int
-    ) -> Int
-
-    private static let klibDependencyOrderEntry = featureSymbol(
-        "kswiftk_lean_parser_klib_dependency_order", as: ComputeKlibDependencyOrder.self
-    )
-
     static func klibDependencyOrder(
         _ modules: [DataFlowSemaPhase.KlibModule],
         stdlibPresent: Bool,
         reportMissing: (String, String) -> Void
     ) -> [DataFlowSemaPhase.KlibModule]? {
         guard !modules.isEmpty else { return [] }
-        guard let compute = klibDependencyOrderEntry else { return nil }
 
-        var nameIDs: [String: UInt] = [:]
-        func nameID(_ name: String) -> UInt {
+        var nameIDs: [String: UInt64] = [:]
+        func nameID(_ name: String) -> UInt64 {
             if let id = nameIDs[name] { return id }
-            let id = UInt(nameIDs.count)
+            let id = UInt64(nameIDs.count)
             nameIDs[name] = id
             return id
         }
 
         let empty = nameID("")
         let stdlib = nameID("stdlib")
-        var words: [UInt] = []
+        var words: [UInt64] = []
         var edges: [(module: Int, name: String)] = []
         for (index, module) in modules.enumerated() {
             words.append(nameID(module.uniqueName))
-            words.append(UInt(module.manifest.depends.count))
+            words.append(UInt64(module.manifest.depends.count))
             for dependency in module.manifest.depends {
                 words.append(nameID(dependency))
                 edges.append((index, dependency))
             }
         }
 
-        var result = [UInt](repeating: 0, count: modules.count + edges.count)
-        let written = words.withUnsafeBufferPointer { input in
-            result.withUnsafeMutableBufferPointer { output in
-                compute(input.baseAddress!, input.count, empty, stdlib, stdlibPresent ? 1 : 0,
-                        output.baseAddress!, output.count)
-            }
-        }
-        guard written > 0, written <= result.count else { return nil }
+        guard let result = runScan(KlibDependencyOrderInput(
+            words: words, emptyName: empty, stdlibName: stdlib, stdlibPresent: stdlibPresent
+        )), !result.order.isEmpty, result.order.count <= modules.count + edges.count else { return nil }
 
         var ordered: [DataFlowSemaPhase.KlibModule] = []
-        let moduleCount = UInt(modules.count)
-        for node in result.prefix(written) {
+        let moduleCount = UInt64(modules.count)
+        for node in result.order {
             if node < moduleCount {
                 ordered.append(modules[Int(node)])
             } else {
                 let index = node - moduleCount
-                guard index < UInt(edges.count) else { return nil }
+                guard index < UInt64(edges.count) else { return nil }
                 let edge = edges[Int(index)]
                 reportMissing(modules[edge.module].uniqueName, edge.name)
             }
@@ -892,16 +856,12 @@ extension LeanParser {
         let compatibility: (Int, Int) -> KlibConstructorCompatibility
     }
 
-    private typealias KlibConstructorStorageEntry = @convention(c) (UInt8, UInt8) -> UInt8
     private typealias KlibConstructorArity = @convention(c) (UnsafeRawPointer, UInt64) -> UInt64
     private typealias KlibConstructorMatch = @convention(c) (UnsafeRawPointer, UInt64, UInt64) -> UInt8
     private typealias KlibConstructorSelectionEntry = @convention(c) (
         UInt64, UInt64, UnsafeRawPointer, KlibConstructorArity, KlibConstructorMatch
     ) -> UInt64
 
-    private static let klibConstructorStorageEntry = featureSymbol(
-        "kswiftk_lean_parser_klib_external_constructor_argument_storage", as: KlibConstructorStorageEntry.self
-    )
     private static let klibConstructorSelectionEntry = featureSymbol(
         "kswiftk_lean_parser_klib_external_constructor_select", as: KlibConstructorSelectionEntry.self
     )
@@ -909,8 +869,10 @@ extension LeanParser {
     static func klibConstructorArgumentStorage(
         hasCurrent: Bool, hasPre240: Bool
     ) -> KlibConstructorArgumentStorage {
-        guard let entry = klibConstructorStorageEntry,
-              let storage = KlibConstructorArgumentStorage(rawValue: entry(hasCurrent ? 1 : 0, hasPre240 ? 1 : 0))
+        guard let result = bindings?.scalars.klibConstructorArgumentStorage.call(
+            KlibConstructorArgumentStorageInput(hasCurrent: hasCurrent, hasPre240: hasPre240)
+        ),
+              let storage = KlibConstructorArgumentStorage(rawValue: result.storage)
         else { preconditionFailure("Lean KLIB constructor argument selection is unavailable") }
         return storage
     }

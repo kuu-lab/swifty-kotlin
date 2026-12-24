@@ -411,25 +411,6 @@ extension CallLowerer {
                 ))
                 return result
             }
-            if callee == "single", args.isEmpty {
-                let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-                let result = arena.appendTemporary(type: boundType
-                )
-                let loweredReceiver = driver.lowerExpr(
-                    receiverExpr,
-                    shared: shared,
-                    emit: &instructions
-                )
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                instructions.append(.call(
-                    callee: interner.intern("__kk_flow_single"),
-                    arguments: [loweredReceiver, zeroExpr],
-                    result: result,
-                    canThrow: true
-                ))
-                return result
-            }
         }
 
         if callee == "cancel",
@@ -483,7 +464,8 @@ extension CallLowerer {
            let classRefTargetType = sema.bindings.classRefTargetType(for: receiverExpr)
         {
             let callee = interner.resolve(calleeName)
-            if CallLowerer.kclassMembers.contains(callee) {
+            if shouldLowerKClassReflectionMember(exprID, memberName: callee, sema: sema, interner: interner)
+            {
                 return lowerKClassReflectMemberCall(
                     exprID,
                     classRefTargetType: classRefTargetType,
@@ -503,7 +485,8 @@ extension CallLowerer {
            isKClassReceiverType(receiverType, sema: sema, interner: interner)
         {
             let callee = interner.resolve(calleeName)
-            if CallLowerer.kclassMembers.contains(callee) {
+            if shouldLowerKClassReflectionMember(exprID, memberName: callee, sema: sema, interner: interner)
+            {
                 return lowerKClassVarReflectMemberCall(
                     exprID,
                     receiverExpr: receiverExpr,

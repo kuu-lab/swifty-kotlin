@@ -1,4 +1,4 @@
-import ParserProofs.OverloadSelection
+import SemaProofs.OverloadResolutionPlans
 
 set_option warningAsError true
 

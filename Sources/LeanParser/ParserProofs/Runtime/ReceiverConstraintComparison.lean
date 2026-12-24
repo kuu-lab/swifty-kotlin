@@ -1,4 +1,4 @@
-import ParserProofs.ReceiverConstraintFeasibility
+import SemaProofs.TypeConstraintBoundPlans
 
 namespace ParserProofs.Runtime.ReceiverConstraintComparison
 

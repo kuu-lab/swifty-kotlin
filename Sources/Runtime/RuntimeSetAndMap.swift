@@ -170,6 +170,24 @@ public func kk_set_size(_ setRaw: Int) -> Int {
         ?? 0
 }
 
+// A Set-typed receiver may be source-defined. Dispatch its ordinary Iterable
+// iterator contract before using a native set backing implementation.
+@_cdecl("__kk_set_iterator_checked")
+public func kk_set_iterator_checked(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        var thrown = 0
+        let iterator = runtimeSourceIterableIterator(setRaw, outThrown: &thrown)
+        if thrown != 0 {
+            throw RuntimeThrownHandle(thrown)
+        }
+        if let iterator { return iterator }
+        guard runtimeSetBox(from: setRaw) != nil else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: "Set.iterator is unavailable"))
+        }
+        return kk_list_iterator(setRaw)
+    }
+}
+
 @_cdecl("__kk_set_contains")
 public func kk_set_contains(_ setRaw: Int, _ element: Int) -> Int {
     guard let set = runtimeSetBox(from: setRaw) else {
@@ -215,7 +233,13 @@ public func kk_set_to_string(_ setRaw: Int) -> UnsafeMutableRawPointer {
 }
 
 @_cdecl("__kk_collection_toList")
-public func kk_collection_toList(_ collRaw: Int) -> Int {
+public func kk_collection_toList(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    if let outThrown {
+        guard let values = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        return registerRuntimeObject(RuntimeListBox(values: values))
+    }
     if let list = runtimeListBox(from: collRaw) {
         return registerRuntimeObject(RuntimeListBox(values: list.values))
     }
@@ -233,13 +257,23 @@ public func kk_collection_toList(_ collRaw: Int) -> Int {
 
 @_cdecl("__kk_collection_size")
 public func kk_collection_size(_ collRaw: Int) -> Int {
+    runtimeCollectionSize(collRaw, outThrown: nil)
+}
+
+@_cdecl("__kk_collection_size_checked")
+public func kk_collection_size_checked(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    return runtimeCollectionSize(collRaw, outThrown: outThrown)
+}
+
+private func runtimeCollectionSize(_ collRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     if let list = runtimeListBox(from: collRaw) {
         return list.count
     }
     if let set = runtimeSetBox(from: collRaw) {
         return set.count
     }
-    if let sourceSize = runtimeSourceCollectionSize(collRaw) {
+    if let sourceSize = runtimeSourceCollectionSize(collRaw, outThrown: outThrown) {
         return sourceSize
     }
     return 0
@@ -373,11 +407,6 @@ public func kk_mutable_set_addAll(_ setRaw: Int, _ collectionRaw: Int) -> Int {
 @_cdecl("__kk_mutable_set_addAll_sequence")
 public func kk_mutable_set_addAll_sequence(_ setRaw: Int, _ sequenceRaw: Int) -> Int {
     return runtimeMutableSetAddAllSequence(setRaw: setRaw, sequenceRaw: sequenceRaw)
-}
-
-@_cdecl("__kk_mutable_set_addAll_iterable")
-public func kk_mutable_set_addAll_iterable(_ setRaw: Int, _ iterableRaw: Int) -> Int {
-    kk_mutable_collection_addAll_iterable(setRaw, iterableRaw)
 }
 
 @_cdecl("__kk_mutable_set_removeAll")
@@ -762,8 +791,34 @@ public func kk_map_size(_ mapRaw: Int) -> Int {
     return map.count
 }
 
+@_cdecl("__kk_map_size_checked")
+public func kk_map_size_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have attached native backing storage. Its virtual
+    // size getter still owns the property read (including thrown exceptions).
+    if let sourceSize = runtimeSourceMapSize(mapRaw, outThrown: outThrown) {
+        return sourceSize
+    }
+    return runtimeMapBox(from: mapRaw)?.count ?? 0
+}
+
 @_cdecl("__kk_map_get")
 public func kk_map_get(_ mapRaw: Int, _ key: Int) -> Int {
+    runtimeMapGet(mapRaw, key: key)
+}
+
+@_cdecl("__kk_map_get_checked")
+public func kk_map_get_checked(_ mapRaw: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have an attached native backing store (e.g. a
+    // TreeMap subclass). Its registered getter still owns virtual lookup.
+    if let sourceValue = runtimeSourceMapGet(mapRaw, key: key, outThrown: outThrown) {
+        return sourceValue
+    }
+    return runtimeMapGet(mapRaw, key: key)
+}
+
+private func runtimeMapGet(_ mapRaw: Int, key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
         return runtimeSourceMapGet(mapRaw, key: key) ?? runtimeNullSentinelInt
     }
@@ -908,6 +963,24 @@ public func kk_map_entries(_ mapRaw: Int) -> Int {
         return runtimeSourceMapEntries(mapRaw)
             ?? registerRuntimeObject(RuntimeSetBox(elements: []))
     }
+    return runtimeMapEntriesView(mapRaw)
+}
+
+@_cdecl("__kk_map_entries_checked")
+public func kk_map_entries_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map may also own a native backing box. The source getter
+    // still owns the property read and its exception result.
+    if let sourceEntries = runtimeSourceMapEntries(mapRaw, outThrown: outThrown) {
+        return sourceEntries
+    }
+    guard runtimeMapBox(from: mapRaw) != nil else {
+        return registerRuntimeObject(RuntimeSetBox(elements: []))
+    }
+    return runtimeMapEntriesView(mapRaw)
+}
+
+private func runtimeMapEntriesView(_ mapRaw: Int) -> Int {
     // MutableMap.entries is a mutable view. Keep this set handle connected to
     // the map so MutableIterable.removeAll/retainAll can remove through its
     // iterator rather than mutating a detached entry snapshot.

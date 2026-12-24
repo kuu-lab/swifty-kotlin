@@ -6,10 +6,19 @@ package enum MetadataModality: String, Codable {
     case abstract
 }
 
+/// Producer evidence, not an inference from a linkage name or import flag.
+package enum KotlinCallableBodyOrigin: String, Sendable {
+    case unknown
+    case compiledSource
+    /// The symbol does not own an emitted Kotlin source body (e.g. a native stub).
+    case noSourceBody
+}
+
 package struct MetadataRecord {
     package let kind: SymbolKind
     package let visibility: Visibility
     package let constructorVisibilityInherited: Bool
+    package let callableBodyOrigin: KotlinCallableBodyOrigin
     let mangledName: String
     package let fqName: String
     package let arity: Int
@@ -99,6 +108,7 @@ package struct MetadataRecord {
         kind: SymbolKind,
         visibility: Visibility = .public,
         constructorVisibilityInherited: Bool = false,
+        callableBodyOrigin: KotlinCallableBodyOrigin = .unknown,
         mangledName: String = "",
         fqName: String = "",
         arity: Int = 0,
@@ -165,6 +175,7 @@ package struct MetadataRecord {
         self.kind = kind
         self.visibility = visibility
         self.constructorVisibilityInherited = constructorVisibilityInherited
+        self.callableBodyOrigin = callableBodyOrigin
         self.mangledName = mangledName
         self.fqName = fqName
         self.arity = arity
@@ -308,11 +319,16 @@ final class IndexedMetadataFile {
         let right = entries[$1].fqName
         return left == right ? $0 < $1 : left < right
     }
-    private lazy var entriesSortedByShortName = entries.indices.sorted {
-        let left = Self.shortName(entries[$0].fqName)
-        let right = Self.shortName(entries[$1].fqName)
-        return left == right ? $0 < $1 : left < right
-    }
+    private lazy var entriesSortedByShortName: [Int] = {
+        // Extract each suffix once, rather than traversing the qualified name
+        // for both operands of every sort comparison.
+        let names = entries.map { Self.shortName($0.fqName) }
+        return names.indices.sorted {
+            let left = names[$0]
+            let right = names[$1]
+            return left == right ? $0 < $1 : left < right
+        }
+    }()
     private lazy var entriesSortedByReceiverOwner = entries.indices.filter {
         entries[$0].compactRecord?.receiverOwnerFQName?.isEmpty == false
     }.sorted {

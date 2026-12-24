@@ -1,4 +1,4 @@
-import Std
+import Init
 
 set_option warningAsError true
 
@@ -15,13 +15,12 @@ structure ArrayMemberFallbackDecision where
 
 def isKnownArrayMemberTag (tag : UInt8) : Bool :=
   match tag with
-  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 => true
+  | 1 | 2 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 => true
   | _ => false
 
 def arrayMemberArityIsValid (tag argumentCount : UInt8) : Bool :=
   match tag with
   | 1 | 2 | 7 | 10 | 11 => argumentCount == 0
-  | 3 => argumentCount == 0 || argumentCount == 1 || argumentCount == 2
   | 4 => argumentCount == 2
   | 5 => argumentCount == 1 || argumentCount == 2 || argumentCount == 3 || argumentCount == 4
   | 6 | 8 | 9 => argumentCount == 1
@@ -29,14 +28,14 @@ def arrayMemberArityIsValid (tag argumentCount : UInt8) : Bool :=
 
 def arrayMemberReturnsCollection (tag : UInt8) : Bool :=
   match tag with
-  | 1 | 2 | 3 | 4 => true
+  | 1 | 2 | 4 => true
   | _ => false
 
 def arrayMemberResultKind (tag : UInt8) : UInt8 :=
   match tag with
   | 1 => 7
   | 2 => 8
-  | 3 | 4 => 6
+  | 4 => 6
   | 6 => 3
   | 7 => 1
   | 8 => 5

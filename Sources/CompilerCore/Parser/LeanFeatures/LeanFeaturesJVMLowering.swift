@@ -129,30 +129,27 @@ extension LeanParser {
         case other = 0, float, double
     }
 
-    private typealias SelectJVMBitIntrinsic = @convention(c) (
-        UnsafePointer<UInt8>?, Int, Int, UInt8, UInt8, UnsafePointer<UInt8>?, Int, Int, Int, UInt8
-    ) -> UInt8
-
-    private static let jvmBitIntrinsicEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_bit_intrinsic", as: SelectJVMBitIntrinsic.self
-    )
-
     static func jvmBitIntrinsic(
         callee: [String], origin: JVMBitIntrinsicOrigin, receiver: JVMBitIntrinsicReceiver,
         companion: [String], argumentCount: Int, spread: Bool
     ) throws -> JVMBitIntrinsic? {
         let unavailable = JVMFrontendError(message: "The Lean JVM bit intrinsic planner is unavailable.")
-        guard let entry = jvmBitIntrinsicEntry else { throw unavailable }
-        var calleeName = callee.joined(separator: ".")
-        var companionName = companion.joined(separator: ".")
-        let tag = calleeName.withUTF8 { name in
-            companionName.withUTF8 { companionName in
-                entry(
-                    name.baseAddress, name.count, callee.count, origin.rawValue, receiver.rawValue,
-                    companionName.baseAddress, companionName.count, companion.count, argumentCount, spread ? 1 : 0
-                )
-            }
-        }
+        let calleeName = callee.joined(separator: ".")
+        let companionName = companion.joined(separator: ".")
+        var bytes = Array(calleeName.utf8)
+        let calleeByteCount = UInt64(bytes.count)
+        bytes.append(contentsOf: companionName.utf8)
+        guard let result = runScan(JVMBitIntrinsicsInput(
+            bytes: bytes,
+            calleeByteCount: calleeByteCount,
+            calleeParts: UInt64(callee.count),
+            origin: origin.rawValue,
+            receiver: receiver.rawValue,
+            companionParts: UInt64(companion.count),
+            argumentCount: UInt64(truncatingIfNeeded: argumentCount),
+            spread: spread
+        )) else { throw unavailable }
+        let tag = result.tag
         if tag == 0 { return nil }
         guard let intrinsic = JVMBitIntrinsic(rawValue: tag) else { throw unavailable }
         return intrinsic
@@ -438,18 +435,6 @@ extension LeanParser {
         let usesEntryClass: Bool
     }
 
-    private typealias JVMEnumEntryPlan = @convention(c) (
-        UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UnsafePointer<UInt64>?, Int
-    ) -> UInt64
-    private typealias JVMEnumEntryNeedsDefaultArguments = @convention(c) (UnsafePointer<UInt32>?, Int) -> UInt8
-
-    private static let jvmEnumEntryPlan = featureSymbol(
-        "kswiftk_lean_parser_jvm_enum_entry_plan", as: JVMEnumEntryPlan.self
-    )
-    private static let jvmEnumEntryNeedsDefaultArguments = featureSymbol(
-        "kswiftk_lean_parser_jvm_enum_entry_needs_default_arguments", as: JVMEnumEntryNeedsDefaultArguments.self
-    )
-
     static func planJVMEnumEntry(
         owner: SymbolID,
         name: InternedString,
@@ -459,54 +444,44 @@ extension LeanParser {
         primary: SymbolID?,
         declared: [SymbolID]
     ) -> JVMEnumEntryInitialization? {
-        func wireID(_ rawValue: Int32?) -> UInt64 {
-            rawValue.map { UInt64(UInt32(bitPattern: $0)) } ?? .max
+        func wireID(_ rawValue: Int32) -> UInt64 {
+            UInt64(UInt32(bitPattern: rawValue))
         }
 
-        let plan = requireLeanResult(jvmEnumEntryPlan)
-        let constructors = declared.map { wireID($0.rawValue) }
-        let word = constructors.withUnsafeBufferPointer { ids in
-            plan(
-                wireID(owner.rawValue), wireID(name.rawValue), wireID(bodyOwner?.rawValue),
-                wireID(bodyName?.rawValue), wireID(bound?.rawValue), wireID(primary?.rawValue),
-                ids.baseAddress, ids.count
-            )
-        }
-        if word == .max { return nil }
-        let constructor = requireLeanResult(UInt32(exactly: word >> 1))
+        let plan = requireLeanResult(runScan(JVMEnumEntryInitializationInput(
+            declared: declared.map { wireID($0.rawValue) },
+            owner: wireID(owner.rawValue), name: wireID(name.rawValue),
+            bodyOwner: bodyOwner.map { wireID($0.rawValue) },
+            bodyName: bodyName.map { wireID($0.rawValue) },
+            bound: bound.map { wireID($0.rawValue) },
+            primary: primary.map { wireID($0.rawValue) }
+        )))
+        guard let word = plan.constructor else { return nil }
+        let constructor = requireLeanResult(UInt32(exactly: word))
         return JVMEnumEntryInitialization(
-            constructor: SymbolID(rawValue: Int32(bitPattern: constructor)), usesEntryClass: word & 1 != 0
+            constructor: SymbolID(rawValue: Int32(bitPattern: constructor)), usesEntryClass: plan.usesEntryClass
         )
     }
 
     static func needsJVMEnumEntryDefaultArguments(_ masks: [UInt32]) -> Bool {
-        let plan = requireLeanResult(jvmEnumEntryNeedsDefaultArguments)
-        let result = masks.withUnsafeBufferPointer { plan($0.baseAddress, $0.count) }
-        return requireLeanResult(result <= 1 ? result == 1 : nil)
+        requireLeanResult(runScan(JVMEnumEntryDefaultArgumentsInput(masks: masks.map(UInt64.init)))).needed
     }
 }
 
 extension LeanParser {
-    private static let jvmExitedFinalizerIndicesEntry = featureSymbol(
-        "kswiftk_lean_batch_jvm_exited_finalizer_indices", as: LeanBatchCall.EntryPoint.self
-    )
-    private static let jvmLiveFinalizerRegionsEntry = featureSymbol(
-        "kswiftk_lean_batch_jvm_live_finalizer_regions", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func jvmExitedFinalizerIndices(loopDepths: [Int], leavingLoop: Int?, leavingInline: Int?) -> [Int] {
-        let input = [leavingLoop.map(UInt64.init) ?? .max, leavingInline.map(UInt64.init) ?? .max]
-            + loopDepths.map(UInt64.init)
-        return requireLeanResult(try? LeanBatchCall.invoke(
-            jvmExitedFinalizerIndicesEntry, input: input, outputCapacity: loopDepths.count
-        ).get()).map(Int.init)
+        requireLeanResult(runScan(JVMExitedFinalizersInput(
+            loopDepths: loopDepths.map(UInt64.init),
+            leavingLoop: leavingLoop.map(UInt64.init),
+            leavingInline: leavingInline.map(UInt64.init)
+        ))).indices.map(Int.init)
     }
 
     static func jvmLiveFinalizerRegions(regionDepth: Int, activeStarts: [Bool]) -> [Int] {
-        let input = [UInt64(regionDepth)] + activeStarts.map { $0 ? 1 : 0 }
-        return requireLeanResult(try? LeanBatchCall.invoke(
-            jvmLiveFinalizerRegionsEntry, input: input, outputCapacity: activeStarts.count
-        ).get()).map(Int.init)
+        requireLeanResult(runScan(JVMLiveFinalizerRegionsInput(
+            activeStarts: activeStarts.map { $0 ? 1 : 0 },
+            regionDepth: UInt64(regionDepth)
+        ))).indices.map(Int.init)
     }
 }
 
@@ -794,17 +769,37 @@ extension LeanParser {
         let operation: Int
     }
 
-    private typealias JVMMetadataStrings = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<Int>
-    ) -> UnsafeMutablePointer<UInt64>?
-
-    private static let jvmMetadataStringsEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_metadata_strings", as: JVMMetadataStrings.self
-    )
+    private static let jvmMetadataPredefinedMaxUnits: Int? =
+        JVMMetadataPredefinedBoundScalar(resolve: resolveFeatureSymbol)?
+            .call(JVMMetadataPredefinedBoundInput(reserved: false))
+            .map { Int($0.maxUnits) }
 
     static func resolveJVMMetadataStrings(_ strings: [String], records: [JVMMetadataStringRecord]) -> [String]? {
-        guard let resolve = jvmMetadataStringsEntry else {
-            preconditionFailure("Lean JVM metadata string resolution is unavailable")
+        // Every record resolves exactly one name per covered d2 string.
+        // A literal may be repeated by its range, and predefined names
+        // can be longer than the raw source. Count those expansions before
+        // allocating the generated output buffer; invalid ranges cannot expand it.
+        var capacityBoost = 0
+        var remaining = strings.count
+        for record in records {
+            guard record.count > 0, record.count <= remaining else { return nil }
+            remaining -= record.count
+            // UTF-16 unit count of a valid UTF-8 literal cannot exceed its
+            // byte count. The predefined maximum is generated from the same
+            // Lean table rather than duplicating the table or a magic bound.
+            let extra: Int
+            if let literal = record.literal {
+                extra = literal.count
+            } else if record.predefined != nil {
+                guard let maximum = jvmMetadataPredefinedMaxUnits else { return nil }
+                extra = maximum
+            } else {
+                extra = 0
+            }
+            let (expanded, overflow) = extra.multipliedReportingOverflow(by: record.count)
+            let (total, sumOverflow) = capacityBoost.addingReportingOverflow(expanded)
+            guard !overflow, !sumOverflow else { return nil }
+            capacityBoost = total
         }
 
         func optionalWord(_ value: Int?) -> UInt64 {
@@ -833,12 +828,14 @@ extension LeanParser {
             }
         }
 
-        var written = 0
-        guard let pointer = input.withUnsafeBufferPointer({ resolve($0.baseAddress, $0.count, &written) }) else {
-            return nil
-        }
-        defer { free(pointer) }
-        var output = UnsafeBufferPointer(start: pointer, count: written)[...]
+        let (headers, headerOverflow) = strings.count.multipliedReportingOverflow(by: 2)
+        let (boost, boostOverflow) = capacityBoost.addingReportingOverflow(headers)
+        guard !headerOverflow, !boostOverflow, input.count <= Int.max - 128,
+              boost <= Int.max - input.count - 128,
+              let result = runScan(JVMMetadataStringTableInput(words: input), capacityBoost: boost),
+              result.valid
+        else { return nil }
+        var output = result.names[...]
         var names: [String] = []
         names.reserveCapacity(strings.count)
         for _ in strings {
@@ -891,32 +888,6 @@ extension LeanParser {
 
     static func jvmReifiedTypeStep(for shape: JVMReifiedTypeShape) -> JVMReifiedTypeStep {
         requireLeanResult(jvmReifiedTypeBinding?.call(JVMReifiedTypeInput(shape: shape))?.step)
-    }
-}
-
-extension LeanParser {
-    /// Runs the generated typed scan binding for JVM sequence-builder name
-    /// resolution. The two-word result is `(status, interned name bits)`.
-    static func jvmSequenceBuilderResolution(
-        words: [UInt64],
-        requiresResolvedLibraryCalls: Bool,
-        hasName: Bool,
-        localShadowed: Bool,
-        kotlin: UInt64,
-        sequences: UInt64,
-        sequenceName: UInt64,
-        iteratorName: UInt64
-    ) -> JVMSequenceBuilderResolutionResult? {
-        runScan(JVMSequenceBuilderResolutionInput(
-            words: words,
-            requiresResolvedLibraryCalls: requiresResolvedLibraryCalls,
-            hasName: hasName,
-            localShadowed: localShadowed,
-            kotlin: kotlin,
-            sequences: sequences,
-            sequenceName: sequenceName,
-            iteratorName: iteratorName
-        ))
     }
 }
 
