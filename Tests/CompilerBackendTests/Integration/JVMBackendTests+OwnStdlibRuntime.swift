@@ -456,12 +456,8 @@ extension JVMBackendTests {
         "indexedValueSequencePlusAndSlice",
         "m9NamedAndDefaultArgumentsPreserveEvaluationOrder",
         "m9InheritedInterfaceAndInlineDefaults",
-        "m9InnerInstancesAndNestedOuterChains",
-        "m9AnonymousObjectsCaptureAndInitializePerInstance",
-        "m9CapturesExistDuringBaseInitializationAndAnonymousDefaults",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
         "m9MultipleMasksWideValuesAndThrowingDefaults",
-        "m9GenericAnonymousAndInnerClasses",
         "m9SuspendDefaultCallsUseContinuationBeforeMasks",
     ]
 
