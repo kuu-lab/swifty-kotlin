@@ -49,6 +49,22 @@ public class AtomicLong {
     @KsSymbolName("__kk_atomic_long_compareAndExchange")
     public external fun compareAndExchange(expect: Long, update: Long): Long
 
+    public fun getAndAccumulate(x: Long, accumulator: (Long, Long) -> Long): Long {
+        while (true) {
+            val old = load()
+            val newValue = accumulator(old, x)
+            if (compareAndSet(old, newValue)) return old
+        }
+    }
+
+    public fun accumulateAndGet(x: Long, accumulator: (Long, Long) -> Long): Long {
+        while (true) {
+            val old = load()
+            val newValue = accumulator(old, x)
+            if (compareAndSet(old, newValue)) return newValue
+        }
+    }
+
     @KsSymbolName("__kk_atomic_long_fetchAndAdd")
     public external fun fetchAndAdd(delta: Long): Long
 
