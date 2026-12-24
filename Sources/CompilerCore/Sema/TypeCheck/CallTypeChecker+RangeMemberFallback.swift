@@ -130,10 +130,9 @@ extension CallTypeChecker {
             // lambda that is legal in another candidate.
             guard declared.count <= 1 else { return nil }
             // The regular candidate collector already sees this declaration.
-            // Value arguments do not need a provisional range callback context.
+            // Let it infer callback parameter and return types as well.
             if let candidate = declared.first,
                isBundledRangeSourceMember(calleeName, interner: interner),
-               !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
                let receiverType,
                let lookupType = sourceLevelRangeMemberLookupType(
                    receiverExpr: receiverID, receiverType: receiverType, sema: sema, interner: interner
@@ -312,17 +311,6 @@ extension CallTypeChecker {
             {
                 mappedElementType = sema.bindings.exprType(for: bodyExpr)
             }
-        }
-
-        if calleeName == knownNames.random,
-           args.count == 1
-        {
-            _ = driver.inferExpr(
-                args[0].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: rangeMemberRandomType(sema: sema, interner: interner)
-            )
         }
 
         if isRangeMemberReturningCollection(calleeName, knownNames: knownNames) {
@@ -1225,9 +1213,7 @@ extension CallTypeChecker {
         case knownNames.first, knownNames.last, knownNames.start, knownNames.end,
              knownNames.endInclusive, knownNames.endExclusive:
             return elementType
-        case knownNames.random:
-            return elementType
-        case knownNames.firstOrNull, knownNames.lastOrNull, knownNames.randomOrNull,
+        case knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.find, knownNames.findLast:
             return sema.types.makeNullable(elementType)
         case knownNames.count:
@@ -1274,25 +1260,6 @@ extension CallTypeChecker {
         default:
             return sema.types.anyType
         }
-    }
-
-    private func rangeMemberRandomType(
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID {
-        let randomFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("random"),
-            interner.intern("Random"),
-        ]
-        guard let randomSymbol = sema.symbols.lookup(fqName: randomFQName) else {
-            return sema.types.anyType
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: randomSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
     }
 
     private func rangeMemberListType(

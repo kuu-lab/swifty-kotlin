@@ -259,7 +259,31 @@ struct BundledStdlibTemplateTests {
             let expectedTypeCount = isOwned ? 8 : 4
             #expect(contents.components(separatedBy: "Array.any(): Boolean").count - 1 == expectedTypeCount)
             #expect(contents.components(separatedBy: "Array.none(): Boolean").count - 1 == expectedTypeCount)
+            #expect(contents.components(separatedBy: "Array.count(predicate:").count - 1 == expectedTypeCount)
+            #expect(!contents.contains("Array.count(): Int"))
         }
+    }
+
+    @Test
+    func testSignedArrayScalarCountSharesNativeAndConsumerDeclarationsOnly() throws {
+        let path = "kotlin/collections/SignedArrayCount.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(!manifest.commonSources.contains(path))
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let shared = try #require(native.first { $0.path == "__bundled_kotlin/collections/SignedArrayCount.kt" })
+        #expect(source == shared.contents)
+        let contents = String(decoding: source, as: UTF8.self)
+        for type in ["Byte", "Short", "Int", "Long", "Float", "Double", "Boolean", "Char"] {
+            #expect(contents.components(separatedBy: "@kotlin.internal.InlineOnly\npublic inline fun \(type)Array.count(): Int = this.size").count == 2)
+        }
+        let hofSources = native.filter { $0.path.contains("PrimitiveArrayHOF") }
+        let hof = hofSources.map { String(decoding: $0.contents, as: UTF8.self) }.joined()
+        #expect(hof.components(separatedBy: "Array.count(): Int = this.size").count - 1 == 4)
+        #expect(!hof.contains("Array.count(predicate:"))
     }
 
     @Test
@@ -338,6 +362,25 @@ struct BundledStdlibTemplateTests {
         #expect(text.contains("}\n// Natural ordering only (JVM parity)"))
         #expect(text.components(separatedBy: "Array.toSortedSet(").count - 1 == types.count)
         #expect(text.hasSuffix("public fun CharArray.toSortedSet(): java.util.SortedSet<Char> = asList().toSortedSet()\n"))
+    }
+
+    @Test
+    func testPrimitiveArrayReductionsKeepUnsignedInlineOnlyOutOfTheOwner() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        for (name, isOwned) in [("SignedArrayReductions", true), ("UnsignedArrayReductions", false)] {
+            let path = "kotlin/collections/\(name).kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(manifest.commonSources.contains(path) == isOwned)
+            let sharedSource = try #require(native.first {
+                $0.path == "__bundled_kotlin/collections/\(name).kt"
+            })
+            let source = try JVMStdlibCatalog.readDeclaration(declaration)
+            #expect(source == sharedSource.contents)
+            #expect(String(decoding: source, as: UTF8.self).contains("@kotlin.internal.InlineOnly") == !isOwned)
+        }
     }
 
     /// `StableSort.kt.tmpl` replaced one hand-written file whose generic
