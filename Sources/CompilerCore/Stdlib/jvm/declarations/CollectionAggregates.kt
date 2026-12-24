@@ -13,12 +13,6 @@ public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
     return count
 }
 
-public fun Iterable<Double>.max(): Double = null!!
-public fun Iterable<Float>.max(): Float = null!!
-public fun <T : Comparable<T>> Iterable<T>.max(): T = null!!
-public fun Iterable<Double>.min(): Double = null!!
-public fun Iterable<Float>.min(): Float = null!!
-public fun <T : Comparable<T>> Iterable<T>.min(): T = null!!
 public fun <T, R : Comparable<R>> Iterable<T>.maxByOrNull(selector: (T) -> R): T? = null!!
 public fun <T, R : Comparable<R>> Iterable<T>.minByOrNull(selector: (T) -> R): T? = null!!
 public fun <T, R : Comparable<R>> Iterable<T>.maxBy(selector: (T) -> R): T = null!!

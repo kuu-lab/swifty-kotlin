@@ -55,3 +55,21 @@ public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? {
     }
     return min
 }
+
+@kotlin.jvm.JvmName("maxOrThrow")
+public fun Iterable<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException()
+
+@kotlin.jvm.JvmName("maxOrThrow")
+public fun Iterable<Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException()
+
+@kotlin.jvm.JvmName("maxOrThrow")
+public fun <T : Comparable<T>> Iterable<T>.max(): T = maxOrNull() ?: throw NoSuchElementException()
+
+@kotlin.jvm.JvmName("minOrThrow")
+public fun Iterable<Double>.min(): Double = minOrNull() ?: throw NoSuchElementException()
+
+@kotlin.jvm.JvmName("minOrThrow")
+public fun Iterable<Float>.min(): Float = minOrNull() ?: throw NoSuchElementException()
+
+@kotlin.jvm.JvmName("minOrThrow")
+public fun <T : Comparable<T>> Iterable<T>.min(): T = minOrNull() ?: throw NoSuchElementException()
