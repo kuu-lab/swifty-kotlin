@@ -472,7 +472,35 @@ private fun caseM16SAMDefaultTokensAndReferenceEquality() {
     println((n.ref()(arrayOf(1)) as Array<Int>)[0])
 }
 
+inline fun <reified T> m16RefIdentity(v: T): T = v
+inline fun <reified T> m16RefDefaulted(v: T, n: Int = 2): T = v
+inline fun <reified T> m16RefForward(): (Any?) -> T = ::cast
+inline fun <reified T> T.m16RefToken(): String = T::class.java.name
+class M16RefHolder(val n: Int) { inline fun <reified T> same(v: T): T = v }
+var m16RefEvaluations = 0
+fun m16RefOwner(): M16RefHolder { m16RefEvaluations++; return M16RefHolder(m16RefEvaluations) }
+private fun caseM16ReifiedReferencesSpecializeAndEscape() {
+    val text: (Any?) -> String = ::cast; println(text("yes"))
+    val number: (Int) -> Int = ::m16RefIdentity; println(number(21))
+    val nullable: (Any?) -> String? = ::cast; println(nullable(null))
+    val safe: (Any?) -> Int? = ::safe; println(safe("wrong")); println(safe(42))
+    val v: (Any?) -> V = ::cast; println(v(V(8)).value)
+    val a: (Any?) -> Array<String> = ::cast; println(a(arrayOf("item"))[0])
+    val member: (String) -> String = m16RefOwner()::same; println(member("bound")); println(m16RefEvaluations)
+    val unbound: (M16RefHolder, Int) -> Int = M16RefHolder::same; println(unbound(M16RefHolder(1), 7))
+    val ext: (String) -> String = String::m16RefToken; println(ext("value"))
+    val bound: () -> String = "value"::m16RefToken; println(bound())
+    val default: (String) -> String = ::m16RefDefaulted; println(default("default")); println(default is kotlin.reflect.KFunction<*>)
+    val unit: () -> Unit = "value"::m16RefToken; unit(); println(unit is kotlin.reflect.KFunction<*>)
+    println(m16RefForward<String>()("escaped")); println(m16RefForward<Int?>()(null))
+    try { text(null) } catch (e: NullPointerException) { println("null") }
+    try { text(1) } catch (e: ClassCastException) { println("cast") }
+    println((text as kotlin.reflect.KFunction<*>).name); println((text as kotlin.reflect.KFunction<*>).isInline)
+}
+
 fun main() {
+    println("[m16_reified_references_specialize_and_escape]")
+    caseM16ReifiedReferencesSpecializeAndEscape()
     println("[m16_generic_capture_layout]")
     caseM16GenericCaptureLayoutAndNestedObjects()
     println("[m16_sam_default_tokens_and_reference_equality]")
