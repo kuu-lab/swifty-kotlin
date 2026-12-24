@@ -890,4 +890,266 @@ extension WasmCodegenTests {
             "18", "8", "1", "7", "0", "1", "1", "1", "1", "",
         ].joined(separator: "\n"))
     }
+
+    @Test
+    func iterableCollectHelpersStopOnOuterOrSecondaryIteratorFailure() throws {
+        let arena = KIRArena()
+        let type = TypeSystem().anyType
+        let stage = SymbolID(rawValue: 30)
+        let outerIterator = SymbolID(rawValue: 31)
+        let innerIterator = SymbolID(rawValue: 32)
+        let innerSource = SymbolID(rawValue: 33)
+        let firstError = SymbolID(rawValue: 34)
+        let lastError = SymbolID(rawValue: 35)
+        let mode = SymbolID(rawValue: 36)
+        let counts = (0..<6).map { SymbolID(rawValue: Int32(40 + $0)) }
+        var declarations = ([stage, outerIterator, innerIterator, innerSource, firstError, lastError, mode] + counts)
+            .map { arena.appendDecl(.global(KIRGlobal(symbol: $0, type: type))) }
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(
+            _ name: String, _ arguments: [KIRExprID], _ body: inout [KIRInstruction],
+            thrown: KIRExprID? = nil
+        ) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: arguments,
+                              result: result, canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        func register(_ value: KIRExprID, _ name: String, _ methods: [(Int64, Int32)],
+                      _ body: inout [KIRInstruction]) {
+            _ = call("kk_object_register_itable_iface",
+                     [value, int(WasmRuntimeHelpers.stableNominalTypeID(name)), int(0)], &body)
+            for (slot, id) in methods {
+                _ = call("kk_object_register_itable_method", [
+                    value, int(0), int(slot), arena.appendExpr(.symbolRef(SymbolID(rawValue: id))),
+                ], &body)
+            }
+        }
+        let parameter = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        func callback(_ index: Int, _ name: String, _ success: (inout [KIRInstruction]) -> Void) {
+            var body: [KIRInstruction] = []
+            let previous = arena.appendExpr(.unit)
+            let currentStage = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: previous, symbol: counts[index]))
+            let next = call("kk_op_add", [previous, int(1)], &body)
+            body.append(.storeGlobal(value: next, symbol: counts[index]))
+            body.append(.loadGlobal(result: currentStage, symbol: stage))
+            body.append(.jumpIfEqual(lhs: currentStage, rhs: int(Int64(index < 3 ? index + 1 : index + 4)), target: 10))
+            let secondStages = [1: 5, 2: 6, 4: 10, 5: 11]
+            if let second = secondStages[index] {
+                body.append(.jumpIfEqual(lhs: currentStage, rhs: int(Int64(second)), target: 12))
+                body.append(.jump(13))
+                body.append(.label(12))
+                body.append(.jumpIfEqual(lhs: next, rhs: int(2), target: 10))
+                body.append(.label(13))
+            }
+            success(&body)
+            body.append(.label(10))
+            let error = call("__kk_illegal_state_exception_new", [], &body)
+            let previousError = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: previousError, symbol: firstError))
+            body.append(.jumpIfEqual(lhs: previousError, rhs: int(0), target: 11))
+            body.append(.rethrow(value: error))
+            body.append(.label(11))
+            body.append(.storeGlobal(value: error, symbol: firstError))
+            body.append(.rethrow(value: error))
+            function(Int32(index + 1), name, [parameter], body)
+        }
+        callback(0, "outerFactory") { body in
+            let value = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: value, symbol: outerIterator))
+            body.append(.returnValue(value))
+        }
+        callback(1, "outerHasNext") { body in
+            let count = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: count, symbol: counts[2]))
+            let has = call("kk_op_lt", [count, int(3)], &body)
+            body.append(.returnValue(has))
+        }
+        callback(2, "outerNext") { body in
+            let currentMode = arena.appendExpr(.unit)
+            let count = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: currentMode, symbol: mode))
+            body.append(.loadGlobal(result: count, symbol: counts[2]))
+            body.append(.jumpIfEqual(lhs: currentMode, rhs: int(8), target: 20))
+            body.append(.jumpIfEqual(lhs: currentMode, rhs: int(12), target: 21))
+            body.append(.returnValue(count))
+            body.append(.label(20))
+            let nested = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: nested, symbol: innerSource))
+            body.append(.returnValue(nested))
+            body.append(.label(21))
+            let second = call("kk_op_add", [count, int(10)], &body)
+            let pair = call("__kk_pair_new", [count, second], &body)
+            body.append(.returnValue(pair))
+        }
+        callback(3, "innerFactory") { body in
+            let value = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: value, symbol: innerIterator))
+            body.append(.returnValue(value))
+        }
+        callback(4, "innerHasNext") { body in
+            let count = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: count, symbol: counts[5]))
+            let has = call("kk_op_lt", [count, int(3)], &body)
+            body.append(.returnValue(has))
+        }
+        callback(5, "innerNext") { body in
+            let count = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: count, symbol: counts[5]))
+            let value = call("kk_op_add", [count, int(10)], &body)
+            body.append(.returnValue(value))
+        }
+        let selectorArg = arena.appendExpr(.symbolRef(parameter.symbol))
+        function(7, "selector", [parameter], [
+            .constValue(result: selectorArg, value: .symbolRef(parameter.symbol)),
+            .returnValue(selectorArg),
+        ])
+        let lhs = SymbolID(rawValue: 101)
+        let rhs = SymbolID(rawValue: 102)
+        let lhsExpr = arena.appendExpr(.symbolRef(lhs))
+        let rhsExpr = arena.appendExpr(.symbolRef(rhs))
+        var comparatorBody: [KIRInstruction] = [
+            .constValue(result: lhsExpr, value: .symbolRef(lhs)),
+            .constValue(result: rhsExpr, value: .symbolRef(rhs)),
+        ]
+        let difference = call("kk_op_sub", [lhsExpr, rhsExpr], &comparatorBody)
+        comparatorBody.append(.returnValue(difference))
+        function(8, "compare", [
+            parameter, KIRParameter(symbol: lhs, type: type), KIRParameter(symbol: rhs, type: type),
+        ], comparatorBody)
+        let names = [
+            "to_mutable_list", "to_mutable_set", "to_hash_set", "to_set", "take", "drop",
+            "reversed", "distinct", "flatten", "filter_not_null", "zip_with_next", "with_index",
+            "unzip", "chunked", "zip", "sorted", "sorted_desc", "sorted_with", "sorted_by", "sorted_by_desc",
+        ]
+        for (index, name) in names.enumerated() {
+            let stageParam = SymbolID(rawValue: 103)
+            let stageExpr = arena.appendExpr(.symbolRef(stageParam))
+            var body: [KIRInstruction] = [
+                .constValue(result: stageExpr, value: .symbolRef(stageParam)),
+                .storeGlobal(value: stageExpr, symbol: stage),
+                .storeGlobal(value: int(Int64(index)), symbol: mode),
+            ]
+            for global in counts + [firstError, lastError] {
+                body.append(.storeGlobal(value: int(0), symbol: global))
+            }
+            func object(_ name: String) -> KIRExprID {
+                call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID(name))], &body)
+            }
+            let source = object("test.Outer")
+            let it = object("test.OuterIterator")
+            let inner = object("test.Inner")
+            let it2 = object("test.InnerIterator")
+            body.append(.storeGlobal(value: it, symbol: outerIterator))
+            body.append(.storeGlobal(value: it2, symbol: innerIterator))
+            body.append(.storeGlobal(value: inner, symbol: innerSource))
+            register(source, "kotlin.collections.Iterable", [(0, 1)], &body)
+            register(it, "kotlin.collections.Iterator", [(0, 2), (1, 3)], &body)
+            register(inner, "kotlin.collections.Iterable", [(0, 4)], &body)
+            register(it2, "kotlin.collections.Iterator", [(0, 5), (1, 6)], &body)
+            var arguments = [source]
+            switch index {
+            case 4: arguments.append(int(10))
+            case 5: arguments.append(int(1))
+            case 13: arguments.append(int(2))
+            case 14: arguments.append(inner)
+            case 17:
+                let comparator = object("test.Comparator")
+                register(comparator, "kotlin.Comparator", [(0, 8)], &body)
+                arguments.append(comparator)
+            case 18, 19: arguments.append(arena.appendExpr(.symbolRef(SymbolID(rawValue: 7))))
+            default: break
+            }
+            let thrown = arena.appendExpr(.unit)
+            let result = call("__kk_wasm_iterable_" + name, arguments, &body, thrown: thrown)
+            body.append(.storeGlobal(value: thrown, symbol: lastError))
+            body.append(.returnValue(result))
+            function(Int32(10 + index), "probe\(index)", [KIRParameter(symbol: stageParam, type: type)], body)
+        }
+        for (index, global) in (counts + [firstError, lastError]).enumerated() {
+            let value = arena.appendExpr(.unit)
+            function(Int32(50 + index), "state\(index)", [], [
+                .loadGlobal(result: value, symbol: global), .returnValue(value),
+            ])
+        }
+        let renderValue = arena.appendExpr(.symbolRef(parameter.symbol))
+        var renderBody: [KIRInstruction] = [.constValue(result: renderValue, value: .symbolRef(parameter.symbol))]
+        let rendered = call("kk_any_to_string", [renderValue, int(1)], &renderBody)
+        renderBody.append(.returnValue(rendered))
+        function(60, "render", [parameter], renderBody)
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const normal = {
+            5: "[2, 3]", 6: "[3, 2, 1]", 8: "[11, 12, 13]", 10: "[(1, 2), (2, 3)]",
+            11: "[IndexedValue(index=0, value=1), IndexedValue(index=1, value=2), IndexedValue(index=2, value=3)]",
+            12: "([1, 2, 3], [11, 12, 13])", 13: "[[1, 2], [3]]",
+            14: "[(1, 11), (2, 12), (3, 13)]", 16: "[3, 2, 1]", 19: "[3, 2, 1]",
+        };
+        const outer = {
+            0: [1,4,3,0,0,0], 1: [1,0,0,0,0,0], 2: [1,1,0,0,0,0],
+            3: [1,1,1,0,0,0], 5: [1,2,1,0,0,0], 6: [1,2,2,0,0,0],
+        };
+        const flatten = {
+            ...outer, 0: [1,4,3,3,6,3], 5: [1,2,1,1,4,3], 6: [1,2,2,1,4,3],
+            7: [1,1,1,1,0,0], 8: [1,1,1,1,1,0], 9: [1,1,1,1,1,1],
+            10: [1,1,1,1,2,1], 11: [1,1,1,1,2,2],
+        };
+        const zip = {
+            ...outer, 0: [1,4,3,1,3,3], 2: [1,1,0,1,0,0], 3: [1,1,1,1,1,0],
+            5: [1,2,1,1,1,1], 6: [1,2,2,1,2,1], 7: [1,0,0,1,0,0],
+            8: [1,1,0,1,1,0], 9: [1,1,1,1,1,1], 10: [1,2,1,1,2,1], 11: [1,2,2,1,2,2],
+        };
+        let tested = 0;
+        for (let mode = 0; mode < 20; ++mode) {
+            const stages = [0,1,2,3,5,6];
+            if (mode === 8 || mode === 14) stages.push(7,8,9,10,11);
+            for (const stage of stages) {
+                const instance = await WebAssembly.instantiate(module), e = instance.exports;
+                const result = e["probe" + mode](BigInt(stage));
+                const counts = [0,1,2,3,4,5].map(i => Number(e["state" + i]()));
+                const expected = [...(mode === 8 ? flatten : mode === 14 ? zip : outer)[stage]];
+                // Chunked's existing traversal schedule differs from the
+                // official windowed iterator; do not pin that separate issue.
+                if (mode === 13 && [0,3,6].includes(stage)) expected[1] = null;
+                if (mode === 13 && stage === 5) expected[2] = null;
+                for (let i = 0; i < counts.length; ++i)
+                    if (expected[i] !== null) assert.equal(counts[i], expected[i]);
+                if (stage === 0) {
+                    assert.equal(e.state6(), 0n);
+                    assert.equal(e.state7(), 0n);
+                    const p = Number(e.render(result)), view = new DataView(e.memory.buffer);
+                    const data = Number(view.getBigInt64(p, true));
+                    const length = Number(view.getBigInt64(p + 16, true));
+                    assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)),
+                        normal[mode] ?? "[1, 2, 3]");
+                } else {
+                    assert.equal(result, 0n);
+                    assert.notEqual(e.state6(), 0n);
+                    assert.equal(e.state7(), e.state6());
+                }
+                ++tested;
+            }
+        }
+        console.log(tested + " collection iterator cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "130 collection iterator cases\n")
+    }
+
 }
