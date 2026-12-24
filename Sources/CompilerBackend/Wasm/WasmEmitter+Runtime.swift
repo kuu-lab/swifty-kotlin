@@ -511,6 +511,24 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "kk_native_byteArray_getByteAt": 2,
+        "kk_native_byteArray_setByteAt": 3,
+        "kk_native_byteArray_getShortAt": 2,
+        "kk_native_byteArray_setShortAt": 3,
+        "kk_native_byteArray_getIntAt": 2,
+        "kk_native_byteArray_setIntAt": 3,
+        "kk_native_byteArray_getLongAt": 2,
+        "kk_native_byteArray_setLongAt": 3,
+        "kk_native_byteArray_getUByteAt": 2,
+        "kk_native_byteArray_setUByteAt": 3,
+        "kk_native_byteArray_getUShortAt": 2,
+        "kk_native_byteArray_setUShortAt": 3,
+        "kk_native_byteArray_getUIntAt": 2,
+        "kk_native_byteArray_setUIntAt": 3,
+        "kk_native_byteArray_getULongAt": 2,
+        "kk_native_byteArray_setULongAt": 3,
+        "kk_native_byteArray_getCharAt": 2,
+        "kk_native_byteArray_setCharAt": 3,
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
@@ -683,6 +701,60 @@ enum WasmRuntimeHelpers {
         case "kk_vararg_spread_concat":
             extraLocals = 6
             emitVarargSpreadConcatBody(&code, ctx: ctx)
+        case "kk_native_byteArray_getByteAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: true, store: false)
+        case "kk_native_byteArray_setByteAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: true, store: true)
+        case "kk_native_byteArray_getShortAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: true, store: false)
+        case "kk_native_byteArray_setShortAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: true, store: true)
+        case "kk_native_byteArray_getIntAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: true, store: false)
+        case "kk_native_byteArray_setIntAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: true, store: true)
+        case "kk_native_byteArray_getLongAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: true, store: false)
+        case "kk_native_byteArray_setLongAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: true, store: true)
+        case "kk_native_byteArray_getUByteAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: false, store: false)
+        case "kk_native_byteArray_setUByteAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: false, store: true)
+        case "kk_native_byteArray_getUShortAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: false)
+        case "kk_native_byteArray_setUShortAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
+        case "kk_native_byteArray_getUIntAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: false)
+        case "kk_native_byteArray_setUIntAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: true)
+        case "kk_native_byteArray_getULongAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: false)
+        case "kk_native_byteArray_setULongAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: true)
+        case "kk_native_byteArray_getCharAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: false)
+        case "kk_native_byteArray_setCharAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
