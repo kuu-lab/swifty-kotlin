@@ -33,6 +33,22 @@ public class AtomicInteger {
     @KsSymbolName("__kk_atomic_int_compareAndExchange")
     public external fun compareAndExchange(expect: Int, update: Int): Int
 
+    public fun getAndAccumulate(x: Int, accumulator: (Int, Int) -> Int): Int {
+        while (true) {
+            val old = load()
+            val newValue = accumulator(old, x)
+            if (compareAndSet(old, newValue)) return old
+        }
+    }
+
+    public fun accumulateAndGet(x: Int, accumulator: (Int, Int) -> Int): Int {
+        while (true) {
+            val old = load()
+            val newValue = accumulator(old, x)
+            if (compareAndSet(old, newValue)) return newValue
+        }
+    }
+
     @KsSymbolName("__kk_atomic_int_fetchAndAdd")
     public external fun fetchAndAdd(delta: Int): Int
 

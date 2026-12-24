@@ -1089,6 +1089,108 @@ struct AtomicScalarApiSurfaceTests {
         #expect(sema.symbols.externalLinkName(for: property) == "__kk_atomic_int_load")
     }
 
+    @Test(arguments: [false, true])
+    func javaNumericAtomicAccumulatorsUseOrdinarySourceMembers(hasBundledSource: Bool) throws {
+        let path = "java-numeric-atomic-accumulators.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let aliases = hasBundledSource ? """
+            import java.util.concurrent.atomic.getAndAccumulate as aliasGet
+            import java.util.concurrent.atomic.accumulateAndGet as aliasNew
+            fun intAliases(a: AtomicInteger): Int {
+                a.aliasGet(2) { old, x -> old + x }
+                return a.aliasNew(2) { old, x -> old + x }
+            }
+            fun longAliases(a: AtomicLong): Long {
+                a.aliasGet(2L) { old, x -> old + x }
+                return a.aliasNew(2L) { old, x -> old + x }
+            }
+            """ : ""
+        let source = """
+            import java.util.concurrent.atomic.AtomicInteger
+            import java.util.concurrent.atomic.AtomicLong
+            \(aliases)
+            fun intOps(a: AtomicInteger): Int {
+                a.getAndAccumulate(2) { old, x -> old + x }
+                return a.accumulateAndGet(2) { old, x -> old + x }
+            }
+            fun longOps(a: AtomicLong): Long {
+                a.getAndAccumulate(2L) { old, x -> old + x }
+                return a.accumulateAndGet(2L) { old, x -> old + x }
+            }
+            """
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            for relative in ["AtomicInteger.kt", "AtomicLong.kt", "Atomics.kt"] {
+                let file = root.appendingPathComponent("Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/" + relative)
+                _ = ctx.sourceManager.addFile(path: "bundled/" + relative, contents: try Data(contentsOf: file), origin: .bundledStdlib)
+            }
+        }
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let package = ["java", "util", "concurrent", "atomic"].map(ctx.interner.intern)
+        if !hasBundledSource {
+            #expect(ctx.errorDiagnostics.count == 4)
+            #expect(ctx.errorDiagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
+            for className in ["AtomicInteger", "AtomicLong"] {
+                for name in ["getAndAccumulate", "accumulateAndGet"] {
+                    #expect(sema.symbols.lookupAll(
+                        fqName: package + [className, name].map(ctx.interner.intern)
+                    ).isEmpty)
+                }
+            }
+            return
+        }
+
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        for (name, alias) in [("getAndAccumulate", "aliasGet"), ("accumulateAndGet", "aliasNew")] {
+            var expectedMembers: Set<SymbolID> = []
+            for (className, type) in [("AtomicInteger", sema.types.intType), ("AtomicLong", sema.types.longType)] {
+                let fqName = package + [ctx.interner.intern(className)]
+                let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+                let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)])
+                    .filter { sema.symbols.symbol($0)?.kind == .function }
+                let member = try #require(members.count == 1 ? members.first : nil)
+                #expect(sema.symbols.parentSymbol(for: member) == owner)
+                #expect(sema.symbols.isSourceBackedSymbol(member))
+                #expect(!sema.symbols.isSyntheticStubSymbol(member))
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                #expect(signature.returnType == type)
+                #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == ["x", "accumulator"])
+                #expect(signature.parameterTypes.count == 2)
+                #expect(signature.parameterTypes.first == type)
+                let callback = try #require(signature.parameterTypes.last)
+                guard case let .functionType(accumulator) = sema.types.kind(of: callback) else {
+                    Issue.record("Expected an ordinary typed accumulator callback")
+                    continue
+                }
+                #expect(accumulator.params == [type, type])
+                #expect(accumulator.returnType == type)
+                expectedMembers.insert(member)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            #expect(Set(calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }) == expectedMembers)
+
+            let aliases = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(aliases.count == 2)
+            var chosenAliases: Set<SymbolID> = []
+            for call in aliases {
+                let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                #expect(!expectedMembers.contains(chosen))
+                #expect(sema.symbols.symbol(chosen)?.fqName == package + [ctx.interner.intern(name)])
+                #expect(sema.symbols.isSourceBackedSymbol(chosen))
+                chosenAliases.insert(chosen)
+            }
+            #expect(chosenAliases.count == 2)
+        }
+    }
+
     @Test
     func javaAndLegacyAliasesAndUserExtensionsRemainCallable() throws {
         let source = """
