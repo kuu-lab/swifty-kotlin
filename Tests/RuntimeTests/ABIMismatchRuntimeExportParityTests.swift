@@ -108,6 +108,34 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testCoroutineContextAndDispatcherStateDoesNotInvokeThrowingCallbacks() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_dispatcher_is_unconfined",
+            "__kk_dispatcher_is_dispatch_needed",
+            "kk_coroutine_name_create",
+            "kk_coroutine_name_get",
+            "kk_coroutine_name_key",
+            "kk_coroutine_name_key_get",
+            "kk_context_get_dispatcher",
+            "kk_coroutine_scope_is_active",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        for name in ["__kk_context_get_dispatch", "kk_context_fold", "__kk_dispatcher_immediate"] {
+            let checked = try #require(RuntimeABISpec.byName[name])
+            #expect(checked.isThrowing)
+            let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+        }
+    }
+
+    @Test
     func testNullableFloatingStringParsersHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["__kk_string_toDoubleOrNull", "__kk_string_toFloatOrNull"] {
