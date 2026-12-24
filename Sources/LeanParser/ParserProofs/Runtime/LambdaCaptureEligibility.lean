@@ -1,4 +1,4 @@
-import ParserProofs.LambdaCapturePlans
+import ParserProofs.LambdaConversionPlans
 
 namespace ParserProofs.Runtime.LambdaCaptureEligibility
 
