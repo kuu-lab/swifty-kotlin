@@ -167,7 +167,7 @@ extension BuildKIRRegressionTests {
         try Self._sharedLocalFunctionCtx.get()
     }
 
-    private static let _sharedLocalFunctionErrorCtx = Result<CompilationContext, any Error> {
+    private func sharedLocalFunctionErrorCtx() throws -> CompilationContext {
         let sources: [String] = [
             """
             package sample9
@@ -183,10 +183,6 @@ extension BuildKIRRegressionTests {
         let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToKIR(ctx)
         return ctx
-    }
-
-    private func sharedLocalFunctionErrorCtx() throws -> CompilationContext {
-        try Self._sharedLocalFunctionErrorCtx.get()
     }
 
     @Test
