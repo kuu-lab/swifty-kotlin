@@ -220,6 +220,75 @@ extension WasmCodegenTests {
 
 
     @Test
+    func checkedAppendReportsTypedExceptionsForFrozenListsAndViews() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let printlnRaw = interner.intern("__kk_println_raw")
+        var body: [KIRInstruction] = []
+        func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func printInt(_ value: KIRExprID) {
+            body.append(println(printlnRaw, call("kk_any_to_string", [value, integer(1)])))
+        }
+        func token(_ name: String) -> KIRExprID {
+            let type = WasmRuntimeHelpers.stableNominalTypeID(name)
+            return integer(Int64(bitPattern: UInt64(type) << 9 | 6))
+        }
+
+        let zero = integer(0)
+        let one = integer(1)
+        let root = call("__kk_array_list_of", [call("kk_array_new", [zero]), zero])
+        func append(_ receiver: KIRExprID, _ value: Int64) -> KIRExprID {
+            let thrown = arena.appendExpr(.unit)
+            let added = call("__kk_mutable_list_add", [receiver, integer(value)], thrown: thrown)
+            printInt(added)
+            return thrown
+        }
+        func reports(_ thrown: KIRExprID, _ type: KIRExprID) {
+            printInt(call("kk_op_is", [thrown, type]))
+        }
+
+        let unsupported = token("kotlin.UnsupportedOperationException")
+        let concurrentModification = token("kotlin.ConcurrentModificationException")
+        printInt(call("kk_op_eq", [append(root, 17), zero]))
+        let stale = call("kk_list_subList", [root, zero, one])
+        printInt(call("kk_op_eq", [append(root, 42), zero]))
+        reports(append(stale, 100), concurrentModification)
+        let live = call("kk_list_subList", [root, zero, one])
+        reports(append(live, 100), unsupported)
+        let before = call("__kk_wasm_list_modcount", [root])
+        _ = call("__kk_builder_list_freeze", [root])
+        reports(append(root, 100), unsupported)
+        reports(append(live, 100), unsupported)
+        reports(append(stale, 100), concurrentModification)
+        printInt(call("kk_op_eq", [before, call("__kk_wasm_list_modcount", [root])]))
+        printInt(call("__kk_list_size", [root]))
+        printInt(call("__kk_list_get", [root, zero]))
+        printInt(call("__kk_list_get", [root, one]))
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let wasm = try emit(module, entry: main)
+        let names = String(decoding: wasm, as: UTF8.self)
+        #expect(!names.contains("$stub___kk_mutable_list_add"))
+        #expect(!names.contains("$stub___kk_wasm_mutable_list_add_storage"))
+        let output = try runUnderNode(wasm)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == [
+            "1", "1", "1", "1", "0", "1", "0", "1",
+            "0", "1", "0", "1", "0", "1", "1", "2", "17", "42", "",
+        ].joined(separator: "\n"))
+    }
+
+    @Test
     func stableSortChecksFrozenRootAndStaleViewsInEveryMode() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()

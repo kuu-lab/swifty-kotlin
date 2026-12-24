@@ -300,7 +300,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
-        registerMissingCInteropPointerGetFallbacks(
+        registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
         // Validate before normalization erases projections in function aliases.
@@ -321,11 +321,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols,
             interner: ctx.interner,
             bundledIndex: bundledIndex
-        )
-        patchKTypeParameterUpperBoundsType(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner
         )
         initializeSourceBackedCloseableTypes(
             symbols: symbols,

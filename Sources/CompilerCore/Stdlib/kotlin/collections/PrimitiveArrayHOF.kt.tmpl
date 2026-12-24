@@ -10,6 +10,22 @@ package kotlin.collections
 //@ body
 //@ note The unsigned arrays carry extra accessors ahead of the shared HOFs.
 //@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.takeLastWhile(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    var start = size
+    while (start > 0 && predicate(this[start - 1])) {
+        start--
+    }
+    val result = mutableListOf<{{T}}>()
+    while (start < size) {
+        result.add(this[start])
+        start++
+    }
+    return result
+}
+
 @SinceKotlin("1.4")
 @ExperimentalUnsignedTypes
 @kotlin.internal.InlineOnly
@@ -103,6 +119,30 @@ public fun {{T}}Array.minWithOrNull(comparator: Comparator<in {{T}}>): {{T}}? {
 @ExperimentalUnsignedTypes
 public fun {{T}}Array.minWith(comparator: Comparator<in {{T}}>): {{T}} =
     minWithOrNull(comparator) ?: throw NoSuchElementException()
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public infix fun <R> {{T}}Array.zip(other: Iterable<R>): List<Pair<{{T}}, R>> =
+    zip<R, Pair<{{T}}, R>>(other) { a, b -> Pair<{{T}}, R>(a, b) }
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R, V> {{T}}Array.zip(other: Iterable<R>, transform: (a: {{T}}, b: R) -> V): List<V> {
+    val arraySize = size
+    val otherSize = other.collectionSizeOrDefault(10)
+    val result = ArrayList<V>(if (otherSize < arraySize) otherSize else arraySize)
+    val iterator = other.iterator()
+    var i = 0
+    // Kotlin's loop requests the next element before checking the array limit.
+    while (iterator.hasNext()) {
+        val element = iterator.next()
+        if (i >= arraySize) break
+        result.add(transform(this[i], element))
+        i++
+    }
+    return result
+}
 
 public fun {{T}}Array.getOrNull(index: Int): {{T}}? =
     if (index >= 0 && index < size) this[index] else null
@@ -352,6 +392,56 @@ public fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
     return result
 }
 
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <C : MutableCollection<in {{T}}>> {{T}}Array.filterTo(
+    destination: C, predicate: ({{T}}) -> Boolean
+): C {
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        if (predicate(element)) destination.add(element)
+        index++
+    }
+    return destination
+}
+
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <C : MutableCollection<in {{T}}>> {{T}}Array.filterNotTo(
+    destination: C, predicate: ({{T}}) -> Boolean
+): C {
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        if (!predicate(element)) destination.add(element)
+        index++
+    }
+    return destination
+}
+
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <C : MutableCollection<in {{T}}>> {{T}}Array.filterIndexedTo(
+    destination: C, predicate: (index: Int, {{T}}) -> Boolean
+): C {
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        if (predicate(index, element)) destination.add(element)
+        index++
+    }
+    return destination
+}
+
+//@ end
 //@ only UByte UShort UInt ULong
 public inline fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
 //@ else
@@ -661,11 +751,8 @@ public fun {{T}}Array.first(): {{T}} {
     return this[0]
 }
 
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
-//@ else
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
-//@ end
     var i = 0
     while (i < this.size) {
         val element = this[i]
@@ -674,17 +761,15 @@ public fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
     }
     throw NoSuchElementException("Array contains no element matching the predicate.")
 }
+//@ end
 
 public fun {{T}}Array.firstOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[0]
 }
 
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
-//@ else
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
-//@ end
     var i = 0
     while (i < this.size) {
         val element = this[i]
@@ -693,6 +778,7 @@ public fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
     }
     return null
 }
+//@ end
 
 //@ only UByte UShort UInt ULong
 @SinceKotlin("1.3")
@@ -725,11 +811,8 @@ public fun {{T}}Array.last(): {{T}} {
     return this[this.size - 1]
 }
 
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
-//@ else
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
-//@ end
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -738,17 +821,15 @@ public fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
     }
     throw NoSuchElementException("Array contains no element matching the predicate.")
 }
+//@ end
 
 public fun {{T}}Array.lastOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[this.size - 1]
 }
 
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
-//@ else
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
-//@ end
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -757,6 +838,7 @@ public fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
     }
     return null
 }
+//@ end
 
 public fun {{T}}Array.single(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
