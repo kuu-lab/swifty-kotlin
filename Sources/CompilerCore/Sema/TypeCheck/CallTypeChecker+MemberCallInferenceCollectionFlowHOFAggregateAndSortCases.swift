@@ -231,8 +231,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case knownNames.associateByTo, knownNames.associateWithTo, knownNames.groupByTo:
-            guard args.count == 2 || (args.count == 3 && calleeName != knownNames.associateWithTo) else {
+        case knownNames.associateByTo, knownNames.groupByTo:
+            guard args.count == 2 || args.count == 3 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
@@ -301,7 +301,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             let firstLambdaReturnType: TypeID = destinationNeedsDeferredInference
                 ? sema.types.nullableAnyType
-                : ((calleeName == knownNames.associateWithTo) ? destValueType : destKeyType)
+                : destKeyType
             let firstLambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType],
                 returnType: firstLambdaReturnType,
@@ -343,12 +343,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             if destinationNeedsDeferredInference,
                let mapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner) {
-                let keyType = calleeName == knownNames.associateWithTo ? collectionElementType : firstLambdaReturn
                 let inferredValueType = args.count == 3 ? valueType : collectionElementType
                 let mapValueType: TypeID
-                if calleeName == knownNames.associateWithTo {
-                    mapValueType = firstLambdaReturn
-                } else if calleeName == knownNames.groupByTo,
+                if calleeName == knownNames.groupByTo,
                           let listSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner) {
                     mapValueType = sema.types.make(.classType(ClassType(
                         classSymbol: listSymbol,
@@ -360,7 +357,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 let boundType = sema.types.make(.classType(ClassType(
                     classSymbol: mapSymbol,
-                    args: [.invariant(keyType), .invariant(mapValueType)],
+                    args: [.invariant(firstLambdaReturn), .invariant(mapValueType)],
                     nullability: .nonNull
                 )))
                 if let destinationExpectedType = concreteNestedCallExpectedType(
@@ -410,10 +407,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let requiredValueType: TypeID?
             let requiredGroupElementType: TypeID?
             switch calleeName {
-            case knownNames.associateWithTo:
-                requiredKeyType = receiverDeclaresElementArgument ? collectionElementType : nil
-                requiredValueType = producedLambdaReturn(args[1].expr)
-                requiredGroupElementType = nil
             case knownNames.associateByTo:
                 requiredKeyType = producedLambdaReturn(args[1].expr)
                 requiredValueType = args.count == 3

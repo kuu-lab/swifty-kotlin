@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 final class WasmFunctionEmission {
     let ctx: WasmModuleContext
@@ -498,21 +499,50 @@ final class WasmFunctionEmission {
         }
     }
 
-    /// Materializes a flat String object {data, length, byteCount, hash} whose
-    /// UTF-8 bytes live in an active data segment.
+    /// Convert the Swift-side private-use escape representation to canonical
+    /// Wasm WTF-8; isolated Kotlin UTF-16 units remain recoverable at runtime.
     private func emitStringLiteral(_ literal: InternedString) {
-        let offset = stringOffset(for: literal)
         let string = ctx.interner.resolve(literal)
+        let bytes = Self.wtf8Bytes(forKotlinLiteral: string)
+        let offset: Int64
+        if let existing = ctx.stringOffsetByLiteral[literal] {
+            offset = existing
+        } else {
+            offset = ctx.dataOffset(for: bytes)
+            ctx.stringOffsetByLiteral[literal] = offset
+        }
         code.i64Const(offset)
-        code.i64Const(Int64(Array(string.utf8).count))
+        code.i64Const(Int64(bytes.count))
         code.call(ctx.emittedHelperIndex(for: "__kk_string_literal_from_utf8", argumentCount: 2))
     }
 
-    private func stringOffset(for literal: InternedString) -> Int64 {
-        if let existing = ctx.stringOffsetByLiteral[literal] { return existing }
-        let offset = ctx.dataOffset(for: Array(ctx.interner.resolve(literal).utf8))
-        ctx.stringOffsetByLiteral[literal] = offset
-        return offset
+    private static func wtf8Bytes(forKotlinLiteral string: String) -> [UInt8] {
+        guard string.unicodeScalars.contains(where: { $0.value == 0xE800 }) else {
+            return Array(string.utf8)
+        }
+        let units = KotlinStringSurrogateEncoding.utf16CodeUnits(string)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(string.utf8.count)
+        var index = 0
+        while index < units.count {
+            var scalar = UInt32(units[index])
+            index += 1
+            if (0xD800 ... 0xDBFF).contains(scalar), index < units.count,
+               (0xDC00 ... 0xDFFF).contains(units[index])
+            {
+                scalar = 0x10000 + ((scalar - 0xD800) << 10) + UInt32(units[index]) - 0xDC00
+                index += 1
+            }
+            if let unicodeScalar = UnicodeScalar(scalar) {
+                bytes.append(contentsOf: String(unicodeScalar).utf8)
+            } else {
+                // This range is exactly the isolated-surrogate case.
+                bytes.append(UInt8(0xE0 | (scalar >> 12)))
+                bytes.append(UInt8(0x80 | ((scalar >> 6) & 0x3F)))
+                bytes.append(UInt8(0x80 | (scalar & 0x3F)))
+            }
+        }
+        return bytes
     }
 
     private func emitCallResult(result: KIRExprID?, canThrow: Bool, thrownResult: KIRExprID?) {
@@ -777,32 +807,42 @@ final class WasmFunctionEmission {
               case .primitive(.int, .nonNull) = types.kind(of: kindType),
               case let .primitive(lhs, .nonNull) = types.kind(of: lhsType),
               case let .primitive(rhs, .nonNull) = types.kind(of: rhsType),
-              lhs == rhs,
               case let .intLiteral(kind) = arena.expr(arguments[2])
         else { return false }
 
-        // The ABI kind is emitted by primitiveCompareABIKind in CallLowerer.
-        switch (lhs, kind) {
-        case (.byte, 0), (.short, 0), (.ubyte, 0), (.ushort, 0),
-             (.int, 0), (.long, 1), (.uint, 2), (.ulong, 3),
-             (.boolean, 4), (.float, 6), (.double, 7):
-            break
-        default:
-            return false
+        // Integer compareTo overloads select the signed widest ABI kind.
+        // Both operands are independently normalized to their declared width.
+        func signedInteger(_ type: PrimitiveType) -> Bool {
+            switch type {
+            case .byte, .short, .int, .long: true
+            default: false
+            }
+        }
+        if signedInteger(lhs), signedInteger(rhs) {
+            guard kind == (lhs == .long || rhs == .long ? 1 : 0) else { return false }
+        } else {
+            guard lhs == rhs else { return false }
+            switch (lhs, kind) {
+            case (.ubyte, 0), (.ushort, 0), (.uint, 2), (.ulong, 3),
+                 (.boolean, 4), (.float, 6), (.double, 7):
+                break
+            default:
+                return false
+            }
         }
 
-        func emitKey(_ expression: KIRExprID) {
+        func emitKey(_ expression: KIRExprID, type: PrimitiveType) {
             resolveValue(expression)
-            switch lhs {
+            switch type {
             case .byte, .short:
                 // Restore the signed storage width before comparing as i64.
-                let shift: Int64 = lhs == .byte ? 56 : 48
+                let shift: Int64 = type == .byte ? 56 : 48
                 code.i64Const(shift)
                 code.op(WasmOpcode.i64Shl)
                 code.i64Const(shift)
                 code.op(WasmOpcode.i64ShrS)
             case .ubyte, .ushort:
-                code.i64Const(lhs == .ubyte ? 0xFF : 0xFFFF)
+                code.i64Const(type == .ubyte ? 0xFF : 0xFFFF)
                 code.op(WasmOpcode.i64And)
             case .int:
                 code.op(WasmOpcode.i32WrapI64)
@@ -811,20 +851,20 @@ final class WasmFunctionEmission {
                 code.op(WasmOpcode.i32WrapI64)
                 code.op(WasmOpcode.i64ExtendI32U)
             case .float, .double:
-                emitFloatingCompareKey(isFloat: lhs == .float)
+                emitFloatingCompareKey(isFloat: type == .float)
             default:
                 break
             }
         }
-        let signed = lhs == .byte || lhs == .short || lhs == .int || lhs == .long
-        emitKey(arguments[0])
-        emitKey(arguments[1])
+        let signed = signedInteger(lhs) && signedInteger(rhs)
+        emitKey(arguments[0], type: lhs)
+        emitKey(arguments[1], type: rhs)
         code.op(signed ? WasmOpcode.i64LtS : WasmOpcode.i64LtU)
         code.openIf(result: .i64)
         code.i64Const(-1)
         code.elseBranch()
-        emitKey(arguments[0])
-        emitKey(arguments[1])
+        emitKey(arguments[0], type: lhs)
+        emitKey(arguments[1], type: rhs)
         code.op(signed ? WasmOpcode.i64GtS : WasmOpcode.i64GtU)
         code.op(WasmOpcode.i64ExtendI32U)
         code.end()

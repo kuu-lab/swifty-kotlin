@@ -257,7 +257,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     ? (isIterableReceiver || !isCollectionReceiver)
                     : (isCollectionReceiver || (isIterableReceiver && (calleeStr == "groupByTo"
                     || calleeStr == "associateByTo"
-                    || calleeStr == "associateWithTo"
                     || isIterableFilterFamilyHOF))))
                 || (allowConcreteForEachReceiver
                     && ((isListReceiver && !isEnumEntriesReceiver) || isSetReceiver)))
