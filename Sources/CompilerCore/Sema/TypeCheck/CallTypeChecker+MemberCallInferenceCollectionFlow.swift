@@ -79,6 +79,9 @@ extension CallTypeChecker {
         ).isEmpty {
             return nil
         }
+        if hasScopedSeededAggregate(named: request.calleeName, receiverType: receiverType, ctx: request.ctx) {
+            return nil
+        }
         let flowClassSymbol = request.sema.symbols.lookup(fqName: [
             request.interner.intern("kotlinx"), request.interner.intern("coroutines"),
             request.interner.intern("flow"), request.interner.intern("Flow"),
@@ -329,7 +332,7 @@ extension CallTypeChecker {
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
 
-        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedZeroParameterExtension(
+        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
             callID: request.id, named: request.calleeName, receiverType: receiverType,
             safeCall: request.safeCall, ctx: request.ctx
         ) {
@@ -389,9 +392,6 @@ extension CallTypeChecker {
             isCollectionHOF: isCollectionHOF,
             isSourceBackedGenericOnEach: isSourceBackedGenericOnEach
         )
-
-        if let inferredType = flow.inferIterableElementFamilySpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
 
         if let mapIteratorType = flow.bindBundledMapIteratorSourceFunction() {
             request.sema.bindings.bindExprType(request.id, type: mapIteratorType)
@@ -472,7 +472,7 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["buffer", "transform", "takeWhile", "dropWhile", "catch", "retry", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
+           !["transform", "takeWhile", "dropWhile", "catch", "retry", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,

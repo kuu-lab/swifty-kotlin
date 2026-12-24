@@ -153,6 +153,155 @@ extension WasmRuntimeHelpers {
         code.localGet(copy)
     }
 
+    /// Flatten the compiler-produced pairs (spread marker, scalar/array)
+    /// without changing the physical representation of any element word.
+    static func emitVarargSpreadConcatBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let pair = 2, cursor = 3, output = 4, source = 5, count = 6, spread = 7
+
+        func enterPairs(_ code: inout WasmCode) {
+            code.i64Const(0)
+            code.localSet(pair)
+            code.i64Const(0)
+            code.localSet(cursor)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(pair)
+            code.localGet(1)
+            code.op(WasmOpcode.i64GeU)
+            code.brIf(1)
+        }
+
+        func emitPairField(_ code: inout WasmCode, field: UInt64) {
+            code.localGet(0)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(pair)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(16)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            code.i64Load(offset: field)
+        }
+
+        func readSpan(_ code: inout WasmCode) {
+            emitPairField(&code, field: 0)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.i64ExtendFromComparison()
+            code.localSet(spread)
+            emitPairField(&code, field: 8)
+            code.localSet(source)
+            code.i64Const(1)
+            code.localSet(count)
+            code.localGet(spread)
+            code.i64Truthy()
+            code.openIf()
+            // Only spread operands enter here: the existing ABI carries
+            // array storage or an explicitly tagged packed Kotlin list.
+            for (index, tag) in [L.listTypeID, L.arrayListTypeID, L.listViewTypeID].enumerated() {
+                emitLoadAt(&code, baseLocal: source, byteOffset: L.typeIDOffset)
+                code.i64Const(tag)
+                code.op(WasmOpcode.i64Eq)
+                if index != 0 { code.op(WasmOpcode.i32Or) }
+            }
+            code.openIf()
+            emitLoadAt(&code, baseLocal: source, byteOffset: L.listCountOffset)
+            code.localSet(count)
+            emitLoadAt(&code, baseLocal: source, byteOffset: L.listArrayOffset)
+            code.localSet(source)
+            code.elseBranch()
+            emitLoadAt(&code, baseLocal: source, byteOffset: L.metaOffset)
+            code.localSet(count)
+            code.end()
+            code.end()
+        }
+
+        func advance(_ code: inout WasmCode) {
+            code.localGet(pair)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(pair)
+            code.br(0)
+            code.end()
+            code.end()
+        }
+
+        func writeAddress(_ code: inout WasmCode) {
+            code.localGet(output)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(cursor)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+        }
+
+        func returnEmptyIf(_ code: inout WasmCode) {
+            code.openIf()
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+
+        // The Native ABI returns an empty array for an empty or truncated
+        // pair table. Divide its size first to avoid overflowing pairCount*2.
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LeS)
+        returnEmptyIf(&code)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64ShrU)
+        code.localGet(1)
+        code.op(WasmOpcode.i64LtU)
+        returnEmptyIf(&code)
+
+        enterPairs(&code)
+        readSpan(&code)
+        code.localGet(cursor)
+        code.localGet(count)
+        code.op(WasmOpcode.i64Add)
+        code.localTee(cursor)
+        // The byte operands below must fit the wasm32 memory model.
+        code.i64Const(Int64(UInt32.max) / 8)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        advance(&code)
+
+        code.localGet(cursor)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.localSet(output)
+        enterPairs(&code)
+        readSpan(&code)
+        code.localGet(spread)
+        code.i64Truthy()
+        code.openIf()
+        writeAddress(&code)
+        code.localGet(source)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(count)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(8)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryCopySubopcode)
+        code.u(0)
+        code.u(0)
+        code.elseBranch()
+        writeAddress(&code)
+        code.localGet(source)
+        code.i64Store(offset: 0)
+        code.end()
+        code.localGet(cursor)
+        code.localGet(count)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(cursor)
+        advance(&code)
+        code.localGet(output)
+    }
+
     static func emitArrayGetInboundsBody(_ code: inout WasmCode) {
         code.localGet(0)
         code.op(WasmOpcode.i32WrapI64)
