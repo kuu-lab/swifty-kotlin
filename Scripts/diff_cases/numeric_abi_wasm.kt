@@ -434,9 +434,35 @@ private fun caseFloatFma() {
     }
 }
 
+private fun compareTypedChar(a: Char, b: Char): Int = a.compareTo(b)
+private fun charCompareOperand(marker: Int, value: Char): Char { println(marker); return value }
+private fun charCompareRow(a: Char) {
+    println(compareTypedChar(a, Char.MIN_VALUE))
+    println(compareTypedChar(a, 'a'))
+    println(compareTypedChar(a, 'z'))
+    println(compareTypedChar(a, '\u7FFF'))
+    println(compareTypedChar(a, '\u8000'))
+    println(compareTypedChar(a, '\uD800'))
+    println(compareTypedChar(a, '\uDFFF'))
+    println(compareTypedChar(a, Char.MAX_VALUE))
+}
+private fun caseStaticCharCompare() {
+    println("[static_char_compare]")
+    println(charCompareOperand(301, 'z').compareTo(charCompareOperand(302, 'a')))
+    charCompareRow(Char.MIN_VALUE)
+    charCompareRow('a')
+    charCompareRow('z')
+    charCompareRow('\u7FFF')
+    charCompareRow('\u8000')
+    charCompareRow('\uD800')
+    charCompareRow('\uDFFF')
+    charCompareRow(Char.MAX_VALUE)
+}
+
 fun main() {
     caseBooleanNotABI()
     caseFloatFma()
+    caseStaticCharCompare()
     caseMathScalb()
     caseFloatingUlp()
     caseFloatAdjacentValues()
