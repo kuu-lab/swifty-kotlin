@@ -1253,21 +1253,32 @@ public func __kk_output_stream_bufferedWriter(_ streamRaw: Int, _ charsetRaw: In
 }
 
 
+private func bufferedOutputStream(_ streamRaw: Int, stream: RuntimeOutputStreamBox, capacity: Int) -> Int {
+    if stream.isBufferedOutputStream { return streamRaw }
+    let sink = RuntimeBufferedOutputStreamSink(downstream: stream, downstreamRaw: streamRaw, capacity: capacity)
+    return runtimeRegisterIoStream(RuntimeOutputStreamBox(sink: sink), fqName: "java.io.BufferedOutputStream", input: false)
+}
+
 @_cdecl("__kk_output_stream_buffered")
 public func __kk_output_stream_buffered(_ streamRaw: Int) -> Int {
-    guard runtimeOutputStreamBox(from: streamRaw) != nil else {
+    guard let stream = runtimeOutputStreamBox(from: streamRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_buffered received invalid OutputStream handle")
     }
-    return streamRaw
+    return bufferedOutputStream(streamRaw, stream: stream, capacity: 8192)
 }
 
 @_cdecl("__kk_output_stream_buffered_sized")
-public func __kk_output_stream_buffered_sized(_ streamRaw: Int, _ bufferSize: Int) -> Int {
-    _ = bufferSize
-    guard runtimeOutputStreamBox(from: streamRaw) != nil else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_buffered_sized received invalid OutputStream handle")
+public func __kk_output_stream_buffered_sized(_ streamRaw: Int, _ bufferSize: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        guard let stream = runtimeOutputStreamBox(from: streamRaw) else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_buffered_sized received invalid OutputStream handle")
+        }
+        if stream.isBufferedOutputStream { return streamRaw }
+        guard bufferSize > 0 else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Buffer size <= 0"))
+        }
+        return bufferedOutputStream(streamRaw, stream: stream, capacity: bufferSize)
     }
-    return streamRaw
 }
 
 

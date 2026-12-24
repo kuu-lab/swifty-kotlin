@@ -113,6 +113,7 @@ extension CallLowerer {
         "__kk_output_stream_write_byte",
         "__kk_output_stream_write_bytes",
         "__kk_output_stream_flush",
+        "__kk_output_stream_buffered_sized",
         "__kk_reader_copyTo",
         "__kk_reader_copyTo_default",
         "__kk_reader_read",
