@@ -245,9 +245,24 @@ struct ReceiverPredicateEquivalenceTests {
                 expected: []
             ),
             TypeCase(
-                name: "user Job (simple-name fallback)",
-                type: fixture.classType(["com", "example", "Job"], kind: .class),
+                name: "kotlinx.coroutines Job",
+                type: fixture.classType(["kotlinx", "coroutines", "Job"]),
                 expected: [.coroutineHandle]
+            ),
+            TypeCase(
+                name: "kotlinx.coroutines Deferred<String>",
+                type: fixture.classType(["kotlinx", "coroutines", "Deferred"], args: genericString),
+                expected: [.coroutineHandle]
+            ),
+            TypeCase(
+                name: "user Job (non-stdlib FQN)",
+                type: fixture.classType(["com", "example", "Job"], kind: .class),
+                expected: []
+            ),
+            TypeCase(
+                name: "user Deferred (non-stdlib FQN)",
+                type: fixture.classType(["com", "example", "Deferred"], kind: .class),
+                expected: []
             ),
         ]
 
