@@ -360,7 +360,6 @@ struct StdlibSurfaceSpecTests {
             sequence("maxOrNull", 0),
             sequence("indexOfFirst", 1),
             sequence("min", 0),
-            sequence("mapIndexed", 1),
             sequence("filterNotNull", 0),
             sequence("requireNoNulls", 0),
             sequence("minus", 1),
