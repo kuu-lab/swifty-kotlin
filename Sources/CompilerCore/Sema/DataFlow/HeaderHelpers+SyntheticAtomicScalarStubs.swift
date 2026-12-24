@@ -7,6 +7,16 @@ extension DataFlowSemaPhase {
         className: String,
         interner: StringInterner
     ) -> Bool {
+        // Native Java AtomicInteger now has a source compatibility property;
+        // no-stdlib/JDK bootstrap inputs keep the existing raw bridge.
+        if className == "AtomicInteger",
+           packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern) {
+            return BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: packageFQName + [interner.intern(className)],
+                name: interner.intern("value"),
+                arity: 0
+            )
+        }
         guard packageFQName == ["kotlin", "concurrent"].map(interner.intern),
               ["AtomicInt", "AtomicLong", "AtomicBoolean", "AtomicReference"].contains(className)
         else { return false }

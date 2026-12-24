@@ -4,7 +4,7 @@ import kotlin.internal.KsSymbolName
 
 // Native compatibility for the JDK atomic integer. The JVM uses its platform
 // class. Keep the existing compatibility members and runtime-backed storage;
-// the legacy runtime-linked value property remains separately registered.
+// the compatibility property has ordinary accessors and no backing field.
 public class AtomicInteger {
     @KsSymbolName("kk_atomic_int_create")
     public constructor(size: Int)
@@ -68,4 +68,10 @@ public class AtomicInteger {
 
     @KsSymbolName("__kk_atomic_int_decrementAndFetch")
     public external fun decrementAndGet(): Int
+
+    public var value: Int
+        get() = load()
+        set(value) {
+            store(value)
+        }
 }
