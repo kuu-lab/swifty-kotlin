@@ -1065,6 +1065,8 @@ package struct KnownCompilerNames {
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
             [kotlin, kotlinConcurrent, atomicArrayName],
+            [kotlin, kotlinConcurrent, atomicIntArrayName], // Ordinary legacy members.
+            [kotlin, kotlinConcurrent, atomicLongArrayName],
             // These scalar classes already declare their core members.
             // Their helper extensions must follow ordinary import scope.
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
