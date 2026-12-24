@@ -1,3 +1,5 @@
+import kotlin.sequences.indexOf
+import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.random.Random
 import kotlin.sequences.lastIndexOf
 import kotlin.sequences.lastIndexOf as sequenceLastIndexOf
@@ -954,6 +956,31 @@ private fun caseEdgeSequenceRunningReduceIndexed() {
 
     println(reduced)
     println(empty)
+}
+
+private fun caseSequenceRunningReduceLaziness() {
+    var read = 0
+    var calls = 0
+    val source = sequenceOf(1, 2, 3).map { read++; it }
+    val reduced: Sequence<Number> = source.runningReduce(operation = { acc: Number, item: Int ->
+        calls++
+        acc.toDouble() + item
+    })
+    val first = reduced.iterator()
+    println("$read:$calls")
+    println(first.hasNext())
+    println(first.hasNext())
+    println("$read:$calls")
+    println(first.next())
+    println(first.next())
+    println("$read:$calls")
+    println(reduced.iterator().next())
+    println("$read:$calls")
+
+    val nullable: Sequence<Int?> = sequenceOf<Int?>(null, 2, 3).runningReduceIndexed(
+        operation = { index, acc, item -> (acc ?: 0) + (item ?: 0) + index }
+    )
+    println(nullable.toList())
 }
 
 private fun caseEdgeSequenceToCollectionEdgeCases() {
@@ -2849,6 +2876,7 @@ fun main() {
     caseEdgeSourceSeqTerminalHof()
     println("[edge_sequence_running_reduce_indexed]")
     caseEdgeSequenceRunningReduceIndexed()
+    caseSequenceRunningReduceLaziness()
     println("[edge_sequence_to_collection_edge_cases]")
     caseEdgeSequenceToCollectionEdgeCases()
     println("[edge_sequence_flat_map_indexed_edge_cases]")
@@ -3215,8 +3243,14 @@ private fun caseEdgeSequenceTerminalOps() {
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
     println(seq.count())
-    println(seq.indexOf(3))
+    println(seq.sequenceIndexOf(element = 3))
     println(seq.indexOf(99))
+    var pulls = 0
+    val nullable = sequenceOf<Int?>(null, 2, null).map { pulls++; it }
+    println(nullable.sequenceIndexOf(element = 2))
+    println(pulls)
+    println(nullable.sequenceIndexOf(element = null))
+    println(pulls)
     println(seq.indexOfFirst { it % 2 == 0 })
     println(seq.indexOfFirst { it > 10 })
     println(seq.indexOfLast { it % 2 == 0 })

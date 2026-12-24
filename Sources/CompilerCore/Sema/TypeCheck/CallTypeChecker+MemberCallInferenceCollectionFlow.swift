@@ -313,7 +313,6 @@ extension CallTypeChecker {
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
                 || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
-                || (calleeStr == "asSequence" && isIterableReceiver)
                 || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
             && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
@@ -328,13 +327,6 @@ extension CallTypeChecker {
             // (SEMA-0002/SEMA-0024), matching kotlinc's "no value passed for
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
-
-        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
-            callID: request.id, named: request.calleeName, receiverType: receiverType,
-            safeCall: request.safeCall, ctx: request.ctx
-        ) {
-            return nil
-        }
 
         if isCollectionHOF,
            let lookupType = boundedCollectionExtensionLookupType(request, receiverType: receiverType)
@@ -365,6 +357,12 @@ extension CallTypeChecker {
             && !isStringReceiver
             && (isCollectionReceiver || isIterableReceiver || isMapReceiver)
             && (calleeStr == "onEach" || calleeStr == "onEachIndexed")
+        if isCollectionHOF, hasApplicableScopedCollectionExtension(
+            callID: request.id, named: request.calleeName, args: request.args, receiverType: receiverType,
+            safeCall: request.safeCall, ctx: request.ctx, locals: locals
+        ) {
+            return nil
+        }
         let flow = MemberCallCollectionFlowContext(
             checker: self,
             driver: driver,
@@ -389,9 +387,6 @@ extension CallTypeChecker {
             isCollectionHOF: isCollectionHOF,
             isSourceBackedGenericOnEach: isSourceBackedGenericOnEach
         )
-
-        if let inferredType = flow.inferIterableElementFamilySpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
 
         if let mapIteratorType = flow.bindBundledMapIteratorSourceFunction() {
             request.sema.bindings.bindExprType(request.id, type: mapIteratorType)
@@ -472,7 +467,7 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["buffer", "transform", "takeWhile", "dropWhile", "catch", "retry", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
+           !["transform", "dropWhile", "catch", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,

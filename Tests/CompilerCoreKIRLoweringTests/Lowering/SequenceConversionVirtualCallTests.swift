@@ -6,8 +6,27 @@ struct SequenceConversionVirtualCallTests {
     enum CallShape: String, CaseIterable {
         case toList, toSet, toMap, max, maxOrNull, minOrNull
         case constrainOnce, flatten, shuffled, shuffledWithRandom
+        case map, filter, flatMap, flatMapIndexed
+        case requireNoNulls, requireNoNullsWithoutTracking, asSequence
 
-        var name: String { self == .shuffledWithRandom ? "shuffled" : rawValue }
+        case chunked, chunkedExpandedTransform
+
+        var name: String {
+            switch self {
+            case .chunkedExpandedTransform: "chunked"
+            case .shuffledWithRandom: "shuffled"
+            case .requireNoNullsWithoutTracking: "requireNoNulls"
+            default: rawValue
+            }
+        }
+
+        var argumentCount: Int {
+            switch self {
+            case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed, .chunked: 1
+            case .chunkedExpandedTransform: 3
+            default: 0
+            }
+        }
     }
 
     @Test(arguments: CallShape.allCases)
@@ -26,8 +45,12 @@ struct SequenceConversionVirtualCallTests {
         let result = arena.appendTemporary(type: nil)
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-        state.sequenceExprIDs.insert(receiver.rawValue)
-        let arguments = shape == .shuffledWithRandom ? [arena.appendTemporary(type: nil)] : []
+        if shape == .asSequence || shape == .chunked || shape == .chunkedExpandedTransform {
+            state.listExprIDs.insert(receiver.rawValue)
+        } else if shape != .requireNoNullsWithoutTracking {
+            state.sequenceExprIDs.insert(receiver.rawValue)
+        }
+        let arguments = (0 ..< shape.argumentCount).map { _ in arena.appendTemporary(type: nil) }
         var emitted = KIRLoweringEmitContext()
 
         #expect(!pass.rewriteVirtualCallInstruction(
