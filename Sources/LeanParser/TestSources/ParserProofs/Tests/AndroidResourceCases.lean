@@ -1,4 +1,4 @@
-import ParserProofs.AndroidPackagingPlans
+import ParserProofs.ArchivePackagingPlans
 import ParserProofs.Android
 import ParserProofs.Runtime.AndroidRuntime
 import ParserProofs.Runtime.ManifestMergeFFI
