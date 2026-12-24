@@ -459,3 +459,56 @@ struct SuspendFunctionReceiverBuilderAliasTests {
         #expect(selectedBuilders.allSatisfy { $0 == aliasedBuilder }, "Expected the explicit flow alias, got: \(selectedBuilders)")
     }
 }
+
+@Suite
+struct TestSchedulerConstructorSourceOwnershipTests {
+    @Test(arguments: [false, true])
+    func constructorKeepsOpaqueRuntimeABIWithAndWithoutSource(bundled: Bool) throws {
+        let ctx = makeContextFromSource("""
+        import kotlinx.coroutines.test.TestCoroutineScheduler
+        fun makeScheduler(): TestCoroutineScheduler = TestCoroutineScheduler()
+        """)
+        let schedulerPath = "__bundled_kotlinx/coroutines/test/TestCoroutineScheduler.kt"
+        if bundled {
+            let sources = try BundledStdlib.collectBundledStdlibSources()
+            for path in [schedulerPath, "__bundled_kotlinx/coroutines/Annotations.kt", "__bundled_kotlin/internal/Annotations.kt"] {
+                let source = try #require(sources.first { $0.path == path })
+                _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+            }
+        }
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ownerName = ["kotlinx", "coroutines", "test", "TestCoroutineScheduler"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupNominal(fqName: ownerName))
+        let constructors = sema.symbols.lookupAll(fqName: ownerName + [ctx.interner.intern("<init>")])
+            .filter { sema.symbols.symbol($0)?.kind == .constructor }
+        try #require(constructors.count == 1)
+        let constructor = constructors[0]
+        let info = try #require(sema.symbols.symbol(constructor))
+        #expect(sema.symbols.parentSymbol(for: constructor) == owner)
+        #expect(info.visibility == .public)
+        #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == (bundled ? schedulerPath : nil))
+        #expect(sema.symbols.externalLinkName(for: constructor) == "kk_test_scheduler_new")
+        #expect(sema.symbols.functionSignature(for: constructor)?.parameterTypes.isEmpty == true)
+        let scopeScheduler = try #require(sema.symbols.lookup(fqName: ["kotlinx", "coroutines", "test", "TestScope", "testScheduler"].map(ctx.interner.intern)))
+        let scopeSchedulerType = try #require(sema.symbols.propertyType(for: scopeScheduler))
+        guard case let .classType(nominal) = sema.types.kind(of: scopeSchedulerType) else {
+            Issue.record("TestScope.testScheduler lost its opaque nominal type")
+            return
+        }
+        #expect(nominal.classSymbol == owner)
+
+        let module = try #require(ctx.kir)
+        let function = try #require(module.arena.declarations.compactMap { entry -> KIRFunction? in
+            guard case let .function(function) = entry, ctx.interner.resolve(function.name) == "makeScheduler"
+            else { return nil }
+            return function
+        }.first)
+        let calls = function.body.filter {
+            guard case let .call(_, name, arguments, _, canThrow, thrown, _, _) = $0 else { return false }
+            return ctx.interner.resolve(name) == "kk_test_scheduler_new" && arguments.isEmpty && !canThrow && thrown == nil
+        }
+        #expect(calls.count == 1)
+    }
+}

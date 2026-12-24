@@ -880,7 +880,12 @@ final class JVMFunctionBuilder {
             evaluatedOperands[rhs] = container; evaluatedOperands[lhs] = element
             defer { evaluatedOperands = saved }
             let args = [CallArgument(expr: lhs)]
-            let call = try inlineCall(args, receiver: rhs, id: id) ?? sourceCall(args, receiver: rhs, id: id) ?? textLibraryCall(args, receiver: rhs, id: id) ?? intrinsicMember(rhs, name: context.interner.intern("contains"), args: args, id: id)
+            let call: JVMIntrinsicResult?
+            if unsignedArrayCollectionOverride(rhs, id: id) {
+                call = try intrinsicMember(rhs, name: context.interner.intern("contains"), args: args, id: id)
+            } else {
+                call = try inlineCall(args, receiver: rhs, id: id) ?? sourceCall(args, receiver: rhs, id: id) ?? textLibraryCall(args, receiver: rhs, id: id) ?? intrinsicMember(rhs, name: context.interner.intern("contains"), args: args, id: id)
+            }
             guard let result = call?.value else { throw fail("Unsupported JVM membership receiver.", id) }
             if case .notInExpr = expr { let negated = try value(.boolean); instructions.append(.unary(.not, result, negated)); return negated }
             return result
