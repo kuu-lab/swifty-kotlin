@@ -87,29 +87,49 @@ extension JVMFunctionBuilder {
             }
             let lower = try requireValue(lhs), upper = try requireValue(rhs)
             let rangeType = try program.expressionType(id)
-            guard lower.type == .int, upper.type == .int,
-                  rangeType.referenceName == "kotlin/ranges/IntRange" else {
-                throw fail("JVM rangeUntil expressions currently require Int operands and IntRange.", id)
+            let rangeClass: String
+            let elementType: JVMValueType
+            let minimum: JVMConstant
+            let one: JVMConstant
+            let zero: JVMConstant
+            switch rangeType.referenceName {
+            case "kotlin/ranges/IntRange" where lower.type == .int && upper.type == .int:
+                rangeClass = "kotlin/ranges/IntRange"
+                elementType = .int
+                minimum = .int(Int32.min)
+                one = .int(1)
+                zero = .int(0)
+            case "kotlin/ranges/LongRange"
+                where [.byte, .short, .int, .long].contains(lower.type)
+                    && [.byte, .short, .int, .long].contains(upper.type):
+                rangeClass = "kotlin/ranges/LongRange"
+                elementType = .long
+                minimum = .long(Int64.min)
+                one = .long(1)
+                zero = .long(0)
+            default:
+                throw fail("JVM rangeUntil expressions currently require signed integral operands and a matching IntRange or LongRange.", id)
             }
-
+            let first = try convert(lower, to: elementType)
+            let exclusiveEnd = try convert(upper, to: elementType)
             let result = try value(rangeType)
             let empty = label(), done = label()
             let isMinimum = try value(.boolean)
-            instructions.append(.binary(.equal, upper, try constant(.int(Int32.min), .int), isMinimum))
+            instructions.append(.binary(.equal, exclusiveEnd, try constant(minimum, elementType), isMinimum))
             instructions.append(.jumpIfFalse(isMinimum, empty))
             let emptyRange = try constructJDK(
-                "kotlin/ranges/IntRange", parameters: [.int, .int],
-                arguments: [try constant(.int(1), .int), try constant(.int(0), .int)]
+                rangeClass, parameters: [elementType, elementType],
+                arguments: [try constant(one, elementType), try constant(zero, elementType)]
             )
             instructions.append(.copy(emptyRange, result))
             jump(done)
 
             mark(empty)
-            let inclusiveEnd = try value(.int)
-            instructions.append(.binary(.subtract, upper, try constant(.int(1), .int), inclusiveEnd))
+            let inclusiveEnd = try value(elementType)
+            instructions.append(.binary(.subtract, exclusiveEnd, try constant(one, elementType), inclusiveEnd))
             let range = try constructJDK(
-                "kotlin/ranges/IntRange", parameters: [.int, .int],
-                arguments: [lower, inclusiveEnd]
+                rangeClass, parameters: [elementType, elementType],
+                arguments: [first, inclusiveEnd]
             )
             instructions.append(.copy(range, result))
             mark(done)
