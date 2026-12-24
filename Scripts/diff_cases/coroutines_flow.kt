@@ -1628,6 +1628,20 @@ private fun caseCoroutineContextOverrideDispatch() {
     println(mutable === throwing)
 }
 
+private fun caseFlowAsFlowOverloads() = runBlocking {
+    println(intArrayOf(1, 2).asFlow().toList())
+    println(intArrayOf(1, 2).asFlow().map { it * 10 }.toList())
+    println(longArrayOf(3L, 4L).asFlow().toList())
+    println(arrayOf(5, 6).asFlow().toList())
+    println(listOf(7, 8).iterator().asFlow().toList())
+    println(sequenceOf(9).asFlow().toList())
+    println(listOf(10, 11).asFlow().toList())
+    val makeInt: () -> Int = { 12 }
+    println(makeInt.asFlow().toList())
+    val fetchInt: suspend () -> Int = { 13 }
+    println(fetchInt.asFlow().toList())
+}
+
 @Suppress("CANNOT_CHECK_FOR_ERASED")
 private fun caseSuspendFunctionTypeChecks() {
     val suspendedZero: suspend () -> Int = { 5 }
@@ -1947,6 +1961,8 @@ fun main() {
     caseKSuspendFunctionClassifierChecks()
     println("[suspend_function_casts_and_invoke]")
     caseKSuspendFunctionCastsAndInvoke()
+    println("[flow_as_flow_overloads]")
+    caseFlowAsFlowOverloads()
     println("[virtual_yield_continuation]")
     caseVirtualYieldContinuation()
     println("[async_iterator_stored_continuation]")
