@@ -300,7 +300,8 @@ extension CallLowerer {
             receiver: loweredReceiverID,
             arguments: vcArguments,
             result: result,
-            canThrow: isIteratorNextName(interner.resolve(calleeName))
+            canThrow: isThrowingBootstrapCallableMember(dispatchCallee, sema: sema)
+                || isIteratorNextName(interner.resolve(calleeName))
                 || isIteratorNextName(interner.resolve(virtualCalleeName))
                 || sema.symbols.externalLinkName(for: dispatchCallee).map(isIteratorNextName) == true
                 // `__kk_list_get` and friends declare outThrown in their ABI;
@@ -312,6 +313,17 @@ extension CallLowerer {
                     && needsThrownChannel(calleeName: calleeName, interner: interner)),
             dispatch: dispatchKind
         )
+    }
+
+    /// The bootstrap reflection interface inherits the same throwing
+    /// itable ABI as the runtime-supplied implementation. Use the
+    /// selected declaration, not a short-name match on the source call.
+    func isThrowingBootstrapCallableMember(_ symbol: SymbolID, sema: SemaModule) -> Bool {
+        guard let owner = sema.types.kCallableInterfaceSymbol,
+              sema.symbols.parentSymbol(for: symbol) == owner,
+              sema.symbols.isSyntheticStubSymbol(symbol)
+        else { return false }
+        return sema.symbols.functionSignature(for: symbol)?.canThrow == true
     }
 
     private func usesRangeStepOperatorBridge(
@@ -331,6 +343,19 @@ extension CallLowerer {
         return signature.parameterTypes[0] == sema.types.intType || signature.parameterTypes[0] == sema.types.longType
     }
 
+    // The raw runtime bridge only applies when Sema has no selected
+    // declaration and the actual nominal receiver is kotlin.CharArray.
+    func unresolvedCharArrayConcatCallee(
+        memberName: InternedString, receiverType: TypeID, argumentCount: Int,
+        sema: SemaModule, interner: StringInterner
+    ) -> InternedString? {
+        guard argumentCount == 0, memberName == interner.intern("concatToString") else { return nil }
+        let knownNames = KnownCompilerNames(interner: interner)
+        guard resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == knownNames.kotlinCharArrayFQName
+        else { return nil }
+        return interner.intern("kk_chararray_concatToString")
+    }
+
     func loweredMemberCalleeName(
         chosenCallee: SymbolID?,
         fallback: InternedString,
@@ -342,6 +367,22 @@ extension CallLowerer {
         interner: StringInterner,
         receiverTypeOverride: TypeID? = nil
     ) -> InternedString {
+        // A top-level extension loaded from a user library already has a
+        // callable target. Receiver-based stdlib compatibility cannot replace it.
+        if let chosenCallee,
+           let symbol = sema.symbols.symbol(chosenCallee),
+           symbol.kind == .function, symbol.flags.contains(.importedLibrary),
+           sema.symbols.parentSymbol(for: chosenCallee).flatMap(sema.symbols.symbol)
+               .map({ $0.kind == .package || $0.fqName + [symbol.name] != symbol.fqName }) ?? true,
+           sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) == nil,
+           !sema.symbols.isImportedStdlibSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           let externalLinkName = sema.symbols.externalLinkName(for: chosenCallee),
+           !externalLinkName.isEmpty
+        {
+            return interner.intern(externalLinkName)
+        }
         if let sequenceBuilderCallee = sequenceBuilderRuntimeCalleeName(
             chosenCallee: chosenCallee,
             calleeName: fallback,
@@ -355,7 +396,7 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = receiverTypeOverride ?? sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if chosenCallee == nil,
-           let compatibilityCallee = sequenceConstrainOnceCompatibilityCallee(
+           let compatibilityCallee = sequenceNonthrowingCompatibilityCallee(
                memberName: fallback, receiverExpr: receiverExpr, receiverType: receiverType,
                sourceArgumentCount: callArgumentCount, sema: sema, interner: interner
            )
@@ -363,13 +404,12 @@ extension CallLowerer {
             return compatibilityCallee
         }
         if chosenCallee == nil,
-           fallbackName == "concatToString",
-           callArgumentCount == 0,
-           isConcreteArrayLikeType(
-               sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+           let compatibilityCallee = unresolvedCharArrayConcatCallee(
+               memberName: fallback, receiverType: receiverType, argumentCount: callArgumentCount,
+               sema: sema, interner: interner
            )
         {
-            return interner.intern("kk_chararray_concatToString")
+            return compatibilityCallee
         }
         let rangeDispatchKey = MemberRuntimeDispatch.rangeReceiverKind(
             receiverExpr: receiverExpr,
@@ -438,18 +478,10 @@ extension CallLowerer {
                receiverSymbol.fqName == knownNames.kotlinNativeConcurrentWorkerFQName
             {
                 switch fallbackName {
-                case "asCPointer":
-                    return interner.intern("kk_worker_as_cpointer")
                 case "execute":
                     return interner.intern("kk_worker_execute")
                 case "executeAfter":
                     return interner.intern("kk_worker_execute_after")
-                case "park":
-                    return interner.intern("kk_worker_park")
-                case "platformThreadId":
-                    return interner.intern("kk_worker_platform_thread_id")
-                case "processQueue":
-                    return interner.intern("kk_worker_process_queue")
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:
@@ -534,7 +566,17 @@ extension CallLowerer {
                    ) {
                     return interner.intern(externalLinkName)
                 }
-                if let collectionProperty = unresolvedCollectionMemberCallee(
+                // A compiled Kotlin array method has a link from library
+                // metadata, not an unresolved runtime-backed member name.
+                let hasCompiledArrayMethod = callArgumentCount == 0
+                    && sema.symbols.symbol(chosenCallee)?.kind == .function
+                    && sema.symbols.isSourceBackedSymbol(chosenCallee)
+                    && Self.isSourceBackedLinkName(externalLinkName)
+                    && isConcreteArrayLikeType(
+                        sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+                    )
+                if !hasCompiledArrayMethod,
+                   let collectionProperty = unresolvedCollectionMemberCallee(
                     memberName: fallback,
                     receiverType: receiverType,
                     sema: sema,

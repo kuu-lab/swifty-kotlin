@@ -1,4 +1,4 @@
-import Std
+import Init.Omega
 
 set_option warningAsError true
 
