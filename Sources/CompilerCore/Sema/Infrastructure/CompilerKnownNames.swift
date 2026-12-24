@@ -762,7 +762,6 @@ package struct KnownCompilerNames {
     let listPreservingMembers: Set<InternedString>
     let boolOneParamMembers: Set<InternedString>
     let oneParamMembers: Set<InternedString>
-    let bundledRangeSourceMemberNames: Set<InternedString>
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
     let collectionHOFNames: Set<InternedString>
@@ -1618,30 +1617,6 @@ package struct KnownCompilerNames {
             "minOfOrNull",
             "maxOf",
             "minOf",
-        ].map { interner.intern($0) })
-        bundledRangeSourceMemberNames = Set([
-            "contains",
-            "isEmpty",
-            "iterator",
-            "toList",
-            "forEach",
-            "map",
-            "mapIndexed",
-            "mapNotNull",
-            "filter",
-            "filterIndexed",
-            "filterNot",
-            "take",
-            "drop",
-            "chunked",
-            "windowed",
-            "sorted",
-            "average",
-            "random",
-            "randomOrNull",
-            "step",
-            "plus",
-            "minus",
         ].map { interner.intern($0) })
         progressionFirstLastMemberNames = Set([
             "first",
