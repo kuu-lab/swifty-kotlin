@@ -125,6 +125,56 @@ struct SequenceAssociationSourceMigrationTests {
 
 @Suite
 struct SequenceExtensionReceiverInferenceTests {
+    @Test(arguments: ["predicate", "{ element -> predicate(element) }"])
+    func sequenceFilterNotRequiresAnActualDeclaration(_ argument: String) throws {
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) {
+                values.filterNot(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "filterNot")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceFilterNotStillResolvesNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.filterNot(predicate: (Int) -> Boolean): Int =
+            if (predicate(7)) 1 else 2
+
+        fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean): Int =
+            values.filterNot(predicate)
+        """, includeStdlib: false)
+    }
+
+    @Test(arguments: ["action", "{ element -> action(element) }"])
+    func sequenceOnEachRequiresAnActualDeclaration(_ argument: String) throws {
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, action: (Int) -> Unit) {
+                values.onEach(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "onEach")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceOnEachStillResolvesNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.onEach(action: (Int) -> Unit): Int {
+            action(7)
+            return 8
+        }
+
+        fun probe(values: Sequence<Int>, action: (Int) -> Unit): Int =
+            values.onEach(action)
+        """, includeStdlib: false)
+    }
+
     private let declarations = """
     import kotlin.sequences.SequenceScope
     class Path(val n: Int)

@@ -187,6 +187,7 @@ func kirFindOverridePropertyGetter(
     }
 
     var visitedInterfaces: Set<SymbolID> = []
+    var bestDefault: (owner: SymbolID, accessor: SymbolID)?
     while !queue.isEmpty {
         let iface = queue.removeFirst()
         guard visitedInterfaces.insert(iface).inserted else { continue }
@@ -221,12 +222,18 @@ func kirFindOverridePropertyGetter(
             {
                 continue
             }
-            return sema.symbols.extensionPropertyGetterAccessor(for: candidate)
+            let accessor = sema.symbols.extensionPropertyGetterAccessor(for: candidate)
                 ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: candidate)
+            if bestDefault == nil || (bestDefault.map {
+                iface != $0.owner && sema.types.isNominalSubtypeSymbol(iface, of: $0.owner)
+            } == true) {
+                bestDefault = (iface, accessor)
+            }
+            break
         }
     }
 
-    return nil
+    return bestDefault?.accessor
 }
 
 private func kirFindOverridePropertyGetter(
@@ -328,6 +335,7 @@ func kirFindOverridePropertySetter(
     }
 
     var visitedInterfaces: Set<SymbolID> = []
+    var bestDefault: (owner: SymbolID, accessor: SymbolID)?
     while !queue.isEmpty {
         let iface = queue.removeFirst()
         guard visitedInterfaces.insert(iface).inserted else { continue }
@@ -356,12 +364,18 @@ func kirFindOverridePropertySetter(
             {
                 continue
             }
-            return sema.symbols.extensionPropertySetterAccessor(for: candidate)
+            let accessor = sema.symbols.extensionPropertySetterAccessor(for: candidate)
                 ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: candidate)
+            if bestDefault == nil || (bestDefault.map {
+                iface != $0.owner && sema.types.isNominalSubtypeSymbol(iface, of: $0.owner)
+            } == true) {
+                bestDefault = (iface, accessor)
+            }
+            break
         }
     }
 
-    return nil
+    return bestDefault?.accessor
 }
 
 func appendObjectItablePropertyGetterRegistrations<C: RangeReplaceableCollection>(

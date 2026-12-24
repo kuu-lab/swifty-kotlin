@@ -87,6 +87,7 @@ declare -a command=(swift test)
 if [[ "$supports_parallel_flags" == true ]]; then
     kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." build
     kswiftk_append_debug_info_flags command build "$@"
+    kswiftk_append_linux_linker_flags command build "$@"
 else
     kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." list
 fi

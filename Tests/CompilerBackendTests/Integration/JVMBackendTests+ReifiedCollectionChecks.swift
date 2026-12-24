@@ -6,9 +6,13 @@ import Testing
 
 extension JVMBackendTests {
     private func reifiedCollectionFixture() throws -> (source: String, expected: String) {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        return (try String(contentsOf: fixtures.appendingPathComponent("reifiedCapturedCollectionChecks.kt"), encoding: .utf8),
-                try String(contentsOf: fixtures.appendingPathComponent("reifiedCapturedCollectionChecks.out"), encoding: .utf8))
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Scripts/diff_cases")
+        let markedSource = try String(contentsOf: fixtures.appendingPathComponent("reified_captured_collection_checks_jvm.kt"), encoding: .utf8)
+        // The split ABI consumer compiles the original input, not the differential-runner header.
+        try #require(markedSource.hasPrefix("// DIFF_JVM\n"))
+        let headerEnd = try #require(markedSource.range(of: "\n\n"))
+        return (String(markedSource[headerEnd.upperBound...]),
+                try String(contentsOf: fixtures.appendingPathComponent("reified_captured_collection_checks_jvm.out"), encoding: .utf8))
     }
 
     @Test
