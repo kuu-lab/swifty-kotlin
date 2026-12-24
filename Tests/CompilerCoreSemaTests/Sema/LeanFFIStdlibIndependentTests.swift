@@ -34,6 +34,34 @@ struct LeanFFIStdlibIndependentTests {
     }
 
     @Test
+    func generatedMemberTransformKeepsCandidateOrderAndInvalidOperationSentinel() throws {
+        let sequence = LeanMemberTransformInference.flatMapCandidates(
+            expectedUseful: true, expectedSequence: true, iterableAvailable: true, sequenceAvailable: true
+        )
+        let iterable = LeanMemberTransformInference.flatMapCandidates(
+            expectedUseful: true, expectedSequence: false, iterableAvailable: true, sequenceAvailable: true
+        )
+        let fallback = LeanMemberTransformInference.flatMapCandidates(
+            expectedUseful: false, expectedSequence: true, iterableAvailable: true, sequenceAvailable: true
+        )
+        #expect(sequence == [.flatMapSequenceNonNull, .flatMapIterableNonNull, .flatMapAny])
+        #expect(iterable == [.flatMapIterableNonNull, .flatMapSequenceNonNull, .flatMapAny])
+        #expect(fallback == [.flatMapAny])
+        let invalid = LeanParser.memberTransformInference(
+            operation: 255, expectedUseful: 1, expectedSequence: 1, iterableAvailable: 1,
+            sequenceAvailable: 1, isFallback: 0, emittedError: 0
+        )
+        #expect(invalid == .max)
+        let scalar = try #require(MemberTransformInferencePlanScalar(resolve: LeanParser.resolveFeatureSymbol))
+        let wireResult = scalar.call(MemberTransformInferencePlanInput(
+            operation: 255, expectedUseful: 1, expectedSequence: 1, iterableAvailable: 1,
+            sequenceAvailable: 1, isFallback: 0, emittedError: 0
+        ))
+        #expect(wireResult?.packedPlan == UInt32.max)
+        #expect(MemberTransformInferencePlanScalar(resolve: { _ in nil }) == nil)
+    }
+
+    @Test
     func firstNotNullTransformUsesExpectedCandidateBeforeFallback() {
         #expect(LeanMemberTransformInference.firstNotNullCandidates(expectedUseful: true)
             == [.firstNotNullNullableExpected, .firstNotNullFallback])

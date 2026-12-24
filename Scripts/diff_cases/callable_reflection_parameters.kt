@@ -1,7 +1,11 @@
+import kotlin.reflect.full.findAnnotation as lookupFindAnnotationCase
+import kotlin.reflect.KClassifier
+import kotlin.reflect.KTypeParameter
 import kotlin.reflect.*
 import kotlin.reflect.full.memberExtensionFunctions
 import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
+import kotlin.reflect.typeOf as reflectedType
 import kotlin.reflect.full.starProjectedType
 
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
@@ -143,7 +147,7 @@ class MemberExtensionHost {
 private fun caseTypeOfNothingKotlinName() {
     println(typeOf<Nothing?>())
     println(typeOf<List<Nothing>>())
-    println(typeOf<List<Nothing?>>())
+    println(reflectedType<List<Nothing?>>())
     println(typeOf<Map<String, Nothing>>())
     val classifier = typeOf<List<Nothing>>().arguments[0].type!!.classifier as KClass<*>
     println(classifier)
@@ -252,7 +256,141 @@ private fun caseKClassSupertypesAndCallableFlags() {
     observed.forEach { println(it) }
 }
 
+private fun caseKClassExplicitEquality() {
+    val a: KClass<String> = String::class
+    val b: KClass<*> = String::class
+    val erased: Any = a
+    println(String::class.equals(String::class))
+    println(a.equals(b))
+    println(a == b)
+    println(erased.equals(b))
+    println(a.equals(Int::class))
+    println(a.equals(null))
+    println(a.equals("String"))
+}
+
+open class GenericBase<T>
+class GenericChild<U : Number> : GenericBase<U>()
+
+class Enclosing() {
+    class Nested
+    inner class Inner
+
+    fun methodOwner() {
+        class LocalInMethod
+        val localClass = LocalInMethod::class.java
+        println(localClass.getEnclosingClass() == Enclosing::class.java)
+        println(localClass.getEnclosingMethod()?.getName())
+        println(localClass.getEnclosingConstructor() == null)
+        println(localClass.getDeclaringClass() == null)
+    }
+
+    constructor(marker: Boolean) : this() {
+        class LocalInConstructor
+        val localClass = LocalInConstructor::class.java
+        println(localClass.getEnclosingClass() == Enclosing::class.java)
+        println(localClass.getEnclosingConstructor() != null)
+        println(localClass.getEnclosingMethod() == null)
+        println(localClass.getDeclaringClass() == null)
+    }
+}
+
+private fun caseMigratedEnclosingReflection() {
+    println(Enclosing.Nested::class.java.getEnclosingClass() == Enclosing::class.java)
+    println(Enclosing.Nested::class.java.getDeclaringClass() == Enclosing::class.java)
+    println(Enclosing.Inner::class.java.getEnclosingClass() == Enclosing::class.java)
+    Enclosing().methodOwner()
+    Enclosing(true)
+
+    val declaredParameter = GenericChild::class.typeParameters.single()
+    val supertypeClassifier = GenericChild::class.supertypes.single().arguments.single().type?.classifier
+    println(supertypeClassifier is KTypeParameter)
+    if (supertypeClassifier is KTypeParameter) {
+        check(supertypeClassifier.upperBounds.single().classifier == Number::class)
+        check(declaredParameter.upperBounds.single().classifier == Number::class)
+        println(supertypeClassifier.name)
+        println(supertypeClassifier.variance)
+        println(supertypeClassifier.isReified)
+        println(declaredParameter == supertypeClassifier)
+    }
+}
+
+open class ClassifierBase
+class ClassifierChild : ClassifierBase()
+
+inline fun <reified T> checkedCast(value: Any): T = value as T
+
+fun checkClassifier(classifier: KClassifier?) {
+    val erased: Any = classifier!!
+    println(classifier is KClass<*>)
+    println(erased is KClass<*>)
+    println((classifier as KClass<*>).qualifiedName)
+    println((classifier as KClass<Any>).qualifiedName)
+    println((erased as? KClass<Any>)?.qualifiedName)
+    println(checkedCast<KClass<Any>>(erased).qualifiedName)
+}
+
+private fun caseMigratedClassifierCastControls() {
+    checkClassifier(Number::class.supertypes[1].classifier)
+    checkClassifier(Number::class.supertypes[0].classifier)
+    checkClassifier(typeOf<String>().classifier)
+    checkClassifier(ClassifierChild::class.supertypes[0].classifier)
+    checkClassifier(String::class)
+
+    val absent: Any? = null
+    println(absent is KClass<*>)
+    println(absent as? KClass<Any>)
+    println(absent as KClass<Any>?)
+    val wrong: Any = "wrong"
+    println(wrong is KClass<*>)
+    println(wrong as? KClass<Any>)
+    try {
+        wrong as KClass<Any>
+        println("unexpected")
+    } catch (e: ClassCastException) {
+        println("ClassCastException")
+    }
+    val type: Any = typeOf<String>()
+    println(type is KClass<*>)
+    try {
+        type as KClass<*>
+        println("unexpected")
+    } catch (e: ClassCastException) {
+        println("ClassCastException")
+    }
+}
+
+annotation class Tag(val value: String)
+annotation class Absent
+@Tag("native") class Host
+class FindAnnotationPlain
+class Element(override val annotations: List<Annotation>) : KAnnotatedElement
+fun read(k: KClass<*>): Tag? = k.lookupFindAnnotationCase<Tag>()
+fun inferred(k: KClass<*>): Tag? = k.lookupFindAnnotationCase()
+private fun caseFindAnnotationAliasAndAnnotatedElement() {
+    val present: Tag? = Host::class.lookupFindAnnotationCase<Tag>()
+    println(present != null)
+    println(read(Host::class) != null)
+    println(inferred(Host::class) != null)
+    println(Host::class.lookupFindAnnotationCase<Absent>() == null)
+    println(FindAnnotationPlain::class.lookupFindAnnotationCase<Tag>() == null)
+    val element: KAnnotatedElement = Element(listOf(Tag("source")))
+    println(element.lookupFindAnnotationCase<Tag>()?.value)
+    println(element.lookupFindAnnotationCase<Absent>() == null)
+    val empty: KAnnotatedElement = Element(emptyList())
+    println(empty.lookupFindAnnotationCase<Tag>() == null)
+    val native: KAnnotatedElement = Host::class
+    println(native.annotations.size)
+}
+
 fun main() {
+    println("[migrated_enclosing_reflection]")
+    caseMigratedEnclosingReflection()
+    println("[migrated_classifier_cast_controls]")
+    caseMigratedClassifierCastControls()
+
+    println("[kclass_explicit_equality]")
+    caseKClassExplicitEquality()
     caseCallByToTypedArray()
     caseKClassSupertypesAndCallableFlags()
     val extension = String::decorate
@@ -293,4 +431,6 @@ fun main() {
     primitiveValueClassExtension()
     println("[type_of_nothing_kotlin_name]")
     caseTypeOfNothingKotlinName()
+    println("[find_annotation_alias_and_annotated_element]")
+    caseFindAnnotationAliasAndAnnotatedElement()
 }
