@@ -567,6 +567,13 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/TextFiltering.kt",
+      "virtualPath": "<kswiftk-jvm>/text-filtering.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "kotlin/text/TextPrivateInlineFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-text-private-inline.kt",
       "excludeFromStdlibBuild": true
