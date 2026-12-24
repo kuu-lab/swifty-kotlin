@@ -125,9 +125,6 @@ extension CallTypeChecker {
         if memberName == knownNames.getOrElse {
             return isListReceiver || isMapReceiver
         }
-        if memberName == knownNames.elementAtOrElse {
-            return isListReceiver
-        }
         if memberName == knownNames.minus {
             return isMapReceiver || isListReceiver || isSetReceiver
         }
@@ -267,8 +264,6 @@ extension CallTypeChecker {
                 return (1...4).contains(argCount)
             }
             return argCount == 1
-        case knownNames.binarySearchBy:
-            return argCount == 2 || argCount == 3 || argCount == 4
         case knownNames.toCollection, knownNames.filterNotNullTo:
             return argCount == 1
         case knownNames.reduceTo:

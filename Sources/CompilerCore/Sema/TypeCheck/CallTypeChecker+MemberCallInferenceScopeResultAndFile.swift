@@ -210,36 +210,6 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
 
-                case request.knownNames.recover where request.args.count == 1:
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [throwableType],
-                        returnType: request.expectedType.flatMap {
-                            extractResultElementType($0, sema: request.sema, interner: request.interner)
-                        } ?? request.sema.types.anyType
-                    )))
-                    let lambdaType = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                    let recoveredType: TypeID = if case let .functionType(fnType) = request.sema.types.kind(of: lambdaType) {
-                        fnType.returnType
-                    } else {
-                        request.sema.types.anyType
-                    }
-                    if let recoverSymbol = lookupResultMember("recover", sema: request.sema, interner: request.interner) {
-                        request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                            chosenCallee: recoverSymbol,
-                            substitutedTypeArguments: [resultElementType, recoveredType],
-                            parameterMapping: [0: 0]
-                        ))
-                    }
-                    let recoverResultType = makeResultType(
-                        elementType: recoveredType,
-                        sema: request.sema,
-                        interner: request.interner
-                    ) ?? request.sema.types.anyType
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(recoverResultType) : recoverResultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-
                 case request.knownNames.fold where request.args.count == 2:
                     // `R` is shared by both transforms, so it must stay open
                     // until both lambda bodies have been analysed. Seeding the
@@ -294,12 +264,7 @@ extension CallTypeChecker {
             let isReaderUseLines = !isFileReceiver
                 && request.calleeName == request.knownNames.useLines
                 && isBufferedReader
-            let isReaderForEachLine = !isFileReceiver
-                && request.calleeName == request.knownNames.forEachLine
-                && isBufferedReader
-            if (isFileReceiver && request.calleeName == request.knownNames.useLines)
-                || isReaderUseLines
-                || isReaderForEachLine
+            if (isFileReceiver && request.calleeName == request.knownNames.useLines) || isReaderUseLines
             {
                 if let lambdaExpr = request.ast.arena.expr(request.args[0].expr), case .lambdaLiteral = lambdaExpr {
                     request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)

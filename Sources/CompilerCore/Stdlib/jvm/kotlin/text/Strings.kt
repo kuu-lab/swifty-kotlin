@@ -22,9 +22,6 @@ import kotlin.jvm.internal.__jvmEqualsIgnoreCase
 import kotlin.jvm.internal.__jvmUtf8String
 import kotlin.jvm.internal.__jvmUtf8Bytes
 import kotlin.jvm.internal.__jvmMalformedInputException
-import kotlin.OverloadResolutionByLambdaReturnType
-import kotlin.experimental.ExperimentalTypeInference
-import kotlin.jvm.JvmName
 import kotlin.sequences.Sequence
 
 public fun String.format(vararg args: Any?): String = __jvmStringFormat(this, args)
@@ -144,38 +141,8 @@ public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
     }
     return result.toString()
 }
-public fun CharSequence.repeat(n: Int): String {
-    if (n < 0) throw IllegalArgumentException("Count 'n' must be non-negative, but was $n.")
-    val result = StringBuilder()
-    var index = 0
-    while (index < n) { result.append(this); index++ }
-    return result.toString()
-}
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
 public fun String.toLowerCase(): String = __jvmLowercase(this, java.util.Locale.getDefault())
-
-@SinceKotlin("1.5")
-@OptIn(ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@JvmName("replaceFirstCharWithChar")
-public fun String.replaceFirstChar(transform: (Char) -> Char): String {
-    if (this.length == 0) return this
-    val result = StringBuilder()
-    result.append(transform(this[0]))
-    var index = 1
-    while (index < this.length) {
-        result.append(this[index])
-        index++
-    }
-    return result.toString()
-}
-
-@SinceKotlin("1.5")
-@OptIn(ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@JvmName("replaceFirstCharWithCharSequence")
-public fun String.replaceFirstChar(transform: (Char) -> CharSequence): String =
-    if (isNotEmpty()) transform(this[0]).toString() + substring(1) else this
 
 public fun String.reversed(): String {
     val builder = StringBuilder(this)
@@ -229,9 +196,7 @@ private fun regionMatches(value: CharSequence, offset: Int, other: CharSequence,
 public fun String.startsWith(prefix: String, ignoreCase: Boolean = false): Boolean = regionMatches(this, 0, prefix, ignoreCase)
 public fun String.startsWith(prefix: String, startIndex: Int, ignoreCase: Boolean = false): Boolean = regionMatches(this, startIndex, prefix, ignoreCase)
 public fun String.endsWith(suffix: String, ignoreCase: Boolean = false): Boolean = regionMatches(this, this.length - suffix.length, suffix, ignoreCase)
-public fun CharSequence.startsWith(char: Char, ignoreCase: Boolean = false): Boolean = this.length > 0 && charsEqual(this[0], char, ignoreCase)
 public fun CharSequence.endsWith(suffix: CharSequence, ignoreCase: Boolean = false): Boolean = regionMatches(this, length - suffix.length, suffix, ignoreCase)
-public fun CharSequence.endsWith(char: Char, ignoreCase: Boolean = false): Boolean = this.length > 0 && charsEqual(this[this.length - 1], char, ignoreCase)
 
 public infix fun CharSequence?.contentEquals(other: CharSequence?): Boolean = this.contentEquals(other, false)
 public fun CharSequence?.contentEquals(other: CharSequence?, ignoreCase: Boolean): Boolean {
@@ -383,14 +348,6 @@ public fun CharSequence.contains(other: CharSequence, ignoreCase: Boolean = fals
 }
 public operator fun CharSequence.contains(char: Char): Boolean = contains(char, ignoreCase = false)
 public fun CharSequence.contains(char: Char, ignoreCase: Boolean = false): Boolean = this.indexOf(char, 0, ignoreCase) >= 0
-public fun String.removePrefix(prefix: CharSequence): String = if (regionMatches(this, 0, prefix, false)) __jvmSubstring(this, prefix.length, this.length) else this
-public fun String.removeSuffix(suffix: CharSequence): String = if (regionMatches(this, this.length - suffix.length, suffix, false)) __jvmSubstring(this, 0, this.length - suffix.length) else this
-public fun String.removeSurrounding(prefix: CharSequence, suffix: CharSequence): String {
-    if (this.length >= prefix.length + suffix.length && regionMatches(this, 0, prefix, false) && regionMatches(this, this.length - suffix.length, suffix, false)) return __jvmSubstring(this, prefix.length, this.length - suffix.length)
-    return this
-}
-public fun String.removeSurrounding(delimiter: CharSequence): String = this.removeSurrounding(delimiter, delimiter)
-
 public fun CharSequence.trim(): CharSequence {
     var start = 0
     var end = this.length
@@ -407,27 +364,6 @@ public fun CharSequence.trimEnd(): CharSequence {
     var end = this.length
     while (end > 0 && this[end - 1].isWhitespace()) end--
     return this.subSequence(0, end)
-}
-private fun containsChar(chars: CharArray, char: Char): Boolean {
-    for (candidate in chars) if (candidate == char) return true
-    return false
-}
-public fun String.trim(vararg chars: Char): String {
-    var start = 0
-    var end = this.length
-    while (start < end && containsChar(chars, this[start])) start++
-    while (end > start && containsChar(chars, this[end - 1])) end--
-    return __jvmSubstring(this, start, end)
-}
-public fun String.trimStart(vararg chars: Char): String {
-    var start = 0
-    while (start < this.length && containsChar(chars, this[start])) start++
-    return __jvmSubstring(this, start, this.length)
-}
-public fun String.trimEnd(vararg chars: Char): String {
-    var end = this.length
-    while (end > 0 && containsChar(chars, this[end - 1])) end--
-    return __jvmSubstring(this, 0, end)
 }
 
 public fun String.replace(oldValue: String, newValue: String, ignoreCase: Boolean = false): String {
