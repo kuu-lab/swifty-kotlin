@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.ArrayClassLiteralFFI
-import ParserProofs.ArrayConstructorPlanning
+import SemaProofs.ArrayConstructorPlanning
 import ParserProofs.FrontendLiterals
 
 section

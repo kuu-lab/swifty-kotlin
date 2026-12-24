@@ -11,6 +11,11 @@ struct BufferedStreamSourceOwnershipTests {
             "__kk_buffered_reader_read": "__bundled_java/io/BufferedReader.kt",
             "__kk_buffered_writer_new_line": "__bundled_java/io/BufferedWriter.kt",
         ]
+        let conveniencePathByLink = [
+            "__kk_buffered_reader_readLines": "__bundled_java/io/BufferedReader.kt",
+            "__kk_buffered_reader_iterator": "__bundled_java/io/BufferedReader.kt",
+        ]
+        let allPathByLink = pathByLink.merging(conveniencePathByLink) { original, _ in original }
         let selectedPaths = Set(pathByLink.values)
         let source = try BundledStdlib.collectBundledStdlibSources(profile: profile).filter { selectedPaths.contains($0.path) }
         try #require(Set(source.map(\.path)) == selectedPaths)
@@ -23,7 +28,7 @@ struct BufferedStreamSourceOwnershipTests {
         ] {
             let path = "buffered-stream-consumer.kt"
             let manager = SourceManager()
-            _ = manager.addFile(path: path, contents: Data("""
+            var consumer = """
             import java.io.BufferedReader
             import java.io.BufferedWriter
             import java.io.Reader
@@ -34,7 +39,15 @@ struct BufferedStreamSourceOwnershipTests {
                 try { writer.newLine(); true } catch (problem: Throwable) { false }
             fun expert(reader: Reader, buffer: CharArray): Int = reader.read(buffer, 0, 1)
             fun flush(writer: Writer): Unit = writer.flush()
-            """.utf8))
+            """
+            if !sources.isEmpty {
+                consumer += """
+
+                fun lines(reader: BufferedReader): List<out String> = reader.readLines()
+                fun entries(reader: BufferedReader): Iterator<out String> = reader.iterator()
+                """
+            }
+            _ = manager.addFile(path: path, contents: Data(consumer.utf8))
             for input in sources {
                 _ = manager.addFile(path: input.path, contents: input.contents, origin: .bundledStdlib)
             }
@@ -73,7 +86,7 @@ struct BufferedStreamSourceOwnershipTests {
                         baseReads += 1
                     }
                     guard case let .call(symbol, name, arguments, _, canThrow, _, _, _) = instruction,
-                          let ownerFile = pathByLink[ctx.interner.resolve(name)]
+                          let ownerFile = allPathByLink[ctx.interner.resolve(name)]
                     else { continue }
                     let previous = directCalls.updateValue(canThrow, forKey: ctx.interner.resolve(name))
                     #expect(previous == nil)
@@ -85,13 +98,21 @@ struct BufferedStreamSourceOwnershipTests {
                     #expect(member.declSite.map { manager.path(of: $0.start.file) } == expectedOrigin)
                 }
             }
-            #expect(Set(directCalls.keys) == Set(pathByLink.keys))
+            let expectedLinks = sources.isEmpty ? Set(pathByLink.keys) : Set(allPathByLink.keys)
+            #expect(Set(directCalls.keys) == expectedLinks)
             #expect(baseFlushes == 1)
             #expect(baseReads == 1)
             if sources.isEmpty {
                 baseCalls = directCalls
+                for member in ["readLines", "iterator"] {
+                    let fqName = ["java", "io", "BufferedReader", member].map(ctx.interner.intern)
+                    #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+                }
             } else {
-                #expect(directCalls == baseCalls)
+                #expect(directCalls.filter { pathByLink[$0.key] != nil } == baseCalls)
+                for link in conveniencePathByLink.keys {
+                    #expect(directCalls[link] == false)
+                }
             }
 
             try LoweringPhase().run(ctx)
@@ -113,8 +134,8 @@ struct BufferedStreamSourceOwnershipTests {
                     interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false
                 )
                 let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
-                let found = Set(decoded.compactMap(\.externalLinkName)).intersection(pathByLink.keys)
-                let expected = pathByLink.filter { pair in sources.contains { $0.path == pair.value } }.keys
+                let found = Set(decoded.compactMap(\.externalLinkName)).intersection(allPathByLink.keys)
+                let expected = allPathByLink.filter { pair in sources.contains { $0.path == pair.value } }.keys
                 #expect(found == Set(expected))
             }
         }

@@ -620,6 +620,8 @@ private fun caseReaderUseLinesContracts() {
 }
 
 fun main() {
+    println("[checked_sorted_navigation]")
+    caseCheckedSortedNavigation()
     println("[jvm_class_mapping]")
     caseJvmClassMappingIssue2062()
     println("[java_class_identity]")
@@ -741,4 +743,29 @@ private fun caseArtifactJavaArrayDeque() {
     copied.push(4)
     println("${copied.pop()} ${copied.poll()}")
     println(llvmArtifactHailstone(7).first)
+}
+
+private class FailBoundComparator : Comparator<Int> {
+    var fail = false
+    override fun compare(a: Int, b: Int): Int {
+        if (fail) throw IllegalStateException("bound comparator")
+        return a.compareTo(b)
+    }
+}
+private fun caseCheckedSortedNavigation() {
+    val cmp = FailBoundComparator()
+    val set = java.util.TreeSet<Int>(cmp)
+    set.add(1); set.add(3); set.add(5)
+    val map = java.util.TreeMap<Int,Int>(cmp)
+    map[1]=10; map[3]=30; map[5]=50
+    println(listOf(set.lower(3),set.floor(3),set.ceiling(3),set.higher(3)))
+    println(listOf(map.lowerKey(3),map.floorKey(3),map.ceilingKey(3),map.higherKey(3)))
+    val sv=(set.subSet(1,5) as java.util.NavigableSet<Int>).descendingSet()
+    val mv=(map.subMap(1,5) as java.util.NavigableMap<Int,Int>).descendingMap()
+    println(listOf(sv.lower(3),sv.floor(3),sv.ceiling(3),sv.higher(3)))
+    println(listOf(mv.lowerKey(3),mv.floorKey(3),mv.ceilingKey(3),mv.higherKey(3)))
+    cmp.fail=true
+    for (op in listOf<()->Any?>({set.lower(3)},{map.floorKey(3)},{sv.ceiling(3)},{mv.higherKey(3)})){
+        try { println(op()) } catch(e: IllegalStateException){println(e.message)}
+    }
 }

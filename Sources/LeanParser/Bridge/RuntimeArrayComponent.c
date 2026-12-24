@@ -17,13 +17,6 @@ lean_object *kswiftk_lean_array_component_emit(size_t context, uint8_t reified, 
     return lean_io_result_mk_ok(lean_box(0));
 }
 
-uint64_t kswiftk_lean_parser_array_component_project(uint64_t word, uint32_t any_type) {
-    if (!kswiftk_lean_bridge_prepare_thread()) {
-        return UINT64_MAX;
-    }
-    return kswiftk_lean_array_component_project(word, any_type);
-}
-
 int32_t kswiftk_lean_parser_array_component_plan(void *swift_context, uint32_t input, uint32_t any_type,
                                                uint8_t use_reified,
                                                uint64_t (*query)(void *, uint8_t, uint32_t),
