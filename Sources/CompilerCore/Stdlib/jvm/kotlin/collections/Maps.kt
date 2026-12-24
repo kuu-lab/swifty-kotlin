@@ -13,10 +13,6 @@ import kotlin.jvm.internal.__jvmMapEntries
 import kotlin.jvm.internal.__jvmMapEntryKey
 import kotlin.jvm.internal.__jvmMapEntryValue
 
-@Suppress("UNCHECKED_CAST")
-public fun <K, V> Map<out K, V>.asSequence(): kotlin.sequences.Sequence<Map.Entry<K, V>> =
-    (__jvmMapEntries(this) as Set<Map.Entry<K, V>>).asSequence()
-
 public operator fun <K, V> Map.Entry<K, V>.component1(): K = __jvmMapEntryKey(this) as K
 public operator fun <K, V> Map.Entry<K, V>.component2(): V = __jvmMapEntryValue(this) as V
 
@@ -49,12 +45,7 @@ public fun <K, V> linkedMapOf(vararg pairs: Pair<K, V>): java.util.LinkedHashMap
 
 public inline operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) { this.put(key, value) }
 
-public inline operator fun <K, V> Map<K, V>.contains(key: K): Boolean = this.containsKey(key)
-
 public inline fun <K, V> Map<out K, V>.isNotEmpty(): Boolean = !isEmpty()
-
-@kotlin.internal.InlineOnly
-public inline fun <K, V> Map<K, V>?.orEmpty(): Map<K, V> = this ?: emptyMap<K, V>()
 
 public fun <K, V> Array<out Pair<K, V>>.toMap(): Map<K, V> {
     if (this.size == 0) return emptyMap<K, V>()

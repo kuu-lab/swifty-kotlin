@@ -1,4 +1,4 @@
-import ParserProofs.VirtualDispatchToFunction
+import ParserProofs.VirtualCallPlanning
 
 set_option warningAsError true
 

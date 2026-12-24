@@ -1,4 +1,4 @@
-import ParserProofs.ConstructorThisReceivers
+import ParserProofs.ConstructorCallPlans
 
 set_option warningAsError true
 

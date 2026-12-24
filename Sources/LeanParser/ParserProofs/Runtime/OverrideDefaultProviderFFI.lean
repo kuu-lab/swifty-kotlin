@@ -1,4 +1,4 @@
-import ParserProofs.OverrideDefaultProvider
+import ParserProofs.OverrideResolutionPlans
 import ParserProofs.Runtime.LeanBatch
 
 set_option warningAsError true

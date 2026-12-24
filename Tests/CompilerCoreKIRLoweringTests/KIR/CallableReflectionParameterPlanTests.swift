@@ -4,6 +4,18 @@ import Testing
 
 @Suite
 struct CallableReflectionParameterPlanTests {
+    @Test func parameterMetadataDoesNotReplaceLookalikeUserProperties() throws {
+        let ctx = try kirContext(from: """
+        package sample
+        class KParameter(val index: Int, val name: String?, val isOptional: Boolean)
+        fun check(value: KParameter): String = "${value.index}/${value.name}/${value.isOptional}"
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "check", in: module, interner: ctx.interner)
+        #expect(!kirCalls(in: body).contains { ctx.interner.resolve($0.callee).hasPrefix("__kk_kparameter_") })
+    }
+
     @Test
     func unboundReceiverAndContextParametersSelectSymbolsAndFlags() throws {
         let plans = try #require(CallableReflectionParameterPlanner.plan(

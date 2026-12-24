@@ -1,12 +1,32 @@
 import ParserProofs.LSPDiagnostics
 
-namespace ParserProofs.Runtime.DiagnosticJSONFFI
+namespace ParserProofs.Runtime.DiagnosticJSONQuote
 
-@[export kswiftk_lean_diagnostic_json_quote]
-def quote (text : String) : String :=
-  DiagnosticJSON.quote text
+structure Input where
+  bytes : ByteArray
 
-end ParserProofs.Runtime.DiagnosticJSONFFI
+structure Result where
+  valid : Bool
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+-- @describe word ParserProofs.Runtime.DiagnosticJSONQuote.run
+def run (input : Input) : Result := Id.run do
+  let some text := String.fromUTF8? input.bytes
+    | return ⟨false, 0, #[]⟩
+  let bytes := (ParserProofs.DiagnosticJSON.quote text).toUTF8
+  let mut words := #[]
+  let mut word : UInt64 := 0
+  for i in [:bytes.size] do
+    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
+    if i % 8 == 7 then
+      words := words.push word
+      word := 0
+  if bytes.size % 8 != 0 then
+    words := words.push word
+  return ⟨true, bytes.size.toUInt64, words⟩
+
+end ParserProofs.Runtime.DiagnosticJSONQuote
 
 namespace ParserProofs.Runtime.DiagnosticOverflow
 
@@ -198,6 +218,19 @@ def compute (identifier call callableTarget callableValue : UInt8) : UInt8 :=
   | .call => 2
   | .callableTarget => 3
   | .callableValue => 4
+
+structure Input where
+  identifier : UInt8
+  call : UInt8
+  callableTarget : UInt8
+  callableValue : UInt8
+
+structure Result where
+  source : UInt8
+
+-- @describe scalar ParserProofs.Runtime.LSPReferenceSymbol.run
+def run (input : Input) : Result :=
+  ⟨compute input.identifier input.call input.callableTarget input.callableValue⟩
 
 end ParserProofs.Runtime.LSPReferenceSymbol
 

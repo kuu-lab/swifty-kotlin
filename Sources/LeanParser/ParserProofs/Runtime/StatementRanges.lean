@@ -2,7 +2,7 @@
 Record-shaped statement ranges scan for the generated scan binding.
 Ranges are flattened into the trailing array as (start, end) pairs.
 -/
-import ParserProofs.StatementRanges
+import ParserProofs.StatementParsingPlans
 
 namespace ParserProofs.Runtime.StatementRanges
 

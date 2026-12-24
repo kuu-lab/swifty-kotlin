@@ -23,7 +23,7 @@ struct RuntimeNativeABIEdgeCaseTests {
         #expect(kk_is_frozen(parentRaw) == 0, "parent should not be frozen before freeze()")
         #expect(kk_is_frozen(childRaw) == 0, "child should not be frozen before freeze()")
 
-        _ = kk_freeze_object(parentRaw)
+        _ = runtimeFreezeObject(parentRaw)
 
         #expect(kk_is_frozen(parentRaw) == 1, "parent must be frozen after freeze()")
         #expect(kk_is_frozen(childRaw) == 1, "child reachable from parent must be frozen (ABI-004)")
@@ -42,7 +42,7 @@ struct RuntimeNativeABIEdgeCaseTests {
         parent.elements[0] = childRaw
         let parentRaw = registerRuntimeObject(parent)
 
-        _ = kk_freeze_object(parentRaw)
+        _ = runtimeFreezeObject(parentRaw)
 
         #expect(kk_is_frozen(parentRaw) == 1, "root must be frozen")
         #expect(kk_is_frozen(childRaw) == 1, "mid-level child must be frozen")
@@ -62,7 +62,7 @@ struct RuntimeNativeABIEdgeCaseTests {
         b.elements[0] = aRaw
 
         // This must return (not hang) and mark both objects frozen.
-        _ = kk_freeze_object(aRaw)
+        _ = runtimeFreezeObject(aRaw)
 
         #expect(kk_is_frozen(aRaw) == 1, "node A must be frozen in cyclic graph")
         #expect(kk_is_frozen(bRaw) == 1, "node B must be frozen in cyclic graph")
@@ -75,7 +75,7 @@ struct RuntimeNativeABIEdgeCaseTests {
         let raw = registerRuntimeObject(obj)
 
         // Must not crash.
-        _ = kk_freeze_object(raw)
+        _ = runtimeFreezeObject(raw)
         #expect(kk_is_frozen(raw) == 1, "object with zero child ref must still be frozen")
     }
 
@@ -84,8 +84,8 @@ struct RuntimeNativeABIEdgeCaseTests {
         let obj = RuntimeObjectBox(length: 0, classID: 40)
         let raw = registerRuntimeObject(obj)
 
-        _ = kk_freeze_object(raw)
-        _ = kk_freeze_object(raw) // second call must not crash
+        _ = runtimeFreezeObject(raw)
+        _ = runtimeFreezeObject(raw) // second call must not crash
 
         #expect(kk_is_frozen(raw) == 1)
     }
@@ -98,7 +98,7 @@ struct RuntimeNativeABIEdgeCaseTests {
         let list = RuntimeListBox(elements: [itemRaw])
         let listRaw = registerRuntimeObject(list)
 
-        _ = kk_freeze_object(listRaw)
+        _ = runtimeFreezeObject(listRaw)
 
         #expect(kk_is_frozen(listRaw) == 1, "list must be frozen")
         #expect(kk_is_frozen(itemRaw) == 1, "list element must be frozen")

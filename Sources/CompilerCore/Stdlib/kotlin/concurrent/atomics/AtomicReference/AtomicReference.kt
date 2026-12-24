@@ -10,22 +10,10 @@ package kotlin.concurrent.atomics
 
 import kotlin.internal.KsSymbolName
 
-// The canonical atomics.AtomicReference is a source-backed class shell
-// (KSP-1100); most receiver APIs keep their runtime-linked member stubs as
-// the source of truth: `value`, `load`, `store`, `exchange` and
-// `toString` already resolve to members backed by `__kk_atomic_ref_*` links
-// whose T marshal is correct for every T. A source-backed extension would
-// only shadow them with a function-generic extern call whose T return
-// mis-decodes a stored `null` for nullable value types such as `Int?`
-// (reading back the type default), and `var value: T` cannot even be
-// declared on a receiver here — a bundled extension property cannot name the
-// class type parameter, and a star-projected `AtomicReference<*>` variant
-// would shadow the member's T-typed getter for atomics callers.
-//
-// `compareAndExchange` is the one decl whose member is already superseded by
-// the `kotlin.concurrent` migration extension, so the canonical decl lives
-// here and wins on the atomics package preference. Its private extern
-// delegates to the same runtime link the member used.
+// The class-generic load/store/exchange members live in atomics/Stdlib.kt.
+// Their class T binder preserves null and the runtime reference carrier; a
+// function-generic external return is not an equivalent replacement.
+// Keep the existing compareAndExchange and update extension APIs here.
 @KsSymbolName("__kk_atomic_ref_compareAndExchange")
 private external fun <T> AtomicReference<T>.__kkAtomicRefCompareAndExchange(
     expectedValue: T,

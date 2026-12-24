@@ -282,6 +282,41 @@ func runtimeCollectionOrArrayValues(from rawValue: Int) -> [RuntimeValue]? {
     return nil
 }
 
+func runtimeCheckedCollectionConversionValues(
+    from rawValue: Int,
+    outThrown: UnsafeMutablePointer<Int>
+) -> [RuntimeValue]? {
+    outThrown.pointee = 0
+    if let values = runtimeCollectionValues(from: rawValue) {
+        return values
+    }
+    if let indexingIterable = runtimeIndexingIterableBox(from: rawValue),
+       let list = runtimeListBox(from: indexingIterable.listRaw)
+    {
+        return list.values.enumerated().map { index, element in
+            RuntimeValue(raw: runtimeIndexedValueNew(index: index, value: element))
+        }
+    }
+    if runtimeSequenceBox(from: rawValue) != nil || runtimeHasSourceSequenceIterator(rawValue)
+        || runtimeRangeBox(from: rawValue) != nil || runtimeArrayBoxExcludingObjects(from: rawValue) != nil
+    {
+        let values = runtimeSequenceSourceValuesOrThrow(from: rawValue, caller: #function, outThrown: outThrown)
+        return outThrown.pointee == 0 ? values : nil
+    }
+    guard let iterator = runtimeSourceIterableIterator(rawValue, outThrown: outThrown) else {
+        return outThrown.pointee == 0 ? [] : nil
+    }
+    var values: [RuntimeValue] = []
+    while true {
+        let hasNext = kk_iterator_hasNext(iterator, outThrown)
+        guard outThrown.pointee == 0 else { return nil }
+        if hasNext == 0 { return values }
+        let element = kk_iterator_next(iterator, outThrown)
+        guard outThrown.pointee == 0 else { return nil }
+        values.append(runtimeSourceIteratorValue(element, iteratorRaw: iterator))
+    }
+}
+
 func runtimeIterableValues(from rawValue: Int) -> [RuntimeValue]? {
     if let values = runtimeCollectionValues(from: rawValue) {
         return values

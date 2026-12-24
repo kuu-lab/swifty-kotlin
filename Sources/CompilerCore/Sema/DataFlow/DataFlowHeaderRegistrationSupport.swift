@@ -387,6 +387,8 @@ extension DataFlowSemaPhase {
         let ownerSignature = record.fqName.lastIndex(of: ".").flatMap {
             nominalTypeParametersSignature(String(record.fqName[..<$0]))
         }
+        // The compact index contains only fixed-width shell fields. Callable
+        // body evidence lives in the record line, read on signature loading.
         return ImportedLibrarySymbolRecord(
             kind: record.kind,
             visibility: record.visibility,
@@ -628,32 +630,6 @@ func shouldSkipSyntheticStub(
     arity: Int
 ) -> Bool {
     bundledIndex.contains(ownerFQName: ownerFQName, name: name, arity: arity)
-}
-
-enum SyntheticNativeRefRuntimeSurfaceSpec {
-    private static let weakReferenceT = SyntheticStubTypeRef.typeParameter("T")
-    static let weakReferenceType = SyntheticStubTypeRef.namedClass(
-        ["kotlin", "native", "ref", "WeakReference"],
-        args: [.invariant(weakReferenceT)]
-    )
-    static let weakReferenceMembers: [SyntheticFunctionStubSpec] = [
-        SyntheticFunctionStubSpec(
-            name: "get",
-            externalLinkName: "kk_weak_ref_get",
-            receiverType: weakReferenceType,
-            returnType: .nullable(weakReferenceT),
-            typeParameterNames: ["T"],
-            classTypeParameterCount: 1
-        ),
-        SyntheticFunctionStubSpec(
-            name: "clear",
-            externalLinkName: "kk_weak_ref_clear",
-            receiverType: weakReferenceType,
-            returnType: .unit,
-            typeParameterNames: ["T"],
-            classTypeParameterCount: 1
-        ),
-    ]
 }
 
 func nominalType(_ symbol: SymbolID, types: TypeSystem) -> TypeID {

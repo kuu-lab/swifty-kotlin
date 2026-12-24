@@ -1,4 +1,4 @@
-import ParserProofs.LSPCodeActionFilter
+import ParserProofs.LSPRequestPlans
 
 set_option warningAsError true
 

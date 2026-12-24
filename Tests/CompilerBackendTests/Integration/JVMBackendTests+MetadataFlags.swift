@@ -6,6 +6,46 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func relocatedFileFacadesKeepTheirLogicalKotlinPackageInBothMetadataFormats() throws {
+        let marker = JVMAnnotation(
+            descriptor: JVMMetadata.filePackageAnnotation,
+            values: [("kotlinSourcePackage", .constant(.string("kotlin.collections")))],
+            visible: false
+        )
+        var first = JVMProgram(
+            internalClassName: "kotlin/text/physicalproof/RelocatedProof",
+            sourceFileName: "Relocated.kt", functions: [], hasMain: false, moduleName: "relocation"
+        )
+        first.annotations = [marker]
+        var second = JVMClass(
+            name: "kotlin/text/zzproof/SecondProof", superclass: "java/lang/Object",
+            interfaces: [], access: 0x31, functions: [], properties: []
+        )
+        second.isFileFacade = true
+        second.annotations = [marker]
+        first.classes = [second]
+        let classIndex = JVMClassFile.ClassIndex(first)
+        for bytes in [
+            try JVMClassFile.emit(first, classIndex: classIndex),
+            try JVMClassFile.emit(second, program: first, classIndex: classIndex)
+        ] {
+            #expect(bytes.range(of: Data("kotlin.collections".utf8)) != nil)
+            #expect(bytes.range(of: Data(JVMMetadata.filePackageAnnotation.utf8)) == nil)
+        }
+        var parts = JVMMetadata.Proto()
+        parts.string(1, "kotlin.collections")
+        parts.string(5, "RelocatedProof")
+        parts.int(6, 0)
+        parts.string(5, "SecondProof")
+        parts.int(6, 1)
+        var module = JVMMetadata.Proto()
+        module.data(1, parts.bytes)
+        module.string(3, "kotlin.text.physicalproof")
+        module.string(3, "kotlin.text.zzproof")
+        #expect(Data(JVMMetadata.module(first).dropFirst(20)) == module.bytes)
+    }
+
+    @Test
     func metadataFlagsAreEncodedIndependentlyOfClassfileAccess() throws {
         let ownerName = "fixture/FlagOwner"
         func method(

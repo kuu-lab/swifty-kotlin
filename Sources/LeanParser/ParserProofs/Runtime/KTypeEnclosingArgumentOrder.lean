@@ -6,7 +6,7 @@ count. Output: the storage positions in reflection order — one per storage
 element, all in bounds and pairwise distinct by `indexPlan_perm`,
 `indexPlan_length`, `indexPlan_mem_lt`, and `indexPlan_nodup`.
 -/
-import ParserProofs.KTypeEnclosingArgumentOrder
+import ParserProofs.ReflectionTypePlanning
 
 namespace ParserProofs.Runtime.KTypeEnclosingArgumentOrder
 

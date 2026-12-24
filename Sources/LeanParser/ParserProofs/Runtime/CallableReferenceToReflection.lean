@@ -1,4 +1,4 @@
-import ParserProofs.CallableReferenceToReflection
+import ParserProofs.Callable
 
 set_option warningAsError true
 

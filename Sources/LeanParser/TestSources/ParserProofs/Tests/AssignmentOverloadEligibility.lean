@@ -1,4 +1,4 @@
-import ParserProofs.AssignmentOverloadEligibility
+import ParserProofs.AssignmentCallPlans
 
 namespace ParserProofs.Tests.AssignmentOverloadEligibility
 
