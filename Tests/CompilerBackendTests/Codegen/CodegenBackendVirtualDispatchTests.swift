@@ -36,15 +36,16 @@ struct CodegenBackendVirtualDispatchTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testNestedObjectGenericReturnUsesErasedDispatchABI(allowDefaultStdlibLibrary: Bool) throws {
+    // Cached-stdlib execution is covered in classes_delegation.kt.
+    @Test
+    func testNestedObjectGenericReturnUsesErasedDispatchABI() throws {
         for optLevel in [OptimizationLevel.O0, .O2] {
             try assertKotlinOutput(
                 try diffCaseSource("nested_object_generic_return.kt"),
                 moduleName: "KUU1966NestedObjectGenericReturn",
                 expected: "conv=hi\nname=objname\nnum=7\n",
                 optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: false
             )
         }
     }
@@ -62,14 +63,15 @@ struct CodegenBackendVirtualDispatchTests {
         }
     }
 
-    @Test(arguments: [true, false])
-    func testInterfaceBlockBodiesDispatchAcrossImplementations(allowDefaultStdlibLibrary: Bool) throws {
+    // Cached-stdlib execution is covered in classes_delegation.kt.
+    @Test
+    func testInterfaceBlockBodiesDispatchAcrossImplementations() throws {
         let source = try diffCaseSource("kuu947_interface_method_bodies.kt")
         try assertKotlinOutput(
             source,
             moduleName: "Kuu947InterfaceBlockBodyDispatch",
             expected: "1\n1\n7\n3\n3\n1\n42\ntotal:41\n43\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
