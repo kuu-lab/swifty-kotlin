@@ -89,7 +89,7 @@ private let charABI = RuntimeABISectionBuilder("Char")
 
 public extension RuntimeABISpec {
     static let charFunctions: [RuntimeABIFunctionSpec] = [
-        charABI.nt("__kk_char_rangeTo", "startValue endValue"),
+        charABI.nt(RuntimeRangeFactory.charClosed.rawValue, "startValue endValue"),
         charABI.nt("kk_char_compareTo", "lhsRaw rhsRaw"),
         charABI.nt("__kk_char_unicode_category", "code"),
         charABI.nt("__kk_char_is_uppercase", "code"),
@@ -373,15 +373,34 @@ public extension RuntimeABISpec {
     ]
 }
 
+/// Runtime link identities of the concrete range factory ABI. These
+/// constructors return runtime handles, not the scalar bound representation.
+public enum RuntimeRangeFactory: String, CaseIterable, Sendable {
+    case intClosed = "__kk_op_rangeTo"
+    case intOpen = "__kk_op_rangeUntil"
+    case longClosed = "__kk_long_rangeTo"
+    case longOpen = "__kk_long_rangeUntil"
+    case charClosed = "__kk_char_rangeTo"
+    case charOpen = "__kk_char_rangeUntil"
+    case uintClosed = "__kk_uint_rangeTo"
+    case uintOpen = "__kk_uint_rangeUntil"
+    case ulongClosed = "__kk_ulong_rangeTo"
+    case ulongOpen = "__kk_op_ulong_rangeUntil"
+    case floatClosed = "__kk_float_rangeTo"
+    case floatOpen = "__kk_float_rangeUntil"
+    case doubleClosed = "__kk_double_rangeTo"
+    case doubleOpen = "__kk_double_rangeUntil"
+}
+
 private let rangeABI = RuntimeABISectionBuilder("Range")
 
 public extension RuntimeABISpec {
     static let rangeFunctions: [RuntimeABIFunctionSpec] = [
         rangeABI.nt("__kk_floating_range_endpoint_or_null", "rangeRaw endpoint"),
-        rangeABI.nt("__kk_double_rangeTo", "a b"),
-        rangeABI.nt("__kk_float_rangeTo", "a b"),
-        rangeABI.nt("__kk_double_rangeUntil", "a b"),
-        rangeABI.nt("__kk_float_rangeUntil", "a b"),
+        rangeABI.nt(RuntimeRangeFactory.doubleClosed.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.floatClosed.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.doubleOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.floatOpen.rawValue, "a b"),
         rangeABI.nt("__kk_double_range_start", "rangeRaw"),
         rangeABI.nt("__kk_double_range_endInclusive", "rangeRaw"),
         rangeABI.nt("__kk_float_range_start", "rangeRaw"),
@@ -397,12 +416,12 @@ public extension RuntimeABISpec {
         rangeABI.nt("__kk_floating_range_lessThanOrEquals_or_null", "rangeRaw a b"),
         rangeABI.th("__kk_double_coerceIn_range", "value rangeRaw outThrown"),
         rangeABI.th("__kk_float_coerceIn_range", "value rangeRaw outThrown"),
-        rangeABI.nt("__kk_op_rangeTo", "a b"),
-        rangeABI.nt("__kk_op_rangeUntil", "a b"),
-        rangeABI.nt("__kk_op_ulong_rangeUntil", "a b"),
-        rangeABI.nt("__kk_long_rangeUntil", "a b"),
-        rangeABI.nt("__kk_char_rangeUntil", "a b"),
-        rangeABI.nt("__kk_uint_rangeUntil", "a b"),
+        rangeABI.nt(RuntimeRangeFactory.intClosed.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.intOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.ulongOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.longOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.charOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.uintOpen.rawValue, "a b"),
         rangeABI.nt("__kk_op_downTo", "a b"),
         rangeABI.th("__kk_op_step", "rangeRaw stepVal outThrown"),
         rangeABI.nt("__kk_range_first", "rangeRaw"),
@@ -449,7 +468,7 @@ public extension RuntimeABISpec {
         rangeABI.th("__kk_uint_progression_fromClosedRange", "receiverRaw rangeStart rangeEnd step outThrown"),
         rangeABI.th("__kk_ulong_progression_fromClosedRange", "receiverRaw rangeStart rangeEnd step outThrown"),
         rangeABI.th("__kk_char_progression_fromClosedRange", "receiverRaw rangeStart rangeEnd step outThrown"),
-        rangeABI.nt("__kk_long_rangeTo", "lhs rhs"),
+        rangeABI.nt(RuntimeRangeFactory.longClosed.rawValue, "lhs rhs"),
         rangeABI.nt("__kk_long_range_step", "rangeRaw"),
         rangeABI.nt("__kk_long_range_iterator", "rangeRaw"),
         rangeABI.nt("__kk_long_range_toList", "rangeRaw"),
@@ -459,13 +478,13 @@ public extension RuntimeABISpec {
         rangeABI.th("__kk_long_range_map", "rangeRaw fnPtr closureRaw outThrown"),
         rangeABI.th("__kk_long_range_random", "rangeRaw outThrown"),
         rangeABI.th("__kk_long_range_random_random", "rangeRaw randomRaw outThrown"),
-        rangeABI.nt("__kk_uint_rangeTo", "lhs rhs"),
+        rangeABI.nt(RuntimeRangeFactory.uintClosed.rawValue, "lhs rhs"),
         rangeABI.nt("__kk_uint_downTo", "lhs rhs"),
         rangeABI.nt("__kk_uint_step", "rangeRaw stepValue"),
         rangeABI.nt("__kk_uint_range_iterator", "rangeRaw"),
         rangeABI.nt("__kk_uint_range_hasNext", "iterRaw"),
         rangeABI.nt("__kk_uint_range_next", "iterRaw"),
-        rangeABI.nt("__kk_ulong_rangeTo", "lhs rhs"),
+        rangeABI.nt(RuntimeRangeFactory.ulongClosed.rawValue, "lhs rhs"),
         rangeABI.nt("__kk_ulong_downTo", "lhs rhs"),
         rangeABI.nt("__kk_ulong_step", "rangeRaw stepValue"),
         rangeABI.th("__kk_char_range_step", "rangeRaw stepVal outThrown"),
