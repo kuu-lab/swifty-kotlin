@@ -1,11 +1,11 @@
 package kotlin.sequences
 
-import kotlin.collections.checkIndexOverflow
-
-public fun <S, T : S> Sequence<T>.runningReduce(operation: (S, T) -> S): Sequence<S> =
+@SinceKotlin("1.4")
+public fun <S, T : S> Sequence<T>.runningReduce(operation: (acc: S, T) -> S): Sequence<S> =
     runningReduceLazily<S, T>(indexed = false) { _, accumulator, value -> operation(accumulator, value) }
 
-public fun <S, T : S> Sequence<T>.runningReduceIndexed(operation: (Int, S, T) -> S): Sequence<S> =
+@SinceKotlin("1.4")
+public fun <S, T : S> Sequence<T>.runningReduceIndexed(operation: (index: Int, acc: S, T) -> S): Sequence<S> =
     runningReduceLazily<S, T>(indexed = true, operation = operation)
 
 private fun <S, T : S> Sequence<T>.runningReduceLazily(
@@ -47,7 +47,12 @@ private fun <S, T : S> Sequence<T>.runningReduceLazily(
                     return false
                 }
 
-                val currentIndex = if (started && indexed) checkIndexOverflow(index++) else 0
+                val currentIndex = if (started && indexed) {
+                    val current = index
+                    index += 1
+                    if (current < 0) throw ArithmeticException("Index overflow has happened.")
+                    current
+                } else 0
                 val value = iterator.next()
                 accumulator = if (started) operation(currentIndex, accumulator as S, value) else value
                 started = true
