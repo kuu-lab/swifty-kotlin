@@ -378,7 +378,21 @@ private fun caseIterablePredicatesMatchKotlinStdlib() {
     println(officialPredicateNonLocalReturnFromAny())
 }
 
+private fun caseCollectionToByteArray() {
+    val input = mutableListOf<Byte>(-128, 127)
+    val collection: Collection<Byte> = input
+    val snapshot = collection.toByteArray()
+    input[0] = 0
+    println(snapshot[0])
+    println(snapshot[1])
+    println(snapshot.size)
+    val empty: Collection<Byte> = emptyList()
+    println(empty.toByteArray().size)
+}
+
 fun main() {
+    println("[collection_to_byte_array]")
+    caseCollectionToByteArray()
     println("[iterable_predicates_match_kotlin_stdlib]")
     caseIterablePredicatesMatchKotlinStdlib()
     println("[map_null_aware_lookup_2_4]")

@@ -955,6 +955,17 @@ private fun caseNullableComparatorMethodReference() {
     println(comparator.compare(NullableComparatorRanked(1), null) == 1)
 }
 
+private fun List<Int>.binarySearchBy(tag: String): String = tag
+private fun caseDeclaredListBinarySearchBy() {
+    val values: List<Int> = listOf(1, 3, 5, 7)
+    val callback: (Int) -> Int = { it * 2 }
+    println(values.binarySearchBy(selector = callback, toIndex = 4, key = 10, fromIndex = 1))
+    println(values.binarySearchBy(key = 9, selector = callback))
+    val nullable: List<Int>? = null
+    println(nullable?.binarySearchBy(3) { it })
+    println(values.binarySearchBy(tag = "lexical"))
+}
+
 private fun case_list_binary_search_comparator() {
     val ascending = listOf(1, 3, 5, 7, 9)
     val descending = listOf(9, 7, 5, 3, 1)
@@ -4397,6 +4408,23 @@ private fun caseCodegenMutableIterablePredicateOperationsMutateRuntimeCollection
     val customValues = arrayListOf(1, 2, 3)
     println(PredicateTrackingIterable(customValues).removeAll { it == 2 })
     println(customValues)
+
+    val pairs = mutableSetOf(Pair(1, "a"), Pair(2, "b"), Pair(3, "c"))
+    val seen = mutableListOf<Int>()
+    println(pairs.retainAll { seen.add(it.first); it.second != "b" })
+    println(pairs)
+    println(seen)
+
+    val optional: MutableSet<Int>? = mutableSetOf(1, 2, 3)
+    println(optional?.retainAll(predicate = { it % 2 == 1 }))
+    println(optional)
+
+    val bulk: MutableSet<Int?> = linkedSetOf(1, null, 2)
+    println(bulk.removeAll(elements = sequenceOf(1, null)))
+    println(bulk.addAll(elements = arrayOf(3, null)))
+    println(bulk.retainAll(elements = sequenceOf(2, 3)))
+    println(bulk.removeAll(elements = listOf(2)))
+    println(bulk)
 }
 
 private fun caseCodegenMutableMapEntriesPredicateOperationsMutateMap() {
@@ -5958,6 +5986,19 @@ private fun caseComparableMaxOfThroughNativeArtifact() {
     println(maxOf("date", "banana", "apple", "cherry"))
 }
 
+private fun case_comparable_string_min_of_two_inferred_locals() {
+    val a = "banana"
+    val b = "apple"
+    println(minOf(a, b))
+}
+
+private fun case_comparable_string_min_of_three_inferred_locals() {
+    val a = "banana"
+    val b = "apple"
+    val c = "cherry"
+    println(minOf(a, b, c))
+}
+
 private fun caseCodegenCompilesComparableMinOfEdgeCases() {
     // 2-arg Comparable minOf
     println(minOf("banana", "apple"))
@@ -6381,6 +6422,25 @@ private fun caseMapContainsValueThroughDeclaration() {
     println(optional?.containsValue(value = 7))
 }
 
+private fun caseListFilterMapOutput() {
+    val result = listOf(1, 2, 3, 4)
+        .filter { it > 1 }
+        .map { it * 2 }
+        .joinToString("-")
+    println(result)
+}
+
+private fun caseListSortedOutput() {
+    val result = listOf(3, 1, 4, 1, 5)
+        .sorted()
+        .joinToString(",")
+    println(result)
+}
+
+private fun caseListIntJoinTransformOutput() {
+    println(listOf(1, 2, 3).joinToString("-", "[", "]") { it.toString() })
+}
+
 private class CollectionMarkerImpl : RandomAccess
 private class CollectionMarkerPlain
 private fun acceptsCollectionMarker(value: RandomAccess): Boolean = value is CollectionMarkerImpl
@@ -6393,7 +6453,16 @@ private fun caseRandomAccessMarkerNominalDeclaration() {
     println(isCollectionMarker(arrayListOf(1, 2)))
 }
 
+private fun caseMigratedDeferredStdlibInline() {
+    println(lazy { 5 }.value)
+    println(listOf(1, 2, 3).map { it * 2 })
+    println(run { 7 })
+}
+
 fun main() {
+    println("[migrated_deferred_stdlib_inline]")
+    caseMigratedDeferredStdlibInline()
+
     println("[random_access_marker_nominal_declaration]")
     caseRandomAccessMarkerNominalDeclaration()
     println("[map_null_aware_lookup_2_4]")
@@ -6412,6 +6481,12 @@ fun main() {
     caseDeclaredMapEntriesGetter()
     println("[declared_map_size_getter]")
     caseDeclaredMapSizeGetter()
+    println("[stdlib_list_filter_map_output]")
+    caseListFilterMapOutput()
+    println("[stdlib_list_sort_output]")
+    caseListSortedOutput()
+    println("[stdlib_list_int_join_transform_output]")
+    caseListIntJoinTransformOutput()
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")
@@ -6552,6 +6627,8 @@ fun main() {
     caseMutableSetBulkAddSourceDispatch()
     println("[list_binary_search_comparator]")
     case_list_binary_search_comparator()
+    println("[declared_list_binary_search_by]")
+    caseDeclaredListBinarySearchBy()
     println("[CompareByStringSelector]")
     caseCompareByStringSelector()
     println("[migrated_implicit_selectors_resolve]")
@@ -7157,6 +7234,10 @@ fun main() {
     caseCodegenCollectionOnEachRunsActionAndReturnsReceiver()
     println("[iterable_zip_transform_preserves_non_local_return]")
     caseIterableZipTransformPreservesNonLocalReturn()
+    println("[comparable_string_min_of_two_inferred_locals]")
+    case_comparable_string_min_of_two_inferred_locals()
+    println("[comparable_string_min_of_three_inferred_locals]")
+    case_comparable_string_min_of_three_inferred_locals()
     println("[codegen_compiles_comparable_min_of_edge_cases]")
     caseCodegenCompilesComparableMinOfEdgeCases()
     println("[comparable_max_of_through_native_artifact]")
