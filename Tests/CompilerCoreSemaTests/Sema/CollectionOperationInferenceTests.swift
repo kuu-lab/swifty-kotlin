@@ -476,3 +476,71 @@ struct CollectionPrimitiveArrayConversionTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }
+
+@Suite
+struct CollectionMinusElementResolutionTests {
+    @Test
+    func declaredOwnersPreserveCollectionResultShapes() throws {
+        let ctx = try semaContext(from: """
+        fun iterable(xs: Iterable<Int>): List<Int> = xs.minusElement(element = 1)
+        fun list(xs: List<Int>): List<Int> = xs.minusElement(1)
+        fun set(xs: Set<Int>): Set<Int> = xs.minusElement(1)
+        fun sequence(xs: Sequence<Int>): Sequence<Int> = xs.minusElement(1)
+        fun array(xs: Array<Int>): List<Int> = xs.minusElement(1)
+        """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(
+            named: "minusElement", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+        )
+        #expect(calls.count == 5)
+        var owners: [String: Int] = [:]
+        for call in calls {
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(callee))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(info) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected nominal declared minusElement receiver")
+                continue
+            }
+            let owner = try #require(sema.symbols.symbol(info.classSymbol))
+            owners[owner.fqName.map(ctx.interner.resolve).joined(separator: "."), default: 0] += 1
+        }
+        #expect(owners == [
+            "kotlin.collections.Iterable": 2,
+            "kotlin.collections.Set": 1,
+            "kotlin.sequences.Sequence": 1,
+            "kotlin.Array": 1,
+        ])
+    }
+
+    @Test
+    func noStdlibDoesNotInventMinusElement() throws {
+        let ctx = try semaContext(from: """
+        fun list(xs: List<Int>) = xs.minusElement(1)
+        fun sequence(xs: Sequence<Int>) = xs.minusElement(1)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2)
+    }
+
+    @Test
+    func localListExtensionWins() throws {
+        let ctx = try semaContext(from: """
+        fun <T> List<T>.minusElement(element: T): String = "local"
+        fun test(xs: List<Int>): String = xs.minusElement(1)
+        """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(
+            named: "minusElement", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+        )
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let file = try #require(sema.symbols.sourceFileID(for: callee))
+        #expect(ctx.sourceManager.origin(of: file) == .user)
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+    }
+}

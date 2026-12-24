@@ -314,6 +314,29 @@ public struct ContractConditionEffect: Equatable, Sendable, Codable, CustomStrin
 }
 
 extension SymbolTable {
+    func orderedEnumEntrySymbols(owner: SymbolID) -> [SemanticSymbol] {
+        let fieldOffsets = nominalLayout(for: owner)?.fieldOffsets ?? [:]
+        return children(of: owner)
+            .compactMap { symbol($0) }
+            .filter { enumOwnerSymbol(for: $0) == owner }
+            .sorted(by: {
+                let lhsDeclOffset = $0.declSite?.start.offset
+                let rhsDeclOffset = $1.declSite?.start.offset
+                if let lhsDeclOffset, let rhsDeclOffset, lhsDeclOffset != rhsDeclOffset {
+                    return lhsDeclOffset < rhsDeclOffset
+                }
+                if (lhsDeclOffset == nil) != (rhsDeclOffset == nil) {
+                    return lhsDeclOffset != nil
+                }
+                let lhsFieldOffset = fieldOffsets[$0.id] ?? Int.max
+                let rhsFieldOffset = fieldOffsets[$1.id] ?? Int.max
+                if lhsFieldOffset != rhsFieldOffset {
+                    return lhsFieldOffset < rhsFieldOffset
+                }
+                return $0.id.rawValue < $1.id.rawValue
+            })
+    }
+
     func enumOwnerSymbol(for entrySymbol: SemanticSymbol) -> SymbolID? {
         guard entrySymbol.kind == .field,
               delegateProperty(forStorageSymbol: entrySymbol.id) == nil,

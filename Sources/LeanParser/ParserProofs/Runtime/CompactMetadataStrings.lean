@@ -1,4 +1,4 @@
-import ParserProofs.CompactMetadataStrings
+import ParserProofs.CompactMetadataWire
 
 namespace ParserProofs.Runtime.CompactMetadataStrings
 

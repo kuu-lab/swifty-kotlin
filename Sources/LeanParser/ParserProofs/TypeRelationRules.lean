@@ -104,7 +104,7 @@ theorem nominal_refl :
     subtype ⟨[]⟩ 10 (.nominal 1 [] false) (.nominal 1 [] false) = .yes := rfl
 
 /-- Nullable-to-nonNull is rejected. -/
-theorem nullable_not_subtype_of_nonnull :
+theorem nominal_nullable_not_subtype_of_nonnull :
     subtype ⟨[]⟩ 10 (.nominal 1 [] true) (.nominal 1 [] false) = .no := rfl
 
 /-- Error types are excluded in both directions, even against themselves. -/
@@ -161,3 +161,147 @@ theorem var_refl_and_mismatch :
     ∧ subtype ⟨[]⟩ 10 (.var 0 true) (.var 0 false) = .no := ⟨rfl, rfl, rfl⟩
 
 end ParserProofs
+
+section
+
+-- KUU-4903: decomposition of a subtype constraint whose right-hand side is
+-- a type variable. The emitted constraint preserves the derivation source
+-- (blame) and selects the operand forms by the shapes of both sides.
+
+namespace ParserProofs
+
+/-- The shape of the subtype (left) side relevant to decomposition. -/
+inductive SubtypeShape where
+  /-- an uncaptured, non-rigid, non-null type parameter in scope -/
+  | typeParamNonNull
+  /-- any other type parameter form (captured, rigid, nullable, or out of scope) -/
+  | typeParamOther
+  /-- `Nothing?`, the type of `null` -/
+  | nothingNullable
+  /-- any other type -/
+  | other
+
+/-- The decomposition emitted for a variable on the right-hand side. -/
+inductive Decomposition where
+  /-- `subVariable <: variable` — both sides are variables -/
+  | varToVar
+  /-- `Nothing <: variable` — the bottom type as lower bound for nullable variables -/
+  | nothingToVar
+  /-- `nonNullSubtype <: variable` — the null-stripped subtype as lower bound -/
+  | nonNullSubtypeToVar
+  /-- `subtype <: variable` — the subtype as-is -/
+  | subtypeToVar
+
+/-- The decomposition decision for a constraint whose right side is an
+    uncaptured, non-rigid type parameter in scope, mirroring the first block
+    of `decomposeSubtypeConstraintImpl`. -/
+def decomposeToVariable (rightIsNullable : Bool) : SubtypeShape → Decomposition
+  | .typeParamNonNull => if rightIsNullable then .subtypeToVar else .varToVar
+  | .nothingNullable => if rightIsNullable then .nothingToVar else .subtypeToVar
+  | _ => if rightIsNullable then .nonNullSubtypeToVar else .subtypeToVar
+
+/-- Both sides non-null type parameters always decompose to the variable
+    inequality. -/
+theorem varvar_when_both_nonnull :
+    decomposeToVariable false .typeParamNonNull = .varToVar := rfl
+
+/-- `null` (type `Nothing?`) contributes the bottom type as the lower bound
+    of a nullable variable. -/
+theorem nothing_lower_bound_for_nullable :
+    decomposeToVariable true .nothingNullable = .nothingToVar := rfl
+
+/-- A non-null right-hand variable never receives the null-stripped form. -/
+theorem nonnull_right_never_stripped (shape : SubtypeShape) :
+    decomposeToVariable false shape ≠ .nonNullSubtypeToVar := by
+  cases shape <;> simp [decomposeToVariable]
+
+/-- The bottom-type lower bound is only emitted for nullable right-hand
+    variables with a `Nothing?` subtype. -/
+theorem nothing_only_for_nullable_nothing (shape : SubtypeShape) :
+    decomposeToVariable false shape ≠ .nothingToVar := by
+  cases shape <;> simp [decomposeToVariable]
+
+end ParserProofs
+
+end
+
+
+section
+
+-- KUU-4898: use-site projection subtyping. Star and invalid projections are
+-- settled structurally; matched in/out/invariant pairs query the type oracle
+-- in the direction their polarity dictates, and mismatched polarities are
+-- rejected so no substitution may widen the read/write allowance.
+
+namespace ParserProofs
+
+/-- The use-site projection shape (the payload type is the oracle's concern). -/
+inductive ProjectionKind where
+  | invariant
+  | out
+  | input  -- `in`
+  | star
+  | invalid
+  deriving DecidableEq
+
+/-- The oracle directions the comparison needs: forward is `left <: right`
+    on the payload types, backward the reverse. -/
+structure ProjectionOracle where
+  forward : Bool
+  backward : Bool
+
+/-- Acceptance for a matched pair of projections. -/
+def pairAccepted : ProjectionKind → ProjectionKind → ProjectionOracle → Bool
+  | .invariant, .invariant, oracle => oracle.forward && oracle.backward
+  | .invariant, .out, oracle => oracle.forward
+  | .invariant, .input, oracle => oracle.backward
+  | .out, .out, oracle => oracle.forward
+  | .input, .input, oracle => oracle.backward
+  | _, _, _ => false
+
+/-- Full projection subtyping mirroring `isProjectionSubtype`: a star target
+    accepts everything except an invalid source; invalid on either side is
+    rejected; a star source is rejected for non-star targets. -/
+def projectionSubtype (lhs rhs : ProjectionKind) (oracle : ProjectionOracle) : Bool :=
+  match rhs with
+  | .star => lhs != .invalid
+  | .invalid => false
+  | _ =>
+      match lhs with
+      | .star => false
+      | .invalid => false
+      | l => pairAccepted l rhs oracle
+
+/-- A star target admits any valid source. -/
+theorem star_target_admits (oracle : ProjectionOracle) :
+    projectionSubtype .invariant .star oracle = true ∧
+    projectionSubtype .out .star oracle = true ∧
+    projectionSubtype .input .star oracle = true := ⟨rfl, rfl, rfl⟩
+
+/-- An invalid source is never admitted, even by a star target. -/
+theorem invalid_source_rejected (rhs : ProjectionKind) (oracle : ProjectionOracle) :
+    projectionSubtype .invalid rhs oracle = false := by
+  cases rhs <;> rfl
+
+/-- Mismatched polarities are rejected: an `out` source cannot flow into an
+    `in` target regardless of the oracle. -/
+theorem polarity_mismatch_rejected (oracle : ProjectionOracle) :
+    projectionSubtype .out .input oracle = false ∧
+    projectionSubtype .input .out oracle = false := ⟨rfl, rfl⟩
+
+/-- Invariant-invariant requires both directions: either alone is
+    insufficient, preventing one-sided widening substitutions. -/
+theorem invariant_requires_both (forward backward : Bool) :
+    projectionSubtype .invariant .invariant ⟨forward, backward⟩ = (forward && backward) := rfl
+
+/-- The contravariant pair uses only the reversed oracle direction. -/
+theorem in_pair_uses_backward (forward backward : Bool) :
+    projectionSubtype .input .input ⟨forward, backward⟩ = backward := rfl
+
+/-- The covariant pair uses only the forward oracle direction. -/
+theorem out_pair_uses_forward (forward backward : Bool) :
+    projectionSubtype .out .out ⟨forward, backward⟩ = forward := rfl
+
+end ParserProofs
+
+end

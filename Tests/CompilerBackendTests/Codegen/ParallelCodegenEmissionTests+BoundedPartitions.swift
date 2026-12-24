@@ -111,7 +111,7 @@ extension ParallelCodegenEmissionTests {
 
             let split = try compileBoundedPartitionExecutable(
                 path, outputPath: directory.appendingPathComponent("split").path,
-                frontendFlags: ["codegen-parallel", "jobs=2", "codegen-partition-instructions=1"]
+                frontendFlags: ["codegen-parallel", "jobs=8", "codegen-jobs=2", "codegen-partition-instructions=1"]
             )
             #expect(split.generatedObjectPaths.count > 3)
             for objectPath in split.generatedObjectPaths {
@@ -132,6 +132,31 @@ extension ParallelCodegenEmissionTests {
     }
 
     @Test
+    func codegenWorkerCapLimitsNativePartitionsWithoutReducingFrontendJobs() throws {
+        let source = Self.boundedPartitionSource.replacingOccurrences(
+            of: " + Registry.base", with: " + Registry.base\n    println(total)"
+        )
+        try withTemporaryFile(contents: source) { path in
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+
+            for (cap, objectCount) in [(1, 1), (2, 3)] {
+                let ctx = try compileBoundedPartitionExecutable(
+                    path, outputPath: directory.appendingPathComponent("cap-\(cap)").path,
+                    frontendFlags: ["jobs=8", "codegen-parallel", "codegen-jobs=\(cap)"]
+                )
+                #expect(ctx.options.frontendJobs == 8)
+                #expect(ctx.options.codegenWorkers == cap)
+                #expect(ctx.generatedObjectPaths.count == objectCount)
+                let run = try CommandRunner.run(executable: ctx.options.outputPath, arguments: [])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "86")
+            }
+        }
+    }
+
+    @Test
     func startupReflectionInitializerNamesAreRecognized() {
         #expect(NativeEmitter.isStartupReflectionInitializer("__ctor_reflect_init_42"))
         #expect(!NativeEmitter.isStartupReflectionInitializer("__object_init_42"))
@@ -147,7 +172,7 @@ extension ParallelCodegenEmissionTests {
 
             let optimized = try compileBoundedPartitionExecutable(
                 path, outputPath: directory.appendingPathComponent("o2").path,
-                frontendFlags: ["codegen-parallel", "jobs=2"], optLevel: .O2
+                frontendFlags: ["codegen-parallel", "jobs=8", "codegen-jobs=2"], optLevel: .O2
             )
             #expect(optimized.generatedObjectPaths.count == 4)
             let optimizedRun = try CommandRunner.run(executable: optimized.options.outputPath, arguments: [])
@@ -173,7 +198,7 @@ extension ParallelCodegenEmissionTests {
                 options: CompilerOptions(
                     moduleName: "BoundedParLib", inputs: [libSourcePath], outputPath: libBase,
                     emit: .library, target: TargetTriple.hostDefault(),
-                    frontendFlags: ["codegen-parallel", "jobs=2", "codegen-partition-instructions=1"],
+                    frontendFlags: ["codegen-parallel", "jobs=8", "codegen-jobs=2", "codegen-partition-instructions=1"],
                     includeStdlib: false
                 ),
                 sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
@@ -182,6 +207,8 @@ extension ParallelCodegenEmissionTests {
             try LoweringPhase().run(libCtx)
             try CodegenPhase().run(libCtx)
 
+            #expect(libCtx.options.frontendJobs == 8)
+            #expect(libCtx.options.codegenWorkers == 2)
             let kklibDir = libBase + ".kklib"
             let manifestData = try Data(contentsOf: URL(fileURLWithPath: kklibDir).appendingPathComponent("manifest.json"))
             let manifest = try #require(JSONSerialization.jsonObject(with: manifestData) as? [String: Any])

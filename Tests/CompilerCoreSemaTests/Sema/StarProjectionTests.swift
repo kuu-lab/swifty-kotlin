@@ -25,6 +25,39 @@ struct StarProjectedFunctionTypeAliasTests {
 }
 
 @Suite
+struct ContravariantMemberPropertyReadTests {
+    @Test func projectedReadUsesUpperBoundsAndRetainsLegalWriting() throws {
+        let ctx = try semaContext(from: """
+        interface Named { val label: Int }
+        open class Node(val data: Int)
+        class NamedNode : Node(5), Named { override val label: Int = 1 }
+        class Box<T>(var value: T)
+        class Bounded<T>(val value: T) where T : Node, T : Named
+
+        fun read(box: Box<in String>): Any? = box.value
+        fun write(box: Box<in String>) { box.value = "safe" }
+        fun exact(box: Box<String>): String = box.value
+        fun out(box: Box<out String>): String = box.value
+        fun star(box: Box<*>): Any? = box.value
+        fun upperBounds(k: Bounded<in NamedNode>): Int = k.value.data + k.value.label
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func projectedReadCannotPromiseTheWriteType() throws {
+        let ctx = try semaContext(from: """
+        class Box<T>(var value: T)
+        fun readNarrow(box: Box<in String>): String = box.value
+        fun writeWrong(box: Box<in String>) { box.value = 7 }
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        let badLines = Set(ctx.errorDiagnostics.compactMap { d in
+            d.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+        })
+        #expect(badLines == [2, 3], "\(ctx.errorDiagnostics)")
+    }
+}
+
+@Suite
 struct StarProjectedMemberPropertyReadTests {
     @Test func boundedCovariantPropertyReadKeepsDeclaredUpperBound() throws {
         let ctx = makeContextWithoutStdlib("""

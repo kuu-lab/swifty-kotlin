@@ -1,0 +1,14 @@
+package kotlin
+
+import kotlin.internal.KsSymbolName
+
+// Use the existing floating-bit ABI conversions. Int.toDouble already has
+// a common Kotlin implementation; same-type identities remain primitive.
+@KsSymbolName("kk_int_to_float")
+public external fun Int.toFloat(): Float
+
+@KsSymbolName("kk_long_to_float")
+public external fun Long.toFloat(): Float
+
+@KsSymbolName("kk_long_to_double")
+public external fun Long.toDouble(): Double

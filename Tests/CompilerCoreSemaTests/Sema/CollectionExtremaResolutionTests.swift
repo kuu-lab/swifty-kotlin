@@ -27,6 +27,17 @@ struct CollectionExtremaResolutionTests {
     }
 
     @Test
+    func maxOfOrNullWithoutADeclarationIsUnresolved() throws {
+        _ = try semaContext(
+            from: """
+            fun probe(xs: List<Int>): Int? = xs.maxOfOrNull { it }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
     func floatingSelectorsResolveWithoutAContextualResultType() throws {
         _ = try semaContext(
             from: """

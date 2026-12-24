@@ -623,4 +623,62 @@ struct ExpressionAnnotationSemanticTests {
             }, "\(context.diagnostics.diagnostics)")
         }
     }
+    @Test func hiddenMemberDoesNotShadowApplicableExtension() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        class HiddenMember {
+            @Deprecated("binary bridge", level = DeprecationLevel.HIDDEN)
+            fun render(): Int = 99
+        }
+        fun HiddenMember.render(): String = "extension"
+
+        class VisibleMember { fun render(): Int = 3 }
+        fun VisibleMember.render(): String = "extension"
+
+        fun fromExtension(receiver: HiddenMember): String = receiver.render()
+        fun fromMember(receiver: VisibleMember): Int = receiver.render()
+        """, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let chosen = sema.bindings.callBindings.values.compactMap { sema.symbols.symbol($0.chosenCallee) }
+            .filter { ctx.interner.resolve($0.name) == "render" }
+        #expect(Set(chosen.map { $0.fqName.map(ctx.interner.resolve).joined(separator: ".") }) ==
+            ["sample.render", "sample.VisibleMember.render"])
+    }
+
+    @Test func hiddenMemberRetainsDiagnosticWithoutApplicableExtension() throws {
+        let ctx = makeContextFromSource("""
+        package sample
+        class HiddenMember {
+            @Deprecated("binary bridge", level = DeprecationLevel.HIDDEN)
+            fun render(): Int = 99
+        }
+        fun HiddenMember.render(required: Int): Int = required
+        fun report(receiver: HiddenMember): Int = receiver.render()
+        """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-DEPRECATED"])
+    }
+
+    @Test func hiddenMemberRetainsDiagnosticWithWrongTypeOrHiddenExtension() throws {
+        for alternative in [
+            "fun HiddenMember.render(value: String): Int = 1",
+            "@Deprecated(\"hidden extension\", level = DeprecationLevel.HIDDEN) fun HiddenMember.render(value: Int): Int = 1",
+        ] {
+            let ctx = makeContextFromSource("""
+            package sample
+            class HiddenMember {
+                @Deprecated("binary bridge", level = DeprecationLevel.HIDDEN)
+                fun render(value: Int): Int = 99
+            }
+            \(alternative)
+            fun report(receiver: HiddenMember): Int = receiver.render(1)
+            """, includeStdlib: false)
+            try runSema(ctx)
+            let diagnostic = try #require(ctx.errorDiagnostics.first)
+            #expect(ctx.errorDiagnostics.count == 1)
+            #expect(diagnostic.code == "KSWIFTK-SEMA-DEPRECATED")
+            #expect(diagnostic.message.contains("binary bridge"))
+        }
+    }
 }

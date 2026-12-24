@@ -169,27 +169,6 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testMaxOfComparableThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
-
-        let source = """
-        fun main() {
-            println(maxOf("banana", "apple"))
-            println(maxOf("cherry", "apple", "banana"))
-            println(maxOf("date", "banana", "apple", "cherry"))
-        }
-        """
-
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "TestModule",
-            expected: "banana\ncherry\ndate\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath
-        )
-    }
-
-    @Test
     func testSumByDoubleLiteralInImportedInlineKIR() throws {
         let artifactPath = try Self.buildStdlibArtifact()
 

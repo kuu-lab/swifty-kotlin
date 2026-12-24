@@ -1,4 +1,4 @@
-import ParserProofs.LSPCodeActionFilter
+import ParserProofs.LSPRequestPlans
 
 namespace ParserProofs.Runtime.LSPCodeActionRequestRange
 

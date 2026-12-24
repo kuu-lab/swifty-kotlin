@@ -581,6 +581,10 @@ func recordRetainedBoxManagedHeapFieldsLocked(_ box: AnyObject, owner: UInt, sta
         if state.heapObjects[capture] != nil || state.objectPointers.contains(capture) {
             state.retainedObjectHeapFields[owner] = [-1: capture]
         }
+    } else if let sequence = box as? RuntimeSequenceBox {
+        recordDelegatedSequenceReferencesLocked(sequence.delegatedSourceReferences, owner: owner, state: &state)
+    } else if let iterator = box as? RuntimeSequenceIteratorBox {
+        recordDelegatedSequenceReferencesLocked(iterator.delegatedSourceReferences, owner: owner, state: &state)
     } else if let pair = box as? RuntimePairBox {
         recordRetainedBoxManagedHeapValuesLocked(
             [pair.firstValue, pair.secondValue], owner: owner, state: &state
@@ -613,6 +617,23 @@ func recordRetainedBoxManagedHeapFieldsLocked(_ box: AnyObject, owner: UInt, sta
             state.tracedObjectReferences.removeValue(forKey: owner)
             state.tracedResultGenerations.removeValue(forKey: owner)
         }
+    }
+}
+
+private func recordDelegatedSequenceReferencesLocked(
+    _ references: [Int], owner: UInt, state: inout GCState
+) {
+    var fields: [Int: UInt] = [:]
+    for (index, raw) in references.enumerated() {
+        let child = UInt(bitPattern: raw)
+        if state.heapObjects[child] != nil || state.objectPointers.contains(child) {
+            fields[index] = child
+        }
+    }
+    if fields.isEmpty {
+        state.retainedObjectHeapFields.removeValue(forKey: owner)
+    } else {
+        state.retainedObjectHeapFields[owner] = fields
     }
 }
 

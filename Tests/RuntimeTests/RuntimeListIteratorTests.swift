@@ -37,6 +37,12 @@ final class RuntimeListIteratorTests {
         return kk_list_iterator(listHandle)
     }
 
+    private func expectPreviousExhausted(_ iter: Int) {
+        var thrown = 123
+        #expect(kk_list_iterator_previous(iter, &thrown) == 0)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NoSuchElementException")
+    }
+
     // MARK: - Basic Functionality Tests
 
     @Test
@@ -135,12 +141,11 @@ final class RuntimeListIteratorTests {
     }
 
     @Test
-    func testPreviousReturnsZeroOnEmptyList() {
+    func testPreviousThrowsOnEmptyList() {
         let iterHandle = makeListIterator([])
 
-        // previous() on empty list should return 0 (null)
-        let prevResult = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult == 0)
+        // Exhaustion is an exception, not a successful zero element.
+        expectPreviousExhausted(iterHandle)
     }
 
     @Test
@@ -154,7 +159,7 @@ final class RuntimeListIteratorTests {
     }
 
     @Test
-    func testPreviousReturnsZeroOnSingleElement() {
+    func testPreviousReturnsSingleElement() {
         let iterHandle = makeListIterator([42])
 
         // After consuming the single element, previous() should return 42
@@ -172,8 +177,7 @@ final class RuntimeListIteratorTests {
         #expect(result1 == 0) // kk_box_bool(0) == 0
 
         // Even after calling previous() at start, should still be false
-        let prevResult = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult == 0)
+        expectPreviousExhausted(iterHandle)
         let result2 = kk_list_iterator_hasPrevious(iterHandle)
         #expect(result2 == 0) // kk_box_bool(0) == 0
     }
@@ -274,8 +278,7 @@ final class RuntimeListIteratorTests {
         // No more previous elements
         let result2 = kk_list_iterator_hasPrevious(iterHandle)
         #expect(result2 == 0) // Should be false after exhausting all previous elements
-        let prevResult4 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult4 == 0)
+        expectPreviousExhausted(iterHandle)
 
         // But we should still be able to go forward if there are more elements
         // At beginning, hasNext should be true
@@ -291,8 +294,7 @@ final class RuntimeListIteratorTests {
         // At beginning, no previous
         let result1 = kk_list_iterator_hasPrevious(iterHandle)
         #expect(result1 == 0)
-        let prevResult1 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult1 == 0)
+        expectPreviousExhausted(iterHandle)
 
         #expect(kk_list_iterator_next(iterHandle) == 10)
 
@@ -305,8 +307,7 @@ final class RuntimeListIteratorTests {
         // After going back to beginning, no more previous
         let result3 = kk_list_iterator_hasPrevious(iterHandle)
         #expect(result3 == 0) // kk_box_bool(0) == 0
-        let prevResult3 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult3 == 0)
+        expectPreviousExhausted(iterHandle)
     }
 
     @Test
@@ -347,10 +348,41 @@ final class RuntimeListIteratorTests {
         #expect(prevResult3 == 10)
         let result8 = kk_list_iterator_hasPrevious(iterHandle)
         #expect(result8 == 0) // Should be false after returning to start
-        let prevResult4 = kk_list_iterator_previous(iterHandle)
-        #expect(prevResult4 == 0) // Should return 0 when no previous
+        expectPreviousExhausted(iterHandle)
         let result9 = kk_list_iterator_hasPrevious(iterHandle)
         #expect(result9 == 0) // Should still be false
+    }
+
+    @Test
+    func testPreviousDirectAndInterfaceChannelsRejectConcurrentModification() throws {
+        let list = makeList([0, 7])
+        let cursor = kk_list_iterator(list)
+        var thrown = 123
+        #expect(kk_list_iterator_next(cursor, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(kk_list_iterator_previous(cursor, &thrown) == 0)
+        #expect(thrown == 0) // zero is a legitimate element
+        expectPreviousExhausted(cursor)
+        #expect(kk_list_iterator_next(cursor, &thrown) == 0)
+        #expect(kk_list_iterator_next(cursor, &thrown) == 7)
+        #expect(kk_list_iterator_previous(cursor, &thrown) == 7)
+        #expect(thrown == 0)
+        _ = kk_mutable_list_add(list, 9, &thrown)
+        #expect(thrown == 0)
+        let index = kk_list_iterator_nextIndex(cursor)
+        #expect(kk_list_iterator_previous(cursor, &thrown) == runtimeExceptionCaughtSentinel)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.ConcurrentModificationException")
+        #expect(kk_list_iterator_nextIndex(cursor) == index)
+        let interfaceID = Int(runtimeStableNominalTypeID(fqName: "kotlin.collections.ListIterator"))
+        let previousPtr = kk_itable_lookup_dynamic(cursor, interfaceID, 3)
+        try #require(previousPtr != 0)
+        let previous = unsafeBitCast(previousPtr, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
+        #expect(previous(cursor, &thrown) == runtimeExceptionCaughtSentinel)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.ConcurrentModificationException")
+        #expect(kk_list_iterator_nextIndex(cursor) == index)
+        let empty = makeListIterator([])
+        #expect(previous(empty, &thrown) == 0)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NoSuchElementException")
     }
 
     // MARK: - Integration Tests
