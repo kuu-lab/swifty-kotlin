@@ -31,3 +31,15 @@ fun abstractMapSurface(
     valuesView.contains(amount)
     return size
 }
+
+fun readMap(values: Map<String, Int?>): Int? {
+    values["missing"]
+    values.containsKey("missing")
+    values.containsValue(null)
+    values.entries
+    values.keys
+    values.values
+    values.isEmpty()
+    values.hashCode()
+    return values["value"]
+}
