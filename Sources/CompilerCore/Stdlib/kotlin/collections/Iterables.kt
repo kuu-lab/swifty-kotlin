@@ -125,12 +125,6 @@ public fun <T> Iterable<T>.toSortedSet(comparator: Comparator<in T>): java.util.
     return result
 }
 
-@IgnorableReturnValue
-public fun <T, C : MutableCollection<in T>> Iterable<T>.toCollection(destination: C): C {
-    for (element in this) destination.add(element)
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <T, K, V> Iterable<T>.associate(transform: (T) -> Pair<K, V>): Map<K, V> {
     val result = mutableMapOf<K, V>()
