@@ -48,6 +48,9 @@ operations = [
         ("CallableConflictFFI", [
             ["incoming", "UInt8"], ["existing", "UInt8"], ["context", "UInt8"],
         ], ["comparison", "UInt8"]),
+        ("LSPReferenceSymbol", [
+            ["identifier", "UInt8"], ["call", "UInt8"], ["callableTarget", "UInt8"], ["callableValue", "UInt8"],
+        ], ["source", "UInt8"]),
         *( (feature, [
             ["count", "UInt8"], ["first", "UInt8"], ["second", "UInt8"],
             ["third", "UInt8"], ["fourth", "UInt8"], ["fifth", "UInt8"],
@@ -59,7 +62,7 @@ text = (out / "TypedScalar.c").read_text()
 wide = re.findall(r"^extern uint64_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 narrow = re.findall(r"^extern uint16_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 small = re.findall(r"^extern uint8_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
-assert (len(wide), len(narrow), len(small)) == (3, 4, 4)
+assert (len(wide), len(narrow), len(small)) == (3, 5, 4)
 
 # The historical ABI is a pinned contract, not an alias of the wider generated ABI.
 broken = copy.deepcopy(operations)
@@ -100,6 +103,7 @@ int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t);
 uint8_t kswiftk_lean_parser_klib_external_constructor_argument_storage(uint8_t, uint8_t);
 uint8_t kswiftk_lean_property_reference_get_delegate_plan(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 uint8_t kswiftk_lean_parser_callable_conflict_comparison(uint8_t, uint8_t, uint8_t);
+uint8_t kswiftk_lean_lsp_reference_symbol(uint8_t, uint8_t, uint8_t, uint8_t);
 uint64_t kswiftk_lean_parser_scan_unicode_escape(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 uint64_t kswiftk_lean_parser_scan_utf8_scalar(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 #include "TypedScalar.c"
@@ -113,6 +117,8 @@ static uint16_t bodyResult;
 static uint16_t storageResult;
 
 static uint16_t callableResult;
+
+static uint16_t referenceResult;
 
 static uint64_t scanResult;
 
@@ -183,6 +189,12 @@ uint16_t {narrow[3]}(uint8_t incoming, uint8_t existing, uint8_t context) {{
     return callableResult;
 }}
 
+uint16_t {narrow[4]}(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {{
+    assert(a == 0 && b == 2 && c == UINT8_MAX && d == 1);
+    ++calls;
+    return referenceResult;
+}}
+
 uint64_t {wide[1]}(uint8_t count, uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t e) {{
     assert(count == 5 && a == 255 && b == 1 && c == 2 && d == 3 && e == 4);
     ++calls;
@@ -214,6 +226,7 @@ int main(void) {{
     assert(kswiftk_lean_parser_klib_external_constructor_argument_storage(2, UINT8_MAX) == UINT8_MAX);
     assert(kswiftk_lean_property_reference_get_delegate_plan(1, 255, 2, 3, 1, 4, 5) == UINT8_MAX);
     assert(kswiftk_lean_parser_callable_conflict_comparison(65, UINT8_MAX, 7) == UINT8_MAX);
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == UINT8_MAX);
     checkByteScans(UINT64_MAX);
     assert(calls == 0);
     prepared = true;
@@ -244,13 +257,18 @@ int main(void) {{
     callableResult = UINT16_MAX;
     assert(kswiftk_lean_parser_callable_conflict_comparison(65, UINT8_MAX, 7) == UINT8_MAX);
     assert(calls == 17);
+    referenceResult = 2;
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == 2);
+    referenceResult = UINT16_MAX;
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == UINT8_MAX);
+    assert(calls == 19);
     scanResult = 0x01020304;
     checkByteScans(0x01020304);
     scanResult = 0;
     checkByteScans(0);
     scanResult = UINT64_MAX;
     checkByteScans(UINT64_MAX);
-    assert(calls == 23);
+    assert(calls == 25);
 }}
 """)
 PY

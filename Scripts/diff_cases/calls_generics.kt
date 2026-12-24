@@ -2006,6 +2006,16 @@ fun main() {
     caseMigratedTopLevelStringReferences()
     println("[top_level_overloaded]")
     caseMigratedTopLevelOverloadedReferences()
+    println("[fixture_inference_pcla_builder_callable_reference_safe_call]")
+    caseFixturePclaBuilderCallableReferenceSafeCall()
+    println("[fixture_inference_pcla_builder_nested_generic_call]")
+    caseFixturePclaBuilderNestedGenericCall()
+    println("[fixture_inference_pcla_source_sink_generic_function_call]")
+    caseFixturePclaSourceSinkGenericFunctionCall()
+    println("[fixture_inference_pcla_type_info_source_builder_parameters]")
+    caseFixturePclaTypeInfoSourceBuilderParameters()
+    println("[fixture_inference_pcla_type_info_source_builder_receivers]")
+    caseFixturePclaTypeInfoSourceBuilderReceivers()
 }
 
 
@@ -2040,4 +2050,140 @@ private fun caseLLVMJvmOverloadsDefaultStub() {
     val greeter = LLVMOverloadsGreeter()
     println(greeter.greet())
     println(greeter.greet("Hi"))
+}
+
+
+@OptIn(ExperimentalStdlibApi::class)
+fun fixturePclaBuilderCallableReferenceSafeCallTest(s: String?): Int {
+    val list = buildList {
+        s?.let(::add)
+    }
+    return list.size
+}
+
+fun fixturePclaBuilderCallableReferenceSafeCallBox(): String {
+    return when (fixturePclaBuilderCallableReferenceSafeCallTest("hello")) {
+        1 -> "OK"
+        else -> "Error"
+    }
+}
+
+private fun caseFixturePclaBuilderCallableReferenceSafeCall() {
+    println(fixturePclaBuilderCallableReferenceSafeCallBox())
+}
+
+// KUU-2925: A generic call using the builder receiver in the alternate branch
+// must not corrupt the PCLA receiver used by the successful yield branch.
+class FixturePclaBuilderNestedGenericCallBuildee<CT> {
+    var r: CT? = null
+    fun yield(arg: CT) {
+        r = arg
+    }
+}
+
+fun <FT> fixturePclaBuilderNestedGenericCallBuild(instructions: FixturePclaBuilderNestedGenericCallBuildee<FT>.() -> Unit): FixturePclaBuilderNestedGenericCallBuildee<FT> {
+    return FixturePclaBuilderNestedGenericCallBuildee<FT>().apply(instructions)
+}
+
+class FixturePclaBuilderNestedGenericCallLogger {
+    fun error() {
+        throw RuntimeException("")
+    }
+}
+
+fun <T> fixturePclaBuilderNestedGenericCallLogger(arg: T): FixturePclaBuilderNestedGenericCallLogger = FixturePclaBuilderNestedGenericCallLogger()
+
+private fun caseFixturePclaBuilderNestedGenericCall() {
+    val b = fixturePclaBuilderNestedGenericCallBuild {
+        if ("".hashCode() == 0) {
+            yield("OK")
+        } else {
+            fixturePclaBuilderNestedGenericCallLogger(this).error()
+        }
+    }
+    println(b.r ?: "fail")
+}
+
+fun fixturePclaSourceSinkGenericFunctionCallBox(): String {
+    fixturePclaSourceSinkGenericFunctionCallTestYield()
+    fixturePclaSourceSinkGenericFunctionCallTestMaterialize()
+    return "OK"
+}
+
+fun fixturePclaSourceSinkGenericFunctionCallTestYield() {
+    val arg: FixturePclaSourceSinkGenericFunctionCallUserKlass = FixturePclaSourceSinkGenericFunctionCallUserKlass()
+    fixturePclaSourceSinkGenericFunctionCallBuild {
+        yield(fixturePclaSourceSinkGenericFunctionCallId(arg))
+    }
+}
+
+fun fixturePclaSourceSinkGenericFunctionCallTestMaterialize() {
+    fun consume(arg: FixturePclaSourceSinkGenericFunctionCallUserKlass) {}
+    fixturePclaSourceSinkGenericFunctionCallBuild {
+        consume(fixturePclaSourceSinkGenericFunctionCallId(materialize()))
+    }
+}
+
+class FixturePclaSourceSinkGenericFunctionCallBuildee<CT> {
+    fun yield(arg: CT) {}
+    fun materialize(): CT = FixturePclaSourceSinkGenericFunctionCallUserKlass() as CT
+}
+
+fun <FT> fixturePclaSourceSinkGenericFunctionCallBuild(instructions: FixturePclaSourceSinkGenericFunctionCallBuildee<FT>.() -> Unit): FixturePclaSourceSinkGenericFunctionCallBuildee<FT> =
+    FixturePclaSourceSinkGenericFunctionCallBuildee<FT>().apply(instructions)
+
+class FixturePclaSourceSinkGenericFunctionCallUserKlass
+
+fun <T> fixturePclaSourceSinkGenericFunctionCallId(arg: T): T = arg
+
+private fun caseFixturePclaSourceSinkGenericFunctionCall() {
+    println(fixturePclaSourceSinkGenericFunctionCallBox())
+}
+
+fun fixturePclaTypeInfoSourceBuilderParametersBox(): String {
+    fixturePclaTypeInfoSourceBuilderParametersTestYield()
+    return "OK"
+}
+
+fun fixturePclaTypeInfoSourceBuilderParametersTestYield() {
+    fixturePclaTypeInfoSourceBuilderParametersBuild {
+        yield(it)
+    }
+}
+
+class FixturePclaTypeInfoSourceBuilderParametersBuildee<CT> {
+    fun yield(arg: CT) {}
+}
+
+fun <FT> fixturePclaTypeInfoSourceBuilderParametersBuild(instructions: FixturePclaTypeInfoSourceBuilderParametersBuildee<FT>.(FixturePclaTypeInfoSourceBuilderParametersUserKlass) -> Unit): FixturePclaTypeInfoSourceBuilderParametersBuildee<FT> =
+    FixturePclaTypeInfoSourceBuilderParametersBuildee<FT>().apply { this.instructions(FixturePclaTypeInfoSourceBuilderParametersUserKlass()) }
+
+class FixturePclaTypeInfoSourceBuilderParametersUserKlass
+
+private fun caseFixturePclaTypeInfoSourceBuilderParameters() {
+    println(fixturePclaTypeInfoSourceBuilderParametersBox())
+}
+
+fun fixturePclaTypeInfoSourceBuilderReceiversBox(): String {
+    fixturePclaTypeInfoSourceBuilderReceiversTestYield()
+    return "OK"
+}
+
+fun fixturePclaTypeInfoSourceBuilderReceiversTestYield() {
+    fixturePclaTypeInfoSourceBuilderReceiversBuild {
+        it.yield(this)
+    }
+}
+
+class FixturePclaTypeInfoSourceBuilderReceiversBuildee<CT> {
+    fun yield(arg: CT) {}
+}
+
+fun <FT> fixturePclaTypeInfoSourceBuilderReceiversBuild(instructions: FixturePclaTypeInfoSourceBuilderReceiversUserKlass.(FixturePclaTypeInfoSourceBuilderReceiversBuildee<FT>) -> Unit): FixturePclaTypeInfoSourceBuilderReceiversBuildee<FT> =
+    FixturePclaTypeInfoSourceBuilderReceiversBuildee<FT>().apply { FixturePclaTypeInfoSourceBuilderReceiversUserKlass().instructions(this) }
+
+class FixturePclaTypeInfoSourceBuilderReceiversUserKlass
+
+private fun caseFixturePclaTypeInfoSourceBuilderReceivers() {
+    println(fixturePclaTypeInfoSourceBuilderReceiversBox())
 }
