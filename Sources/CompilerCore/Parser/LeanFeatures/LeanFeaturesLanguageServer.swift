@@ -204,11 +204,7 @@ package enum LeanLSPHoverMarkdown {
 // MARK: - LSPProtocolSupport
 
 package enum LeanLSPReferenceSymbol {
-    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt8
-
-    private static let entry = LeanParser.featureSymbol(
-        "kswiftk_lean_lsp_reference_symbol", as: Entry.self
-    )
+    private static let entry = LSPReferenceSymbolScalar(resolve: LeanParser.resolveFeatureSymbol)
 
     package static func select(
         identifier: SymbolID?,
@@ -218,12 +214,14 @@ package enum LeanLSPReferenceSymbol {
     ) -> SymbolID? {
         guard let entry else { preconditionFailure("Lean LSP reference selection is unavailable") }
 
-        switch entry(
-            identifier == nil ? 0 : 1,
-            call == nil ? 0 : 1,
-            callableTarget == nil ? 0 : 1,
-            callableValue == nil ? 0 : 1
-        ) {
+        guard let result = entry.call(LSPReferenceSymbolInput(
+            identifier: identifier == nil ? 0 : 1,
+            call: call == nil ? 0 : 1,
+            callableTarget: callableTarget == nil ? 0 : 1,
+            callableValue: callableValue == nil ? 0 : 1
+        )) else { preconditionFailure("Lean LSP reference selection returned an invalid result") }
+
+        switch result.source {
         case 0: return nil
         case 1: return identifier
         case 2: return call
