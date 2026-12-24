@@ -1242,6 +1242,61 @@ private fun case_list_unbound_property_reference() {
     println(mutableSize.get(mutableListOf(1, 2, 3)))
 }
 
+private fun primitiveQuantifierSignedEscape(values: IntArray): String {
+    values.all { if (it == 2) return "signed:$it"; true }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun primitiveQuantifierUnsignedEscape(values: ULongArray): String {
+    values.none { if (it == ULong.MAX_VALUE) return "unsigned:$it"; false }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayPredicateQuantifiers() {
+    val bytes = byteArrayOf(-128, 127)
+    println("${bytes.any(predicate = { it > 0 })}:${bytes.all { it > 0 }}:${bytes.none { it > 0 }}")
+    val shorts = shortArrayOf(-32768, 32767)
+    println("${shorts.any(predicate = { it > 0 })}:${shorts.all { it > 0 }}:${shorts.none { it > 0 }}")
+    val ints = intArrayOf(Int.MIN_VALUE, 2, Int.MAX_VALUE)
+    println("${ints.any(predicate = { it > 0 })}:${ints.all { it > 0 }}:${ints.none { it > 0 }}")
+    val longs = longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE)
+    println("${longs.any(predicate = { it > 0L })}:${longs.all { it > 0L }}:${longs.none { it > 0L }}")
+    val floats = floatArrayOf(-0.0f, 0.0f, 2.0f)
+    println("${floats.any(predicate = { it > 0f })}:${floats.all { it > 0f }}:${floats.none { it > 0f }}")
+    val doubles = doubleArrayOf(-0.0, 0.0, 2.0)
+    println("${doubles.any(predicate = { it > 0.0 })}:${doubles.all { it > 0.0 }}:${doubles.none { it > 0.0 }}")
+    val booleans = booleanArrayOf(true, false)
+    println("${booleans.any(predicate = { it })}:${booleans.all { it }}:${booleans.none { it }}")
+    val chars = charArrayOf('a', 'z')
+    println("${chars.any(predicate = { it == 'z' })}:${chars.all { it == 'z' }}:${chars.none { it == 'z' }}")
+    val ubytes = ubyteArrayOf(0u, UByte.MAX_VALUE)
+    println("${ubytes.any(predicate = { it > 0u })}:${ubytes.all { it > 0u }}:${ubytes.none { it > 0u }}")
+    val ushorts = ushortArrayOf(0u, UShort.MAX_VALUE)
+    println("${ushorts.any(predicate = { it > 0u })}:${ushorts.all { it > 0u }}:${ushorts.none { it > 0u }}")
+    val uints = uintArrayOf(0u, UInt.MAX_VALUE)
+    println("${uints.any(predicate = { it > 0u })}:${uints.all { it > 0u }}:${uints.none { it > 0u }}")
+    val ulongs = ulongArrayOf(0uL, ULong.MAX_VALUE)
+    println("${ulongs.any(predicate = { it > 0uL })}:${ulongs.all { it > 0uL }}:${ulongs.none { it > 0uL }}")
+    var order = ""
+    println(ints.any { order += "$it;"; it == 2 })
+    println(order)
+    order = ""
+    println(ints.all { order += "$it;"; it < 0 })
+    println(order)
+    order = ""
+    println(ints.none { order += "$it;"; it == 2 })
+    println(order)
+    println(primitiveQuantifierSignedEscape(ints))
+    println(primitiveQuantifierUnsignedEscape(ulongs))
+    println(byteArrayOf().any { error("unexpected callback") })
+    println(ubyteArrayOf().all { error("unexpected callback") })
+    println(longArrayOf().none { error("unexpected callback") })
+    val absent: IntArray? = null
+    println(absent?.all { error("unexpected callback") })
+}
+
 private fun case_list_unzip() {
     // Zip lists of different lengths (truncates to shorter)
     val long = listOf(1, 2, 3, 4, 5)
@@ -1961,6 +2016,8 @@ fun main() {
     case_list_unbound_property_reference()
     println("[map_sequence_view]")
     case_map_sequence_view()
+    println("[primitive_array_predicate_quantifiers]")
+    casePrimitiveArrayPredicateQuantifiers()
     println("[list_unzip]")
     case_list_unzip()
     println("[unzip_array_iterable_sequence]")
