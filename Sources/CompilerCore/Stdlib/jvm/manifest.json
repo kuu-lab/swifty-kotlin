@@ -23,6 +23,7 @@
     "kotlin/collections/ArrayRightReductions.kt",
     "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
+    "kotlin/collections/ArrayNumericAggregates.kt",
     "kotlin/OptIn.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
@@ -1459,6 +1460,13 @@
       "virtualPath": "<kswiftk-jvm>/text-indexing.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayNumericAggregates.kt",
+      "virtualPath": "<kswiftk-jvm>/array-numeric-aggregates-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/CollectionAggregates.kt",
