@@ -52,6 +52,15 @@ public class AtomicInt private constructor() {
     public fun getAndAdd(delta: Int): Int =
         __kkAtomicIntFetchAndAdd(delta)
 
+    public fun fetchAndAdd(delta: Int): Int =
+        __kkAtomicIntFetchAndAdd(delta)
+
+    public fun fetchAndIncrement(): Int =
+        __kkAtomicIntFetchAndAdd(1)
+
+    public fun fetchAndDecrement(): Int =
+        __kkAtomicIntFetchAndAdd(-1)
+
     public fun getAndDecrement(): Int =
         getAndAdd(-1)
 
