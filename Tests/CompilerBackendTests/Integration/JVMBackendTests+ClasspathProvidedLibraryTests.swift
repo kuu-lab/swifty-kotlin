@@ -49,6 +49,51 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func javaWorkManagerLookalikeRemainsAnOrdinaryStaticMethod() throws {
+        try withWorkspace { root in
+            let fixtures = [
+                "OneTimeWorkRequest.java": """
+                package androidx.work;
+                public final class OneTimeWorkRequest {
+                    public static final class Builder {
+                        private final Class<?> type;
+                        public Builder(Class<?> type) { this.type = type; }
+                        public String marker() { return type.getSimpleName(); }
+                    }
+                }
+                """,
+                "OneTimeWorkRequestKt.java": """
+                package androidx.work;
+                public final class OneTimeWorkRequestKt {
+                    public static OneTimeWorkRequest.Builder OneTimeWorkRequestBuilder() {
+                        return new OneTimeWorkRequest.Builder(String.class);
+                    }
+                }
+                """,
+                "ListenableWorker.java": "package androidx.work; public abstract class ListenableWorker {}",
+            ]
+            for (name, source) in fixtures {
+                try source.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            let compiled = try jvmTool("javac", ["--release", "8", "-d", "deps"] + fixtures.keys.sorted(), root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            _ = try jvmTool("jar", ["cf", "deps.jar", "-C", "deps", "."], root: root)
+            let dependency = root.appendingPathComponent("deps.jar")
+            let index = try JVMClasspathIndex.load([dependency.path])
+            #expect(index.oneTimeWorkRequestConstructor == nil)
+            let source = """
+            import androidx.work.OneTimeWorkRequestKt
+            fun main() {
+                println(OneTimeWorkRequestKt.OneTimeWorkRequestBuilder().marker())
+            }
+            """
+            let runtime = try m11Runtime()
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], mode: .jvmClass,
+                                   classpath: [dependency.path] + runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: "String\n", expectEmptyStderr: true)
+        }
+    }
+
+    @Test
     func importedWorkManagerBuilderKeepsConcreteWorkerAndRequest() throws {
         let own = try ownStdlibLibrary()
         try withWorkspace { root in
