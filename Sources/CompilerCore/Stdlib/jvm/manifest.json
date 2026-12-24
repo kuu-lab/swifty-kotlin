@@ -32,6 +32,7 @@
     "kotlin/collections/MapFirstNotNull/Maps.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
+    "kotlin/sequences/SequenceWithIndex.kt",
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/io/encoding/Base64.kt",
@@ -1607,6 +1608,13 @@
       "path": "kotlin/sequences/SequenceElementAccess.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-shared-access.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceWithIndex.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-with-index-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
