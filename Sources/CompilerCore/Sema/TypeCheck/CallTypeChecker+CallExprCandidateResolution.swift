@@ -272,6 +272,7 @@ extension CallTypeChecker {
                 originalExpectedTypeOverrides: expectedTypeOverrides,
                 explicitTypeArgs: explicitTypeArgs,
                 implicitReceiverType: callImplicitReceiverType,
+                callRange: range,
                 lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
                 ctx: ctx,
                 locals: locals
@@ -591,7 +592,36 @@ extension CallTypeChecker {
                             && !ctx.isCandidateBlockedByDslMarker(candidate)
                             && [.function, .constructor].contains(ctx.cachedSymbol(candidate)?.kind)
                     }
-                    let outerTierCandidates = ctx.filterByVisibility(mergedCandidates).visible
+                    let visibleOuterCandidates = ctx.filterByVisibility(mergedCandidates).visible
+                    let preferredOuterTier: [SymbolID]
+                    // Reuse the prepared types only when no recorded or
+                    // syntactically deferred input needs a new expected type.
+                    if candidateSpecificNestedCallTypes == nil, expectedTypeOverrides.isEmpty,
+                       preparedArgs.lambdaLiteralIndices.isEmpty, preparedArgs.inputOnlyLambdaIndices.isEmpty,
+                       !preparedArgs.blockedLambdaRefinement,
+                       !preparedArgs.hasUnresolvableImplicitLambdaParameter,
+                       !args.contains(where: { argument in
+                           argument.isSpread || argument.isTrailingLambda
+                               || ast.arena.isAnonymousFunction(argument.expr)
+                               || isInferableNestedCallExpr(argument.expr, ast: ast)
+                       }),
+                       argTypes.count == args.count, !argTypes.contains(sema.types.errorType),
+                       !visibleOuterCandidates.isEmpty {
+                        let call = preparedResolverCall(
+                            candidates: visibleOuterCandidates,
+                            args: args, argTypes: argTypes, range: range,
+                            calleeName: calleeName, explicitTypeArgs: explicitTypeArgs,
+                            bindsObjectDispatchReceiver: true, ctx: ctx
+                        )
+                        let viable = Set(ctx.resolver.probeCall(
+                            candidates: visibleOuterCandidates, call: call, expectedType: nil,
+                            implicitReceiverType: callImplicitReceiverType, ctx: sema
+                        ).viableCandidates.map(\.symbol))
+                        preferredOuterTier = ctx.valueScopeLookup(calleeName, matching: viable.contains).matches
+                    } else {
+                        preferredOuterTier = []
+                    }
+                    let outerTierCandidates = preferredOuterTier.isEmpty ? visibleOuterCandidates : preferredOuterTier
                     if !outerTierCandidates.isEmpty {
                         let retried = resolveCallRespectingLambdaReturnType(
                             candidates: outerTierCandidates,
@@ -609,7 +639,8 @@ extension CallTypeChecker {
                             hasUnresolvableImplicitLambdaParameter: preparedArgs.hasUnresolvableImplicitLambdaParameter,
                             ctx: ctx
                         )
-                        if retried.chosenCallee != nil, retried.diagnostic == nil {
+                        if (retried.chosenCallee != nil && retried.diagnostic == nil)
+                            || (!preferredOuterTier.isEmpty && retried.diagnostic?.code == "KSWIFTK-SEMA-0003") {
                             resolved = retried
                         }
                     }
@@ -620,38 +651,17 @@ extension CallTypeChecker {
                let expectedTypes = candidateSpecificNestedCallTypes?.expectedTypesByCandidate[chosen]
             {
                 for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
-                    let diagnosticsCheckpoint = sema.diagnostics.checkpoint()
                     var probeContext = ctx
                     if case .callableRef = ast.arena.expr(args[index].expr) {
                         probeContext.isCallableReferenceArgument = true
                     }
-                    // The engine dedups identical diagnostics, so an error
-                    // already live inside the argument range makes a re-emitted
-                    // identical one invisible to `emittedError` — a bare
-                    // `listOf()` failing under `Any?` would then look like a
-                    // clean re-inference and the removal below would strip the
-                    // live inference failure. Clear the range first so the
-                    // probe's verdict is real; the removed diagnostics are
-                    // restored unless the re-inference actually succeeded
-                    // (KUU-4002).
-                    let argumentRange = ast.arena.exprRange(args[index].expr)
-                    let removedDiagnostics = argumentRange.map {
-                        sema.diagnostics.removeErrorDiagnostics(containedIn: $0)
-                    } ?? []
-                    let argumentType = driver.inferExpr(
-                        args[index].expr,
-                        ctx: probeContext,
-                        locals: &locals,
-                        expectedType: expectedArgumentType
-                    )
-                    let emittedError = sema.diagnostics.diagnostics.dropFirst(diagnosticsCheckpoint).contains {
-                        $0.severity == .error
-                    }
-                    if argumentType == sema.types.errorType
-                        || typeContainsErrorType(argumentType, sema: sema)
-                        || emittedError
-                    {
-                        removedDiagnostics.forEach { sema.diagnostics.emit($0) }
+                    recheckSelectedNestedArgumentDiagnostics(
+                        in: ast.arena.exprRange(args[index].expr), sema: sema
+                    ) {
+                        driver.inferExpr(
+                            args[index].expr, ctx: probeContext, locals: &locals,
+                            expectedType: expectedArgumentType
+                        )
                     }
                 }
             }
