@@ -1,4 +1,4 @@
-import ParserProofs.BuilderReceiverConstraints
+import ParserProofs.ReceiverConstraintPlans
 
 set_option warningAsError true
 
