@@ -1,4 +1,4 @@
-import ParserProofs.RegularMemberCandidatePlan
+import ParserProofs.MemberCallCandidatePlans
 
 set_option warningAsError true
 
