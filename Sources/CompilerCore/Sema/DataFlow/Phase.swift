@@ -226,7 +226,9 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         // Genuine primitive operators are compiler-owned even when a previously
         // generated stdlib artifact supplies the rest of the synthetic surface.
-        registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: [ctx.interner.intern("kotlin")])
+        let kotlinPkg = [ctx.interner.intern("kotlin")]
+        registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticIntegralInverseOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         // Apply imported class/interface layouts after synthetic bootstrap
         // registration and before bundled source headers are collected, so
         // imported vtable/itable slots can resolve against final symbols.
@@ -271,7 +273,16 @@ final class DataFlowSemaPhase: CompilerPhase {
         let snapshot = ctx.stdlibSemaSnapshot.flatMap { $0.canRestoreSema(in: ast) ? $0 : nil }
         let reuseBundledHeaders = snapshot?.canRestoreHeaders(in: ast) == true
         let (sema, fileScopes, predeclaredEarlyHeaders) = if let snapshot {
-            snapshot.restoreSema(phase: self, ctx: ctx, ast: ast, reuseBundledHeaders: reuseBundledHeaders)
+            withSubPhaseTiming(
+                reuseBundledHeaders ? "snapshot.restoreHeaders" : "snapshot.restorePredeclared",
+                timer: ctx.phaseTimer
+            ) {
+                snapshot.restoreSema(phase: self, ctx: ctx, ast: ast, reuseBundledHeaders: reuseBundledHeaders)
+            }
+        } else if ctx.stdlibSemaSnapshot != nil {
+            withSubPhaseTiming("snapshot.rejectedNamespace", timer: ctx.phaseTimer) {
+                prepareModule(ctx: ctx, ast: ast)
+            }
         } else {
             prepareModule(ctx: ctx, ast: ast)
         }
@@ -300,6 +311,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
+        registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )

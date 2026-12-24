@@ -312,9 +312,7 @@ extension CallTypeChecker {
             && (isCollectionReceiver
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
-                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
-                || (calleeStr == "asSequence" && isIterableReceiver)
-                || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
+                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference))
             && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
             && !(calleeStr == "binarySearch"
@@ -328,13 +326,6 @@ extension CallTypeChecker {
             // (SEMA-0002/SEMA-0024), matching kotlinc's "no value passed for
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
-
-        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
-            callID: request.id, named: request.calleeName, receiverType: receiverType,
-            safeCall: request.safeCall, ctx: request.ctx
-        ) {
-            return nil
-        }
 
         if isCollectionHOF,
            let lookupType = boundedCollectionExtensionLookupType(request, receiverType: receiverType)
@@ -365,6 +356,12 @@ extension CallTypeChecker {
             && !isStringReceiver
             && (isCollectionReceiver || isIterableReceiver || isMapReceiver)
             && (calleeStr == "onEach" || calleeStr == "onEachIndexed")
+        if isCollectionHOF, hasApplicableScopedCollectionExtension(
+            callID: request.id, named: request.calleeName, args: request.args, receiverType: receiverType,
+            safeCall: request.safeCall, ctx: request.ctx, locals: locals
+        ) {
+            return nil
+        }
         let flow = MemberCallCollectionFlowContext(
             checker: self,
             driver: driver,
@@ -469,7 +466,7 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["buffer", "transform", "takeWhile", "dropWhile", "catch", "retry", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
+           !["transform"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,

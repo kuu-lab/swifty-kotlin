@@ -671,24 +671,6 @@ extension CallTypeChecker {
         }
 
         switch calleeName {
-        case knownNames.toList:
-            guard args.isEmpty else {
-                return nil
-            }
-            let listSymbol = sema.symbols.lookupByShortName(ctx.interner.intern("List")).first
-            let resultType: TypeID = if let listSymbol {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(receiverElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
         case knownNames.first:
             guard args.isEmpty else {
                 return nil
@@ -707,42 +689,8 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.buffer:
-            guard args.count == 1 else {
-                return nil
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            sema.bindings.markFlowExpr(id)
-            sema.bindings.bindFlowElementType(receiverElementType, forExpr: id)
-            let flowType = driver.helpers.makeFlowType(
-                elementType: receiverElementType, sema: sema, interner: ctx.interner
-            ) ?? sema.types.anyType
-            let resultType = safeCall ? sema.types.makeNullable(flowType) : flowType
-            sema.bindings.bindExprType(id, type: resultType)
-            return resultType
-
-        case knownNames.retry:
-            guard args.count == 1 else {
-                return nil
-            }
-            _ = driver.inferExpr(
-                args[0].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: sema.types.intType
-            )
-            sema.bindings.markFlowExpr(id)
-            sema.bindings.bindFlowElementType(receiverElementType, forExpr: id)
-            let flowType = driver.helpers.makeFlowType(
-                elementType: receiverElementType, sema: sema, interner: ctx.interner
-            ) ?? sema.types.anyType
-            let resultType = safeCall ? sema.types.makeNullable(flowType) : flowType
-            sema.bindings.bindExprType(id, type: resultType)
-            return resultType
-
-        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
-             knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest,
-             knownNames.catchName, knownNames.retryWhen:
+        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform,
+             knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest:
             let lambdaArgIndex: Int
             if calleeName == knownNames.flatMapMerge && args.count == 2 {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
@@ -759,31 +707,19 @@ extension CallTypeChecker {
                 true
             }
             let lambdaReturnType: TypeID = switch calleeName {
-            case knownNames.filter, knownNames.takeWhile, knownNames.dropWhile:
+            case knownNames.filter:
                 sema.types.booleanType
             case knownNames.collect, knownNames.collectLatest:
                 sema.types.unitType
             case knownNames.transform:
                 sema.types.unitType
-            case knownNames.catchName:
-                sema.types.unitType
-            case knownNames.retryWhen:
-                sema.types.booleanType
             default:
                 sema.types.anyType
             }
-            let lambdaParameterTypes: [TypeID] = switch calleeName {
-            case knownNames.catchName:
-                [sema.types.anyType]
-            case knownNames.retryWhen:
-                [sema.types.anyType, sema.types.longType]
-            default:
-                [receiverElementType]
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: lambdaParameterTypes,
+                params: [receiverElementType],
                 returnType: lambdaReturnType,
-                isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.takeWhile, knownNames.dropWhile, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest, knownNames.retryWhen].contains(calleeName),
+                isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest].contains(calleeName),
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {
@@ -865,21 +801,6 @@ extension CallTypeChecker {
         }
         return symbol.fqName.count >= 2
             && symbol.fqName.last! == knownNames.file
-            && symbol.fqName[symbol.fqName.count - 2] == knownNames.io
-    }
-
-    func isBufferedReaderType(
-        _ receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        let knownNames = KnownCompilerNames(interner: interner)
-        let nonNullType = sema.types.makeNonNullable(receiverType)
-        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
-            return false
-        }
-        return symbol.fqName.count >= 2
-            && symbol.fqName.last! == knownNames.bufferedReader
             && symbol.fqName[symbol.fqName.count - 2] == knownNames.io
     }
 

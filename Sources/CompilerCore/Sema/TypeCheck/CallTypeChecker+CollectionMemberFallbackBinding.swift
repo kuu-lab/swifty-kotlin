@@ -214,15 +214,6 @@ extension CallTypeChecker {
         ) {
             return nil
         }
-        // Once List.slice has source declarations, argument labels and
-        // receiver/parameter applicability belong to normal overload resolution.
-        // The legacy range-vs-indices shortcut otherwise binds even an unknown
-        // argument label; retain it only for stdlib-free configurations.
-        if calleeName == knownNames.slice,
-           receiverClassification.isListReceiver,
-           hasDeclaredListSlice(sema: sema, knownNames: knownNames) {
-            return nil
-        }
         let isArrayReceiver = receiverClassification.isArrayReceiver
         let isIterableWindowedTransformCall: Bool = {
             guard memberName == "windowed",
@@ -246,10 +237,7 @@ extension CallTypeChecker {
             }
             return lastArgExprNode.isLambdaOrCallableRef
         }()
-        let isIterableRequireNoNullsCall =
-            memberName == "requireNoNulls"
-            && args.isEmpty
-            && receiverClassification.isIterableReceiver
+        let isReceiverOnlyNarrowingFallback = calleeName == knownNames.requireNoNulls && args.isEmpty
         let isCollectionReceiver = receiverClassification.isCollectionReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
         if calleeName == knownNames.toCollection,
@@ -270,7 +258,7 @@ extension CallTypeChecker {
                 || admitIterableReceiver
                 || isIterableWindowedTransformCall
                 || isIterableChunkedTransformCall
-                || isIterableRequireNoNullsCall
+                || (isReceiverOnlyNarrowingFallback && receiverClassification.isIterableReceiver)
         else {
             return nil
         }
@@ -283,6 +271,11 @@ extension CallTypeChecker {
         let isMutableSetReceiver = receiverClassification.isMutableSetReceiver
         let isMutableMapReceiver = receiverClassification.isMutableMapReceiver
         let isListReceiver = receiverClassification.isListReceiver
+        // Only the List and Array bootstrap paths have callable runtime
+        // implementations. Keep the separately migrated Map path intact.
+        if calleeName == knownNames.asSequence, !isListReceiver, !isArrayReceiver, !isMapReceiver {
+            return nil
+        }
         if memberName == "average", isIterableReceiver, !isSequenceReceiver, !isArrayReceiver {
             let receiverElementType = collectionFallbackElementType(
                 receiverID: receiverID,
@@ -344,6 +337,7 @@ extension CallTypeChecker {
         let isSupportedLegacyCollectionFallback = isSupportedCollectionFallbackMember(
             calleeName,
             isIterableReceiver: isIterableReceiver,
+            isNominalIterableReceiver: receiverClassifier.isIterableLikeType(receiverType),
             isListReceiver: isListReceiver,
             isSequenceReceiver: isSequenceReceiver,
             isMapReceiver: isMapReceiver,
@@ -376,8 +370,10 @@ extension CallTypeChecker {
             return nil
         }
 
-        if args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
-            callID: id, named: calleeName, receiverType: receiverType, safeCall: safeCall, ctx: ctx
+        if hasApplicableScopedCollectionExtension(
+            callID: id, named: calleeName, args: args, receiverType: receiverType,
+            safeCall: safeCall, ctx: ctx, locals: locals,
+            includesBundledDeclarations: isReceiverOnlyNarrowingFallback
         ) {
             // The applicable declaration must go through ordinary resolution;
             // do not let a receiver-only runtime fallback bind ahead of it.
@@ -562,17 +558,6 @@ extension CallTypeChecker {
         return finalType
     }
 
-    private func hasDeclaredListSlice(sema: SemaModule, knownNames: KnownCompilerNames) -> Bool {
-        let fqName = knownNames.kotlinCollectionsPackage + [knownNames.slice]
-        return sema.symbols.lookupAll(fqName: fqName).contains { candidate in
-            guard sema.symbols.isSourceBackedSymbol(candidate),
-                  let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let owner = driver.helpers.nominalSymbol(of: receiver, types: sema.types)
-            else { return false }
-            return sema.symbols.symbol(owner)?.fqName == knownNames.kotlinCollectionsListFQName
-        }
-    }
-
     private func validateCollectionFallbackCallee(
         _ fallbackCallee: SymbolID,
         exprID: ExprID,
@@ -732,12 +717,16 @@ extension CallTypeChecker {
         return mapping
     }
 
-    func hasApplicableScopedExtensionWithNoArguments(
+    func hasApplicableScopedCollectionExtension(
         callID: ExprID,
         named name: InternedString,
+        args: [CallArgument],
         receiverType: TypeID,
         safeCall: Bool,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        locals: LocalBindings,
+        requiresUpperBoundReceiver: Bool = false,
+        includesBundledDeclarations: Bool = false
     ) -> Bool {
         let range: SourceRange
         switch ctx.ast.arena.expr(callID) {
@@ -750,6 +739,45 @@ extension CallTypeChecker {
             return false
         }
         let sema = ctx.sema
+        // Let the resolver map named arguments, defaults and varargs, but
+        // do not infer new argument types to decide whether to skip recovery.
+        var inputs: [CallArg] = []
+        if !args.isEmpty {
+            guard ctx.builderInference == nil else { return false }
+            let thisName = KnownCompilerNames(interner: ctx.interner).thisName
+            for arg in args {
+                guard !arg.isSpread, !arg.isTrailingLambda else { return false }
+                let argumentType: TypeID
+                switch ctx.ast.arena.expr(arg.expr) {
+                case .stringLiteral:
+                    argumentType = sema.types.stringType
+                case .boolLiteral:
+                    argumentType = sema.types.booleanType
+                case .charLiteral:
+                    argumentType = sema.types.charType
+                case let .nameRef(argumentName, _):
+                    guard argumentName != thisName,
+                          let local = locals[argumentName], local.isInitialized, !local.isMutable,
+                          !locals.delegatedLocalSymbols.contains(local.symbol),
+                          let symbol = ctx.cachedSymbol(local.symbol),
+                          symbol.kind == .local || symbol.kind == .valueParameter,
+                          !typeContainsErrorType(local.type, sema: sema),
+                          !ctx.resolver.containsTypeVariable(
+                              local.type, typeVarBySymbol: [:], typeSystem: sema.types
+                          )
+                    else { return false }
+                    if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type)) {
+                        return false
+                    }
+                    argumentType = local.type
+                default:
+                    // Interpolations, integer literal adaptation and contextual
+                    // argument inference still belong to the original path.
+                    return false
+                }
+                inputs.append(CallArg.source(arg, type: argumentType, callRange: range, ast: ctx.ast))
+            }
+        }
         let candidates = ctx.filterByVisibility(ctx.scope.lookupMergingChain(name)).visible.filter { candidate in
             sema.symbols.isSourceBackedSymbol(candidate)
                 && !sema.symbols.isSyntheticStubSymbol(candidate)
@@ -757,24 +785,44 @@ extension CallTypeChecker {
                 && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
                 && isScopeExtensionCandidate(candidate, ctx: ctx)
         }
+        // The catalog can classify a bounded receiver from its upper bound,
+        // but it cannot apply the chosen declaration's generic constraints.
+        // Leave applicable receiver-only calls on such receivers to the resolver.
+        let prefersDeclaredReceiverOnlyCall = if case .typeParam = sema.types.kind(of: receiverType) {
+            args.isEmpty
+        } else {
+            false
+        }
+        let acceptsBundledDeclarations = includesBundledDeclarations || prefersDeclaredReceiverOnlyCall
         func isOrdinaryDeclaration(_ candidate: SymbolID) -> Bool {
             guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-            if let source = symbol.declSite, driver.sourceManager?.origin(of: source.start.file) == .user {
-                return true
+            if let source = symbol.declSite {
+                let origin = driver.sourceManager?.origin(of: source.start.file)
+                if origin == .user || (acceptsBundledDeclarations && origin?.isBundledStdlib == true) {
+                    return true
+                }
             }
             return symbol.flags.contains(.importedLibrary)
-                && !sema.symbols.isImportedStdlibSymbol(candidate)
+                && (!sema.symbols.isImportedStdlibSymbol(candidate) || acceptsBundledDeclarations)
                 && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
         }
         guard candidates.contains(where: isOrdinaryDeclaration) else { return false }
-        // The resolver decides whether all parameters can be omitted; an
-        // empty call can still invoke a declaration with defaults or varargs.
-        let call = CallExpr(range: range, calleeName: name, args: [], explicitTypeArgs: [])
+        let call = CallExpr(range: range, calleeName: name, args: inputs, explicitTypeArgs: [])
+        let probeReceiverBounds = safeCall && prefersDeclaredReceiverOnlyCall
+            ? nonNullReceiverBoundsForCall(receiverType, sema: sema)
+            : receiverType
+        let probeReceiverType = safeCall ? sema.types.makeNonNullable(probeReceiverBounds) : probeReceiverBounds
         let viable = Set(ctx.resolver.probeCall(
             candidates: candidates, call: call, expectedType: nil,
-            implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema
+            implicitReceiverType: probeReceiverType, ctx: sema
         ).viableCandidates.map(\.symbol))
         let nearest = ctx.valueScopeLookup(name, matching: viable.contains).matches
+        if requiresUpperBoundReceiver,
+           isSoleOwnGenericReceiverExtension(nearest, sema: sema) {
+            // Preserve a selected extension's actual generic receiver; its
+            // return can depend on T rather than the upper bound.
+            return false
+        }
         return !nearest.isEmpty && nearest.allSatisfy(isOrdinaryDeclaration)
     }
 
@@ -791,32 +839,6 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
-        // MutableMap contributes both the delegated `getValue` accessor and
-        // the read-only Map `getValue(key)` extension. Resolve the latter
-        // before the collection fallback's owner walk can select the delegate
-        // accessor by short name.
-        if memberName == knownNames.getValue,
-           argCount == 1,
-           receiverClassifier.isMutableMapType(receiverType)
-        {
-            let mapGetValueFQName = knownNames.kotlinCollectionsPackage + [memberName]
-            if let chosen = sema.symbols.lookupAll(fqName: mapGetValueFQName).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      (!symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: sema.types),
-                      let receiverInfo = sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
-                return receiverInfo.fqName == knownNames.kotlinCollectionsMapFQName
-            }) {
-                return chosen
-            }
-        }
         if memberName == knownNames.putAll,
            argCount == 1,
            receiverClassifier.isMutableMapType(receiverType),
@@ -917,40 +939,6 @@ extension CallTypeChecker {
                 }
                 if !labelMatches.isEmpty {
                     allCandidates = labelMatches
-                }
-            }
-            // KSP-1001: List.slice has both IntRange and Iterable<Int>
-            // overloads. The collection fallback is intentionally arity-based
-            // for most legacy members, but selecting the first slice overload
-            // would route a List<Int> argument to the IntRange declaration.
-            if memberName == knownNames.slice,
-               argCount == 1,
-               let firstArgExpr = argExprs.first
-            {
-                let isIntRangeArgument: Bool = if let firstArgType = sema.bindings.exprTypes[firstArgExpr] {
-                    if let (_, argumentSymbol) = resolveClassTypeSymbol(
-                        sema.types.makeNonNullable(firstArgType), sema: sema
-                    ) {
-                        argumentSymbol.name == knownNames.intRange
-                    } else {
-                        sema.bindings.isRangeExpr(firstArgExpr) && firstArgType == sema.types.intType
-                    }
-                } else {
-                    sema.bindings.isRangeExpr(firstArgExpr)
-                }
-                let targetParameterID = isIntRangeArgument ? knownNames.intRange : knownNames.iterable
-                if let sliceMatch = allCandidates.first(where: { candidate in
-                    guard let signature = sema.symbols.functionSignature(for: candidate),
-                          signature.parameterTypes.count == 1,
-                          let (_, parameterSymbol) = resolveClassTypeSymbol(
-                              sema.types.makeNonNullable(signature.parameterTypes[0]), sema: sema
-                          )
-                    else {
-                        return false
-                    }
-                    return parameterSymbol.name == targetParameterID
-                }) {
-                    return sliceMatch
                 }
             }
             if memberName == knownNames.addAll,

@@ -175,8 +175,7 @@ extension CallLowerer {
         let memberReceiverType = sema.bindings.exprTypes[receiverExpr]
             ?? arena.exprType(loweredReceiverID)
         if let memberReceiverType,
-           CallLowerer.kclassMembers.contains(calleeNameStr),
-           calleeNameStr != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner),
+           shouldLowerKClassReflectionMember(exprID, memberName: calleeNameStr, sema: sema, interner: interner),
            isKClassReceiverType(memberReceiverType, sema: sema, interner: interner)
         {
             return lowerKClassRuntimeMemberCall(
@@ -639,7 +638,6 @@ extension CallLowerer {
                 calleeName: calleeName,
                 args: args,
                 sema: sema,
-                arena: arena,
                 interner: interner,
                 isSourceBackedTerminalCall: isSourceBackedTerminalCall,
                 loweredReceiverID: loweredReceiverID,
@@ -657,7 +655,7 @@ extension CallLowerer {
             && !isSourceBackedMemberCall
             && !isSourceBackedIterableCollectionCall
             && !isSourceBackedArrayIterableCall
-            && sequenceReceiverOnlyCompatibilityCallee(
+            && sequenceMemberCompatibilityCallee(
                 memberName: calleeName,
                 receiverExpr: receiverExpr,
                 receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
@@ -703,6 +701,7 @@ extension CallLowerer {
             calleeName: calleeName,
             chosenCallee: chosen,
             prependReceiverForUnresolvedCollectionCall: prependReceiverForUnresolvedCollectionCall,
+            sourceArgumentCount: args.count,
             sema: sema,
             interner: interner,
             arguments: &finalArguments

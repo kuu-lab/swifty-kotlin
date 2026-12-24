@@ -160,10 +160,44 @@ extension CallTypeChecker {
         return (effectiveReceiverType, nil)
     }
 
+    func nonNullReceiverBoundsForCall(_ receiverType: TypeID, sema: SemaModule) -> TypeID {
+        let upperBounds: [TypeID] = switch sema.types.kind(of: receiverType) {
+        case let .typeParam(parameter):
+            parameter.capture.map { [$0.upper] }
+                ?? sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+        case let .intersection(parts):
+            parts.flatMap { part -> [TypeID] in
+                guard case let .typeParam(parameter) = sema.types.kind(of: part) else {
+                    return []
+                }
+                return parameter.capture.map { [$0.upper] }
+                    ?? sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+            }
+        default:
+            []
+        }
+        guard !upperBounds.isEmpty else { return receiverType }
+        let nonNullBounds = upperBounds.map(sema.types.makeNonNullable)
+        return nonNullBounds.count == 1
+            ? nonNullBounds[0]
+            : sema.types.make(.intersection(nonNullBounds))
+    }
+
+    func isSoleOwnGenericReceiverExtension(_ candidates: [SymbolID], sema: SemaModule) -> Bool {
+        guard candidates.count == 1,
+              let signature = sema.symbols.functionSignature(for: candidates[0]),
+              signature.classTypeParameterCount == 0,
+              let receiver = signature.receiverType,
+              case let .typeParam(parameter) = sema.types.kind(of: receiver)
+        else { return false }
+        return signature.typeParameterSymbols.contains(parameter.symbol)
+    }
+
     func prepareAndResolveRegularMemberCall(
         _ request: MemberCallInferenceRequest,
         candidates: [SymbolID],
         argTypes: [TypeID],
+        conditionalProbeErrors: [ExprID: Set<Diagnostic>],
         effectiveReceiverType: TypeID,
         callableReferenceFunctionType: TypeID?,
         isClassNameReceiver: Bool,
@@ -194,36 +228,12 @@ extension CallTypeChecker {
             // bound. Widening here can incorrectly turn C<T>? into C<Bound>?.
             if request.safeCall,
                case .typeParam = request.sema.types.kind(of: effectiveReceiverType),
-               candidates.count == 1,
-               let signature = request.sema.symbols.functionSignature(for: candidates[0]),
-               signature.classTypeParameterCount == 0,
-               let receiver = signature.receiverType,
-               case let .typeParam(parameter) = request.sema.types.kind(of: receiver),
-               signature.typeParameterSymbols.contains(parameter.symbol)
+               isSoleOwnGenericReceiverExtension(candidates, sema: request.sema)
             {
                 return request.sema.types.makeNonNullable(effectiveReceiverType)
             }
 
-            let upperBounds: [TypeID] = switch request.sema.types.kind(of: effectiveReceiverType) {
-            case let .typeParam(parameter):
-                parameter.capture.map { [$0.upper] }
-                    ?? request.sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
-            case let .intersection(parts):
-                parts.flatMap { part -> [TypeID] in
-                    guard case let .typeParam(parameter) = request.sema.types.kind(of: part) else {
-                        return []
-                    }
-                    return parameter.capture.map { [$0.upper] }
-                        ?? request.sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
-                }
-            default:
-                []
-            }
-            guard !upperBounds.isEmpty else { return effectiveReceiverType }
-            let nonNullBounds = upperBounds.map(request.sema.types.makeNonNullable)
-            return nonNullBounds.count == 1
-                ? nonNullBounds[0]
-                : request.sema.types.make(.intersection(nonNullBounds))
+            return nonNullReceiverBoundsForCall(effectiveReceiverType, sema: request.sema)
         }()
 
         var cachedNonLambdaArgTypes: [Int: TypeID] = [:]
@@ -540,10 +550,8 @@ extension CallTypeChecker {
             }
         }
 
-        if resolved.diagnostic == nil,
-           let chosen = resolved.chosenCallee,
-           let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen]
-        {
+        if resolved.diagnostic == nil, let chosen = resolved.chosenCallee {
+            let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen] ?? [:]
             for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
                 recheckSelectedNestedArgumentDiagnostics(
                     in: request.ast.arena.exprRange(request.args[index].expr), sema: request.sema
@@ -552,6 +560,35 @@ extension CallTypeChecker {
                         request.args[index].expr, ctx: request.ctx, locals: &locals,
                         expectedType: expectedArgumentType
                     )
+                }
+            }
+            if !conditionalProbeErrors.isEmpty,
+               let signature = request.sema.symbols.functionSignature(for: chosen)
+            {
+                let sema = request.sema
+                let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                for (index, argument) in request.args.enumerated() {
+                    guard let firstPassErrors = conditionalProbeErrors[argument.expr],
+                          let parameter = resolved.parameterMapping[index],
+                          let parameterType = contextualCallArgumentType(
+                              argument, parameterIndex: parameter, in: signature, ctx: request.ctx
+                          )
+                    else { continue }
+                    let expectedType = sema.types.substituteTypeParameters(
+                        in: parameterType, substitution: resolved.substitutedTypeArguments, typeVarBySymbol: variables
+                    )
+                    guard !typeContainsErrorType(expectedType, sema: sema),
+                          !request.ctx.resolver.containsTypeVariable(expectedType, typeVarBySymbol: variables, typeSystem: sema.types)
+                    else { continue }
+                    recheckSelectedNestedArgumentDiagnostics(
+                        in: request.ast.arena.exprRange(argument.expr), sema: sema, firstPassErrors: firstPassErrors
+                    ) {
+                        var argumentContext = request.ctx
+                        argumentContext.callArgumentExprBeingInferred = argument.expr
+                        return driver.inferExpr(
+                            argument.expr, ctx: argumentContext, locals: &locals, expectedType: expectedType
+                        )
+                    }
                 }
             }
         }
