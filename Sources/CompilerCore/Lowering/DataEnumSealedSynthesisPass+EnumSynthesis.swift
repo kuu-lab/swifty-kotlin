@@ -927,13 +927,9 @@ extension DataEnumSealedSynthesisPass {
             )
             body.append(.constValue(result: ordinalExpr, value: .intLiteral(Int64(ordinal))))
 
-            let entryRef = module.arena.appendExpr(
-                .symbolRef(entry.id),
-                type: intType
-            )
-            body.append(.constValue(result: entryRef, value: .symbolRef(entry.id)))
-
-            body.append(.copy(from: ordinalExpr, to: entryRef))
+            // Entries are global ordinal cells, not temporary symbol-ref
+            // expressions. Keep this write explicit through ABI lowering.
+            body.append(.storeGlobal(value: ordinalExpr, symbol: entry.id))
         }
 
         let enumType = sema.types.make(.classType(ClassType(
