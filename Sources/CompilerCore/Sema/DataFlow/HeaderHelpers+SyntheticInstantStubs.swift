@@ -51,9 +51,10 @@ extension DataFlowSemaPhase {
         instantMethods.fn("__kk_instant_is_distant_future", "kk_instant_is_distant_future", ret: boolType)
         instantMethods.fn("__kk_instant_plus_duration", "kk_instant_plus_duration", [(name: "duration", type: durationType)], ret: instantType)
         instantMethods.fn("__kk_instant_minus_duration", "kk_instant_minus_duration", [(name: "duration", type: durationType)], ret: instantType)
-        instantMethods.fn("__kk_instant_compare", "kk_instant_compare", [(name: "other", type: instantType)], ret: intType)
-
         let instantFQName = kotlinTimePkg + [interner.intern("Instant")]
+        if !bundledIndex.contains(ownerFQName: instantFQName, name: interner.intern("__kk_instant_compare"), arity: 1) {
+            instantMethods.fn("__kk_instant_compare", "kk_instant_compare", [(name: "other", type: instantType)], ret: intType)
+        }
         if !bundledIndex.contains(ownerFQName: instantFQName, name: interner.intern("__kk_instant_until"), arity: 1) {
             instantMethods.fn("__kk_instant_until", "kk_instant_until", [(name: "other", type: instantType)], ret: longType)
         }

@@ -334,9 +334,6 @@ extension CallLowerer {
                         [loweredReceiverID, normalizedArgIDs[0], fnPtrExpr, envPtrExpr],
                         canThrow: true
                     )
-                case "zipWithNext" where normalizedArgIDs.isEmpty:
-                    guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
-                    return appendBridgeCall("__kk_list_zipWithNext", [loweredReceiverID])
                 case "zipWithNext" where hasHOFLambdaArg && normalizedArgIDs.count == 1:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
                         normalizedArgIDs[0],
@@ -365,7 +362,6 @@ extension CallLowerer {
         args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner,
-        isSourceBackedArrayConversionCall: Bool,
         isSourceBackedArrayCopyCall: Bool,
         loweredReceiverID: KIRExprID,
         result: KIRExprID,
@@ -376,8 +372,6 @@ extension CallLowerer {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
             let runtimeCallee: String? = switch calleeNameStr {
-            case "toTypedArray":
-                isSourceBackedArrayConversionCall ? nil : "__kk_array_copyOf"
             case "copyOf":
                 isSourceBackedArrayCopyCall ? nil : "__kk_array_copyOf"
             default:
