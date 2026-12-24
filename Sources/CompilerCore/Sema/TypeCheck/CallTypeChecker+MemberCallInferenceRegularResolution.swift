@@ -201,8 +201,6 @@ extension CallTypeChecker {
             return inferredType
         }
 
-        let hasLeadingLocaleArgument = request.calleeName == request.knownNames.format
-            && argTypes.first.map { isJavaUtilLocaleType($0, sema: request.sema, interner: request.interner) } == true
         let baseLookupReceiverType = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
         let callableReferenceFunctionType: TypeID? = {
             guard case let .functionType(functionType) = request.sema.types.kind(of: baseLookupReceiverType),
@@ -675,7 +673,6 @@ extension CallTypeChecker {
             isNullLiteralReceiver: isNullLiteralReceiver,
             isFlowReceiver: isFlowReceiver,
             flowElementType: flowElementType,
-            hasLeadingLocaleArgument: hasLeadingLocaleArgument,
             isSuperCall: isSuperCall,
             supertypeSymbols: supertypeSymbols,
             locals: &locals
