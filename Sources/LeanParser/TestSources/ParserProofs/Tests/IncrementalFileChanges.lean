@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.IncrementalFileChanges
+import ParserProofs.Runtime.IncrementalCachePlanningRuntime
 
 namespace ParserProofs.Tests.IncrementalFileChanges
 
