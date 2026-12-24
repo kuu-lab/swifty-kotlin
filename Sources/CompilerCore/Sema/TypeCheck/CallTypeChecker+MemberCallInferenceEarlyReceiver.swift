@@ -556,15 +556,13 @@ extension CallTypeChecker {
               let actualReturn = resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName
         else { return false }
         let iterableFQName = [interner.intern("kotlin"), interner.intern("collections"), interner.intern("Iterable")]
-        let listFQName = [interner.intern("kotlin"), interner.intern("collections"), interner.intern("List")]
         let requiredReturn: [InternedString]
-        switch actualReturn {
-        case sequenceFQName:
+        if actualReturn == sequenceFQName {
             requiredReturn = sequenceFQName
-        case iterableFQName, listFQName:
-            // List extends Collection/Iterable.
+        } else if receiverClassifier(sema: sema, interner: interner).isIterableSubtypeType(transform.returnType) {
+            // Follow declared nominal inheritance rather than a collection-name whitelist.
             requiredReturn = iterableFQName
-        default:
+        } else {
             return false
         }
         return sema.symbols.lookupAll(fqName: Array(sequenceFQName.dropLast()) + [calleeName]).contains { candidate in
