@@ -503,6 +503,8 @@ struct ABIMismatchRuntimeExportParityTests {
             "__kk_array_asList", "__kk_intArray_asList", "__kk_longArray_asList",
             "__kk_shortArray_asList", "__kk_byteArray_asList", "__kk_charArray_asList",
             "__kk_booleanArray_asList", "__kk_uLongArray_asList",
+            "__kk_doubleArray_asList", "__kk_floatArray_asList", "__kk_uByteArray_asList",
+            "__kk_uShortArray_asList", "__kk_uIntArray_asList",
         ]
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in names {
