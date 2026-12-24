@@ -171,7 +171,7 @@ extension DataFlowSemaPhase {
         )
     }
 
-    func registerSyntheticIntegralInverseOperators(
+    func registerSyntheticIntegralBitwiseOperators(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -182,25 +182,30 @@ extension DataFlowSemaPhase {
             ("UInt", types.uintType), ("ULong", types.ulongType),
             ("UByte", types.ubyteType), ("UShort", types.ushortType),
         ]
+        let operations: [(String, String, Bool)] = [
+            ("inv", "kk_op_inv", false),
+            ("and", "kk_bitwise_and", true),
+            ("or", "kk_bitwise_or", true),
+            ("xor", "kk_bitwise_xor", true),
+        ]
         for (name, type) in owners {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
-            registerSyntheticFunctionStubs(
-                [SyntheticFunctionStubSpec(
-                    name: "inv",
-                    externalLinkName: "kk_op_inv",
-                    receiverType: .typeID(type),
-                    parameters: [],
-                    returnType: .typeID(type),
-                    flags: [.synthetic, .compilerDefinedMember]
-                )],
-                context: SyntheticStubRegistrationContext(
+            for (operation, link, takesOperand) in operations {
+                registerSyntheticFunctionStub(
+                    named: operation,
                     ownerFQName: kotlinPkg + [interner.intern(name)],
-                    parentSymbol: owner
-                ),
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
+                    parentSymbol: owner,
+                    receiverType: type,
+                    parameters: takesOperand ? [(name: "other", type: type, hasDefault: false, isVararg: false)] : [],
+                    returnType: type,
+                    externalLinkName: link,
+                    flags: takesOperand ? [.synthetic, .infixFunction, .compilerDefinedMember] : [.synthetic, .compilerDefinedMember],
+                    matchReturnType: true,
+                    types: types,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
         }
     }
 
