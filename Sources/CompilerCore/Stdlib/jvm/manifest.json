@@ -29,6 +29,7 @@
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
     "kotlin/Unit.kt",
+    "kotlin/collections/ArrayExplicitRandom.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
@@ -832,6 +833,13 @@
       "virtualPath": "<kswiftk-jvm>/sequence-signed-sums.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayExplicitRandom.kt",
+      "virtualPath": "<kswiftk-jvm>/array-explicit-random-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/ArrayIsEmptyInline.kt",
