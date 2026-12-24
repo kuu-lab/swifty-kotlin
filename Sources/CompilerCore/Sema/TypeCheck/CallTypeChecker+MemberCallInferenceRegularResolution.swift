@@ -64,10 +64,6 @@ extension CallTypeChecker {
             && request.args.count == 1
             && request.sema.types.makeNonNullable(receiverType) == request.sema.types.longType
             && driver.callChecker.isContextualizableIntegerLiteral(request.args[0].expr, ast: request.ast)
-        contextualizeArrayComparatorArgument(
-            calleeName: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
-            args: request.args, ctx: request.ctx, locals: &locals
-        )
         // Skip lambda literals and callable refs so that their first inference
         // happens inside prepareCallArguments with a contextual expected type,
         // preventing a stale no-expectedType binding from poisoning the cache.
@@ -377,7 +373,9 @@ extension CallTypeChecker {
         } else {
             nil
         }
-        let rangeExtensionLookupType: TypeID? = if !isSuperCall,
+        // The alternate extension receiver is only used after the concrete
+        // source receiver lookup fails; do not classify that receiver again.
+        let rangeExtensionLookupType: TypeID? = if rangeSourceMemberLookupType == nil, !isSuperCall,
                                                   case .primitive = request.sema.types.kind(of: lookupReceiverType)
         {
             floatingPointRangeArgumentType(

@@ -943,6 +943,63 @@ private fun unsignedArrayAssociateWithNonLocal(): String {
     return "missed"
 }
 
+private fun caseArrayReduceRightIndexed() {
+    val indices = mutableListOf<Int>()
+    println(arrayOf(10, 20, 30, 40).reduceRightIndexed(operation = { index, value, accumulator ->
+        indices.add(index)
+        index + value - accumulator
+    }))
+    println(indices)
+    println(arrayOf(1, 2, 3).reduceRightIndexed<Any, Int> { index, value, accumulator ->
+        if (index == 0) "first:" + value else accumulator
+    })
+    val widened: Any = arrayOf(1, 2, 3).reduceRightIndexed { index: Int, value: Int, accumulator: Any ->
+        if (index == 0) "inferred:" + value else accumulator
+    }
+    println(widened)
+    println(arrayOf<String?>(null, "a", null).reduceRightIndexed { index, value, accumulator ->
+        value ?: accumulator ?: index.toString()
+    })
+    println(arrayOf(7).reduceRightIndexed { _, _, _ -> error("singleton must not invoke the callback") })
+
+    println(byteArrayOf(1, 2, 3).reduceRightIndexed { index, value, accumulator ->
+        (index + value - accumulator).toByte()
+    })
+    println(shortArrayOf(1, 2, 3).reduceRightIndexed { index, value, accumulator ->
+        (index + value - accumulator).toShort()
+    })
+    println(intArrayOf(1, 2, 3).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(longArrayOf(1L, 2L, 3L).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(floatArrayOf(1.5f, 2.5f, 3.5f).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(doubleArrayOf(1.25, 2.5, 5.0).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(charArrayOf('a', 'b', 'c').reduceRightIndexed { index, value, accumulator ->
+        if (index == 0) accumulator else value
+    })
+    println(booleanArrayOf(true, false, true).reduceRightIndexed { index, value, accumulator ->
+        if (index == 0) value && accumulator else value || accumulator
+    })
+    println(doubleArrayOf(3.5).reduceRightIndexed { _, _, _ -> error("singleton must not invoke the callback") })
+
+    try {
+        emptyArray<Int>().reduceRightIndexed { _, value, accumulator -> value + accumulator }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+    try {
+        doubleArrayOf().reduceRightIndexed { _, value, accumulator -> value + accumulator }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+}
+
 private fun caseArrayIterableExtensions() {
     println(inlineArrayReturn())
     println(arrayOf(1).zip("user"))
@@ -4017,6 +4074,36 @@ private fun caseUnsignedArrayReverseRange() {
     println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
 }
 
+private class UnsignedShuffleRandom : Random() {
+    var trace = ""
+    override fun nextBits(bitCount: Int): Int = error("unexpected nextBits")
+    override fun nextInt(until: Int): Int {
+        trace += "$until;"
+        return 0
+    }
+}
+
+private fun caseUnsignedArrayShuffle() {
+    println("[unsigned_array_shuffle]")
+    val r = UnsignedShuffleRandom()
+    val a = ubyteArrayOf(255u, 2u, 3u)
+    val b = ushortArrayOf(65535u, 2u, 3u)
+    val c = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val d = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    a.shuffle(r); b.shuffle(r); c.shuffle(r); d.shuffle(r)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    println(r.trace)
+    ubyteArrayOf().shuffle(r); ushortArrayOf(1u).shuffle(r)
+    uintArrayOf().shuffle(r); ulongArrayOf(1uL).shuffle(r)
+    println(r.trace)
+    val aa = ubyteArrayOf(255u, 2u, 3u)
+    val bb = ushortArrayOf(65535u, 2u, 3u)
+    val cc = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val dd = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    aa.shuffle(); bb.shuffle(); cc.shuffle(); dd.shuffle()
+    println(aa.sorted()); println(bb.sorted()); println(cc.sorted()); println(dd.sorted())
+}
+
 private fun unsignedInlineUByteAll(): String {
     ubyteArrayOf(255u, 2u).all { it -> return "UByte:all:$it" }
     return "fell-through"
@@ -5623,6 +5710,14 @@ private fun caseEdgeProgressionConstructorsPureKotlin() {
     }
 }
 
+private fun primitiveArrayQuantifierNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).all { element ->
+        if (element == 4) return "found:$element"
+        true
+    }
+    return "miss"
+}
+
 private fun caseCollectionMemberRewriteRanges() {
     val empty = 4..1
     val nonEmpty = 1..4
@@ -5663,6 +5758,14 @@ private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
     println(1u < 2u)
     println(uintArrayOf(1u, 2u).max())
     println(uintArrayOf(1u, 2u).min())
+}
+
+private fun primitiveArrayIndexedFilterNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).filterIndexed { index, element ->
+        if (element == 4) return "$index:$element"
+        true
+    }
+    return "miss"
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -5888,6 +5991,14 @@ private fun caseUnsignedEndpointNonLocalReturns(): String {
     return "miss"
 }
 
+private fun primitiveArrayIndexedFoldNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).foldIndexed("") { index, acc, element ->
+        if (element == 4) return "$index:$acc"
+        "$acc$element"
+    }
+    return "miss"
+}
+
 private fun caseNullableReferenceArrayEmptiness() {
     fun summarize(value: Array<out Number>?) {
         println(value.isNullOrEmpty().toString())
@@ -5982,7 +6093,22 @@ private fun caseFixtureStdlibKsp912UshortConstructor() {
     println("inferred=$inferred typed=$typed")
 }
 
+private fun caseArrayGroupByTo() {
+    val xs: Array<out String?> = arrayOf("aa", null, "b", "ac")
+    val d = linkedMapOf<Int?, MutableList<String?>>(2 to mutableListOf("seed"))
+    val key: (String?) -> Int? = { it?.length }
+    val same = xs.groupByTo(destination = d, keySelector = key)
+    println(same === d)
+    println(same)
+    println(xs.groupByTo(mutableMapOf(), key))
+    println(xs.groupByTo(destination = mutableMapOf<Any?, MutableList<Int?>>(), keySelector = key) { it?.length })
+    val absent: Array<out String?>? = null
+    println(absent?.groupByTo(mutableMapOf(), key))
+}
+
 fun main() {
+    println("[array_group_by_to]")
+    caseArrayGroupByTo()
     println("[stdlib_ksp848_floatarray_constructor]")
     caseFixtureStdlibKsp848FloatarrayConstructor()
     println("[stdlib_ksp912_ushort_constructor]")
@@ -5998,6 +6124,8 @@ fun main() {
     readonlyVarargArraySearch("present", "other", "present", "prefix")
     println("[unsigned_array_predicate_endpoint_non_local_return]")
     println(caseUnsignedEndpointNonLocalReturns())
+    println("[primitive_array_indexed_fold_inline_return]")
+    println(primitiveArrayIndexedFoldNonLocalReturn())
     println("[primitive_array_find_inline_returns]")
     casePrimitiveArrayFindInlineReturns()
     println("[array_index_of_first_short_circuit]")
@@ -6008,12 +6136,18 @@ fun main() {
     caseBundledUnsignedInfixCompareTo()
     println("[bundled_unsigned_member]")
     caseBundledUnsignedMemberCompareToAndUIntArrayMax()
+    println("[primitive_array_indexed_filter_inline_return]")
+    println(primitiveArrayIndexedFilterNonLocalReturn())
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
+    println("[primitive_array_quantifier_inline_return]")
+    println(primitiveArrayQuantifierNonLocalReturn())
     println("[unsigned_array_drop_last_while]")
     unsignedArrayDropLastWhile()
     println("[migrated_uint_range_hof_execution]")
     caseMigratedUIntRangeHOFExecution()
+    println("[primitive_array_reduce_inline_return]")
+    println(primitiveArrayReduceNonLocalReturn())
     println("[unsigned_array_take_while]")
     unsignedArrayTakeWhile()
     println("[migrated_ulong_range_hof_execution]")
@@ -6156,6 +6290,7 @@ fun main() {
     caseUnsignedArrayGroupByTo()
     println("[unsigned_array_selector_sum]")
     caseUnsignedArraySelectorSum()
+    caseUnsignedArrayShuffle()
     println("[unsigned_array_on_each]")
     caseUnsignedArrayInlineContracts()
     caseUnsignedArrayOnEach()
@@ -6233,6 +6368,8 @@ fun main() {
     unsignedArrayMapDestination()
     println("[primitive_array_as_iterable]")
     casePrimitiveArrayAsIterable()
+    println("[array_reduce_right_indexed]")
+    caseArrayReduceRightIndexed()
     println("[unsigned_array_associate_with]")
     unsignedArrayAssociateWith()
     println("[array_iterable_extensions]")
@@ -6461,4 +6598,12 @@ fun main() {
     println("[unsigned_array_by_or_null]")
     caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
+}
+
+private fun primitiveArrayReduceNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).reduceIndexed { index, accumulator, element ->
+        if (element == 4) return "$index:$accumulator"
+        element
+    }
+    return "miss"
 }
