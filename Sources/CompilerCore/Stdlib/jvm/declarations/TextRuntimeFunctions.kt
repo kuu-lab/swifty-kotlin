@@ -16,12 +16,6 @@ fun CharSequence.isEmpty(): Boolean = null!!
 fun CharSequence.isNotEmpty(): Boolean = null!!
 fun CharSequence.isBlank(): Boolean = null!!
 fun CharSequence.isNotBlank(): Boolean = null!!
-fun CharSequence.first(): Char = null!!
-fun CharSequence.firstOrNull(): Char? = null!!
-fun CharSequence.last(): Char = null!!
-fun CharSequence.lastOrNull(): Char? = null!!
-fun String.uppercase(): String = null!!
-fun String.lowercase(): String = null!!
 fun String.reversed(): String = null!!
 fun String.repeat(n: Int): String = null!!
 fun String.toByte(radix: Int = null!!): Byte = null!!
