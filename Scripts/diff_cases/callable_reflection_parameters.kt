@@ -11,6 +11,64 @@ import kotlin.reflect.full.starProjectedType
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
     prefix + this + suffixes.joinToString()
 
+annotation class MigratedReflectionAnno(val value: String)
+
+open class MigratedReflectionParent {
+    fun inherited() {}
+}
+
+class MigratedReflectionDeclaredMethods : MigratedReflectionParent() {
+    @MigratedReflectionAnno("OK")
+    val property: Int
+        get() = 42
+
+    fun marker() {}
+}
+
+fun MigratedReflectionDeclaredMethods(type: java.lang.Class<*>): Array<java.lang.reflect.Method> = type.getDeclaredMethods()
+
+private fun caseJavaDeclaredMethodsMetadata() {
+    val methods = MigratedReflectionDeclaredMethods(MigratedReflectionDeclaredMethods::class.java)
+    var hasMarker = false
+    var hasInherited = false
+    var hasSyntheticAnnotations = false
+    for (method in methods) {
+        val name = method.getName()
+        if (name == "marker") hasMarker = true
+        if (name == "inherited") hasInherited = true
+        if (name == "getProperty\$annotations" && method.isSynthetic()) hasSyntheticAnnotations = true
+    }
+    println(hasMarker)
+    println(!hasInherited)
+    println(hasSyntheticAnnotations)
+}
+
+class MigratedReflectionDeclaredMethodProbe {
+    fun nothingReturning() = null
+
+    fun choose(value: Int): String = value.toString()
+
+    fun choose(value: String): Int = value.length
+}
+
+private fun caseJavaDeclaredMethodOverloads() {
+    val type = MigratedReflectionDeclaredMethodProbe::class.java
+    val noArgumentMethod = type.getDeclaredMethod("nothingReturning")
+    val intOverload = type.getDeclaredMethod("choose", Int::class.java)
+    val stringOverload = type.getDeclaredMethod("choose", String::class.java)
+    val assertionsEnabled = type.desiredAssertionStatus()
+
+    if (noArgumentMethod.returnType.name == "java.lang.Void"
+        && intOverload.returnType.name == "java.lang.String"
+        && stringOverload.returnType.name == "int"
+        && (assertionsEnabled || !assertionsEnabled)
+    ) {
+        println("OK")
+    } else {
+        println("FAIL")
+    }
+}
+
 interface Greeter {
     fun greet(name: String): String
 }
@@ -500,4 +558,8 @@ fun main() {
     caseTypeOfNothingKotlinName()
     println("[find_annotation_alias_and_annotated_element]")
     caseFindAnnotationAliasAndAnnotatedElement()
+    println("[caseJavaDeclaredMethodsMetadata]")
+    caseJavaDeclaredMethodsMetadata()
+    println("[caseJavaDeclaredMethodOverloads]")
+    caseJavaDeclaredMethodOverloads()
 }
