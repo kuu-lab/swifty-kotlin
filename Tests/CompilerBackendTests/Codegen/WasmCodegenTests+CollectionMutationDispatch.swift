@@ -16,6 +16,8 @@ extension WasmCodegenTests {
         let throwingSet = SymbolID(rawValue: 7)
         let removeAt = SymbolID(rawValue: 8)
         let throwingRemoveAt = SymbolID(rawValue: 9)
+        let clear = SymbolID(rawValue: 13)
+        let throwingClear = SymbolID(rawValue: 14)
         let printlnRaw = interner.intern("__kk_println_raw")
 
         func constant(_ kind: KIRExprKind, into body: inout [KIRInstruction]) -> KIRExprID {
@@ -111,12 +113,15 @@ extension WasmCodegenTests {
         let failingSet = install("kotlin.collections.MutableList", slot: 1, implementation: throwingSet)
         let ordinaryRemoveAt = install("kotlin.collections.MutableList", slot: 6, implementation: removeAt)
         let failingRemoveAt = install("kotlin.collections.MutableList", slot: 6, implementation: throwingRemoveAt)
+        let ordinaryClear = install("kotlin.collections.MutableList", slot: 8, implementation: clear)
+        let failingClear = install("kotlin.collections.MutableList", slot: 8, implementation: throwingClear)
         _ = call("__kk_mutable_map_put", [ordinaryMap, one, two], into: &body)
         _ = call("__kk_mutable_list_add", [ordinaryList, two], into: &body)
         let sourcePrevious = call("__kk_mutable_list_set", [ordinarySet, zero, value], into: &body)
         body.append(println(printlnRaw, sourcePrevious))
         let removedBySource = call("__kk_mutable_list_removeAt", [ordinaryRemoveAt, one], into: &body)
         body.append(println(printlnRaw, removedBySource))
+        _ = call("__kk_mutable_list_clear_checked", [ordinaryClear], into: &body)
         let elements = call("kk_array_new", [one], into: &body)
         _ = call("kk_array_set", [elements, zero, value], into: &body)
         let readOnly = call("__kk_list_of", [elements, one], into: &body)
@@ -126,6 +131,7 @@ extension WasmCodegenTests {
             ("__kk_mutable_list_add", [failingList, two], "caught add"),
             ("__kk_mutable_list_set", [failingSet, zero, value], "caught source set"),
             ("__kk_mutable_list_removeAt", [failingRemoveAt, one], "caught source removeAt"),
+            ("__kk_mutable_list_clear_checked", [failingClear], "caught source clear"),
             ("__kk_mutable_list_set", [list, two, value], "caught out-of-bounds set"),
             ("__kk_mutable_list_set", [readOnly, zero, key], "caught read-only set"),
         ].enumerated() {
@@ -156,20 +162,24 @@ extension WasmCodegenTests {
             implementation(throwingSet, arity: 3, result: "set", throwsError: true),
             implementation(removeAt, arity: 2, result: "custom removed value", throwsError: false, returnsResult: true),
             implementation(throwingRemoveAt, arity: 2, result: "removeAt", throwsError: true),
+            implementation(clear, arity: 1, result: "custom clear", throwsError: false),
+            implementation(throwingClear, arity: 1, result: "clear", throwsError: true),
         ]
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let wasm = try emit(module, entry: main)
         let names = String(decoding: wasm, as: UTF8.self)
         #expect(!names.contains("$stub___kk_wasm_mutable"))
         #expect(!names.contains("$stub___kk_mutable_list_set"))
+        #expect(!names.contains("$stub___kk_mutable_list_clear_checked"))
         #expect(!names.contains("$stub___kk_mutable_list_removeAt"))
         let output = try runUnderNode(wasm)
         let result = try #require(output)
         #expect(result.status == 0, "\(result.stderr)")
         #expect(result.stdout == [
             "value", "1", "value", "1", "value", "key", "key", "value",
-            "custom put", "custom add", "custom old value", "custom removed value", "caught put", "caught add",
-            "caught source set", "caught source removeAt", "caught out-of-bounds set", "caught read-only set", "value", "",
+            "custom put", "custom add", "custom old value", "custom removed value", "custom clear", "caught put", "caught add",
+            "caught source set", "caught source removeAt", "caught source clear",
+            "caught out-of-bounds set", "caught read-only set", "value", "",
         ].joined(separator: "\n"))
     }
 
@@ -486,6 +496,81 @@ extension WasmCodegenTests {
         #expect(result.stdout == [
             "1", "1", "1", "22", "1", "3", "33", "1", "1", "44", "11", "33", "0",
             "1", "1", "1", "1", "1", "55", "1", "pass", "",
+        ].joined(separator: "\n"))
+    }
+
+    @Test
+    func checkedClearInvalidatesViewsOnlyWhenABoxedRootChanges() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let printlnRaw = interner.intern("__kk_println_raw")
+        var body: [KIRInstruction] = []
+        func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func printInt(_ value: KIRExprID) {
+            body.append(println(printlnRaw, call("kk_any_to_string", [value, integer(1)])))
+        }
+        func clear(_ receiver: KIRExprID, reports exception: String? = nil) {
+            let thrown = arena.appendExpr(.unit)
+            _ = call("__kk_mutable_list_clear_checked", [receiver], thrown: thrown)
+            if let exception {
+                let type = WasmRuntimeHelpers.stableNominalTypeID("kotlin." + exception)
+                let token = integer(Int64(bitPattern: UInt64(type) << 9 | 6))
+                printInt(call("kk_op_is", [thrown, token]))
+            } else {
+                printInt(call("kk_op_eq", [thrown, integer(0)]))
+            }
+        }
+
+        let zero = integer(0)
+        let one = integer(1)
+        let list = call("__kk_array_list_of", [call("kk_array_new", [zero]), zero])
+        _ = call("__kk_mutable_list_add", [list, integer(17)])
+        _ = call("__kk_mutable_list_add", [list, integer(42)])
+        let live = call("kk_list_subList", [list, zero, one])
+        clear(live, reports: "UnsupportedOperationException")
+        printInt(call("__kk_list_get", [live, zero]))
+        let before = call("__kk_wasm_list_modcount", [list])
+
+        clear(list)
+        printInt(call("__kk_list_size", [list]))
+        let changed = call("__kk_wasm_list_modcount", [list])
+        printInt(call("kk_op_eq", [changed, call("kk_op_add", [before, one])]))
+        clear(live, reports: "ConcurrentModificationException")
+        let empty = call("kk_list_subList", [list, zero, zero])
+        clear(list)
+        printInt(call("kk_op_eq", [changed, call("__kk_wasm_list_modcount", [list])]))
+        printInt(call("__kk_list_size", [empty]))
+
+        _ = call("__kk_mutable_list_add", [list, integer(55)])
+        let frozenView = call("kk_list_subList", [list, zero, one])
+        _ = call("__kk_builder_list_freeze", [list])
+        let frozenVersion = call("__kk_wasm_list_modcount", [list])
+        clear(list, reports: "UnsupportedOperationException")
+        clear(frozenView, reports: "UnsupportedOperationException")
+        clear(live, reports: "UnsupportedOperationException")
+        printInt(call("kk_op_eq", [frozenVersion, call("__kk_wasm_list_modcount", [list])]))
+        printInt(call("__kk_list_size", [list]))
+        printInt(call("__kk_list_get", [list, zero]))
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let wasm = try emit(module, entry: main)
+        let names = String(decoding: wasm, as: UTF8.self)
+        #expect(!names.contains("$stub___kk_mutable_list_clear_checked"))
+        #expect(!names.contains("$stub___kk_wasm_mutable_list_clear_storage"))
+        let output = try runUnderNode(wasm)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == [
+            "1", "17", "1", "0", "1", "1", "1", "1", "0", "1", "1", "1", "1", "1", "55", "",
         ].joined(separator: "\n"))
     }
 }
