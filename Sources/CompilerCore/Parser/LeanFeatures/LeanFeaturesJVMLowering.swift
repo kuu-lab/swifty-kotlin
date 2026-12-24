@@ -487,26 +487,19 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let jvmExitedFinalizerIndicesEntry = featureSymbol(
-        "kswiftk_lean_batch_jvm_exited_finalizer_indices", as: LeanBatchCall.EntryPoint.self
-    )
-    private static let jvmLiveFinalizerRegionsEntry = featureSymbol(
-        "kswiftk_lean_batch_jvm_live_finalizer_regions", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func jvmExitedFinalizerIndices(loopDepths: [Int], leavingLoop: Int?, leavingInline: Int?) -> [Int] {
-        let input = [leavingLoop.map(UInt64.init) ?? .max, leavingInline.map(UInt64.init) ?? .max]
-            + loopDepths.map(UInt64.init)
-        return requireLeanResult(try? LeanBatchCall.invoke(
-            jvmExitedFinalizerIndicesEntry, input: input, outputCapacity: loopDepths.count
-        ).get()).map(Int.init)
+        requireLeanResult(runScan(JVMExitedFinalizersInput(
+            loopDepths: loopDepths.map(UInt64.init),
+            leavingLoop: leavingLoop.map(UInt64.init),
+            leavingInline: leavingInline.map(UInt64.init)
+        ))).indices.map(Int.init)
     }
 
     static func jvmLiveFinalizerRegions(regionDepth: Int, activeStarts: [Bool]) -> [Int] {
-        let input = [UInt64(regionDepth)] + activeStarts.map { $0 ? 1 : 0 }
-        return requireLeanResult(try? LeanBatchCall.invoke(
-            jvmLiveFinalizerRegionsEntry, input: input, outputCapacity: activeStarts.count
-        ).get()).map(Int.init)
+        requireLeanResult(runScan(JVMLiveFinalizerRegionsInput(
+            activeStarts: activeStarts.map { $0 ? 1 : 0 },
+            regionDepth: UInt64(regionDepth)
+        ))).indices.map(Int.init)
     }
 }
 
