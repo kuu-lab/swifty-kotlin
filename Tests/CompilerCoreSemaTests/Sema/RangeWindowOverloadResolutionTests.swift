@@ -1,0 +1,114 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct RangeWindowOverloadResolutionTests {
+    private let declarations = """
+    package kotlin.ranges
+    class IntRange
+    fun IntRange.chunked(size: Int): Int = size
+    fun IntRange.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): Int = size
+    """
+
+    @Test
+    func bindsDefaultAndReorderedArgumentsAndVisibleExtensions() throws {
+        let ctx = try semaContext(from: [
+            declarations,
+            """
+            private fun IntRange.chunked(marker: String): String = marker
+            fun typed(range: IntRange): Int = range.chunked(size = 2)
+            fun literal(): String = (1..4).chunked(marker = "local")
+            fun safe(range: IntRange?): Int? = range?.windowed(partialWindows = true, size = 2)
+            """,
+        ])
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let chunked = ctx.interner.intern("chunked")
+        let windowed = ctx.interner.intern("windowed")
+        var count = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            let name: InternedString
+            switch expression {
+            case let .memberCall(_, callee, _, _, _),
+                 let .safeMemberCall(_, callee, _, _, _):
+                name = callee
+            default:
+                continue
+            }
+            guard name == chunked || name == windowed else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            let call = try #require(sema.bindings.callBinding(for: id))
+            let chosen = try #require(sema.symbols.symbol(call.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: chosen.id))
+            #expect(sema.symbols.isSourceBackedSymbol(chosen.id))
+            if name == windowed {
+                #expect(call.parameterMapping == [0: 2, 1: 0])
+                #expect(signature.parameterTypes == [sema.types.intType, sema.types.intType, sema.types.booleanType])
+                #expect(sema.bindings.exprType(for: id) == sema.types.makeNullable(sema.types.intType))
+            } else {
+                let isStringOverload = signature.parameterTypes == [sema.types.stringType]
+                let resolvedType = isStringOverload ? sema.types.stringType : sema.types.intType
+                #expect(sema.bindings.exprType(for: id) == resolvedType)
+                #expect(signature.returnType == resolvedType)
+            }
+            count += 1
+        }
+        #expect(count == 3)
+    }
+
+    @Test
+    func rejectsWrongLabelsAndCountsIncludingSafeCalls() throws {
+        _ = try semaContext(from: [
+            declarations,
+            """
+            fun badChunkType(range: IntRange, size: String) = range.chunked(size)
+            fun badChunkLabel(range: IntRange) = range.chunked(other = 2)
+            fun badWindowType(range: IntRange, size: String) = range.windowed(size)
+            fun badWindowName(range: IntRange?) = range?.windowed(other = 2)
+            fun badWindowStep(range: IntRange) = range.windowed(size = 2, step = true)
+            """,
+        ], expecting: [
+            .error("KSWIFTK-SEMA-0473", count: 3),
+            .error("KSWIFTK-SEMA-0002", count: 2),
+        ])
+    }
+
+    @Test
+    func usesGenericIterableCandidateForLongRangeExpressions() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class LongRange : Iterable<Long>
+            """,
+            """
+            package kotlin.collections
+            fun <T> Iterable<T>.windowed(size: Int): Int = size
+            """,
+            """
+            fun valid(): Int = (1L..4L).windowed(size = 2)
+            fun invalid() = (1L..4L).windowed(other = 2)
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0002")])
+    }
+
+    @Test
+    func ignoresForeignExtensionsAndUsesOuterRangeOverloadForWrongArity() throws {
+        _ = try semaContext(from: [
+            declarations,
+            """
+            package foreign
+            private fun IntRange.windowed(marker: String): String = marker
+            fun IntRange.chunked(marker: String): String = marker
+            """,
+            """
+            fun scoped(range: IntRange): Int {
+                fun IntRange.chunked(a: String, b: String): String = a + b
+                return range.chunked(size = 2)
+            }
+            fun hidden(range: IntRange?) = range?.windowed(marker = "private")
+            fun unimported(range: IntRange) = range.chunked(marker = "unimported")
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0002", count: 2)])
+    }
+}
