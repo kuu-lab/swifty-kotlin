@@ -1,24 +1,13 @@
 package kotlin.text
-inline fun String.filter(predicate: (Char) -> Boolean): String { val result = StringBuilder(); val size = this.length; var i = 0; while (i < size) { val c = this[i]; if (predicate(c)) result.append(c); i++ }; return result.toString() }
-inline fun String.filterNot(predicate: (Char) -> Boolean): String { val result = StringBuilder(); var i = 0; for (c in this) { if (!predicate(c)) result.append(c); i++ }; return result.toString() }
-inline fun String.filterIndexed(predicate: (Int, Char) -> Boolean): String { val result = StringBuilder(); var i = 0; for (c in this) { if (predicate(i, c)) result.append(c); i++ }; return result.toString() }
-inline fun String.takeWhile(predicate: (Char) -> Boolean): String { val size = this.length; var i = 0; while (i < size) { if (!predicate(this[i])) return this.substring(0, i); i++ }; return this }
-inline fun String.dropWhile(predicate: (Char) -> Boolean): String { val size = this.length; var i = 0; while (i < size) { if (!predicate(this[i])) return this.substring(i, this.length); i++ }; return "" }
-inline fun String.takeLastWhile(predicate: (Char) -> Boolean): String { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.substring(i + 1, this.length); i-- }; return this }
-inline fun String.dropLastWhile(predicate: (Char) -> Boolean): String { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.substring(0, i + 1); i-- }; return "" }
-inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequence { val result = StringBuilder(); val size = this.length; var i = 0; while (i < size) { val c = this[i]; if (predicate(c)) result.append(c); i++ }; return result }
-inline fun CharSequence.filterNot(predicate: (Char) -> Boolean): CharSequence { val result = StringBuilder(); var i = 0; for (c in this) { if (!predicate(c)) result.append(c); i++ }; return result }
-inline fun CharSequence.filterIndexed(predicate: (Int, Char) -> Boolean): CharSequence { val result = StringBuilder(); var i = 0; for (c in this) { if (predicate(i, c)) result.append(c); i++ }; return result }
-inline fun CharSequence.takeWhile(predicate: (Char) -> Boolean): CharSequence { val size = this.length; var i = 0; while (i < size) { if (!predicate(this[i])) return this.subSequence(0, i); i++ }; return this.subSequence(0, this.length) }
-inline fun CharSequence.dropWhile(predicate: (Char) -> Boolean): CharSequence { val size = this.length; var i = 0; while (i < size) { if (!predicate(this[i])) return this.subSequence(i, this.length); i++ }; return "" }
-inline fun CharSequence.takeLastWhile(predicate: (Char) -> Boolean): CharSequence { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.subSequence(i + 1, this.length); i-- }; return this.subSequence(0, this.length) }
-inline fun CharSequence.dropLastWhile(predicate: (Char) -> Boolean): CharSequence { var i = this.length - 1; while (i >= 0) { if (!predicate(this[i])) return this.subSequence(0, i + 1); i-- }; return "" }
-inline fun CharSequence.forEach(action: (Char) -> Unit): Unit { for (c in this) action(c) }
-inline fun CharSequence.forEachIndexed(action: (Int, Char) -> Unit): Unit { var i = 0; for (c in this) { action(i, c); i++ } }
-inline fun <S: CharSequence> S.onEach(action: (Char) -> Unit): S { for (c in this) action(c); return this }
-inline fun <S: CharSequence> S.onEachIndexed(action: (Int, Char) -> Unit): S { var i = 0; for (c in this) { action(i, c); i++ }; return this }
+inline fun <K, V, M : MutableMap<in K, in V>> CharSequence.associateTo(
+    destination: M,
+    transform: (Char) -> Pair<K, V>
+): M {
+    for (item in this) {
+        val pair = transform(item)
+        destination[pair.first] = pair.second
+    }
+    return destination
+}
 inline fun CharSequence.sumBy(selector: (Char) -> Int): Int { var sum = 0; for (c in this) sum += selector(c); return sum }
 inline fun CharSequence.sumByDouble(selector: (Char) -> Double): Double { var sum = 0.0; for (c in this) sum += selector(c); return sum }
-inline fun CharSequence.toList(): List<Char> { val result = mutableListOf<Char>(); for (c in this) result.add(c); return result }
-inline fun CharSequence.toSet(): Set<Char> { val result = mutableSetOf<Char>(); for (c in this) result.add(c); return result }
-inline fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> { val result = mutableListOf<R>(); val size = this.length; var i = 1; while (i < size) { result.add(transform(this[i - 1], this[i])); i++ }; return result }
