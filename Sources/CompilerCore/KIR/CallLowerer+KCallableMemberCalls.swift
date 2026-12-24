@@ -478,6 +478,11 @@ extension CallLowerer {
         return (propertySymbol, referenceExpr)
     }
 
+    private func isKotlinReflectionInterface(_ symbol: SemanticSymbol, interner: StringInterner) -> Bool {
+        symbol.kind == .interface
+            && symbol.fqName == [interner.intern("kotlin"), interner.intern("reflect"), symbol.name]
+    }
+
     func tryLowerKProperty0GetInvocation(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -494,10 +499,15 @@ extension CallLowerer {
         let receiverType = sema.types.makeNonNullable(
             sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         )
+        // The raw ABI performs interface-table dispatch. A user class with
+        // the same short name or a differently selected method is ordinary.
         guard let (_, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+              isKotlinReflectionInterface(receiverSymbol, interner: interner),
               ["KProperty0", "KMutableProperty0"].contains(interner.resolve(receiverSymbol.name)),
               let getterSymbol = sema.bindings.callBindings[exprID]?.chosenCallee,
               let interfaceSymbol = sema.symbols.parentSymbol(for: getterSymbol),
+              let interfaceDecl = sema.symbols.symbol(interfaceSymbol),
+              isKotlinReflectionInterface(interfaceDecl, interner: interner),
               let methodSlot = sema.symbols.nominalLayout(for: interfaceSymbol)?.vtableSlots[getterSymbol]
         else {
             return nil
@@ -553,10 +563,13 @@ extension CallLowerer {
             sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         )
         guard let (_, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+              isKotlinReflectionInterface(receiverSymbol, interner: interner),
               ["KProperty0", "KMutableProperty0", "KProperty1", "KMutableProperty1",
                "KProperty2", "KMutableProperty2"].contains(interner.resolve(receiverSymbol.name)),
               let getDelegateSymbol = sema.bindings.callBindings[exprID]?.chosenCallee,
               let interfaceSymbol = sema.symbols.parentSymbol(for: getDelegateSymbol),
+              let interfaceDecl = sema.symbols.symbol(interfaceSymbol),
+              isKotlinReflectionInterface(interfaceDecl, interner: interner),
               let methodSlot = sema.symbols.nominalLayout(for: interfaceSymbol)?.vtableSlots[getDelegateSymbol]
         else {
             return nil

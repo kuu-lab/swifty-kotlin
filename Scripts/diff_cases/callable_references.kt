@@ -410,6 +410,25 @@ private fun caseConstructorReflectionToStringRendersJvmSignature() {
     println(C::df)
 }
 
+val kPropertyLookalikeRealProperty: String = "real"
+
+private fun caseKPropertyLookalikeClasses() {
+    open class KProperty0 {
+        open fun get(): String = "user-get"
+        open fun getDelegate(): String = "user-delegate"
+    }
+    open class KProperty1 {
+        open fun getDelegate(value: Int): String = "user-one:$value"
+    }
+    val p = KProperty0()
+    println(p.get())
+    println(p.getDelegate())
+    println(KProperty1().getDelegate(7))
+    val ref: kotlin.reflect.KProperty0<String> = ::kPropertyLookalikeRealProperty
+    println(ref.get())
+    println(ref.getDelegate())
+}
+
 private class MutablePropertyOwner(val c1: Int, var c2: String)
 
 // KUU-1972: function values adapt to SAM parameters through ordinary member resolution.
@@ -1292,6 +1311,8 @@ fun main() {
     caseImportedObjectVarargReference()
     println("[constructor_reflection_to_string_renders_jvm_signature]")
     caseConstructorReflectionToStringRendersJvmSignature()
+    println("[kproperty_lookalike_classes]")
+    caseKPropertyLookalikeClasses()
     println("[migrated_function_values_adapt_to_sam_member_parameters]")
     case_migrated_function_values_adapt_to_sam_member_parameters()
     println("[migrated_nullable_function_values_adapt_to_nullable_sam]")
