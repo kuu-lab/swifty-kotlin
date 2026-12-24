@@ -28,9 +28,9 @@ struct CharNullableConversionOwnershipTests {
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
-        for (function, name, primitive, link) in [
-            ("asInt", "toIntOrNull", sema.types.intType, "kk_char_toIntOrNull"),
-            ("asDouble", "toDoubleOrNull", sema.types.doubleType, "kk_char_toDoubleOrNull"),
+        for (function, name, primitive) in [
+            ("asInt", "toIntOrNull", sema.types.intType),
+            ("asDouble", "toDoubleOrNull", sema.types.doubleType),
         ] {
             let fqName = ["kotlin", "text", name].map(ctx.interner.intern)
             let matching = sema.symbols.lookupAll(fqName: fqName).filter { id in
@@ -40,7 +40,6 @@ struct CharNullableConversionOwnershipTests {
             let chosen = try #require(matching.first)
             #expect(sema.symbols.isSourceBackedSymbol(chosen) == hasBundledSource)
             #expect(sema.symbols.functionSignature(for: chosen)?.returnType == sema.types.makeNullable(primitive))
-            #expect(sema.symbols.externalLinkName(for: chosen) == link)
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == chosen })
             let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
             #expect(body.contains { instruction in

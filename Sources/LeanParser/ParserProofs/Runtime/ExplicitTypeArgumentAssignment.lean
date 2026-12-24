@@ -1,4 +1,4 @@
-import ParserProofs.ExplicitTypeArgumentAssignment
+import ParserProofs.TypeArgumentBindingPlans
 
 namespace ParserProofs.Runtime.ExplicitTypeArgumentAssignment
 

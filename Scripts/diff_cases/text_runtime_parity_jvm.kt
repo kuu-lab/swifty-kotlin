@@ -13,6 +13,24 @@ private fun <T> checkTextRuntime(actual: T, expected: String) {
     println(rendered)
 }
 
+private fun caseCharSequenceReversal() {
+    val original = StringBuilder("A🌙界")
+    val sequence: CharSequence = original
+    val reverseString = String::reversed
+    val boundString = "A🌙界"::reversed
+    checkTextRuntime(reverseString("A🌙界"), "界🌙A")
+    checkTextRuntime(boundString(), "界🌙A")
+    val reverse = CharSequence::reversed
+    val result = reverse(sequence)
+    checkTextRuntime(result, "界🌙A")
+    checkTextRuntime(result is StringBuilder, "true")
+    if (result is StringBuilder) {
+        result.append('!')
+        checkTextRuntime(result, "界🌙A!")
+    }
+    checkTextRuntime(original, "A🌙界")
+}
+
 private val resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes = mutableListOf<String>()
 private fun observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(value: Any?) {
     val text = value.toString()
@@ -123,6 +141,12 @@ private fun caseReplaceFirstCharNamesAndText() {
     checkTextRuntime(withText("abc") { Odd() }, "Tbc")
     checkTextRuntime((withChar as KFunction<*>).name, "replaceFirstChar")
     checkTextRuntime((withText as KFunction<*>).name, "replaceFirstChar")
+    var callbacks = 0
+    val bound: ((Char) -> CharSequence) -> String = "abc"::replaceFirstChar
+    checkTextRuntime(bound { callbacks++; "[$it]" }, "[a]bc")
+    checkTextRuntime("".replaceFirstChar { callbacks++; Odd() }, "")
+    checkTextRuntime(callbacks, "1")
+    checkTextRuntime("😀z".replaceFirstChar { 'X' }[1].code, "56832")
 }
 
 private val outputOwnStdlibCharCompanionSurrogateConstants = StringBuilder()
@@ -263,6 +287,15 @@ private fun caseFileExtensionBasenames() {
     checkTextRuntime(File(".profile").extension, "profile")
 }
 
+private fun caseFileResolvePaths() {
+    val base = File("assets")
+    println(base.resolve("images/icon.png"))
+    println(base.resolve(File("images/icon.png")))
+    println(File("").resolve(File("images/icon.png")))
+    println(base.resolve("/images/icon.png"))
+    println(base.resolve(File("/images/icon.png")))
+}
+
 private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.toByte(), "97")
     checkTextRuntime('\u00FF'.toByte(), "-1")
@@ -304,6 +337,8 @@ fun main() {
     casePrecompiledCharIndexOfAny()
     println("[PrecompiledCharSequenceEndsWith]")
     casePrecompiledCharSequenceEndsWith()
+    println("[charSequenceReversal]")
+    caseCharSequenceReversal()
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
@@ -346,6 +381,8 @@ fun main() {
     caseInlineCharFunctions()
     println("[file_extension_basenames]")
     caseFileExtensionBasenames()
+    println("[file_resolve_paths]")
+    caseFileResolvePaths()
     println("[char_conversion_and_categories]")
     caseCharConversionAndCategories()
     println("[locale_formatting]")
