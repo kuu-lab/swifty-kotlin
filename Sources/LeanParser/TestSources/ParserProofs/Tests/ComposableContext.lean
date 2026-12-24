@@ -1,4 +1,4 @@
-import ParserProofs.ComposableContext
+import ParserProofs.ComposePlans
 
 namespace ParserProofs.Tests.ComposableContext
 
