@@ -21,7 +21,23 @@ extension StdlibArtifactRegressionTests {
             let llvmPath = try #require(ctx.generatedLLVMIRPath)
             defer { try? FileManager.default.removeItem(atPath: llvmPath) }
             let ir = try String(contentsOfFile: llvmPath, encoding: .utf8)
-            #expect(ir.contains("call i64 @kk_fn_toList_"))
+            let module = try #require(ctx.kir)
+            let sema = try #require(ctx.sema)
+            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+            let toListFQName = ["kotlin", "collections", "toList"].map(ctx.interner.intern)
+            let sourceCalls = mainBody.compactMap { instruction -> SymbolID? in
+                guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction,
+                      sema.symbols.symbol(symbol)?.fqName == toListFQName
+                else { return nil }
+                return symbol
+            }
+            try #require(!sourceCalls.isEmpty, "Expected calls to the declared Kotlin toList extension")
+            for symbol in sourceCalls {
+                #expect(sema.symbols.isSourceBackedSymbol(symbol))
+                #expect(!sema.symbols.isSyntheticStubSymbol(symbol))
+                let linkName = try #require(sema.symbols.externalLinkName(for: symbol))
+                #expect(ir.contains("call i64 @\(linkName)("))
+            }
             #expect(!ir.contains("call i64 @__kk_longArray_toList("))
         }
 

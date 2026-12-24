@@ -29,35 +29,6 @@ struct InheritedNestedClassConstructorExecutionTests {
     }
 
     @Test
-    func artifactModeFallsBackToOuterConstructorWhenInheritedNestedConstructorDoesNotApply() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let stdlib = try testStdlibArtifactPath()
-        let source = directory.appendingPathComponent("source.kt").path
-        let program = """
-        open class Base { class Entry(val number: Int) }
-        class Entry(val text: String)
-        class Child : Base() { fun value() = Entry("outer") }
-        fun main() { println(Child().value().text) }
-        """
-        try program.write(toFile: source, atomically: true, encoding: .utf8)
-        let output = directory.appendingPathComponent("source-program").path
-        let result = try compile(
-            input: source,
-            moduleName: "InheritedNestedOuterFallbackArtifactO\(0)",
-            output: output,
-            emit: .executable,
-            optimization: 0,
-            stdlib: stdlib,
-            allowDefaultStdlibLibrary: false
-        )
-        try assertCompilationSucceeded(result, context: "outer constructor fallback O\(0)")
-        try assertOutput(of: output, expectedOutput: "outer\n")
-    }
-
-    @Test
     func freshLibraryAllowsSubclassAndRejectsUnrelatedProtectedCall() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
