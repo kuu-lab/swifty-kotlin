@@ -45,6 +45,7 @@ extension JVMProgramBuilder {
             }
             let mapsDurationValues = owner == "kotlin/time/Duration"
                 || owner == "kotlin/time/Duration$Companion"
+                || owner == "kotlin/time/DurationKt"
                 || owner == "kotlin/time/MeasureTimeKt"
             let parameters = mapsDurationValues ? signatureParameters.map(durationPhysical) : signatureParameters
             let result: JVMValueType
