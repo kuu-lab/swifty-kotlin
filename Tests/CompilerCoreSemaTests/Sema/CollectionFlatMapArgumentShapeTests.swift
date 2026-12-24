@@ -50,6 +50,8 @@ struct CollectionFlatMapArgumentShapeTests {
     @Test(arguments: [
         "fun invalid(xs: Set<Int>, f: (Int)->Sequence<Int>?) = xs.flatMap(f)",
         "fun invalid(xs: Set<Int>, f: (String)->Sequence<Int>) = xs.flatMap(f)",
+        "fun invalid(xs: List<Int>, f: (Int)->Sequence<Int>?) = xs.flatMap(f)",
+        "fun invalid(xs: List<Int>, f: (String)->Sequence<Int>) = xs.flatMap(f)",
     ])
     func rejectsInapplicableSequenceReturningFunctionValues(source: String) throws {
         _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
@@ -118,5 +120,27 @@ struct CollectionFlatMapArgumentShapeTests {
             "kotlin.collections.flatMap", "kotlin.collections.flatMap",
             "probe.flatMap", "probe.flatMap",
         ])
+    }
+
+    @Test func listNamedSequenceTransformPreservesCanonicalAndLexicalOverload() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun List<Int>.flatMap(f:(String)->Sequence<Int>): String = "own:" + f("abc").toList().size
+            fun a(xs:List<Int>, f:(Int)->Sequence<Int>): List<Int> = xs.flatMap(f)
+            fun b(xs:List<Int>, f:(String)->Sequence<Int>): String = xs.flatMap(f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == "flatMap"
+        }
+        var names: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(names.sorted() == ["kotlin.collections.flatMap", "probe.flatMap"])
     }
 }
