@@ -84,25 +84,31 @@ struct CollectionFlatMapArgumentShapeTests {
         #expect(returnOwner.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
     }
 
-    @Test(arguments: ["List", "Set"], ["Iterable", "List"])
+    @Test(arguments: ["List", "Set"], ["Iterable", "List", "Collection", "Set", "Bag"])
     func rejectsInapplicableIterableReturningFunctionValues(receiver: String, returned: String) throws {
-        for transform in ["(String)->\(returned)<Int>", "(Int)->\(returned)<Int>?"] {
+        let resultType = returned == "Bag" ? "Bag" : "\(returned)<Int>"
+        let declaration = returned == "Bag" ? "interface Bag : Iterable<Int>" : ""
+        for transform in ["(String)->\(resultType)", "(Int)->\(resultType)?"] {
             _ = try semaContext(from: """
+                \(declaration)
                 fun invalid(xs: \(receiver)<Int>, f:\(transform)) = xs.flatMap(f)
                 """, expecting: [.error(atLeast: true)], includeStdlib: true)
         }
     }
 
-    @Test(arguments: ["Iterable", "List"])
+    @Test(arguments: ["Iterable", "List", "Collection", "Set", "Bag"])
     func typedFlattenableValuesPreserveSourceAndLexicalSelection(returned: String) throws {
+        let resultType = returned == "Bag" ? "Bag" : "\(returned)<Int>"
+        let declaration = returned == "Bag" ? "interface Bag : Iterable<Int>" : ""
         let ctx = try semaContext(from: """
             package probe
-            fun List<Int>.flatMap(f:(String)->\(returned)<Int>): String = "list:" + f("abc").toList().size
-            fun Set<Int>.flatMap(f:(String)->\(returned)<Int>): String = "set:" + f("abc").toList().size
-            fun a(xs:List<Int>, f:(Int)->\(returned)<Int>): List<Int> = xs.flatMap(f)
-            fun b(xs:Set<Int>, f:(Int)->\(returned)<Int>): List<Int> = xs.flatMap(f)
-            fun c(xs:List<Int>, f:(String)->\(returned)<Int>): String = xs.flatMap(f)
-            fun d(xs:Set<Int>, f:(String)->\(returned)<Int>): String = xs.flatMap(f)
+            \(declaration)
+            fun List<Int>.flatMap(f:(String)->\(resultType)): String = "list:" + f("abc").toList().size
+            fun Set<Int>.flatMap(f:(String)->\(resultType)): String = "set:" + f("abc").toList().size
+            fun a(xs:List<Int>, f:(Int)->\(resultType)): List<Int> = xs.flatMap(f)
+            fun b(xs:Set<Int>, f:(Int)->\(resultType)): List<Int> = xs.flatMap(f)
+            fun c(xs:List<Int>, f:(String)->\(resultType)): String = xs.flatMap(f)
+            fun d(xs:Set<Int>, f:(String)->\(resultType)): String = xs.flatMap(f)
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
