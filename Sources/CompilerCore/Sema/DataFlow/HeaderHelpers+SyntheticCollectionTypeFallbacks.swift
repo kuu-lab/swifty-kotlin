@@ -44,6 +44,7 @@ extension DataFlowSemaPhase {
         kotlinCollectionsPkg: [InternedString],
         iterableInterfaceSymbol: SymbolID,
         bundledIndex: BundledDeclarationIndex = .empty,
+        importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)? = nil,
         skipStats: SyntheticStubSkipStatsCollector? = nil
     ) -> SymbolID {
         let collectionName = interner.intern("Collection")
@@ -82,20 +83,18 @@ extension DataFlowSemaPhase {
             parameterTypes: [TypeID],
             returnType: TypeID,
             flags: SymbolFlags,
-            externalLinkName: String? = nil
+            externalLinkName: String? = nil,
+            isTopLevelExtensionFallback: Bool = false
         ) {
             let memberName = interner.intern(name)
             let memberFQName = collectionFQName + [memberName]
-            // Keep runtime-linked placeholders for Collection's native interface
-            // members so bundled declarations can claim them without losing ABI
-            // links. The migrated random APIs are extensions in Collections.kt;
-            // leave those to source-backed resolution instead of retaining the
-            // legacy synthetic bridge.
-            let isMigratedExtension = name == "random" || name == "randomOrNull"
-            if isMigratedExtension && bundledIndex.contains(
-                ownerFQName: collectionFQName,
-                name: memberName,
-                arity: parameterTypes.count
+            // Native interface placeholders are never displaced by a same-shaped
+            // extension (e.g. containsAll). Only compatibility rows opt in.
+            let key = BundledMemberKey(ownerFQName: collectionFQName, name: memberName, arity: parameterTypes.count)
+            if isTopLevelExtensionFallback && (
+                bundledIndex.containsSourceTopLevelFunctionExtension(
+                    ownerFQName: key.ownerFQName, name: key.name, arity: key.arity
+                ) || importedStdlibTopLevelFunctionExtension?(key) == true
             ) {
                 skipStats?.recordSkip(
                     ownerFQName: collectionFQName,
@@ -219,7 +218,8 @@ extension DataFlowSemaPhase {
             parameterTypes: [],
             returnType: typeParamType,
             flags: [.synthetic],
-            externalLinkName: "kk_list_random"
+            externalLinkName: "kk_list_random",
+            isTopLevelExtensionFallback: true
         )
 
         defineCollectionFunctionMember(
@@ -227,7 +227,8 @@ extension DataFlowSemaPhase {
             parameterTypes: [],
             returnType: types.makeNullable(typeParamType),
             flags: [.synthetic],
-            externalLinkName: "kk_list_randomOrNull"
+            externalLinkName: "kk_list_randomOrNull",
+            isTopLevelExtensionFallback: true
         )
 
         return collectionInterfaceSymbol

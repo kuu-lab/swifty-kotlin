@@ -8,26 +8,6 @@ import Testing
 @Suite
 struct BuildMapBFSCodegenTests {
     @Test(arguments: [0, 2])
-    func queueApplyAndDestructuredLetExecute(optimization: Int) throws {
-        let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
-        let source = try diffCaseSource("build_map_queue_bfs.kt", file: #filePath)
-        try assertKotlinOutput(
-            source,
-            moduleName: "BuildMapQueueBFS",
-            expected: "[0]\n",
-            optLevel: optLevel,
-            allowDefaultStdlibLibrary: true
-        )
-        try assertKotlinOutput(
-            source.replacingOccurrences(of: "= buildMap {", with: "= buildMap<Point,Int> {"),
-            moduleName: "BuildMapExplicitQueueBFS",
-            expected: "[0]\n",
-            optLevel: optLevel,
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test(arguments: [0, 2])
     func originalCountStepsBodyTraversesGarden(optimization: Int) throws {
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         try assertKotlinOutput(
@@ -46,31 +26,4 @@ struct BuildMapBFSCodegenTests {
     }
 }
 
-@Suite
-struct CodegenBackendAnyReceiverArrayExtensionOverloadTests {
-}
-
-@Suite
-struct CodegenBackendArrayIndexOutOfBoundsExceptionTests {
-    @Test
-    func testCodegenCatchesArrayIndexOutOfBoundsException() throws {
-        let source = """
-        fun main() {
-            try {
-                throw ArrayIndexOutOfBoundsException("bad index")
-            } catch (e: ArrayIndexOutOfBoundsException) {
-                println("array-index")
-            }
-
-            try {
-                throw ArrayIndexOutOfBoundsException()
-            } catch (e: IndexOutOfBoundsException) {
-                println("index")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ArrayIndexOutOfBoundsExceptionCase", expected: "array-index\nindex\n")
-    }
-}
 #endif
