@@ -898,6 +898,31 @@ private fun case_sequence_toset() {
     println(empty)
 }
 
+private fun escapeSequenceFilterDestination(values: Sequence<Int>, destination: MutableList<Int>): Int {
+    values.filterTo(destination) { if (it > 0) return it; true }
+    return -1
+}
+
+private fun caseSequenceFilterDestinations() {
+    val source = listOf(3, null, 2, 3)
+    var trace = ""
+    val dest = mutableListOf<Any?>(0)
+    val filtered = source.asSequence().filterTo(dest) { trace += "$it;"; it != null }
+    println("filter=$dest:${filtered === dest}:$trace")
+    val inverse = linkedSetOf<Any?>(0)
+    trace = ""
+    val excluded = source.asSequence().filterNotTo(inverse) { trace += "$it;"; it == null }
+    println("inverse=$inverse:${excluded === inverse}:$trace")
+    val necessary = mutableListOf<Any>(0)
+    val nonnull = source.asSequence().filterNotNullTo(necessary)
+    println("nonnull=$necessary:${nonnull === necessary}")
+    val empty = emptySequence<Int>()
+    println("empty=${empty.filterTo(dest) { error("unexpected") } === dest}:$dest")
+    val escape = mutableListOf<Int>()
+    val escaped = escapeSequenceFilterDestination(sequenceOf(-1, 2, 4), escape)
+    println("escape=$escaped:$escape")
+}
+
 private fun case_sequence_windowed() {
     val windows = sequenceOf(1, 2, 3, 4, 5).windowed(3, 2, true).toList()
     println(windows)
@@ -1196,6 +1221,8 @@ fun main() {
     case_sequence_tomutableset()
     println("[sequence_toset]")
     case_sequence_toset()
+    println("[sequence_filter_destinations]")
+    caseSequenceFilterDestinations()
     println("[sequence_windowed]")
     case_sequence_windowed()
     println("[sequence_observation]")
