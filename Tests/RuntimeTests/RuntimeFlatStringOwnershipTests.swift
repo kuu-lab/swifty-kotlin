@@ -93,6 +93,29 @@ struct RuntimeFlatStringOwnershipTests {
         #expect(hash == 0)
     }
 
+    @Test func flatBridgeDistinguishesEmptyAndNullAndAllowsOmittedOutputs() {
+        let raw = runtimeMakeStringRaw("")
+        let empty = toFlat(raw)
+        #expect(empty.data != nil)
+        #expect(empty.length == 0)
+        #expect(empty.byteCount == 0)
+        #expect(empty.hash == 0)
+        #expect(kk_string_to_flat(raw, nil, nil, nil) == empty.data)
+        let bridgedRaw = kk_string_from_flat(empty.data.map { UnsafePointer($0) }, 0, 0, 0)
+        #expect(bridgedRaw == raw)
+
+        for nullRaw in [0, runtimeNullSentinelInt] {
+            var length = -1
+            var byteCount = -1
+            var hash = -1
+            #expect(kk_string_to_flat(nullRaw, &length, &byteCount, &hash) == nil)
+            #expect(length == 0)
+            #expect(byteCount == 0)
+            #expect(hash == 0)
+            #expect(kk_string_to_flat(nullRaw, nil, nil, nil) == nil)
+        }
+    }
+
     @Test func flatStringReleaseFreesAndIsIdempotent() {
         let flat = registerFlat("kuu-815-release")
         let before = runtimeFlatStringLiveStorageCountForTesting()
