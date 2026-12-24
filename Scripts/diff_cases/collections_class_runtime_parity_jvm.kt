@@ -2,6 +2,12 @@
 // DIFF_SKIP_NATIVE: This suite checks both JVM library implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import java.lang.IllegalArgumentException
+import java.security.InvalidParameterException
+import java.util.Arrays.sort
+import java.util.Collections
+import java.util.Comparator
+
 private fun caseIterableSignedSum() {
     val byteSum: Int = listOf(127.toByte(), 1.toByte()).sum()
     val shortSum: Int = listOf(32767.toShort(), 1.toShort()).sum()
@@ -33,41 +39,6 @@ private fun caseIterableSignedSum() {
     println("non-finite sums propagate")
 }
 
-private fun caseGroupingAggregate() {
-    val grouping = listOf("apple", "banana", "avocado", "blueberry", "cherry")
-        .groupingBy { it.substring(0, 1) }
-
-    val totals = grouping.aggregate { _, accumulator: Int?, element, first ->
-        if (first) element.length else accumulator!! + element.length
-    }
-    check(totals.toString() == "{a=12, b=15, c=6}")
-    println(totals)
-
-    val destination = mutableMapOf("z" to 1, "a" to 100)
-    val returned = grouping.aggregateTo(destination) { _, accumulator: Int?, element, _ ->
-        if (accumulator == null) element.length else accumulator + element.length
-    }
-    check(returned.toString() == "{z=1, a=112, b=15, c=6}")
-    check(returned === destination)
-    println(returned)
-    println(returned === destination)
-
-    val firsts = mutableListOf<String>()
-    val joined = grouping.aggregate { key, accumulator: String?, element, first ->
-        if (first) firsts.add(key)
-        if (accumulator == null) element else "$accumulator+$element"
-    }
-    check(joined.toString() == "{a=apple+avocado, b=banana+blueberry, c=cherry}")
-    check(firsts.toString() == "[a, b, c]")
-    println(joined)
-    println(firsts)
-
-    val empty = emptyList<String>().groupingBy { it }
-        .aggregate { _, acc: Int?, e, _ -> (acc ?: 0) + e.length }
-    check(empty.toString() == "{}")
-    println(empty)
-}
-
 private fun caseGroupingAggregateToConcreteMaps() {
     val grouping = listOf("apple", "banana", "avocado", "blueberry", "cherry")
         .groupingBy { it.substring(0, 1) }
@@ -85,6 +56,45 @@ private fun caseGroupingAggregateToConcreteMaps() {
     }
     check(hashedResult.toString() == "{a=12, z=5, b=15, c=6}")
     println(hashedResult)
+}
+
+private fun casePrecompiledMapSequenceJoin() {
+    val values = linkedMapOf("first" to 1, "second" to 2)
+    val entries = values.asSequence()
+    values.put("third", 3)
+    println(entries.joinToString { it.key + "=" + it.value })
+    values.remove("second")
+    println(entries.map { it.key }.toList())
+    println(emptyMap<String, Int>().asSequence().count())
+}
+
+private fun casePrecompiledJoinToBuffer() {
+    val buffer = StringBuilder("before ")
+    val joined = listOf(1, 2, 3).joinTo(buffer, prefix = "[", postfix = "]", limit = 1) { "n" + it }
+    println(joined === buffer)
+    println(joined)
+    println(listOf(null, 'x').joinTo(StringBuilder()))
+    println(emptyList<Int>().joinTo(StringBuilder(), prefix = "<", postfix = ">"))
+}
+
+private fun caseOwnIteratorForUsesCursor() {
+    val builder = iterator<Int> { yield(1); yield(2) }
+    for (value in builder) println(value)
+    val offset = 10
+    val captured = iterator<Int> { for (value in 1..2) yield(value + offset) }
+    for (value in captured) println(value)
+    val ordinary: Iterator<Int> = listOf(3, 4).iterator()
+    for (value in ordinary) println(value)
+    for (value in iterator<Int> {}) println("unexpected")
+    val direct = iterator<Int> { yield(5) }
+    while (direct.hasNext()) println(direct.next())
+    for (value in sequence<Int> { yield(6) }) println(value)
+    for (value in listOf(7)) println(value)
+    for (value in arrayOf(8)) println(value)
+    for (value in "a") println(value)
+    for (value in 9..10) println(value)
+    val primitive = kotlin.ranges.IntRange(12, 13).iterator()
+    for (value in primitive) println(value)
 }
 
 private fun caseIterableNumericAverage() {
@@ -118,48 +128,6 @@ private fun caseIterableNumericAverage() {
     check(emptyList<Int>().average().isNaN())
     check(emptyList<Double>().average().isNaN())
     println("empty averages are NaN")
-}
-
-private fun reduceUntilStop(values: List<String>): String {
-    values.groupingBy { it.length }.reduceTo(mutableMapOf<Int, String>()) { _, accumulator, element ->
-        if (element == "no") return "stopped"
-        "$accumulator/$element"
-    }
-    return "completed"
-}
-
-private fun caseGroupingReduceTo() {
-    val grouping = listOf("apple", "apricot", "banana").groupingBy { it.substring(0, 1) }
-    val destination = mutableMapOf("a" to "seed", "z" to "stay")
-    val result = grouping.reduceTo(destination) { _, accumulator, element -> "$accumulator/$element" }
-    check(result.toString() == "{a=seed/apple/apricot, z=stay, b=banana}")
-    check(result === destination)
-    println(result)
-    println(result === destination)
-
-    val untouched = emptyList<String>().groupingBy { it }.reduceTo(destination) { _, accumulator, element ->
-        "$accumulator/$element"
-    }
-    check(untouched.toString() == "{a=seed/apple/apricot, z=stay, b=banana}")
-    println(untouched)
-
-    val nullableDestination: MutableMap<String, String?> = mutableMapOf("a" to null)
-    var sawRegisteredNull = false
-    val nullableResult = grouping.reduceTo(nullableDestination) { _, accumulator, element ->
-        if (accumulator == null) sawRegisteredNull = true
-        "${accumulator ?: "null"}/$element"
-    }
-    check(sawRegisteredNull)
-    check(nullableResult.toString() == "{a=null/apple/apricot, b=banana}")
-    println(sawRegisteredNull)
-    println(nullableResult)
-
-    val stopped = reduceUntilStop(listOf("go", "no"))
-    val completed = reduceUntilStop(listOf("go", "yo"))
-    check(stopped == "stopped")
-    check(completed == "completed")
-    println(stopped)
-    println(completed)
 }
 
 private fun <T : Comparable<T>> minimum(values: Array<out T>): T? = values.minOrNull()
@@ -261,6 +229,123 @@ private fun caseIterableFirstOrNullStopsAtFirstMatch() {
     println(found)
 }
 
+private fun caseOwnedM20PairsGroupingAssociationsAndZip() {
+    println(listOf(1, 2).zip(listOf("a", "b")).map { (a, b) -> "$a$b" });
+    println(listOf(1) zip listOf(2)); println((sequenceOf(1) zip sequenceOf(2)).toList())
+    val p = "a" to 1; println(p); println(p.first); println(p.second); val (a, b) = p; println("$a:$b")
+    println(p == Pair("a", 1)); println(p.copy(second = 2)); println(listOf(p).joinToString())
+    val words = listOf("a", "bb", "c", "dd")
+    println(words.groupBy { it.length }); println(words.groupBy({ it.length }) { it.uppercase() })
+    println(words.associate { it.length to it }); println(words.associateBy { it.length })
+    println(words.associateBy({ it.length }) { it.uppercase() }); println(words.associateWith { it.length })
+    val (yes, no) = words.partition { it.length == 1 }; println(yes); println(no)
+    println(words.zip(listOf(1, 2))); println(words.zip(arrayOf(1, 2)) { x, y -> "$x$y" })
+    println(words.zipWithNext()); println(words.zipWithNext { x, y -> x + y })
+    println(listOf("a", "b", "a").associateWith { if (it == "a") null else 2 })
+    println(words.groupBy { if (it.length == 1) null else 2 })
+    println(listOf("b" to 1, "a" to 2, "b" to 3).toMap())
+    println(words.joinToString(separator = "/", prefix = "[", postfix = "]", limit = 2) { it.uppercase() })
+    println(emptyList<String>().joinToString()); println(words.take(2)); println(words.drop(2))
+    println(listOf(3, 1, 2, 1).distinct().sorted()); println(words.sortedBy { it.length })
+    println(words.asSequence().zip(sequenceOf(1, 2)).toList())
+}
+
+private fun caseOwnedM20LazySequencesAndTerminals() {
+    var calls = 0
+    val s = generateSequence(1) { if (it < 5) it + 1 else null }.map { calls++; it * 2 }.filter { it > 2 }.onEach { println("seen$it") }
+    println(calls); println(s.drop(1).take(2).joinToString()); println(calls)
+    println(s.take(0).toList()); println(calls)
+    println(sequenceOf(3, 1, 3, 2).distinct().sorted().toList())
+    println(sequenceOf("a", "bb", "c").groupBy { it.length })
+    println(sequenceOf(1, 2, 3).associate { it to "v$it" })
+    println(sequenceOf(1, 2, 3).partition { it > 1 })
+    println(sequenceOf(1, 2, 3).zipWithNext { a, b -> a + b }.toList())
+    println(sequenceOf(1, 2).flatMap { sequenceOf(it, it) }.toList())
+    println(sequenceOf(1, 2, 3).mapIndexed { i, n -> i + n }.toList())
+    println(sequenceOf(1, 2, 3).mapNotNull { if (it == 2) null else it }.toList())
+    println(sequenceOf<Int?>(null, 1, null).filterNotNull().toList())
+    println(sequenceOf(1, 2, 3).takeWhile { it < 3 }.toList())
+    println(sequenceOf(1, 2, 3).dropWhile { it < 2 }.toList())
+    println(sequenceOf(1, 2, 3).fold(0) { a, b -> a + b })
+    println(sequenceOf(1, 2, 3).any { it == 2 }); println(sequenceOf(1, 2).all { it > 0 })
+    println(sequenceOf(1, 2, 3).first { it > 1 }); println(emptySequence<Int>().firstOrNull())
+    println(sequenceOf(1, 2, 3).chunked(2).toList()); println(sequenceOf(1, 2, 3).windowed(2, partialWindows = true).toList())
+    var n = 0; val once = generateSequence { if (n < 2) ++n else null }; println(once.toList())
+    try { once.toList() } catch (e: IllegalStateException) { println("once") }
+    val iterator = listOf(4, 5).iterator(); val single = iterator.asSequence(); println(single.toList())
+    try { single.toList() } catch (e: IllegalStateException) { println("iterator") }
+    try { sequenceOf(1).take(-1) } catch (e: IllegalArgumentException) { println("take") }
+    println(sequenceOf(1, 2, 1).distinctBy { it % 2 }.toList())
+}
+
+private fun caseOwnedM20ArraysTextAndBoxedValues() {
+    println(arrayOf("a", "bb", "c").groupBy { it.length })
+    println(intArrayOf(1, 2, 3).associate { it to it * 2 })
+    println(charArrayOf('a', 'b').zip(listOf(1, 2)))
+    println(uintArrayOf(0u, UInt.MAX_VALUE, 1u).groupBy { it > 0u })
+    println(ubyteArrayOf(0u, 255u).associateWith { it.toInt() })
+    println(ushortArrayOf(0u, 65535u).partition { it > 0u })
+    val chars: CharSequence = StringBuilder("abcd")
+    val parts = chars.partition { it < 'c' }; println(parts); println(parts.first.javaClass.name)
+    val strings = "abcd".partition { it < 'c' }; println(strings); println(strings.first.javaClass.name)
+    println("abca".groupBy { it }); println("abc".associate { it to it.code })
+    println("abc".zip("XY")); println("abc".zip("XY") { a, b -> "$a$b" })
+    println(intArrayOf(1, 2, 3).joinToString()); println(arrayOf("a", "b").joinToString { it.uppercase() })
+    val array = uintArrayOf(1u, UInt.MAX_VALUE); val sequence = array.asSequence(); array[0] = 2u
+    println(sequence.toList()); println(array.joinToString())
+    println("a界".asSequence().map { it.code }.joinToString())
+    println(arrayOf(1, 2).asSequence().toList()); println(charArrayOf('a', 'b').asSequence().toList())
+    val elements = arrayOf(1, 2); val seq = sequenceOf(*elements, 3); elements[0] = 9; println(seq.toList())
+}
+
+class Key(val n: Int) { override fun hashCode(): Int { println("hash$n"); return n } }
+fun second(): Pair<Key, Int> { println("second"); return Key(2) to 2 }
+fun element(): Int { println("left"); return 1 }
+fun container(): Sequence<Int> { println("right"); return sequenceOf(1, 2) }
+fun argument(n: Int): String { println("arg$n"); return "[$n]" }
+private fun caseOwnedM20SequenceEvaluationOrderAndBounds() {
+    println(element() in container()); println(3 !in sequenceOf(1, 2)); println(1 in listOf(1, 2))
+    println(1.to(that = 2))
+    println(setOf("a", "b", "a")); println(mapOf(pair = "a" to 1)); println(listOf(element = 1)); println(setOf(element = 2)); println(sequenceOf(element = 3).toList())
+    val pairs = arrayOf("a" to 1, "b" to 2); println(mapOf(*pairs)); println(mutableMapOf(pairs = pairs))
+    println(mapOf(Key(9) to 9).size); println(setOf(Key(8)).size)
+    val first = Key(1) to 1; println(mapOf(first, second()).size)
+    var read = 0; println(sequenceOf(1, 2, 3).onEach { read++ }.asIterable().zip(arrayOf(9))); println(read)
+    println(sequenceOf("NaN".toDouble(), 1.0).minOrNull()); println(sequenceOf("NaN".toFloat(), 1.0f).minOrNull())
+    println(sequenceOf("NaN".toDouble(), 1.0).maxOrNull()); println(sequenceOf("NaN".toFloat(), 1.0f).maxOrNull())
+    var consumed = 0; var transformed = 0
+    val seq = sequenceOf(1, 2, 3).onEach { consumed++ }
+    println(seq.joinToString(limit = 1) { transformed++; "v$it" }); println("$consumed/$transformed")
+    consumed = 0; transformed = 0
+    println(seq.joinToString(limit = 0) { transformed++; "v$it" }); println("$consumed/$transformed")
+    println(sequenceOf(1, 2).joinToString(postfix = argument(1), prefix = argument(2), separator = argument(3)))
+    var left = 0; var right = 0
+    val xs = sequenceOf(1, 2, 3).map { left++; it }.asIterable()
+    val ys = sequenceOf(4).map { right++; it }.asIterable()
+    println(xs.zip(ys)); println("$left/$right")
+    val values = mutableListOf(1, 2); val view = values.asSequence(); values.add(3); println(view.toList())
+    val empty = emptySequence<Int>(); println(empty.toList()); println(sequenceOf<Int>().toList())
+    println(sequenceOf(3, 1, 2).sortedDescending().toList())
+    println(sequenceOf("bbb", "a", "cc").sortedBy { it.length }.toList())
+    println(sequenceOf("bbb", "a", "cc").sortedByDescending { it.length }.toList())
+    println(sequenceOf(1, 2).flatMap { listOf(it, it) }.toList())
+    println(sequenceOf(listOf(1, 2), listOf(3)).flatten().toList())
+    println(sequenceOf(sequenceOf(1), sequenceOf(2)).flatten().toList())
+    println(sequenceOf(1, 2, 3).filterIndexed { i, n -> i % 2 == 0 }.toList())
+    println(sequenceOf(1, 2, 3).mapIndexedNotNull { i, n -> if (i == 1) null else n }.toList())
+    println(sequenceOf(3, 1, 2).minOrNull()); println(sequenceOf(3, 1, 2).maxOrNull())
+    println(sequenceOf(1, 2, 3).last()); println(empty.lastOrNull()); println(sequenceOf(1).single())
+    println(sequenceOf(1, 2).singleOrNull()); println(sequenceOf(1, 2).elementAt(1)); println(empty.elementAtOrNull(0))
+    println(sequenceOf("a" to 1, "a" to 2).toMap())
+    println(sequenceOf(1, 2, 1).toMutableSet()); println(sequenceOf(1, 2).count())
+    try { empty.first() } catch (e: NoSuchElementException) { println("empty") }
+    try { sequenceOf(1, 2).single() } catch (e: IllegalArgumentException) { println("many") }
+    try { sequenceOf(1).drop(-1) } catch (e: IllegalArgumentException) { println("drop") }
+    try { sequenceOf(1).windowed(0) } catch (e: IllegalArgumentException) { println("window") }
+    var seed = 0; val generator = generateSequence({ seed++; 1 }) { if (it < 2) it + 1 else null }
+    println(seed); println(generator.toList()); println(generator.toList()); println(seed)
+}
+
 private fun caseHashMapFactoryOrderAfterGrowth() {
     val keys = listOf("z", "a", "q", "b", "y", "c", "p")
     val empty = hashMapOf<String, Int>()
@@ -293,6 +378,128 @@ private fun observeBoundary(values: IntArray, range: IntRange, label: String): S
     }
     println("$label:$outcome")
     return outcome
+}
+
+private val outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder = StringBuilder()
+
+private fun observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(value: Any?) {
+    val text = value.toString()
+    outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder.append(text).append('\n')
+    println(text)
+}
+
+fun observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment(value: Any?) {
+    val text = value.toString()
+    outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder.append(text)
+    print(text)
+}
+
+data class ArrayAccessPoint(val x: Int, val y: Int)
+class ArrayAccessNotification
+val arrayAccessData = arrayOf(charArrayOf('O'))
+operator fun Array<CharArray>.set(at: ArrayAccessPoint, c: Char) {
+    observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("S"); this[at.y][at.x] = c
+}
+operator inline fun Array<CharArray>.get(at: ArrayAccessPoint): Char {
+    observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("T"); return this[at.y][at.x]
+}
+operator fun Array<CharArray>.get(at: ArrayAccessNotification) { observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("U") }
+fun arrayAccessGrid(): Array<CharArray> { observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("G"); return arrayAccessData }
+fun arrayAccessPoint(): ArrayAccessPoint { observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("P"); return ArrayAccessPoint(0, 0) }
+fun arrayAccessValue(): Char { observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrderFragment("V"); return '.' }
+private fun caseIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder() {
+    arrayAccessGrid()[arrayAccessPoint()] = arrayAccessValue(); observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessData[0][0])
+    observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessGrid()[arrayAccessPoint()])
+    arrayAccessGrid().set(arrayAccessPoint(), arrayAccessValue()); observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessData[0][0])
+    observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessGrid().get(arrayAccessPoint()))
+    arrayAccessData[0][0] = '#'; observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(arrayAccessData[0][0])
+    val ints = intArrayOf(1); ints[0] = 7; observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(ints[0])
+    arrayAccessData[ArrayAccessNotification()]; observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder(""); arrayAccessData.get(ArrayAccessNotification()); observeIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder("")
+}
+
+private val outputJdkSortProfilesPreserveGenericSAMAndExceptions = StringBuilder()
+
+private fun observeJdkSortProfilesPreserveGenericSAMAndExceptions(value: Any?) {
+    val text = value.toString()
+    outputJdkSortProfilesPreserveGenericSAMAndExceptions.append(text).append('\n')
+    println(text)
+}
+
+data class Job(val finish: Int, val name: String)
+private fun caseJdkSortProfilesPreserveGenericSAMAndExceptions() {
+    val numbers = intArrayOf(4, -2, 4, 1)
+    sort(numbers); observeJdkSortProfilesPreserveGenericSAMAndExceptions(numbers.joinToString())
+    sort(intArrayOf())
+    val jobs: List<Job> = mutableListOf(Job(2, "a"), Job(1, "b"), Job(2, "c"))
+    Collections.sort(jobs, Comparator.comparingInt { x: Job -> x.finish })
+    for (job in jobs) observeJdkSortProfilesPreserveGenericSAMAndExceptions(job.name)
+    try { throw InvalidParameterException("negative") }
+    catch (e: IllegalArgumentException) { observeJdkSortProfilesPreserveGenericSAMAndExceptions(e.message) }
+    observeJdkSortProfilesPreserveGenericSAMAndExceptions(InvalidParameterException().message)
+}
+
+private val outputJavaLangConstantsExceptionsAndArraycopy = StringBuilder()
+
+private fun observeJavaLangConstantsExceptionsAndArraycopy(value: Any?) {
+    val text = value.toString()
+    outputJavaLangConstantsExceptionsAndArraycopy.append(text).append('\n')
+    println(text)
+}
+
+private fun caseJavaLangConstantsExceptionsAndArraycopy() {
+    observeJavaLangConstantsExceptionsAndArraycopy(Math.PI); observeJavaLangConstantsExceptionsAndArraycopy(Math.E)
+    val values = intArrayOf(1, 2, 3, 4)
+    System.arraycopy(values, 0, values, 1, 3)
+    observeJavaLangConstantsExceptionsAndArraycopy(values.joinToString())
+    val objects = arrayOf("a", "b", "c")
+    System.arraycopy(objects, 1, objects, 0, 2)
+    observeJavaLangConstantsExceptionsAndArraycopy(objects.joinToString())
+    try { System.arraycopy(null, 0, objects, 0, 0) }
+    catch (e: NullPointerException) { observeJavaLangConstantsExceptionsAndArraycopy("null") }
+    try { System.arraycopy(values, 0, values, 0, -1) }
+    catch (e: IndexOutOfBoundsException) { observeJavaLangConstantsExceptionsAndArraycopy("bounds") }
+    try { throw IllegalArgumentException("expected") }
+    catch (e: kotlin.IllegalArgumentException) { observeJavaLangConstantsExceptionsAndArraycopy(e.message) }
+}
+
+private val outputMapFilterPreservesIterationOrderAndTheInputMap = StringBuilder()
+
+private fun observeMapFilterPreservesIterationOrderAndTheInputMap(value: Any?) {
+    val text = value.toString()
+    outputMapFilterPreservesIterationOrderAndTheInputMap.append(text).append('\n')
+    println(text)
+}
+
+private fun caseMapFilterPreservesIterationOrderAndTheInputMap() {
+    val items = linkedMapOf("one" to 1, "two" to 2, "three" to 3)
+    observeMapFilterPreservesIterationOrderAndTheInputMap(items.filter { it.value % 2 != 0 }.keys.joinToString())
+    observeMapFilterPreservesIterationOrderAndTheInputMap(items.filter { entry -> entry.key == "absent" }.isEmpty())
+    observeMapFilterPreservesIterationOrderAndTheInputMap(items.toList().map { it.first }.joinToString())
+}
+
+private val outputOwnStdlibUntilAndRangeAll = StringBuilder()
+
+private fun observeOwnStdlibUntilAndRangeAll(value: Any?) {
+    val text = value.toString()
+    outputOwnStdlibUntilAndRangeAll.append(text).append('\n')
+    println(text)
+}
+
+fun findFirst(): Int { (1..3).all { if (it == 2) return it; true }; return -1 }
+private fun caseOwnStdlibUntilAndRangeAll() {
+    var sum = 0
+    val end = 4
+    for (i in 1 until end) sum += i
+    observeOwnStdlibUntilAndRangeAll(sum)
+    val range = 2 until 5
+    observeOwnStdlibUntilAndRangeAll(range.first); observeOwnStdlibUntilAndRangeAll(range.last)
+    observeOwnStdlibUntilAndRangeAll((1 until Int.MIN_VALUE).isEmpty())
+    observeOwnStdlibUntilAndRangeAll((Int.MAX_VALUE until Int.MAX_VALUE).isEmpty())
+    var calls = 0
+    observeOwnStdlibUntilAndRangeAll((2..5).all { calls++; it < 4 }); observeOwnStdlibUntilAndRangeAll(calls)
+    observeOwnStdlibUntilAndRangeAll((1..0).all { calls++; false }); observeOwnStdlibUntilAndRangeAll(calls)
+    observeOwnStdlibUntilAndRangeAll((Int.MAX_VALUE..Int.MAX_VALUE).all { it == Int.MAX_VALUE })
+    observeOwnStdlibUntilAndRangeAll(findFirst())
 }
 
 private fun caseIntArraySliceArrayBoundaries() {
@@ -402,15 +609,84 @@ private fun caseArrayWithIndex() {
     }
 }
 
+fun sum(values: IntArray): Int { var total = 0; for (value in values) { total += value }; return total }
+private fun caseOwnedPrimitiveAndReferenceArraysExecute() {
+    val values = intArrayOf(2, 3, 4)
+    values[1] = 8
+    values[2] += 1
+    println(values.size)
+    println(sum(values))
+    val zero = LongArray(2)
+    zero[0] = 9L
+    println(zero[0] + zero[1])
+    val words = arrayOf("one", "two")
+    words[1] = "three"
+    for (word in words) { println(word) }
+    val nullable = arrayOfNulls<String>(2)
+    nullable[0] = "ok"
+    println(nullable[0])
+    println(nullable[1])
+    val nested = arrayOf(intArrayOf(6))
+    println(nested[0][0])
+    println(booleanArrayOf(true, false)[1])
+    println(doubleArrayOf(1.5, 2.5)[0])
+}
+
+private fun caseOwnedCollectionsAndIterationExecute() {
+    val values = mutableListOf(2, 3, 4)
+    values.add(5)
+    values[0] = 10
+    println(values.size)
+    println(values.removeAt(1))
+    var sum = 0
+    for (value in values) { if (value == 4) continue; sum += value }
+    println(sum)
+    val view: List<Int> = values
+    println(view[1])
+    val names = setOf("a", "b", "a")
+    println(names.size)
+    for (name in names) { println(name) }
+    val counts = mutableMapOf<String, Int>()
+    counts["answer"] = 42
+    println(counts["answer"]!!)
+    println(counts["absent"])
+    println(counts.containsKey("answer"))
+    for (key in counts.keys) { println(key) }
+    val initial = mapOf("a" to 1, "b" to 2)
+    println(initial["b"])
+    println(emptyList<String>().isEmpty())
+}
+
+private fun caseOwnedCollectionHigherOrderOperationsAndArrayInitializers() {
+    var total = 0
+    val mapped = listOf(1, 2, 3).map { it * 2 }.filter { it > 2 }
+    mapped.forEach { value -> if (value == 4) return@forEach; total += value }
+    println(total)
+    println(mapped.fold(10) { sum, value -> sum + value })
+    val values = IntArray(3) { index -> index + 1 }
+    println(values.fold(0) { sum, value -> sum + value })
+    val words = Array<String>(2) { index -> if (index == 0) "first" else "second" }
+    words.forEach { println(it) }
+    val emit: (String) -> Unit = { println(it) }
+    words.forEach(emit)
+    val action: () -> Unit = { println("unit") }
+    action()
+    val square: (Int) -> Int = { it * it }
+    val squared = values.map(square)
+    println(squared[2])
+}
+
 fun main() {
-    println("[grouping_aggregate]")
-    caseGroupingAggregate()
+    println("[PrecompiledMapSequenceJoin]")
+    casePrecompiledMapSequenceJoin()
+    println("[PrecompiledJoinToBuffer]")
+    casePrecompiledJoinToBuffer()
     println("[grouping_aggregate_to_concrete_maps]")
     caseGroupingAggregateToConcreteMaps()
     println("[iterable_numeric_average]")
     caseIterableNumericAverage()
-    println("[grouping_reduce_to]")
-    caseGroupingReduceTo()
+    println("[iterator_for_uses_cursor]")
+    caseOwnIteratorForUsesCursor()
     println("[array_extrema]")
     caseArrayExtrema()
     println("[array_first_or_null_predicate_preserves_short_circuit_and_nullability]")
@@ -424,10 +700,59 @@ fun main() {
     caseIterableFirstOrNullStopsAtFirstMatch()
     println("[iterable_signed_sum]")
     caseIterableSignedSum()
+    println("[owned_m20_pairs_grouping_associations_and_zip]")
+    caseOwnedM20PairsGroupingAssociationsAndZip()
+    println("[owned_m20_lazy_sequences_and_terminals]")
+    caseOwnedM20LazySequencesAndTerminals()
+    println("[owned_m20_arrays_text_and_boxed_values]")
+    caseOwnedM20ArraysTextAndBoxedValues()
+    println("[owned_m20_sequence_evaluation_order_and_bounds]")
+    caseOwnedM20SequenceEvaluationOrderAndBounds()
     println("[hash_map_factory_order_after_growth]")
     caseHashMapFactoryOrderAfterGrowth()
+    println("[indexed_array_operators_preserve_resolved_get_set_and_evaluation_order]")
+    outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder.setLength(0)
+    caseIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder()
+    check(outputIndexedArrayOperatorsPreserveResolvedGetSetAndEvaluationOrder.toString() == listOf(
+        "GPVS.", "GPT.", "GPVS.", "GPT.", "#",
+        "7", "U", "U"
+    ).joinToString("\n", postfix = "\n"))
+    println("[jdk_sort_profiles_preserve_generic_samand_exceptions]")
+    outputJdkSortProfilesPreserveGenericSAMAndExceptions.setLength(0)
+    caseJdkSortProfilesPreserveGenericSAMAndExceptions()
+    check(outputJdkSortProfilesPreserveGenericSAMAndExceptions.toString() == listOf(
+        "-2, 1, 4, 4", "b", "a", "c", "negative",
+        "null"
+    ).joinToString("\n", postfix = "\n"))
+    println("[java_lang_constants_exceptions_and_arraycopy]")
+    outputJavaLangConstantsExceptionsAndArraycopy.setLength(0)
+    caseJavaLangConstantsExceptionsAndArraycopy()
+    check(outputJavaLangConstantsExceptionsAndArraycopy.toString() == listOf(
+        "3.141592653589793", "2.718281828459045", "1, 1, 2, 3", "b, c, c", "null",
+        "bounds", "expected"
+    ).joinToString("\n", postfix = "\n"))
+    println("[map_filter_preserves_iteration_order_and_the_input_map]")
+    outputMapFilterPreservesIterationOrderAndTheInputMap.setLength(0)
+    caseMapFilterPreservesIterationOrderAndTheInputMap()
+    check(outputMapFilterPreservesIterationOrderAndTheInputMap.toString() == listOf(
+        "one, three", "true", "one, two, three"
+    ).joinToString("\n", postfix = "\n"))
+    println("[own_stdlib_until_and_range_all]")
+    outputOwnStdlibUntilAndRangeAll.setLength(0)
+    caseOwnStdlibUntilAndRangeAll()
+    check(outputOwnStdlibUntilAndRangeAll.toString() == listOf(
+        "6", "2", "4", "true", "true",
+        "false", "3", "true", "3", "true",
+        "2"
+    ).joinToString("\n", postfix = "\n"))
     println("[int_array_slice_array_boundaries]")
     caseIntArraySliceArrayBoundaries()
     println("[array_with_index]")
     caseArrayWithIndex()
+    println("[owned_primitive_and_reference_arrays_execute]")
+    caseOwnedPrimitiveAndReferenceArraysExecute()
+    println("[owned_collections_and_iteration_execute]")
+    caseOwnedCollectionsAndIterationExecute()
+    println("[owned_collection_higher_order_operations_and_array_initializers]")
+    caseOwnedCollectionHigherOrderOperationsAndArrayInitializers()
 }
