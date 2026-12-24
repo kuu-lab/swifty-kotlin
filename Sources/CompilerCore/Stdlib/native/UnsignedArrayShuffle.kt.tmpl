@@ -1,0 +1,25 @@
+//@ file UnsignedArrayShuffle UByte UShort UInt ULong
+//@ header
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
+package kotlin.collections
+
+import kotlin.random.Random
+
+//@ body
+@SinceKotlin("1.4")
+public fun {{T}}Array.shuffle() {
+    shuffle(Random.Default)
+}
+
+@SinceKotlin("1.4")
+public fun {{T}}Array.shuffle(random: Random) {
+    var i = this.size - 1
+    while (i > 0) {
+        val j = random.nextInt(i + 1)
+        val temporary = this[i]
+        this[i] = this[j]
+        this[j] = temporary
+        i--
+    }
+}
