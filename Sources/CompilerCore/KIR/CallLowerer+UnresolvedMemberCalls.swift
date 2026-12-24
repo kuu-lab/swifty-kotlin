@@ -1,10 +1,44 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
-    /// Shared name and receiver classification for the receiver-only
-    /// Sequence compatibility ABI. Resolved source declarations retain
-    /// their normal member-call binding.
-    func sequenceConstrainOnceCompatibilityCallee(
+    /// These runtime entries take a receiver and, for scalar operations,
+    /// one ordinary argument. Callback adaptation, sentinel insertion, throwing
+    /// and Iterable-specific runtime links stay outside this route.
+    private func sequenceNonthrowingCompatibilityRuntimeCallee(
+        memberName: InternedString,
+        sourceArgumentCount: Int,
+        interner: StringInterner
+    ) -> InternedString? {
+        switch sourceArgumentCount {
+        case 0:
+            return switch memberName {
+            case interner.intern("constrainOnce"): interner.intern("kk_sequence_constrainOnce")
+            case interner.intern("sorted"): interner.intern("kk_sequence_sorted")
+            case interner.intern("sortedDescending"): interner.intern("kk_sequence_sortedDescending")
+            case interner.intern("filterNotNull"): interner.intern("kk_sequence_filterNotNull")
+            case interner.intern("withIndex"): interner.intern("kk_sequence_withIndex")
+            case interner.intern("toHashSet"): interner.intern("kk_sequence_toHashSet")
+            case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
+            default: nil
+            }
+        case 1:
+            return switch memberName {
+            case interner.intern("contains"): interner.intern("kk_sequence_contains")
+            case interner.intern("indexOf"): interner.intern("kk_sequence_indexOf")
+            case interner.intern("lastIndexOf"): interner.intern("kk_sequence_lastIndexOf")
+            case interner.intern("elementAtOrNull"): interner.intern("kk_sequence_elementAtOrNull")
+            case interner.intern("plusElement"): interner.intern("kk_sequence_plus_element")
+            case interner.intern("minus"), interner.intern("minusElement"): interner.intern("kk_sequence_minus")
+            default: nil
+            }
+        default:
+            return nil
+        }
+    }
+
+    /// Shared receiver classification for the nonthrowing compatibility
+    /// operations. Resolved source declarations keep their normal binding.
+    func sequenceNonthrowingCompatibilityCallee(
         memberName: InternedString,
         receiverExpr: ExprID,
         receiverType: TypeID,
@@ -12,16 +46,16 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
-        guard sourceArgumentCount == 0,
-              memberName == interner.intern("constrainOnce")
-        else { return nil }
+        guard let runtimeCallee = sequenceNonthrowingCompatibilityRuntimeCallee(
+            memberName: memberName, sourceArgumentCount: sourceArgumentCount, interner: interner
+        ) else { return nil }
         let nonNullType = sema.types.makeNonNullable(receiverType)
         let iterableFallback = (sema.bindings.isCollectionExpr(receiverExpr)
             || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
             && !isConcreteCollectionLikeType(nonNullType, sema: sema, interner: interner)
         guard isSequenceLikeType(nonNullType, sema: sema, interner: interner) || iterableFallback
         else { return nil }
-        return interner.intern("kk_sequence_constrainOnce")
+        return runtimeCallee
     }
 
     func runtimeBackedULongProgressionMemberCallee(
@@ -604,21 +638,23 @@ extension CallLowerer {
         // count on a set handle would return empty or 0). joinTo/joinToString also
         // resolve to bundled Kotlin source (KSP-435).
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
+            if let runtimeCallee = sequenceNonthrowingCompatibilityRuntimeCallee(
+                memberName: memberName, sourceArgumentCount: hofArity, interner: interner
+            ) {
+                return runtimeCallee
+            }
             let internedMemberName = memberName
             let mapName = interner.intern("map")
             let filterName = interner.intern("filter")
             let toListName = interner.intern("toList")
             let flatMapName = interner.intern("flatMap")
             let flatMapIndexedName = interner.intern("flatMapIndexed")
-            let sortedName = interner.intern("sorted")
             let sortedByName = interner.intern("sortedBy")
             let sortedByDescendingName = interner.intern("sortedByDescending")
-            let sortedDescendingName = interner.intern("sortedDescending")
             let firstNotNullOfName = interner.intern("firstNotNullOf")
             let firstNotNullOfOrNullName = interner.intern("firstNotNullOfOrNull")
             let firstName = interner.intern("first")
             let firstOrNullName = interner.intern("firstOrNull")
-            let lastName = interner.intern("last")
             let countName = interner.intern("count")
             switch internedMemberName {
             case mapName:
@@ -627,24 +663,16 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_filter")
             case toListName:
                 return interner.intern("kk_sequence_to_list")
-            case interner.intern("constrainOnce") where hofArity == 0:
-                return interner.intern("kk_sequence_constrainOnce")
             case flatMapName:
                 return interner.intern("kk_sequence_flatMap")
             case flatMapIndexedName:
                 return interner.intern("kk_sequence_flatMapIndexed")
-            case sortedName:
-                return interner.intern("kk_sequence_sorted")
             case sortedByName:
                 return interner.intern("kk_sequence_sortedBy")
             case sortedByDescendingName:
                 return interner.intern("kk_sequence_sortedByDescending")
-            case sortedDescendingName:
-                return interner.intern("kk_sequence_sortedDescending")
             case interner.intern("shuffled"):
                 switch argumentCount {
-                case 0:
-                    return interner.intern("kk_sequence_shuffled")
                 case 1:
                     return interner.intern("kk_sequence_shuffled_random")
                 default:
@@ -654,28 +682,14 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_firstNotNullOf")
             case firstNotNullOfOrNullName:
                 return interner.intern("kk_sequence_firstNotNullOfOrNull")
-            case interner.intern("contains"):
-                return interner.intern("kk_sequence_contains")
-            case interner.intern("indexOf"):
-                return interner.intern("kk_sequence_indexOf")
             case interner.intern("indexOfFirst"):
                 return interner.intern("kk_sequence_indexOfFirst")
-            case interner.intern("lastIndexOf"):
-                return interner.intern("kk_sequence_lastIndexOf")
             case interner.intern("indexOfLast"):
                 return interner.intern("kk_sequence_indexOfLast")
             case interner.intern("elementAt"):
                 return interner.intern("kk_sequence_elementAt")
-            case interner.intern("elementAtOrNull"):
-                return interner.intern("kk_sequence_elementAtOrNull")
-            case interner.intern("single"):
-                return interner.intern("kk_sequence_single")
-            case interner.intern("singleOrNull"):
-                return interner.intern("kk_sequence_singleOrNull")
-            case interner.intern("any"):
+            case interner.intern("any") where hofArity == 0:
                 return interner.intern("kk_sequence_any")
-            case interner.intern("all"):
-                return interner.intern("kk_sequence_all")
             case interner.intern("none"):
                 return interner.intern("kk_sequence_none")
             case interner.intern("mapNotNull"):
@@ -684,32 +698,22 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_mapIndexedNotNull")
             case interner.intern("filterNot"):
                 return interner.intern("kk_sequence_filterNot")
-            case interner.intern("filterNotNull"):
-                return interner.intern("kk_sequence_filterNotNull")
             case interner.intern("requireNoNulls"):
                 return interner.intern("kk_sequence_requireNoNulls")
             case interner.intern("mapIndexed"):
                 return interner.intern("kk_sequence_mapIndexed")
             case interner.intern("filterIndexed"):
                 return interner.intern("kk_sequence_filterIndexed")
-            case interner.intern("withIndex"):
-                return interner.intern("kk_sequence_withIndex")
             case interner.intern("onEach"):
                 return interner.intern("kk_sequence_onEach")
             case interner.intern("onEachIndexed"):
                 return interner.intern("kk_sequence_onEachIndexed")
-            case interner.intern("plus"), interner.intern("plusElement"):
+            case interner.intern("plus"):
                 return interner.intern("kk_sequence_plus_element")
-            case interner.intern("minus"), interner.intern("minusElement"):
-                return interner.intern("kk_sequence_minus")
-            case interner.intern("ifEmpty"):
-                return interner.intern("kk_sequence_ifEmpty")
             case firstName:
                 return interner.intern("kk_sequence_first")
             case firstOrNullName:
                 return interner.intern("kk_sequence_firstOrNull")
-            case lastName:
-                return interner.intern("kk_sequence_last")
             case interner.intern("lastOrNull"):
                 return interner.intern("kk_sequence_lastOrNull")
             case countName:
@@ -727,12 +731,8 @@ extension CallLowerer {
                     useIterableFallback: useIterableRuntimeForCollectionFallback,
                     interner: interner
                 )
-            case interner.intern("toMutableSet"):
-                return interner.intern("kk_sequence_toMutableSet")
             case interner.intern("toSortedSet"):
                 return interner.intern("kk_sequence_toSortedSet")
-            case interner.intern("toHashSet"):
-                return interner.intern("kk_sequence_toHashSet")
             case interner.intern("min"):
                 return interner.intern("kk_sequence_min")
             case interner.intern("unzip"):
