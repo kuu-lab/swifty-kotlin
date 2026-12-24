@@ -497,6 +497,14 @@ private fun caseTemplateTryPreservesPrefixAndEvaluationOrder() {
     println(templateTrace)
 }
 
+private fun caseCharSequenceRepeat() {
+    val text: CharSequence = StringBuilder("α🌙")
+    println(text.repeat(n = 2))
+    println(text.repeat(n = 1))
+    println(text.repeat(n = 0).length)
+    println(try { text.repeat(n = -2); "unexpected" } catch (e: IllegalArgumentException) { e.message })
+}
+
 private fun caseDeclaredCharSequenceLastIndex() {
     val sequence: CharSequence = StringBuilder("a😀")
     println("[char_sequence_last_index] " + sequence.lastIndex + ":" + "".lastIndex)
@@ -651,6 +659,8 @@ fun main() {
     caseStringCompanionFormatDoesNotCaptureUserFormatFunctions()
     println("[kotlinStringInternUsesJDKMethod]")
     caseKotlinStringInternUsesJDKMethod()
+    println("[charSequenceRepeat]")
+    caseCharSequenceRepeat()
     println("[rootStringCasing]")
     caseRootStringCasing()
 
