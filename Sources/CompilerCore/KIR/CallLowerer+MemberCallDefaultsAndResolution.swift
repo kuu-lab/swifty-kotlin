@@ -336,7 +336,7 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         guard resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == knownNames.kotlinCharArrayFQName
         else { return nil }
-        return interner.intern("kk_chararray_concatToString")
+        return interner.intern("__kk_chararray_concatToString")
     }
 
     func loweredMemberCalleeName(
