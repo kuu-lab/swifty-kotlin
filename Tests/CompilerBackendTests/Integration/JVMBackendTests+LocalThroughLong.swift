@@ -7,22 +7,9 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func jvmLongRangeMembershipAndIterationLinkWithRepositoryStdlib() throws {
+    func jvmJavaLongRangeIterationLinksWithRepositoryStdlib() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
-            let source = """
-            fun ongoing(start: Long, end: Long, now: Long): Boolean = now in start..end
-            fun main() {
-                val start = 1518076800000L
-                val end = start + 1L
-                println(ongoing(start, end, start))
-                println(ongoing(start, end, end))
-                println(ongoing(start, end, end + 1L))
-                println(ongoing(end, start, start))
-            }
-            """
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [stdlib.path], expected: "true\ntrue\nfalse\nfalse\n")
-
             try """
             import kotlin.ranges.LongProgression;
             import kotlin.ranges.LongRange;

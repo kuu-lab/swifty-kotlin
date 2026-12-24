@@ -1,6 +1,8 @@
 package kotlin.collections
 
+import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.comparisons.minOf as comparisonMinOf
+import kotlin.sequences.groupByTo as sequenceGroupByTo
 
 // Float/Double maxOf uses these existing shared numeric helpers directly, the
 // shared with Iterables.kt, so NaN and signed-zero behavior stays identical
@@ -32,70 +34,6 @@ import kotlin.comparisons.minOf as comparisonMinOf
 //
 // Several implementations materialize through toList() before looping.
 // Short-circuiting predicates must instead use the iterator directly.
-
-public fun <T, R> Sequence<T>.scan(initial: R, operation: (R, T) -> R): Sequence<R> {
-    val elements = this.toList()
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < elements.size) {
-        accumulator = operation(accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
-public fun <T, R> Sequence<T>.scanIndexed(initial: R, operation: (Int, R, T) -> R): Sequence<R> {
-    val elements = this.toList()
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < elements.size) {
-        accumulator = operation(i, accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
-public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): Sequence<R> =
-    scan(initial, operation)
-
-public fun <T, R> Sequence<T>.runningFoldIndexed(initial: R, operation: (Int, R, T) -> R): Sequence<R> =
-    scanIndexed(initial, operation)
-
-public fun <T> Sequence<T>.runningReduce(operation: (T, T) -> T): Sequence<T> {
-    val elements = this.toList()
-    val result = mutableListOf<T>()
-    if (elements.isEmpty()) return result.asSequence()
-    var accumulator = elements[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < elements.size) {
-        accumulator = operation(accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
-public fun <T> Sequence<T>.runningReduceIndexed(operation: (Int, T, T) -> T): Sequence<T> {
-    val elements = this.toList()
-    val result = mutableListOf<T>()
-    if (elements.isEmpty()) return result.asSequence()
-    var accumulator = elements[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < elements.size) {
-        accumulator = operation(i, accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> {
@@ -517,44 +455,21 @@ public fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
     return sum
 }
 
+// Compatibility for callers that explicitly imported the old package.
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            destination[key] = bucket
-        } else {
-            existing.add(element)
-        }
-    }
-    return destination
-}
+): M = this.sequenceGroupByTo(destination, keySelector)
 
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Sequence<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K,
     valueTransform: (T) -> V
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            destination[key] = bucket
-        } else {
-            existing.add(valueTransform(element))
-        }
-    }
-    return destination
-}
+): M = this.sequenceGroupByTo(destination, keySelector, valueTransform)
 
 public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
     val matched = mutableListOf<T>()
@@ -609,18 +524,6 @@ public fun <T> Sequence<T>.joinToString(
 // KSP-442: Sequence terminal operations migrated to Kotlin source.
 // Migration source: Sources/Runtime/RuntimeSequence.swift
 
-public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int {
-    val iterator = this.iterator()
-    var i = 0
-    while (iterator.hasNext()) {
-        val item = iterator.next()
-        checkIndexOverflow(i)
-        if (element == item) return i
-        i += 1
-    }
-    return -1
-}
-
 public fun <T> Sequence<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
     val iterator = this.iterator()
     var index = 0
@@ -647,21 +550,7 @@ public fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
 }
 
 
-public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
-    val iterator = this.iterator()
-    var lastIndex = -1
-    var index = 0
-    while (iterator.hasNext()) {
-        val item = iterator.next()
-        checkIndexOverflow(index)
-        if (element == item) lastIndex = index
-        index += 1
-    }
-    return lastIndex
-}
-
-
-public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = indexOf(element) >= 0
+public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = sequenceIndexOf(element) >= 0
 
 public fun <T> Sequence<T>.count(): Int {
     var count = 0

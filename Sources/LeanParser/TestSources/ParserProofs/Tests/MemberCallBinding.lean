@@ -1,4 +1,4 @@
-import ParserProofs.MemberCallBinding
+import ParserProofs.MemberCallCandidatePlans
 
 open ParserProofs.MemberCallBinding
 

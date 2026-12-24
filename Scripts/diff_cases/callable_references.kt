@@ -149,6 +149,20 @@ private class MemberReflectionEqualityProbe {
     var mutableProp = "m"
 }
 
+fun f(value: Int): Int = 0
+fun f(value: String): String = ""
+fun g(value: Int): Int = 0
+
+fun captureInt(function: (Int) -> Int): (Int) -> Int = function
+
+private fun caseOverloadedReferenceEquality() {
+    val first = captureInt(::f)
+    val second = captureInt(::f)
+    println(first == second)
+    println(first.hashCode() == second.hashCode())
+    println(first == captureInt(::g))
+}
+
 private fun caseMemberReflectionHandleEqualsUnboundCallableReference() {
     val c = MemberReflectionEqualityProbe()
     println(MemberReflectionEqualityProbe::class.functions.find { it.name == "foo" } == MemberReflectionEqualityProbe::foo)
@@ -1025,6 +1039,51 @@ private fun caseAnnotationReflectionHidesCompilerMetadata() {
     println(Plain::class.annotations.size)
 }
 
+// KUU-1753: reflected annotations must be instances of the declared class.
+private annotation class Named(val value: String)
+@Named("wire.Record") class TypedAnnotationProbeTagged
+private fun caseOriginalReproducerMatchesJVM() {
+    val tags = TypedAnnotationProbeTagged::class.annotations
+    println(tags.size)
+    println(tags[0].annotationClass.simpleName)
+    println(tags[0] is Named)
+    println(tags.filterIsInstance<Named>().size)
+}
+
+// KUU-4418: reflection-materialized annotation instances render through the
+// JVM AnnotationInvocationHandler proxy format — members in memberValues
+// order (defaulted members in HashMap order, then required members in
+// declaration order), String/Char quoted, arrays as `{a, b}`, KClass as
+// `<name>.class`, and nested annotations recursively in proxy format —
+// while directly constructed instances keep the bare kotlinc-style
+// rendering.
+private annotation class M(val z: String = "d", val a: Int = 7)
+private annotation class Arr(val names: Array<String>)
+private annotation class K(val k: kotlin.reflect.KClass<*>)
+private annotation class Outer(val inner: M, val tag: String)
+private annotation class Mixed(val a: Int, val b: Int = 5, val c: String)
+private annotation class Defs(val p: String = "p", val q: Int, val r: Boolean = true)
+private enum class E { CLASS }
+private annotation class Full(val e: E, val nums: IntArray, val k: kotlin.reflect.KClass<*>, val flag: Boolean = true)
+private annotation class Wrap(val items: Array<M>)
+
+@M @Arr(arrayOf("p", "r")) @K(String::class) @Outer(M(z = "q", a = 2), "t")
+@Mixed(1, c = "c") @Defs(q = 9, p = "z") @Full(E.CLASS, intArrayOf(4, 5), Int::class)
+@Wrap(arrayOf(M(z = "x", a = 1), M()))
+private class AnnotationProxyProbeTarget
+
+private fun caseAnnotationProxyToStringMatchesJVM() {
+    for (a in AnnotationProxyProbeTarget::class.annotations) println(a)
+    println("---")
+    println(M())
+    println(Arr(arrayOf("p", "r")))
+    println(Outer(M(z = "q", a = 2), "t"))
+    println(Mixed(1, c = "c"))
+    println(Defs(q = 9, p = "z"))
+    println(Full(E.CLASS, intArrayOf(4, 5), Int::class))
+    println(Wrap(arrayOf(M(z = "x", a = 1), M())))
+}
+
 inline fun <reified T> typeName(value: T): String = T::class.simpleName ?: "unknown"
 inline fun <reified T> T.receiverName(): String = typeName(this)
 inline fun <reified T> T.receiverNullable(): Boolean = typeOf<T>().isMarkedNullable
@@ -1255,6 +1314,8 @@ fun main() {
     caseTypedConstructorReferences()
     println("[member_reflection_handle_callable_equality]")
     caseMemberReflectionHandleEqualsUnboundCallableReference()
+    println("[overloaded_reference_equality]")
+    caseOverloadedReferenceEquality()
     println("[member_extension_reflection_accessor_visibility]")
     caseMemberExtensionsAreExcludedFromOrdinaryMemberAccessors()
     println("[bound_callable_reference] ${caseBoundCallableReference()}")
@@ -1271,4 +1332,8 @@ fun main() {
     caseReifiedTokenThroughLambda()
     caseKuu4022ReifiedTypeEquality()
     caseKuu4022ReifiedTypeCapture()
+    println("[typed_annotation_instances]")
+    caseOriginalReproducerMatchesJVM()
+    println("[annotation_proxy_to_string]")
+    caseAnnotationProxyToStringMatchesJVM()
 }

@@ -333,17 +333,11 @@ struct StdlibSurfaceSpecTests {
     @Test func testCollectionHOFSpecContainsV1Surface() {
         let expected: Set<SpecKey> = [
             list("forEach", 1),
-            list("firstNotNullOf", 1),
-            list("firstNotNullOfOrNull", 1),
-            list("maxOfOrNull", 1),
 
             // Map and Set HOFs are source-backed and intentionally have no
             // runtime surface-spec entries.
             // `intersect` is a Collection/Iterable operation, not a Sequence one.
-            sequence("map", 1),
             sequence("filter", 1),
-            sequence("filterNot", 1),
-            sequence("mapNotNull", 1),
             sequence("flatMap", 1),
             sequence("flatMapIndexed", 1),
             sequence("plus", 1),
@@ -366,10 +360,6 @@ struct StdlibSurfaceSpecTests {
             sequence("maxOrNull", 0),
             sequence("indexOfFirst", 1),
             sequence("min", 0),
-            sequence("onEach", 1),
-            sequence("onEachIndexed", 1),
-            sequence("mapIndexed", 1),
-            sequence("filterIndexed", 1),
             sequence("filterNotNull", 0),
             sequence("requireNoNulls", 0),
             sequence("minus", 1),
@@ -451,7 +441,7 @@ struct StdlibSurfaceSpecTests {
         }
 
         fun sequenceFirstNotNullOfSpec(values: Sequence<Int>): String {
-            return values.firstNotNullOf<String> { value -> if (value == 2) "two" else null }
+            return values.firstNotNullOf<Int, String> { value -> if (value == 2) "two" else null }
         }
         """
 

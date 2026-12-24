@@ -205,18 +205,6 @@ public inline operator fun <K, V> MutableMap<in K, in V>.plusAssign(map: Map<K, 
     for (entry in map.entries) put(entry.key, entry.value)
 }
 
-public fun <K, V> MutableMap<in K, in V>.putAll(pairs: Iterable<Pair<K, V>>): Unit {
-    for (pair in pairs) put(pair.first, pair.second)
-}
-
-public fun <K, V> MutableMap<in K, in V>.putAll(pairs: Sequence<Pair<K, V>>): Unit {
-    for (pair in pairs) put(pair.first, pair.second)
-}
-
-public fun <K, V> MutableMap<in K, in V>.putAll(pairs: Array<out Pair<K, V>>): Unit {
-    for (pair in pairs) put(pair.first, pair.second)
-}
-
 public inline operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) {
     put(key, value)
 }
@@ -258,11 +246,6 @@ public fun <K, V, C : MutableMap<in K, in V>> Map<out K, V>.toMap(destination: C
     val typedDestination = destination as MutableMap<K, V>
     typedDestination.putAll(typedSource)
     return destination
-}
-
-public fun <K, V> Map<K, V>?.orEmpty(): Map<K, V> {
-    if (this == null) return emptyMap<K, V>()
-    return this!!
 }
 
 public fun <K : Comparable<K>, V> Map<out K, V>.toSortedMap(): java.util.SortedMap<K, V> {

@@ -5,6 +5,34 @@ import Testing
 @Suite
 struct ArrayContentScopeTests {
     @Test(arguments: [false, true])
+    func primitiveContentEqualsSelectsOrdinaryNullableExtensions(useLocal: Bool) throws {
+        let local = useLocal
+            ? "private infix fun IntArray?.contentEquals(other: IntArray?): Boolean = false"
+            : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            infix fun IntArray?.contentEquals(other: IntArray?): Boolean = true
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(left: IntArray?, right: IntArray?): Boolean = left.contentEquals(right)
+            fun infixCall(left: IntArray?, right: IntArray?): Boolean = left contentEquals right
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("contentEquals")
+        let selected = sema.bindings.callBindings.values.compactMap {
+            sema.symbols.symbol($0.chosenCallee)
+        }.filter { $0.name == name }
+        #expect(selected.count == 2)
+        let expectedOwner = (useLocal ? ["witness", "contentEquals"] : ["kotlin", "collections", "contentEquals"])
+            .map(ctx.interner.intern)
+        #expect(selected.allSatisfy { $0.fqName == expectedOwner })
+    }
+
+    @Test(arguments: [false, true])
     func nullablePrimitiveArrayContentUsesOrdinaryExtensionScope(useLocal: Bool) throws {
         let local = useLocal ? """
         private fun IntArray?.contentToString(): String = "local"
