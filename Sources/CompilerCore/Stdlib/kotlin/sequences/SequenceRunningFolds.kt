@@ -1,16 +1,18 @@
 package kotlin.sequences
 
-import kotlin.collections.checkIndexOverflow
-
+@SinceKotlin("1.4")
 public fun <T, R> Sequence<T>.scan(initial: R, operation: (acc: R, T) -> R): Sequence<R> =
-    runningFold(initial, operation)
+    runningFoldLazily<T, R>(initial, indexed = false) { _, accumulator, value -> operation(accumulator, value) }
 
+@SinceKotlin("1.4")
 public fun <T, R> Sequence<T>.scanIndexed(initial: R, operation: (index: Int, acc: R, T) -> R): Sequence<R> =
-    runningFoldIndexed(initial, operation)
+    runningFoldLazily<T, R>(initial, indexed = true, operation = operation)
 
+@SinceKotlin("1.4")
 public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (acc: R, T) -> R): Sequence<R> =
     runningFoldLazily<T, R>(initial, indexed = false) { _, accumulator, value -> operation(accumulator, value) }
 
+@SinceKotlin("1.4")
 public fun <T, R> Sequence<T>.runningFoldIndexed(initial: R, operation: (index: Int, acc: R, T) -> R): Sequence<R> =
     runningFoldLazily<T, R>(initial, indexed = true, operation = operation)
 
@@ -52,7 +54,12 @@ private fun <T, R> Sequence<T>.runningFoldLazily(
 
                 // The seeded Kotlin fold pulls its element before the index check.
                 val value = iterator.next()
-                val currentIndex = if (indexed) checkIndexOverflow(index++) else 0
+                val currentIndex = if (indexed) {
+                    val current = index
+                    index += 1
+                    if (current < 0) throw ArithmeticException("Index overflow has happened.")
+                    current
+                } else 0
                 accumulator = operation(currentIndex, accumulator, value)
                 ready = true
                 failed = false
