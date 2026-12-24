@@ -28,6 +28,12 @@ SENTINEL = {
 # Preserve the prototype and failure value of migrated external C entry points.
 # These widths are distinct from the generated packed carrier (which reserves .max).
 LEGACY_SCALAR_EXPORTS = {
+    "ParserProofs.Runtime.KlibConstructorArgumentStorage.run": (
+        "kswiftk_lean_parser_klib_external_constructor_argument_storage",
+        (("hasCurrent", "Bool"), ("hasPre240", "Bool")),
+        ("storage", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
     "ParserProofs.Runtime.CollectionLiteralOfInvalidSite.run": (
         "kswiftk_lean_parser_collection_literal_of_invalid_site",
         (("isCompanionMember", "Bool"),),

@@ -272,7 +272,16 @@ final class DataFlowSemaPhase: CompilerPhase {
         let snapshot = ctx.stdlibSemaSnapshot.flatMap { $0.canRestoreSema(in: ast) ? $0 : nil }
         let reuseBundledHeaders = snapshot?.canRestoreHeaders(in: ast) == true
         let (sema, fileScopes, predeclaredEarlyHeaders) = if let snapshot {
-            snapshot.restoreSema(phase: self, ctx: ctx, ast: ast, reuseBundledHeaders: reuseBundledHeaders)
+            withSubPhaseTiming(
+                reuseBundledHeaders ? "snapshot.restoreHeaders" : "snapshot.restorePredeclared",
+                timer: ctx.phaseTimer
+            ) {
+                snapshot.restoreSema(phase: self, ctx: ctx, ast: ast, reuseBundledHeaders: reuseBundledHeaders)
+            }
+        } else if ctx.stdlibSemaSnapshot != nil {
+            withSubPhaseTiming("snapshot.rejectedNamespace", timer: ctx.phaseTimer) {
+                prepareModule(ctx: ctx, ast: ast)
+            }
         } else {
             prepareModule(ctx: ctx, ast: ast)
         }

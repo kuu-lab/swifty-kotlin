@@ -50,6 +50,20 @@ private fun caseM18TextOperationsUnicodeAndDefaults() {
     val missing: String? = null; observeM18TextOfficial(missing.orEmpty()); observeM18TextOfficial(missing.isNullOrEmpty()); observeM18TextOfficial(missing.isNullOrBlank()); observeM18TextOfficial(missing.toString())
 }
 
+private fun caseCharSequenceCharacterBoundaries() {
+    val input: CharSequence = StringBuilder("Σ😀z")
+    val starts: (CharSequence, Char, Boolean) -> Boolean = CharSequence::startsWith
+    val ends: (Char, Boolean) -> Boolean = input::endsWith
+    println(starts(input, 'ς', true))
+    println(ends('Z', true))
+    println(input.startsWith(char = 'Σ'))
+    println(input.endsWith(char = 'z'))
+    println("İ".startsWith(char = 'i', ignoreCase = true))
+    println("😀".startsWith('\uD83D'))
+    println("😀".endsWith('\uDE00'))
+    println("".endsWith('x'))
+}
+
 private fun caseM18StringNumericConversionsAndFailures() {
     observeM18TextOfficial("7f".toByte(16)); observeM18TextOfficial("32767".toShort()); observeM18TextOfficial("ff".toInt(16)); observeM18TextOfficial("9223372036854775807".toLong())
     observeM18TextOfficial("１２".toInt()); observeM18TextOfficial("-0.5".toDouble()); observeM18TextOfficial("1.5".toFloat())
@@ -443,6 +457,15 @@ private fun caseRootStringCasing() {
     println(("I" as java.lang.String).toLowerCase(java.util.Locale.ROOT))
 }
 
+private fun caseUtf8TextEncoding() {
+    val text = "A🌙界!"
+    println(text.encodeToByteArray().decodeToString())
+    println(text.encodeToByteArray(startIndex = 3).decodeToString())
+    println(text.encodeToByteArray(endIndex = 1).decodeToString())
+    println(text.encodeToByteArray(startIndex = 1, endIndex = 3, throwOnInvalidSequence = true).decodeToString())
+    println("".encodeToByteArray().decodeToString().length)
+}
+
 private fun caseKotlinStringInternUsesJDKMethod() {
     val builder = StringBuilder()
     builder.append("he")
@@ -481,6 +504,14 @@ private fun caseTemplateTryPreservesPrefixAndEvaluationOrder() {
     templateTrace = ""
     println(renderTemplateTry(false))
     println(templateTrace)
+}
+
+private fun caseCharSequenceRepeat() {
+    val text: CharSequence = StringBuilder("α🌙")
+    println(text.repeat(n = 2))
+    println(text.repeat(n = 1))
+    println(text.repeat(n = 0).length)
+    println(try { text.repeat(n = -2); "unexpected" } catch (e: IllegalArgumentException) { e.message })
 }
 
 private fun caseDeclaredCharSequenceLastIndex() {
@@ -574,6 +605,8 @@ fun main() {
         "界Z", "界", "", "true", "true",
         "null"
     ).joinToString("\n", postfix = "\n"))
+    println("[charSequenceCharacterBoundaries]")
+    caseCharSequenceCharacterBoundaries()
     println("[m18_string_numeric_conversions_and_failures]")
     m18TextOfficialOutput = ""
     caseM18StringNumericConversionsAndFailures()
@@ -625,6 +658,8 @@ fun main() {
     caseJavaLangStringExposesJDKStaticAndInstanceMembers()
     println("[check_not_null_variants]")
     caseCheckNotNullVariants()
+    println("[utf8TextEncoding]")
+    caseUtf8TextEncoding()
     println("[kuu2911StringSliceAndCodePointAt]")
     caseKuu2911StringSliceAndCodePointAt()
     println("[jvm_char_surrogates_and_case_mapping]")
@@ -635,6 +670,8 @@ fun main() {
     caseStringCompanionFormatDoesNotCaptureUserFormatFunctions()
     println("[kotlinStringInternUsesJDKMethod]")
     caseKotlinStringInternUsesJDKMethod()
+    println("[charSequenceRepeat]")
+    caseCharSequenceRepeat()
     println("[rootStringCasing]")
     caseRootStringCasing()
 

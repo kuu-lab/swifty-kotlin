@@ -14,10 +14,8 @@ private let collectionBridgeBase: [RuntimeABIFunctionSpec] = [
 ]
 
 private let listClosureBridgeFunctions = [
-    RuntimeABISpec.listMaxOfSpec,
     RuntimeABISpec.listMaxWithSpec,
     RuntimeABISpec.listMaxWithOrNullSpec,
-    RuntimeABISpec.listMinOfSpec,
     RuntimeABISpec.listMinWithSpec,
     RuntimeABISpec.listMinWithOrNullSpec,
 ]
@@ -42,10 +40,8 @@ private let sequenceAndSetBridgeFunctions: [RuntimeABIFunctionSpec] = [
 ]
 
 public extension RuntimeABISpec {
-    static let listMaxOfSpec = collectionABI.th("kk_list_maxOf", "listRaw fnPtr closureRaw outThrown")
     static let listMaxWithSpec = collectionABI.th("kk_list_maxWith", "listRaw fnPtr closureRaw outThrown")
     static let listMaxWithOrNullSpec = collectionABI.th("kk_list_maxWithOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinOfSpec = collectionABI.th("kk_list_minOf", "listRaw fnPtr closureRaw outThrown")
     static let listMinWithSpec = collectionABI.th("kk_list_minWith", "listRaw fnPtr closureRaw outThrown")
     static let listMinWithOrNullSpec = collectionABI.th("kk_list_minWithOrNull", "listRaw fnPtr closureRaw outThrown")
     static let listMaxOfWithSpec = collectionABI.th("kk_list_maxOfWith", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
@@ -111,8 +107,8 @@ public extension RuntimeABISpec {
         operatorABI.nt("kk_op_fne", "lhs rhs"),
         operatorABI.nt("kk_op_fsub", "lhs rhs"),
         operatorABI.nt("kk_structural_ne", "lhs rhs"),
-        operatorABI.th("kk_op_dfloor_mod", "lhs rhs"),
-        operatorABI.th("kk_op_ffloor_mod", "lhs rhs"),
+        operatorABI.nt("kk_op_dfloor_mod", "lhs rhs"),
+        operatorABI.nt("kk_op_ffloor_mod", "lhs rhs"),
         operatorABI.th("kk_op_notnull", "value outThrown"),
         operatorABI.th("kk_op_notnull_msg", "value messageRaw outThrown"),
         operatorABI.nt("kk_nullable_primitive_eq", "nullableRaw peerRaw peerIsNullable"),

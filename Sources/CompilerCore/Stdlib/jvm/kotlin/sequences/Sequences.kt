@@ -78,52 +78,6 @@ public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.count(): Int {
-    var count = 0
-    for (element in this) {
-        count++
-        if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    }
-    return count
-}
-public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
-public fun <T> Sequence<T>.none(): Boolean = !this.iterator().hasNext()
-public fun <T> Sequence<T>.first(): T {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
-    return iterator.next()
-}
-public fun <T> Sequence<T>.firstOrNull(): T? {
-    val iterator = this.iterator()
-    return if (iterator.hasNext()) iterator.next() else null
-}
-public fun <T> Sequence<T>.last(): T {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
-    var result = iterator.next()
-    while (iterator.hasNext()) result = iterator.next()
-    return result
-}
-public fun <T> Sequence<T>.lastOrNull(): T? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = iterator.next()
-    return result
-}
-public fun <T> Sequence<T>.single(): T {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
-    val result = iterator.next()
-    if (iterator.hasNext()) throw IllegalArgumentException("Sequence has more than one element.")
-    return result
-}
-public fun <T> Sequence<T>.singleOrNull(): T? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    val result = iterator.next()
-    return if (iterator.hasNext()) null else result
-}
 public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
     contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     if (index < 0) return defaultValue(index)
@@ -135,26 +89,7 @@ public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T)
     }
     return defaultValue(index)
 }
-public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int {
-    var index = 0
-    for (item in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        if (element == item) return index
-        index++
-    }
-    return -1
-}
 
-public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
-    var lastIndex = -1
-    var index = 0
-    for (item in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        if (element == item) lastIndex = index
-        index++
-    }
-    return lastIndex
-}
 
 public fun <T> Sequence<T>.joinToString(separator: CharSequence = ", ", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "...", transform: ((T) -> CharSequence)? = null): String = this.asIterable().joinToString(separator, prefix, postfix, limit, truncated, transform)
 public fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? {
