@@ -20,6 +20,27 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testRangeConstructorsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_char_rangeTo", "__kk_uint_rangeTo", "__kk_ulong_rangeTo"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameters.map(\.type) == [.intptr, .intptr])
+            #expect(spec.returnType == .intptr)
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        // Arbitrary user callbacks in range HOFs still use a real thrown channel.
+        for name in ["__kk_range_forEach", "__kk_range_map", "__kk_range_reduce"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(spec.parameters.contains(where: \.isThrownResult))
+        }
+    }
+
+    @Test
     func testRuntimeExportsHaveMatchingRuntimeABISpecEntries() throws {
         let exported = try runtimeExportedABIs()
         let specNames = Set(RuntimeABISpec.allFunctions.map { $0.name })
