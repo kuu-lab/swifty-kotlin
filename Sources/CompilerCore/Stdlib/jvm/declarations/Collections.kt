@@ -4,6 +4,8 @@ import java.util.Spliterator
 import java.util.stream.Stream
 import kotlin.internal.NonStableParameterNames
 
+public typealias RandomAccess = java.util.RandomAccess
+
 interface Iterator<out T> { operator fun hasNext(): Boolean; operator fun next(): T }
 interface Iterable<out E> {
     operator fun iterator(): Iterator<E>
