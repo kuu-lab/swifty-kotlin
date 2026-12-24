@@ -45,10 +45,6 @@ extension LeanParser {
         case nonLocalReturn = 4
     }
 
-    private static let inlineCalleeInstructionFactsEntry = featureSymbol(
-        "kswiftk_lean_batch_inline_callee_instruction_facts", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func inlineCalleeInstructionFacts(in function: KIRFunction) -> InlineCalleeInstructionFactsResult? {
         var events: [UInt64] = []
         events.reserveCapacity(function.body.count * 3)
@@ -99,37 +95,28 @@ extension LeanParser {
         }
 
         let eventCount = events.count / 3
-        var input: [UInt64] = [symbolWord(function.symbol), UInt64(eventCount)]
-        input.append(contentsOf: events)
-        let result = LeanBatchCall.invoke(
-            inlineCalleeInstructionFactsEntry,
-            input: input,
-            outputCapacity: eventCount + 5
-        )
-        guard case let .success(words) = result,
-              words.count >= 5,
-              let inlineReturnCount = Int(exactly: words[0]),
-              words[1] <= 1,
-              words[2] <= 1,
-              words[3] <= 1,
-              let mergeSlotCount = Int(exactly: words[4]),
-              mergeSlotCount <= eventCount,
-              words.count == 5 + mergeSlotCount
+        guard let result = runScan(InlineCalleeFactsInput(
+            words: events,
+            functionSymbol: symbolWord(function.symbol)
+        )), result.valid,
+              let inlineReturnCount = Int(exactly: result.inlineReturnCount),
+              result.mergeSlots.count <= eventCount
         else {
             return nil
         }
 
+        let mergeSlotCount = result.mergeSlots.count
         var mergeSlotExprs: Set<KIRExprID> = []
         mergeSlotExprs.reserveCapacity(mergeSlotCount)
-        for word in words.dropFirst(5) {
+        for word in result.mergeSlots {
             guard let rawValue = UInt32(exactly: word) else { return nil }
             mergeSlotExprs.insert(KIRExprID(rawValue: Int32(bitPattern: rawValue)))
         }
         return InlineCalleeInstructionFactsResult(
             inlineReturnCount: inlineReturnCount,
-            hasValueReturn: words[1] == 1,
-            hasReturnIfEqual: words[2] == 1,
-            bodyOwnsNonLocalReturn: words[3] == 1,
+            hasValueReturn: result.hasValueReturn,
+            hasReturnIfEqual: result.hasReturnIfEqual,
+            bodyOwnsNonLocalReturn: result.bodyOwnsNonLocalReturn,
             mergeSlotExprs: mergeSlotExprs
         )
     }
