@@ -938,10 +938,9 @@ public func __kk_input_stream_read(_ streamRaw: Int, _ outThrown: UnsafeMutableP
     }
 }
 
-@_cdecl("__kk_input_stream_available")
-public func __kk_input_stream_available(_ streamRaw: Int) -> Int {
+func runtimeInputStreamAvailable(_ streamRaw: Int) -> Int {
     guard let stream = runtimeInputStreamBox(from: streamRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_available received invalid InputStream handle")
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: runtimeInputStreamAvailable received invalid InputStream handle")
     }
     return stream.available()
 }
@@ -1064,10 +1063,9 @@ public func __kk_input_stream_mark_supported(_ streamRaw: Int) -> Int {
     return kk_box_bool(stream.markSupported() ? 1 : 0)
 }
 
-@_cdecl("__kk_input_stream_close")
-public func __kk_input_stream_close(_ streamRaw: Int) -> Int {
+func runtimeInputStreamClose(_ streamRaw: Int) -> Int {
     guard let stream = runtimeInputStreamBox(from: streamRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_close received invalid InputStream handle")
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: runtimeInputStreamClose received invalid InputStream handle")
     }
     stream.close()
     return 0
@@ -1252,21 +1250,32 @@ public func __kk_output_stream_bufferedWriter(_ streamRaw: Int, _ charsetRaw: In
 }
 
 
+private func bufferedOutputStream(_ streamRaw: Int, stream: RuntimeOutputStreamBox, capacity: Int) -> Int {
+    if stream.isBufferedOutputStream { return streamRaw }
+    let sink = RuntimeBufferedOutputStreamSink(downstream: stream, downstreamRaw: streamRaw, capacity: capacity)
+    return runtimeRegisterIoStream(RuntimeOutputStreamBox(sink: sink), fqName: "java.io.BufferedOutputStream", input: false)
+}
+
 @_cdecl("__kk_output_stream_buffered")
 public func __kk_output_stream_buffered(_ streamRaw: Int) -> Int {
-    guard runtimeOutputStreamBox(from: streamRaw) != nil else {
+    guard let stream = runtimeOutputStreamBox(from: streamRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_buffered received invalid OutputStream handle")
     }
-    return streamRaw
+    return bufferedOutputStream(streamRaw, stream: stream, capacity: 8192)
 }
 
 @_cdecl("__kk_output_stream_buffered_sized")
-public func __kk_output_stream_buffered_sized(_ streamRaw: Int, _ bufferSize: Int) -> Int {
-    _ = bufferSize
-    guard runtimeOutputStreamBox(from: streamRaw) != nil else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_buffered_sized received invalid OutputStream handle")
+public func __kk_output_stream_buffered_sized(_ streamRaw: Int, _ bufferSize: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        guard let stream = runtimeOutputStreamBox(from: streamRaw) else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_output_stream_buffered_sized received invalid OutputStream handle")
+        }
+        if stream.isBufferedOutputStream { return streamRaw }
+        guard bufferSize > 0 else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Buffer size <= 0"))
+        }
+        return bufferedOutputStream(streamRaw, stream: stream, capacity: bufferSize)
     }
-    return streamRaw
 }
 
 

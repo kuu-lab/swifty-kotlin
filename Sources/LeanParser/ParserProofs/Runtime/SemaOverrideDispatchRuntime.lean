@@ -3,6 +3,7 @@ import ParserProofs.Runtime.LeanBatch
 import ParserProofs.SemaOverrideDispatch
 import Std.Data.HashMap
 import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 
@@ -27,49 +28,45 @@ namespace ParserProofs.Runtime.ArgumentMappingFFI
 
 open ParserProofs
 
-@[extern "kswiftk_lean_argument_mapping_read"]
-opaque readWord (context : USize) (index : UInt64) : UInt64
+structure Input where
+  words : Array UInt64
 
-@[extern "kswiftk_lean_argument_mapping_write"]
-opaque writeWord (context : USize) (word : UInt64) : IO Unit
+structure Result where
+  valid : Bool
+  words : Array UInt64
 
-private def bools (context : USize) (base count : Nat) : IO (Array Bool) := do
-  let mut acc : Array Bool := #[]
-  for i in [0:count] do
-    acc := acc.push ((readWord context (UInt64.ofNat (base + i))).toNat != 0)
-  return acc
+private def bools (words : Array UInt64) (base count : Nat) : Array Bool :=
+  (words.extract base (base + count)).map (· != 0)
 
-private def writeContextMapping (context : USize) (mapping : List (Nat × Nat)) : IO Unit := do
-  writeWord context (UInt64.ofNat mapping.length)
+private def encodeMapping (mapping : List (Nat × Nat)) : Array UInt64 := Id.run do
+  let mut output := #[mapping.length.toUInt64]
   for (ai, pi) in mapping do
-    writeWord context (UInt64.ofNat ai)
-    writeWord context (UInt64.ofNat pi)
+    output := output.push ai.toUInt64 |>.push pi.toUInt64
+  return output
 
-@[export kswiftk_lean_argument_mapping_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  if inputCount < 4 then
-    return failure
-  let p := (readWord context 0).toNat
-  let a := (readWord context 1).toNat
-  let c := (readWord context 2).toNat
-  let contextOnly := readWord context 3 != 0
+-- @describe word ParserProofs.Runtime.ArgumentMappingFFI.run
+def run (input : Input) : Result := Id.run do
+  let words := input.words
+  if words.size < 4 then return ⟨false, #[]⟩
+  let p := words[0]!.toNat
+  let a := words[1]!.toNat
+  let c := words[2]!.toNat
+  let contextOnly := words[3]! != 0
   let parameterBase := 4 + c
-  if inputCount.toNat != parameterBase + 3 * p + 3 * a then
-    return failure
+  if words.size != parameterBase + 3 * p + 3 * a then return ⟨false, #[]⟩
 
   let mut contextFirst : Std.HashMap Nat Nat := {}
   for i in [0:c] do
-    let name := (readWord context (UInt64.ofNat (4 + i))).toNat
+    let name := words[4 + i]!.toNat
     if name != 0 && contextFirst.getD name 0 == 0 then
       contextFirst := contextFirst.insert name (i + 1)
 
   let mut args : List AMArg := []
   for i in [0:a] do
     let base := parameterBase + 3 * p + 3 * i
-    let flags := (readWord context (UInt64.ofNat base)).toNat
-    let vres := (readWord context (UInt64.ofNat (base + 1))).toNat
-    let label := (readWord context (UInt64.ofNat (base + 2))).toNat
+    let flags := words[base]!.toNat
+    let vres := words[base + 1]!.toNat
+    let label := words[base + 2]!.toNat
     args := {
       labelPresent := flags % 2 == 1
       valueParamRes := vres
@@ -85,75 +82,53 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   if contextOnly then
     let mapping := amExplicitContextMapping argList
     let ctxMap := mapping.getD []
-    writeWord context (if mapping.isSome then 2 else 0)
-    writeWord context 0
-    writeContextMapping context ctxMap
-    writeWord context 0
-    return UInt64.ofNat (4 + 2 * ctxMap.length)
+    return ⟨true, #[if mapping.isSome then 2 else 0, 0] ++ encodeMapping ctxMap ++ #[0]⟩
 
-  let vararg ← bools context parameterBase p
-  let hasDefault ← bools context (parameterBase + p) p
-  let callableType ← bools context (parameterBase + 2 * p) p
-  let params : AMParams := { vararg, hasDefault, callableType }
-  -- context pre-pass
+  let params : AMParams := {
+    vararg := bools words parameterBase p
+    hasDefault := bools words (parameterBase + p) p
+    callableType := bools words (parameterBase + 2 * p) p
+  }
   match amContextPass argList with
-  | none =>
-      writeWord context 0
-      writeWord context 0
-      writeWord context 0
-      writeWord context 0
-      return 4
+  | none => return ⟨true, #[0, 0, 0, 0]⟩
   | some (ctxMap, valueIndices) =>
-    -- compact value arguments and scan
     let argArray := argList.toArray
     let valueArgs := valueIndices.filterMap (fun i => argArray[i]?)
     match amScan params p valueArgs.length valueArgs with
-    | .failure =>
-        writeWord context 0
-        writeWord context 0
-        writeWord context 0
-        writeWord context 0
-        return 4
-    | .missingParameterValue mp1 =>
-        writeWord context 1
-        writeWord context (UInt64.ofNat mp1)
-        writeWord context 0
-        writeWord context 0
-        return 4
+    | .failure => return ⟨true, #[0, 0, 0, 0]⟩
+    | .missingParameterValue mp1 => return ⟨true, #[1, mp1.toUInt64, 0, 0]⟩
     | .success compactMapping =>
-        -- remap compact value indices back to original argument indices
-        writeWord context 2
-        writeWord context 0
-        writeContextMapping context ctxMap
-        writeWord context (UInt64.ofNat compactMapping.length)
-        let valueIndexArray := valueIndices.toArray
-        for (ci, pi) in compactMapping do
-          match valueIndexArray[ci]? with
-          | some orig =>
-            writeWord context (UInt64.ofNat orig)
-            writeWord context (UInt64.ofNat pi)
-          | none =>
-            writeWord context 0
-            writeWord context 0
-        return UInt64.ofNat (3 + 2 * ctxMap.length + 1 + 2 * compactMapping.length)
-
--- Input: parameter count, mapping size, and one parameter index per source argument.
--- An out-of-range index encodes an absent binding or invalid argument. No output means rejection.
-@[export kswiftk_lean_callable_value_order_compute]
-def callableValueOrder (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  if inputCount < 2 then
-    return UInt64.ofNat (UInt64.size - 1)
-  let parameterCount := (readWord context 0).toNat
-  let mappingCount := (readWord context 1).toNat
-  let mut targets := #[]
-  for index in [2:inputCount.toNat] do
-    targets := targets.push (readWord context (UInt64.ofNat index)).toNat
-  let some order := amCallableValueOrder parameterCount mappingCount targets | return 0
-  for index in order do
-    writeWord context (UInt64.ofNat index)
-  return UInt64.ofNat order.size
+      let valueIndexArray := valueIndices.toArray
+      let actualMapping := compactMapping.map fun (ci, pi) =>
+        match valueIndexArray[ci]? with
+        | some orig => (orig, pi)
+        | none => (0, 0)
+      return ⟨true, #[2, 0] ++ encodeMapping ctxMap ++ encodeMapping actualMapping⟩
 
 end ParserProofs.Runtime.ArgumentMappingFFI
+
+namespace ParserProofs.Runtime.CallableValueOrderFFI
+
+open ParserProofs
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  order : Array UInt64
+
+-- @describe word ParserProofs.Runtime.CallableValueOrderFFI.run
+def run (input : Input) : Result :=
+  let words := input.words
+  if words.size < 2 then ⟨false, #[]⟩
+  else
+    match amCallableValueOrder words[0]!.toNat words[1]!.toNat
+        ((words.extract 2 words.size).map UInt64.toNat) with
+    | none => ⟨true, #[]⟩
+    | some order => ⟨true, order.map Nat.toUInt64⟩
+
+end ParserProofs.Runtime.CallableValueOrderFFI
 
 set_option warningAsError true
 
@@ -161,32 +136,32 @@ namespace ParserProofs.Runtime.DiamondOverrideFFI
 
 open ParserProofs.DiamondOverride
 
-private def readIDs (context : USize) (limit offset : Nat) : IO (List Nat × Nat) := do
-  let count := (← LeanBatch.read context offset.toUSize).toNat
+private def readIDs (words : Array UInt64) (limit offset : Nat) : Option (List Nat × Nat) := do
+  let count := (← words[offset]?).toNat
   let endIndex := offset + 1 + count
   if endIndex > limit then
-    throw (IO.userError "Truncated diamond override symbol list")
+    return ← none
   let mut ids := []
   for index in [offset + 1:endIndex] do
-    ids := (← LeanBatch.read context index.toUSize).toNat :: ids
+    ids := (← words[index]?).toNat :: ids
   return (ids.reverse, endIndex)
 
-private def readProviders (context : USize) (limit offset : Nat) :
-    IO (List InterfaceProvider × Nat) := do
-  let count := (← LeanBatch.read context offset.toUSize).toNat
+private def readProviders (words : Array UInt64) (limit offset : Nat) :
+    Option (List InterfaceProvider × Nat) := do
+  let count := (← words[offset]?).toNat
   let endIndex := offset + 1 + 5 * count
   if endIndex > limit then
-    throw (IO.userError "Truncated diamond override providers")
+    return ← none
   let mut providers := []
   for index in [0:count] do
     let base := offset + 1 + 5 * index
-    let implementation := (← LeanBatch.read context base.toUSize).toNat
-    let directInterface := (← LeanBatch.read context (base + 1).toUSize).toNat
-    let ownerInterface := (← LeanBatch.read context (base + 2).toUSize).toNat
-    let depth := (← LeanBatch.read context (base + 3).toUSize).toNat
-    let flags ← LeanBatch.read context (base + 4).toUSize
+    let implementation := (← words[base]?).toNat
+    let directInterface := (← words[base + 1]?).toNat
+    let ownerInterface := (← words[base + 2]?).toNat
+    let depth := (← words[base + 3]?).toNat
+    let flags ← words[base + 4]?
     if flags >= 4 then
-      throw (IO.userError "Invalid diamond override provider flags")
+      return ← none
     providers := {
       implementation, directInterface, ownerInterface, depth
       isConcrete := flags &&& 1 != 0
@@ -194,15 +169,12 @@ private def readProviders (context : USize) (limit offset : Nat) :
     } :: providers
   return (providers.reverse, endIndex)
 
-private def writeConflict (context : USize) (conflict : Option Conflict) : IO Unit := do
+private def conflictWords (conflict : Option Conflict) : Array UInt64 :=
   let (kind, ids) : UInt64 × List Nat := match conflict with
     | none => (0, [])
     | some (.superclass providers) => (1, providers)
     | some (.interfaces providers) => (2, providers)
-  LeanBatch.append context kind
-  LeanBatch.append context (UInt64.ofNat ids.length)
-  for id in ids do
-    LeanBatch.append context (UInt64.ofNat id)
+  #[kind, UInt64.ofNat ids.length] ++ (ids.map UInt64.ofNat).toArray
 
 private structure ImplementationSummary where
   first : Option Nat := none
@@ -256,29 +228,42 @@ def fastDecide (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat �
     (superclassMembers : List Nat) (providers : List InterfaceProvider) : Option Conflict :=
   classify superclassMembers (fastUncoveredProviders ancestors covered providers)
 
-@[export kswiftk_lean_diamond_override_compute]
-def compute (context inputCount : USize) : IO Unit := do
-  let limit := inputCount.toNat
-  let bucketCount := (← LeanBatch.read context 0).toNat
-  let ownerCount := (← LeanBatch.read context 1).toNat
-  if 2 + 2 * ownerCount + 3 * bucketCount > limit then
-    throw (IO.userError "Truncated diamond override input")
+private def compute (words : Array UInt64) : Option (Array UInt64) := do
+  let limit := words.size
+  let bucketCount := (← words[0]?).toNat
+  let ownerCount := (← words[1]?).toNat
+  if 2 + 2 * ownerCount + 3 * bucketCount > limit then return ← none
   let mut next := 2
   let mut ancestors : Std.HashMap Nat (Std.HashSet Nat) := {}
   for _ in [0:ownerCount] do
-    let owner := (← LeanBatch.read context next.toUSize).toNat
-    let (inherited, endIndex) ← readIDs context limit (next + 1)
+    let owner := (← words[next]?).toNat
+    let (inherited, endIndex) ← readIDs words limit (next + 1)
     ancestors := ancestors.insert owner (Std.HashSet.ofList inherited)
     next := endIndex
+  let mut output := #[]
   for _ in [0:bucketCount] do
-    let (superclassMembers, coveredOffset) ← readIDs context limit next
-    let (covered, providersOffset) ← readIDs context limit coveredOffset
-    let (providers, endIndex) ← readProviders context limit providersOffset
+    let (superclassMembers, coveredOffset) ← readIDs words limit next
+    let (covered, providersOffset) ← readIDs words limit coveredOffset
+    let (providers, endIndex) ← readProviders words limit providersOffset
     let coveredOwners := Std.HashSet.ofList covered
-    writeConflict context (fastDecide ancestors coveredOwners.contains superclassMembers providers)
+    for word in conflictWords (fastDecide ancestors coveredOwners.contains superclassMembers providers) do
+      output := output.push word
     next := endIndex
-  if next != limit then
-    throw (IO.userError "Trailing diamond override input")
+  if next != limit then return ← none
+  return output
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  conflicts : Array UInt64
+
+-- @describe word ParserProofs.Runtime.DiamondOverrideFFI.run
+def run (input : Input) : Result :=
+  match compute input.words with
+  | some words => ⟨true, words⟩
+  | none => ⟨false, #[]⟩
 
 end ParserProofs.Runtime.DiamondOverrideFFI
 
@@ -358,7 +343,7 @@ private theorem nextIndexDecreases (index count : USize) (inRange : index < coun
   rw [Nat.mod_eq_of_lt nextWithin]
   omega
 
--- Argument rows have a finite count; only descent into child types is partial.
+-- Argument rows have a finite count; descent uses the checked pair path below.
 @[specialize childMatches] private def functionListMatch
     (childMatches : USize → Bool → UInt32 → UInt32 → Bool)
     (ctx : USize) (wildcards : Bool) (lhs rhs group : UInt32)
@@ -392,7 +377,64 @@ decreasing_by exact nextIndexDecreases index count inRange
 termination_by count.toNat - index.toNat
 decreasing_by exact nextIndexDecreases index count inRange
 
-partial def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
+-- Pair IDs, rather than either ID alone: a malformed cycle in one graph
+-- must not reject a finite comparison with a different peer. Each sibling
+-- starts with the same ancestor path so repeated DAG visits remain observable.
+private def pairKey (lhs rhs : UInt32) : Nat :=
+  lhs.toNat * UInt32.size + rhs.toNat
+
+private theorem pairKeyBound (lhs rhs : UInt32) :
+    pairKey lhs rhs < UInt32.size * UInt32.size := by
+  have hl := UInt32.toNat_lt_size lhs
+  have hr := UInt32.toNat_lt_size rhs
+  unfold pairKey
+  change lhs.toNat < 4294967296 at hl
+  change rhs.toNat < 4294967296 at hr
+  change lhs.toNat * 4294967296 + rhs.toNat < 4294967296 * 4294967296
+  omega
+
+private theorem pairKeyInjective (lhs rhs otherLhs otherRhs : UInt32)
+    (equal : pairKey lhs rhs = pairKey otherLhs otherRhs) :
+    lhs = otherLhs ∧ rhs = otherRhs := by
+  have hr := UInt32.toNat_lt_size rhs
+  have ho := UInt32.toNat_lt_size otherRhs
+  unfold pairKey at equal
+  change rhs.toNat < 4294967296 at hr
+  change otherRhs.toNat < 4294967296 at ho
+  change lhs.toNat * 4294967296 + rhs.toNat =
+    otherLhs.toNat * 4294967296 + otherRhs.toNat at equal
+  exact ⟨UInt32.toNat_inj.mp (by omega), UInt32.toNat_inj.mp (by omega)⟩
+
+private abbrev PairPath := { ids : List Nat //
+  ids.Nodup ∧ ∀ id ∈ ids, id < UInt32.size * UInt32.size }
+
+private def emptyPairPath : PairPath := ⟨[], by simp⟩
+
+private def extendPairPath (path : PairPath) (lhs rhs : UInt32)
+    (fresh : pairKey lhs rhs ∉ path.val) : PairPath :=
+  ⟨pairKey lhs rhs :: path.val, by
+    refine ⟨List.nodup_cons.mpr ⟨fresh, path.property.1⟩, ?_⟩
+    intro id member
+    rcases List.mem_cons.mp member with same | existing
+    · subst id; exact pairKeyBound lhs rhs
+    · exact path.property.2 id existing⟩
+
+private theorem pairPathBound (path : PairPath) :
+    path.val.length ≤ UInt32.size * UInt32.size := by
+  have subset : path.val ⊆ List.range (UInt32.size * UInt32.size) :=
+    fun id present => List.mem_range.mpr (path.property.2 id present)
+  simpa using path.property.1.length_le_of_subset subset
+
+private theorem extendPairPathDecreases (path : PairPath) (lhs rhs : UInt32)
+    (fresh : pairKey lhs rhs ∉ path.val) :
+    UInt32.size * UInt32.size - (extendPairPath path lhs rhs fresh).val.length <
+      UInt32.size * UInt32.size - path.val.length := by
+  have bound := pairPathBound (extendPairPath path lhs rhs fresh)
+  simp only [extendPairPath, List.length_cons] at bound ⊢
+  omega
+
+private def typesMatchOnPath (path : PairPath) (ctx : USize) (wildcards : Bool)
+    (lhs rhs : UInt32) : Bool :=
   if lhs == rhs then true
   else
     let right := shape ctx rhs
@@ -405,21 +447,34 @@ partial def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Boo
         | 1 => unitMatch left right
         | 2 | 6 => sameIdentity ctx lhs rhs && nullableMatch left right
         | 3 | 4 | 5 => nullableMatch left right
-        | 7 =>
-          -- The upper shape bits encode suspend and receiver presence.
-          (left >>> 10) == (right >>> 10) && nullableMatch left right &&
-            functionGroupMatch typesMatch ctx wildcards lhs rhs 0 &&
-            ((left &&& 2048) == 0 || typesMatch ctx wildcards (functionChild ctx lhs 1) (functionChild ctx rhs 1)) &&
-            functionGroupMatch typesMatch ctx wildcards lhs rhs 2 &&
-            typesMatch ctx wildcards (functionChild ctx lhs 3) (functionChild ctx rhs 3) &&
-            functionGroupMatch typesMatch ctx wildcards lhs rhs 4
-        | 8 =>
-          sameIdentity ctx lhs rhs && nullableMatch left right &&
-            (let count := nominalCount ctx lhs
-             count == nominalCount ctx rhs && nominalArgsMatch typesMatch ctx wildcards lhs rhs 0 count)
-        | 9 => nullableMatch left right &&
-            typesMatch ctx wildcards (kClassChild ctx lhs) (kClassChild ctx rhs)
+        | 7 | 8 | 9 =>
+          if cycle : pairKey lhs rhs ∈ path.val then false
+          else
+            let next := extendPairPath path lhs rhs cycle
+            let childMatches := fun ctx wildcards childLhs childRhs =>
+              typesMatchOnPath next ctx wildcards childLhs childRhs
+            match tag left with
+            | 7 =>
+              -- The upper shape bits encode suspend and receiver presence.
+              (left >>> 10) == (right >>> 10) && nullableMatch left right &&
+                functionGroupMatch childMatches ctx wildcards lhs rhs 0 &&
+                ((left &&& 2048) == 0 || childMatches ctx wildcards (functionChild ctx lhs 1) (functionChild ctx rhs 1)) &&
+                functionGroupMatch childMatches ctx wildcards lhs rhs 2 &&
+                childMatches ctx wildcards (functionChild ctx lhs 3) (functionChild ctx rhs 3) &&
+                functionGroupMatch childMatches ctx wildcards lhs rhs 4
+            | 8 =>
+              sameIdentity ctx lhs rhs && nullableMatch left right &&
+                (let count := nominalCount ctx lhs
+                 count == nominalCount ctx rhs && nominalArgsMatch childMatches ctx wildcards lhs rhs 0 count)
+            | 9 => nullableMatch left right &&
+                childMatches ctx wildcards (kClassChild ctx lhs) (kClassChild ctx rhs)
+            | _ => false
         | _ => false
+termination_by UInt32.size * UInt32.size - path.val.length
+decreasing_by exact extendPairPathDecreases path lhs rhs cycle
+
+def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
+  typesMatchOnPath emptyPairPath ctx wildcards lhs rhs
 
 @[export kswiftk_lean_method_identity_compute]
 def compute (context : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
@@ -449,10 +504,20 @@ def selectTier (context : USize) : IO UInt64 := do
     | _ => throw (IO.userError "Invalid nominal invoke tier status")
   return selected.map (fun tier => UInt64.ofNat (tierCode tier).toNat) |>.getD 3
 
-@[export kswiftk_lean_nominal_invoke_lambda_matches_arity]
-def matchLambda (arity expected : UInt64) (hasExpected acceptsUnknown : UInt8) : UInt8 :=
-  let expectedArity := if hasExpected == 0 then none else some expected.toNat
-  if lambdaMatchesArity arity.toNat expectedArity (acceptsUnknown != 0) then 1 else 0
+structure Input where
+  arity : UInt64
+  expected : UInt64
+  hasExpected : UInt8
+  acceptsUnknown : UInt8
+
+structure Result where
+  isMatch : Bool
+
+-- Keep the raw nonzero flag semantics at the generated boundary.
+-- @describe scalar ParserProofs.Runtime.NominalInvokeApplicabilityFFI.run
+def run (input : Input) : Result :=
+  let expectedArity := if input.hasExpected == 0 then none else some input.expected.toNat
+  ⟨lambdaMatchesArity input.arity.toNat expectedArity (input.acceptsUnknown != 0)⟩
 
 end ParserProofs.Runtime.NominalInvokeApplicabilityFFI
 

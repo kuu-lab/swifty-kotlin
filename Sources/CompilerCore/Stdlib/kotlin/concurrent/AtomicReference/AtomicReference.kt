@@ -9,11 +9,9 @@ package kotlin.concurrent
 import kotlin.internal.KsSymbolName
 
 // The reference atomic value remains owned by the shared runtime atomic box.
-// `compareAndExchange` is the CAS core and links directly; `getAndSet`,
-// `toString`, and `value` delegate to the retained runtime-backed `load`,
-// `store`, and `exchange` members, whose T marshal is correct for every T —
-// a function-generic extern return would mis-decode a stored `null` for
-// nullable value types such as `Int?` (see atomics/AtomicReference.kt).
+// Keep load/store/exchange and their aliases as class-generic runtime-linked
+// members. Function-generic extern returns would mis-decode stored null for
+// nullable value types such as Int? (see atomics/AtomicReference.kt).
 @KsSymbolName("__kk_atomic_ref_compareAndExchange")
 private external fun <T> AtomicReference<T>.__kkAtomicRefCompareAndExchange(
     expectedValue: T,
@@ -24,6 +22,21 @@ private external fun <T> AtomicReference<T>.__kkAtomicRefCompareAndExchange(
 public class AtomicReference<T> {
     @KsSymbolName("kk_atomic_ref_create")
     public constructor(value: T)
+
+    @KsSymbolName("__kk_atomic_ref_load")
+    public external fun load(): T
+
+    @KsSymbolName("__kk_atomic_ref_store")
+    public external fun store(value: T): Unit
+
+    @KsSymbolName("__kk_atomic_ref_exchange")
+    public external fun exchange(new: T): T
+
+    @KsSymbolName("__kk_atomic_ref_load")
+    public external fun get(): T
+
+    @KsSymbolName("__kk_atomic_ref_store")
+    public external fun set(value: T): Unit
 
     public fun compareAndExchange(expectedValue: T, newValue: T): T =
         __kkAtomicRefCompareAndExchange(expectedValue, newValue)

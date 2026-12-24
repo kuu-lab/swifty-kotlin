@@ -2582,6 +2582,58 @@ private fun caseMigratedPrimitiveEquals() {
     println(1.0.equals(1.0))
 }
 
+// The following Day21 reproducer retains its upstream copyright and license notice.
+// SPDX-License-Identifier: Apache-2.0
+// License: Tests/CompilerBackendTests/Fixtures/aoc-day01/LICENSE.txt
+// KUU-1912: countSteps is copied unchanged from Todd Ginsberg's Day21.kt.
+// Copyright (c) 2023 by Todd Ginsberg.
+// https://github.com/tginsberg/advent-2023-kotlin/blob/0d5732508025a7e340366594c879b99fe6e7cbf0/src/main/kotlin/com/ginsberg/advent2023/Day21.kt
+// Inject the known start to isolate KUU-1891; print distances to isolate KUU-1926.
+data class Point2D(val x: Int, val y: Int) {
+    fun cardinalNeighbors(): Set<Point2D> = setOf(
+        Point2D(x, y - 1), Point2D(x + 1, y), Point2D(x, y + 1), Point2D(x - 1, y)
+    )
+}
+fun Array<CharArray>.isSafe(at: Point2D) =
+    at.y in this.indices && at.x in this[at.y].indices
+operator fun Array<CharArray>.get(at: Point2D): Char = this[at.y][at.x]
+class Garden(input: List<String>, private val start: Point2D) {
+    private val gardenMap: Array<CharArray> = input.map { it.toCharArray() }.toTypedArray()
+    fun distances(max: Int): List<Int> = countSteps(max).values.sorted()
+    private fun countSteps(max: Int = gardenMap.size): Map<Point2D, Int> = buildMap {
+        val queue = ArrayDeque<Pair<Point2D, Int>>().apply {
+            add(start to 0)
+        }
+        while (queue.isNotEmpty()) {
+            queue.removeFirst().let { (location, distance) ->
+                if (location !in this && distance <= max) {
+                    this[location] = distance
+                    queue.addAll(
+                        location
+                            .cardinalNeighbors()
+                            .filter { it !in this }
+                            .filter { gardenMap.isSafe(it) }
+                            .filter { gardenMap[it] != '#' }
+                            .map { it to distance + 1 }
+                    )
+                }
+            }
+        }
+    }
+}
+private fun caseBuildMapDay21CountSteps() {
+    val input = listOf(
+        "...........", ".....###.#.", ".###.##..#.", "..#.#...#..", "....#.#....",
+        ".##..S####.", ".##..#...#.", ".......##..", ".##.#.####.", ".##..##.##.", "..........."
+    )
+    val garden = Garden(input, Point2D(5, 5))
+    println(garden.distances(-1))
+    println(garden.distances(0))
+    println(garden.distances(2))
+    println(garden.distances(6))
+    println(garden.distances(10))
+}
+
 fun main() {
     println("[migrated_primitive_equals]")
     caseMigratedPrimitiveEquals()
@@ -2602,6 +2654,8 @@ fun main() {
     caseRandomNextUBytesOverloads()
     println("[RandomNextDoubleRejectsNaNBounds]")
     caseRandomNextDoubleRejectsNaNBounds()
+    println("[buffered_output_stream_boundaries]")
+    caseBufferedOutputStreamBoundaries()
     println("[RandomAsKotlinRandom]")
     caseRandomAsKotlinRandom()
     println("[RandomAsJavaRandom]")
@@ -2832,6 +2886,8 @@ fun main() {
     case_tailrec_rebound_callback()
     println("[opaque_instant_erased_cast_and_bound_equals]")
     caseOpaqueInstantErasedCastAndBoundEquals()
+    println("[build_map_day21_count_steps]")
+    caseBuildMapDay21CountSteps()
 }
 
 private fun case_tailrec_rebound_callback() {
@@ -2851,4 +2907,26 @@ private fun caseOpaqueInstantErasedCastAndBoundEquals() {
     println(instant is Instant)
     println(unrelated is Instant)
     println((first::equals)(second))
+}
+
+private fun caseBufferedOutputStreamBoundaries() {
+    val sink = java.io.ByteArrayOutputStream()
+    for (size in listOf(0,-1)) try { sink.buffered(size); println("accepted") } catch(e: IllegalArgumentException) { println("bad") }
+    val b: java.io.OutputStream = sink.buffered(3)
+    println(b === sink)
+    println(b.buffered(0) === b)
+    b.write(1)
+    b.write(2)
+    println(sink.size())
+    b.write(3)
+    println(sink.size())
+    b.write(4)
+    println(sink.size())
+    b.flush()
+    println(sink.toByteArray().joinToString(","))
+    b.write(byteArrayOf(5,6,7,8))
+    println(sink.toByteArray().joinToString(","))
+    b.write(9)
+    b.close()
+    println(sink.toByteArray().joinToString(","))
 }
