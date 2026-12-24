@@ -726,11 +726,6 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
-        registerSyntheticNativeUnhandledExceptionHookStubs(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
         registerSyntheticNativeByteArrayAccessorStubs(
             symbols: symbols,
             types: types,
