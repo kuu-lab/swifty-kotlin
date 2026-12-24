@@ -2,6 +2,7 @@
 // DIFF_SKIP_NATIVE: Preserve JVM class output and both official/self-hosted runtime pairings.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import kotlin.coroutines.*
 import java.io.File
 
 import java.util.Locale
@@ -386,6 +387,122 @@ private fun caseOwnedM19BuilderRangesDefaultsAndExceptions() {
     try { buildString(-1) { append('x') } } catch (e: NegativeArraySizeException) { println("capacity") }
 }
 
+private fun caseOwnedM18TextOperationsUnicodeAndDefaults() {
+    val text = "A😀界"; println(text.length); println(text.lastIndex)
+    println(text[1].code); println(text[2].code); println(text.get(3))
+    for (c in "界A") { println(c.code) }
+    val sequence: CharSequence = "abc"; println(sequence.length); println(sequence[1]); println(sequence.subSequence(1, 3))
+    println("hello".substring(1)); println("hello".substring(endIndex = 4, startIndex = 1))
+    println("hello".take(2)); println("hello".drop(2)); println("hello".takeLast(2)); println("hello".dropLast(2))
+    println("\u00a0\u202f hi \t".trim()); println("xyhelloxy".trim('x', 'y'))
+    println("  hi ".trimStart()); println(" hi  ".trimEnd())
+    println("\u00a0\u202f".isBlank()); println("".isEmpty()); println("x".isNotEmpty()); println("x".isNotBlank())
+    println("Straße".uppercase()); println("İΣ".lowercase()); println("A😀B".reversed())
+    println("AbCd".startsWith("ab", ignoreCase = true)); println("AbCd".endsWith('D', true))
+    println("AbCd".contains("BC", true)); println("AbCd".indexOf("bc", ignoreCase = true))
+    println("abc".lastIndexOf("")); println("ababa".lastIndexOf('a', startIndex = 3))
+    println("abc".replace("", "-")); println("AaA".replace('a', 'x', true)); println("AaA".replaceFirst("a", "x", true))
+    println("a,,".split(",")); println("a;b,c".split(';', ',')); println("a;b,c".split(*arrayOf(";", ","), limit = 2))
+    println("abc".split("")); println("x".repeat(3)); println("x".padStart(3, '0')); println("x".padEnd(3))
+    println("a:b:c".substringBeforeLast(':')); println("a:b:c".substringAfter(':')); println("abc".substringBefore(':', "missing"))
+    println("<abc>".removePrefix("<")); println("<abc>".removeSuffix(">")); println("<abc>".removeSurrounding("<", ">"))
+    println("ab" < "ac"); println("ABC".equals("abc", true)); println("abc".compareTo("ABC", true))
+    println("".firstOrNull()); println("abc".first()); println("abc".last())
+    val chars = "A界Z".toCharArray(1, 3); println(chars.concatToString()); println(chars.concatToString(0, 1))
+    val missing: String? = null; println(missing.orEmpty()); println(missing.isNullOrEmpty()); println(missing.isNullOrBlank()); println(missing.toString())
+}
+
+private fun caseOwnedM18StringNumericConversionsAndFailures() {
+    println("7f".toByte(16)); println("32767".toShort()); println("ff".toInt(16)); println("9223372036854775807".toLong())
+    println("１２".toInt()); println("-0.5".toDouble()); println("1.5".toFloat())
+    println("2147483648".toIntOrNull()); println("bad".toLongOrNull()); println("128".toByteOrNull()); println("7fff".toShortOrNull(16))
+    println("NaN".toDoubleOrNull()); println("bad".toFloatOrNull()); println("TRUE".toBoolean()); println("true".toBooleanStrict())
+    println("TRUE".toBooleanStrictOrNull()); val missing: String? = null; println(missing.toBoolean())
+    try { "1".toInt(1) } catch (e: IllegalArgumentException) { println("radix") }
+    try { "overflow".toInt() } catch (e: NumberFormatException) { println("number") }
+    try { "x".repeat(-1) } catch (e: IllegalArgumentException) { println("repeat") }
+    try { "x".take(-1) } catch (e: IllegalArgumentException) { println("take") }
+    try { println("x"[1]) } catch (e: IndexOutOfBoundsException) { println("index") }
+    try { println("x".substring(2)) } catch (e: IndexOutOfBoundsException) { println("substring") }
+    try { "x".split(",", limit = -1) } catch (e: IllegalArgumentException) { println("limit") }
+}
+
+class Box {
+    var text = "A"
+        get() { println("get"); return field }
+        set(value) { println("set:$value"); field = value }
+    fun fieldAdd(value: Any?) { fieldText += value }
+    var fieldText = "F"
+}
+fun box(value: Box): Box { println("receiver"); return value }
+fun rhs(value: Box): Int { println("rhs"); value.text = "changed"; return 2 }
+fun effect() { println("unit") }
+fun index(n: Int): Int { println("index$n"); return n }
+fun mutate(array: Array<String>): Boolean { array[0] = ";"; return false }
+fun mutateChar(array: CharArray): Char { array[0] = 'y'; return 'z' }
+fun mutateString(array: Array<String>): String { array[0] = ";"; return "|" }
+class Bad { override fun toString(): String { throw IllegalStateException("render") } }
+class Custom { operator fun plus(n: Int): String = "custom:$n" }
+fun early(): String { return "before${return "early"}after" }
+fun short(flag: Boolean): String { return "${flag && (return "early")}" }
+fun shortOr(flag: Boolean): String { return "${flag || (return "early")}" }
+fun loop(flag: Boolean): String {
+    do { if (flag) break } while ("${return "early"}" == "x")
+    return "done"
+}
+fun fromBody(): String { do { return "body" } while ("${throw IllegalStateException("bad")}" == "x") }
+fun choose(flag: Boolean): String {
+    val value = when { flag -> "chosen"; ("${return "early"}" == "x") -> "bad"; else -> "bad" }
+    return "when:$value"
+}
+fun chooseMulti(value: String): String {
+    val result = when (value) { "a", "${return "early"}" -> "chosen"; else -> "bad" }
+    return "multi:$result"
+}
+private fun caseOwnedM18StringMutationTemplatesCaptureAndEscapes() {
+    var text = "x"; text += 1; text += null; text += effect(); println(text)
+    val box = Box(); box(box).text += rhs(box); println(box.text)
+    box.fieldAdd(3); println(box.fieldText)
+    val array = arrayOf("a"); array[0] += 2; println(array[0])
+    val list = mutableListOf("l"); list[0] += true; println(list[0])
+    val map = mutableMapOf(1 to "m"); map[1] += 3; map[2] += "x"; println(map[1]); println(map[2])
+    var captured = "C"; val read = { captured += "!"; "$captured" }; println(read()); println(read())
+    val obj = object { fun show(): String = "object:$captured" }; println(obj.show())
+    try { println("${Bad()}${effect()}") } catch (e: IllegalStateException) { println(e.message) }
+    try { println("${throw IllegalStateException("throw")}bad") } catch (e: IllegalStateException) { println(e.message) }
+    println(early()); println(short(false)); println(short(true)); println(shortOr(true)); println(shortOr(false)); println(loop(true)); println(loop(false)); println(fromBody()); println(choose(true)); println(choose(false)); println(chooseMulti("a")); println(chooseMulti("b")); println(Custom() + 2)
+    val any: Any? = "x"; println("x".equals(any)); println("x".equals(null)); println("x".equals("x"))
+    println("hello".substring(endIndex = index(4), startIndex = index(1)))
+    val delimiters = arrayOf(",")
+    println("a,b;c".split(*delimiters, ignoreCase = mutate(delimiters)))
+    println("a,b;c".split(delimiters = arrayOf(";"), limit = 2))
+    val named = arrayOf(",")
+    println("a,b;c".split(delimiters = named, ignoreCase = mutate(named)))
+    val chars = charArrayOf('x'); println("xyz".trim(*chars, mutateChar(chars)))
+    val strings = arrayOf(","); println("a,b;c|d".split(*strings, mutateString(strings)))
+}
+
+class Text(val n: Int) {
+    override fun toString(): String { println("str$n"); return "T$n" }
+}
+fun make(n: Int): Text { println("arg$n"); return Text(n) }
+class Gate {
+    var pending: Continuation<Text>? = null
+    suspend fun await(): Text = suspendCoroutine { pending = it }
+    fun release() { pending!!.resume(Text(2)) }
+}
+inline fun <reified T> renderer(): (Any?) -> String = { "${T::class.simpleName}:${it is T}:$it" }
+private fun caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures() {
+    val gate = Gate()
+    val work: suspend () -> String = { "${make(1)}:${gate.await()}:${make(3)}" }
+    work.startCoroutine(object: Continuation<String> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<String>) { println(result.getOrThrow()) }
+    })
+    println("paused"); gate.release()
+    println(renderer<UInt>()(4294967295u))
+}
+
 private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.toByte(), "97")
     checkTextRuntime('\u00FF'.toByte(), "-1")
@@ -474,6 +591,7 @@ private fun caseOwnedM19RegexBoundariesAndCallbacks() {
 }
 
 fun main() {
+    caseByteArrayDecodeToStringUtf8()
     println("[PrecompiledCharIndexOfAny]")
     casePrecompiledCharIndexOfAny()
     println("[PrecompiledCharSequenceEndsWith]")
@@ -544,4 +662,20 @@ fun main() {
     caseOwnedM19MutableSequencesAndHigherOrderVariants()
     println("[owned_m19_builder_ranges_defaults_and_exceptions]")
     caseOwnedM19BuilderRangesDefaultsAndExceptions()
+    println("[owned_m18_text_operations_unicode_and_defaults]")
+    caseOwnedM18TextOperationsUnicodeAndDefaults()
+    println("[owned_m18_string_numeric_conversions_and_failures]")
+    caseOwnedM18StringNumericConversionsAndFailures()
+    println("[owned_m18_string_mutation_templates_capture_and_escapes]")
+    caseOwnedM18StringMutationTemplatesCaptureAndEscapes()
+    println("[owned_m18_templates_preserve_suspension_and_reified_captures]")
+    caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures()
+}
+
+private fun caseByteArrayDecodeToStringUtf8() {
+    println(byteArrayOf(65, 66).decodeToString())
+    println(byteArrayOf(0xE3.toByte(), 0x81.toByte(), 0x82.toByte()).decodeToString())
+    println(byteArrayOf().decodeToString())
+    val malformed = byteArrayOf(0xC3.toByte(), 0x28)
+    println(malformed.decodeToString())
 }

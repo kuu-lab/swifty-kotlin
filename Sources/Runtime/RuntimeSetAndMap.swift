@@ -233,7 +233,13 @@ public func kk_set_to_string(_ setRaw: Int) -> UnsafeMutableRawPointer {
 }
 
 @_cdecl("__kk_collection_toList")
-public func kk_collection_toList(_ collRaw: Int) -> Int {
+public func kk_collection_toList(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    if let outThrown {
+        guard let values = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        return registerRuntimeObject(RuntimeListBox(values: values))
+    }
     if let list = runtimeListBox(from: collRaw) {
         return registerRuntimeObject(RuntimeListBox(values: list.values))
     }
@@ -401,11 +407,6 @@ public func kk_mutable_set_addAll(_ setRaw: Int, _ collectionRaw: Int) -> Int {
 @_cdecl("__kk_mutable_set_addAll_sequence")
 public func kk_mutable_set_addAll_sequence(_ setRaw: Int, _ sequenceRaw: Int) -> Int {
     return runtimeMutableSetAddAllSequence(setRaw: setRaw, sequenceRaw: sequenceRaw)
-}
-
-@_cdecl("__kk_mutable_set_addAll_iterable")
-public func kk_mutable_set_addAll_iterable(_ setRaw: Int, _ iterableRaw: Int) -> Int {
-    kk_mutable_collection_addAll_iterable(setRaw, iterableRaw)
 }
 
 @_cdecl("__kk_mutable_set_removeAll")

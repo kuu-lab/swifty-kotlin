@@ -354,7 +354,7 @@ private let minMaxFloatDoubleBridgeFunctions: [RuntimeABIFunctionSpec] = [
 
 private let coroutineOnlyBridgeFunctions: [RuntimeABIFunctionSpec] = [
     coroutineABI.nt("__kk_flow_stopped"),
-    coroutineABI.th("kk_supervisor_scope_new"),
+    coroutineABI.nt("kk_supervisor_scope_new"),
 ]
 
 public extension RuntimeABISpec {
@@ -414,7 +414,6 @@ extension StdlibSurfaceSpec {
 
 extension StdlibSurfaceSpec {
     static let sequenceHOFMembers: [StdlibSurfaceSpec] = [
-        sequence("map", 1, "kk_sequence_map", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .any)),
         sequence("filter", 1, "kk_sequence_filter", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("flatMap", 1, "kk_sequence_flatMap", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .any)),
         sequence("flatMapIndexed", 1, "kk_sequence_flatMapIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .any)),
@@ -439,7 +438,6 @@ extension StdlibSurfaceSpec {
         sequence("indexOfLast", 1, "kk_sequence_indexOfLast", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("indexOfFirst", 1, "kk_sequence_indexOfFirst", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("min", 0, "kk_sequence_min", returnStrategy: .any, lambdaExpectation: .none),
-        sequence("mapIndexed", 1, "kk_sequence_mapIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .any)),
         sequence("filterNotNull", 0, "kk_sequence_filterNotNull", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("requireNoNulls", 0, "kk_sequence_requireNoNulls", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("minus", 1, "kk_sequence_minus", returnStrategy: .sequence, lambdaExpectation: .none),

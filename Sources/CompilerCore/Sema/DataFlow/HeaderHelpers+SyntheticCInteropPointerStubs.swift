@@ -267,7 +267,11 @@ extension DataFlowSemaPhase {
         // ByteVar is a typealias for ByteVarOf<Byte>, so the concrete nominal
         // must be used here — a ClassType built on the alias symbol cannot
         // satisfy bound checks or member lookups.
-        do {
+        let toKString = interner.intern("toKString")
+        let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
+        let bundled = BundledSyntheticStubRegistration.bundledIndex
+        if !bundled.contains(ownerFQName: pointerOwner, name: toKString, arity: 0),
+           !bundled.contains(ownerFQName: cinteropPkg, name: toKString, arity: 0) {
             let byteVarTypeForToKString = types.make(.classType(ClassType(
                 classSymbol: byteVarOfSymbol,
                 args: [.invariant(types.byteType)],

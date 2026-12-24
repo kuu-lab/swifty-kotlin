@@ -2,7 +2,7 @@
 
 package golden.sema
 
-import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.*
 
 fun atomicLongReceiverMembers(): String {
     val atomic = AtomicLong(10L)

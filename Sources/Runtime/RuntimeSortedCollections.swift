@@ -3,9 +3,9 @@ struct RuntimeSortedRange {
     let lowerBoundRaw: Int?
     let upperBoundRaw: Int?
 
-    func contains(_ rawValue: Int, using compare: (Int, Int) -> Int) -> Bool {
-        if let lowerBoundRaw, compare(rawValue, lowerBoundRaw) < 0 { return false }
-        if let upperBoundRaw, compare(rawValue, upperBoundRaw) >= 0 { return false }
+    func contains(_ rawValue: Int, using compare: (Int, Int) throws -> Int) rethrows -> Bool {
+        if let lowerBoundRaw, try compare(rawValue, lowerBoundRaw) < 0 { return false }
+        if let upperBoundRaw, try compare(rawValue, upperBoundRaw) >= 0 { return false }
         return true
     }
 }
@@ -138,19 +138,19 @@ private func runtimeSortedSetComparatorRaw(_ setRaw: Int) -> Int {
 /// match — lower is `lowerSide:true, strict:true`, floor is
 /// `lowerSide:true, strict:false`, ceiling is `lowerSide:false,
 /// strict:false`, higher is `lowerSide:false, strict:true`.
-private func runtimeSortedSetBound(
-    set: RuntimeSetBox,
+private func runtimeSortedBound(
+    elems: [RuntimeValue],
     element: Int,
     lowerSide: Bool,
-    strict: Bool
-) -> Int? {
-    let elems = set.values
+    strict: Bool,
+    compare: (Int, Int) throws -> Int
+) rethrows -> Int? {
     var low = 0
     var high = elems.count - 1
     var result: Int?
     while low <= high {
         let mid = low + (high - low) / 2
-        let comparison = set.sortedCompare(elems[mid].legacyRawValue, element)
+        let comparison = try compare(elems[mid].legacyRawValue, element)
         if lowerSide {
             if comparison < 0 || (!strict && comparison == 0) {
                 result = elems[mid].legacyRawValue
@@ -308,40 +308,50 @@ public func kk_sorted_set_sub_set(
     }
 }
 
-@_cdecl("__kk_sorted_set_lower")
-public func kk_sorted_set_lower(_ setRaw: Int, _ element: Int) -> Int {
-    guard let set = runtimeSetBox(from: setRaw),
-          let bound = runtimeSortedSetBound(set: set, element: element, lowerSide: true, strict: true) else {
-        return runtimeNullSentinelInt
+private func runtimeSortedSetNavigation(
+    _ setRaw: Int, _ element: Int, lowerSide: Bool, strict: Bool, outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+        guard let box = runtimeSetBox(from: setRaw) else { return runtimeNullSentinelInt }
+        if outThrown == nil {
+            return runtimeSortedBound(
+                elems: box.values, element: element, lowerSide: lowerSide, strict: strict,
+                compare: box.sortedCompare
+            ) ?? runtimeNullSentinelInt
+        }
+        return try runtimeSortedBound(
+            elems: box.navigationValues(), element: element, lowerSide: lowerSide, strict: strict,
+            compare: box.sortedCompareChecked
+        ) ?? runtimeNullSentinelInt
     }
-    return bound
+}
+
+@_cdecl("__kk_sorted_set_lower")
+public func kk_sorted_set_lower(
+    _ setRaw: Int, _ element: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedSetNavigation(setRaw, element, lowerSide: true, strict: true, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_set_floor")
-public func kk_sorted_set_floor(_ setRaw: Int, _ element: Int) -> Int {
-    guard let set = runtimeSetBox(from: setRaw),
-          let bound = runtimeSortedSetBound(set: set, element: element, lowerSide: true, strict: false) else {
-        return runtimeNullSentinelInt
-    }
-    return bound
+public func kk_sorted_set_floor(
+    _ setRaw: Int, _ element: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedSetNavigation(setRaw, element, lowerSide: true, strict: false, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_set_ceiling")
-public func kk_sorted_set_ceiling(_ setRaw: Int, _ element: Int) -> Int {
-    guard let set = runtimeSetBox(from: setRaw),
-          let bound = runtimeSortedSetBound(set: set, element: element, lowerSide: false, strict: false) else {
-        return runtimeNullSentinelInt
-    }
-    return bound
+public func kk_sorted_set_ceiling(
+    _ setRaw: Int, _ element: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedSetNavigation(setRaw, element, lowerSide: false, strict: false, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_set_higher")
-public func kk_sorted_set_higher(_ setRaw: Int, _ element: Int) -> Int {
-    guard let set = runtimeSetBox(from: setRaw),
-          let bound = runtimeSortedSetBound(set: set, element: element, lowerSide: false, strict: true) else {
-        return runtimeNullSentinelInt
-    }
-    return bound
+public func kk_sorted_set_higher(
+    _ setRaw: Int, _ element: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedSetNavigation(setRaw, element, lowerSide: false, strict: true, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_set_poll_first")
@@ -487,37 +497,6 @@ public func kk_sorted_map_tail_map(
     }
 }
 
-private func runtimeSortedMapBound(
-    map: RuntimeMapBox,
-    key: Int,
-    lowerSide: Bool,
-    strict: Bool
-) -> Int? {
-    let keys = map.keyValues
-    var low = 0
-    var high = keys.count - 1
-    var result: Int?
-    while low <= high {
-        let mid = low + (high - low) / 2
-        let comparison = map.sortedCompare(keys[mid].legacyRawValue, key)
-        if lowerSide {
-            if comparison < 0 || (!strict && comparison == 0) {
-                result = keys[mid].legacyRawValue
-                low = mid + 1
-            } else {
-                high = mid - 1
-            }
-        } else {
-            if comparison > 0 || (!strict && comparison == 0) {
-                result = keys[mid].legacyRawValue
-                high = mid - 1
-            } else {
-                low = mid + 1
-            }
-        }
-    }
-    return result
-}
 
 
 @_cdecl("__kk_tree_map_new")
@@ -578,40 +557,50 @@ public func kk_sorted_map_last_key(_ mapRaw: Int, _ outThrown: UnsafeMutablePoin
     }
 }
 
-@_cdecl("__kk_sorted_map_lower_key")
-public func kk_sorted_map_lower_key(_ mapRaw: Int, _ key: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw),
-          let bound = runtimeSortedMapBound(map: map, key: key, lowerSide: true, strict: true) else {
-        return runtimeNullSentinelInt
+private func runtimeSortedMapNavigation(
+    _ mapRaw: Int, _ key: Int, lowerSide: Bool, strict: Bool, outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+        guard let box = runtimeMapBox(from: mapRaw) else { return runtimeNullSentinelInt }
+        if outThrown == nil {
+            return runtimeSortedBound(
+                elems: box.keyValues, element: key, lowerSide: lowerSide, strict: strict,
+                compare: box.sortedCompare
+            ) ?? runtimeNullSentinelInt
+        }
+        return try runtimeSortedBound(
+            elems: box.navigationKeyValues(), element: key, lowerSide: lowerSide, strict: strict,
+            compare: box.sortedCompareChecked
+        ) ?? runtimeNullSentinelInt
     }
-    return bound
+}
+
+@_cdecl("__kk_sorted_map_lower_key")
+public func kk_sorted_map_lower_key(
+    _ mapRaw: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedMapNavigation(mapRaw, key, lowerSide: true, strict: true, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_floor_key")
-public func kk_sorted_map_floor_key(_ mapRaw: Int, _ key: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw),
-          let bound = runtimeSortedMapBound(map: map, key: key, lowerSide: true, strict: false) else {
-        return runtimeNullSentinelInt
-    }
-    return bound
+public func kk_sorted_map_floor_key(
+    _ mapRaw: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedMapNavigation(mapRaw, key, lowerSide: true, strict: false, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_ceiling_key")
-public func kk_sorted_map_ceiling_key(_ mapRaw: Int, _ key: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw),
-          let bound = runtimeSortedMapBound(map: map, key: key, lowerSide: false, strict: false) else {
-        return runtimeNullSentinelInt
-    }
-    return bound
+public func kk_sorted_map_ceiling_key(
+    _ mapRaw: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedMapNavigation(mapRaw, key, lowerSide: false, strict: false, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_higher_key")
-public func kk_sorted_map_higher_key(_ mapRaw: Int, _ key: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw),
-          let bound = runtimeSortedMapBound(map: map, key: key, lowerSide: false, strict: true) else {
-        return runtimeNullSentinelInt
-    }
-    return bound
+public func kk_sorted_map_higher_key(
+    _ mapRaw: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedMapNavigation(mapRaw, key, lowerSide: false, strict: true, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_first_entry")
