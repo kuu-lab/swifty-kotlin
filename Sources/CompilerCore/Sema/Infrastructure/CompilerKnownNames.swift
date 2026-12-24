@@ -1068,6 +1068,7 @@ package struct KnownCompilerNames {
             // Their helper extensions must follow ordinary import scope.
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicReferenceName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
         ])
 
