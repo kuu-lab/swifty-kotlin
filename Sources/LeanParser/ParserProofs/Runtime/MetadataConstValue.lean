@@ -1,4 +1,4 @@
-import ParserProofs.MetadataConstantEncoding
+import ParserProofs.CompactMetadataWire
 
 namespace ParserProofs.Runtime.MetadataConstValue
 
