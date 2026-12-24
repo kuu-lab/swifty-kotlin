@@ -1,4 +1,4 @@
-import ParserProofs.KlibLinkage
+import ParserProofs.LinkageAndOverridePlans
 
 namespace ParserProofs.Runtime.KlibManifestFields
 

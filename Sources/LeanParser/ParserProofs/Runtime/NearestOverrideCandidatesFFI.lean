@@ -1,4 +1,4 @@
-import ParserProofs.OverrideResolutionPlans
+import ParserProofs.LinkageAndOverridePlans
 
 namespace ParserProofs.Runtime.NearestOverrideCandidatesFFI
 
