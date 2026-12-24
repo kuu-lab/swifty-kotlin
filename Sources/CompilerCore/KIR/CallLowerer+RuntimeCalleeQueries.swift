@@ -60,6 +60,8 @@ extension CallLowerer {
         "__kk_regex_replace_lambda",
         "__kk_sequence_builder_yieldAll_checked",
         "kk_sequence_elementAt",
+        "kk_sequence_toMutableList",
+        "kk_sequence_unzip",
         "kk_iterable_iterator",
         "__kk_collection_toList",
         "__kk_collection_toTypedArray",
