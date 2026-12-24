@@ -2,6 +2,44 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
+private class ScopePropertyProbeA {
+    fun test(): Boolean {
+        val foo: String.() -> Boolean = { false }
+        fun String.foo(): Boolean = true
+        return with("2") { foo() }
+    }
+}
+
+private fun ScopePropertyProbereceiverMismatchKeepsExtension(): Boolean {
+    val foo: Int.() -> Boolean = { false }
+    fun String.foo(): Boolean = true
+    return with("2") { foo() }
+}
+
+private fun caseScopeLocalReceiverPropertyPrecedesSameNamedExtension() {
+    println(ScopePropertyProbeA().test())
+    println(ScopePropertyProbereceiverMismatchKeepsExtension())
+}
+
+private class ScopePropertyProbeOuter(val seed: Int) { val apply: () -> Int = { 7 } }
+private class ScopePropertyProbeScope { val apply: () -> Int = { 42 } }
+private fun ScopePropertyProbeOuter.apply(block: ScopePropertyProbeOuter.() -> Unit): ScopePropertyProbeOuter = this
+private fun caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension() {
+    with(ScopePropertyProbeOuter(9)) { println(apply()) }
+    with(ScopePropertyProbeScope()) { println(apply()) }
+    with(ScopePropertyProbeOuter(9)) { println(apply { }.seed) }
+}
+
+private fun caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox() {
+    var count = 5
+    val unrelated: () -> Int = { count }
+    fun local() {
+        println(unrelated())
+    }
+    count = 10
+    local()
+}
+
 private class ClosureSubject(val name: String)
 
 fun caseSmartCastCapture(): String {
@@ -1243,6 +1281,12 @@ fun main() {
     println("[nominalOperator_interfaceExtension]")
     caseMigratedNominalOperatorInterfaceExtension()
 
+    println("[local_receiver_property_precedes_extension]")
+    caseScopeLocalReceiverPropertyPrecedesSameNamedExtension()
+    println("[implicit_receiver_callable_property_precedes_extension]")
+    caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension()
+    println("[local_function_captures_boxed_function_value]")
+    caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox()
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
     println("[outer_lambda_returns_preserve_destination_and_cleanup]")

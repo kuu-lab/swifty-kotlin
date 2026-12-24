@@ -372,7 +372,6 @@ package struct KnownCompilerNames {
     let asSequence: InternedString
     let average: InternedString
     let binarySearch: InternedString
-    let binarySearchBy: InternedString
     let chunked: InternedString
     let coerceAtLeast: InternedString
     let coerceAtMost: InternedString
@@ -1107,7 +1106,6 @@ package struct KnownCompilerNames {
         asSequence = interner.intern("asSequence")
         average = interner.intern("average")
         binarySearch = interner.intern("binarySearch")
-        binarySearchBy = interner.intern("binarySearchBy")
         chunked = interner.intern("chunked")
         coerceAtLeast = interner.intern("coerceAtLeast")
         coerceAtMost = interner.intern("coerceAtMost")
@@ -1544,10 +1542,8 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
-            "subList",
             "slice",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
             "firstOrNull",
@@ -1613,7 +1609,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "toCollection",
-            "subList",
             "slice",
             "scan",
             "scanIndexed",
@@ -1630,7 +1625,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         boolReturningMembers = Set([
             "contains",
@@ -1761,7 +1755,6 @@ package struct KnownCompilerNames {
             "sumBy",
             "sumByDouble",
             "binarySearch",
-            "binarySearchBy",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -2124,10 +2117,8 @@ package struct KnownCompilerNames {
             "recover",
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
-            "toMutableList",
             "copyOf",
             "get",
-            "contains",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([
