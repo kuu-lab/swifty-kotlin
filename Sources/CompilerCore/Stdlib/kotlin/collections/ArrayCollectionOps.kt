@@ -2,8 +2,6 @@ package kotlin.collections
 
 public fun <T> Array<out T>.distinct(): List<T> = asIterable().distinct()
 
-public fun <T, R> Array<out Pair<T, R>>.unzip(): Pair<List<T>, List<R>> = asIterable().unzip()
-
 public inline fun <T, K> Array<out T>.distinctBy(selector: (T) -> K): List<T> =
     asIterable().distinctBy(selector)
 
