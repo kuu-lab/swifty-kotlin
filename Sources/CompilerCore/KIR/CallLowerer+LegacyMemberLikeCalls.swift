@@ -638,6 +638,7 @@ extension CallLowerer {
                 calleeName: calleeName,
                 args: args,
                 sema: sema,
+                arena: arena,
                 interner: interner,
                 isSourceBackedTerminalCall: isSourceBackedTerminalCall,
                 loweredReceiverID: loweredReceiverID,

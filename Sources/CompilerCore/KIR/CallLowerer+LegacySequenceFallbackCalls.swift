@@ -99,6 +99,7 @@ extension CallLowerer {
         calleeName: InternedString,
         args: [CallArgument],
         sema: SemaModule,
+        arena: KIRArena,
         interner: StringInterner,
         isSourceBackedTerminalCall: Bool,
         loweredReceiverID: KIRExprID,
@@ -141,7 +142,19 @@ extension CallLowerer {
                 let canThrow = runtimeCallee == seqFirstCallee
                     || runtimeCallee == seqLastOrNullCallee
                     || runtimeCallee == seqToListCallee
-                instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: canThrow))
+                if runtimeCallee == interner.intern("__kk_collection_toList") {
+                    let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
+                    instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: true, thrownResult: thrown))
+                    let continueLabel = driver.ctx.makeLoopLabel()
+                    let rethrowLabel = driver.ctx.makeLoopLabel()
+                    instructions.append(.jumpIfNotNull(value: thrown, target: rethrowLabel))
+                    instructions.append(.jump(continueLabel))
+                    instructions.append(.label(rethrowLabel))
+                    instructions.append(.rethrow(value: thrown))
+                    instructions.append(.label(continueLabel))
+                } else {
+                    instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: canThrow))
+                }
                 return result
             }
         }
