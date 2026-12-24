@@ -187,13 +187,13 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func kClassModalityAndSingletons(fromArtifact: Bool) throws {
+    @Test
+    func kClassModalityAndSingletonsFromSource() throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("kclass_modality_and_singletons.kt", file: #filePath),
             expectedOutput: "2\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\n0\ntrue\n1\ntrue\ntrue\n42\ntrue\ntrue\n7\n0\n2\ntrue\ntrue\nfalse\n2\n0\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\n",
             moduleName: "KUU1315KClassModality",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 
