@@ -26,6 +26,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
@@ -1197,6 +1200,430 @@ private fun caseCompletionHandler() = runBlocking {
     println("cancelled:$cancelCause")
 }
 
+private class SuspendProbeSuccess : Throwable()
+private var SuspendProbecounter = 0
+
+private suspend fun SuspendProbesuspendThenThrow(): Nothing = throw SuspendProbeSuccess()
+private suspend fun SuspendProbefoo(x: Int = 1): Nothing = SuspendProbesuspendThenThrow()
+
+private fun caseSuspendLambdaCallsDefaultedSuspendFunctions() {
+    val continuation = object : Continuation<Unit> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) {
+            result.getOrThrow()
+            println(SuspendProbecounter)
+        }
+    }
+
+    suspend {
+        try { SuspendProbefoo() } catch (e: SuspendProbeSuccess) { SuspendProbecounter++ }
+        try {
+            object {
+                suspend fun SuspendProbefoo(x: Int = 1): Nothing = SuspendProbesuspendThenThrow()
+            }.SuspendProbefoo()
+        } catch (e: SuspendProbeSuccess) { SuspendProbecounter++ }
+        Unit
+    }.startCoroutine(continuation)
+}
+
+private val SuspendProbecompletion = object : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) { result.getOrThrow() }
+}
+
+private inline fun SuspendProbeinlinedLambda(block: () -> Unit) {
+    block()
+}
+
+private suspend fun SuspendProbeuseInlined(): Boolean {
+    SuspendProbeinlinedLambda { return coroutineContext === EmptyCoroutineContext }
+    return false
+}
+
+private fun SuspendProbebuilder(block: suspend () -> Unit) {
+    block.startCoroutine(SuspendProbecompletion)
+}
+
+private fun caseInlineSuspendLambdaOriginalCoroutineContext() {
+    var result = "DIRECT FAIL"
+    SuspendProbebuilder {
+        if (coroutineContext === EmptyCoroutineContext) result = "DIRECT OK"
+    }
+    println(result)
+
+    result = "FAIL 1"
+    SuspendProbebuilder {
+        if (SuspendProbeuseInlined()) result = "OK"
+    }
+    println(result)
+
+    result = "FAIL 2"
+    SuspendProbebuilder {
+        SuspendProbeinlinedLambda {
+            result = if (coroutineContext === EmptyCoroutineContext) "OK" else "FAIL 3"
+        }
+    }
+    println(result)
+}
+
+private fun caseFlowFirstAndFirstOrNullStopAtTheMatchingElement() = runBlocking<Unit> {
+    val nullable = flow<String?> {
+        emit(null)
+        error("collected past null")
+    }
+    println(nullable.first() == null)
+    println(nullable.firstOrNull() == null)
+    println(emptyFlow<String?>().firstOrNull() == null)
+    val numbers = flow {
+        emit(1)
+        try {
+            emit(2)
+            error("collected past the match")
+        } finally {
+            println("finished")
+        }
+    }
+    println(numbers.first { it == 2 })
+    println(numbers.firstOrNull { it == 2 })
+    println(flowOf(1, 2).firstOrNull { it == 3 } == null)
+    try {
+        emptyFlow<Int>().first()
+    } catch (caught: NoSuchElementException) {
+        println(caught.message)
+    }
+    try {
+        flowOf(1, 2).first { it == 3 }
+    } catch (caught: NoSuchElementException) {
+        println(caught.message)
+    }
+    val cancellation = CancellationException("predicate cancelled")
+    try {
+        flowOf(1).first { throw cancellation }
+    } catch (caught: CancellationException) {
+        println(caught === cancellation)
+    }
+    try {
+        flowOf(1).firstOrNull { throw cancellation }
+    } catch (caught: CancellationException) {
+        println(caught === cancellation)
+    }
+}
+
+private suspend fun publicMergeWideProbe(iterable: Boolean): Boolean {
+    val early = Channel<Unit>(16)
+    val release = CompletableDeferred<Unit>()
+    val inputs = mutableListOf<Flow<Int>>()
+    for (index in 0 until 16) {
+        inputs.add(flow {
+            early.send(Unit)
+            release.await()
+            emit(index)
+        })
+    }
+    inputs.add(flow {
+        repeat(16) { early.receive() }
+        release.complete(Unit)
+        emit(16)
+    })
+    val result = withTimeoutOrNull(4000L) {
+        if (iterable) inputs.merge().toList() else merge(*inputs.toTypedArray()).toList()
+    }
+    return result?.sorted() == (0..16).toList()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun casePublicMergeStartsAllSourcesWithoutFlattenMergeLimit() = runBlocking<Unit> {
+    println(publicMergeWideProbe(false))
+    println(publicMergeWideProbe(true))
+
+    val ready = CompletableDeferred<Unit>()
+    val cleaned = CompletableDeferred<Unit>()
+    val failure = IllegalStateException("upstream")
+    val parked = flow<Int> {
+        try {
+            ready.complete(Unit)
+            awaitCancellation()
+        } finally {
+            cleaned.complete(Unit)
+        }
+    }
+    val failing = flow<Int> {
+        ready.await()
+        throw failure
+    }
+    try {
+        merge(parked, failing).collect { }
+    } catch (caught: IllegalStateException) {
+        println(caught === failure)
+    }
+    println(cleaned.isCompleted)
+
+    println(flowOf(flowOf(0, 1), flowOf(10, 11)).flattenMerge(1).toList())
+}
+
+private fun interface ArtifactCoroutineProbeSuspendRunnable { suspend fun invoke() }
+
+private fun caseFunInterfaceSuspendInvokeBoundReferenceStartsCoroutine() {
+    var result = ""
+    val runnable = ArtifactCoroutineProbeSuspendRunnable { result = "OK" }
+    val direct: suspend () -> Unit = { runnable.invoke() }
+    val completion = Continuation<Unit>(EmptyCoroutineContext) { it.getOrThrow() }
+
+    direct.startCoroutine(completion)
+    println(result)
+
+    result = ""
+    runnable::invoke.startCoroutine(completion)
+    println(result)
+}
+
+private class ArtifactCoroutineProbeCountingInterceptor : ContinuationInterceptor {
+    override val key: CoroutineContext.Key<*> = ContinuationInterceptor.Key
+    var calls = 0
+    override fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T> {
+        calls++
+        return continuation
+    }
+}
+
+private suspend fun ArtifactCoroutineProbeimmediate(): Int = suspendCoroutine { it.resume(42) }
+
+private fun caseSuspendFunctionReferenceStartCoroutineInterceptsOnce() {
+    val interceptor = ArtifactCoroutineProbeCountingInterceptor()
+    val completion = Continuation<Int>(interceptor) { result ->
+        println(if (result.isSuccess) "value:${result.getOrThrow()}" else "failed")
+    }
+    (::ArtifactCoroutineProbeimmediate).startCoroutine(completion)
+    println("intercepts:${interceptor.calls}")
+}
+
+private var ArtifactCoroutineProbeout = ""
+
+private suspend fun ArtifactCoroutineProbeswr(value: Boolean): Boolean =
+    suspendCoroutineUninterceptedOrReturn { continuation ->
+        continuation.resume(value)
+        COROUTINE_SUSPENDED
+    }
+
+private fun caseSuspendCallsInControlFlowConditionsResumeInline() {
+    val job: suspend () -> Unit = {
+        if (ArtifactCoroutineProbeswr(true)) ArtifactCoroutineProbeout = "if-true" else ArtifactCoroutineProbeout = "if-false"
+        if (ArtifactCoroutineProbeswr(false)) ArtifactCoroutineProbeout += ":unexpected-if-true" else ArtifactCoroutineProbeout += ":if-false"
+
+        var whileCount = 0
+        while (ArtifactCoroutineProbeswr(whileCount++ < 2)) ArtifactCoroutineProbeout += ":while"
+
+        var doWhileCount = 0
+        do {
+            ArtifactCoroutineProbeout += ":do"
+            doWhileCount++
+        } while (ArtifactCoroutineProbeswr(doWhileCount < 2))
+    }
+    val completion = Continuation<Unit>(EmptyCoroutineContext) { println(ArtifactCoroutineProbeout) }
+    job.startCoroutine(completion)
+}
+
+private class ArtifactCoroutineProbeController {
+    var result = ""
+
+    suspend fun <T> suspendWithResult(value: T): T = suspendCoroutineUninterceptedOrReturn { continuation ->
+        continuation.resume(value)
+        COROUTINE_SUSPENDED
+    }
+}
+
+private object ArtifactCoroutineProbeEmptyContinuation : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) {}
+}
+
+private fun ArtifactCoroutineProbebuilder(block: suspend ArtifactCoroutineProbeController.() -> Unit): String {
+    val controller = ArtifactCoroutineProbeController()
+    block.startCoroutine(controller, ArtifactCoroutineProbeEmptyContinuation)
+    return controller.result
+}
+
+private fun caseSuspendCallsInForBodiesResumeInline() {
+    val statement = ArtifactCoroutineProbebuilder {
+        for (value in listOf("O", "K")) {
+            result += suspendWithResult(value)
+        }
+        result += "."
+    }
+    val continued = ArtifactCoroutineProbebuilder {
+        for (value in listOf("O", "$", "K")) {
+            if (value == "$") continue
+            result += suspendWithResult(value)
+        }
+        result += "."
+    }
+    val stepped = ArtifactCoroutineProbebuilder {
+        for (value: Long in 20L..30L step 5L) {
+            listOf("#").forEach {
+                result += it + suspendWithResult(value).toString()
+            }
+        }
+        result += "."
+    }
+
+    println("$statement|$continued|$stepped")
+}
+
+private class ArtifactCoroutineProbeProbe {
+    var log = ""
+    var count = 0
+
+    suspend fun <T> pass(value: T): T =
+        suspendCoroutineUninterceptedOrReturn { continuation ->
+            continuation.resume(value)
+            COROUTINE_SUSPENDED
+        }
+}
+
+private class ArtifactCoroutineProbeEmptyCompletion : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) {}
+}
+
+private fun ArtifactCoroutineProbeevaluate(body: suspend ArtifactCoroutineProbeProbe.() -> Unit): String {
+    val probe = ArtifactCoroutineProbeProbe()
+    body.startCoroutine(probe, ArtifactCoroutineProbeEmptyCompletion())
+    return probe.log
+}
+
+private fun caseSuspendCallsAcrossLoopBreakContinueResumeInline() {
+    println(ArtifactCoroutineProbeevaluate {
+        outer@ for (x in listOf("O", "K")) {
+            log += pass(x)
+            for (y in listOf("Q", "W")) {
+                log += pass(y)
+                if (y == "W") break@outer
+            }
+        }
+        log += "."
+    })
+    println(ArtifactCoroutineProbeevaluate {
+        try {
+            outer@ for (x in listOf(1)) {
+                try {
+                    log += pass("a")
+                    for (y in listOf(1)) {
+                        try {
+                            log += pass("b")
+                            break@outer
+                        } finally {
+                            log += "i"
+                        }
+                    }
+                } finally {
+                    log += "o"
+                }
+            }
+        } finally {
+            log += "f"
+        }
+        log += "."
+    })
+    println(ArtifactCoroutineProbeevaluate {
+        outer@ do {
+            log += "o"
+            count++
+            inner@ do {
+                log += pass(count.toString())
+                if (count == 1) break@inner
+                break@outer
+            } while (false)
+            log += "x"
+        } while (true)
+    })
+    println(ArtifactCoroutineProbeevaluate {
+        for (x in listOf("A", "skip", "B")) {
+            if (x == "skip") {
+                log += "s"
+                continue
+            }
+            log += pass(x)
+            if (x == "A") {
+                log += "a"
+                continue
+            }
+            log += "b"
+        }
+        log += "."
+    })
+}
+
+private object ArtifactCoroutineProbeKey : CoroutineContext.Key<ArtifactCoroutineProbeItem>
+private class ArtifactCoroutineProbeItem : CoroutineContext.Element {
+    override val key: CoroutineContext.Key<*> get() = ArtifactCoroutineProbeKey
+}
+
+private open class ArtifactCoroutineProbeCustomContext(val item: ArtifactCoroutineProbeItem) : CoroutineContext {
+    @Suppress("UNCHECKED_CAST")
+    override fun <E : CoroutineContext.Element> get(key: CoroutineContext.Key<E>): E? = item as E
+    override fun <R> fold(initial: R, operation: (R, CoroutineContext.Element) -> R): R =
+        operation(operation(initial, item), item)
+    override fun plus(context: CoroutineContext): CoroutineContext = this
+    override fun minusKey(key: CoroutineContext.Key<*>): CoroutineContext = this
+}
+
+private class ArtifactCoroutineProbeThrowingContext(item: ArtifactCoroutineProbeItem) : ArtifactCoroutineProbeCustomContext(item) {
+    override fun plus(context: CoroutineContext): CoroutineContext {
+        throw IllegalArgumentException("plus override")
+    }
+}
+
+private fun caseCoroutineContextOverrideDispatch() {
+    val item = ArtifactCoroutineProbeItem()
+    val empty: CoroutineContext = EmptyCoroutineContext
+    println(empty.fold(0) { acc, _ -> acc + 1 })
+    println(empty[ArtifactCoroutineProbeKey] == null)
+    println(empty.minusKey(ArtifactCoroutineProbeKey) === empty)
+    println(empty.plus(item) === item)
+    println((empty + item) === item)
+
+    val element: CoroutineContext = item
+    val step = 3
+    println(element.fold(10) { acc, e -> if (e === item) acc + step else -1 })
+    println(element[ArtifactCoroutineProbeKey] === item)
+    println(element.minusKey(ArtifactCoroutineProbeKey) === EmptyCoroutineContext)
+    // Inherited plus entries must not recursively dispatch back into the bridge.
+    element.plus(empty)
+    element + empty
+    println("inherited plus")
+
+    val custom: CoroutineContext = ArtifactCoroutineProbeCustomContext(item)
+    println(custom.fold(10) { acc, e -> if (e === item) acc + step else -1 })
+    println(custom[ArtifactCoroutineProbeKey] === item)
+    println(custom.minusKey(ArtifactCoroutineProbeKey) === custom)
+    println(custom.plus(empty) === custom)
+    println((custom + empty) === custom)
+    println(custom.fold("start") { acc, _ -> acc + ":item" })
+    try {
+        custom.fold(0) { _, _ -> throw IllegalStateException("fold override") }
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    val throwing: CoroutineContext = ArtifactCoroutineProbeThrowingContext(item)
+    try {
+        throwing.plus(empty)
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    try {
+        throwing + empty
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    var mutable: CoroutineContext = throwing
+    try {
+        mutable += empty
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    println(mutable === throwing)
+}
+
 @Suppress("CANNOT_CHECK_FOR_ERASED")
 private fun caseSuspendFunctionTypeChecks() {
     val suspendedZero: suspend () -> Int = { 5 }
@@ -1272,7 +1699,230 @@ private fun caseKSuspendFunctionCastsAndInvoke() {
     }
 }
 
+suspend fun MigratedSuspendFinallyexcs() { throw Exception("!!!") }
+suspend fun MigratedSuspendFinallyfff() {}
+
+class MigratedSuspendFinallyController {
+    var result = ""
+    var count = 0
+
+    suspend fun <T> suspendAndLog(value: T): T = suspendCoroutineUninterceptedOrReturn { continuation ->
+        result += "suspend($value);"
+        continuation.resume(value)
+        COROUTINE_SUSPENDED
+    }
+
+    suspend fun suspendLogAndThrow(exception: Throwable): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
+        result += "throw(${exception.message});"
+        continuation.resumeWithException(exception)
+        COROUTINE_SUSPENDED
+    }
+
+    fun expect(expected: Int) {
+        if (++count != expected) throw Exception("EXPECTED $expected")
+    }
+
+    fun <T> log(value: T) {
+        result += "$value"
+    }
+}
+
+fun MigratedSuspendFinallybuilder(block: suspend MigratedSuspendFinallyController.() -> Unit): String {
+    val controller = MigratedSuspendFinallyController()
+    block.startCoroutine(controller, object : Continuation<Unit> {
+        override val context = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) {
+            val exception = result.exceptionOrNull() ?: return
+            controller.result += "caught(${exception.message});"
+        }
+    })
+    return controller.result
+}
+
+fun MigratedSuspendFinallybuilderValue(block: suspend MigratedSuspendFinallyController.() -> Int): String {
+    val controller = MigratedSuspendFinallyController()
+    block.startCoroutine(controller, object : Continuation<Int> {
+        override val context = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) {
+            val exception = result.exceptionOrNull()
+            if (exception == null) {
+                controller.result += "return(${result.getOrThrow()});"
+            } else {
+                controller.result += "throw(${exception.message});"
+            }
+        }
+    })
+    return controller.result
+}
+
+suspend fun MigratedSuspendFinallybars(): String {
+    var i = 0
+    var text = ""
+    while (i < 3) {
+        ++i
+        text += "FAIL$i;"
+        try {
+            try {
+                MigratedSuspendFinallyfff()
+                return text
+            } finally {
+                MigratedSuspendFinallyexcs()
+            }
+        } catch (exception: Exception) {
+            continue
+        }
+    }
+    return "OK"
+}
+
+suspend fun MigratedSuspendFinallyController.makeException(index: Int): Throwable? {
+    expect(index)
+    return Error("CHECK")
+}
+
+suspend fun MigratedSuspendFinallyController.rethrowException(index: Int, exception: Throwable?) {
+    expect(index)
+    exception?.let { throw it }
+}
+
+suspend fun MigratedSuspendFinallyController.throwFromFinally() {
+    var exception: Throwable? = null
+    expect(1)
+    try {
+        exception = makeException(2)
+        log("try(t);")
+    } finally {
+        rethrowException(3, exception)
+        log("FAIL2")
+        exception?.let { throw it }
+    }
+    log("FAIL3")
+}
+
+private fun caseMigratedSuspendTryFinally() {
+    val finallyCatch = MigratedSuspendFinallybuilder { result = MigratedSuspendFinallybars() }
+    val throwFromCatch = MigratedSuspendFinallybuilder {
+        try {
+            try {
+                suspendAndLog("1")
+                suspendLogAndThrow(RuntimeException("exception"))
+            } catch (exception: RuntimeException) {
+                suspendAndLog("caught")
+                suspendLogAndThrow(RuntimeException("fromCatch"))
+            }
+        } finally {
+            suspendAndLog("finally")
+        }
+        suspendAndLog("ignore")
+    }
+    val throwInTry = MigratedSuspendFinallybuilder {
+        try {
+            suspendAndLog("before")
+            throw RuntimeException("foo")
+        } catch (exception: RuntimeException) {
+            result += "caught(${exception.message});"
+        }
+        suspendAndLog("after")
+    }
+    val returnFromFinally = MigratedSuspendFinallybuilderValue {
+        expect(1)
+        log("log(1);")
+        try {
+            expect(2)
+            suspendAndLog(2)
+        } finally {
+            expect(3)
+            log("log(3);")
+            return@MigratedSuspendFinallybuilderValue 4
+        }
+        log("FAIL")
+        -1
+    }
+    val throwFromFinally = MigratedSuspendFinallybuilder {
+        try {
+            log("try;")
+            throwFromFinally()
+        } catch (exception: Error) {
+            log("catch;")
+        }
+    }
+
+    println("finallyCatch=$finallyCatch")
+    println("throwFromCatch=$throwFromCatch")
+    println("throwInTry=$throwInTry")
+    println("returnFromFinally=$returnFromFinally")
+    println("throwFromFinally=$throwFromFinally")
+}
+
+suspend inline fun Long.longArgs(a: Long, b: Long, c: Long) =
+    suspendCoroutineUninterceptedOrReturn<Long> {
+        it.resume(this + a + b + c)
+        COROUTINE_SUSPENDED
+    }
+
+private fun caseMigratedBoundSuspendInlineReference() {
+    println(runBlocking {
+        val ref = 1L::longArgs
+        ref(1L, 1L, 1L)
+    })
+}
+
+// KUU-3900: a `suspend` interface method implemented through `by` delegation
+// delivered null instead of the delegate's result. The synthesized forwarding
+// body's shared result temp carried a `.null` literal expression kind, so
+// codegen's flat-string argument marshalling (isZeroConstant ->
+// buildNullStringAggregate) substituted a null aggregate at the coroutine
+// merge point and kk_coroutine_state_exit observed null. Covers both a
+// delegate that actually suspends/resumes and one that completes
+// synchronously.
+
+object MigratedDelegationEmptyContinuation : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: kotlin.Result<Unit>) { result.getOrThrow() }
+}
+fun MigratedDelegationbuilder(c: suspend () -> Unit) { c.startCoroutine(MigratedDelegationEmptyContinuation) }
+
+var MigratedDelegationsaved: Continuation<Any>? = null
+
+suspend fun <T> MigratedDelegationsuspendMe(): T = suspendCoroutine {
+    @Suppress("UNCHECKED_CAST")
+    MigratedDelegationsaved = it as Continuation<Any>
+}
+
+interface MigratedDelegationI { suspend fun foo(s: String): String }
+class MigratedDelegationD : MigratedDelegationI {
+    override suspend fun foo(s: String): String = MigratedDelegationsuspendMe()
+}
+class MigratedDelegationC(val d: MigratedDelegationI) : MigratedDelegationI by d
+
+interface MigratedDelegationJ { suspend fun bar(): String }
+class MigratedDelegationE : MigratedDelegationJ {
+    override suspend fun bar(): String = "SYNC"
+}
+class MigratedDelegationF(val e: MigratedDelegationJ) : MigratedDelegationJ by e
+
+private fun caseMigratedSuspendDelegation() {
+    val d = MigratedDelegationD()
+    MigratedDelegationbuilder {
+        val x: Any? = MigratedDelegationC(d).foo("IGNORE ME")
+        println("foo delivered: ${x == null} $x")
+    }
+    MigratedDelegationsaved?.resume("OK")
+    MigratedDelegationbuilder {
+        val y: Any? = MigratedDelegationF(MigratedDelegationE()).bar()
+        println("bar delivered: ${y == null} $y")
+    }
+}
+
 fun main() {
+    println("[migrated_bound_suspend_inline_reference]")
+    caseMigratedBoundSuspendInlineReference()
+    println("[migrated_suspend_delegation]")
+    caseMigratedSuspendDelegation()
+
+    println("[migrated_suspend_try_finally]")
+    caseMigratedSuspendTryFinally()
+
     println("[suspend_function_type_checks]")
     caseSuspendFunctionTypeChecks()
     println("[suspend_function_classifier_checks]")
@@ -1336,10 +1986,30 @@ fun main() {
     caseFlowFlattenAndMergeOperators()
     println("[flow_combine_transform_operators]")
     caseFlowCombineTransformOperators()
+    println("[flow_first_terminal_controls]")
+    caseFlowFirstAndFirstOrNullStopAtTheMatchingElement()
+    println("[public_merge_starts_all_sources]")
+    casePublicMergeStartsAllSourcesWithoutFlattenMergeLimit()
     println("[flow_flat_map_operators]")
     caseFlowFlatMapOperators()
+    println("[artifact_suspend_fun_interface_reference]")
+    caseFunInterfaceSuspendInvokeBoundReferenceStartsCoroutine()
+    println("[artifact_suspend_reference_intercept_once]")
+    caseSuspendFunctionReferenceStartCoroutineInterceptsOnce()
+    println("[artifact_suspend_control_flow_conditions]")
+    caseSuspendCallsInControlFlowConditionsResumeInline()
+    println("[artifact_suspend_for_body]")
+    caseSuspendCallsInForBodiesResumeInline()
+    println("[artifact_suspend_break_continue]")
+    caseSuspendCallsAcrossLoopBreakContinueResumeInline()
+    println("[artifact_coroutine_context_override]")
+    caseCoroutineContextOverrideDispatch()
     println("[coroutine_start_default]")
     caseCoroutineStartDefault()
     caseSuspendUnitAfterResume()
     caseCompletionHandler()
+    println("[suspend_lambda_defaulted_suspend_functions]")
+    caseSuspendLambdaCallsDefaultedSuspendFunctions()
+    println("[inline_suspend_context_identity]")
+    caseInlineSuspendLambdaOriginalCoroutineContext()
 }
