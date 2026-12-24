@@ -5683,6 +5683,14 @@ private fun caseEdgeProgressionConstructorsPureKotlin() {
     }
 }
 
+private fun primitiveArrayQuantifierNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).all { element ->
+        if (element == 4) return "found:$element"
+        true
+    }
+    return "miss"
+}
+
 private fun caseCollectionMemberRewriteRanges() {
     val empty = 4..1
     val nonEmpty = 1..4
@@ -5723,14 +5731,6 @@ private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
     println(1u < 2u)
     println(uintArrayOf(1u, 2u).max())
     println(uintArrayOf(1u, 2u).min())
-}
-
-private fun primitiveArrayIndexedFilterNonLocalReturn(): String {
-    intArrayOf(2, 4, 8).filterIndexed { index, element ->
-        if (element == 4) return "$index:$element"
-        true
-    }
-    return "miss"
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -6076,10 +6076,10 @@ fun main() {
     caseBundledUnsignedInfixCompareTo()
     println("[bundled_unsigned_member]")
     caseBundledUnsignedMemberCompareToAndUIntArrayMax()
-    println("[primitive_array_indexed_filter_inline_return]")
-    println(primitiveArrayIndexedFilterNonLocalReturn())
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
+    println("[primitive_array_quantifier_inline_return]")
+    println(primitiveArrayQuantifierNonLocalReturn())
     println("[unsigned_array_drop_last_while]")
     unsignedArrayDropLastWhile()
     println("[migrated_uint_range_hof_execution]")

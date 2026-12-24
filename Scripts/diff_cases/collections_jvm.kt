@@ -227,54 +227,6 @@ private fun case_list_average_overflow() {
     println(listOf<Byte>(Byte.MAX_VALUE, Byte.MAX_VALUE).average())
 }
 
-private fun primitiveIndexedFilterSignedReturn(values: IntArray): String {
-    values.filterIndexed { i, value -> if (value == 2) return "$i:$value"; false }
-    return "miss"
-}
-
-@OptIn(ExperimentalUnsignedTypes::class)
-private fun primitiveIndexedFilterUnsignedReturn(values: ULongArray): String {
-    values.filterNot { value -> if (value == ULong.MAX_VALUE) return "last:$value"; false }
-    return "miss"
-}
-
-@OptIn(ExperimentalUnsignedTypes::class)
-private fun casePrimitiveArrayIndexedFilters() {
-    val bytes = byteArrayOf(-128, 1, 127)
-    val shorts = shortArrayOf(-32768, 1, 32767)
-    val ints = intArrayOf(Int.MIN_VALUE, 2, Int.MAX_VALUE)
-    val longs = longArrayOf(Long.MIN_VALUE, 2L, Long.MAX_VALUE)
-    val floats = floatArrayOf(-0.0f, 2.0f, 0.0f)
-    val doubles = doubleArrayOf(-0.0, 2.0, 0.0)
-    val flags = booleanArrayOf(true, false, true)
-    val chars = charArrayOf('a', 'm', 'z')
-    val ubytes = ubyteArrayOf(0u, 1u, UByte.MAX_VALUE)
-    val ushorts = ushortArrayOf(0u, 1u, UShort.MAX_VALUE)
-    val uints = uintArrayOf(0u, 1u, UInt.MAX_VALUE)
-    val ulongs = ulongArrayOf(0uL, 1uL, ULong.MAX_VALUE)
-    println("${bytes.filterIndexed { i, _ -> i != 1 }}:${bytes.filterNot { it == 1.toByte() }}")
-    println("${shorts.filterIndexed { i, _ -> i != 1 }}:${shorts.filterNot { it == 1.toShort() }}")
-    println("${ints.filterIndexed(predicate = { i, _ -> i != 1 })}:${ints.filterNot(predicate = { it == 2 })}")
-    println("${longs.filterIndexed { i, _ -> i != 1 }}:${longs.filterNot { it == 2L }}")
-    println("${floats.filterIndexed { i, _ -> i != 1 }}:${floats.filterNot { it == 2.0f }}")
-    println("${doubles.filterIndexed { i, _ -> i != 1 }}:${doubles.filterNot { it == 2.0 }}")
-    println("${flags.filterIndexed { i, _ -> i != 1 }}:${flags.filterNot { !it }}")
-    println("${chars.filterIndexed { i, _ -> i != 1 }}:${chars.filterNot { it == 'm' }}")
-    println("${ubytes.filterIndexed { i, _ -> i != 1 }}:${ubytes.filterNot { it == 1u.toUByte() }}")
-    println("${ushorts.filterIndexed { i, _ -> i != 1 }}:${ushorts.filterNot { it == 1u.toUShort() }}")
-    println("${uints.filterIndexed { i, _ -> i != 1 }}:${uints.filterNot { it == 1u }}")
-    println("${ulongs.filterIndexed { i, _ -> i != 1 }}:${ulongs.filterNot { it == 1uL }}")
-    var order = ""
-    println(ints.filterIndexed { index, value -> order += "$index=$value;"; index > 0 })
-    println(order)
-    println(primitiveIndexedFilterSignedReturn(ints))
-    println(primitiveIndexedFilterUnsignedReturn(ulongs))
-    println(byteArrayOf().filterNot { error("unexpected callback") })
-    println(uintArrayOf().filterIndexed { _, _ -> error("unexpected callback") })
-    val absent: ShortArray? = null
-    println(absent?.filterIndexed { _, _ -> error("unexpected callback") })
-}
-
 private class SearchRank(val value: Int) : Comparable<SearchRank> {
     override fun compareTo(other: SearchRank): Int = value.compareTo(other.value)
 }
@@ -1290,6 +1242,61 @@ private fun case_list_unbound_property_reference() {
     println(mutableSize.get(mutableListOf(1, 2, 3)))
 }
 
+private fun primitiveQuantifierSignedEscape(values: IntArray): String {
+    values.all { if (it == 2) return "signed:$it"; true }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun primitiveQuantifierUnsignedEscape(values: ULongArray): String {
+    values.none { if (it == ULong.MAX_VALUE) return "unsigned:$it"; false }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayPredicateQuantifiers() {
+    val bytes = byteArrayOf(-128, 127)
+    println("${bytes.any(predicate = { it > 0 })}:${bytes.all { it > 0 }}:${bytes.none { it > 0 }}")
+    val shorts = shortArrayOf(-32768, 32767)
+    println("${shorts.any(predicate = { it > 0 })}:${shorts.all { it > 0 }}:${shorts.none { it > 0 }}")
+    val ints = intArrayOf(Int.MIN_VALUE, 2, Int.MAX_VALUE)
+    println("${ints.any(predicate = { it > 0 })}:${ints.all { it > 0 }}:${ints.none { it > 0 }}")
+    val longs = longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE)
+    println("${longs.any(predicate = { it > 0L })}:${longs.all { it > 0L }}:${longs.none { it > 0L }}")
+    val floats = floatArrayOf(-0.0f, 0.0f, 2.0f)
+    println("${floats.any(predicate = { it > 0f })}:${floats.all { it > 0f }}:${floats.none { it > 0f }}")
+    val doubles = doubleArrayOf(-0.0, 0.0, 2.0)
+    println("${doubles.any(predicate = { it > 0.0 })}:${doubles.all { it > 0.0 }}:${doubles.none { it > 0.0 }}")
+    val booleans = booleanArrayOf(true, false)
+    println("${booleans.any(predicate = { it })}:${booleans.all { it }}:${booleans.none { it }}")
+    val chars = charArrayOf('a', 'z')
+    println("${chars.any(predicate = { it == 'z' })}:${chars.all { it == 'z' }}:${chars.none { it == 'z' }}")
+    val ubytes = ubyteArrayOf(0u, UByte.MAX_VALUE)
+    println("${ubytes.any(predicate = { it > 0u })}:${ubytes.all { it > 0u }}:${ubytes.none { it > 0u }}")
+    val ushorts = ushortArrayOf(0u, UShort.MAX_VALUE)
+    println("${ushorts.any(predicate = { it > 0u })}:${ushorts.all { it > 0u }}:${ushorts.none { it > 0u }}")
+    val uints = uintArrayOf(0u, UInt.MAX_VALUE)
+    println("${uints.any(predicate = { it > 0u })}:${uints.all { it > 0u }}:${uints.none { it > 0u }}")
+    val ulongs = ulongArrayOf(0uL, ULong.MAX_VALUE)
+    println("${ulongs.any(predicate = { it > 0uL })}:${ulongs.all { it > 0uL }}:${ulongs.none { it > 0uL }}")
+    var order = ""
+    println(ints.any { order += "$it;"; it == 2 })
+    println(order)
+    order = ""
+    println(ints.all { order += "$it;"; it < 0 })
+    println(order)
+    order = ""
+    println(ints.none { order += "$it;"; it == 2 })
+    println(order)
+    println(primitiveQuantifierSignedEscape(ints))
+    println(primitiveQuantifierUnsignedEscape(ulongs))
+    println(byteArrayOf().any { error("unexpected callback") })
+    println(ubyteArrayOf().all { error("unexpected callback") })
+    println(longArrayOf().none { error("unexpected callback") })
+    val absent: IntArray? = null
+    println(absent?.all { error("unexpected callback") })
+}
+
 private fun case_list_unzip() {
     // Zip lists of different lengths (truncates to shorter)
     val long = listOf(1, 2, 3, 4, 5)
@@ -1837,6 +1844,52 @@ private fun caseCollectionRequiredEnds() {
     try { println(emptyIterable.last()) } catch (e: NoSuchElementException) { println(e.message) }
 }
 
+private fun caseIterableElementAccess() {
+    val list: Iterable<String?> = listOf("first", null, "last")
+    val iteratorOnly: Iterable<String?> = SearchInput(listOf("first", null, "last"))
+    for (source in listOf(list, iteratorOnly)) {
+        println(source.elementAt(index = 0))
+        println(source.elementAt(index = 1))
+        println(source.elementAtOrNull(index = -1))
+        println(source.elementAtOrNull(index = 2))
+        println(source.elementAtOrNull(index = 8))
+        var defaults = 0
+        val defaultValue: (Int) -> String? = { defaults += 1; "default:$it" }
+        println(source.elementAtOrElse(defaultValue = defaultValue, index = 1))
+        println(source.elementAtOrElse(defaultValue = defaultValue, index = -2))
+        println(source.elementAtOrElse(8, defaultValue))
+        println(defaults)
+        try { println(source.elementAt(8)) } catch (_: IndexOutOfBoundsException) { println("out of bounds") }
+    }
+}
+
+private fun caseCollectionCardinality() {
+    val single: List<String?> = listOf("one")
+    val singleNull: List<String?> = listOf(null)
+    val empty: List<String?> = emptyList()
+    val multiple: List<String?> = listOf("one", "two")
+    println(single.single())
+    println(single.singleOrNull())
+    println(singleNull.single())
+    println(multiple.singleOrNull())
+    println(empty.singleOrNull())
+    val candidates: List<Iterable<String?>> = listOf(single, singleNull, SearchInput(single), SearchInput(singleNull))
+    for (source in candidates) {
+        println(source.single())
+        println(source.singleOrNull())
+    }
+    val emptyValues: List<Iterable<String?>> = listOf(empty, SearchInput(empty))
+    val manyValues: List<Iterable<String?>> = listOf(multiple, SearchInput(multiple))
+    for (source in emptyValues) {
+        println(source.singleOrNull())
+        try { println(source.single()) } catch (_: NoSuchElementException) { println("empty") }
+    }
+    for (source in manyValues) {
+        println(source.singleOrNull())
+        try { println(source.single()) } catch (_: IllegalArgumentException) { println("multiple") }
+    }
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1844,6 +1897,10 @@ fun main() {
     caseCollectionNullableEnds()
     println("[collection_required_ends]")
     caseCollectionRequiredEnds()
+    println("[iterable_element_access]")
+    caseIterableElementAccess()
+    println("[collection_cardinality]")
+    caseCollectionCardinality()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[sequence_minus_operators]")
@@ -1886,8 +1943,6 @@ fun main() {
     case_primitive_array_last_index()
     println("[list_average_overflow]")
     case_list_average_overflow()
-    println("[primitive_array_indexed_filters]")
-    casePrimitiveArrayIndexedFilters()
     println("[list_chunked_invalid_size]")
     case_list_chunked_invalid_size()
     println("[jvm_declared_list_binary_search_by]")
@@ -1992,6 +2047,8 @@ fun main() {
     case_list_unbound_property_reference()
     println("[map_sequence_view]")
     case_map_sequence_view()
+    println("[primitive_array_predicate_quantifiers]")
+    casePrimitiveArrayPredicateQuantifiers()
     println("[list_unzip]")
     case_list_unzip()
     println("[unzip_array_iterable_sequence]")

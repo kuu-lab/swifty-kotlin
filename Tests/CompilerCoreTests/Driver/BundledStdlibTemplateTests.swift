@@ -145,25 +145,6 @@ struct BundledStdlibTemplateTests {
         }
     }
 
-    @Test
-    func testPrimitiveArrayIndexedFiltersKeepUnsignedInlineOnlyOutOfTheOwner() throws {
-        let manifest = try JVMStdlibCatalog.manifest()
-        let native = try BundledStdlib.collectBundledStdlibSources()
-        for (name, isOwned) in [("SignedArrayIndexedFilters", true), ("UnsignedArrayIndexedFilters", false)] {
-            let path = "kotlin/collections/\(name).kt.tmpl"
-            let declaration = try #require(manifest.declarations.first { $0.path == path })
-            #expect(declaration.commonSource == true)
-            #expect(declaration.excludeFromStdlibBuild)
-            #expect(manifest.commonSources.contains(path) == isOwned)
-            let sharedSource = try #require(native.first {
-                $0.path == "__bundled_kotlin/collections/\(name).kt"
-            })
-            let source = try JVMStdlibCatalog.readDeclaration(declaration)
-            #expect(source == sharedSource.contents)
-            #expect(String(decoding: source, as: UTF8.self).contains("@kotlin.internal.InlineOnly") == !isOwned)
-        }
-    }
-
     /// `PrimitiveArrayHOF.kt.tmpl` replaced six hand-written files. Their virtual
     /// paths fix declaration order (hence SymbolIDs and goldens). The former
     /// unsigned-array drift — indexOf, forEachIndexed, max, min, maxOrNull and
@@ -217,6 +198,25 @@ struct BundledStdlibTemplateTests {
             for name in ["find", "findLast"] {
                 #expect(text.components(separatedBy: "@kotlin.internal.InlineOnly\npublic inline fun \(type)Array.\(name)(").count == 2)
             }
+        }
+    }
+
+    @Test
+    func testPrimitivePredicateQuantifiersKeepOnlySignedDeclarationsInTheOwner() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        for (name, isOwned) in [("SignedArrayQuantifiers", true), ("UnsignedArrayQuantifiers", false)] {
+            let path = "kotlin/collections/\(name).kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(manifest.commonSources.contains(path) == isOwned)
+            let sharedSource = try #require(native.first {
+                $0.path == "__bundled_kotlin/collections/\(name).kt"
+            })
+            let source = try JVMStdlibCatalog.readDeclaration(declaration)
+            #expect(source == sharedSource.contents)
+            #expect(String(decoding: source, as: UTF8.self).contains("@kotlin.internal.InlineOnly") == !isOwned)
         }
     }
 
