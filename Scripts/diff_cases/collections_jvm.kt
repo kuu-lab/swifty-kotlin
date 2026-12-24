@@ -512,6 +512,22 @@ private fun case_list_index_properties() {
     println("😀".indices.toList())
 }
 
+private fun case_iterable_list_copy_routes() {
+    val values = mutableListOf("first", null, "last")
+    val iterable: Iterable<String?> = values
+    val collection: Collection<String?> = values
+    val iterableCopy = iterable.toMutableList()
+    val collectionCopy = collection.toMutableList()
+    val snapshot = iterable.toList()
+    iterableCopy.add("one")
+    collectionCopy.add("two")
+    values.add("later")
+    println(iterableCopy.joinToString(","))
+    println(collectionCopy.joinToString(","))
+    println(snapshot.joinToString(","))
+    println(values.joinToString(","))
+}
+
 private fun case_list_iterator() {
     val list = listOf(10, 20, 30)
     val iter = list.listIterator()
@@ -1582,6 +1598,8 @@ fun main() {
     case_list_index_properties()
     println("[jvm_iterable_comparator_extrema]")
     caseIterableComparatorExtremaJvm()
+    println("[iterable_list_copy_routes]")
+    case_iterable_list_copy_routes()
     println("[list_iterator]")
     case_list_iterator()
     println("[iterable_last_predicate]")
