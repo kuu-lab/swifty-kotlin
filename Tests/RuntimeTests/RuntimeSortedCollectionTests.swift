@@ -158,6 +158,55 @@ struct RuntimeSortedCollectionTests {
     }
 
     @Test
+    func checkedReadOnlyEndpointsDoNotCompareRootsAndPropagateViewFailures() {
+        let comparator = makeCheckedBoundComparator()
+        let set = makeTreeSet([1, 3, 5], comparatorRaw: comparator)
+        let map = makeTreeMap([(1, 10), (3, 30), (5, 50)], comparatorRaw: comparator)
+        var thrown = 123
+        let setRange = kk_sorted_set_sub_set(set, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let mapRange = kk_sorted_map_sub_map(map, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let descending = kk_sorted_map_descending(map)
+        let descendingSet = kk_sorted_set_descending(set)
+        let exception = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, exception, nil)
+        for (raw, first, last) in [(map, 1, 5), (descending, 5, 1)] {
+            let firstEntry = kk_sorted_map_first_entry(raw, &thrown)
+            #expect(thrown == 0)
+            #expect(kk_pair_first(firstEntry) == first)
+            #expect(kk_pair_second(firstEntry) == first * 10)
+            let lastEntry = kk_sorted_map_last_entry(raw, &thrown)
+            #expect(thrown == 0)
+            #expect(kk_pair_first(lastEntry) == last)
+            #expect(kk_pair_second(lastEntry) == last * 10)
+            #expect(kk_sorted_map_first_key(raw, &thrown) == first)
+            #expect(thrown == 0)
+            #expect(kk_sorted_map_last_key(raw, &thrown) == last)
+            #expect(thrown == 0)
+        }
+        for (raw, first, last) in [(set, 1, 5), (descendingSet, 5, 1)] {
+            #expect(kk_sorted_set_first(raw, &thrown) == first)
+            #expect(thrown == 0)
+            #expect(kk_sorted_set_last(raw, &thrown) == last)
+            #expect(thrown == 0)
+        }
+        for call in [kk_sorted_map_first_entry, kk_sorted_map_last_entry, kk_sorted_map_first_key, kk_sorted_map_last_key] {
+            #expect(call(mapRange, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+        }
+        for call in [kk_sorted_set_first, kk_sorted_set_last] {
+            #expect(call(setRange, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+        }
+        let emptyMap = kk_tree_map_new(comparator)
+        #expect(kk_sorted_map_first_entry(emptyMap, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+        #expect(kk_sorted_map_last_entry(emptyMap, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+    }
+
+    @Test
     func treeSetFirstLastAndEmptyThrow() {
         var thrown = 0
         let set = makeTreeSet([4, 2, 6])
