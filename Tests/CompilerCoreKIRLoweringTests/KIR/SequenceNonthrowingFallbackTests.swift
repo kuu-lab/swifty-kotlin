@@ -127,19 +127,62 @@ struct SequenceNonthrowingFallbackTests {
         }
 
         if memberName == "shuffled" {
-            let (_, randomInstructions) = lower(receiver: sequenceReceiver, args: [CallArgument(expr: argument)])
-            guard case let .call(symbol, callee, arguments, _, canThrow, thrown, _, _) =
-                try #require(randomInstructions.last)
+            let randomArgs = [CallArgument(expr: argument)]
+            for (receiver, selected, recovered) in [
+                (sequenceReceiver, nil as SymbolID?, false),
+                (markedIterable, nil, false),
+                (sequenceReceiver, tentative, false),
+                (sequenceReceiver, tentative, true),
+            ] {
+                let (result, randomInstructions) = lower(
+                    receiver: receiver, selected: selected, recovered: recovered, args: randomArgs
+                )
+                #expect(randomInstructions.count == 2)
+                guard case let .call(symbol, callee, arguments, returned, canThrow, thrown, _, _) =
+                    try #require(randomInstructions.last)
+                else {
+                    Issue.record("Expected the explicit random overload to keep the two-argument bridge")
+                    continue
+                }
+                #expect(symbol == nil)
+                #expect(interner.resolve(callee) == "kk_sequence_shuffled_random")
+                #expect(arguments.count == 2)
+                #expect(arguments.first == loweredReceiver)
+                if let value = arguments.dropFirst().first {
+                    #expect(fixture.kirArena.expr(value) == .intLiteral(37))
+                }
+                #expect(returned == result)
+                #expect(!canThrow)
+                #expect(thrown == nil)
+            }
+            fixture.symbols.setFunctionSignature(
+                FunctionSignature(
+                    receiverType: sequenceType,
+                    parameterTypes: [fixture.types.intType],
+                    returnType: sequenceType
+                ),
+                for: source
+            )
+            let (_, boundRandomInstructions) = lower(receiver: sequenceReceiver, selected: source, args: randomArgs)
+            guard case let .call(symbol, callee, arguments, _, _, _, _, _) =
+                try #require(boundRandomInstructions.last)
             else {
-                Issue.record("Expected the explicit random overload to keep the two-argument bridge")
+                Issue.record("Expected the selected random overload to preserve its source binding")
                 return
             }
-            #expect(symbol == nil)
-            #expect(interner.resolve(callee) == "kk_sequence_shuffled_random")
-            #expect(arguments.count == 2)
+            #expect(symbol == source)
+            #expect(callee == calleeName)
             #expect(arguments.first == loweredReceiver)
-            #expect(!canThrow)
-            #expect(thrown == nil)
+            #expect(arguments.count == 2)
+            for (_, instructions) in [
+                lower(receiver: unrelated, args: randomArgs),
+                lower(receiver: sequenceReceiver, args: randomArgs + randomArgs),
+            ] {
+                #expect(!instructions.contains {
+                    guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+                    return interner.resolve(callee) == "kk_sequence_shuffled_random"
+                })
+            }
         }
         for (_, instructions) in [
             lower(receiver: unrelated, args: suppliedArgs),
