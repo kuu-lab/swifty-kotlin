@@ -12,3 +12,6 @@ public external fun Long.toFloat(): Float
 
 @KsSymbolName("kk_long_to_double")
 public external fun Long.toDouble(): Double
+
+@KsSymbolName("kk_double_to_float")
+public external fun Double.toFloat(): Float
