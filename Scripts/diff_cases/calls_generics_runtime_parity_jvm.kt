@@ -181,6 +181,28 @@ private fun caseOwnedM11AliasesAndCallableReflection() {
     println(Int::class.simpleName); println(Box::class.java.name)
 }
 
+fun sequence(block: () -> Int): Int = block()
+fun iterator(block: () -> Int): Int = block()
+private fun caseOwnedM21UserFunctionsShadowBuilderNames() { println(sequence { 42 }); println(iterator { 43 }) }
+
+lateinit var top: String
+class OwnedLateinitBox {
+    lateinit var text: String
+    fun ready(): Boolean = this::text.isInitialized
+}
+private fun caseOwnedM10LateinitFieldsLocalsAndInitializationQuery() {
+    val box = OwnedLateinitBox()
+    println(::top.isInitialized); println(box.ready())
+    try { println(top) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    try { println(box.text) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    top = "top"; box.text = "member"
+    println(::top.isInitialized); println(box.ready()); println(top); println(box.text)
+    lateinit var local: String
+    val read = { local }
+    try { println(read()) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    local = "local"; println(read())
+}
+
 @JvmInline value class V(val value: Int)
 inline fun <reified T> test(value: Any?): Boolean = value is T
 inline fun <reified T> ownedM15Cast(value: Any?): T = value as T
@@ -341,6 +363,10 @@ fun main() {
     caseImportedSingletonReceivers()
     println("[owned_m11_aliases_and_callable_reflection]")
     caseOwnedM11AliasesAndCallableReflection()
+    println("[owned_m21_user_functions_shadow_builder_names]")
+    caseOwnedM21UserFunctionsShadowBuilderNames()
+    println("[owned_m10_lateinit_fields_locals_and_initialization_query]")
+    caseOwnedM10LateinitFieldsLocalsAndInitializationQuery()
     println("[owned_m15_reified_operations_and_forwarding]")
     caseOwnedM15ReifiedOperationsAndForwarding()
     println("[owned_m15_escaping_reified_closures]")

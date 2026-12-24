@@ -398,7 +398,6 @@ extension JVMBackendTests {
         "reflectionInvocationFailures",
         "m10ClassDelegationAndOverrides",
         "m10LazyInitializationAndRetry",
-        "m10LateinitFieldsLocalsAndInitializationQuery",
         "m10GenericClassDelegationAndPropertyOperators",
         "m10StandardDelegatesAndInitializationOrder",
         "m10PrivateFieldsDelegateOrderAndMutableTokens",
