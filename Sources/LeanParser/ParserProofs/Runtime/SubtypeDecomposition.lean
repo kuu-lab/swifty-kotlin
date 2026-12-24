@@ -1,4 +1,4 @@
-import ParserProofs.SubtypeDecomposition
+import ParserProofs.TypeRelationRules
 
 namespace ParserProofs.Runtime.SubtypeDecomposition
 

@@ -16,9 +16,10 @@ func makeTestOptions(
     inputs: [String],
     outputPath: String,
     emit: EmitMode,
-    allowDefaultStdlibLibrary: Bool = true
+    allowDefaultStdlibLibrary: Bool = true,
+    includeStdlib: Bool = true
 ) -> CompilerOptions {
-    if allowDefaultStdlibLibrary {
+    if includeStdlib && allowDefaultStdlibLibrary {
         TestStdlibCache.shared.prepare()
     }
     return CompilerOptions(
@@ -27,6 +28,7 @@ func makeTestOptions(
         outputPath: outputPath,
         emit: emit,
         target: defaultTargetTriple(),
+        includeStdlib: includeStdlib,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
     )
 }
@@ -37,6 +39,7 @@ func assertKotlinCompilesToKIR(
     moduleName: String = "TestMod",
     sourceLocation: Testing.SourceLocation = #_sourceLocation,
     allowDefaultStdlibLibrary: Bool = false,
+    includeStdlib: Bool = true,
     fileExtension: String = "kt"
 ) throws {
     try withTemporaryFile(contents: source, fileExtension: fileExtension) { path in
@@ -44,7 +47,8 @@ func assertKotlinCompilesToKIR(
             inputs: [path],
             moduleName: moduleName,
             sourceLocation: sourceLocation,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            includeStdlib: includeStdlib
         )
     }
 }
@@ -54,14 +58,16 @@ func assertKotlinSourcesToKIR(
     _ sources: [String],
     moduleName: String = "TestMod",
     sourceLocation: Testing.SourceLocation = #_sourceLocation,
-    allowDefaultStdlibLibrary: Bool = false
+    allowDefaultStdlibLibrary: Bool = false,
+    includeStdlib: Bool = true
 ) throws {
     try withTemporaryFiles(contents: sources) { paths in
         try assertKotlinInputsToKIR(
             inputs: paths,
             moduleName: moduleName,
             sourceLocation: sourceLocation,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            includeStdlib: includeStdlib
         )
     }
 }
@@ -70,7 +76,8 @@ private func assertKotlinInputsToKIR(
     inputs: [String],
     moduleName: String,
     sourceLocation: Testing.SourceLocation,
-    allowDefaultStdlibLibrary: Bool = false
+    allowDefaultStdlibLibrary: Bool = false,
+    includeStdlib: Bool = true
 ) throws {
     let fm = FileManager.default
     let outputBase = fm.temporaryDirectory
@@ -83,7 +90,8 @@ private func assertKotlinInputsToKIR(
         inputs: inputs,
         outputPath: outputBase,
         emit: .kirDump,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        includeStdlib: includeStdlib
     )
     let result = makeTestDriver().runForTesting(options: options)
 

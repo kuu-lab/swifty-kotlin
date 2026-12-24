@@ -44,7 +44,9 @@ struct JVMJDKClasspath {
         // import java.math itself.
         var packages: Set<String> = ["java/lang", "java/math"]
         var recursivePackages: Set<String> = []
-        var requiredLazyClassNames: Set<String> = ["java/net/URL"]
+        // The bundled kotlin.collections.RandomAccess alias refers to the
+        // real JDK marker even when the user's source contains no imports.
+        var requiredLazyClassNames: Set<String> = ["java/net/URL", "java/util/RandomAccess"]
         for source in sources {
             for path in importedPaths(in: source) {
                 let importedPackages = packagePaths(for: path)
@@ -66,7 +68,10 @@ struct JVMJDKClasspath {
 
         var patterns = packages.sorted().map { "glob:**/\($0)/*.class" }
             + recursivePackages.sorted().map { "glob:**/\($0)/**/*.class" }
-        patterns += ["glob:**/java/util/Iterator.class", "glob:**/java/io/Closeable.class", "glob:**/java/net/URL.class"]
+        patterns += [
+            "glob:**/java/util/Iterator.class", "glob:**/java/io/Closeable.class",
+            "glob:**/java/net/URL.class", "glob:**/java/util/RandomAccess.class",
+        ]
         return ExtractionPlan(patterns: patterns, requiredLazyClassNames: requiredLazyClassNames)
     }
 
