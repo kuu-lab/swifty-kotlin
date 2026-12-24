@@ -217,22 +217,6 @@ extension CallTypeChecker {
                 interner: request.interner
             )
         }
-        if request.calleeName == request.knownNames.take {
-            candidates = preferListTakeCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
-        if request.calleeName == request.knownNames.unzip {
-            candidates = preferListUnzipCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
         if isNullLiteralReceiver,
            request.args.isEmpty,
            request.calleeName == request.knownNames.isNullOrEmpty,
@@ -266,7 +250,6 @@ extension CallTypeChecker {
                 isNullLiteralReceiver: isNullLiteralReceiver,
                 isFlowReceiver: isFlowReceiver,
                 flowElementType: flowElementType,
-                hasLeadingLocaleArgument: hasLeadingLocaleArgument,
                 invisibleCandidates: invisible,
                 isSuperCall: isSuperCall,
                 locals: &locals
