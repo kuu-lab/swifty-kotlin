@@ -29,6 +29,7 @@
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
+    "kotlin/sequences/SequenceNaturalSortedSet.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
@@ -1460,6 +1461,13 @@
       "virtualPath": "<kswiftk-jvm>/set-operators.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/SetsKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceNaturalSortedSet.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-natural-sorted-set-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "declarations/SequenceIdentity.kt",

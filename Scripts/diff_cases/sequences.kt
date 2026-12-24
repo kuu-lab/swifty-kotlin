@@ -2761,7 +2761,53 @@ private fun caseFixtureSequencesTerminalAndCollectionOperations() {
     fixtureSequencePlusMinusChooseCollectionAndElementOverloads()
 }
 
+private open class SequenceNaturalRank(val rank: Int, val label: String) : Comparable<SequenceNaturalRank> {
+    override fun compareTo(other: SequenceNaturalRank): Int = rank.compareTo(other.rank)
+    override fun toString(): String = label
+}
+
+private class SequenceNaturalChild(rank: Int, label: String) : SequenceNaturalRank(rank, label)
+
+private fun caseSequenceSharedNaturalSortedSet() {
+    val source = sequenceOf(SequenceNaturalChild(2, "two"), SequenceNaturalChild(1, "one"),
+        SequenceNaturalChild(2, "duplicate"), SequenceNaturalChild(3, "three"))
+    val values: java.util.SortedSet<SequenceNaturalChild> = source.toSortedSet()
+    println(values.map { it.label })
+    println("${values.add(SequenceNaturalChild(0, "zero"))}:${values.add(SequenceNaturalChild(2, "other"))}:${values.size}")
+    println(values.map { it.label })
+    println("${values.first().label}:${values.last().label}:${values.comparator() == null}")
+    val empty: java.util.SortedSet<Int> = emptySequence<Int>().toSortedSet()
+    println("${empty.isEmpty()}:${empty.add(4)}:${empty.first()}")
+}
+
+private class SequenceFailureRank(val rank: Int) : Comparable<SequenceFailureRank> {
+    override fun compareTo(other: SequenceFailureRank): Int {
+        if (rank == 2 || other.rank == 2) throw IllegalStateException("stop")
+        return rank.compareTo(other.rank)
+    }
+}
+
+private fun caseSequenceNaturalSortedFailure() {
+    var pulls = 0
+    val source = object : Sequence<SequenceFailureRank> {
+        override fun iterator(): Iterator<SequenceFailureRank> = object : Iterator<SequenceFailureRank> {
+            override fun hasNext(): Boolean = pulls < 3
+            override fun next(): SequenceFailureRank { pulls += 1; return SequenceFailureRank(pulls) }
+        }
+    }
+    try {
+        source.toSortedSet()
+        println("unexpected")
+    } catch (e: IllegalStateException) {
+        println("${e.message}:$pulls")
+    }
+}
+
+
 fun main() {
+    println("[sequence_shared_natural_sorted_set]")
+    caseSequenceSharedNaturalSortedSet()
+    caseSequenceNaturalSortedFailure()
     println("[sequences_terminal_and_collection_operations]")
     caseFixtureSequencesTerminalAndCollectionOperations()
     println("[migrated_sequence_builder_rewrite]")
