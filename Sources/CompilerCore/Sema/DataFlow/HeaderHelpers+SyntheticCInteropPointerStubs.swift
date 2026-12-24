@@ -6,6 +6,9 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) {
         let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
+        registerMissingCInteropNativePtrToLongFallback(
+            cinteropPkg: cinteropPkg, symbols: symbols, types: types, interner: interner
+        )
         guard let pointer = symbols.lookup(fqName: cinteropPkg + [interner.intern("CPointer")]),
               let pointed = symbols.lookup(fqName: cinteropPkg + [interner.intern("CPointed")])
         else { return }
@@ -60,6 +63,32 @@ extension DataFlowSemaPhase {
         registerMissingCInteropPointerToLongFallback(
             cinteropPkg: cinteropPkg, cPointerSymbol: pointer, cPointedType: pointedType,
             symbols: symbols, types: types, interner: interner
+        )
+    }
+
+    /// The ordinary linked NativePtr member owns this conversion when its
+    /// header or imported signature exists. Preserve older/bare handle support.
+    private func registerMissingCInteropNativePtrToLongFallback(
+        cinteropPkg: [InternedString], symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let ownerFQName = cinteropPkg + [interner.intern("NativePtr")]
+        guard let owner = symbols.lookupNominal(fqName: ownerFQName) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+        let link = "kk_native_ptr_toLong"
+        guard !symbols.lookupAll(fqName: ownerFQName + [interner.intern("toLong")]).contains(where: { id in
+            guard let signature = symbols.functionSignature(for: id),
+                  symbols.parentSymbol(for: id) == owner,
+                  symbols.externalLinkName(for: id) == link
+            else { return false }
+            return signature.receiverType == receiver && signature.parameterTypes.isEmpty
+                && signature.returnType == types.longType && signature.typeParameterSymbols.isEmpty
+                && signature.contextReceiverTypes.isEmpty && signature.contextParameterTypes.isEmpty
+                && !signature.isSuspend && !signature.canThrow
+        }) else { return }
+        registerSyntheticNativeMemberFunction(
+            named: "toLong", ownerSymbol: owner, receiverType: receiver,
+            parameters: [], returnType: types.longType, externalLinkName: link,
+            symbols: symbols, interner: interner
         )
     }
 
@@ -326,7 +355,6 @@ extension DataFlowSemaPhase {
 
     func registerCInteropPointerUtilityFunctions(
         cinteropPkg: [InternedString],
-        nativePtrSymbol: SymbolID,
         nativePtrType: TypeID,
         cVariableType: TypeID,
         cPointedType: TypeID,
@@ -339,16 +367,6 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        registerSyntheticNativeMemberFunction(
-            named: "toLong",
-            ownerSymbol: nativePtrSymbol,
-            receiverType: nativePtrType,
-            parameters: [],
-            returnType: types.longType,
-            externalLinkName: "kk_native_ptr_toLong",
-            symbols: symbols,
-            interner: interner
-        )
         let sizeOfName = interner.intern("sizeOf")
         let sizeOfFQName = cinteropPkg + [sizeOfName]
         let sizeOfT: SymbolID = if let existing = symbols.lookup(fqName: sizeOfFQName + [interner.intern("T")]) {
