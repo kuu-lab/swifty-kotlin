@@ -514,6 +514,7 @@ enum WasmRuntimeHelpers {
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
+        "kk_atomic_ref_array_of": 1,
         "kk_atomic_ref_array_new": 1,
         "kk_atomic_ref_array_size": 1,
         "kk_atomic_ref_array_loadAt": 2,
@@ -1721,6 +1722,9 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         // `LazyImpl` field words mirror the class layout
         // `initializer@2, mode@3, lock@4, cached@5, computed@6` (byte 16...48).
+        case "kk_atomic_ref_array_of":
+            extraLocals = 2
+            emitAtomicReferenceArrayOfBody(&code, ctx: ctx)
         case "kk_atomic_ref_array_new":
             extraLocals = 2
             emitAtomicArrayNewBody(&code, ctx: ctx, word: .reference)
