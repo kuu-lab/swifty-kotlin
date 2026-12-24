@@ -467,7 +467,7 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["transform", "takeWhile", "dropWhile", "catch", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
+           !["transform", "dropWhile", "catch", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,

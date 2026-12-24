@@ -597,6 +597,12 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
+      "path": "kotlin/sequences/SequenceMapFilter.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-shared-map-filter.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/BigDecimals.kt",
       "virtualPath": "<kswiftk-jvm>/big-decimals.kt",
       "runtimeFacade": "kotlin/NumbersKt",
@@ -702,6 +708,12 @@
     {
       "path": "kotlin/collections/IterableSearch.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-search.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/CollectionNullableEnds.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-collection-nullable-ends.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },

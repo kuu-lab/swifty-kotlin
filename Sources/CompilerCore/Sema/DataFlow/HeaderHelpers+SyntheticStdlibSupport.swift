@@ -171,6 +171,34 @@ extension DataFlowSemaPhase {
         )
     }
 
+    func registerSyntheticSignedIntegralInverseOperators(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        for (name, type) in [("Int", types.intType), ("Long", types.longType)] {
+            let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
+            registerSyntheticFunctionStubs(
+                [SyntheticFunctionStubSpec(
+                    name: "inv",
+                    externalLinkName: "kk_op_inv",
+                    receiverType: .typeID(type),
+                    parameters: [],
+                    returnType: .typeID(type),
+                    flags: [.synthetic, .compilerDefinedMember]
+                )],
+                context: SyntheticStubRegistrationContext(
+                    ownerFQName: kotlinPkg + [interner.intern(name)],
+                    parentSymbol: owner
+                ),
+                symbols: symbols,
+                types: types,
+                interner: interner
+            )
+        }
+    }
+
     func setupPrimitiveComparableImplementations(
         symbols: SymbolTable,
         types: TypeSystem,

@@ -25,7 +25,6 @@ extension CallTypeChecker {
             safeCall: safeCall
         )
 
-        markDeferredCollectionHOFLambdaIfNeeded(request)
 
         if let result = tryInferMemberCallWithoutReceiverSpecials(request, locals: &locals) {
             return enforceFunctionInvocationSyntax(request, result: result)
