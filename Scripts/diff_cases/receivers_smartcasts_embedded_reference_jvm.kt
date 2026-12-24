@@ -88,7 +88,27 @@ fun caseNestedOuterExtensionReceivers() {
     for (line in observed) println(line)
 }
 
+lateinit var top: String
+class EmbeddedLateinitBox {
+    lateinit var text: String
+    fun ready(): Boolean = this::text.isInitialized
+}
+private fun caseM10LateinitFieldsLocalsAndInitializationQuery() {
+    val box = EmbeddedLateinitBox()
+    println(::top.isInitialized); println(box.ready())
+    try { println(top) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    try { println(box.text) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    top = "top"; box.text = "member"
+    println(::top.isInitialized); println(box.ready()); println(top); println(box.text)
+    lateinit var local: String
+    val read = { local }
+    try { println(read()) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    local = "local"; println(read())
+}
+
 fun main() {
+    println("[m10_lateinit_fields_locals_and_initialization_query]")
+    caseM10LateinitFieldsLocalsAndInitializationQuery()
     println("[smart_cast_implicit_receivers]")
     caseSmartCastImplicitReceivers()
     println("[nested_outer_extension_receivers]")

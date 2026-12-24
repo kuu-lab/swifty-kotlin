@@ -16,9 +16,6 @@ private external fun __kkRuntimeResultExceptionOrNull(result: Any?): Throwable?
 @KsSymbolName("kk_runtime_result_get_or_throw")
 private external fun <T> __kkRuntimeResultGetOrThrow(result: Result<T>): T
 
-private fun <T> resultIsSuccess(result: Result<T>): Boolean =
-    __kkRuntimeResultIsSuccess(result)
-
 public class Result<out T> {
     @KsSymbolName("kk_runtime_result_success")
     @PublishedApi
@@ -32,14 +29,6 @@ public class Result<out T> {
 
     public fun getOrNull(): T? =
         __kkRuntimeResultValueOrNull(this)
-
-    public fun getOrDefault(defaultValue: @UnsafeVariance T): T =
-        if (resultIsSuccess(this)) getOrThrow() else defaultValue
-
-    public inline fun getOrElse(failureTransform: (Throwable) -> @UnsafeVariance T): T {
-        val exception = exceptionOrNull()
-        return if (exception == null) getOrThrow() else failureTransform(exception)
-    }
 
     public fun getOrThrow(): T =
         __kkRuntimeResultGetOrThrow(this)
@@ -97,6 +86,14 @@ public class Result<out T> {
 
     public companion object {}
 }
+
+public inline fun <R, T : R> Result<T>.getOrElse(onFailure: (exception: Throwable) -> R): R {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) this.getOrThrow() else onFailure(exception)
+}
+
+public inline fun <R, T : R> Result<T>.getOrDefault(defaultValue: R): R =
+    if (isSuccess) getOrThrow() else defaultValue
 
 public inline fun <T> Result.Companion.success(value: T): Result<T> =
     Result<T>(value)
