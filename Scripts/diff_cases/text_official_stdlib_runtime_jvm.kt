@@ -168,6 +168,17 @@ private fun caseCharSequenceMappingWithoutReflect() {
     println(unsized.mapNotNull { unsized.lengthReads })
 }
 
+private fun caseCharSequenceFlatMapWithoutReflect() {
+    val text: CharSequence = StringBuilder("ab")
+    val bound: ((Char) -> Iterable<String>) -> List<String> = text::flatMap
+    val unbound: (CharSequence, (Char) -> Iterable<Int?>) -> List<Int?> = CharSequence::flatMap
+    println(bound { c -> if (c == 'a') listOf("X", "Y") else object : Iterable<String> {
+        override fun iterator(): Iterator<String> = listOf("Z").iterator()
+    } })
+    println(unbound(text) { c -> if (c == 'a') listOf(1, null) else emptyList() })
+    println("".flatMap { listOf(it) })
+}
+
 fun main() {
     println("[char_sequence_quantifiers_without_reflect]")
     caseCharSequenceQuantifiersWithoutReflect()
@@ -181,4 +192,6 @@ fun main() {
     caseCharSequenceFoldsAndReductionsWithoutReflect()
     println("[char_sequence_mapping_without_reflect]")
     caseCharSequenceMappingWithoutReflect()
+    println("[char_sequence_flat_map_without_reflect]")
+    caseCharSequenceFlatMapWithoutReflect()
 }
