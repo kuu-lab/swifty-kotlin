@@ -143,17 +143,6 @@ extension CallTypeChecker {
             return inferred
         }
 
-        if let inferred = inferMemScopedCall(
-            id,
-            args: args,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: expectedType,
-            calleeName: calleeName
-        ) {
-            return inferred
-        }
-
         if let inferred = inferBundledProduceCall(
             id,
             args: args,
@@ -282,25 +271,12 @@ extension CallTypeChecker {
             return inferred
         }
 
-        if let inferred = inferReflectTypeOfCall(
-            id,
-            args: args,
-            ctx: ctx,
-            explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName,
-            calleePath: calleePath,
-            locals: locals
-        ) {
-            return inferred
-        }
-
         if let inferred = inferEnumStdlibSpecialCall(
             id,
             args: args,
             range: range,
             ctx: ctx,
             locals: &locals,
-            expectedType: expectedType,
             explicitTypeArgs: explicitTypeArgs,
             calleeName: calleeName
         ) {
