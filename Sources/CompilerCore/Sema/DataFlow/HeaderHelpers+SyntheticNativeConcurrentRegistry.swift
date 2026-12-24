@@ -125,28 +125,11 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        registerNativeConcurrentNominalAnchor(
-            named: "NativePtr",
-            packageFQName: nativeInternalPkg,
-            pkgSymbol: symbols.lookup(fqName: nativeInternalPkg),
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-    }
-
-    private func registerNativeConcurrentNominalAnchor(
-        named name: String,
-        packageFQName: [InternedString],
-        pkgSymbol: SymbolID?,
-        typeParameter: (name: String, variance: TypeVariance, upperBound: TypeID)? = nil,
-        annotations: [MetadataAnnotationRecord] = [],
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let className = interner.intern(name)
-        let classFQName = packageFQName + [className]
+        // NativePtr is the sole remaining anchor; the migrated non-core
+        // nominal declarations no longer need synthetic generic metadata.
+        let pkgSymbol = symbols.lookup(fqName: nativeInternalPkg)
+        let className = interner.intern("NativePtr")
+        let classFQName = nativeInternalPkg + [className]
         let classSymbol: SymbolID
         if let existing = symbols.lookup(fqName: classFQName),
            symbols.symbol(existing)?.kind == .class
@@ -166,45 +149,12 @@ extension DataFlowSemaPhase {
             symbols.setParentSymbol(pkgSymbol, for: classSymbol)
         }
 
-        let classType: TypeID
-        if let typeParameter {
-            let typeParameterName = interner.intern(typeParameter.name)
-            let typeParameterFQName = classFQName + [typeParameterName]
-            let typeParameterSymbol: SymbolID
-            if let existing = symbols.lookup(fqName: typeParameterFQName) {
-                typeParameterSymbol = existing
-            } else {
-                typeParameterSymbol = symbols.define(
-                    kind: .typeParameter,
-                    name: typeParameterName,
-                    fqName: typeParameterFQName,
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
-                )
-            }
-            symbols.setParentSymbol(classSymbol, for: typeParameterSymbol)
-            symbols.setTypeParameterUpperBounds([typeParameter.upperBound], for: typeParameterSymbol)
-            types.setNominalTypeParameterSymbols([typeParameterSymbol], for: classSymbol)
-            types.setNominalTypeParameterVariances([typeParameter.variance], for: classSymbol)
-            let typeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: typeParameterSymbol,
-                nullability: .nonNull
-            )))
-            classType = types.make(.classType(ClassType(
-                classSymbol: classSymbol,
-                args: [.invariant(typeParameterType)],
-                nullability: .nonNull
-            )))
-        } else {
-            classType = types.make(.classType(ClassType(
-                classSymbol: classSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
+        let classType = types.make(.classType(ClassType(
+            classSymbol: classSymbol,
+            args: [],
+            nullability: .nonNull
+        )))
         symbols.setPropertyType(classType, for: classSymbol)
-        appendNativeConcurrentMetadataAnnotations(annotations, to: classSymbol, symbols: symbols)
     }
 
     private func registerNativeConcurrentMarkerAnnotations(
