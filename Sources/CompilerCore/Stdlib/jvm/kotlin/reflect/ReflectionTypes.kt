@@ -45,11 +45,12 @@ interface KDeclarationContainer {
     val members: Collection<KCallable<*>>
 }
 
-interface KClass<T>: KAnnotatedElement, KClassifier, KDeclarationContainer {
+interface KClass<T : Any>: KAnnotatedElement, KClassifier, KDeclarationContainer {
     val supertypes: List<KType>
     val simpleName: String?
     val qualifiedName: String?
     val constructors: Collection<KFunction<T>>
+    val sealedSubclasses: List<KClass<out T>>
     val nestedClasses: Collection<KClass<*>>
     val objectInstance: T?
     val isFinal: Boolean; val isOpen: Boolean; val isAbstract: Boolean; val isSealed: Boolean
