@@ -73,6 +73,36 @@ private fun caseIntRangeNominalInterfaces() {
     }
 }
 
+private fun openLongRangeEndpointObservation(range: OpenEndRange<Long>): String =
+    "${range.start}:${range.endExclusive}:${range.contains(2L)}:${range.isEmpty()}"
+private fun closedLongRangeEndpointObservation(range: ClosedRange<Long>): String =
+    "${range.start}:${range.endInclusive}:${range.contains(2L)}:${range.isEmpty()}"
+private fun openCharRangeEndpointObservation(range: OpenEndRange<Char>): String =
+    "${range.start}:${range.endExclusive}:${range.contains('b')}:${range.isEmpty()}"
+private fun closedCharRangeEndpointObservation(range: ClosedRange<Char>): String =
+    "${range.start}:${range.endInclusive}:${range.contains('b')}:${range.isEmpty()}"
+private fun casePortableWideRangeEndpoints() {
+    val longs: LongRange = 1L..3L
+    println(openLongRangeEndpointObservation(longs))
+    println(closedLongRangeEndpointObservation(longs))
+    println(longs.start)
+    println(longs.endInclusive)
+    println(longs.endExclusive)
+    val chars: CharRange = 'a'..'c'
+    println(openCharRangeEndpointObservation(chars))
+    println(closedCharRangeEndpointObservation(chars))
+    println(chars.start)
+    println(chars.endInclusive)
+    println(chars.endExclusive)
+    val wide: LongRange = Long.MIN_VALUE..(Long.MIN_VALUE + 2)
+    println(wide.start)
+    println(wide.endExclusive)
+    val maxLong: OpenEndRange<Long> = 0L..Long.MAX_VALUE
+    try { println(maxLong.endExclusive) } catch (_: IllegalStateException) { println("Long overflow") }
+    val maxChar: OpenEndRange<Char> = 'a'..Char.MAX_VALUE
+    try { println(maxChar.endExclusive) } catch (_: IllegalStateException) { println("Char overflow") }
+}
+
 private fun caseClosedFloatingPointRangesSupportContains() {
     observeClosedFloatingPointRangesSupportContains((1.0..2.0).contains(1.5))
     observeClosedFloatingPointRangesSupportContains((1.0..2.0).contains(2.5))
@@ -105,6 +135,25 @@ private fun <T> observeDelegatedGetOrDefaultUsesOverriddenGet(value: T) {
     val text = value.toString()
     rowsDelegatedGetOrDefaultUsesOverriddenGet.add(text)
     println(text)
+}
+
+private fun <T : Comparable<T>> clampNominalRange(value: T, range: ClosedFloatingPointRange<T>): T =
+    value.coerceIn(range = range)
+private fun <T : Comparable<T>> clampLexicalRange(value: T, range: ClosedFloatingPointRange<T>): String {
+    fun <R : Comparable<R>> R.coerceIn(range: ClosedFloatingPointRange<R>): String = "lexical:${range.start}"
+    return value.coerceIn(range = range)
+}
+private fun Float.coerceIn(label: String): String = "$label:$this"
+private fun caseFloatingRangeCoercion() {
+    println(clampNominalRange(4.0, 1.0..3.0))
+    println(clampNominalRange(-1f, 0f..3f))
+    println(clampNominalRange(-0.0f, 0f..3f).toRawBits())
+    println(clampNominalRange(Float.NaN, 0f..3f).isNaN())
+    try { println(clampNominalRange(1.0, 3.0..2.0)) } catch (_: IllegalArgumentException) { println("range empty") }
+    println(clampLexicalRange(9.0, 1.0..3.0))
+    println(3f.coerceIn(label = "lexical"))
+    println(50L.coerceIn(0L, 5L))
+    println(4.0.coerceIn(1.0..3.0))
 }
 
 class ReadOnlyMap : Map<String, Int> by mapOf("k" to 1)
@@ -481,6 +530,8 @@ fun main() {
     caseDeclaredOpenRangeInterfaceDispatch()
     println("[int_range_nominal_interfaces]")
     caseIntRangeNominalInterfaces()
+    println("[portable_wide_range_endpoints]")
+    casePortableWideRangeEndpoints()
     println("[delegatedGetOrDefaultUsesOverriddenGet]")
     rowsDelegatedGetOrDefaultUsesOverriddenGet.clear()
     caseDelegatedGetOrDefaultUsesOverriddenGet()
@@ -500,6 +551,8 @@ fun main() {
     println("[map_for_each_entry_lambda_supports_non_local_return]")
     caseMapForEachEntryLambdaSupportsNonLocalReturn()
     check(rowsMapForEachEntryLambdaSupportsNonLocalReturn == listOf("1", "6", "p7;q8;", "m"))
+    println("[floating_range_coercion]")
+    caseFloatingRangeCoercion()
     println("[map_for_each_evaluates_callback_before_iterating]")
     caseMapForEachEvaluatesCallbackBeforeIterating()
     check(rowsMapForEachEvaluatesCallbackBeforeIterating == listOf("e:a=1", "e:b=2", "p:x=7", "p:c=3"))

@@ -29,6 +29,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.*
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.channels.*
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.TimeoutCancellationException
@@ -38,6 +40,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.Runnable
 import java.util.concurrent.Executor
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.createCoroutineUnintercepted
+import kotlin.coroutines.intrinsics.intercepted
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.asExecutor
@@ -556,6 +563,31 @@ private fun caseCoroutineExecutorAdapters() {
     })
 }
 
+
+private suspend fun artifactSetterSuspendHere(): String = suspendCoroutineUninterceptedOrReturn { continuation ->
+    continuation.resume("OK")
+    COROUTINE_SUSPENDED
+}
+
+private fun artifactSetterBuilder(block: suspend () -> Unit) {
+    block.startCoroutine(Continuation(EmptyCoroutineContext) {})
+}
+
+private var artifactSetterCalls = 0
+private var artifactSetterProperty: String = ""
+    set(value) {
+        artifactSetterCalls++
+        field = value
+    }
+
+private fun caseArtifactFinalSuspendLambdaSetter() {
+    artifactSetterBuilder {
+        if (artifactSetterSuspendHere() != "OK") println("fail5")
+        artifactSetterProperty = "OK"
+    }
+    println("$artifactSetterProperty:$artifactSetterCalls")
+}
+
 private fun caseMigratedDurationFactoryTimeout() = runBlocking {
     println(1.milliseconds.inWholeNanoseconds)
     println(1L.milliseconds.inWholeNanoseconds)
@@ -571,9 +603,119 @@ private fun caseMigratedDurationFactoryTimeout() = runBlocking {
     println(withTimeoutOrNull(1000.milliseconds) { 42 })
 }
 
+private class GeneratedInterceptionRecorder(private val wrap: Boolean) : ContinuationInterceptor {
+    override val key: CoroutineContext.Key<*> = ContinuationInterceptor.Key
+    var calls = 0
+    var releases = 0
+    var resumes = 0
+    var last: Continuation<*>? = null
+    override fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T> {
+        calls++
+        if (!wrap) return continuation
+        val wrapper = object : Continuation<T> {
+            override val context: CoroutineContext = continuation.context
+            override fun resumeWith(result: Result<T>) {
+                resumes++
+                continuation.resumeWith(result)
+            }
+        }
+        last = wrapper
+        return wrapper
+    }
+    override fun releaseInterceptedContinuation(continuation: Continuation<*>) {
+        println("release-identity=${continuation === last}")
+        releases++
+    }
+}
+
+private suspend fun generatedInterceptionAnswer(): Int = 42
+private suspend fun generatedInterceptionFail(): Int = throw IllegalStateException("body failure")
+private var generatedInterceptionPending: Continuation<Int>? = null
+private suspend fun generatedInterceptionDelayed(): Int = suspendCoroutineUninterceptedOrReturn { continuation ->
+    generatedInterceptionPending = continuation
+    COROUTINE_SUSPENDED
+}
+
+private fun probeGeneratedInterception(block: suspend () -> Int, wrap: Boolean, failStart: Boolean) {
+    val interceptor = GeneratedInterceptionRecorder(wrap)
+    val completion = Continuation<Int>(interceptor) { result ->
+        println("completed-releases=${interceptor.releases}")
+        val failure = result.exceptionOrNull()
+        if (failure == null) println(result.getOrThrow()) else println(failure.message)
+    }
+    val coroutine = block.createCoroutineUnintercepted(completion)
+    println(coroutine.context === interceptor)
+    val first = coroutine.intercepted()
+    println(first === coroutine.intercepted())
+    println(first === coroutine)
+    println(first.intercepted() === first)
+    println("calls=${interceptor.calls}")
+    if (failStart) first.resumeWithException(IllegalStateException("start failure")) else first.resume(Unit)
+    println("resumes=${interceptor.resumes},releases=${interceptor.releases}")
+}
+
+private fun caseGeneratedCoroutineInterception() {
+    // The original identity-returning reproducer must intercept exactly once.
+    probeGeneratedInterception(::generatedInterceptionAnswer, false, false)
+    probeGeneratedInterception(::generatedInterceptionAnswer, true, false)
+    probeGeneratedInterception(::generatedInterceptionFail, true, false)
+    probeGeneratedInterception(::generatedInterceptionAnswer, true, true)
+
+    val interceptor = GeneratedInterceptionRecorder(true)
+    var completed = false
+    val completion = Continuation<Int>(interceptor) { result ->
+        println("delayed=${result.getOrThrow()},releases=${interceptor.releases}")
+        completed = true
+    }
+    val coroutine = (::generatedInterceptionDelayed).createCoroutineUnintercepted(completion)
+    val first = coroutine.intercepted()
+    first.resume(Unit)
+    println("suspended-releases=${interceptor.releases}")
+    println(first === coroutine.intercepted())
+    generatedInterceptionPending!!.resume(73)
+    runBlocking {
+        while (!completed) delay(1)
+    }
+
+    val ordinary = Continuation<Int>(interceptor) {}
+    println(ordinary.intercepted() === ordinary)
+    println("ordinary-calls=${interceptor.calls}")
+}
+
+private class InterceptedSourceBodyProbe : Continuation<String> {
+    override val context: CoroutineContext
+        get() = throw IllegalStateException("context must not be read")
+    override fun resumeWith(result: Result<String>) {
+        println(result.getOrThrow())
+    }
+}
+
+private suspend fun interceptedSourceBodyValue(): Int = 42
+
+private fun caseInterceptedSourceBodyIdentity() {
+    val source: Continuation<String> = InterceptedSourceBodyProbe()
+    println(source.intercepted() === source)
+    source.intercepted().resume("ok")
+    val completion = Continuation<Int>(EmptyCoroutineContext) { result ->
+        println(result.getOrThrow())
+    }
+    println(completion.intercepted() === completion)
+    val pending = (::interceptedSourceBodyValue).createCoroutineUnintercepted(completion)
+    println(pending.intercepted() === pending)
+    println(pending.intercepted() === pending.intercepted())
+    pending.intercepted().resume(Unit)
+}
+
 fun main() {
+    println("[intercepted_source_body_identity]")
+    caseInterceptedSourceBodyIdentity()
+    println("[generated_coroutine_interception]")
+    caseGeneratedCoroutineInterception()
     println("[migrated_duration_factory_timeout]")
     caseMigratedDurationFactoryTimeout()
+
+    println("[artifact_final_suspend_lambda_setter]")
+    caseArtifactFinalSuspendLambdaSetter()
 
     println("[nested_dispatcher_results]")
     caseNestedDispatcherResults()
@@ -604,4 +746,30 @@ fun main() {
     caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
     println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
     caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
+    println("[llvm_boxed_channel_close_callback]")
+    caseLLVMBoxedChannelCloseCallback()
+    println("[llvm_channel_receive_pointer]")
+    caseLLVMChannelReceivePointer()
+}
+
+
+private fun caseLLVMBoxedChannelCloseCallback() {
+    val channel = Channel<Int>(1)
+    var calls = 0
+    val callback: (Throwable?) -> Unit = { cause ->
+        calls++
+        println(cause == null)
+    }
+    channel.invokeOnClose(callback)
+    println(channel.close())
+    println(calls)
+}
+
+private fun caseLLVMChannelReceivePointer() = runBlocking {
+    val channel = Channel<Int>()
+    launch {
+        channel.send(42)
+        channel.close()
+    }
+    println(channel.receive())
 }
