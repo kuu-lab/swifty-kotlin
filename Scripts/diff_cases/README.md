@@ -13,6 +13,13 @@ in the first eight lines; both implementations must exit with that exact
 status (1–123). Do not use it with `compile_fail/`, `XFAIL`, or strict JVM runtime
 parity. A matching crash or timeout is not a passing success case.
 
+Use `// DIFF_EXPECT_STDERR_EMPTY` in the first eight lines only when a
+runtime case also requires silence on standard error. Both implementations
+must produce zero stderr bytes, independently of matching stdout and exit
+status. Unmarked cases retain the existing stdout-only contract. This marker
+is not used with `compile_fail/`, `XFAIL`, or strict JVM runtime parity
+(which already defines its own stderr contract).
+
 `compile_fail/` contains one invalid program per file. A case passes only when
 both `kotlinc` and `kswiftc` return their compilation-error status (1). Timeouts,
 signal terminations, tool-launch failures and other exit codes are failures,
