@@ -1687,7 +1687,6 @@ package struct KnownCompilerNames {
             "sumOf",
             "sumBy",
             "sumByDouble",
-            "binarySearch",
             "maxWith",
             "maxWithOrNull",
             "minWith",
