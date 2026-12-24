@@ -96,6 +96,10 @@ extension WasmRuntimeHelpers {
 
     static func throwableHelperKind(for name: String) -> ThrowableHelperKind? {
         switch name {
+        case "__kk_array_store_exception_new":
+            return .ctor(fqName: "java.lang.ArrayStoreException", messageArg: nil, causeArg: nil)
+        case "__kk_array_store_exception_new_message":
+            return .ctor(fqName: "java.lang.ArrayStoreException", messageArg: 0, causeArg: nil)
         case "$__kk_wasm_io_exception_new_message":
             return .ctor(fqName: "kotlinx.io.IOException", messageArg: 0, causeArg: nil)
         case "__kk_throwable_message", "__kkThrowableMessage": return .message
@@ -130,6 +134,30 @@ extension WasmRuntimeHelpers {
         return nil
     }
 
+    // Throwable object slots are zero-initialized, while nullable source
+    // properties use the canonical null sentinel at the ABI boundary.
+    // Preserve a real empty String and every non-null cause unchanged.
+    private static func emitNullableThrowableField(_ code: inout WasmCode, offset: Int64) {
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i64)
+        code.i64Const(L.nullSentinel)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+        code.localTee(1)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(L.nullSentinel)
+        code.elseBranch()
+        code.localGet(1)
+        code.end()
+        code.end()
+    }
+
     static func emittedThrowableBody(
         for name: String,
         argumentCount: Int,
@@ -151,7 +179,10 @@ extension WasmRuntimeHelpers {
                 ("kotlinx.io.IOException", "java.io.IOException"),
                 ("java.io.IOException", "kotlin.Exception"),
             ] : []
-            for (child, parent) in throwableHierarchyEdges + ioEdges {
+            let arrayStoreEdges = fqName == "java.lang.ArrayStoreException" ? [
+                ("java.lang.ArrayStoreException", "kotlin.RuntimeException"),
+            ] : []
+            for (child, parent) in throwableHierarchyEdges + ioEdges + arrayStoreEdges {
                 code.i64Const(stableNominalTypeID(child))
                 code.i64Const(stableNominalTypeID(parent))
                 code.call(edgeHelper)
@@ -206,12 +237,12 @@ extension WasmRuntimeHelpers {
             }
             code.localGet(argumentCount)
         case .message:
-            emitLoadAt(&code, baseLocal: 0, byteOffset: throwableMessageSlotOffset)
+            emitNullableThrowableField(&code, offset: throwableMessageSlotOffset)
         case .setMessage:
             emitStoreAt(&code, baseLocal: 0, byteOffset: throwableMessageSlotOffset, valueLocal: 1)
             code.i64Const(0)
         case .cause:
-            emitLoadAt(&code, baseLocal: 0, byteOffset: throwableCauseSlotOffset)
+            emitNullableThrowableField(&code, offset: throwableCauseSlotOffset)
         case .setCause:
             emitStoreAt(&code, baseLocal: 0, byteOffset: throwableCauseSlotOffset, valueLocal: 1)
             code.i64Const(0)

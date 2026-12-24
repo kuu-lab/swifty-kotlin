@@ -511,6 +511,12 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers = [
         "kk_primitive_identity": 1,
+        "__kk_array_store_exception_new": 0,
+        "__kk_array_store_exception_new_message": 1,
+        "__kk_throwable_message": 1,
+        "__kkThrowableMessage": 1,
+        "__kk_throwable_cause": 1,
+        "__kkThrowableCause": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
