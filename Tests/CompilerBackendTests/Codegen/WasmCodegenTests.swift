@@ -1508,6 +1508,90 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func reversedRangesPreserveNominalProgressionFamilyAndUnsignedIteration() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let families = ["int","long","char","uint","ulong"]
+        let rangeNames = ["__kk_op_rangeTo","__kk_long_rangeTo","__kk_char_rangeTo","__kk_uint_rangeTo","__kk_ulong_rangeTo"]
+        for (kind,family) in families.enumerated() {
+            for progression in [false,true] {
+                let arity=progression ? 3:2
+                let params=(0..<arity).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+                let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+                var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+                let range=call(progression ? "__kk_"+family+"_progression_fromClosedRange":rangeNames[kind],args,&body)
+                let reversed=call("__kk_range_reversed",[range],&body)
+                body.append(.returnValue(reversed))
+                function(Int32(kind*2+(progression ? 2:1)),"reverse"+String(kind*2+(progression ? 1:0)),params,body)
+            }
+        }
+        for (idx,name) in ["__kk_range_first","__kk_range_last","__kk_range_step","kk_object_type_id","kk_iterable_iterator","kk_iterator_hasNext","kk_iterator_next"].enumerated() {
+            let p=KIRParameter(symbol:SymbolID(rawValue:100),type:type), arg=arena.appendExpr(.symbolRef(p.symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(p.symbol))]
+            let result=call(name,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+20),"query"+String(idx),[p],body)
+        }
+        let params=(0..<2).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+        let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+        var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+        let result=call("kk_op_is",args,&body)
+        body.append(.returnValue(result));function(30,"isType",params,body)
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from 'node:fs';
+        const cases = [[0, "1", "4", "1", "4", "1", "-1", "IntProgression", []], [0, "4", "1", "1", "1", "4", "-1", "IntProgression", []], [1, "1", "5", "2", "5", "1", "-2", "IntProgression", []], [1, "5", "1", "-2", "1", "5", "2", "IntProgression", []], [1, "5", "1", "2", "1", "5", "-2", "IntProgression", []], [2, "1", "4", "1", "4", "1", "-1", "LongProgression", []], [2, "4", "1", "1", "1", "4", "-1", "LongProgression", []], [3, "1", "5", "2", "5", "1", "-2", "LongProgression", []], [3, "5", "1", "-2", "1", "5", "2", "LongProgression", []], [3, "5", "1", "2", "1", "5", "-2", "LongProgression", []], [4, "1", "4", "1", "4", "1", "-1", "CharProgression", []], [4, "4", "1", "1", "1", "4", "-1", "CharProgression", []], [5, "1", "5", "2", "5", "1", "-2", "CharProgression", []], [5, "5", "1", "-2", "1", "5", "2", "CharProgression", []], [5, "5", "1", "2", "1", "5", "-2", "CharProgression", []], [6, "1", "4", "1", "4", "1", "-1", "UIntProgression", ["4", "3", "2", "1"]], [6, "4", "1", "1", "1", "4", "-1", "UIntProgression", []], [6, "4294967292", "4294967294", "1", "4294967294", "4294967292", "-1", "UIntProgression", ["4294967294", "4294967293", "4294967292"]], [7, "1", "5", "2", "5", "1", "-2", "UIntProgression", ["5", "3", "1"]], [7, "5", "1", "-2", "1", "5", "2", "UIntProgression", ["1", "3", "5"]], [7, "5", "1", "2", "1", "5", "-2", "UIntProgression", []], [7, "4294967292", "4294967294", "2", "4294967294", "4294967292", "-2", "UIntProgression", ["4294967294", "4294967292"]], [8, "1", "4", "1", "4", "1", "-1", "ULongProgression", ["4", "3", "2", "1"]], [8, "4", "1", "1", "1", "4", "-1", "ULongProgression", []], [8, "-4", "-2", "1", "-2", "-4", "-1", "ULongProgression", ["-2", "-3", "-4"]], [9, "1", "5", "2", "5", "1", "-2", "ULongProgression", ["5", "3", "1"]], [9, "5", "1", "-2", "1", "5", "2", "ULongProgression", ["1", "3", "5"]], [9, "5", "1", "2", "1", "5", "-2", "ULongProgression", []], [9, "-4", "-2", "2", "-2", "-4", "-2", "ULongProgression", ["-2", "-4"]]];
+        const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function nominal(name) {
+            let h=14695981039346656037n;
+            for(const c of new TextEncoder().encode("kotlin.ranges."+name))h=BigInt.asUintN(64,(h^BigInt(c))*1099511628211n);
+            return (h & ((1n<<55n)-1n)) || 1n;
+        }
+        let fieldFailures=0, typeFailures=0, iterableFailures=0, iterableCount=0;
+        for (const [kind,f,l,s,first,last,step,name,wanted] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const args=[BigInt(f),BigInt(l)];
+            if(kind%2)args.push(BigInt(s));
+            const obj=e["reverse"+kind](...args);
+            const fields=[e.query0(obj),e.query1(obj),e.query2(obj)].map(String);
+            if(fields.join("|")!==[first,last,step].join("|")){++fieldFailures;console.log("field",kind,args.map(String),fields,[first,last,step]);}
+            const tag=nominal(name), type=e.query3(obj);
+            // Test the real nominal is helper as well as the exact allocated tag.
+            const wrong=name==="IntProgression"?"LongProgression":"IntProgression";
+            const yes=e.isType(obj,(tag<<9n)|6n), no=e.isType(obj,(nominal(wrong)<<9n)|6n);
+            if(type!==tag||yes!==1n||no!==0n){++typeFailures;console.log("type",kind,name,String(type),String(yes),String(no));}
+            if(kind>=6) {
+                ++iterableCount; const got=[];
+                try {
+                    const it=e.query4(obj);
+                    for(let n=0;n<16&&e.query5(it)!==0n;n++)got.push(String(e.query6(it)));
+                    if(got.join(",")!==wanted.join(",")){++iterableFailures;console.log("iter",kind,got,wanted);}
+                } catch(err){++iterableFailures;console.log("iter",kind,String(err));}
+            }
+        }
+        console.log(cases.length+" cases, fields "+fieldFailures+", nominal "+typeFailures+", iterable "+iterableFailures+"/"+iterableCount);
+        assert.deepEqual([fieldFailures,typeFailures,iterableFailures],[0,0,0]);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "29 cases, fields 0, nominal 0, iterable 0/14\n")
+    }
+
+    @Test
     func runsArrayIntrinsicsUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()

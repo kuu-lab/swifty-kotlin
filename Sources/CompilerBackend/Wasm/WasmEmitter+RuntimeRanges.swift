@@ -16,8 +16,26 @@ extension WasmRuntimeHelpers {
         emitLast: (inout WasmCode) -> Void,
         emitStep: (inout WasmCode) -> Void
     ) {
+        emitRangeBoxBody(
+            &code, ctx: ctx,
+            emitTypeID: { $0.i64Const(typeID) },
+            objectLocal: objectLocal, unsignedBounds: unsignedBounds,
+            emitFirst: emitFirst, emitLast: emitLast, emitStep: emitStep
+        )
+    }
+
+    private static func emitRangeBoxBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        emitTypeID: (inout WasmCode) -> Void,
+        objectLocal: Int,
+        unsignedBounds: Bool = false,
+        emitFirst: (inout WasmCode) -> Void,
+        emitLast: (inout WasmCode) -> Void,
+        emitStep: (inout WasmCode) -> Void
+    ) {
         code.i64Const(5)
-        code.i64Const(typeID)
+        emitTypeID(&code)
         emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
         code.localSet(objectLocal)
         emitAddress(&code, baseLocal: objectLocal, byteOffset: 16)
@@ -731,10 +749,32 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         argumentCount: Int
     ) {
+        let object = argumentCount
+        let typeID = argumentCount + 1
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localSet(typeID)
+        // Match the receiver's nominal range/progression family before
+        // allocating the reversed progression. Native uses progressionKind.
+        let families = ["Long", "Char", "UInt", "ULong"]
+        for family in families {
+            code.localGet(typeID)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.\(family)Range"))
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(typeID)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.\(family)Progression"))
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
+            code.openIf(result: .i64)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.\(family)Progression"))
+            code.elseBranch()
+        }
+        code.i64Const(stableNominalTypeID("kotlin.ranges.IntProgression"))
+        for _ in families { code.end() }
+        code.localSet(typeID)
         emitRangeBoxBody(
             &code, ctx: ctx,
-            typeID: Self.stableNominalTypeID("kotlin.ranges.IntProgression"),
-            objectLocal: argumentCount,
+            emitTypeID: { $0.localGet(typeID) },
+            objectLocal: object,
             emitFirst: { code in emitLoadAt(&code, baseLocal: 0, byteOffset: 24) },
             emitLast: { code in emitLoadAt(&code, baseLocal: 0, byteOffset: 16) },
             emitStep: { code in
@@ -743,6 +783,24 @@ extension WasmRuntimeHelpers {
                 code.op(WasmOpcode.i64Sub)
             }
         )
+        // Unsigned range/progression constructors already publish the
+        // iterable table; keep that contract for their reversed values.
+        code.op(WasmOpcode.drop)
+        code.localGet(typeID)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.UIntProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(typeID)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.ULongProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitIterableItableRegistration(
+            &code, ctx: ctx, objectLocal: object,
+            iteratorHelper: "__kk_uint_range_iterator",
+            interfaces: [("kotlin.collections.Iterable", Int64(L.itableBlocks - 1))]
+        )
+        code.end()
+        code.localGet(object)
     }
 
     static func emitRangeContainsBody(_ code: inout WasmCode) {
