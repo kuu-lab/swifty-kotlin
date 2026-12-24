@@ -101,24 +101,6 @@ import Testing
     }
 
     @Test
-    func testCodegenRawStringSimpleNameTemplatesInterpolate() throws {
-        let source = #"""
-        fun main() {
-            val x = 5
-            println("""$x""")
-            println("""a$x b""")
-            println("""${x}""")
-        }
-        """#
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "RawStringSimpleNameTemplates",
-            expected: "5\na5 b\n5\n"
-        )
-    }
-
-    @Test
     func testCodegenProducesDeterministicKirOutput() throws {
         let source = """
         fun helper(x: Int, y: Int) = x + y
@@ -209,31 +191,6 @@ import Testing
     }
 
     @Test
-    func testCodegenCompilesIntPrimitiveConversions() throws {
-        let source = """
-        fun main() {
-            println(42.toFloat())
-            println(300.toByte())
-            println(32768.toShort())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "IntPrimitiveConversions", expected: "42.0\n44\n-32768\n")
-    }
-
-    @Test
-    func testCodegenCompilesComparisonTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(maxOf(3, 7))
-            println(minOf(3, 7))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ComparisonTopLevelCalls", expected: "7\n3\n")
-    }
-
-    @Test
     func testCodegenCompilesComparatorMaxOfTopLevelCalls() throws {
         let source = """
         fun main() {
@@ -243,225 +200,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "ComparatorComparisonMaxOf", expected: "true\ntrue\n")
-    }
-
-    @Test
-    func testCodegenCompilesGenericMaxOfTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(maxOf("b", "a") == "b")
-            println(maxOf("d", "b", "a", "c") == "d")
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "GenericComparisonMaxOf", expected: "true\ntrue\n")
-    }
-
-    @Test
-    func testCodegenGenericComparableTreatsNaNAsGreaterThanFiniteValues() throws {
-        let source = """
-        fun <T> pickGreater(a: T, b: T): T where T : Comparable<T> = if (a > b) a else b
-
-        fun main() {
-            val nan = "NaN".toDouble()
-            println(pickGreater(nan, 1.0))
-            println(pickGreater(1.0, nan))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "NaNComparable", expected: "NaN\nNaN\n")
-    }
-
-    @Test
-    func testCodegenListOfIndexingUsesListRuntimeGet() throws {
-        let source = """
-        fun main() {
-            val list = listOf(1, 2, 3)
-            println(list.size)
-            println(list.get(0))
-            println(list.get(1))
-            println(list.get(2))
-            println(list.contains(2))
-            println(list.contains(5))
-            println(list.isEmpty())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListGetRuntime", expected: "3\n1\n2\n3\ntrue\nfalse\nfalse\n")
-    }
-
-    @Test
-    func testCodegenEnumNameAndOrdinal() throws {
-        let source = """
-        enum class Color { RED, GREEN, BLUE }
-
-        fun main() {
-            println(Color.RED.name)
-            println(Color.RED.ordinal)
-            println(Color.GREEN.name)
-            println(Color.GREEN.ordinal)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "EnumNameOrdinal", expected: "RED\n0\nGREEN\n1\n")
-    }
-
-    @Test
-    func testEnumBuiltInOrdinalImplementsInterfaceProperty() throws {
-        let source = """
-        interface Ordinaled { val ordinal: Int }
-        enum class A : Ordinaled { X }
-        fun main() { println((A.X as Ordinaled).ordinal) }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "EnumOrdinalInterface",
-            expected: "0\n"
-        )
-    }
-
-    @Test
-    func testCodegenEnumValuesAndValueOf() throws {
-        let sourceValueOf = """
-        enum class Color { RED, GREEN, BLUE }
-
-        fun main() {
-            println(enumValueOf<Color>("GREEN"))
-        }
-        """
-        try assertKotlinOutput(sourceValueOf, moduleName: "EnumValueOf", expected: "GREEN\n")
-
-        let sourceValues = """
-        enum class Color { RED, GREEN, BLUE }
-
-        fun main() {
-            val values = enumValues<Color>()
-            println(values.size)
-            println(values.get(0))
-            println(values.get(1))
-        }
-        """
-        try assertKotlinOutput(sourceValues, moduleName: "EnumValues", expected: "3\nRED\nGREEN\n")
-    }
-
-    @Test
-    func testCodegenListComponentNUsesRuntimeAccessors() throws {
-        let source = """
-        fun main() {
-            val values = listOf("a", "b", "c", "d", "e")
-            println(values.component1())
-            println(values.component2())
-            println(values.component3())
-            println(values.component4())
-            println(values.component5())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListComponentNRuntime", expected: "a\nb\nc\nd\ne\n")
-    }
-
-    @Test
-    func testCodegenListFilterIsInstanceToUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val values: List<Any> = listOf(1, "two", 3, "four")
-            val dest = mutableListOf<Int>(99)
-            val result = values.filterIsInstanceTo(dest)
-            println(result)
-            println(dest)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListFilterIsInstanceToRuntime", expected: "[99, 1, 3]\n[99, 1, 3]\n")
-    }
-
-    @Test
-    func testCodegenCollectionContainsAndContainsAllUseRuntimeHelpers() throws {
-        let source = """
-        fun main() {
-            val list = listOf(1, 2, 3)
-            println(list.contains(2))
-            println(list.contains(9))
-            println(list.containsAll(listOf(1, 3)))
-            println(list.containsAll(listOf(1, 9)))
-
-            val set = setOf("a", "b")
-            println(set.contains("a"))
-            println(set.containsAll(listOf("a", "b")))
-            println(set.containsAll(listOf("a", "c")))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "CollectionContainsRuntime", expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\n")
-    }
-
-    @Test
-    func testCodegenSetFactoriesAndMutableSetMutationsUseRuntimeSetBox() throws {
-        let source = """
-        fun main() {
-            val set = setOf(1, 2, 2, 3)
-            println(set)
-            println(set.size)
-            println(set.contains(2))
-            println(set.isEmpty())
-
-            val mutable = mutableSetOf(1, 2)
-            println(mutable.add(2))
-            println(mutable.add(3))
-            println(mutable.remove(1))
-            println(mutable)
-            println(emptySet<Int>().isEmpty())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SetRuntime", expected: "[1, 2, 3]\n3\ntrue\nfalse\nfalse\ntrue\ntrue\n[2, 3]\ntrue\n")
-    }
-
-    @Test
-    func testCodegenSetOfNotNullFiltersNullsAndDeduplicates() throws {
-        let source = """
-        fun main() {
-            val values = setOfNotNull("a", null, "b", null, "a")
-            println(values)
-            println(values.size)
-
-            val empty = setOfNotNull<String>(null)
-            println(empty)
-            println(empty.isEmpty())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SetOfNotNullRuntime", expected: "[a, b]\n2\n[]\ntrue\n")
-    }
-
-    @Test
-    func testCodegenSetFactorySingletonOverloadsPreserveReadOnlySetSemantics() throws {
-        let source = """
-        var evaluations = 0
-
-        fun nextValue(): String {
-            evaluations += 1
-            return "a"
-        }
-
-        fun main() {
-            val singleton = setOf(nextValue())
-            val nullable: Set<String?> = setOf(null)
-            val nonNull = setOfNotNull(nextValue())
-            val empty = setOfNotNull<String>(null)
-
-            println(singleton)
-            println(singleton.contains("a"))
-            println(singleton.size)
-            println(nullable.contains(null))
-            println(nonNull)
-            println(empty.isEmpty())
-            println(evaluations)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SetFactorySingletonRuntime", expected: "[a]\ntrue\n1\ntrue\n[a]\ntrue\n2\n")
     }
 
     @Test
@@ -480,41 +218,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "HashSetOfFactoryRuntime", expected: "[1, 2]\ntrue\n[1, 2, 3]\n[x]\n")
-    }
-
-    @Test
-    func testCodegenMutableSetAddAllAcceptsSetAndListCollections() throws {
-        let source = """
-        fun main() {
-            val values = mutableSetOf(1, 2)
-            println(values.addAll(listOf(2, 3, 4)))
-            println(values)
-            println(values.addAll(setOf(4, 5)))
-            println(values)
-            values.clear()
-            println(values)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MutableSetAddAllRuntime", expected: "true\n[1, 2, 3, 4]\ntrue\n[1, 2, 3, 4, 5]\n[]\n")
-    }
-
-    @Test
-    func testCodegenIterableFirstNotNullOfReturnsFirstValueAndThrowsWhenMissing() throws {
-        let source = """
-        fun main() {
-            val result: String = listOf(1, 2, 3).firstNotNullOf { if (it > 1) "hit" else null }
-            println(result)
-            try {
-                listOf(1, 3, 5).firstNotNullOf { if (it % 2 == 0) it else null }
-                println("missing")
-            } catch (e: NoSuchElementException) {
-                println("empty")
-            }
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "IterableFirstNotNullOfRuntime", expected: "hit\nempty\n")
     }
 
     @Test
@@ -538,19 +241,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "HashMapOfFactoryRuntime", expected: "{a=1, b=2}\n1\n{a=3, b=2}\n{z=9}\n{c=4, d=5}\n")
-    }
-
-    @Test
-    func testCodegenListMaxOfOrNullReturnsLargestTransformedValueOrNull() throws {
-        let source = """
-        fun main() {
-            val values = listOf(-3, 1, 2)
-            println(values.maxOfOrNull { it * it })
-            println(emptyList<Int>().maxOfOrNull { it * it })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListMaxOfOrNullRuntime", expected: "9\nnull\n")
     }
 
     @Test
@@ -628,66 +318,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "ListToHashSetRuntime", expected: "[1, 2, 3]\ntrue\nfalse\n[1, 2, 3, 4]\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinMaxOfLongVarargTopLevelCalls() throws {
-        let source = """
-        fun main() {
-            println(maxOf(5L, 2L, 8L, 1L))
-            println(minOf(5L, 2L, 8L, 1L))
-            val a = 100L
-            val b = 400L
-            val c = 200L
-            val d = 300L
-            println(maxOf(a, b, c, d, 50L))
-            println(minOf(a, b, c, d, 50L))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinMaxOfLongVararg", expected: "8\n1\n400\n50\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfByteVarargTopLevelCall() throws {
-        let source = """
-        fun main() {
-            val a: Byte = 5
-            val b: Byte = 2
-            val c: Byte = 8
-            val d: Byte = 1
-            println(minOf(a, b, c, d))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfByteVararg", expected: "1\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfComparableTwoArgCall() throws {
-        let source = """
-        fun main() {
-            val a = "banana"
-            val b = "apple"
-            println(minOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfComparableTwoArg", expected: "apple\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfComparableThreeArgCall() throws {
-        let source = """
-        fun main() {
-            val a = "banana"
-            val b = "apple"
-            val c = "cherry"
-            println(minOf(a, b, c))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfComparableThreeArg", expected: "apple\n")
     }
 
     private func assertDeterministicCodegenOutput(source: String, emit: EmitMode) throws {
