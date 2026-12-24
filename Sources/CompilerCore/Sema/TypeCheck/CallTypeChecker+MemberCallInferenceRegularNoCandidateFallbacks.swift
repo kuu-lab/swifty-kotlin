@@ -375,7 +375,6 @@ extension CallTypeChecker {
         isNullLiteralReceiver: Bool,
         isFlowReceiver: Bool,
         flowElementType: TypeID,
-        hasLeadingLocaleArgument: Bool,
         invisibleCandidates: [SemanticSymbol],
         isSuperCall: Bool,
         locals: inout LocalBindings
@@ -518,16 +517,6 @@ extension CallTypeChecker {
                 request.sema.bindings.bindExprType(request.id, type: resultType)
                 return resultType
             }
-            if !isNullLiteralReceiver,
-               request.calleeStr == "isNullOrEmpty"
-            {
-                let baseType = request.sema.types.makeNonNullable(lookupReceiverType)
-                if request.sema.types.isSubtype(baseType, request.sema.types.stringType) {
-                    let resultType = request.sema.types.booleanType
-                    request.sema.bindings.bindExprType(request.id, type: resultType)
-                    return resultType
-                }
-            }
         }
         let stringHOFReceiverType = request.safeCall
             ? request.sema.types.makeNonNullable(lookupReceiverType)
@@ -550,27 +539,6 @@ extension CallTypeChecker {
         }
 
         let knownNames = request.knownNames
-        if request.calleeName == knownNames.format, !hasLeadingLocaleArgument {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType) {
-                if let boundType = tryBindSyntheticStringFormatFallback(
-                    request.id,
-                    calleeName: request.calleeName,
-                    receiverType: receiverTypeForCheck,
-                    args: request.args,
-                    argTypes: argTypes,
-                    range: request.range,
-                    ctx: request.ctx,
-                    expectedType: request.expectedType,
-                    explicitTypeArgs: request.explicitTypeArgs,
-                    safeCall: request.safeCall
-                ) {
-                    return boundType
-                }
-            }
-        }
         if let result = tryInferCallableMemberPropertyInvocation(
             request, memberLookupType: memberLookupType, argTypes: argTypes,
             isClassNameReceiver: isClassNameReceiver, locals: &locals

@@ -211,6 +211,20 @@ public fun <T> Sequence<T>.elementAtOrNull(index: Int): T? {
     return null
 }
 
+public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
+    val iterator = this.iterator()
+    var lastIndex = -1
+    var index = 0
+    while (iterator.hasNext()) {
+        val item = iterator.next()
+        checkIndexOverflow(index)
+        if (element == item) lastIndex = index
+        index += 1
+    }
+    return lastIndex
+}
+
+
 // KSP-1355: The accumulator may widen to a supertype of the element type
 // (`<S, T : S>`), matching the Iterable declarations.
 public inline fun <S, T : S> Sequence<T>.reduce(operation: (acc: S, T) -> S): S {
@@ -303,16 +317,6 @@ public fun <T> Sequence<T>.toSortedSet(comparator: Comparator<in T>): java.util.
     val result = java.util.TreeSet<T>(comparator)
     for (element in this) result.add(element)
     return result
-}
-
-public fun <T, R> Sequence<Pair<T, R>>.unzip(): Pair<List<T>, List<R>> {
-    val list1 = mutableListOf<T>()
-    val list2 = mutableListOf<R>()
-    for (pair in this) {
-        list1.add(pair.first)
-        list2.add(pair.second)
-    }
-    return Pair(list1.toList(), list2.toList())
 }
 
 public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
