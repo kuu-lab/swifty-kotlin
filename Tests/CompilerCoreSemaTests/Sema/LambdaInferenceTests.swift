@@ -140,33 +140,32 @@ struct LambdaArityMatchTests {
         """,
     ]
 
-    private static nonisolated(unsafe) var _rejectShared: (ctx: CompilationContext, paths: [String])?
-    private static nonisolated(unsafe) var _acceptShared: (ctx: CompilationContext, paths: [String])?
-
-    private func rejectShared() throws -> (ctx: CompilationContext, paths: [String]) {
-        if let cached = Self._rejectShared { return cached }
+    private static let _rejectShared = Result<(ctx: CompilationContext, paths: [String]), any Error> {
         var result: (ctx: CompilationContext, paths: [String])?
         try withTemporaryFiles(contents: Self.rejectSources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
-        let pair = try #require(result)
-        Self._rejectShared = pair
-        return pair
+        return try #require(result)
     }
 
-    private func acceptShared() throws -> (ctx: CompilationContext, paths: [String]) {
-        if let cached = Self._acceptShared { return cached }
+    private func rejectShared() throws -> (ctx: CompilationContext, paths: [String]) {
+        try Self._rejectShared.get()
+    }
+
+    private static let _acceptShared = Result<(ctx: CompilationContext, paths: [String]), any Error> {
         var result: (ctx: CompilationContext, paths: [String])?
         try withTemporaryFiles(contents: Self.acceptSources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
-        let pair = try #require(result)
-        Self._acceptShared = pair
-        return pair
+        return try #require(result)
+    }
+
+    private func acceptShared() throws -> (ctx: CompilationContext, paths: [String]) {
+        try Self._acceptShared.get()
     }
 
     private func expectArityMismatch(index: Int, sourceLocation: String) async throws {

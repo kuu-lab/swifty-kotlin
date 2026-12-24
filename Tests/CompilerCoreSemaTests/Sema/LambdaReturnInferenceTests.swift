@@ -19,7 +19,7 @@ struct LambdaLocalReturnInferenceTests {
             val direct: ULong = { 9223372036854775808uL }()
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         try expectLambdaReturns([
@@ -59,7 +59,7 @@ struct LambdaLocalReturnInferenceTests {
             val standalone = standalone@{ return@standalone 6 }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         try expectLambdaReturns([
@@ -107,7 +107,7 @@ struct LambdaLocalReturnInferenceTests {
             return "done"
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         try expectLambdaReturns([
@@ -147,7 +147,7 @@ struct LambdaLocalReturnInferenceTests {
                 8
             }
             """
-        ], includeStdlib: true)
+        ], includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -159,7 +159,7 @@ struct LambdaLocalReturnInferenceTests {
     func rejectsIncompatibleLocalReturn(source: String) throws {
         let ctx = try semaContext(from: [
             "fun <T> evaluate(action: () -> T): T = action()\n" + source
-        ], expecting: [.error(atLeast: true)], includeStdlib: true)
+        ], expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.hasError, "Expected an incompatible local return to be rejected")
     }
 

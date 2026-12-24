@@ -1,7 +1,7 @@
 import ParserProofs.Runtime.ReifiedCallArguments
 import Batteries.Tactic.OpenPrivate
 import Std.Data.HashSet.Lemmas
-import ParserProofs.ReifiedTypePlans
+import ParserProofs.InlineGenericTypePlans
 import ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI
 
 /- Original module: ReifiedCallArguments. -/
@@ -54,7 +54,7 @@ open ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI
 section
 
 open ParserProofs.ReifiedTypeTokenCapture
-open private visit traversedChildren from ParserProofs.ReifiedTypePlans
+open private visit traversedChildren from ParserProofs.InlineGenericTypePlans
 
 theorem capturesReachableReifiedTokensInOrderWithoutDuplicates :
     collect #[

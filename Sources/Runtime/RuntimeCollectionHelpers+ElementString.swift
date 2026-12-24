@@ -1,4 +1,8 @@
 func runtimeElementToString(_ elem: Int) -> String {
+    runtimeElementToString(elem, outThrown: nil)
+}
+
+func runtimeElementToString(_ elem: Int, outThrown: UnsafeMutablePointer<Int>?) -> String {
     if elem == runtimeNullSentinelInt {
         return "null"
     }
@@ -33,11 +37,12 @@ func runtimeElementToString(_ elem: Int) -> String {
     if let range = tryCast(ptr, to: RuntimeRangeBox.self) {
         return runtimeRangeToString(range)
     }
-    if let override = runtimeAnyToStringOverride(elem),
+    if let override = runtimeAnyToStringOverride(elem, outThrown: outThrown),
        let pointer = extractString(from: override)
     {
         return pointer
     }
+    if let outThrown, outThrown.pointee != 0 { return "" }
     if runtimeIsUnitBox(elem) {
         return "kotlin.Unit"
     }
@@ -65,9 +70,10 @@ func runtimeElementToString(_ elem: Int) -> String {
     if let charBox = tryCast(ptr, to: RuntimeCharBox.self) {
         return runtimeCharacterFromRaw(charBox.value)
     }
-    if let override = runtimeAnyToStringOverrideText(elem) {
+    if let override = runtimeAnyToStringOverrideText(elem, outThrown: outThrown) {
         return override
     }
+    if let outThrown, outThrown.pointee != 0 { return "" }
     if let throwableString = runtimeThrowableToString(elem) {
         return throwableString
     }
