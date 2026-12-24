@@ -13,3 +13,5 @@ fun main() {
     val custom: Clock = FixedClock()
     val now: Instant = custom.now()
 }
+
+fun readClock(clock: Clock): Instant = clock.now()

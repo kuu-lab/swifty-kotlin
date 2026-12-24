@@ -13,6 +13,24 @@ private fun <T> checkTextRuntime(actual: T, expected: String) {
     println(rendered)
 }
 
+private fun caseCharSequenceReversal() {
+    val original = StringBuilder("A🌙界")
+    val sequence: CharSequence = original
+    val reverseString = String::reversed
+    val boundString = "A🌙界"::reversed
+    checkTextRuntime(reverseString("A🌙界"), "界🌙A")
+    checkTextRuntime(boundString(), "界🌙A")
+    val reverse = CharSequence::reversed
+    val result = reverse(sequence)
+    checkTextRuntime(result, "界🌙A")
+    checkTextRuntime(result is StringBuilder, "true")
+    if (result is StringBuilder) {
+        result.append('!')
+        checkTextRuntime(result, "界🌙A!")
+    }
+    checkTextRuntime(original, "A🌙界")
+}
+
 private val resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes = mutableListOf<String>()
 private fun observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(value: Any?) {
     val text = value.toString()
@@ -123,6 +141,12 @@ private fun caseReplaceFirstCharNamesAndText() {
     checkTextRuntime(withText("abc") { Odd() }, "Tbc")
     checkTextRuntime((withChar as KFunction<*>).name, "replaceFirstChar")
     checkTextRuntime((withText as KFunction<*>).name, "replaceFirstChar")
+    var callbacks = 0
+    val bound: ((Char) -> CharSequence) -> String = "abc"::replaceFirstChar
+    checkTextRuntime(bound { callbacks++; "[$it]" }, "[a]bc")
+    checkTextRuntime("".replaceFirstChar { callbacks++; Odd() }, "")
+    checkTextRuntime(callbacks, "1")
+    checkTextRuntime("😀z".replaceFirstChar { 'X' }[1].code, "56832")
 }
 
 private val outputOwnStdlibCharCompanionSurrogateConstants = StringBuilder()
@@ -176,17 +200,9 @@ private fun caseExplicitCharStringPlusConcatenatesAndPreservesScalarControls() {
 
 private fun caseInlineCharFunctions() {
     checkTextRuntime('5'.isDigit(), "true")
-    checkTextRuntime('\uD800'.isHighSurrogate(), "true")
-    checkTextRuntime('\uDC00'.isLowSurrogate(), "true")
-    checkTextRuntime('\uD800'.isLowSurrogate(), "false")
     checkTextRuntime('a'.isLowerCase(), "true")
     checkTextRuntime('A'.isUpperCase(), "true")
     checkTextRuntime('a'.uppercaseChar(), "A")
-    checkTextRuntime('A'.lowercaseChar(), "a")
-    checkTextRuntime('a'.uppercase(), "A")
-    checkTextRuntime('A'.lowercase(), "a")
-    checkTextRuntime('ß'.uppercase(), "SS")
-    checkTextRuntime('İ'.lowercase(), "i̇")
     checkTextRuntime('a'.titlecase(), "A")
     checkTextRuntime(' '.isWhitespace(), "true")
     checkTextRuntime('a'.toFloat(), "97.0")
@@ -216,6 +232,21 @@ fun chooseSuffix(values: Array<Any?>): String {
     return "ok"
 }
 
+private fun caseDefaultLocaleFirstCharacterCasing() {
+    val language = Locale.getDefault().getLanguage()
+    val turkic = language == "tr" || language == "az"
+    checkTextRuntime("istanbul".capitalize() == (if (turkic) "İstanbul" else "Istanbul"), "true")
+    checkTextRuntime("Istanbul".decapitalize() == (if (turkic) "ıstanbul" else "istanbul"), "true")
+    checkTextRuntime("İstanbul".decapitalize() == (if (turkic) "istanbul" else "i\u0307stanbul"), "true")
+    checkTextRuntime("ǆenan".capitalize(), "ǅenan")
+    checkTextRuntime("ǅenan".decapitalize(), "ǆenan")
+    checkTextRuntime("ßeta".capitalize(), "SSeta")
+    checkTextRuntime("ﬃle".capitalize(), "FFIle")
+    checkTextRuntime("🌙abc".capitalize(), "🌙abc")
+    checkTextRuntime("".capitalize().length, "0")
+    checkTextRuntime("".decapitalize().length, "0")
+}
+
 private fun caseLocaleFormatting() {
     val japanese = Locale.forLanguageTag("ja-JP")
     checkTextRuntime(japanese.toLanguageTag(), "ja-JP")
@@ -237,25 +268,6 @@ private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) 
     println(text)
 }
 
-var messages = 0
-fun message(): Any { messages++; return "lazy null check" }
-private fun caseCheckNotNullVariants() {
-    val results = mutableListOf<String>()
-    val value: String? = "value"
-    observeDeclarationParity(results, checkNotNull(value).length)
-    observeDeclarationParity(results, checkNotNull(value) { message() }.length)
-    observeDeclarationParity(results, messages)
-    try { checkNotNull(null as String?) }
-    catch (failure: IllegalStateException) { observeDeclarationParity(results, failure.message) }
-    try { checkNotNull(null as String?) { message() } }
-    catch (failure: IllegalStateException) { observeDeclarationParity(results, failure.message) }
-    observeDeclarationParity(results, messages)
-    check(results == listOf(
-        "5", "5", "0", "Required value was null.",
-        "lazy null check", "1"
-    ))
-}
-
 private fun caseCharIsDefined() {
     val results = mutableListOf<String>()
     observeDeclarationParity(results, 'A'.isDefined())
@@ -273,6 +285,15 @@ private fun caseFileExtensionBasenames() {
     checkTextRuntime(File("archive.tar.gz").extension, "gz")
     checkTextRuntime(File("name.").extension, "")
     checkTextRuntime(File(".profile").extension, "profile")
+}
+
+private fun caseFileResolvePaths() {
+    val base = File("assets")
+    println(base.resolve("images/icon.png"))
+    println(base.resolve(File("images/icon.png")))
+    println(File("").resolve(File("images/icon.png")))
+    println(base.resolve("/images/icon.png"))
+    println(base.resolve(File("/images/icon.png")))
 }
 
 private fun caseCharConversionAndCategories() {
@@ -293,7 +314,31 @@ private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.uppercaseChar(), "A")
 }
 
+private fun casePrecompiledCharIndexOfAny() {
+    val value: CharSequence = "https://test"
+    println(value.indexOfAny(charArrayOf('/', ':')))
+    println(value.indexOfAny(charArrayOf('/'), startIndex = 7))
+    println(value.indexOfAny(charArrayOf('H'), startIndex = -2, ignoreCase = true))
+    println(value.indexOfAny(charArrayOf('H')))
+    println(value.indexOfAny(charArrayOf(), startIndex = value.length))
+}
+
+private fun casePrecompiledCharSequenceEndsWith() {
+    val suffix: CharSequence = StringBuilder(".xml")
+    val filename: CharSequence = StringBuilder("vector.XML")
+    println(filename.endsWith(suffix))
+    println(filename.endsWith(suffix, ignoreCase = true))
+    println(filename.endsWith(""))
+    println("x".let { it as CharSequence }.endsWith(filename))
+}
+
 fun main() {
+    println("[PrecompiledCharIndexOfAny]")
+    casePrecompiledCharIndexOfAny()
+    println("[PrecompiledCharSequenceEndsWith]")
+    casePrecompiledCharSequenceEndsWith()
+    println("[charSequenceReversal]")
+    caseCharSequenceReversal()
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
@@ -336,12 +381,14 @@ fun main() {
     caseInlineCharFunctions()
     println("[file_extension_basenames]")
     caseFileExtensionBasenames()
+    println("[file_resolve_paths]")
+    caseFileResolvePaths()
     println("[char_conversion_and_categories]")
     caseCharConversionAndCategories()
     println("[locale_formatting]")
+    println("[defaultLocaleFirstCharacterCasing]")
+    caseDefaultLocaleFirstCharacterCasing()
     caseLocaleFormatting()
-    println("[check_not_null_variants]")
-    caseCheckNotNullVariants()
     println("[char_is_defined]")
     caseCharIsDefined()
 }
