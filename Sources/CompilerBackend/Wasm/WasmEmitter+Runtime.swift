@@ -714,6 +714,13 @@ enum WasmRuntimeHelpers {
             emitLoadMetaBody(&code)
             code.op(WasmOpcode.i64Eqz)
             code.i64ExtendFromComparison()
+        case "__kk_thread_local_new":
+            extraLocals = 1
+            emitThreadLocalNewBody(&code, ctx: ctx)
+        case "__kk_thread_local_has_value", "__kk_thread_local_value",
+             "__kk_thread_local_store", "__kk_thread_local_remove":
+            extraLocals = 0
+            emitThreadLocalAccessBody(&code, ctx: ctx, name: name)
         case "kk_op_floor_div", "kk_op_lfloor_div",
              "kk_op_floor_mod", "kk_op_lfloor_mod":
             extraLocals = 1
