@@ -1925,23 +1925,6 @@ extension ExprTypeChecker {
         guard let (_, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
             return false
         }
-        let kotlinxCoroutinesPkg = [
-            interner.intern("kotlinx"),
-            interner.intern("coroutines"),
-        ]
-        let kotlinCoroutinesPkg = [
-            interner.intern("kotlin"),
-            interner.intern("coroutines"),
-        ]
-        guard symbol.fqName.starts(with: kotlinxCoroutinesPkg)
-            || symbol.fqName.starts(with: kotlinCoroutinesPkg) else {
-            return false
-        }
-        let typeName = interner.resolve(symbol.name)
-        return typeName == "CoroutineContext"
-            || typeName == "CoroutineDispatcher"
-            || typeName == "CoroutineName"
-            || typeName == "CoroutineExceptionHandler"
-            || typeName == "Job"
+        return KnownCompilerNames(interner: interner).isCoroutineContextLikeSymbol(symbol)
     }
 }

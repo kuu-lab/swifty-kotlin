@@ -16,6 +16,12 @@ extension JVMBackendTests {
             fun widened(value: Result<Int>): Any = value.getOrDefault("fallback")
             fun successNull(value: Result<Int?>): Int? = value.getOrDefault(-2)
             fun nullable(value: Result<Int>?): Int? = value?.getOrDefault(-4)
+            fun recoverWidened(value: Result<Int>): Result<Any> = value.recover { "recovered" }
+            fun namedFallback(error: Throwable): String = "caught:" + error.message
+            fun nonLocalElse(value: Result<Int>): Int {
+                value.getOrElse { return 17 }
+                return 31
+            }
             fun main() {
                 val failure = runCatching { 1 / 0 }
                 println(failure.isFailure)
@@ -26,9 +32,28 @@ extension JVMBackendTests {
                 println(widened(Result.failure(IllegalStateException("fallback branch"))))
                 println(successNull(Result.success<Int?>(null)))
                 println(nullable(null))
+                println(recoverWidened(Result.success(7)).getOrThrow())
+                val failedRecovery = IllegalStateException("failed recovery")
+                val recovered: Result<Any> = Result.failure<Int>(IllegalStateException("first")).recoverCatching {
+                    throw failedRecovery
+                }
+                println(recovered.isFailure)
+                println(recovered.exceptionOrNull() === failedRecovery)
+                println(recoverWidened(Result.failure(IllegalStateException("recover branch"))).getOrThrow())
                 println(Result.failure<Int>(IllegalStateException("failed")).getOrElse { -2 })
+                val failed = Result.failure<Int>(IllegalStateException("named"))
+                println(failed.getOrElse(onFailure = ::namedFallback))
+                val inferredFallback: Any = failed.getOrElse { "unlabelled" }
+                println(inferredFallback)
+                println(nonLocalElse(failed))
+                println(nonLocalElse(Result.success(1)))
                 println(Result.success(1).map { it + 1 }.getOrNull())
                 println(failure.map { it + 1 }.isFailure)
+                println(Result.success(7).map<String, Int>(transform = { "explicit:" + it }).getOrThrow())
+                println(Result.success(7).mapCatching<String, Int>(transform = { "mapped:" + it }).getOrThrow())
+                val mappingCause = IllegalStateException("mapping")
+                val mapping: Result<String> = Result.success(7).mapCatching { throw mappingCause }
+                println(mapping.exceptionOrNull() === mappingCause)
                 println(Result.success(1).fold({ it + 1 }, { -3 }))
                 println(failure.fold({ it + 1 }, { -3 }))
                 println("hello".runCatching { length + 1 }.getOrThrow())
@@ -44,7 +69,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
 
-            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n-2\n2\ntrue\n2\n-3\n6\ntrue\n"
+            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n7\ntrue\ntrue\nrecovered\n-2\ncaught:named\nunlabelled\n17\n31\n2\ntrue\nexplicit:7\nmapped:7\ntrue\n2\n-3\n6\ntrue\n"
             let execution = try java(["-cp", app.0.path + ":" + runtime, "ResultApiKt"])
             #expect(execution.exitCode == 0, "stderr: \(execution.stderr)")
             #expect(execution.stdout == expected)

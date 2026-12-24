@@ -437,13 +437,44 @@ struct ArrayMemberSourceBackedValidationTests {
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test func fallbackRejectsCopyOfSizeTypeMismatchWithoutBundledExtensions() {
-        let ctx = runSemaOn("""
-        fun verify(strings: Array<String>) {
-            strings.copyOf("x")
+    @Test func copyOfSizeRequiresADeclarationWithoutBundledExtensions() throws {
+        _ = try semaContext(from: """
+        fun generic(values: Array<String>): Array<String?> = values.copyOf(newSize = 2)
+        fun primitive(values: IntArray): IntArray = values.copyOf(2)
+        fun wrongSize(values: Array<String>) = values.copyOf("x")
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "'copyOf'", count: 3)], includeStdlib: false)
+    }
+
+    @Test func declaredCopyOfSizeKeepsNullableGenericElements() throws {
+        let context = try semaContext(from: """
+        @OptIn(ExperimentalUnsignedTypes::class)
+        fun verify(values: Array<String>, signed: IntArray, unsigned: ULongArray) {
+            val padded: Array<String?> = values.copyOf(newSize = 3)
+            val signedCopy: IntArray = signed.copyOf(3)
+            val unsignedCopy: ULongArray = unsigned.copyOf(3)
+        }
+        """, includeStdlib: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let calls = memberCallExprIDs(
+            named: "copyOf", in: ast, path: context.inputPath(), ctx: context, interner: context.interner
+        )
+        let fqName = ["kotlin", "collections", "copyOf"].map(context.interner.intern)
+        #expect(calls.count == 3)
+        for call in calls {
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(callee)?.fqName == fqName)
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+        }
+    }
+
+    @Test func lexicalCopyOfSizeWorksWithoutBundledExtensions() throws {
+        _ = try semaContext(from: """
+        fun lexical(values: Array<String>): Int {
+            fun Array<String>.copyOf(newSize: Int): Int = newSize
+            return values.copyOf(newSize = 3)
         }
         """, includeStdlib: false)
-        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func copyOfRangeRequiresADeclarationWithoutBundledExtensions() throws {
@@ -493,7 +524,7 @@ struct ArrayMemberSourceBackedValidationTests {
         _ = try semaContext(from: """
         fun verify(strings: Array<String>, numbers: IntArray) {
             val genericCopy: Array<String> = strings.copyOf()
-            val primitiveCopy: IntArray = numbers.copyOf(3)
+            val primitiveCopy: IntArray = numbers.copyOf()
             val primitiveInit = numbers.copyOf(4) { index -> index + 1 }
             val genericInit = strings.copyOf(4) { _ -> "new" }
         }

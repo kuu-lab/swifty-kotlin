@@ -4,25 +4,14 @@ package kotlin.collections
 public fun <T> Collection<T>.random(): T = null!!
 public fun <T> Collection<T>.random(random: kotlin.random.Random): T = null!!
 
-fun <T> Iterable<T>.first(): T = null!!
-fun <T> List<T>.first(): T = null!!
-fun <T> Iterable<T>.last(): T = null!!
-fun <T> List<T>.last(): T = null!!
-fun <T> Iterable<T>.firstOrNull(): T? = null!!
 inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     for (element in this) if (predicate(element)) return element
     return null
 }
-fun <T> List<T>.firstOrNull(): T? = null!!
 fun <T> List<T>.getOrNull(index: Int): T? = null!!
-operator fun <T> Iterable<T>.contains(element: T): Boolean = null!!
 fun Collection<Boolean>.toBooleanArray(): BooleanArray = null!!
+fun Collection<Byte>.toByteArray(): ByteArray = null!!
 fun Collection<Int>.toIntArray(): IntArray = null!!
-fun <T> Iterable<T>.lastOrNull(): T? = null!!
-fun <T> List<T>.lastOrNull(): T? = null!!
-infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> = null!!
-infix fun <T> Iterable<T>.union(other: Iterable<T>): Set<T> = null!!
-infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> = null!!
 inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
     var last: T? = null
     for (element in this) if (predicate(element)) last = element
