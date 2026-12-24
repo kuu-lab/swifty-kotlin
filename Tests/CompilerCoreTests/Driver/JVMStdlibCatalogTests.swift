@@ -106,7 +106,7 @@ struct JVMStdlibCatalogTests {
             try JVMPreparationPhase().run(context)
             #expect(!context.diagnostics.hasError)
             let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
-            #expect(paths.contains("<kswiftk-jvm>/string-count-slices.kt") == !stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/string-slices.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/string-nullable-floating-parsers.kt") == !stdlib)
@@ -123,6 +123,7 @@ struct JVMStdlibCatalogTests {
                 #expect(!paths.contains("<kswiftk-jvm>/path-predicates.kt"))
             }
             #expect(paths.contains { $0.hasSuffix("/Stdlib/kotlin/Unit.kt") } == stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/char-sequence-endpoints.kt") == !stdlib)
         }
     }
 
@@ -145,6 +146,10 @@ struct JVMStdlibCatalogTests {
             JVMStdlibCatalog.Manifest.self,
             from: Data(contentsOf: manifestURL)
         )
+        let characterTrimming = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/string-trim-characters.kt" })
+        #expect(characterTrimming.path == "kotlin/text/StringsTrimCharacters.kt")
+        #expect(characterTrimming.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(characterTrimming.excludeFromStdlibBuild)
         let paths = manifest.declarations.map(\.virtualPath)
         #expect(paths.count == Set(paths).count)
     }
@@ -380,6 +385,29 @@ struct JVMStdlibCatalogTests {
         #expect(declaration.path == "kotlin/text/TextWindows.kt")
         #expect(declaration.runtimeFacade == "kotlin/text/StringsKt")
         #expect(declaration.excludeFromStdlibBuild)
+    }
+
+    @Test(arguments: [
+        ("fun test() = ('a'..'g').reversed()", "<kswiftk-jvm>/char-progression-functions.kt", true),
+        ("fun test() = (1..5L).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = listOf(1, 2).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", false),
+        ("fun test() = ('a'..'g').toString()", "<kswiftk-jvm>/char-progression-functions.kt", false),
+    ])
+    func rangeLiteralContextLoadsOnlyReferencedProgressionDeclarations(
+        source: String, declarationPath: String, expected: Bool
+    ) throws {
+        let options = CompilerOptions(
+            moduleName: "Catalog", inputs: ["main.kt"], outputPath: "/private/tmp/catalog.jar",
+            emit: .jvmJar, target: .hostDefault(), stdlibOnly: false
+        )
+        let context = CompilationContext(
+            options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        _ = context.sourceManager.addFile(
+            path: "main.kt", contents: Data(source.utf8), origin: .user
+        )
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        #expect(context.sourceManager.containsFile(path: declarationPath) == expected)
     }
 
     @Test

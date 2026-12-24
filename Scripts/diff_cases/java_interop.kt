@@ -1,11 +1,14 @@
 import java.util.ArrayDeque
 import java.lang.IllegalArgumentException as JavaIllegalArgumentException
 import java.lang.IllegalArgumentException
+import java.security.MessageDigest
+import java.security.NoSuchAlgorithmException
 import java.util.NoSuchElementException
 import java.util.NoSuchElementException as JavaNoSuchElementException
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
+import java.util.Arrays
 import java.util.Collections
 import java.util.Comparator
 import java.util.Optional
@@ -178,6 +181,96 @@ private fun caseJavaStreamOptionalBounds() {
     println(Optional.ofNullable<String>(null).isEmpty())
 }
 
+private fun <T> arraySliceStream(values: Array<out T>, start: Int, end: Int): Stream<T> =
+    Arrays.stream(values, start, end)
+
+private fun <T> materializeStream(stream: Stream<T>): Array<Any?> = stream.toArray()
+
+private fun caseJavaGenericStreamArrayMaterialization() {
+    val values = arrayOf<String?>("before", null, "inside", "after")
+    val selected = arraySliceStream(values, 1, 3)
+    println(materializeStream(selected).joinToString())
+    try {
+        selected.count()
+        println("second: missed")
+    } catch (e: IllegalStateException) {
+        println("second: rejected")
+    }
+    println(materializeStream(arraySliceStream(values, 2, 2)).size)
+    try {
+        arraySliceStream(values, -1, 2)
+        println("bounds: missed")
+    } catch (e: IndexOutOfBoundsException) {
+        println("bounds: rejected")
+    }
+    val boxed: Array<Any?> = materializeStream(Stream.of<Any?>(Long.MIN_VALUE, 17, null, "tail"))
+    println(boxed.joinToString())
+    println(boxed[0] is Long)
+    println(boxed[1] is Int)
+    println(boxed[2] == null)
+    println(materializeStream(Stream.empty<String>()).size)
+}
+
+open class JavaClassBase {
+    fun inheritedVisible(): String = "base"
+    private fun inheritedHidden(): String = "hidden"
+}
+
+class JavaClassDerived : JavaClassBase() {
+    fun declaredVisible(): String = "derived"
+    private fun declaredHidden(): String = "hidden"
+}
+
+class JavaClassUnrelated
+
+private fun hasJavaClassMethod(methods: Array<java.lang.reflect.Method>, name: String): Boolean {
+    for (method in methods) {
+        if (method.getName() == name) return true
+    }
+    return false
+}
+
+private fun caseJavaClassAssignabilityAndInheritedMethods() {
+    println(JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java))
+    println(JavaClassDerived::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(JavaClassBase::class.java.isAssignableFrom(JavaClassUnrelated::class.java))
+    println(Any::class.java.isAssignableFrom(JavaClassDerived::class.java))
+
+    val methods = JavaClassDerived::class.java.getMethods()
+    println(hasJavaClassMethod(methods, "declaredVisible"))
+    println(hasJavaClassMethod(methods, "inheritedVisible"))
+    println(!hasJavaClassMethod(methods, "declaredHidden"))
+    println(!hasJavaClassMethod(methods, "inheritedHidden"))
+
+    println("x".javaClass.isInstance("y"))
+    println("x".javaClass.simpleName)
+    println("x".javaClass.getSimpleName())
+}
+
+private class JavaClassAssignabilityShadow {
+    fun isAssignableFrom(other: JavaClassAssignabilityShadow): Int = if (other === this) 7 else 9
+}
+private fun typedJavaClassAssignable(base: java.lang.Class<*>, derived: java.lang.Class<*>): kotlin.Boolean = base.isAssignableFrom(derived)
+private fun nullableJavaClassAssignable(base: java.lang.Class<*>?, derived: java.lang.Class<*>): kotlin.Boolean? = base?.isAssignableFrom(derived)
+private fun caseJavaClassAssignabilityBooleanType() {
+    val a: kotlin.Boolean = JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java)
+    val b: kotlin.Boolean = JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java)
+    println(a)
+    println(b)
+    println(typedJavaClassAssignable(JavaClassBase::class.java, JavaClassDerived::class.java))
+    println(typedJavaClassAssignable(JavaClassBase::class.java, JavaClassUnrelated::class.java))
+    println(!b && a)
+    println(if (a) "yes" else "no")
+    println(nullableJavaClassAssignable(null, JavaClassBase::class.java))
+    println(nullableJavaClassAssignable(JavaClassBase::class.java, JavaClassDerived::class.java))
+    val boxed: Any = a
+    println(boxed)
+    val shadow = JavaClassAssignabilityShadow()
+    println(shadow.isAssignableFrom(shadow))
+    println(shadow.isAssignableFrom(JavaClassAssignabilityShadow()))
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -295,6 +388,192 @@ private fun caseJvmClassMappingIssue2391() {
     println(ClassMappingProbebox())
 }
 
+private fun digestContractHexSha1(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+private fun caseDigestSha1() {
+    val md = MessageDigest.getInstance("SHA-1")
+    println(md.algorithm)
+    println(md.digestLength)
+    println(digestContractHexSha1(md.digest("abc".encodeToByteArray())))
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA-1").digest()))
+
+    val incremental = MessageDigest.getInstance("SHA-1")
+    incremental.update("a".encodeToByteArray())
+    incremental.update('b'.code.toByte())
+    incremental.update("c".encodeToByteArray())
+    println(digestContractHexSha1(incremental.digest()))
+    println(digestContractHexSha1(incremental.digest()))
+
+    // JDK digest(data) appends to buffered input rather than resetting.
+    incremental.update("zzz".encodeToByteArray())
+    println(digestContractHexSha1(incremental.digest("abc".encodeToByteArray())))
+
+    val multiBlock = ByteArray(200) { (it % 256).toByte() }
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA-1").digest(multiBlock)))
+
+    // Inputs straddling the 56-byte padding boundary and the
+    // 64-byte block edge.
+    for (size in listOf(55, 56, 64, 65)) {
+        val boundary = ByteArray(size) { (it * 7 + 3).toByte() }
+        println(digestContractHexSha1(MessageDigest.getInstance("SHA-1").digest(boundary)))
+    }
+
+    val output = ByteArray(30)
+    val written = MessageDigest.getInstance("SHA-1").digest(output, 4, 20)
+    println(written)
+    println(digestContractHexSha1(output))
+
+    println(MessageDigest.getInstance("sha-1").digestLength)
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA1").digest("abc".encodeToByteArray())))
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA").digest("abc".encodeToByteArray())))
+
+    val sliced = MessageDigest.getInstance("SHA-1")
+    val wrapped = "xxabcxx".encodeToByteArray()
+    sliced.update(wrapped, 2, 3)
+    println(digestContractHexSha1(sliced.digest()))
+
+    println(digestContractHexSha1(MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())))
+    println(MessageDigest.getInstance("MD5").digestLength)
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA-256").digest("abc".encodeToByteArray())))
+
+    try {
+        MessageDigest.getInstance("FOO")
+    } catch (e: NoSuchAlgorithmException) {
+        println(e.message)
+    }
+}
+
+private fun digestContractHexSha256(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+private fun caseDigestSha256() {
+    val md = MessageDigest.getInstance("SHA-256")
+    println(md.algorithm)
+    println(md.digestLength)
+    println(digestContractHexSha256(md.digest("abc".encodeToByteArray())))
+    println(digestContractHexSha256(MessageDigest.getInstance("SHA-256").digest()))
+
+    val incremental = MessageDigest.getInstance("SHA-256")
+    incremental.update("a".encodeToByteArray())
+    incremental.update('b'.code.toByte())
+    incremental.update("c".encodeToByteArray())
+    println(digestContractHexSha256(incremental.digest()))
+    println(digestContractHexSha256(incremental.digest()))
+
+    // JDK digest(data) appends to buffered input rather than resetting.
+    incremental.update("zzz".encodeToByteArray())
+    println(digestContractHexSha256(incremental.digest("abc".encodeToByteArray())))
+
+    val multiBlock = ByteArray(200) { (it % 256).toByte() }
+    println(digestContractHexSha256(MessageDigest.getInstance("SHA-256").digest(multiBlock)))
+
+    val output = ByteArray(40)
+    val written = MessageDigest.getInstance("SHA-256").digest(output, 4, 32)
+    println(written)
+    println(digestContractHexSha256(output))
+
+    println(MessageDigest.getInstance("sha-256").digestLength)
+    println(digestContractHexSha256(MessageDigest.getInstance("SHA256").digest("abc".encodeToByteArray())))
+
+    println(digestContractHexSha256(MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())))
+    println(MessageDigest.getInstance("MD5").digestLength)
+
+    try {
+        MessageDigest.getInstance("FOO")
+    } catch (e: NoSuchAlgorithmException) {
+        println(e.message)
+    }
+}
+
+private fun digestContractHexMessageDigestSha2(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+private fun caseDigestMessageDigestSha2() {
+    // JDK canonical vectors for "abc" and the empty message across
+    // the SHA-2 family, MD2, and the SHA-3 family.
+    val algorithms = listOf(
+        "SHA-224", "SHA-384", "SHA-512", "SHA-512/224", "SHA-512/256",
+        "MD2", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512"
+    )
+    for (name in algorithms) {
+        val md = MessageDigest.getInstance(name)
+        println(name + "|" + md.digestLength + "|" + digestContractHexMessageDigestSha2(md.digest("abc".encodeToByteArray())) + "|" + digestContractHexMessageDigestSha2(md.digest()))
+    }
+
+    // Incremental update and the JDK digest(data) append contract.
+    val incremental = MessageDigest.getInstance("SHA-512")
+    incremental.update("ab".encodeToByteArray())
+    incremental.update(byteArrayOf('c'.code.toByte()))
+    incremental.update("d".encodeToByteArray())
+    println(digestContractHexMessageDigestSha2(incremental.digest()))
+
+    val appended = MessageDigest.getInstance("SHA3-256")
+    appended.update("zzz".encodeToByteArray())
+    println(digestContractHexMessageDigestSha2(appended.digest("abc".encodeToByteArray())))
+
+    // JDK-accepted alias spellings.
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA512").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA512/224").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA512/256").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("sha3-256").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("md2").digest("abc".encodeToByteArray())))
+
+    // Inputs straddling the SHA-512 128-byte block edge and the
+    // SHA-3 rate boundaries.
+    for (size in listOf(111, 112, 113, 127, 128, 129)) {
+        val boundary = ByteArray(size) { (it * 7 + 3).toByte() }
+        println("SHA-512|" + size + "|" + digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA-512").digest(boundary)))
+        println("SHA3-256|" + size + "|" + digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA3-256").digest(boundary)))
+    }
+
+    // Multi-block input.
+    val multiBlock = ByteArray(200) { (it % 256).toByte() }
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("MD2").digest(multiBlock)))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA-384").digest(multiBlock)))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA3-512").digest(multiBlock)))
+
+    // digest(output, offset, length) writes digestLength bytes.
+    val output = ByteArray(80)
+    val written = MessageDigest.getInstance("SHA-512").digest(output, 8, 64)
+    println(written)
+    println(digestContractHexMessageDigestSha2(output))
+
+    // Existing algorithms keep working.
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())))
+    println(MessageDigest.getInstance("MD5").digestLength)
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA-1").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA-256").digest("abc".encodeToByteArray())))
+
+    for (name in listOf("SHA3", "FOO", "SHA_512", "SHA-512-256", "SHA512256", "SHAKE-128", "SHAKE128256")) {
+        try {
+            MessageDigest.getInstance(name)
+            println(name + "|NO-THROW")
+        } catch (e: NoSuchAlgorithmException) {
+            println(name + "|" + e.message)
+        }
+    }
+}
+
+private fun caseMessageDigestIsEqualComparisonContract() {
+    val digest = java.security.MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())
+    val copy = digest.copyOf()
+    val differentFirst = digest.copyOf()
+    differentFirst[0] = (differentFirst[0] + 1).toByte()
+    val differentLast = digest.copyOf()
+    differentLast[15] = (differentLast[15] + 1).toByte()
+    val shorter = digest.copyOfRange(0, 15)
+    val longer = digest + byteArrayOf(0)
+
+    println(java.security.MessageDigest.isEqual(digest, copy))
+    println(java.security.MessageDigest.isEqual(digest, digest))
+    println(java.security.MessageDigest.isEqual(digest, differentFirst))
+    println(java.security.MessageDigest.isEqual(digest, differentLast))
+    println(java.security.MessageDigest.isEqual(digest, shorter))
+    println(java.security.MessageDigest.isEqual(digest, longer))
+    println(java.security.MessageDigest.isEqual(null, null))
+    println(java.security.MessageDigest.isEqual(digest, null))
+    println(java.security.MessageDigest.isEqual(null, digest))
+    println(java.security.MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
+}
+
 fun main() {
     println("[jvm_class_mapping]")
     caseJvmClassMappingIssue2062()
@@ -302,6 +581,13 @@ fun main() {
     caseJavaClassHandlesAreInternedForSameRuntimeType()
     println("[java_void_primitive_type]")
     caseJvmClassMappingIssue2391()
+    println("[sha1_message_digest_contract]")
+    caseDigestSha1()
+    println("[sha256_message_digest_contract]")
+    caseDigestSha256()
+    println("[sha2_family_message_digest_contract]")
+    caseDigestMessageDigestSha2()
+
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
@@ -324,12 +610,20 @@ fun main() {
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
     println("[java_stream_optional_bounds]")
     caseJavaStreamOptionalBounds()
+    println("[java_generic_stream_array_materialization]")
+    caseJavaGenericStreamArrayMaterialization()
+    println("[java_class_assignability_and_inherited_methods]")
+    caseJavaClassAssignabilityAndInheritedMethods()
+    println("[java_class_assignability_boolean_type]")
+    caseJavaClassAssignabilityBooleanType()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
     println("[artifact_java_array_deque]")
     caseArtifactJavaArrayDeque()
+    println("[message_digest_is_equal]")
+    caseMessageDigestIsEqualComparisonContract()
 }
 
 private fun caseJavaUtilRandomMembers() {

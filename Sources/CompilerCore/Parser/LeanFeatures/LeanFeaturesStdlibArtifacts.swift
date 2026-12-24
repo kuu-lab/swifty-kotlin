@@ -223,10 +223,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let manifestResolutionEntry = featureSymbol(
-        "kswiftk_lean_parser_manifest_resolution", as: WordPlan.self
-    )
-
     static func resolveManifestAttributes(
         _ attributes: [(element: String, name: String, value: String)],
         package: String,
@@ -282,14 +278,10 @@ extension LeanParser {
     private static func runManifestResolution(
         _ input: [UInt64], count: Int, capacity: Int
     ) -> [String]? {
-        guard let entry = manifestResolutionEntry else { return nil }
-        var output = [UInt64](repeating: 0, count: capacity)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written <= UInt64(output.count) else { return nil }
+        guard let result = runScan(ManifestResolutionFFIInput(words: input), capacityBoost: capacity),
+              result.valid, result.words.count <= capacity else { return nil }
+        let output = result.words
+        let written = UInt64(output.count)
         var index = 0
         var values: [String] = []
         values.reserveCapacity(count)
@@ -573,29 +565,13 @@ package enum LeanStdlibArtifactResolutionPlanner {
 }
 
 extension LeanParser {
-    private static let stdlibArtifactCandidatePathsEntry = featureSymbol(
-        "kswiftk_lean_parser_stdlib_artifact_candidate_paths", as: WordPlan.self
-    )
-    private static let stdlibArtifactResolutionEntry = featureSymbol(
-        "kswiftk_lean_parser_stdlib_artifact_resolution", as: WordPlan.self
-    )
-
     static func stdlibArtifactCandidatePaths(profileCode: UInt64) -> [String]? {
-        guard profileCode <= 1, let entry = stdlibArtifactCandidatePathsEntry else { return nil }
-        let input: [UInt64] = [profileCode]
-        var output = [UInt64](repeating: 0, count: 512)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written != UInt64.max,
-              written >= 1,
-              written <= UInt64(output.count),
-              output[0] == 6
-        else { return nil }
-
-        let count = Int(written)
+        guard profileCode <= 1,
+              let result = runScan(StdlibArtifactCandidatePathsInput(profile: profileCode), capacityBoost: 512),
+              result.valid, !result.words.isEmpty,
+              result.words.count <= 512, result.words[0] == 6 else { return nil }
+        let output = result.words
+        let count = output.count
         var offset = 1
         var paths: [String] = []
         paths.reserveCapacity(6)
@@ -636,15 +612,9 @@ extension LeanParser {
             countWord,
             UInt64(packageStatuses.count),
         ] + packageStatuses
-        guard let entry = stdlibArtifactResolutionEntry else { return nil }
-        var output = [UInt64](repeating: UInt64.max, count: 2)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written == 2, output[0] <= 9 else { return nil }
-        return output
+        guard let result = runScan(StdlibArtifactResolutionActionInput(words: input)),
+              result.valid, result.words.count == 2, result.words[0] <= 9 else { return nil }
+        return result.words
     }
 }
 

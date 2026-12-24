@@ -3,7 +3,3 @@
 # CI validates against this file in the checked-out revision. A limit increase or new
 # entry is a policy exception and must be reviewed separately; the check does not
 # infer reviewer approval or compare against Git history.
-ConstructorThisReceivers.lean	2
-JVMMetadataContract.lean	2
-KotlinStringEscapeDecoding.lean	3
-StringLiteralToTemplate.lean	3

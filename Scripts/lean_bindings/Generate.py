@@ -1027,6 +1027,13 @@ def swift_fixed_variable_operation(name, inputs, outputs, key):
     return swift
 
 
+# Preserve the shipped raw manifest-resolution word-plan export.
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ManifestResolutionFFI.run"] = (
+    "kswiftk_lean_parser_manifest_resolution",
+    "kswiftk_lean_manifest_resolution_compute",
+)
+
+
 LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI.run"] = (
     "kswiftk_lean_parser_reified_type_token_capture",
     "kswiftk_lean_reified_type_token_capture_compute",
@@ -1077,6 +1084,15 @@ LEGACY_WORD_PLAN_EXPORTS.update({
     ),
 })
 
+# The old table export has no input buffer. Preserve its exact two-argument
+# prototype while new Swift callers use a typed length/distance request.
+LEGACY_NULLARY_WORD_PLAN_EXPORTS = {
+    "ParserProofs.Runtime.DeflateBackReferenceFFI.run": (
+        "kswiftk_lean_parser_deflate_back_reference_tables",
+        "kswiftk_lean_deflate_back_reference_tables_compute",
+    ),
+}
+
 DISPATCH_SHARDS = 8
 
 
@@ -1085,6 +1101,19 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.StdlibArtifactCompatibilityFFI.ru
     "kswiftk_lean_parser_stdlib_artifact_compatibility",
     "kswiftk_lean_stdlib_artifact_compatibility_compute",
 )
+
+
+# Preserve the raw stdlib artifact lookup exports.
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.StdlibArtifactCandidatePaths.run": (
+        "kswiftk_lean_parser_stdlib_artifact_candidate_paths",
+        "kswiftk_lean_stdlib_artifact_candidate_paths_compute",
+    ),
+    "ParserProofs.Runtime.StdlibArtifactResolutionAction.run": (
+        "kswiftk_lean_parser_stdlib_artifact_resolution",
+        "kswiftk_lean_stdlib_artifact_resolution_compute",
+    ),
+})
 
 
 def generate(operations, out):
@@ -1113,6 +1142,17 @@ def generate(operations, out):
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
 
+        if function in LEGACY_NULLARY_WORD_PLAN_EXPORTS:
+            if op["abi"] != "word" or inputs != [["distance", "Bool"]] or outputs != [["words", "Array UInt64"]]:
+                raise ValueError("legacy nullary word-plan export shape changed")
+            entry, compute = LEGACY_NULLARY_WORD_PLAN_EXPORTS[function]
+            c_legacy_exports.extend([
+                "",
+                f"uint64_t {entry}(uint64_t *output, size_t capacity) {{",
+                "    return kswiftk_lean_bridge_run_word_plan(NULL, 0, output, capacity,",
+                f"                                             {compute});",
+                "}",
+            ])
         if function in LEGACY_WORD_PLAN_EXPORTS:
             if op["abi"] != "word":
                 raise ValueError("legacy word-plan export requires word ABI")
