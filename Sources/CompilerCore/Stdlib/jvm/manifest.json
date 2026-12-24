@@ -11,6 +11,7 @@
     "kotlin/collections/IterableFilterDestinations.kt",
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/sequences/SequenceFilterDestinations.kt",
+    "kotlin/sequences/SequenceToCollection.kt",
     "kotlin/Function.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
@@ -930,6 +931,13 @@
       "path": "kotlin/sequences/SequenceMinus.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-minus.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceToCollection.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-to-collection-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
