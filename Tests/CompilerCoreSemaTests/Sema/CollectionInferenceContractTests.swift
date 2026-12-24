@@ -462,6 +462,16 @@ extension CollectionInferenceContractTests {
         )
     }
 
+    @Test(arguments: ["Sequence", "Iterable", "Collection", "List"], [false, true])
+    func lastRequiresADeclaration(_ receiver: String, _ hasPredicate: Bool) throws {
+        let call = hasPredicate ? "s.last { it > 0 }" : "s.last()"
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)<Int>) = \(call)",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "last")],
+            includeStdlib: false
+        )
+    }
+
     @Test
     func sequenceIfEmptyAliasKeepsTheUserExtensionAndItsDefaultArgument() throws {
         let ctx = try semaContext(from: [
@@ -499,5 +509,90 @@ extension CollectionInferenceContractTests {
             expecting: [.error("KSWIFTK-SEMA-0024", containing: "orEmpty")],
             includeStdlib: false
         )
+    }
+}
+
+extension CollectionInferenceContractTests {
+    @Test
+    func boundedAggregateReceiversSelectClosedOverloads() throws {
+        let userPath = "/virtual/bounded-aggregate/User.kt"
+        let bundledPath = "/virtual/bounded-aggregate/Numeric.kt"
+        let ctx = makeCompilationContext(inputs: [userPath, bundledPath], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: bundledPath, contents: Data("""
+        package kotlin.collections
+        fun Sequence<Int>.sum(): Int = 0
+        fun Sequence<Double>.sum(): Double = 0.0
+        fun Sequence<Long>.sum(): Long = 0L
+        fun Sequence<Int>.average(): Double = 0.0
+        fun Iterable<Int>.sum(): Int = 0
+        fun Iterable<Int>.average(): Double = 0.0
+        """.utf8), origin: .bundledStdlib)
+        _ = ctx.sourceManager.addFile(path: userPath, contents: Data("""
+        package example
+        fun <S : Sequence<Int>> ints(values: S): Int = values.sum()
+        fun <S : Sequence<Double>> doubles(values: S): Double = values.sum()
+        fun <S : Sequence<Long>> longs(values: S): Long = values.sum()
+        fun <S : Sequence<Int>> optionalAverage(values: S?): Double? = values?.average()
+        fun <C : Collection<Int>> collections(values: C): Int = values.sum()
+        fun <C : Collection<Int>> collectionAverage(values: C): Double = values.average()
+        fun <S : Sequence<Int>> lexical(values: S): String {
+            fun Sequence<Int>.sum(): String = "local"
+            return values.sum()
+        }
+        """.utf8))
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let calls = sema.bindings.callBindings.values.compactMap { binding -> (String, TypeID)? in
+            guard let symbol = sema.symbols.symbol(binding.chosenCallee),
+                  let site = symbol.declSite,
+                  let signature = sema.symbols.functionSignature(for: binding.chosenCallee)
+            else { return nil }
+            let name = ctx.interner.resolve(symbol.name)
+            guard name == "sum" || name == "average",
+                  ctx.sourceManager.path(of: site.start.file) == bundledPath
+            else { return nil }
+            return (name, signature.returnType)
+        }
+        let sums = calls.filter { $0.0 == "sum" }.map(\.1)
+        let averages = calls.filter { $0.0 == "average" }.map(\.1)
+        #expect(sums.count == 4)
+        #expect(sums.filter { $0 == sema.types.intType }.count == 2)
+        #expect(sums.contains(sema.types.doubleType))
+        #expect(sums.contains(sema.types.longType))
+        #expect(averages == [sema.types.doubleType, sema.types.doubleType])
+    }
+}
+
+extension CollectionInferenceContractTests {
+    @Test(arguments: ["Sequence", "Iterable", "Collection", "List", "Array"])
+    func associateWithRequiresADeclaration(_ receiver: String) throws {
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)<Int>) = s.associateWith { it }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateWith")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func lexicalAssociateWithKeepsItsOwnDefaultedSignature() throws {
+        let ctx = try semaContext(
+            from: """
+            package local
+            fun <T> Sequence<T>.associateWith(selector: (T) -> String = { "local" }): String = "local"
+            fun probe(s: Sequence<Int>): String = s.associateWith()
+            """,
+            includeStdlib: false
+        )
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let call = try #require(memberCallExprIDs(
+            named: "associateWith", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+        ).first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(callee.fqName == ctx.interner.internQualifiedName("local.associateWith"))
+        #expect(binding.parameterMapping.isEmpty)
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
     }
 }

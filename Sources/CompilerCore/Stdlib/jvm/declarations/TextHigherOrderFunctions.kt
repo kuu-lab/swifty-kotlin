@@ -1,8 +1,4 @@
 package kotlin.text
-inline fun <R> CharSequence.map(transform: (Char) -> R): List<R> { val result = mutableListOf<R>(); for (c in this) result.add(transform(c)); return result }
-inline fun <R> CharSequence.mapIndexed(transform: (Int, Char) -> R): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { result.add(transform(i, c)); i++ }; return result }
-inline fun <R: Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> { val result = mutableListOf<R>(); for (c in this) { val item = transform(c); if (item != null) result.add(item) }; return result }
-inline fun <R: Any> CharSequence.mapIndexedNotNull(transform: (Int, Char) -> R?): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { val item = transform(i, c); if (item != null) result.add(item); i++ }; return result }
 inline fun <R> CharSequence.flatMap(transform: (Char) -> Iterable<R>): List<R> { val result = mutableListOf<R>(); var i = 0; for (c in this) { for (item in transform(c)) result.add(item); i++ }; return result }
 inline fun String.filter(predicate: (Char) -> Boolean): String { val result = StringBuilder(); val size = this.length; var i = 0; while (i < size) { val c = this[i]; if (predicate(c)) result.append(c); i++ }; return result.toString() }
 inline fun String.filterNot(predicate: (Char) -> Boolean): String { val result = StringBuilder(); var i = 0; for (c in this) { if (!predicate(c)) result.append(c); i++ }; return result.toString() }
@@ -28,14 +24,6 @@ inline fun CharSequence.none(predicate: (Char) -> Boolean): Boolean { for (c in 
 inline fun CharSequence.count(predicate: (Char) -> Boolean): Int { var count = 0; for (c in this) if (predicate(c)) count++; return count }
 inline fun CharSequence.sumBy(selector: (Char) -> Int): Int { var sum = 0; for (c in this) sum += selector(c); return sum }
 inline fun CharSequence.sumByDouble(selector: (Char) -> Double): Double { var sum = 0.0; for (c in this) sum += selector(c); return sum }
-inline fun CharSequence.first(predicate: (Char) -> Boolean): Char { for (c in this) if (predicate(c)) return c; throw NoSuchElementException("Char sequence contains no character matching the predicate.") }
-inline fun CharSequence.firstOrNull(predicate: (Char) -> Boolean): Char? { for (c in this) if (predicate(c)) return c; return null }
-inline fun CharSequence.last(predicate: (Char) -> Boolean): Char { var i = this.length - 1; while (i >= 0) { val c = this[i]; if (predicate(c)) return c; i-- }; throw NoSuchElementException("Char sequence contains no character matching the predicate.") }
-inline fun CharSequence.lastOrNull(predicate: (Char) -> Boolean): Char? { var i = this.length - 1; while (i >= 0) { val c = this[i]; if (predicate(c)) return c; i-- }; return null }
-inline fun CharSequence.indexOfFirst(predicate: (Char) -> Boolean): Int { val size = this.length; var i = 0; while (i < size) { if (predicate(this[i])) return i; i++ }; return -1 }
-inline fun CharSequence.indexOfLast(predicate: (Char) -> Boolean): Int { var i = this.length - 1; while (i >= 0) { if (predicate(this[i])) return i; i-- }; return -1 }
-inline fun CharSequence.single(predicate: (Char) -> Boolean): Char { var found = false; var result = ' '; for (c in this) { if (predicate(c)) { if (found) { throw IllegalArgumentException("Char sequence contains more than one matching element.") }; found = true; result = c } }; if (!found) { throw NoSuchElementException("Char sequence contains no character matching the predicate.") }; return result }
-inline fun CharSequence.singleOrNull(predicate: (Char) -> Boolean): Char? { var found = false; var result = ' '; for (c in this) { if (predicate(c)) { if (found) { return null }; found = true; result = c } }; if (!found) { return null }; return result }
 inline fun CharSequence.any(): Boolean { return this.length != 0 }
 inline fun CharSequence.none(): Boolean { return this.length == 0 }
 inline fun CharSequence.toList(): List<Char> { val result = mutableListOf<Char>(); for (c in this) result.add(c); return result }
