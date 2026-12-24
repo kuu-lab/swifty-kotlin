@@ -126,7 +126,7 @@ extension BuildKIRRegressionTests {
             collect(*arr)
         }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
