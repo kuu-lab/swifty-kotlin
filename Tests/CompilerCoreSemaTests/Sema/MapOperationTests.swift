@@ -72,6 +72,7 @@ struct MapMemberAvailabilityTests {
     @Test
     func validMapOperationsRemainAvailable() throws {
         let source = """
+        import kotlin.collections.onEach
         import kotlin.collections.onEach as observeEntries
 
         fun probe(m: Map<String, Int?>, mm: MutableMap<String, Int?>) {
@@ -139,6 +140,31 @@ struct MapMemberAvailabilityTests {
             #expect(sema.symbols.isSourceBackedSymbol(callee))
             #expect(symbol.flags.contains(.inlineFunction))
         }
+    }
+
+    @Test
+    func defaultImportedMapOnEachSelectsSourceDeclaration() throws {
+        let ctx = try semaContext(from: """
+        fun probe(m: Map<String, Int?>): Map<String, Int?> = m.onEach(action = { println(it.key) })
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let userFile = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.origin(of: $0) == .user })
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile, ctx.interner.resolve(name) == "onEach"
+            else { return nil }
+            return id
+        }
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(callee))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "onEach"])
+        #expect(sema.symbols.isSourceBackedSymbol(callee))
+        #expect(symbol.flags.contains(.inlineFunction))
     }
 
     @Test
