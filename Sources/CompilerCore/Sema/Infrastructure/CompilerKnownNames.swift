@@ -588,7 +588,6 @@ package struct KnownCompilerNames {
     let yieldAll: InternedString
     let comparisons: InternedString
     let catchName: InternedString
-    let retryWhen: InternedString
     let mapMember: InternedString
     let cancel: InternedString
     let join: InternedString
@@ -1282,7 +1281,6 @@ package struct KnownCompilerNames {
         underscore = interner.intern("_")
         bufferedReader = interner.intern("BufferedReader")
         catchName = interner.intern("catch")
-        retryWhen = interner.intern("retryWhen")
         mapMember = interner.intern("map")
         cancel = interner.intern("cancel")
         join = interner.intern("join")
@@ -2010,7 +2008,6 @@ package struct KnownCompilerNames {
             "flatMapMerge",
             "flatMapLatest",
             "catch",
-            "retryWhen",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",
@@ -2019,7 +2016,6 @@ package struct KnownCompilerNames {
             "collect",
             "single",
             "catch",
-            "retryWhen",
         ].map { interner.intern($0) })
         use = interner.intern("use")
         usePinned = interner.intern("usePinned")
