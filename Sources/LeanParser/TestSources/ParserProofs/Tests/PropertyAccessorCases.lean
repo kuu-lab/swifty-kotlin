@@ -1,5 +1,4 @@
-import ParserProofs.DelegatedPropertyPlanning
-import ParserProofs.PropertyAccessorToStub
+import ParserProofs.PropertyAccessAndDelegationPlans
 import ParserProofs.Runtime.SetterParameter
 import ParserProofs.SemaPropertiesDelegates
 import ParserProofs.ObjectAccessorScan
