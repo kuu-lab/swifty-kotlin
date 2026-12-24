@@ -18,7 +18,6 @@ fun CharSequence.isBlank(): Boolean = null!!
 fun CharSequence.isNotBlank(): Boolean = null!!
 fun String.slice(indices: IntRange): String = null!!
 fun CharSequence.slice(indices: Iterable<Int>): CharSequence = null!!
-fun String.reversed(): String = null!!
 fun String.toByte(radix: Int = null!!): Byte = null!!
 fun String.toByteOrNull(radix: Int = null!!): Byte? = null!!
 fun String.toShort(radix: Int = null!!): Short = null!!

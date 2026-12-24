@@ -41,8 +41,8 @@ def tree_identity(root):
 
 def positive(value):
     number = int(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError("must be positive")
+    if not 1 <= number <= sys.maxsize:
+        raise argparse.ArgumentTypeError("must be positive and fit in a native integer")
     return number
 
 
@@ -84,6 +84,8 @@ def parse_args():
                           help="use the packaged Native producer's default CLI flags")
     parser.add_argument("--opt", choices=("O0", "O1", "O2", "O3"), default="O0")
     parser.add_argument("--codegen-parallel", action="store_true")
+    parser.add_argument("--codegen-jobs", type=positive,
+                        help="cap Native function-body workers (requires --jobs and --codegen-parallel)")
     parser.add_argument("--sema-serial", action="store_true")
     parser.add_argument("--no-phase-timing", action="store_true")
     parser.add_argument("--warm-runtime-cache", type=existing_directory,
@@ -102,6 +104,8 @@ def run(args):
         raise ValueError("compiler is not executable")
     if args.target and any(name in args.target.lower() for name in ("wasm", "jvm")):
         raise ValueError("this recorder measures the Native backend")
+    if args.codegen_jobs is not None and (args.cli_default or not args.codegen_parallel):
+        raise ValueError("--codegen-jobs requires --jobs and --codegen-parallel")
     if args.cli_default and (args.profile != "full" or args.target or args.opt != "O0"
                              or args.codegen_parallel or args.sema_serial or args.fixture):
         raise ValueError("--cli-default models the packaged full Native producer; do not mix overrides")
@@ -156,6 +160,8 @@ def run(args):
         command += ["-Xfrontend", "sema-serial"]
     if args.codegen_parallel:
         command += ["-Xfrontend", "codegen-parallel"]
+    if args.codegen_jobs is not None:
+        command += ["-Xfrontend", f"codegen-jobs={args.codegen_jobs}"]
     if args.target:
         command += ["--target", args.target]
 
@@ -196,6 +202,12 @@ def run(args):
         "opt": args.opt,
         "sema_serial": args.sema_serial,
         "codegen_parallel": args.codegen_parallel,
+        # Configured cap, not an observation of actual workers. The independent
+        # primary-globals task and KIR-only fixture execution are unchanged.
+        "codegen_jobs_requested": args.codegen_jobs,
+        "codegen_jobs_effective": (
+            min(args.jobs, args.codegen_jobs or args.jobs) if args.codegen_parallel else 1
+        ),
         "phase_timing": not args.no_phase_timing,
         "incremental": "compiler-default" if args.cli_default else False,
         "runtime_cache": {"path": str(cache), "mode": "warm-explicit" if args.warm_runtime_cache else "fresh"},

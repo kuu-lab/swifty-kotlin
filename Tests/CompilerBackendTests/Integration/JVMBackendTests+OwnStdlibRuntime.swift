@@ -385,20 +385,17 @@ extension JVMBackendTests {
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
         "inheritedOnlyGenericDefaultReferenceAdapters",
-        "intRangeIteratorABI",
         "boundedNestedGenericOverloads",
         "callableReferenceCallByExtensionContracts",
         "reifiedCapturedCollectionChecks",
         "arrayConstructorInlineAndReifiedContracts",
         "collectionMutableTypeChecksAndRegexGroups",
-        "collectionFactoryJavaClass",
         "reflectionOverloadedDefaultsAndInheritedContracts",
         "sequenceIndependentIterators",
         "sequenceDropWhileConsumption",
         "sequenceRuntimeBoundaries",
         "reflectionMappedTypes",
         "reflectionInvocationFailures",
-        "unsignedFloatingPointBoundaries",
         "m10ClassDelegationAndOverrides",
         "m10DelegatedPropertiesAndProvideDelegate",
         "m10LazyInitializationAndRetry",
@@ -465,7 +462,6 @@ extension JVMBackendTests {
         "classesConstructorsPropertiesAndDynamicDispatch",
         "initializationOrderCustomAccessorsAndConstructorChains",
         "abstractClassesCovariantBridgesAndInterfaceSuper",
-        "nullLiteralComparisonDoesNotCallUserEquals",
         "genericClassesAndFunctionsExecute",
         "primitiveAndReferenceArraysExecute",
         "deferredLocalInitialization",
@@ -690,6 +686,37 @@ extension JVMBackendTests {
             let execution = try java(["-cp", root.path + ":" + library.path, "MapDestinations"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "true\ntrue\n[start, null, 5, 1]\n[10, 5, 1]\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibMapOrEmptyRetainsLegacyJavaCompatibility() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            public final class MapOrEmptyABI {
+                public static void main(String[] args) {
+                    Map<Integer, CharSequence> absent = MapsKt.<Integer, CharSequence>orEmpty(null);
+                    Map<Integer, String> provided = new LinkedHashMap<>();
+                    provided.put(7, null);
+                    Map<Integer, CharSequence> retained = MapsKt.<Integer, CharSequence>orEmpty(provided);
+                    System.out.println(absent == MapsKt.<Integer, CharSequence>emptyMap());
+                    System.out.println((Object) retained == provided);
+                    System.out.println(retained);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapOrEmptyABI.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapOrEmptyABI"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\ntrue\n{7=null}\n")
             #expect(execution.stderr.isEmpty)
         }
     }
