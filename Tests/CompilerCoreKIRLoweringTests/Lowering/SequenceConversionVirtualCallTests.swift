@@ -9,18 +9,22 @@ struct SequenceConversionVirtualCallTests {
         case map, filter, flatMap, flatMapIndexed
         case requireNoNulls, requireNoNullsWithoutTracking, asSequence
 
+        case chunked, chunkedExpandedTransform
+
         var name: String {
             switch self {
+            case .chunkedExpandedTransform: "chunked"
             case .shuffledWithRandom: "shuffled"
             case .requireNoNullsWithoutTracking: "requireNoNulls"
             default: rawValue
             }
         }
 
-        var takesArgument: Bool {
+        var argumentCount: Int {
             switch self {
-            case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed: true
-            default: false
+            case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed, .chunked: 1
+            case .chunkedExpandedTransform: 3
+            default: 0
             }
         }
     }
@@ -41,12 +45,12 @@ struct SequenceConversionVirtualCallTests {
         let result = arena.appendTemporary(type: nil)
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-        if shape == .asSequence {
+        if shape == .asSequence || shape == .chunked || shape == .chunkedExpandedTransform {
             state.listExprIDs.insert(receiver.rawValue)
         } else if shape != .requireNoNullsWithoutTracking {
             state.sequenceExprIDs.insert(receiver.rawValue)
         }
-        let arguments = shape.takesArgument ? [arena.appendTemporary(type: nil)] : []
+        let arguments = (0 ..< shape.argumentCount).map { _ in arena.appendTemporary(type: nil) }
         var emitted = KIRLoweringEmitContext()
 
         #expect(!pass.rewriteVirtualCallInstruction(

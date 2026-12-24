@@ -19,42 +19,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return false
         }
 
-        if callee == lookup.chunkedName, arguments.count == 1, state.contains(.list, receiver) {
-            let transformResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(
-                callee: lookup.kkListChunkedBridgeName,
-                arguments: [receiver] + arguments,
-                result: transformResult,
-                canThrow: true,
-                thrownResult: origThrownResult
-            ))
-            if let result {
-                state.tagListResult(result, temporary: transformResult)
-                loweredBody.append(.copy(from: transformResult, to: result))
-            }
-            return true
-        }
-
-        // chunked(size, transform) HOF overload after closure expansion: [size, fnPtr, closureRaw]
-        if callee == lookup.chunkedName, arguments.count == 3, state.contains(.list, receiver) {
-            let transformResult = module.arena.appendTemporary(type: nil
-            )
-            let thrownExpr = origThrownResult ?? module.arena.appendTemporary(type: nil)
-            loweredBody.append(.call(
-                callee: lookup.kkListChunkedTransformBridgeName,
-                arguments: [receiver] + arguments,
-                result: transformResult,
-                canThrow: true,
-                thrownResult: thrownExpr
-            ))
-            if let result {
-                state.tagListResult(result, temporary: transformResult)
-                loweredBody.append(.copy(from: transformResult, to: result))
-            }
-            return true
-        }
-
         if callee == lookup.windowedName, arguments.count == 1, state.contains(.list, receiver) {
             let transformResult = module.arena.appendTemporary(type: nil
             )
