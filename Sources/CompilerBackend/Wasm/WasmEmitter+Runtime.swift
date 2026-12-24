@@ -514,6 +514,11 @@ enum WasmRuntimeHelpers {
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
+        "kk_atomic_ref_array_new": 1,
+        "kk_atomic_ref_array_size": 1,
+        "kk_atomic_ref_array_loadAt": 2,
+        "kk_atomic_ref_array_storeAt": 3,
+        "kk_atomic_ref_array_exchangeAt": 3,
         "kk_atomic_long_array_create": 1,
         "kk_atomic_long_array_size": 1,
         "__kk_atomic_long_array_load": 2,
@@ -1716,9 +1721,18 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         // `LazyImpl` field words mirror the class layout
         // `initializer@2, mode@3, lock@4, cached@5, computed@6` (byte 16...48).
+        case "kk_atomic_ref_array_new":
+            extraLocals = 2
+            emitAtomicArrayNewBody(&code, ctx: ctx, word: .reference)
+        case "kk_atomic_ref_array_size",
+             "kk_atomic_ref_array_loadAt",
+             "kk_atomic_ref_array_storeAt",
+             "kk_atomic_ref_array_exchangeAt":
+            extraLocals = 3
+            emitAtomicArrayAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount, word: .reference)
         case "kk_atomic_long_array_create":
             extraLocals = 1
-            emitAtomicIntegralArrayNewBody(&code, ctx: ctx, word: .int64)
+            emitAtomicArrayNewBody(&code, ctx: ctx, word: .int64)
         case "kk_atomic_long_array_size",
              "__kk_atomic_long_array_load",
              "__kk_atomic_long_array_store",
@@ -1727,10 +1741,10 @@ enum WasmRuntimeHelpers {
              "__kk_atomic_long_array_fetchAndAdd",
              "__kk_atomic_long_array_addAndFetch":
             extraLocals = 3
-            emitAtomicIntegralArrayAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount, word: .int64)
+            emitAtomicArrayAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount, word: .int64)
         case "kk_atomic_int_array_create":
             extraLocals = 1
-            emitAtomicIntegralArrayNewBody(&code, ctx: ctx, word: .int32)
+            emitAtomicArrayNewBody(&code, ctx: ctx, word: .int32)
         case "kk_atomic_int_array_size",
              "__kk_atomic_int_array_load",
              "__kk_atomic_int_array_store",
@@ -1739,7 +1753,7 @@ enum WasmRuntimeHelpers {
              "__kk_atomic_int_array_fetchAndAdd",
              "__kk_atomic_int_array_addAndFetch":
             extraLocals = 3
-            emitAtomicIntegralArrayAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount, word: .int32)
+            emitAtomicArrayAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount, word: .int32)
         case "kk_lazy_new":
             if argumentCount >= 6 {
                 extraLocals = 0
