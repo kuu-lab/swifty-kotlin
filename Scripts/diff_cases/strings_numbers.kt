@@ -2142,6 +2142,20 @@ private fun caseGenericStringEmptyBlankExtensions() {
     println(calls)
 }
 
+private fun caseI18NCommonEdgeCases() {
+    println("%s:%d".format("age", 7))
+    println("%.1f".format(3.5))
+
+    println("Hello".uppercase())
+    println("Hello".lowercase())
+    println("I".lowercase(Locale("tr")))
+    println("i".uppercase(Locale("tr")))
+
+    val locale = Locale("en", "US")
+    println("HELLO".lowercase(locale))
+    println("hello".uppercase(locale))
+}
+
 fun main() {
     println("[generic_string_empty_blank_extensions]")
     caseGenericStringEmptyBlankExtensions()
@@ -2380,4 +2394,6 @@ fun main() {
     case_safe_cast_returns_null_for_mismatched_numeric_type()
     println("[cast_throws_class_cast_exception_for_mismatched_numeric_type]")
     case_cast_throws_class_cast_exception_for_mismatched_numeric_type()
+    println("[i18n_common_edge_cases]")
+    caseI18NCommonEdgeCases()
 }
