@@ -23,11 +23,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     }
 
 
-    private func hasDeclaredSequenceDestinationTransform(for returnType: TypeID) -> Bool {
+    private func hasDeclaredFlattenableDestinationTransform(for returnType: TypeID) -> Bool {
         let sequenceFQName = [
             interner.intern("kotlin"), interner.intern("sequences"), interner.intern("Sequence"),
         ]
-        guard resolveClassTypeSymbol(returnType, sema: sema)?.symbol.fqName == sequenceFQName
+        guard let actualReturnFQName = resolveClassTypeSymbol(returnType, sema: sema)?.symbol.fqName,
+              actualReturnFQName == sequenceFQName || actualReturnFQName == knownNames.kotlinCollectionsIterableFQName
         else { return false }
         return sema.symbols.lookupAll(fqName: [
             interner.intern("kotlin"), interner.intern("collections"), calleeName,
@@ -40,7 +41,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                   signature.parameterTypes.count == 2,
                   case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[1])
             else { return false }
-            return resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName == sequenceFQName
+            return resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName == actualReturnFQName
         }
     }
 
@@ -327,8 +328,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let actualTransformType = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: effectiveLambdaExpectedType)
             // An eager destination HOF needs a callable transform/predicate,
             // not a scalar value. Flat-map additionally needs a flattenable
-            // return, and Sequence-return values must select the actual
-            // Sequence-transform declaration. A lexical overload may accept
+            // return, and typed Iterable/Sequence-return values must select
+            // an actually applicable transform declaration. A lexical overload may accept
             // other shapes; ordinary applicability decides. Preserve deferred
             // destination inference and contextual callbacks.
             let isFlatMapDestination = calleeName == knownNames.flatMapTo || calleeName == knownNames.flatMapIndexedTo
@@ -358,7 +359,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         if case .primitive = sema.types.kind(of: sema.types.makeNonNullable(transform.returnType)) {
                             true
                         } else {
-                            hasDeclaredSequenceDestinationTransform(for: transform.returnType)
+                            hasDeclaredFlattenableDestinationTransform(for: transform.returnType)
                         }
                     } else {
                         false
