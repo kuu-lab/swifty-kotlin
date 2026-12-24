@@ -400,7 +400,24 @@ extension WasmRuntimeHelpers {
         let i = argumentCount + 4, buf = argumentCount + 5
         let j = argumentCount + 6, padB = argumentCount + 7
         let sB = argumentCount + 8, sD = argumentCount + 9
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Desired length ")
+        code.localGet(1)
+        code.i64Const(14) // Int
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, " is less than zero.")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+        code.end()
+        // The logical UTF-16 count can differ from the legacy header's
+        // length word (for example, after slicing a non-ASCII String).
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "kk_string_length", 1)
+        code.localTee(need)
         code.localGet(1)
         code.op(WasmOpcode.i64GeS)
         code.openIf()
@@ -408,7 +425,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.return)
         code.end()
         code.localGet(1)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
+        code.localGet(need)
         code.op(WasmOpcode.i64Sub)
         code.localSet(need)
         code.localGet(2)
@@ -636,6 +653,17 @@ extension WasmRuntimeHelpers {
         let sepObj = argumentCount + 4, postObj = argumentCount + 5
         let truncObj = argumentCount + 6, tf = argumentCount + 7
         let mask = argumentCount + 8, limitL = argumentCount + 9
+        // Iterator methods, transforms and object rendering can execute user
+        // code. Stop at the first exception before consuming another element
+        // or overwriting the original thrown-channel value.
+        func returnIfThrown() {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         // `$default` forwarders append an Int mask (bit i → param i
         // defaulted); direct calls supply every argument, so treat the mask
         // as 0 when arity has no mask slot.
@@ -692,14 +720,32 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
         code.localSet(it)
+        returnIfThrown()
         code.i64Const(0)
         code.localSet(i)
         code.openBlock()
         code.openLoop()
         code.localGet(it)
         emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+        returnIfThrown()
         code.op(WasmOpcode.i64Eqz)
         code.brIf(1)
+        // Kotlin pulls one additional element to discover truncation. Its
+        // iterator side effects (and exceptions) precede the limit check,
+        // but the transform must not run for that discarded element.
+        code.localGet(it)
+        emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+        code.localSet(e)
+        returnIfThrown()
+        code.localGet(i)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64GtS)
+        code.openIf()
+        code.localGet(res)
+        code.localGet(sepObj)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.localSet(res)
+        code.end()
         code.localGet(limitL)
         code.i64Const(0)
         code.op(WasmOpcode.i64GeS)
@@ -715,18 +761,6 @@ extension WasmRuntimeHelpers {
         code.br(3)
         code.end()
         code.end()
-        code.localGet(i)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64GtS)
-        code.openIf()
-        code.localGet(res)
-        code.localGet(sepObj)
-        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-        code.localSet(res)
-        code.end()
-        code.localGet(it)
-        emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
-        code.localSet(e)
         code.localGet(res)
         code.localGet(tf)
         code.i64Const(0)
@@ -739,6 +773,7 @@ extension WasmRuntimeHelpers {
         code.localGet(tf)
         code.localGet(e)
         emitHelperCall(&code, ctx: ctx, "kk_function_invoke", 2)
+        returnIfThrown()
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
         code.elseBranch()
@@ -746,6 +781,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
         code.end()
+        returnIfThrown()
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         code.localSet(res)
         code.localGet(i)

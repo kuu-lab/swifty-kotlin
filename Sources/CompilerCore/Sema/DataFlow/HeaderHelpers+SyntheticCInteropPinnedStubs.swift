@@ -74,32 +74,39 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        registerSyntheticNativeMemberFunction(
-            named: "get",
-            ownerSymbol: pinnedSymbol,
-            receiverType: pinnedType,
-            parameters: [],
-            returnType: pinnedTypeParameterType,
-            typeParameterSymbols: [pinnedTypeParameterSymbol],
-            typeParameterUpperBoundsList: [[types.anyType]],
-            classTypeParameterCount: 1,
-            externalLinkName: "kk_pinned_get",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticNativeMemberFunction(
-            named: "unpin",
-            ownerSymbol: pinnedSymbol,
-            receiverType: pinnedType,
-            parameters: [],
-            returnType: types.unitType,
-            typeParameterSymbols: [pinnedTypeParameterSymbol],
-            typeParameterUpperBoundsList: [[types.anyType]],
-            classTypeParameterCount: 1,
-            externalLinkName: "kk_unpin_object",
-            symbols: symbols,
-            interner: interner
-        )
+        // The ordinary Pinned members own their runtime links when present.
+        // Keep the exact bare/partial-source fallback for each absent member.
+        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
+        if !bundledIndex.contains(ownerFQName: pinnedFQName, name: interner.intern("get"), arity: 0) {
+            registerSyntheticNativeMemberFunction(
+                named: "get",
+                ownerSymbol: pinnedSymbol,
+                receiverType: pinnedType,
+                parameters: [],
+                returnType: pinnedTypeParameterType,
+                typeParameterSymbols: [pinnedTypeParameterSymbol],
+                typeParameterUpperBoundsList: [[types.anyType]],
+                classTypeParameterCount: 1,
+                externalLinkName: "kk_pinned_get",
+                symbols: symbols,
+                interner: interner
+            )
+        }
+        if !bundledIndex.contains(ownerFQName: pinnedFQName, name: interner.intern("unpin"), arity: 0) {
+            registerSyntheticNativeMemberFunction(
+                named: "unpin",
+                ownerSymbol: pinnedSymbol,
+                receiverType: pinnedType,
+                parameters: [],
+                returnType: types.unitType,
+                typeParameterSymbols: [pinnedTypeParameterSymbol],
+                typeParameterUpperBoundsList: [[types.anyType]],
+                classTypeParameterCount: 1,
+                externalLinkName: "kk_unpin_object",
+                symbols: symbols,
+                interner: interner
+            )
+        }
     }
 
     func registerCInteropUsePinnedStub(

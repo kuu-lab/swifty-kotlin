@@ -86,7 +86,7 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.JVMMetadataMemberSignature
 
-namespace ParserProofs.Runtime.JVMMetadataStringsFFI
+namespace ParserProofs.Runtime.JVMMetadataStringTable
 
 open ParserProofs.JVMMetadataStrings
 
@@ -130,8 +130,7 @@ private def readRecords (input : Array Nat) (start count : Nat) : Option (List R
 -- Records carry range, predefined index, operation, substring and replacement pairs,
 -- and a length-prefixed UTF-8 literal. Optional words are biased by one so zero means absent.
 -- Output: a flag and a length-prefixed UTF-16 string per resolved name.
-@[export kswiftk_lean_jvm_metadata_strings_compute]
-def compute (input : Array Nat) : Option (Array Nat) := do
+private def compute (input : Array Nat) : Option (Array Nat) := do
   let rawCount ← input[0]?
   let recordCount ← input[1]?
   let (strings, offset) ← readRaw input rawCount
@@ -142,7 +141,35 @@ def compute (input : Array Nat) : Option (Array Nat) := do
       ((words.push (if name.replaceNestedSeparator then 1 else 0)).push name.units.size)
   ) #[]
 
-end ParserProofs.Runtime.JVMMetadataStringsFFI
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  names : Array UInt64
+
+-- @describe word ParserProofs.Runtime.JVMMetadataStringTable.run
+def run (input : Input) : Result :=
+  match compute (input.words.map UInt64.toNat) with
+  | some names => ⟨true, names.map UInt64.ofNat⟩
+  | none => ⟨false, #[]⟩
+
+end ParserProofs.Runtime.JVMMetadataStringTable
+
+namespace ParserProofs.Runtime.JVMMetadataPredefinedBound
+
+structure Input where
+  reserved : Bool
+
+structure Result where
+  maxUnits : UInt32
+
+-- @describe scalar ParserProofs.Runtime.JVMMetadataPredefinedBound.run
+def run (_input : Input) : Result :=
+  ⟨UInt32.ofNat ParserProofs.JVMMetadataStrings.predefinedStringMaxUnits⟩
+
+end ParserProofs.Runtime.JVMMetadataPredefinedBound
+
 
 /-
 Record-shaped JVM value-class method-name hash suffix for the generated scan

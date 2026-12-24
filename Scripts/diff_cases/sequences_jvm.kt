@@ -676,6 +676,29 @@ private fun case_sequence_selector_extrema() {
     for (m in 0..3) println(escapeSequenceSelectorExtrema(sequenceOf("escape", "other"), m))
 }
 
+private class NullableExtremaKey(val label: String, val rank: Int) {
+    override fun toString(): String = label
+}
+
+private fun caseSequenceComparatorNullableExtrema() {
+    val first = NullableExtremaKey("first", 2)
+    val second = NullableExtremaKey("second", 2)
+    val low = NullableExtremaKey("low", 1)
+    val data = listOf(first, second, low)
+    var trace = ""
+    val comparator: Comparator<NullableExtremaKey> = Comparator { a, b -> trace += "${a.label}:${b.label};"; a.rank.compareTo(b.rank) }
+    val biggest = data.asSequence().maxWithOrNull(comparator)
+    println("max=$biggest:${biggest === first}:$trace")
+    trace = ""
+    val smallest = data.asSequence().minWithOrNull(comparator)
+    println("min=$smallest:${smallest === low}:$trace")
+    trace = ""
+    println("empty=${emptySequence<NullableExtremaKey>().minWithOrNull(comparator)}:single=${sequenceOf(first).maxWithOrNull(comparator)}:$trace")
+    val nullable = sequenceOf("b", null, "a")
+    val order: Comparator<String?> = Comparator { a, b -> (a ?: "").compareTo(b ?: "") }
+    println("nullable=${nullable.minWithOrNull(order)}:${nullable.maxWithOrNull(order)}")
+}
+
 private fun case_sequence_sorted_descending() {
     println(sequenceOf(3, 1, 2, 1).sortedDescending().toList())
     println(sequenceOf("b", "a", "c").sortedDescending().toList())
@@ -761,6 +784,31 @@ private fun escapeFindLast(source: Sequence<Int>, visits: MutableList<Int>): Str
     }
     return "unexpected"
 }
+private fun escapeSequenceReduce(values: Sequence<Int>): Int {
+    values.reduce { acc, value -> if (value > 0) return value; acc + value }
+    return -1
+}
+
+private fun caseSequenceReductions() {
+    val values = sequenceOf(2, 3, 4)
+    var trace = ""
+    val actual: Number = values.reduce<Number, Int> { acc, v -> trace += "$acc:$v;"; acc.toInt() * 10 + v }
+    println("reduce=$actual:$trace")
+    val nullable: Sequence<Int?> = sequenceOf(null, 2, 3)
+    trace = ""
+    val reduced = nullable.reduceOrNull { acc, v -> trace += "$acc:$v;"; (acc ?: 0) + (v ?: 0) }
+    println("nullable=$reduced:$trace")
+    val single = sequenceOf(7)
+    val empty = emptySequence<Int>()
+    println("single=${single.reduce { _, _ -> error("unexpected") }}:empty=${empty.reduceOrNull { _, _ -> error("unexpected") }}")
+    try { empty.reduce { _, _ -> error("unexpected") } } catch (e: UnsupportedOperationException) { println("error=${e.message}") }
+    trace = ""
+    val folded = values.foldIndexed("seed") { i, acc, v -> trace += "$i:$acc:$v;"; "$acc|$i:$v" }
+    println("folded=$folded:$trace")
+    println("emptyFold=${empty.foldIndexed("init") { _, _, _ -> error("unexpected") }}")
+    println("escape=${escapeSequenceReduce(sequenceOf(-1, -2, 3, 4))}")
+}
+
 private fun case_sequence_inline_find_last() {
     val visits = mutableListOf<Int>()
     val values = sequenceOf(1, 2, 3, 4)
@@ -848,6 +896,31 @@ private fun case_sequence_toset() {
 
     val empty = emptySequence<Int>().toSet()
     println(empty)
+}
+
+private fun escapeSequenceFilterDestination(values: Sequence<Int>, destination: MutableList<Int>): Int {
+    values.filterTo(destination) { if (it > 0) return it; true }
+    return -1
+}
+
+private fun caseSequenceFilterDestinations() {
+    val source = listOf(3, null, 2, 3)
+    var trace = ""
+    val dest = mutableListOf<Any?>(0)
+    val filtered = source.asSequence().filterTo(dest) { trace += "$it;"; it != null }
+    println("filter=$dest:${filtered === dest}:$trace")
+    val inverse = linkedSetOf<Any?>(0)
+    trace = ""
+    val excluded = source.asSequence().filterNotTo(inverse) { trace += "$it;"; it == null }
+    println("inverse=$inverse:${excluded === inverse}:$trace")
+    val necessary = mutableListOf<Any>(0)
+    val nonnull = source.asSequence().filterNotNullTo(necessary)
+    println("nonnull=$necessary:${nonnull === necessary}")
+    val empty = emptySequence<Int>()
+    println("empty=${empty.filterTo(dest) { error("unexpected") } === dest}:$dest")
+    val escape = mutableListOf<Int>()
+    val escaped = escapeSequenceFilterDestination(sequenceOf(-1, 2, 4), escape)
+    println("escape=$escaped:$escape")
 }
 
 private fun case_sequence_windowed() {
@@ -975,6 +1048,25 @@ private fun case_sequence_views_laziness_and_once() {
     println(rejectSecond(shortOnce))
 }
 
+private class GroupingSequenceTrace : Sequence<String> {
+    var trace = ""
+    override fun iterator(): Iterator<String> {
+        trace += "iterator;"
+        return listOf("ab", "c", "de").iterator()
+    }
+}
+
+private fun caseSequenceGroupingBy() {
+    val source = GroupingSequenceTrace()
+    var keys = ""
+    val grouped = source.groupingBy { value -> keys += "$value;"; value.length }
+    println("before=${source.trace}:$keys")
+    println("counts=${grouped.eachCount()}:${source.trace}:$keys")
+    println("again=${grouped.eachCount()}:${source.trace}:$keys")
+    val empty = emptySequence<String>().groupingBy { error("unexpected") }
+    println("empty=${empty.eachCount()}")
+}
+
 private fun case_sequence_materialization() {
     val source: Sequence<String?> = sequenceOf("b", null, "a", "b")
     val list = source.toMutableList()
@@ -1035,6 +1127,8 @@ fun main() {
     case_sequence_identity_view()
     println("[sequence_scalar_terminals]")
     case_sequence_scalar_terminals()
+    println("[sequence_grouping_by]")
+    caseSequenceGroupingBy()
     println("[sequence_materialization]")
     case_sequence_materialization()
     println("[sequence_views_laziness_and_once]")
@@ -1097,6 +1191,8 @@ fun main() {
     case_sequence_sorted_by_descending()
     println("[sequence_selector_extrema]")
     case_sequence_selector_extrema()
+    println("[sequence_comparator_nullable_extrema]")
+    caseSequenceComparatorNullableExtrema()
     println("[sequence_sorted_descending]")
     case_sequence_sorted_descending()
     println("[sequence_sum]")
@@ -1105,6 +1201,8 @@ fun main() {
     case_sequence_sumby()
     println("[sequence_inline_aggregates]")
     case_sequence_inline_aggregates()
+    println("[sequence_reductions]")
+    caseSequenceReductions()
     println("[sequence_inline_find_last]")
     case_sequence_inline_find_last()
     println("[sequence_take]")
@@ -1123,6 +1221,8 @@ fun main() {
     case_sequence_tomutableset()
     println("[sequence_toset]")
     case_sequence_toset()
+    println("[sequence_filter_destinations]")
+    caseSequenceFilterDestinations()
     println("[sequence_windowed]")
     case_sequence_windowed()
     println("[sequence_observation]")

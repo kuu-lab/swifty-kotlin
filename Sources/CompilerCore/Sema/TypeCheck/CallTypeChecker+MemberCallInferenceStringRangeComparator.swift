@@ -27,13 +27,6 @@ extension CallTypeChecker {
             }
         }
 
-        let stringHOFReceiverType = request.safeCall
-            ? request.sema.types.makeNonNullable(receiverType)
-            : receiverType
-        if let boundType = tryInferStringHOF(request, receiverType: stringHOFReceiverType, locals: &locals) {
-            return boundType
-        }
-
         prepareComparatorMemberCall(request, receiverType: receiverType, locals: &locals)
         return nil
     }
