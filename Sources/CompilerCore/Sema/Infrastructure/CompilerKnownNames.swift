@@ -1550,7 +1550,6 @@ package struct KnownCompilerNames {
         mapMembers = Set([
             "iterator",
             "filter",
-            "getOrElse",
             "getOrPut",
             "putAll",
         ].map { interner.intern($0) })
