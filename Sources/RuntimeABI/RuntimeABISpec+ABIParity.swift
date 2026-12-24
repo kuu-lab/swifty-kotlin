@@ -49,7 +49,7 @@ public extension RuntimeABISpec {
         abiParity.th("__kk_cancellable_continuation_resume", "handle result callback outThrown", ret: .void),
         abiParity.th("__kk_cancellable_continuation_cancel", "handle cause"),
         abiParity.th("__kk_cancellable_continuation_invoke_on_cancellation", "handle handler outThrown", ret: .void),
-        abiParity.th("__kk_cancellable_continuation_try_resume", "handle result idempotent"),
+        abiParity.nt("__kk_cancellable_continuation_try_resume", "handle result idempotent"),
         abiParity.th("__kk_cancellable_continuation_complete_resume", "handle token outThrown", ret: .void),
         abiParity.th("__kk_cancellable_continuation_get_result", "handle outThrown"),
         abiParity.th("__kk_coroutine_continuation_context", "continuation outThrown"),
