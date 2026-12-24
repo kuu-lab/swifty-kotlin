@@ -1,10 +1,18 @@
+extension SemaModule {
+    func overloadBundledMemberExists(_ key: BundledMemberKey) -> Bool {
+        let present = bundledIndex.contains(key)
+        symbols.recordOverloadBundledMemberRead(key, present: present)
+        return present
+    }
+}
+
 extension OverloadResolver {
     func javaCheckedListCall(
         _ call: CallExpr, symbol: SemanticSymbol, signature: FunctionSignature, ctx: SemaModule
     ) -> CallExpr {
         guard let interner = ctx.interner,
               symbol.fqName == KnownCompilerNames(interner: interner).javaUtilCollectionsCheckedListFQName,
-              ctx.bundledIndex.contains(ownerFQName: Array(symbol.fqName.dropLast()), name: symbol.name, arity: 2),
+              ctx.overloadBundledMemberExists(BundledMemberKey(ownerFQName: Array(symbol.fqName.dropLast()), name: symbol.name, arity: 2)),
               signature.parameterTypes.count == 2, call.args.count == 2,
               case let .classType(parameter) = ctx.types.kind(of: signature.parameterTypes[0]),
               let mutableList = ctx.symbols.lookup(fqName: ["kotlin", "collections", "MutableList"].map(interner.intern)),
