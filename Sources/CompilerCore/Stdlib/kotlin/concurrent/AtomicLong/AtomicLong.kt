@@ -31,6 +31,15 @@ public class AtomicLong private constructor() {
     public fun getAndAdd(delta: Long): Long =
         __kkAtomicLongFetchAndAdd(delta)
 
+    public fun fetchAndAdd(delta: Long): Long =
+        __kkAtomicLongFetchAndAdd(delta)
+
+    public fun fetchAndIncrement(): Long =
+        __kkAtomicLongFetchAndAdd(1L)
+
+    public fun fetchAndDecrement(): Long =
+        __kkAtomicLongFetchAndAdd(-1L)
+
     public fun getAndDecrement(): Long =
         getAndAdd(-1L)
 

@@ -431,6 +431,101 @@ struct AtomicLongSourceMigrationTests {
         #expect(calls.allSatisfy { sema.bindings.stdlibSpecialCallKind(for: $0) == nil })
     }
 
+    @Test(arguments: [false, true])
+    func legacyNumericFetchOperationsUseOrdinaryMembersWhenBundled(hasBundledSource: Bool) throws {
+        let path = "legacy-numeric-atomic-fetch.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let aliasSource = hasBundledSource ? """
+            import kotlin.concurrent.fetchAndAdd as aliasAdd
+            import kotlin.concurrent.fetchAndIncrement as aliasIncrement
+            import kotlin.concurrent.fetchAndDecrement as aliasDecrement
+            fun intAliases(a: AtomicInt): Int {
+                a.aliasAdd(delta = 1)
+                a.aliasIncrement()
+                return a.aliasDecrement()
+            }
+            fun longAliases(a: AtomicLong): Long {
+                a.aliasAdd(delta = 1L)
+                a.aliasIncrement()
+                return a.aliasDecrement()
+            }
+            """ : ""
+        let source = """
+            import kotlin.concurrent.AtomicInt
+            import kotlin.concurrent.AtomicLong
+            \(aliasSource)
+            fun intFetch(a: AtomicInt): Int {
+                a.fetchAndAdd(delta = 1)
+                a.fetchAndIncrement()
+                return a.fetchAndDecrement()
+            }
+            fun longFetch(a: AtomicLong): Long {
+                a.fetchAndAdd(delta = 1L)
+                a.fetchAndIncrement()
+                return a.fetchAndDecrement()
+            }
+            """
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            for relative in [
+                "AtomicInt/AtomicInt.kt",
+                "AtomicLong/AtomicLong.kt",
+                "AtomicMigration.kt",
+            ] {
+                let file = root.appendingPathComponent("Sources/CompilerCore/Stdlib/kotlin/concurrent/" + relative)
+                _ = ctx.sourceManager.addFile(path: "bundled/" + relative, contents: try Data(contentsOf: file), origin: .bundledStdlib)
+            }
+        }
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let package = ["kotlin", "concurrent"].map(ctx.interner.intern)
+        for (name, alias, labels) in [
+            ("fetchAndAdd", "aliasAdd", ["delta"]),
+            ("fetchAndIncrement", "aliasIncrement", []),
+            ("fetchAndDecrement", "aliasDecrement", []),
+        ] {
+            var expectedMembers: Set<SymbolID> = []
+            for (className, type) in [("AtomicInt", sema.types.intType), ("AtomicLong", sema.types.longType)] {
+                let fqName = package + [ctx.interner.intern(className)]
+                let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+                let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)])
+                    .filter { sema.symbols.symbol($0)?.kind == .function }
+                let member = try #require(members.count == 1 ? members.first : nil)
+                #expect(sema.symbols.parentSymbol(for: member) == owner)
+                #expect(sema.symbols.isSourceBackedSymbol(member) == hasBundledSource)
+                #expect(sema.symbols.isSyntheticStubSymbol(member) == !hasBundledSource)
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                #expect(signature.parameterTypes == Array(repeating: type, count: labels.count))
+                #expect(signature.returnType == type)
+                #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+                expectedMembers.insert(member)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            #expect(Set(calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }) == expectedMembers)
+            if hasBundledSource {
+                let aliases = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                    .filter { isUserSourceExpr($0, in: ctx) }
+                #expect(aliases.count == 2)
+                var chosenAliases: Set<SymbolID> = []
+                for call in aliases {
+                    let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                    #expect(!expectedMembers.contains(chosen))
+                    #expect(sema.symbols.symbol(chosen)?.fqName == package + [ctx.interner.intern(name)])
+                    #expect(sema.symbols.isSourceBackedSymbol(chosen))
+                    chosenAliases.insert(chosen)
+                }
+                #expect(chosenAliases.count == 2)
+            }
+        }
+    }
+
     @Test
     func testAtomicLongConstructorIsSourceBackedAtCanonicalPackage() throws {
         let ctx = try semaContext(from: """
