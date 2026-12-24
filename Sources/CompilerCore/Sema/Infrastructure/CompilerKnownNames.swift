@@ -1576,7 +1576,6 @@ package struct KnownCompilerNames {
             "iterator",
             "filter",
             "toList",
-            "plus",
             "getOrElse",
             "containsKey",
             "getValue",
@@ -1856,10 +1855,6 @@ package struct KnownCompilerNames {
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
             "flatMap",
-            "any",
-            "all",
-            "none",
-            "count",
             "indices",
             "lastIndex",
             "withIndex",
@@ -2057,7 +2052,6 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "collectLatest",
-            "toList",
             "first",
             "single",
             "transform",
