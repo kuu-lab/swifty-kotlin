@@ -982,6 +982,50 @@ extension CallTypeChecker {
         return resolved
     }
 
+    /// Build identical dispatch/context evidence for applicability probes and final binding.
+    func preparedResolverCall(
+        candidates: [SymbolID],
+        args: [CallArgument],
+        argTypes: [TypeID],
+        range: SourceRange,
+        calleeName: InternedString,
+        explicitTypeArgs: [TypeID],
+        typeAliasConstructor: TypeAliasConstructorContext? = nil,
+        bindsObjectDispatchReceiver: Bool = false,
+        additionalDispatchReceiverTypes: [TypeID] = [],
+        additionalBoundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
+        preparedArgs: [CallArg]? = nil,
+        ctx: TypeInferenceContext
+    ) -> CallExpr {
+        let resolvedArgs = preparedArgs ?? zip(args, argTypes).map { argument, type in
+            let literal = integerArgumentValues(argument.expr, ctx: ctx)
+            return CallArg.source(
+                argument, type: type, callRange: range, ast: ctx.ast,
+                signedIntegerLiteral: literal.signed,
+                unsignedIntegerLiteral: literal.unsigned
+            )
+        }
+        return CallExpr(
+            range: range,
+            calleeName: calleeName,
+            args: resolvedArgs,
+            explicitTypeArgs: explicitTypeArgs,
+            dispatchReceiverTypes: additionalDispatchReceiverTypes
+                + importedObjectDispatchReceiverTypes(named: calleeName, candidates: candidates, ctx: ctx)
+                + ctx.implicitReceiverMemberLookupEntries().map {
+                    resolvedBuilderInferenceType($0.type, ctx: ctx)
+                },
+            boundObjectDispatchReceiverCandidates: additionalBoundObjectDispatchReceiverCandidates.union(
+                bindsObjectDispatchReceiver
+                ? importedObjectDispatchReceiverCandidates(named: calleeName, candidates: candidates, ctx: ctx)
+                : []
+            ),
+            typeAliasConstructor: typeAliasConstructor,
+            elvisLhsExpectedTypeHint: ctx.isElvisBranchExpectedTypeHint,
+            elvisRhsCallResultTypeHint: ctx.elvisRhsCallResultTypeHint
+        )
+    }
+
     func resolveCallRespectingLambdaReturnTypeImpl(
         candidates originalCandidates: [SymbolID],
         args: [CallArgument],
@@ -1012,24 +1056,14 @@ extension CallTypeChecker {
             )
         }
         func makeCall(for candidates: [SymbolID]) -> CallExpr {
-            CallExpr(
-                range: range,
-                calleeName: calleeName,
-                args: resolvedArgs,
-                explicitTypeArgs: explicitTypeArgs,
-                dispatchReceiverTypes: additionalDispatchReceiverTypes
-                    + importedObjectDispatchReceiverTypes(named: calleeName, candidates: candidates, ctx: ctx)
-                    + ctx.implicitReceiverMemberLookupEntries().map {
-                        resolvedBuilderInferenceType($0.type, ctx: ctx)
-                    },
-                boundObjectDispatchReceiverCandidates: additionalBoundObjectDispatchReceiverCandidates.union(
-                    bindsObjectDispatchReceiver
-                    ? importedObjectDispatchReceiverCandidates(named: calleeName, candidates: candidates, ctx: ctx)
-                    : []
-                ),
+            preparedResolverCall(
+                candidates: candidates, args: args, argTypes: argTypes, range: range,
+                calleeName: calleeName, explicitTypeArgs: explicitTypeArgs,
                 typeAliasConstructor: typeAliasConstructor,
-                elvisLhsExpectedTypeHint: ctx.isElvisBranchExpectedTypeHint,
-                elvisRhsCallResultTypeHint: ctx.elvisRhsCallResultTypeHint
+                bindsObjectDispatchReceiver: bindsObjectDispatchReceiver,
+                additionalDispatchReceiverTypes: additionalDispatchReceiverTypes,
+                additionalBoundObjectDispatchReceiverCandidates: additionalBoundObjectDispatchReceiverCandidates,
+                preparedArgs: resolvedArgs, ctx: ctx
             )
         }
 

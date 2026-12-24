@@ -4,6 +4,21 @@
 
 fun apply(f: (String) -> Unit) { f("x") }
 
+private fun casePrivateJvmTextInlineBodies() {
+    val text: CharSequence = StringBuilder("ab😀a")
+    val empty: CharSequence = ""
+    println(text.flatMapIndexed { index, char -> if (char == 'a') listOf(index, char.code) else emptyList() })
+    println(empty.flatMapIndexed { index, char -> listOf(index, char.code) })
+    println(text.find { it != 'a' })
+    println(text.find { it == 'z' })
+    println(text.findLast { it != 'a' }?.code)
+    println(empty.findLast { true })
+    println(text.count())
+    println(buildString { append('界'); append(text.count()) })
+    println(buildString(capacity = 2) { append("ab"); append(text.find { it == 'b' }) })
+    try { buildString(-1) { append('x') } } catch (_: NegativeArraySizeException) { println("negative capacity") }
+}
+
 private val noReflectTextRows = mutableListOf<String>()
 
 private fun <T> observeNoReflectText(value: T) {
@@ -52,6 +67,20 @@ private fun caseTextCallableReferencesWithoutReflect() {
         "hel", "ABC", "a", "[x]", "[    x]", "[x]",
         "[12]", "  7", "a|ab", "true", "function trimIndent (Kotlin reflection is not available)"
     ))
+    casePrivateJvmTextInlineBodies()
+}
+
+private fun caseCharSequencePredicateSearchWithoutReflect() {
+    val text: CharSequence = StringBuilder("abcb")
+    val first: (CharSequence, (Char) -> Boolean) -> Char = CharSequence::first
+    val last: ((Char) -> Boolean) -> Char? = text::lastOrNull
+    val single: (CharSequence, (Char) -> Boolean) -> Char? = CharSequence::singleOrNull
+    println(first(text) { it == 'b' })
+    println(last { it == 'x' })
+    println(single(text) { it == 'b' })
+    println(text.indexOfFirst { it == 'b' })
+    println(text.indexOfLast { it == 'b' })
+    try { text.single { it == 'b' } } catch (e: IllegalArgumentException) { println(e.message) }
 }
 
 private var capturedReceiverEvaluations = 0
@@ -78,9 +107,55 @@ private fun casePrivateExtensionReferencesWithoutReflect() {
     println(unbound.name)
 }
 
+private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
+    val text: CharSequence = StringBuilder("abc")
+    val right: (CharSequence, String, (Char, String) -> String) -> String = CharSequence::foldRight
+    val nullable: ((Char, Char) -> Char) -> Char? = text::reduceOrNull
+    println(text.foldIndexed("") { index, value, c -> value + index + c })
+    println(right(text, "!") { c, value -> c + value })
+    println(nullable { _, c -> c })
+    println(text.reduceRightIndexed { index, c, value -> if (index == 0) c else value })
+    println("".reduceRightOrNull { _, _ -> 'x' })
+}
+
+private class MappingInput : CharSequence {
+    var lengthReads = 0
+        private set
+
+    override val length: Int
+        get() {
+            lengthReads++
+            return 1
+        }
+
+    override fun get(index: Int): Char = 'x'
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = "x"
+}
+
+private fun caseCharSequenceMappingWithoutReflect() {
+    val text: CharSequence = StringBuilder("a😀")
+    val bound: ((Int, Char) -> String?) -> List<String> = text::mapIndexedNotNull
+    val unbound: (CharSequence, (Char) -> String) -> List<String> = CharSequence::map
+    println(bound { i, c -> if (c == '\uD83D') null else i.toString() })
+    println(unbound(text) { c -> if (c == '\uDE00') "low" else "other" })
+    println(text.mapIndexed { index, c -> if (c == 'a') index else -index })
+    println(text.mapNotNull { c -> if (c == 'a') "first" else null })
+    println("".mapNotNull { c -> c })
+    val sized = MappingInput()
+    val unsized = MappingInput()
+    println(sized.map { sized.lengthReads })
+    println(unsized.mapNotNull { unsized.lengthReads })
+}
+
 fun main() {
     println("[text_callable_references_without_reflect]")
     caseTextCallableReferencesWithoutReflect()
+    println("[char_sequence_predicate_search_without_reflect]")
+    caseCharSequencePredicateSearchWithoutReflect()
     println("[private_extension_references_without_reflect]")
     casePrivateExtensionReferencesWithoutReflect()
+    println("[char_sequence_folds_and_reductions_without_reflect]")
+    caseCharSequenceFoldsAndReductionsWithoutReflect()
+    println("[char_sequence_mapping_without_reflect]")
+    caseCharSequenceMappingWithoutReflect()
 }
