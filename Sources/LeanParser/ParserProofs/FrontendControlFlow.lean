@@ -2697,6 +2697,12 @@ def selectInput
     if isNegated != 0 then 32 else 16
   else 0
 
+theorem selectInputFitsByte
+    (conditionKind conditionValue conditionTypeIsBoolean checksSubject hasTargetType isNegated isGuarded : Nat) :
+    selectInput conditionKind conditionValue conditionTypeIsBoolean checksSubject hasTargetType isNegated isGuarded < 256 := by
+  unfold selectInput
+  repeat' first | split | omega
+
 theorem guardedCoverageIsIgnored
     (conditionKind conditionValue conditionTypeIsBoolean checksSubject hasTargetType isNegated isGuarded : Nat)
     (hGuarded : isGuarded != 0) :
