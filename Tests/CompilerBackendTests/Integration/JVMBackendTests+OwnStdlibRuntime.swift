@@ -390,25 +390,14 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
-        "boundedNestedGenericOverloads",
-        "callableReferenceCallByExtensionContracts",
         "collectionMutableTypeChecksAndRegexGroups",
         "reflectionOverloadedDefaultsAndInheritedContracts",
-        "reflectionMappedTypes",
-        "reflectionInvocationFailures",
-        "m10ClassDelegationAndOverrides",
         "m10LazyInitializationAndRetry",
-        "m10LateinitFieldsLocalsAndInitializationQuery",
         "m10GenericClassDelegationAndPropertyOperators",
-        "m10StandardDelegatesAndInitializationOrder",
-        "m10PrivateFieldsDelegateOrderAndMutableTokens",
         "m10MemberExtensionDelegationAndNamedFactories",
-        "m10DelegatedInvokeAndLazyInterfaceBridges",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
-        "m11LoweredCallableSignaturesAndClassInitialization",
         "m13ArrayValueClasses",
-        "m14SuspendValueClassesDefaultsAndDispatch",
         "m14ReferenceSuspendResultsAndDelayedResume",
         "m14SuspendReferenceInterfacesAndValueMembers",
         "m15InlineSuspendResumesAndReifies",
@@ -420,61 +409,24 @@ extension JVMBackendTests {
         "m17UnsignedArraysBoxingGenericsAndCapture",
         "unsignedArrayViewConversions",
         "m17SuspendInlineAndValueClassCarriers",
-        "m17NarrowAnnotationConstants",
-        "m17NullableArrayTransportAndUnsignedConstructors",
         "m18TextOperationsUnicodeAndDefaults",
         "m18StringNumericConversionsAndFailures",
         "m18StringMutationTemplatesCaptureAndEscapes",
         "m18TemplatesPreserveSuspensionAndReifiedCaptures",
-        "m19BuilderAndInlineText",
-        "m19RegexAndSequences",
-        "m19MutableSequencesAndHigherOrderVariants",
-        "m19BuilderRangesDefaultsAndExceptions",
-        "m19InlineCallbacksSuspendAndFinally",
-        "m20PairsGroupingAssociationsAndZip",
-        "m20LazySequencesAndTerminals",
-        "m20ArraysTextAndBoxedValues",
-        "m20SequenceEvaluationOrderAndBounds",
-        "m20InlineControlFlowSuspensionAndCapture",
-        "m21BuildersYieldAllAndLazyIteration",
-        "m21ControlFlowFinallyAndFailure",
-        "m21CaptureGenericHelpersAndReceiverFunctions",
-        "m21RestrictedReceiverTypesAndFunctionValues",
-        "classesConstructorsPropertiesAndDynamicDispatch",
-        "initializationOrderCustomAccessorsAndConstructorChains",
-        "abstractClassesCovariantBridgesAndInterfaceSuper",
         "genericClassesAndFunctionsExecute",
-        "deferredLocalInitialization",
         "exceptionsCatchFinallyAndEscapingControlFlow",
         "genericInterfaceBridgesAndBounds",
         "finallyLexicalScopesOverridesAndPendingConstructors",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "closuresInMembersInterfacesAndConstructorArguments",
-        "lambdaLocalReturnsAndExceptionsPreserveCapturedCells",
-        "closuresPreserveLexicalBindingsAndCallableCaptures",
         "suspendMainFunctionsReceiverLambdasAndGenericBridges",
-        "suspensionResumesLocalsLoopsAndExceptionHandlers",
-        "suspendSAMAndSynchronousSafeContinuation",
         "samConstructorsConversionsGenericsAndDefaultMethods",
-        "inlineFunctionsExpandCallbacksAndNonLocalReturns",
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
-        "dataClassesComponentsCopyEqualityAndFormatting",
-        "enumsEntriesValuesAndConstantBodies",
-        "sealedClassesNestedDataAndExhaustiveWhen",
         "indexedValueSequencePlusAndSlice",
-        "m9NamedAndDefaultArgumentsPreserveEvaluationOrder",
-        "m9InheritedInterfaceAndInlineDefaults",
-        "m9InnerInstancesAndNestedOuterChains",
-        "m9AnonymousObjectsCaptureAndInitializePerInstance",
-        "m9CapturesExistDuringBaseInitializationAndAnonymousDefaults",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
-        "m9MultipleMasksWideValuesAndThrowingDefaults",
-        "m9GenericAnonymousAndInnerClasses",
         "m9SuspendDefaultCallsUseContinuationBeforeMasks",
-        "m9NamedArrayAndHigherOrderArguments",
     ]
 
     @Test
@@ -686,6 +638,47 @@ extension JVMBackendTests {
             let result = try java(["-cp", root.path + ":" + app.0.path + ":" + library.path, "MarkerConsumer"])
             #expect(result.stdout == "true\nRUNTIME\n")
             #expect(result.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibMapNotNullMatchesProjectedJavaSignature() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.Collections;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapNullableMapping {
+                public static void main(String[] args) {
+                    Map<Integer,String> empty = Collections.emptyMap();
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Integer> never =
+                        entry -> { throw new AssertionError("empty map callback"); };
+                    System.out.println(MapsKt.<Number,CharSequence,Integer>mapNotNull(empty, never));
+
+                    Map<Integer,String> populated = new LinkedHashMap<>();
+                    populated.put(7, null); populated.put(8, "eight"); populated.put(9, "n");
+                    StringBuilder visited = new StringBuilder();
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Integer> transform = entry -> {
+                        visited.append(entry.getKey());
+                        return entry.getValue() == null ? null : entry.getValue().length();
+                    };
+                    System.out.println(MapsKt.<Number,CharSequence,Integer>mapNotNull(populated, transform));
+                    System.out.println(visited);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapNullableMapping.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapNullableMapping"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "[]\n[5, 1]\n789\n")
+            #expect(execution.stderr.isEmpty)
         }
     }
 

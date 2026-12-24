@@ -104,16 +104,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state
         )
 
-        if rewriteSequenceVirtualCall(
-            symbol: symbol,
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module, lookup: lookup,
-            context: context,
-            state: &state,
-            loweredBody: &loweredBody
-        ) { return true }
-
         if rewriteListHOFVirtualCall(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, origCanThrow: origCanThrow,
@@ -193,14 +183,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state, loweredBody: &loweredBody
         ) { return true }
 
-        if rewriteZipUnzipAndIndexedHOF(
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module, lookup: lookup,
-            state: &state, loweredBody: &loweredBody
-        ) { return true }
-
-        if rewriteCountFirstLastFoldReduceHOF(
+        if rewriteZipAndIndexedHOF(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, origCanThrow: origCanThrow,
             origThrownResult: origThrownResult, module: module, lookup: lookup,
@@ -351,37 +334,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
         let module = context.module
         let lookup = context.lookup
 
-        if callee == lookup.toCollectionName {
-            guard arguments.count == 1 else {
-                return false
-            }
-
-            let destID = arguments[0]
-            let kkName: InternedString
-            if state.listExprIDs.contains(receiver.rawValue) {
-                kkName = lookup.kkCollectionToCollectionName
-            } else if state.sequenceExprIDs.contains(receiver.rawValue) {
-                kkName = lookup.kkSequenceToCollectionName
-            } else {
-                return false
-            }
-            let hofResult = emitHOFCall(
-                kkName: kkName,
-                receiver: receiver,
-                arguments: [destID],
-                result: result,
-                origCanThrow: false,
-                origThrownResult: nil,
-                module: module,
-                loweredBody: &loweredBody
-            )
-            if let result, state.listExprIDs.contains(destID.rawValue) {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-            }
-            return true
-        }
-
         guard callee == lookup.mapToName || callee == lookup.flatMapToName
             || callee == lookup.mapNotNullToName || callee == lookup.mapIndexedToName
             || callee == lookup.mapIndexedNotNullToName
@@ -488,7 +440,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
         return true
     }
 
-    private func rewriteZipUnzipAndIndexedHOF(
+    private func rewriteZipAndIndexedHOF(
         callee: InternedString,
         receiver: KIRExprID,
         arguments: [KIRExprID],
@@ -600,75 +552,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
 
-        if callee == lookup.unzipName, arguments.isEmpty {
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: lookup.kkListUnzipName, arguments: [receiver], result: hofResult, canThrow: false))
-            if let result {
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-
         return false
-    }
-
-    private func rewriteCountFirstLastFoldReduceHOF(
-        callee: InternedString,
-        receiver: KIRExprID,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        origCanThrow: Bool,
-        origThrownResult: KIRExprID?,
-        module: KIRModule,
-        lookup: CollectionLiteralLookupTables,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        guard state.listExprIDs.contains(receiver.rawValue) else { return false }
-
-        if callee == lookup.partitionName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: lookup.kkListPartitionName, receiver: receiver, arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
-            )
-            return true
-        }
-
-        return false
-    }
-
-    func supportsIterableWindowedTransformReceiver(
-        receiver: KIRExprID,
-        context: VirtualCallRewriteContext,
-        listExprIDs: Set<Int32>,
-        setExprIDs: Set<Int32>,
-        arrayExprIDs: Set<Int32>
-    ) -> Bool {
-        let raw = receiver.rawValue
-        if listExprIDs.contains(raw) || setExprIDs.contains(raw) || arrayExprIDs.contains(raw) {
-            return true
-        }
-        guard let sema = context.sema,
-              let typeID = context.module.arena.exprType(receiver)
-        else {
-            return false
-        }
-        guard let (_, symbol) = resolveClassTypeSymbol(typeID, sema: sema),
-              let simpleName = symbol.fqName.last
-        else {
-            return false
-        }
-        switch context.interner.resolve(simpleName) {
-        case "Iterable", "Collection", "MutableCollection":
-            return true
-        default:
-            return false
-        }
     }
 
     private func classifyReceiverByStaticType(
@@ -706,9 +590,8 @@ extension CollectionVirtualCallRewriteLoweringPass {
         case .sequence:
             // RF-LOWER-STATE-009: the static type alone does not confirm a
             // RuntimeSequenceBox — see Classification.sequence's doc. Do not
-            // insert into `sequenceExprIDs`, which +VirtualCallRewrite+Sequence.swift
-            // reads as "confirmed runtime box" to decide whether to rewrite
-            // to a `kk_sequence_*` bridge.
+            // insert into `sequenceExprIDs`: direct-call lowering treats that
+            // set as evidence of a runtime box, not just a Sequence type.
             state.sequenceTypeExprIDs.insert(raw)
         case .string:
             break

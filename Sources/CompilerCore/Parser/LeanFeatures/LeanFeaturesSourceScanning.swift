@@ -333,15 +333,14 @@ enum LeanByteScanResult<Value> {
 }
 
 extension LeanParser {
-    private typealias ScanUnicodeEscape = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
+    private static let unicodeEscapeScalar = LexerUnicodeEscapeScalar(resolve: resolveFeatureSymbol)
 
-    private static let scanUnicodeEscapeEntry = featureSymbol(
-        "kswiftk_lean_parser_scan_unicode_escape", as: ScanUnicodeEscape.self
-    )
     static func scanUnicodeEscape(_ input: LeanLexerByteSlice) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
-        guard let scan = scanUnicodeEscapeEntry else { return decodeUnicodeEscapeScanResult(nil) }
-        let result = scan(input.count, input.first, input.second, input.third, input.fourth, input.fifth)
-        return decodeUnicodeEscapeScanResult(result)
+        let result = unicodeEscapeScalar?.call(LexerUnicodeEscapeInput(
+            count: input.count, first: input.first, second: input.second,
+            third: input.third, fourth: input.fourth, fifth: input.fifth
+        ))
+        return decodeUnicodeEscapeScanResult(result.map { UInt64($0.encoded) })
     }
 
     static func decodeUnicodeEscapeScanResult(
