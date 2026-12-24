@@ -33,7 +33,7 @@ struct BareGenericCastTests {
         fun nullable(x: Base<Int, String>?) = x as Child?
         fun explicit(x: Base<Int, String>) = x as Child<Int, String>
         fun projected(x: Base<Int, String>) = x as Child<*, *>
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -100,7 +100,7 @@ struct BareGenericCastTests {
         let ctx = try semaContext(from: """
         class Box<T>(val value: T)
         fun probe(x: Any) = x as Box
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let cast = try #require(firstExprID(in: ast) { id, expr in
@@ -132,7 +132,7 @@ struct BareGenericCastTests {
             finishRemove(next)
             finishRemove(removed)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
