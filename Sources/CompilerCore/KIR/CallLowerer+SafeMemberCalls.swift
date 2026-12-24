@@ -213,8 +213,7 @@ extension CallLowerer {
         // KClass handles are runtime boxes with no source itable, so member
         // calls reached through `?.` must use the same runtime registry
         // bridges as the non-safe-call path in `lowerMemberCallExpr`.
-        if CallLowerer.kclassMembers.contains(calleeStr),
-           calleeStr != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner),
+        if shouldLowerKClassReflectionMember(exprID, memberName: calleeStr, sema: sema, interner: interner),
            isKClassReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
             let callLabel = driver.ctx.makeLoopLabel()
@@ -987,6 +986,22 @@ extension CallLowerer {
             instructions: &instructions.instructions
         ) {
             instructions.append(.copy(from: enumProperty, to: result))
+            instructions.append(.label(endLabel))
+            return result
+        }
+
+        if args.isEmpty,
+           let bridge = checkedCollectionSizeGetter(
+               sema.bindings.identifierSymbol(for: exprID)
+                   ?? sema.bindings.callBindings[exprID]?.chosenCallee,
+               receiverType: sema.bindings.exprTypes[receiverExpr],
+               sema: sema, interner: interner
+           )
+        {
+            emitThrowingCall(callee: bridge, arg: loweredReceiverID, result: memberResult, into: &instructions.instructions)
+            if memberResult != result {
+                instructions.append(.copy(from: memberResult, to: result))
+            }
             instructions.append(.label(endLabel))
             return result
         }

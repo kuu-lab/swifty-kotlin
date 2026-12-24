@@ -396,7 +396,7 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = receiverTypeOverride ?? sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if chosenCallee == nil,
-           let compatibilityCallee = sequenceReceiverOnlyCompatibilityCallee(
+           let compatibilityCallee = sequenceNonthrowingCompatibilityCallee(
                memberName: fallback, receiverExpr: receiverExpr, receiverType: receiverType,
                sourceArgumentCount: callArgumentCount, sema: sema, interner: interner
            )
@@ -482,10 +482,6 @@ extension CallLowerer {
                     return interner.intern("kk_worker_execute")
                 case "executeAfter":
                     return interner.intern("kk_worker_execute_after")
-                case "park":
-                    return interner.intern("kk_worker_park")
-                case "platformThreadId":
-                    return interner.intern("kk_worker_platform_thread_id")
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:
@@ -570,7 +566,17 @@ extension CallLowerer {
                    ) {
                     return interner.intern(externalLinkName)
                 }
-                if let collectionProperty = unresolvedCollectionMemberCallee(
+                // A compiled Kotlin array method has a link from library
+                // metadata, not an unresolved runtime-backed member name.
+                let hasCompiledArrayMethod = callArgumentCount == 0
+                    && sema.symbols.symbol(chosenCallee)?.kind == .function
+                    && sema.symbols.isSourceBackedSymbol(chosenCallee)
+                    && Self.isSourceBackedLinkName(externalLinkName)
+                    && isConcreteArrayLikeType(
+                        sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+                    )
+                if !hasCompiledArrayMethod,
+                   let collectionProperty = unresolvedCollectionMemberCallee(
                     memberName: fallback,
                     receiverType: receiverType,
                     sema: sema,

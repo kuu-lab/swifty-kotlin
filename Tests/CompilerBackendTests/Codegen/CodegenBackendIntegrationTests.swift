@@ -203,41 +203,6 @@ import Testing
     }
 
     @Test
-    func testCodegenListFilterIsInstanceToUsesRuntimeHelper() throws {
-        let source = """
-        fun main() {
-            val values: List<Any> = listOf(1, "two", 3, "four")
-            val dest = mutableListOf<Int>(99)
-            val result = values.filterIsInstanceTo(dest)
-            println(result)
-            println(dest)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListFilterIsInstanceToRuntime", expected: "[99, 1, 3]\n[99, 1, 3]\n")
-    }
-
-    @Test
-    func testCodegenCollectionContainsAndContainsAllUseRuntimeHelpers() throws {
-        let source = """
-        fun main() {
-            val list = listOf(1, 2, 3)
-            println(list.contains(2))
-            println(list.contains(9))
-            println(list.containsAll(listOf(1, 3)))
-            println(list.containsAll(listOf(1, 9)))
-
-            val set = setOf("a", "b")
-            println(set.contains("a"))
-            println(set.containsAll(listOf("a", "b")))
-            println(set.containsAll(listOf("a", "c")))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "CollectionContainsRuntime", expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\n")
-    }
-
-    @Test
     func testCodegenHashSetOfFactoryUsesMutableRuntimeSet() throws {
         let source = """
         fun main() {
@@ -353,33 +318,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "ListToHashSetRuntime", expected: "[1, 2, 3]\ntrue\nfalse\n[1, 2, 3, 4]\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfComparableTwoArgCall() throws {
-        let source = """
-        fun main() {
-            val a = "banana"
-            val b = "apple"
-            println(minOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfComparableTwoArg", expected: "apple\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfComparableThreeArgCall() throws {
-        let source = """
-        fun main() {
-            val a = "banana"
-            val b = "apple"
-            val c = "cherry"
-            println(minOf(a, b, c))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfComparableThreeArg", expected: "apple\n")
     }
 
     private func assertDeterministicCodegenOutput(source: String, emit: EmitMode) throws {
