@@ -1,3 +1,7 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: Keep the original package-qualified M22 data-object hash contract.
+// DIFF_JVM_RUNTIME_PARITY: m22-own-class
+
 package demo
 open class Named { final override fun toString(): String = "inherited" }
 data object Child: Named()

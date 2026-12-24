@@ -1652,7 +1652,41 @@ private fun caseJvmSequenceMinusLaziness() {
     try { constrained.toList(); println("unexpected") } catch (e: IllegalStateException) { println("once-rejected") }
 }
 
+private fun caseIterableSetAlgebra() {
+    val source: Iterable<String?> = listOf("b", null, "a", "b", "c")
+    val other: Iterable<String?> = listOf("a", null, "d", "a")
+    val empty = emptyList<String?>()
+    println(source.intersect(other = other))
+    println(source union other)
+    println(source subtract other)
+    println(source union empty)
+    println(empty intersect source)
+    println(source subtract source)
+}
+
+private class SearchInput<T>(private val values: List<T>) : Iterable<T> {
+    override fun iterator(): Iterator<T> = values.iterator()
+}
+
+private fun caseIterableSearch() {
+    val list: List<String?> = listOf("b", null, "a", "b")
+    val fromList: Iterable<String?> = list
+    val fromIterator: Iterable<String?> = SearchInput(list)
+    for (source in listOf(fromList, fromIterator)) {
+        println(null in source)
+        println(source.contains(element = "missing"))
+        println(source.indexOf(element = "b"))
+        println(source.indexOf(null))
+        println(source.indexOf("missing"))
+    }
+    println(list.indexOf("b"))
+}
+
 fun main() {
+    println("[iterable_search]")
+    caseIterableSearch()
+    println("[iterable_set_algebra]")
+    caseIterableSetAlgebra()
     println("[sequence_minus_operators]")
     caseJvmSequenceMinusOperators()
     println("[sequence_minus_laziness]")
