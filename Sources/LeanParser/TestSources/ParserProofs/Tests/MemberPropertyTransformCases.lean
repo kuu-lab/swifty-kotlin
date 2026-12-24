@@ -1,4 +1,27 @@
+import ParserProofs.MemberPropertyToTransform
 import ParserProofs.Runtime.MemberPropertyToTransform
+
+section
+
+/-! ## MemberTransformInference -/
+
+namespace ParserProofs.Tests.MemberTransformInference
+
+open ParserProofs.MemberTransformInference
+
+example : encodePlan [.flatMapSequenceNonNull, .flatMapIterableNonNull, .flatMapAny] = 197121 := by rfl
+example : encodePlan [.firstNotNullNullableExpected, .firstNotNullFallback] = 1284 := by rfl
+example : decide 2 false false false false false true = 1 := by rfl
+example : decide 2 false false false false true true = 0 := by rfl
+example : decide 0 true true true true false false = 197121 := by rfl
+
+end ParserProofs.Tests.MemberTransformInference
+
+end
+
+section
+
+/-! ## MemberSiteModifiers -/
 
 namespace ParserProofs.Tests.MemberSiteModifiers
 
@@ -18,3 +41,5 @@ example : (run ⟨2, 3, annotationModifiers, 0, 1⟩).diagnostics = 0 := by deci
 example : (run ⟨0, 1, interfaceModifiers, 0, 0⟩).diagnostics = 0 := by decide
 
 end ParserProofs.Tests.MemberSiteModifiers
+
+end
