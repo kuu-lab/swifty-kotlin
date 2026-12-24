@@ -317,6 +317,7 @@ struct AtomicLongSourceMigrationTests {
                 a.incrementAndGet()
                 a.decrementAndFetch()
                 a.decrementAndGet()
+                a.value = 4294967297L
                 return a.value
             }
             """.utf8))
@@ -367,11 +368,21 @@ struct AtomicLongSourceMigrationTests {
             #expect(calls.count == 1)
             #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
         }
-        let property = try #require(sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern("value")]).first {
+        let properties = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern("value")]).filter {
             sema.symbols.symbol($0)?.kind == .property
-        })
-        #expect(sema.symbols.symbol(property)?.flags.contains(.synthetic) == true)
+        }
+        let property = try #require(properties.count == 1 ? properties.first : nil)
+        #expect(sema.symbols.isSourceBackedSymbol(property) == hasBundledSource)
+        #expect(sema.symbols.symbol(property)?.flags.contains(.synthetic) == !hasBundledSource)
+        #expect(sema.symbols.symbol(property)?.flags.contains(.mutable) == true)
+        #expect(sema.symbols.parentSymbol(for: property) == owner)
         #expect(sema.symbols.propertyType(for: property) == long)
+        #expect(sema.bindings.identifierSymbols.contains { expression, symbol in
+            symbol == property && isUserSourceExpr(expression, in: ctx)
+        })
+        if hasBundledSource {
+            #expect(sema.symbols.externalLinkName(for: property) == nil)
+        }
     }
 
     @Test
