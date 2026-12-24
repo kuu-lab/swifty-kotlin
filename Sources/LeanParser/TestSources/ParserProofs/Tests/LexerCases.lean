@@ -1,6 +1,6 @@
 import ParserProofs.FrontendLexer
 import ParserProofs.NumericLiteralScan
-import ParserProofs.StringTemplateLexing
+import ParserProofs.StringLexicalPlans
 
 section
 

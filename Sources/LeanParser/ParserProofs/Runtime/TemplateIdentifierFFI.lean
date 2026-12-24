@@ -1,4 +1,4 @@
-import ParserProofs.StringTemplateLexing
+import ParserProofs.StringLexicalPlans
 
 namespace TemplateIdentifier.FFI
 
