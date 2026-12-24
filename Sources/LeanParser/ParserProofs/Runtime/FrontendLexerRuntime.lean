@@ -221,6 +221,47 @@ def scanUTF8ScalarFrom (count first second third fourth fifth : UInt8) : UInt64 
 
 end ParserProofs.Runtime.LexerByteScans
 
+namespace ParserProofs.Runtime.LexerUnicodeEscape
+
+structure Input where
+  count : UInt8
+  first : UInt8
+  second : UInt8
+  third : UInt8
+  fourth : UInt8
+  fifth : UInt8
+
+structure Result where
+  encoded : UInt32
+
+-- @describe scalar ParserProofs.Runtime.LexerUnicodeEscape.run
+def run (input : Input) : Result :=
+  ⟨(ParserProofs.Runtime.LexerByteScans.scanUnicodeEscapeFrom
+    input.count input.first input.second input.third input.fourth input.fifth).toUInt32⟩
+
+end ParserProofs.Runtime.LexerUnicodeEscape
+
+namespace ParserProofs.Runtime.LexerUTF8Scalar
+
+structure Input where
+  count : UInt8
+  first : UInt8
+  second : UInt8
+  third : UInt8
+  fourth : UInt8
+  fifth : UInt8
+
+structure Result where
+  encoded : UInt32
+
+-- @describe scalar ParserProofs.Runtime.LexerUTF8Scalar.run
+def run (input : Input) : Result :=
+  ⟨(ParserProofs.Runtime.LexerByteScans.scanUTF8ScalarFrom
+    input.count input.first input.second input.third input.fourth input.fifth).toUInt32⟩
+
+end ParserProofs.Runtime.LexerUTF8Scalar
+
+
 
 namespace LexerTrivia.FFI
 
@@ -307,12 +348,31 @@ def computeWindow (context count fileSize : USize) (coordinate character : Int) 
   if byLine then windowAtLine start count.toNat fileSize.toNat coordinate character
   else prefixAtOffset start count.toNat fileSize.toNat coordinate
 
-@[export kswiftk_lean_source_compute_column]
-def computeColumn (text : String) (character : Int) (toUTF8 : Bool) : Nat :=
-  if toUTF8 then utf8ColumnFrom text 0 character.toNat
-  else utf16Column text.toList
-
 end ParserProofs.Runtime.SourcePositionsFFI
+
+namespace ParserProofs.Runtime.SourceColumnFFI
+
+open ParserProofs.SourcePositions
+
+structure Input where
+  bytes : ByteArray
+  character : UInt64
+  toUTF8 : Bool
+
+structure Result where
+  valid : Bool
+  column : UInt64
+
+-- @describe word ParserProofs.Runtime.SourceColumnFFI.run
+def run (input : Input) : Result :=
+  match String.fromUTF8? input.bytes with
+  | none => ⟨false, 0⟩
+  | some text =>
+    let column := if input.toUTF8 then utf8ColumnFrom text 0 input.character.toInt64.toInt.toNat
+      else utf16Column text.toList
+    ⟨true, column.toUInt64⟩
+
+end ParserProofs.Runtime.SourceColumnFFI
 
 
 set_option warningAsError true

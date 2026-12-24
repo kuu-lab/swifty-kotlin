@@ -1,4 +1,4 @@
-import ParserProofs.StringTemplateLexing
+import ParserProofs.StringLexicalPlans
 
 set_option warningAsError true
 

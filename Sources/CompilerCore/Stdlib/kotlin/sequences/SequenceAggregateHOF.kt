@@ -2,6 +2,7 @@ package kotlin.collections
 
 import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.comparisons.minOf as comparisonMinOf
+import kotlin.sequences.groupByTo as sequenceGroupByTo
 
 // Float/Double maxOf uses these existing shared numeric helpers directly, the
 // shared with Iterables.kt, so NaN and signed-zero behavior stays identical
@@ -33,40 +34,6 @@ import kotlin.comparisons.minOf as comparisonMinOf
 //
 // Several implementations materialize through toList() before looping.
 // Short-circuiting predicates must instead use the iterator directly.
-
-public fun <T, R> Sequence<T>.scan(initial: R, operation: (R, T) -> R): Sequence<R> {
-    val elements = this.toList()
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < elements.size) {
-        accumulator = operation(accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
-public fun <T, R> Sequence<T>.scanIndexed(initial: R, operation: (Int, R, T) -> R): Sequence<R> {
-    val elements = this.toList()
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < elements.size) {
-        accumulator = operation(i, accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
-public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): Sequence<R> =
-    scan(initial, operation)
-
-public fun <T, R> Sequence<T>.runningFoldIndexed(initial: R, operation: (Int, R, T) -> R): Sequence<R> =
-    scanIndexed(initial, operation)
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> {
@@ -287,28 +254,6 @@ public fun <T> Sequence<T>.maxWith(comparator: Comparator<in T>): T {
     return best
 }
 
-public fun <T> Sequence<T>.minWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) > 0) best = elem
-    }
-    return best
-}
-
-public fun <T> Sequence<T>.maxWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) < 0) best = elem
-    }
-    return best
-}
-
 // KSP-1353/KSP-1354: maxOf delegates pairwise comparisons to
 // kk_max_double/kk_max_float directly, the same way Iterables.kt's own
 // maxOf(Double|Float) does; minOf goes through the comparisonMinOf import
@@ -488,44 +433,21 @@ public fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
     return sum
 }
 
+// Compatibility for callers that explicitly imported the old package.
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            destination[key] = bucket
-        } else {
-            existing.add(element)
-        }
-    }
-    return destination
-}
+): M = this.sequenceGroupByTo(destination, keySelector)
 
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Sequence<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K,
     valueTransform: (T) -> V
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            destination[key] = bucket
-        } else {
-            existing.add(valueTransform(element))
-        }
-    }
-    return destination
-}
+): M = this.sequenceGroupByTo(destination, keySelector, valueTransform)
 
 public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
     val matched = mutableListOf<T>()

@@ -91,13 +91,7 @@ extension CallTypeChecker {
                 isSuperCall: false, supertypeSymbols: [], ctx: ctx, locals: locals,
                 sema: sema, interner: interner
             )
-            let (visible, _) = ctx.filterByVisibility(candidates)
-            if visible.contains(where: { candidate in
-                sema.symbols.isSourceBackedSymbol(candidate)
-                    && !sema.symbols.isSyntheticStubSymbol(candidate)
-                    && !ctx.isImportedSymbolShadowedBySource(candidate)
-                    && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
-            }) {
+            if hasVisibleRangeSourceDeclaration(in: candidates, ctx: ctx) {
                 return nil
             }
         }
@@ -113,7 +107,7 @@ extension CallTypeChecker {
             }
         }
 
-        let earlyCandidates: [SymbolID]?
+        let earlySource: (candidates: [SymbolID], argumentMapping: [Int: Int])?
         if !args.isEmpty, ctx.ast.arena.isExplicitCall(id),
            ctx.builderInference == nil, calleeName != knownNames.contains,
            eligibility.sourceLookup,
@@ -129,9 +123,30 @@ extension CallTypeChecker {
             // A speculative early signature could emit diagnostics for a
             // lambda that is legal in another candidate.
             guard declared.count <= 1 else { return nil }
-            earlyCandidates = declared
+            // The regular candidate collector already sees this declaration.
+            // Let it infer callback parameter and return types as well.
+            if let candidate = declared.first,
+               let receiverType,
+               declaredRangeSourceLookup(
+                   named: calleeName, receiverExpr: receiverID, receiverType: receiverType,
+                   rangesPackage: knownNames.kotlinRangesPackage, ctx: ctx
+               )?.candidates.contains(candidate) == true
+            {
+                return nil
+            }
+            var argumentMapping: [Int: Int] = [:]
+            if let candidate = declared.first {
+                guard let signature = sema.symbols.functionSignature(for: candidate),
+                      let callRange = ctx.ast.arena.exprRange(id),
+                      let mapping = parameterMappingForCallArguments(
+                          args, in: signature, callRange: callRange, ctx: ctx
+                      )
+                else { return nil }
+                argumentMapping = mapping
+            }
+            earlySource = (declared, argumentMapping)
         } else {
-            earlyCandidates = nil
+            earlySource = nil
         }
 
         if let sourceType = bindSourceRangeHOFCall(
@@ -140,12 +155,16 @@ extension CallTypeChecker {
             receiverID: receiverID,
             args: args,
             safeCall: safeCall,
-            earlyCandidates: earlyCandidates,
+            earlySource: earlySource,
             ctx: ctx,
             locals: &locals
         ) {
             return sourceType
         }
+
+        // A declared overload that failed applicability needs ordinary
+        // resolution or diagnostics, not a synthesized bootstrap result.
+        if earlySource?.candidates.isEmpty == false { return nil }
 
         if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
@@ -283,17 +302,6 @@ extension CallTypeChecker {
             {
                 mappedElementType = sema.bindings.exprType(for: bodyExpr)
             }
-        }
-
-        if calleeName == knownNames.random,
-           args.count == 1
-        {
-            _ = driver.inferExpr(
-                args[0].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: rangeMemberRandomType(sema: sema, interner: interner)
-            )
         }
 
         if isRangeMemberReturningCollection(calleeName, knownNames: knownNames) {
@@ -575,7 +583,7 @@ extension CallTypeChecker {
     ) -> TypeID? {
         bindSourceRangeHOFCall(
             id, calleeName: calleeName, receiverID: receiverID, args: args,
-            safeCall: safeCall, earlyCandidates: nil, ctx: ctx, locals: &locals
+            safeCall: safeCall, earlySource: nil, ctx: ctx, locals: &locals
         )
     }
 
@@ -585,7 +593,7 @@ extension CallTypeChecker {
         receiverID: ExprID,
         args: [CallArgument],
         safeCall: Bool,
-        earlyCandidates: [SymbolID]?,
+        earlySource: (candidates: [SymbolID], argumentMapping: [Int: Int])?,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
@@ -871,8 +879,8 @@ extension CallTypeChecker {
                 let scoped = ctx.scope.lookup(calleeName, matching: visible.contains)
                 candidates = scoped.isEmpty ? declared.filter(visible.contains) : scoped
             }
-        } else if let earlyCandidates {
-            candidates = earlyCandidates
+        } else if let earlySource {
+            candidates = earlySource.candidates
         } else {
             guard let source = sourceRangeHOFSymbol(
                 calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
@@ -886,7 +894,7 @@ extension CallTypeChecker {
         if !args.isEmpty {
             guard let source = candidates.first,
                   let signature = sema.symbols.functionSignature(for: source),
-                  let parameterMapping = parameterMappingForCallArguments(
+                  let parameterMapping = earlySource?.argumentMapping ?? parameterMappingForCallArguments(
                       args, in: signature, callRange: callRange, ctx: ctx
                   )
             else { return nil }
@@ -1196,9 +1204,7 @@ extension CallTypeChecker {
         case knownNames.first, knownNames.last, knownNames.start, knownNames.end,
              knownNames.endInclusive, knownNames.endExclusive:
             return elementType
-        case knownNames.random:
-            return elementType
-        case knownNames.firstOrNull, knownNames.lastOrNull, knownNames.randomOrNull,
+        case knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.find, knownNames.findLast:
             return sema.types.makeNullable(elementType)
         case knownNames.count:
@@ -1245,25 +1251,6 @@ extension CallTypeChecker {
         default:
             return sema.types.anyType
         }
-    }
-
-    private func rangeMemberRandomType(
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID {
-        let randomFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("random"),
-            interner.intern("Random"),
-        ]
-        guard let randomSymbol = sema.symbols.lookup(fqName: randomFQName) else {
-            return sema.types.anyType
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: randomSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
     }
 
     private func rangeMemberListType(

@@ -108,34 +108,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 }
             }
-            if sema.bindings.callBindings[id] == nil,
-               !isSequenceReceiver,
-               isCollectionReceiver,
-               ["requireNoNulls"].contains(calleeStr)
-            {
-                let iterableSourceTypeArguments = calleeStr == "requireNoNulls"
-                    ? [sema.types.makeNonNullable(collectionElementType)]
-                    : [collectionElementType]
-                let didBindSource: Bool
-                if calleeStr == "requireNoNulls" {
-                    didBindSource = bindBundledListSourceFunction(
-                        typeArguments: iterableSourceTypeArguments
-                    ) || bindBundledIterableSourceFunction(
-                        typeArguments: iterableSourceTypeArguments
-                    )
-                } else {
-                    didBindSource = bindBundledIterableSourceFunction(
-                        typeArguments: iterableSourceTypeArguments
-                    )
-                }
-                if didBindSource {
-                    for argument in args
-                    where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
-                    }
-                }
-            }
-
             // Set-specific source declarations must be selected before the
             // generic Iterable overloads below. Set is also a Collection, so
             // binding Iterable.filter first would make the result depend on
@@ -212,7 +184,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             if isSyntheticSequenceReceiver,
-               ["map", "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending", "onEach", "onEachIndexed", "distinctBy"].contains(calleeStr)
+               ["map", "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending", "onEach", "distinctBy"].contains(calleeStr)
             {
                 sema.bindings.markCollectionExpr(id)
             }

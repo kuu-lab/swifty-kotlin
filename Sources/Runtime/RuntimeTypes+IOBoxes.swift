@@ -20,7 +20,7 @@ protocol RuntimeReaderCharSource: AnyObject {
     /// code unit (matching a Kotlin Char / `Reader.read()`).
     func read() -> Int
     func readLine() -> String?
-    func readText() -> String
+    func readText() throws -> String
     func ready() -> Bool
     func close()
 }
@@ -120,14 +120,14 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
 
     /// Does NOT close the reader, matching Kotlin's `Reader.readText()`
     /// contract (callers wrap in `use` to release the underlying file handle).
-    func readText() -> String {
-        guard !closed else { return "" }
-        if let upstreamReader { return upstreamReader.readText() }
+    func readText() throws -> String {
+        guard !closed else { throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Stream closed")) }
+        if let upstreamReader { return try upstreamReader.readText() }
         var data = pendingData.suffix(from: pendingStartIndex)
         pendingData.removeAll(keepingCapacity: false)
         readOffset = 0
         while !reachedEOF {
-            if !readNextChunk() {
+            if try !readNextChunk(checked: true) {
                 reachedEOF = true
             } else {
                 data.append(pendingData)
@@ -205,10 +205,14 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     private func readNextChunk() -> Bool {
+        (try? readNextChunk(checked: false)) ?? false
+    }
+
+    private func readNextChunk(checked: Bool) throws -> Bool {
         if let inputStream {
             var chunk = Data()
             for _ in 0 ..< chunkSize {
-                let byte = inputStream.readByte()
+                let byte = try checked ? readCheckedByte(inputStream) : inputStream.readByte()
                 if byte < 0 { break }
                 chunk.append(UInt8(truncatingIfNeeded: byte))
             }
@@ -218,12 +222,35 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
             return true
         }
         guard let fileHandle else { return false }
-        guard let chunk = try? fileHandle.read(upToCount: chunkSize), !chunk.isEmpty else {
+        let chunk: Data?
+        do { chunk = try fileHandle.read(upToCount: chunkSize) }
+        catch {
+            if checked { throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription)) }
             return false
         }
+        guard let chunk, !chunk.isEmpty else { return false }
         dropConsumedPrefix()
         pendingData.append(chunk)
         return true
+    }
+
+    /// readText is checked: never turn an underlying callback's thrown
+    /// result into EOF. Leave the legacy readLine/read() paths unchanged.
+    private func readCheckedByte(_ input: any RuntimeReaderInputStream) throws -> Int {
+        var thrown = 0
+        let byte: Int
+        if let callback = input as? RuntimeKotlinInputStreamBox {
+            byte = callback.read(&thrown)
+        } else if let sequence = input as? RuntimeSequenceInputStreamBox {
+            byte = sequence.readByte(&thrown)
+        } else if let stream = input as? RuntimeInputStreamBox {
+            byte = stream.readByte()
+            runtimePropagateInputStreamError(stream, &thrown)
+        } else {
+            byte = input.readByte()
+        }
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        return byte
     }
 
     private func dropConsumedPrefix() {
@@ -418,13 +445,127 @@ final class RuntimeSequenceInputStreamBox: RuntimeChildReferenceProviding, Runti
 
 protocol RuntimeOutputStreamSink: AnyObject {
     func write(_ data: Data) throws
+    func writeByte(_ value: UInt8) throws
     func flush() throws
     func close()
     func closeThrowing() throws
 }
 
 extension RuntimeOutputStreamSink {
+    func writeByte(_ value: UInt8) throws { try write(Data([value])) }
     func closeThrowing() throws { close() }
+}
+
+/// BufferedOutputStream's single-byte and bulk-write policies are distinct:
+/// a full buffer waits until the next write, while a bulk chunk at least as
+/// large as the capacity bypasses the buffer after flushing earlier bytes.
+final class RuntimeBufferedOutputStreamSink: RuntimeOutputStreamSink, RuntimeChildReferenceProviding {
+    private let downstream: RuntimeOutputStreamBox
+    private let downstreamRaw: Int
+    private let capacity: Int
+    private let lock = NSRecursiveLock()
+    private var pending = Data()
+    private var closed = false
+
+    init(downstream: RuntimeOutputStreamBox, downstreamRaw: Int, capacity: Int) {
+        precondition(capacity > 0)
+        self.downstream = downstream
+        self.downstreamRaw = downstreamRaw
+        self.capacity = capacity
+    }
+
+    var childRefs: [Int] { [downstreamRaw] }
+
+    func writeByte(_ value: UInt8) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if pending.count == capacity { try flushBuffer() }
+        pending.append(value)
+    }
+
+    func write(_ data: Data) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if data.count >= capacity {
+            try flushBuffer()
+            try downstream.write(data)
+            return
+        }
+        if data.count > capacity - pending.count { try flushBuffer() }
+        pending.append(data)
+    }
+
+    func writeRange(_ arrayRaw: Int, offset: Int, count: Int) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let array = runtimeArrayBox(from: arrayRaw)
+        let list = runtimeListBox(from: arrayRaw)
+        guard let size = array?.count ?? list?.count else {
+            throw RuntimeKotlinThrownError(thrownRaw: runtimeAllocateIllegalArgumentException(message: "expected ByteArray"))
+        }
+        guard offset >= 0, count >= 0, offset <= size - count else {
+            throw RuntimeKotlinThrownError(thrownRaw: runtimeAllocateIndexOutOfBoundsException(message: "offset/count out of bounds"))
+        }
+        if count == 0 { return }
+        if count >= capacity {
+            try flushBuffer()
+            // Preserve the original range transaction when the downstream
+            // callback supports it; BufferedOutputStream also bypasses its
+            // storage for writes at least as large as its capacity.
+            if try downstream.writeKotlinRange(arrayRaw, offset: offset, count: count) { return }
+            let values = (offset ..< offset + count).map { array?[$0] ?? kk_unbox_int(list?[$0] ?? 0) }
+            try downstream.writeBytes(values)
+            return
+        }
+        let values = (offset ..< offset + count).map { UInt8(truncatingIfNeeded: array?[$0] ?? kk_unbox_int(list?[$0] ?? 0)) }
+        if count > capacity - pending.count { try flushBuffer() }
+        pending.append(contentsOf: values)
+    }
+
+    func flush() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try flushBuffer()
+        try downstream.flush()
+    }
+
+    func close() { try? closeThrowing() }
+
+    func closeThrowing() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+        closed = true
+
+        // Match FilterOutputStream: close is attempted even on a failed
+        // flush; a close failure takes precedence, with flush suppressed.
+        var flushFailure = 0
+        var pinnedFailure = 0
+        defer { if pinnedFailure != 0 { _ = kk_unpin_object(pinnedFailure) } }
+        do { try flush() }
+        catch {
+            flushFailure = kotlinIOFailure(error)
+            pinnedFailure = kk_pin_object(flushFailure)
+        }
+        do { try downstream.closeThrowing() }
+        catch {
+            let closeFailure = kotlinIOFailure(error)
+            if flushFailure != 0 { _ = __kk_throwable_appendSuppressed(closeFailure, flushFailure) }
+            throw RuntimeKotlinThrownError(thrownRaw: closeFailure)
+        }
+        if flushFailure != 0 { throw RuntimeKotlinThrownError(thrownRaw: flushFailure) }
+    }
+
+    private func flushBuffer() throws {
+        guard !pending.isEmpty else { return }
+        try downstream.write(pending)
+        pending.removeAll(keepingCapacity: true)
+    }
+
+    private func kotlinIOFailure(_ error: Error) -> Int {
+        (error as? RuntimeKotlinThrownError)?.thrownRaw
+            ?? runtimeAllocateIOException(message: error.localizedDescription)
+    }
 }
 
 final class RuntimeFileHandleOutputStreamSink: RuntimeOutputStreamSink {
@@ -547,7 +688,7 @@ final class RuntimeOutputStreamBox: RuntimeChildReferenceProviding {
 
     func writeByte(_ value: Int) throws {
         let byte = UInt8(truncatingIfNeeded: value)
-        try sink.write(Data([byte]))
+        try sink.writeByte(byte)
     }
 
     func writeBytes(_ values: [Int]) throws {
@@ -568,6 +709,10 @@ final class RuntimeOutputStreamBox: RuntimeChildReferenceProviding {
     func closeThrowing() throws { try sink.closeThrowing() }
 
     func writeKotlinRange(_ array: Int, offset: Int, count: Int) throws -> Bool {
+        if let buffered = sink as? RuntimeBufferedOutputStreamSink {
+            try buffered.writeRange(array, offset: offset, count: count)
+            return true
+        }
         guard let callback = sink as? RuntimeKotlinRangeOutputStreamSink else { return false }
         try callback.writeRange(array, offset: offset, count: count)
         return true
@@ -582,6 +727,7 @@ final class RuntimeOutputStreamBox: RuntimeChildReferenceProviding {
     }
 
     var byteArraySink: RuntimeByteArrayOutputStreamSink? { sink as? RuntimeByteArrayOutputStreamSink }
+    var isBufferedOutputStream: Bool { sink is RuntimeBufferedOutputStreamSink }
 
 }
 
@@ -778,7 +924,8 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
         return pendingByteCount > 0
     }
 
-    func readText() -> String {
+    func readText() throws -> String {
+        guard !closed else { throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Stream closed")) }
         var units: [UInt16] = []
         if let unit = pushbackUnit {
             pushbackUnit = nil
@@ -792,6 +939,7 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
             units.append(contentsOf: pendingUnits[readOffset...])
             readOffset = pendingUnits.count
         }
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
         return runtimeKotlinStringFromUTF16CodeUnits(units)
     }
 

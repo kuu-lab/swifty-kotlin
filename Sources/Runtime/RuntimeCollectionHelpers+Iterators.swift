@@ -215,12 +215,7 @@ private let runtimeListIteratorHasPreviousThunk: @convention(c) (Int, UnsafeMuta
 }
 
 private let runtimeListIteratorPreviousThunk: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, outThrown in
-    runtimeThrowingBridge(outThrown) {
-        guard let iter = runtimeListIteratorBox(from: raw), listIteratorCanGoBack(iter) else {
-            throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
-        }
-        return kk_list_iterator_previous(raw)
-    }
+    kk_list_iterator_previous(raw, outThrown)
 }
 
 private let runtimeListIteratorNextIndexThunk: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, outThrown in

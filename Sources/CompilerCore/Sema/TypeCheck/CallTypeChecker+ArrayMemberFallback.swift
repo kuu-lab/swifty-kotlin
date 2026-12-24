@@ -282,30 +282,6 @@ extension CallTypeChecker {
         return tier.isEmpty ? nil : unique.filter(tier.contains)
     }
 
-    private func inferArrayMemberIntArgument(
-        _ expression: ExprID,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        let argumentType = driver.inferExpr(
-            expression,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: sema.types.intType
-        )
-        driver.emitSubtypeConstraint(
-            left: argumentType,
-            right: sema.types.intType,
-            range: ctx.ast.arena.exprRange(expression),
-            solver: ConstraintSolver(),
-            sema: sema,
-            diagnostics: sema.diagnostics,
-            diagnosticCode: "KSWIFTK-SEMA-0473",
-            failureMessage: "Argument type mismatch."
-        )
-    }
-
     func primitiveArrayElementType(
         className: InternedString,
         sema: SemaModule,

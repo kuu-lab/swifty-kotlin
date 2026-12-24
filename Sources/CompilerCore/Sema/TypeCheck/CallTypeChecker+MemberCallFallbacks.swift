@@ -8,10 +8,10 @@ extension CallTypeChecker {
     func tryCommonMemberCallFallbacks(
         _ request: MemberCallInferenceRequest,
         isClassNameReceiver: Bool,
-        collectionFallbackFirst: Bool,
         admitNominalIterableReceiver: Bool,
         locals: inout LocalBindings
     ) -> TypeID? {
+        // Both ordinary-resolution paths share this fixed compatibility order.
         let fallbackOrder: [CommonMemberCallFallback] = [.collection, .range]
 
         for fallback in fallbackOrder {

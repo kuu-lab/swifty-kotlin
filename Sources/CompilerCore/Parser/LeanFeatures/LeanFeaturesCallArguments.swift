@@ -14,10 +14,6 @@ struct ArgumentMappingOutcome {
 }
 
 extension LeanParser {
-    private static let argumentMappingEntry = featureSymbol("kswiftk_lean_parser_argument_mapping", as: ArgumentMappingPlan.self)
-
-    private typealias ArgumentMappingPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>?, Int) -> UInt64
-
     static func argumentMapping(
         parameterCount: Int,
         argumentCount: Int,
@@ -25,17 +21,14 @@ extension LeanParser {
         contextOnly: Bool = false,
         body: [UInt64]
     ) -> ArgumentMappingOutcome? {
-        guard let call = argumentMappingEntry else { return nil }
         var input: [UInt64] = [UInt64(parameterCount), UInt64(argumentCount), UInt64(contextNames.count), contextOnly ? 1 : 0]
         input.append(contentsOf: contextNames)
         input.append(contentsOf: body)
-        var output = Array(repeating: UInt64.max, count: 4 + 2 * argumentCount)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count >= 4, count <= UInt64(output.count) else { return nil }
+        guard let result = runScan(ArgumentMappingFFIInput(words: input)),
+              result.valid, result.words.count >= 4,
+              result.words.count <= 4 + 2 * argumentCount else { return nil }
+        let output = result.words
+        let count = output.count
         let status = Int(output[0])
         let missingPlusOne = Int(output[1])
         let ctxCount = Int(output[2])
@@ -59,23 +52,17 @@ extension LeanParser {
         return ArgumentMappingOutcome(status: status, missingPlusOne: missingPlusOne, contextMapping: ctxMapping, valueMapping: valueMapping)
     }
 
-    private static let callableValueOrderEntry = featureSymbol("kswiftk_lean_parser_callable_value_order", as: ArgumentMappingPlan.self)
-
     static func callableValueArgumentOrder(
         parameterCount: Int,
         mappingCount: Int,
         argumentTargets: [UInt64]
     ) -> [Int]? {
-        let call = requireLeanResult(callableValueOrderEntry)
         let input = [UInt64(parameterCount), UInt64(mappingCount)] + argumentTargets
-        var order = [UInt64](repeating: 0, count: argumentTargets.count)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            order.withUnsafeMutableBufferPointer { outputBuffer in
-                call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress, outputBuffer.count)
-            }
-        }
-        guard count != 0 else { return nil }
-        precondition(count == UInt64(order.count) && order.allSatisfy { $0 < count })
+        let result = requireLeanResult(runScan(CallableValueOrderFFIInput(words: input)))
+        precondition(result.valid, "Invalid Lean callable value order input")
+        let order = result.order
+        guard !order.isEmpty else { return nil }
+        precondition(order.count == argumentTargets.count && order.allSatisfy { $0 < UInt64(order.count) })
         return order.map(Int.init)
     }
 }
@@ -141,17 +128,11 @@ extension LeanParser {
         UnsafeMutableRawPointer, ReadToken, Int
     ) -> UInt64
 
-    private typealias CompoundAssignmentPlanner = @convention(c) (
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
-    ) -> UInt8
-
     private static let compoundAssignmentScanEntry = featureSymbol(
         "kswiftk_lean_parser_scan_compound_assignment", as: CompoundAssignmentScan.self
     )
 
-    private static let compoundAssignmentPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_plan_compound_assignment", as: CompoundAssignmentPlanner.self
-    )
+    private static let compoundAssignmentPlanEntry = CompoundAssignmentFFIScalar(resolve: resolveFeatureSymbol)
 
     private static let readCompoundAssignmentToken: ReadToken = { state, offset in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
@@ -203,11 +184,14 @@ extension LeanParser {
         diagnostics: DiagnosticEngine?,
         at range: SourceRange
     ) -> CompoundAssignmentPlan? {
-        guard let plan = compoundAssignmentPlanEntry,
-              let result = CompoundAssignmentPlan(rawValue: plan(
-                  lhs.rawValue, allowMemberAssign ? 1 : 0, explicitCall ? 1 : 0,
-                  hasTypeArguments ? 1 : 0, hasArguments ? 1 : 0, hasIndexedOperand ? 1 : 0
-              ))
+        guard let plan = compoundAssignmentPlanEntry?.call(CompoundAssignmentFFIInput(
+            lhs: lhs.rawValue,
+            allowMemberAssign: allowMemberAssign ? 1 : 0,
+            explicitCall: explicitCall ? 1 : 0,
+            hasTypeArguments: hasTypeArguments ? 1 : 0,
+            hasArguments: hasArguments ? 1 : 0,
+            hasIndexedOperand: hasIndexedOperand ? 1 : 0
+        )), let result = CompoundAssignmentPlan(rawValue: plan.plan)
         else {
             reportUnavailable(diagnostics, at: range)
             return nil

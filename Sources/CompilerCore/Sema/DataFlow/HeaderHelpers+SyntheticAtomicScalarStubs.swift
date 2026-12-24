@@ -8,7 +8,7 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) -> Bool {
         guard packageFQName == ["kotlin", "concurrent"].map(interner.intern),
-              ["AtomicInt", "AtomicLong", "AtomicReference"].contains(className)
+              ["AtomicInt", "AtomicLong", "AtomicBoolean", "AtomicReference"].contains(className)
         else { return false }
         return BundledSyntheticStubRegistration.bundledIndex.contains(
             ownerFQName: packageFQName + [interner.intern(className)],
@@ -62,7 +62,17 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
+        // The Native Java Boolean compatibility class supplies its own
+        // value accessors; the actual JVM class and bare fallbacks do not.
+        let hasBundledJavaBooleanValue = className == "AtomicBoolean"
+            && packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern)
+            && BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: packageFQName + [interner.intern(className)],
+                name: interner.intern("value"),
+                arity: 0
+            )
         if includeValueProperty,
+           !hasBundledJavaBooleanValue,
            !hasBundledLegacyAtomicValueProperty(
                 in: packageFQName, className: className, interner: interner
            ) {

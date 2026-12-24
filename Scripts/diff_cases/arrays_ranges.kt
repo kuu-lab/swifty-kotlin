@@ -13,6 +13,19 @@ fun defaultStep(): Int {
     return 2
 }
 
+private fun caseArrayRequireNoNulls() {
+    val nullable: Array<Int?> = arrayOf(1, 2)
+    val nonNull: Array<Int> = nullable.requireNoNulls()
+    println(nonNull.contentToString())
+
+    try {
+        arrayOf<Int?>(1, null).requireNoNulls()
+        println("unexpected")
+    } catch (e: IllegalArgumentException) {
+        println("null rejected")
+    }
+}
+
 class Counter(val value: Int)
 operator fun Counter.inc(step: Int = defaultStep()): Counter = Counter(value + step)
 operator fun Counter.dec(step: Int = defaultStep()): Counter = Counter(value - step)
@@ -3074,6 +3087,33 @@ private fun caseEdgePrimitiveArrayFactoryVsZeroInit() {
     println(zeroInit[4])
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseSourceBackedPrimitiveArrayFactoryVarargs() {
+    val none = doubleArrayOf()
+    val single = doubleArrayOf(-1.5)
+    val multiple = doubleArrayOf(1.25, -2.5)
+    val spread = doubleArrayOf(*multiple)
+    val mixed = doubleArrayOf(3.5, *multiple, 4.5)
+    println(none.size)
+    println(if (single.size == 1 && single[0] == -1.5) 1 else 0)
+    println(if (multiple.size == 2 && multiple[0] == 1.25 && multiple[1] == -2.5) 1 else 0)
+    multiple[0] = 9.0
+    println(if (spread.size == 2 && spread[0] == 1.25 && spread[1] == -2.5) 1 else 0)
+    println(if (mixed.size == 4 && mixed[0] == 3.5 && mixed[1] == 1.25 && mixed[2] == -2.5 && mixed[3] == 4.5) 1 else 0)
+
+    val unsignedNone = uintArrayOf()
+    val unsignedSingle = uintArrayOf(4294967295u)
+    val unsignedMultiple = uintArrayOf(1u, 4294967294u)
+    val unsignedSpread = uintArrayOf(*unsignedMultiple)
+    val unsignedMixed = uintArrayOf(2u, *unsignedMultiple, 3u)
+    println(unsignedNone.size)
+    println(if (unsignedSingle.size == 1 && unsignedSingle[0] == 4294967295u) 1 else 0)
+    println(if (unsignedMultiple.size == 2 && unsignedMultiple[0] == 1u && unsignedMultiple[1] == 4294967294u) 1 else 0)
+    unsignedMultiple[0] = 7u
+    println(if (unsignedSpread.size == 2 && unsignedSpread[0] == 1u && unsignedSpread[1] == 4294967294u) 1 else 0)
+    println(if (unsignedMixed.size == 4 && unsignedMixed[0] == 2u && unsignedMixed[1] == 1u && unsignedMixed[2] == 4294967294u && unsignedMixed[3] == 3u) 1 else 0)
+}
+
 private fun caseEdgePrimitiveArrayMultipleTypes() {
     val shorts = shortArrayOf(10, 20, 30)
     println(shorts.size)
@@ -5683,6 +5723,14 @@ private fun caseEdgeProgressionConstructorsPureKotlin() {
     }
 }
 
+private fun primitiveArrayQuantifierNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).all { element ->
+        if (element == 4) return "found:$element"
+        true
+    }
+    return "miss"
+}
+
 private fun caseCollectionMemberRewriteRanges() {
     val empty = 4..1
     val nonEmpty = 1..4
@@ -5723,6 +5771,14 @@ private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
     println(1u < 2u)
     println(uintArrayOf(1u, 2u).max())
     println(uintArrayOf(1u, 2u).min())
+}
+
+private fun primitiveArrayIndexedFilterNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).filterIndexed { index, element ->
+        if (element == 4) return "$index:$element"
+        true
+    }
+    return "miss"
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -5948,6 +6004,14 @@ private fun caseUnsignedEndpointNonLocalReturns(): String {
     return "miss"
 }
 
+private fun primitiveArrayIndexedFoldNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).foldIndexed("") { index, acc, element ->
+        if (element == 4) return "$index:$acc"
+        "$acc$element"
+    }
+    return "miss"
+}
+
 private fun caseNullableReferenceArrayEmptiness() {
     fun summarize(value: Array<out Number>?) {
         println(value.isNullOrEmpty().toString())
@@ -6042,7 +6106,24 @@ private fun caseFixtureStdlibKsp912UshortConstructor() {
     println("inferred=$inferred typed=$typed")
 }
 
+private fun caseArrayGroupByTo() {
+    val xs: Array<out String?> = arrayOf("aa", null, "b", "ac")
+    val d = linkedMapOf<Int?, MutableList<String?>>(2 to mutableListOf("seed"))
+    val key: (String?) -> Int? = { it?.length }
+    val same = xs.groupByTo(destination = d, keySelector = key)
+    println(same === d)
+    println(same)
+    println(xs.groupByTo(mutableMapOf(), key))
+    println(xs.groupByTo(destination = mutableMapOf<Any?, MutableList<Int?>>(), keySelector = key) { it?.length })
+    val absent: Array<out String?>? = null
+    println(absent?.groupByTo(mutableMapOf(), key))
+}
+
 fun main() {
+    println("[array_require_no_nulls]")
+    caseArrayRequireNoNulls()
+    println("[array_group_by_to]")
+    caseArrayGroupByTo()
     println("[stdlib_ksp848_floatarray_constructor]")
     caseFixtureStdlibKsp848FloatarrayConstructor()
     println("[stdlib_ksp912_ushort_constructor]")
@@ -6058,6 +6139,8 @@ fun main() {
     readonlyVarargArraySearch("present", "other", "present", "prefix")
     println("[unsigned_array_predicate_endpoint_non_local_return]")
     println(caseUnsignedEndpointNonLocalReturns())
+    println("[primitive_array_indexed_fold_inline_return]")
+    println(primitiveArrayIndexedFoldNonLocalReturn())
     println("[primitive_array_find_inline_returns]")
     casePrimitiveArrayFindInlineReturns()
     println("[array_index_of_first_short_circuit]")
@@ -6068,12 +6151,18 @@ fun main() {
     caseBundledUnsignedInfixCompareTo()
     println("[bundled_unsigned_member]")
     caseBundledUnsignedMemberCompareToAndUIntArrayMax()
+    println("[primitive_array_indexed_filter_inline_return]")
+    println(primitiveArrayIndexedFilterNonLocalReturn())
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
+    println("[primitive_array_quantifier_inline_return]")
+    println(primitiveArrayQuantifierNonLocalReturn())
     println("[unsigned_array_drop_last_while]")
     unsignedArrayDropLastWhile()
     println("[migrated_uint_range_hof_execution]")
     caseMigratedUIntRangeHOFExecution()
+    println("[primitive_array_reduce_inline_return]")
+    println(primitiveArrayReduceNonLocalReturn())
     println("[unsigned_array_take_while]")
     unsignedArrayTakeWhile()
     println("[migrated_ulong_range_hof_execution]")
@@ -6122,6 +6211,8 @@ fun main() {
     caseEdgePrimitiveArraySizeZero()
     println("[edge_primitive_array_factory_vs_zero_init]")
     caseEdgePrimitiveArrayFactoryVsZeroInit()
+    println("[source_backed_primitive_array_factory_varargs]")
+    caseSourceBackedPrimitiveArrayFactoryVarargs()
     println("[edge_primitive_array_multiple_types]")
     caseEdgePrimitiveArrayMultipleTypes()
     println("[edge_uint_array_factory_and_access]")
@@ -6500,6 +6591,8 @@ fun main() {
     caseMigratedArrayFirstAndLastWithPredicateReturnMatchOrThrow()
     println("[unsigned_array_zip_iterable]")
     caseUnsignedZipIterable()
+    println("[deep_string_checked_element]")
+    caseDeepStringCheckedElement()
     println("[edge_random_next_long_range]")
     caseEdgeRandomNextLongRange()
     println("[unsigned_array_plus_collection]")
@@ -6522,4 +6615,41 @@ fun main() {
     println("[unsigned_array_by_or_null]")
     caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
+}
+
+private class DeepStringThrowingElement {
+    var calls = 0
+    override fun toString(): String { calls++; throw IllegalStateException("deep string callback") }
+}
+
+private class DeepStringCountingElement {
+    var calls = 0
+    override fun toString(): String { calls++; return "element" }
+}
+
+private fun caseDeepStringCheckedElement() {
+    val throwing = DeepStringThrowingElement()
+    val counting = DeepStringCountingElement()
+    try {
+        println(arrayOf(arrayOf<Any?>(throwing, counting)).contentDeepToString())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(throwing.calls)
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(counting, counting)).contentDeepToString())
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(null, counting)).contentDeepToString())
+    println(counting.calls)
+    val self = arrayOfNulls<Any?>(1)
+    self[0] = self
+    println(self.contentDeepToString())
+}
+
+private fun primitiveArrayReduceNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).reduceIndexed { index, accumulator, element ->
+        if (element == 4) return "$index:$accumulator"
+        element
+    }
+    return "miss"
 }

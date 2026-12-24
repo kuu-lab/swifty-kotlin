@@ -39,14 +39,21 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(testSchedulerType, for: testSchedulerSymbol)
-        registerSyntheticCoroutineConstructor(
-            ownerSymbol: testSchedulerSymbol,
-            ownerType: testSchedulerType,
-            externalLinkName: "kk_test_scheduler_new",
-            parameters: [],
-            symbols: symbols,
-            interner: interner
-        )
+        // The source constructor returns the same opaque RuntimeTestScheduler
+        // handle. TestScope's synthetic property still needs this nominal
+        // before headers are collected; bare mode also needs the old ctor.
+        let schedulerFQName = testPkg + [interner.intern("TestCoroutineScheduler")]
+        if !(context.bundledIndex.containsNominal(fqName: schedulerFQName) &&
+            context.bundledIndex.contains(owner: schedulerFQName, name: interner.intern("<init>"), arity: 0)) {
+            registerSyntheticCoroutineConstructor(
+                ownerSymbol: testSchedulerSymbol,
+                ownerType: testSchedulerType,
+                externalLinkName: "kk_test_scheduler_new",
+                parameters: [],
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         let testScopeSymbol = ensureClassSymbol(
             named: "TestScope",
@@ -144,8 +151,13 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(semaphoreType, for: semaphoreSymbol)
 
         let semaphoreMembers = coroutineMemberRows(of: semaphoreSymbol, type: semaphoreType, symbols: symbols, interner: interner)
-        semaphoreMembers.fn("acquire", "kk_semaphore_acquire", ret: types.unitType, isSuspend: true)
-        semaphoreMembers.fn("release", "kk_semaphore_release", ret: types.unitType)
+        let semaphoreFQName = syncPkg + [interner.intern("Semaphore")]
+        if !context.bundledIndex.contains(ownerFQName: semaphoreFQName, name: interner.intern("acquire"), arity: 0) {
+            semaphoreMembers.fn("acquire", "kk_semaphore_acquire", ret: types.unitType, isSuspend: true)
+        }
+        if !context.bundledIndex.contains(ownerFQName: semaphoreFQName, name: interner.intern("release"), arity: 0) {
+            semaphoreMembers.fn("release", "kk_semaphore_release", ret: types.unitType)
+        }
 
     }
 }
