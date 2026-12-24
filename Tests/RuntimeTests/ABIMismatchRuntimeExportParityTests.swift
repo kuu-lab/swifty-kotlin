@@ -700,6 +700,23 @@ struct ABIMismatchRuntimeExportParityTests {
         }
     }
 
+    @Test
+    func testKClassMemberRegistrationHasNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_kclass_register_member", "__kk_kclass_register_member_extension"] {
+            let registration = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!registration.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(registration.parameterTypeStrings == export.parameterTypes)
+            #expect(registration.returnTypeString == export.returnType)
+        }
+        let cast = try #require(RuntimeABISpec.byName["__kk_kclass_cast"])
+        #expect(cast.isThrowing)
+        let hasThrownResult = cast.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
     private func normalizedSwiftType(_ type: String) -> String {
         let withoutDefault = type.split(separator: "=", maxSplits: 1).first.map(String.init) ?? type
         return withoutDefault

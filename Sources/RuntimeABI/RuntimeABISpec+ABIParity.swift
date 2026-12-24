@@ -148,7 +148,7 @@ public extension RuntimeABISpec {
         abiParity.th("__kk_iterator_next_discard", "iterRaw outThrown"),
         abiParity.nt("__kk_kclass_is_final", "kclassRaw"),
         abiParity.nt("__kk_kclass_is_open", "kclassRaw"),
-        abiParity.th("__kk_kclass_register_member", "kclassRaw memberRaw"),
+        abiParity.nt("__kk_kclass_register_member", "kclassRaw memberRaw"),
         abiParity.nt("__kk_kclass_supertypes", "kclassRaw"),
         abiParity.nt("__kk_kclass_type_parameters", "kclassRaw"),
         abiParity.nt("__kk_kclass_visibility", "kclassRaw"),
