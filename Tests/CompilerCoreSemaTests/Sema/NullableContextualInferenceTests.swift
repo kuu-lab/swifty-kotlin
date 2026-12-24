@@ -1,8 +1,9 @@
-#if canImport(Testing)
 @testable import CompilerCore
-import Foundation
-import Testing
 @testable import CompilerTestSupport
+import Testing
+
+#if canImport(Testing)
+import Foundation
 
 @Suite
 struct NullableExpectedTypeBoundInferenceTests {
@@ -370,3 +371,120 @@ struct NullableBoundedCallbackInferenceTests {
     }
 }
 #endif
+
+#if canImport(Testing)
+@Suite
+struct ContextualNullableAccumulatorTests {
+    private static let declarations = """
+    class Entry<T>(val value: T)
+    fun <T, R> Entry<T>.accumulate(seed: R, step: (R, T) -> R): R = step(seed, value)
+    """
+
+    @Test
+    func nullableExpectedResultContextualizesGenericLambdaInputs() throws {
+        let source = """
+        \(Self.declarations)
+        fun run(): Int? = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }
+        fun implicit(): String? = accept(null) { it ?: "empty" }
+        fun <R> accept(seed: R, step: (R) -> R): R = step(seed)
+        """
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let inputTypes: [[TypeID]] = ast.arena.exprs.indices.compactMap { index in
+            let id = ExprID(rawValue: Int32(index))
+            guard case .lambdaLiteral = ast.arena.expr(id),
+                  let type = sema.bindings.exprType(for: id),
+                  case let .functionType(function) = sema.types.kind(of: type)
+            else { return nil }
+            return function.params
+        }
+        #expect(inputTypes.contains([sema.types.makeNullable(sema.types.intType), sema.types.intType]))
+        #expect(inputTypes.contains([sema.types.makeNullable(sema.types.stringType)]))
+    }
+
+    @Test
+    func incompatibleAccumulatorContextsStillRejectNullSeed() throws {
+        for (declaration, diagnostic) in [
+            ("fun run() = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }", "KSWIFTK-SEMA-0469"),
+            ("fun run(): Int = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }", "KSWIFTK-SEMA-0469"),
+            ("fun run(): Any? = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }", "KSWIFTK-SEMA-0002"),
+        ] {
+            _ = try semaContext(
+                from: [Self.declarations + "\n" + declaration],
+                expecting: [.anySeverity(diagnostic, atLeast: true)],
+                includeStdlib: false
+            )
+        }
+    }
+}
+#endif
+
+@Suite
+struct NullableReturnOnlyLambdaInferenceTests {
+    @Test
+    func nullSeedDoesNotFixTheTypeInferredFromTheLambdaResult() throws {
+        let ctx = try semaContext(from: """
+            fun <T, K : Comparable<K>> List<T>.selectOr(key: K?, selector: (T) -> K?): K? =
+                selector(this[0]) ?: key
+            fun selected(values: List<String>): String? {
+                val resolved = values.selectOr(null) { it }
+                return resolved
+            }
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        #expect(sema.bindings.callBindings.values.contains { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["selectOr"]
+                && binding.substitutedTypeArguments == [sema.types.stringType, sema.types.stringType]
+        })
+    }
+
+    @Test
+    func aConcreteSeedStillConstrainsTheLambdaResult() throws {
+        let ctx = try semaContext(from: """
+            fun <T, K : Comparable<K>> List<T>.selectOr(key: K?, selector: (T) -> K?): K? =
+                selector(this[0]) ?: key
+            fun rejected(values: List<String>) {
+                values.selectOr(3) { it }
+            }
+            """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(!ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test
+    func preservesNullOnlyAndNonReturningCallbacksWithNullableExpectations() throws {
+        let ctx = try semaContext(from: """
+            fun <T, K : Comparable<K>> List<T>.selectOr(key: K?, selector: (T) -> K?): K? =
+                selector(this[0]) ?: key
+            fun stopSearch(): Nothing { while (true) {} }
+            fun onlyNull(values: List<String>): Nothing? =
+                values.selectOr(null) { null }
+            fun callbackNeverReturns(values: List<String>): Nothing? =
+                values.selectOr(null) { stopSearch() }
+            fun contextWidening(values: List<String>): CharSequence? =
+                values.selectOr(null) { it }
+            fun withTypedNullResult(values: List<String>): String? =
+                values.selectOr(null) { null }
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        #expect(sema.bindings.callBindings.values.filter { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["selectOr"]
+        }.count == 4)
+    }
+
+    @Test
+    func keepsOrdinaryContextForAnAccumulatorUsedAsAnInput() throws {
+        let ctx = try semaContext(from: """
+            fun <T, R> List<T>.accumulate(initial: R, update: (R, T) -> R): R =
+                update(initial, this[0])
+            fun sum(items: List<Int>): Int? =
+                items.accumulate(null) { current, item -> (current ?: 0) + item }
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        #expect(sema.bindings.callBindings.values.contains { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["accumulate"]
+                && binding.substitutedTypeArguments.last == sema.types.makeNullable(sema.types.intType)
+        })
+    }
+}
