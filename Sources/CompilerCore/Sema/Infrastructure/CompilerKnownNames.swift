@@ -1507,7 +1507,6 @@ package struct KnownCompilerNames {
             "toCollection",
             "sorted",
             "shuffled",
-            "distinctBy",
             "chunked",
             "windowed",
             "sortedDescending",
@@ -1700,7 +1699,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "distinctBy",
             "zipWithNext",
             "sum",
             "average",
@@ -1982,7 +1980,6 @@ package struct KnownCompilerNames {
             "single",
             "flatMapConcat",
             "flatMapMerge",
-            "flatMapLatest",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",
