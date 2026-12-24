@@ -27,6 +27,8 @@ struct SequenceRunningReduceDeclarationTests {
         let number = try #require(context.symbol("kotlin.Number"))
         for call in calls {
             let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(callee.fqName.dropLast().map(context.interner.resolve) == ["kotlin", "sequences"])
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
             let receiver = try #require(signature.receiverType)
             guard case let .classType(nominalReceiver) = sema.types.kind(of: receiver) else {
@@ -48,6 +50,8 @@ struct SequenceRunningReduceDeclarationTests {
     @Test
     func officialAndLegacyImportsRetainTheirSeparateOwners() throws {
         let context = try kirContext(from: """
+        import kotlin.sequences.runningReduce
+        import kotlin.sequences.runningReduceIndexed
         import kotlin.sequences.runningReduce as officialReduce
         import kotlin.sequences.runningReduceIndexed as officialReduceIndexed
         import kotlin.collections.runningReduce as legacyReduce
