@@ -16,10 +16,6 @@ fun CharSequence.isEmpty(): Boolean = null!!
 fun CharSequence.isNotEmpty(): Boolean = null!!
 fun CharSequence.isBlank(): Boolean = null!!
 fun CharSequence.isNotBlank(): Boolean = null!!
-fun CharSequence.first(): Char = null!!
-fun CharSequence.firstOrNull(): Char? = null!!
-fun CharSequence.last(): Char = null!!
-fun CharSequence.lastOrNull(): Char? = null!!
 fun String.slice(indices: IntRange): String = null!!
 fun CharSequence.slice(indices: Iterable<Int>): CharSequence = null!!
 fun String.reversed(): String = null!!
@@ -59,10 +55,6 @@ fun String.trimStart(): String = null!!
 fun String.trimStart(vararg chars: Char): String = null!!
 fun String.trimEnd(): String = null!!
 fun String.trimEnd(vararg chars: Char): String = null!!
-fun String.removePrefix(prefix: CharSequence): String = null!!
-fun String.removeSuffix(suffix: CharSequence): String = null!!
-fun String.removeSurrounding(delimiter: CharSequence): String = null!!
-fun String.removeSurrounding(prefix: CharSequence, suffix: CharSequence): String = null!!
 fun String.startsWith(prefix: String, ignoreCase: Boolean = null!!): Boolean = null!!
 fun String.startsWith(prefix: Char, ignoreCase: Boolean = null!!): Boolean = null!!
 fun CharSequence.endsWith(suffix: CharSequence, ignoreCase: Boolean = false): Boolean = null!!

@@ -591,6 +591,11 @@ extension CallTypeChecker {
             return request.sema.types.errorType
         }
 
+        if !validateWasmEnumValueOfToken(chosen, resolved: resolved, range: request.range, sema: request.sema) {
+            request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
+            return request.sema.types.errorType
+        }
+
         request.sema.bindings.bindCall(
             request.id,
             binding: CallBinding(

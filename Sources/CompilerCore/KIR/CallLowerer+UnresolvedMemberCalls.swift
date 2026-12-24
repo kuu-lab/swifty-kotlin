@@ -683,7 +683,7 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_elementAt")
             case interner.intern("elementAtOrNull"):
                 return interner.intern("kk_sequence_elementAtOrNull")
-            case interner.intern("any"):
+            case interner.intern("any") where hofArity == 0:
                 return interner.intern("kk_sequence_any")
             case interner.intern("none"):
                 return interner.intern("kk_sequence_none")
