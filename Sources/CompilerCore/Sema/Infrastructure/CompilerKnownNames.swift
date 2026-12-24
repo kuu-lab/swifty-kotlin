@@ -593,7 +593,6 @@ package struct KnownCompilerNames {
     let catchName: InternedString
     let retryWhen: InternedString
     let mapMember: InternedString
-    let retry: InternedString
     let cancel: InternedString
     let join: InternedString
     let awaitName: InternedString
@@ -1291,7 +1290,6 @@ package struct KnownCompilerNames {
         catchName = interner.intern("catch")
         retryWhen = interner.intern("retryWhen")
         mapMember = interner.intern("map")
-        retry = interner.intern("retry")
         cancel = interner.intern("cancel")
         join = interner.intern("join")
         awaitName = interner.intern("await")
@@ -1510,10 +1508,6 @@ package struct KnownCompilerNames {
             "reduceOrNull",
             "reduceIndexed",
             "reduceIndexedOrNull",
-            "scan",
-            "scanIndexed",
-            "runningFold",
-            "runningFoldIndexed",
             "runningReduce",
             "runningReduceIndexed",
             "sortedBy",
@@ -1561,7 +1555,6 @@ package struct KnownCompilerNames {
             "containsKey",
             "getValue",
             "getOrDefault",
-            "plus",
         ].map { interner.intern($0) })
         // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
         // by the legacy collection-member fallback. This is `collectionMembers`
@@ -1575,7 +1568,6 @@ package struct KnownCompilerNames {
         mapMembers = Set([
             "iterator",
             "filter",
-            "toList",
             "getOrElse",
             "containsKey",
             "getValue",
@@ -1601,10 +1593,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "toCollection",
-            "scan",
-            "scanIndexed",
-            "runningFold",
-            "runningFoldIndexed",
             "runningReduce",
             "runningReduceIndexed",
             "toMutableList",
@@ -1712,15 +1700,10 @@ package struct KnownCompilerNames {
             "foldRightIndexed",
             "reduceIndexed",
             "reduceIndexedOrNull",
-            "scan",
-            "scanIndexed",
-            "runningFold",
-            "runningFoldIndexed",
             "runningReduce",
             "runningReduceIndexed",
             "sortedBy",
             "count",
-            "associateBy",
             "associate",
             "associateTo",
             "associateByTo",
@@ -1777,8 +1760,6 @@ package struct KnownCompilerNames {
         mapCollectionHOFNames = Set([
             "map",
             "mapNotNull",
-            "filterKeys",
-            "filterValues",
             "flatMap",
             "contains",
             "onEach",
@@ -1857,7 +1838,6 @@ package struct KnownCompilerNames {
             "flatMap",
             "indices",
             "lastIndex",
-            "withIndex",
             "maxOf",
         ].map { interner.intern($0) })
         arraySourceBackedNames = Set([
@@ -2061,7 +2041,6 @@ package struct KnownCompilerNames {
             "flatMapMerge",
             "flatMapLatest",
             "catch",
-            "retry",
             "retryWhen",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
@@ -2071,7 +2050,6 @@ package struct KnownCompilerNames {
             "collect",
             "single",
             "catch",
-            "retry",
             "retryWhen",
         ].map { interner.intern($0) })
         use = interner.intern("use")

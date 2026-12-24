@@ -24,6 +24,50 @@ struct KClassBooleanIntrospectionTests {
         return calls.first { $0.callee == interned }
     }
 
+    @Test func legacyPropertiesDoNotReplaceDeclaredExtensions() throws {
+        let ctx = try kirContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        class Model
+        val KClass<*>.properties: String get() = "property"
+        fun KClass<*>.properties(): String = "function"
+        fun read(): String = Model::class.properties
+        fun literalCall(): String = Model::class.properties()
+        fun typedCall(klass: KClass<*>): String = klass.properties()
+        fun safeCall(klass: KClass<*>?): String? = klass?.properties()
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let declarations = sema.symbols.lookupAll(fqName: ["sample", "properties"].map(ctx.interner.intern))
+        let property = try #require(declarations.first { sema.symbols.symbol($0)?.kind == .property })
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        let function = try #require(declarations.first { sema.symbols.symbol($0)?.kind == .function })
+        for (name, selected) in [("read", getter), ("literalCall", function), ("typedCall", function), ("safeCall", function)] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            #expect(kirCalls(in: body).contains { $0.symbol == selected })
+            #expect(!kirCalls(in: body).contains { ctx.interner.resolve($0.callee) == "__kk_kclass_properties" })
+        }
+
+        let bootstrap = try kirContext(from: """
+        class Model
+        fun compatibility(): List<Any> = Model::class.properties
+        """, includeStdlib: false)
+        #expect(!bootstrap.diagnostics.hasError, "\(bootstrap.diagnostics.diagnostics)")
+        let compatibility = try findKIRFunctionBody(
+            named: "compatibility", in: try #require(bootstrap.kir), interner: bootstrap.interner
+        )
+        let values = compatibility.compactMap { instruction -> KIRExprID? in
+            guard case let .returnValue(value) = instruction else { return nil }
+            return value
+        }
+        let value = try #require(values.last)
+        #expect(compatibility.contains { instruction in
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction else { return false }
+            return result == value && arguments.count == 1
+        })
+    }
+
     @Test func constructorPropertyDoesNotReplaceSameNamedFunctionInBootstrap() throws {
         let ctx = try kirContext(from: """
         package sample

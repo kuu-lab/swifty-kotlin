@@ -90,6 +90,9 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     static let importedWithoutKotlinBody = SymbolFlags(rawValue: UInt64(1) << 35)
     /// Compiler-owned read operator on a source-free builtin array shell.
     static let arrayReadIntrinsic = SymbolFlags(rawValue: UInt64(1) << 37)
+    /// A language member with a compiler-owned signature, not a compatibility
+    /// stub. It participates in ordinary implicit member lookup.
+    public static let compilerDefinedMember = SymbolFlags(rawValue: UInt64(1) << 38)
 }
 
 extension SymbolFlags {

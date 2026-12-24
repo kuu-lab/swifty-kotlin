@@ -67,8 +67,8 @@ extension CallTypeChecker {
         // Tests/SharedFixtures/Kotlin/kclass_interface_handles.kt relies on freely shadowing
         // it with a real user-declared extension for kotlinc portability.
         case .properties:
-            if !ast.arena.isExplicitCall(id),
-               let extensionType = resolveExtensionPropertyGetter(
+            guard !ast.arena.isExplicitCall(id) else { return nil }
+            if let extensionType = resolveExtensionPropertyGetter(
                    id: id,
                    calleeName: calleeName,
                    range: range,
@@ -143,8 +143,8 @@ extension CallTypeChecker {
                 interner: interner
             )
         case .properties:
-            if !ctx.ast.arena.isExplicitCall(id),
-               let extensionType = resolveExtensionPropertyGetter(
+            guard !ctx.ast.arena.isExplicitCall(id) else { return nil }
+            if let extensionType = resolveExtensionPropertyGetter(
                    id: id,
                    calleeName: calleeName,
                    range: range,

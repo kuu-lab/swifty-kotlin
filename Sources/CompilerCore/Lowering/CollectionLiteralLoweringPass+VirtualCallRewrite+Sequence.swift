@@ -19,14 +19,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return false
         }
 
-        if callee == lookup.asSequenceName, arguments.isEmpty,
-           state.contains(.list, receiver)
-        {
-            loweredBody.append(.call(callee: lookup.kkListAsSequenceName, arguments: [receiver], result: result, canThrow: false))
-            state.tagResult(.sequence, result)
-            return true
-        }
-
         if callee == lookup.chunkedName, arguments.count == 1, state.contains(.list, receiver) {
             let transformResult = module.arena.appendTemporary(type: nil
             )
