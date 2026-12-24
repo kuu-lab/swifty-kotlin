@@ -167,16 +167,8 @@ extension CallTypeChecker {
             return sema.types.make(.primitive(.int, .nonNull))
         }
 
-        if memberName == knownNames.sum {
-            return collectionSumResultType(elementType: receiverElementType, sema: sema) ?? receiverElementType
-        }
-
         if memberName == knownNames.maxBy {
             return receiverElementType
-        }
-
-        if memberName == knownNames.average {
-            return sema.types.doubleType
         }
 
         let transformExpr: ExprID? = if memberName == knownNames.chunked, args.count == 2 {

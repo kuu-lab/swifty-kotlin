@@ -241,7 +241,7 @@ extension CallTypeChecker {
             knownNames.asReversed, knownNames.sorted,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
              knownNames.firstOrNull, knownNames.lastOrNull,
-             knownNames.toMutableList, knownNames.sum, knownNames.average,
+             knownNames.toMutableList,
              knownNames.requireNoNulls:
             return argCount == 0
         case knownNames.joinToString:

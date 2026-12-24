@@ -1535,8 +1535,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "joinToString",
             "toMutableList",
-            "sum",
-            "average",
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
