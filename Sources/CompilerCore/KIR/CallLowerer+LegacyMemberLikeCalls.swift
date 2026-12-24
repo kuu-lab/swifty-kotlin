@@ -301,18 +301,6 @@ extension CallLowerer {
                 interner: interner
             )
         }()
-        let isSourceBackedArrayCopyCall: Bool = {
-            guard let chosenCallee = chosenCalleeForArgumentAdaptation,
-                  chosenCallee != .invalid,
-                  let symbol = sema.symbols.symbol(chosenCallee),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosenCallee)
-            else {
-                return false
-            }
-            let knownNames = KnownCompilerNames(interner: interner)
-            return knownNames.sourceBackedArrayCopyFQNames.contains(symbol.fqName)
-        }()
         let isSourceBackedArrayIterableCall: Bool = {
             guard let chosenCallee = chosenCalleeForArgumentAdaptation,
                   sema.symbols.isSourceBackedSymbol(chosenCallee),
@@ -608,19 +596,6 @@ extension CallLowerer {
                 loweredReceiverID: loweredReceiverID,
                 normalizedArgIDs: normalizedArgIDs,
                 parameterMapping: callBinding?.parameterMapping ?? [:],
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
-            if let lowered = lowerLegacyZeroArgArrayConversionCall(
-                receiverExpr: receiverExpr,
-                calleeNameStr: calleeNameStr,
-                args: args,
-                sema: sema,
-                interner: interner,
-                isSourceBackedArrayCopyCall: isSourceBackedArrayCopyCall,
-                loweredReceiverID: loweredReceiverID,
                 result: result,
                 instructions: &instructions
             ) {
