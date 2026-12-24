@@ -1749,7 +1749,16 @@ private fun readonlyVarargArrayTransforms(vararg values: String) {
     println(values.filterNot { it == "present" })
 }
 
+private fun caseMigratedBoundMapSizePropertyReference() {
+    val map = mapOf(1 to "a")
+    println(map.size)
+    val reference = map::size
+    println(reference.get())
+}
+
 fun main() {
+    println("[migrated_bound_map_size_property_reference]")
+    caseMigratedBoundMapSizePropertyReference()
     println("[migrated_generic_bound_checkcast]")
     caseMigratedGenericBoundCheckcast()
     println("[migrated_prelinked_defaults]")
