@@ -7,6 +7,8 @@ import kotlin.text.lastIndex
 import kotlin.text.lastIndex as textLastIndex
 import kotlin.text.compareTo
 import kotlin.text.compareTo as compareText
+import kotlin.text.lowercase
+import kotlin.text.lowercase as rootLowercase
 
 private fun caseStringComparisonThroughAlias() {
     println("É".compareText("é", ignoreCase = true))
@@ -15,8 +17,6 @@ private fun caseStringComparisonThroughAlias() {
     println("a".compareTo("b"))
     println("a" < "b")
 }
-import kotlin.text.lowercase
-import kotlin.text.lowercase as rootLowercase
 
 private var m18TextOfficialOutput = ""
 private fun observeM18TextOfficial(value: Any?) {
@@ -467,6 +467,15 @@ private fun caseRootStringCasing() {
     println(("I" as java.lang.String).toLowerCase(java.util.Locale.ROOT))
 }
 
+private fun caseUtf8TextEncoding() {
+    val text = "A🌙界!"
+    println(text.encodeToByteArray().decodeToString())
+    println(text.encodeToByteArray(startIndex = 3).decodeToString())
+    println(text.encodeToByteArray(endIndex = 1).decodeToString())
+    println(text.encodeToByteArray(startIndex = 1, endIndex = 3, throwOnInvalidSequence = true).decodeToString())
+    println("".encodeToByteArray().decodeToString().length)
+}
+
 private fun caseKotlinStringInternUsesJDKMethod() {
     val builder = StringBuilder()
     builder.append("he")
@@ -659,6 +668,8 @@ fun main() {
     caseJavaLangStringExposesJDKStaticAndInstanceMembers()
     println("[check_not_null_variants]")
     caseCheckNotNullVariants()
+    println("[utf8TextEncoding]")
+    caseUtf8TextEncoding()
     println("[kuu2911StringSliceAndCodePointAt]")
     caseKuu2911StringSliceAndCodePointAt()
     println("[jvm_char_surrogates_and_case_mapping]")

@@ -101,8 +101,7 @@ extension CallTypeChecker {
         }
 
         if let result = tryInferClassRefMemberCall(
-            request.id, receiverID: request.receiverID, calleeName: request.calleeName, args: request.args,
-            explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx,
+            request.id, receiverID: request.receiverID, calleeName: request.calleeName, args: request.args, range: request.range, ctx: request.ctx,
             expectedType: request.expectedType, locals: &locals
         ) {
             return result
