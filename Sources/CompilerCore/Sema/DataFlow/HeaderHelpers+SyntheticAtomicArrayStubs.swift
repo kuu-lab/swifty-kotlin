@@ -9,14 +9,13 @@ extension DataFlowSemaPhase {
         unitType: TypeID,
         prefix: String,
         includeArithmetic: Bool,
+        isJVMTarget: Bool,
         includeIndexOperators: Bool = true,
         includeIncrementAndGetAlias: Bool = false,
         includeGetAndIncrementAlias: Bool = false,
         includeGetAndDecrementAlias: Bool = false,
         includeGetAndSetAlias: Bool = false,
-        includeGetAndAddAlias: Bool = false,
         includeDecrementAndGetAlias: Bool = false,
-        includeAddAndGetAlias: Bool = false,
         symbols: SymbolTable,
         interner: StringInterner,
         types: TypeSystem
@@ -159,21 +158,14 @@ extension DataFlowSemaPhase {
         )
 
         if includeArithmetic {
-            registerAtomicMember(
-                ownerSymbol: symbol,
-                ownerType: ownerType,
-                name: "fetchAndAddAt",
-                externalLinkName: "\(prefix)_fetchAndAddAt",
-                returnType: valueType,
-                parameters: [(name: "index", type: types.intType), (name: "delta", type: valueType)],
-                symbols: symbols,
-                interner: interner
-            )
-            if includeGetAndAddAlias {
+            // The JVM keeps nominal JDK method-plan entries without Native
+            // stdlib injection. The Native/Wasm spelling is not an export;
+            // ordinary Kotlin declarations own these operations.
+            if isJVMTarget {
                 registerAtomicMember(
                     ownerSymbol: symbol,
                     ownerType: ownerType,
-                    name: "getAndAdd",
+                    name: "fetchAndAddAt",
                     externalLinkName: "\(prefix)_fetchAndAddAt",
                     returnType: valueType,
                     parameters: [(name: "index", type: types.intType), (name: "delta", type: valueType)],
@@ -229,21 +221,11 @@ extension DataFlowSemaPhase {
                     interner: interner
                 )
             }
-            registerAtomicMember(
-                ownerSymbol: symbol,
-                ownerType: ownerType,
-                name: "addAndFetchAt",
-                externalLinkName: "\(prefix)_addAndFetchAt",
-                returnType: valueType,
-                parameters: [(name: "index", type: types.intType), (name: "delta", type: valueType)],
-                symbols: symbols,
-                interner: interner
-            )
-            if includeAddAndGetAlias {
+            if isJVMTarget {
                 registerAtomicMember(
                     ownerSymbol: symbol,
                     ownerType: ownerType,
-                    name: "addAndGet",
+                    name: "addAndFetchAt",
                     externalLinkName: "\(prefix)_addAndFetchAt",
                     returnType: valueType,
                     parameters: [(name: "index", type: types.intType), (name: "delta", type: valueType)],
