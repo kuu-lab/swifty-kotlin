@@ -17,13 +17,14 @@ struct BoundedMethodDelegationArtifactTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func inheritedClassImplementationBeatsAbstractInterface(fromSource: Bool, optimization: Int) throws {
+    // Cached-stdlib execution is covered in classes_delegation.kt.
+    @Test(arguments: [0, 2])
+    func inheritedClassImplementationBeatsAbstractInterface(optimization: Int) throws {
         try assertKotlinOutput(
             diffCaseSource("class_delegation_inherited_bound.kt"),
             moduleName: "InheritedBoundDelegation", expected: "base:generic\n7\nbase:generic\n9\n",
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !fromSource
+            allowDefaultStdlibLibrary: false
         )
     }
 

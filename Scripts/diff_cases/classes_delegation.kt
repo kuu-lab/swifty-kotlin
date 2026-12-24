@@ -795,6 +795,24 @@ val objectDelegateInitCalled = object : ObjectDelegateInitService by makeObjectD
 val objectDelegateInitOrdinary = object : ObjectDelegateInitService { override fun value(): String = "ordinary" }
 class ObjectDelegateInitHolder { val member = object : ObjectDelegateInitService by ObjectDelegateInitImpl {} }
 
+interface GenericBound<A> {
+    fun <T : A> echo(value: T): T
+}
+open class GenericBase<B> {
+    open fun <T : B> echo(value: T): T {
+        println("base:generic")
+        return value
+    }
+}
+class InheritedBound : GenericBase<Number>(), GenericBound<Number>
+class InheritedBoundDelegate(base: GenericBound<Number>) : GenericBound<Number> by base
+private fun caseInheritedBoundDelegationDispatch() {
+    val delegate = InheritedBoundDelegate(InheritedBound())
+    val control: GenericBound<Number> = delegate
+    println(delegate.echo(7))
+    println(control.echo(9))
+}
+
 private fun case_migrated_object_interface_delegation_property_initializers() {
     println(objectDelegateInitDirect.value())
     println(objectDelegateInitChosen.value())
@@ -2688,6 +2706,8 @@ fun main() {
     case_migrated_sam_lambda_object_delegation()
     println("[migrated_object_interface_delegation_property_initializers]")
     case_migrated_object_interface_delegation_property_initializers()
+    println("[inherited_bound_delegation_dispatch]")
+    caseInheritedBoundDelegationDispatch()
     println("[object_literal_member_nested_interface_delegation] ${case_codegen_object_literal_member_nested_interface_delegation()}")
     println("[kt11634_4] ${case_codegen_kt11634_4()}")
     println("[anonymous_object_interface_delegation_members]")
