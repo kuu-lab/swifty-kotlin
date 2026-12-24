@@ -2,6 +2,75 @@
 @testable import CompilerTestSupport
 import Testing
 
+#if canImport(Testing)
+struct OperatorEligibilityTests {
+    private func param(defaulted: Bool = false, variadic: Bool = false) -> ValueParamDecl {
+        ValueParamDecl(
+            name: InternedString(rawValue: 0),
+            type: nil,
+            hasDefaultValue: defaulted,
+            isVararg: variadic
+        )
+    }
+
+    private func issue(
+        _ name: String,
+        _ params: [ValueParamDecl],
+        member: Bool = true,
+        ext: Bool = false,
+        suspended: Bool = false
+    ) -> String? {
+        DeclarationPositionValidator.operatorEligibilityViolation(
+            name: name,
+            isMember: member,
+            isExtension: ext,
+            isSuspend: suspended,
+            valueParams: params
+        )
+    }
+
+    @Test func receiverChecksPrecedeParameterRules() {
+        #expect(issue("plus", [], member: false) == "must be a member or an extension function")
+        #expect(issue("plus", [param()], member: false, ext: true) == nil)
+        #expect(issue("equals", [], member: false, ext: true) == "must be a member function")
+        #expect(issue("equals", []) == "must override 'equals()' in Any")
+        #expect(issue("equals", [param()]) == nil)
+    }
+
+    @Test func indexedSetChecksOnlyFinalParameterAfterMinimumArity() {
+        let variadic = param(variadic: true)
+        #expect(issue("set", [variadic]) == "must have at least 2 value parameters")
+        #expect(issue("set", [variadic, param()]) == nil)
+        #expect(issue("set", [param(), variadic]) == "last parameter must not have a default value or be a vararg")
+        #expect(issue("get", []) == "must have at least 1 value parameter")
+        #expect(issue("get", [variadic]) == nil)
+    }
+
+    @Test func delegateShapePrecedesArityAndSuspension() {
+        let variadic = param(variadic: true)
+        let defaulted = param(defaulted: true)
+        #expect(issue("getValue", [variadic, defaulted], suspended: true) == "must not have varargs")
+        #expect(issue("getValue", [defaulted, variadic]) == "must not have parameters with default values")
+        #expect(issue("setValue", [param(defaulted: true, variadic: true)]) == "must not have parameters with default values")
+        #expect(issue("setValue", [param(), param()], suspended: true) == "must have at least 3 value parameters")
+        #expect(issue("getValue", [param(), param(), param()]) == "must have at most 2 value parameters")
+        #expect(issue("provideDelegate", [param()]) == "must have exactly 2 value parameters")
+        #expect(issue("provideDelegate", [param(), param()], suspended: true) == "must not be suspend")
+        #expect(issue("setValue", [param(), param(), param()]) == nil)
+        #expect(issue("setValue", [param(), param(), param(), param()]) == "must have at most 3 value parameters")
+    }
+
+    @Test func binaryArityPrecedesShapeAndComponentSuffixRemainsNumeric() {
+        #expect(issue("contains", [param(variadic: true), param()]) == "must have a single value parameter")
+        #expect(issue("component01", [param()]) == "must have no value parameters")
+        #expect(issue("component0", []) == nil)
+        #expect(!DeclarationPositionValidator.isLegalOperatorName("component"))
+        #expect(!DeclarationPositionValidator.isLegalOperatorName("component1x"))
+        #expect(issue("invoke", [param(variadic: true)]) == nil)
+    }
+}
+#endif
+
 @Suite
 struct OperatorTypeResolutionTests {}
 
@@ -252,5 +321,98 @@ extension OperatorTypeResolutionTests {
     ])
     func namedInfixAndTrueOperatorCallsKeepDistinctModifierRequirements(source: String) throws {
         _ = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0002")], includeStdlib: false)
+    }
+}
+
+@Suite
+struct IncrementDecrementInferenceTests {
+    @Test
+    func builtinIncrementUsesReceiverTypeAndStatementContinues() throws {
+        let ctx = try semaContext(from: """
+        fun update(start: Int): Int {
+            var counter = start
+            counter--
+            counter += 1
+            return ++counter
+        }
+        """, includeStdlib: false)
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let updates = allExprIDs(in: ast, path: ctx.options.inputs[0], ctx: ctx) { id, _ in
+            ast.arena.isIncrementDecrement(id)
+        }
+        #expect(updates.count == 2)
+        for id in updates {
+            let expected = ast.arena.incrementDecrementReturnsValue(id) ? sema.types.intType : sema.types.unitType
+            #expect(sema.bindings.exprType(for: id) == expected)
+        }
+    }
+
+    @Test
+    func customOperatorUsesResultTypeInPrefixAndUnitInStatement() throws {
+        let ctx = try semaContext(from: """
+        interface Counter
+        class Updated : Counter
+        operator fun Counter.inc(): Updated = Updated()
+        operator fun Counter.dec(): Updated = Updated()
+
+        fun update(start: Counter): Counter {
+            var counter = start
+            counter--
+            return ++counter
+        }
+        """, includeStdlib: false)
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let updates = allExprIDs(in: ast, path: ctx.options.inputs[0], ctx: ctx) { id, _ in
+            ast.arena.isIncrementDecrement(id)
+        }
+        #expect(updates.count == 2)
+        for id in updates {
+            let operatorCall = try #require(sema.bindings.callBinding(for: id))
+            let signature = try #require(sema.symbols.functionSignature(for: operatorCall.chosenCallee))
+            let expected = ast.arena.incrementDecrementReturnsValue(id) ? signature.returnType : sema.types.unitType
+            #expect(sema.bindings.exprType(for: id) == expected)
+        }
+    }
+
+    @Test
+    func immutableBuiltinAndValidCustomOperatorReportReassignment() throws {
+        _ = try semaContext(from: """
+        class Counter
+        operator fun Counter.inc(): Counter = Counter()
+
+        fun builtin(input: Int) {
+            input++
+        }
+
+        fun custom(input: Counter) {
+            ++input
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0014", containing: "Val cannot be reassigned.", count: 2),
+        ], includeStdlib: false)
+    }
+
+    @Test
+    func operatorDiagnosticsPrecedeImmutableReassignment() throws {
+        _ = try semaContext(from: """
+        class Missing
+        class Incompatible
+        operator fun Incompatible.dec(): Int = 0
+
+        fun missing(input: Missing) {
+            ++input
+        }
+
+        fun incompatible(input: Incompatible) {
+            input--
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0002", containing: "No viable overload found for operator 'inc'."),
+            .error("KSWIFTK-SEMA-0303", containing: "Operator 'dec' result type must be assignable"),
+        ], includeStdlib: false)
     }
 }
