@@ -8,7 +8,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.onEach,
              knownNames.requireNoNulls,
-             knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
+             knownNames.sum, knownNames.average, knownNames.reversed:
             if calleeName == knownNames.requireNoNulls, !args.isEmpty {
                 // The early requireNoNulls route only implements the receiver-only operation.
                 // Let ordinary resolution handle other shapes, including lexical extensions.
@@ -64,8 +64,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = receiverType
                     }
-                case knownNames.asReversed:
-                    resultType = receiverType
                 default: resultType = sema.types.anyType
                 }
                 if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver {
@@ -146,9 +144,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             typeVarBySymbol: typeVarBySymbol
                         )
                     }
-                }
-                if calleeName == knownNames.asReversed, !isSequenceReceiver {
-                    _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeName {

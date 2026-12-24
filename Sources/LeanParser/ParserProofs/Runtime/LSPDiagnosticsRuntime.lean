@@ -199,6 +199,19 @@ def compute (identifier call callableTarget callableValue : UInt8) : UInt8 :=
   | .callableTarget => 3
   | .callableValue => 4
 
+structure Input where
+  identifier : UInt8
+  call : UInt8
+  callableTarget : UInt8
+  callableValue : UInt8
+
+structure Result where
+  source : UInt8
+
+-- @describe scalar ParserProofs.Runtime.LSPReferenceSymbol.run
+def run (input : Input) : Result :=
+  ⟨compute input.identifier input.call input.callableTarget input.callableValue⟩
+
 end ParserProofs.Runtime.LSPReferenceSymbol
 
 namespace ParserProofs.Runtime.LSPServerDispatch

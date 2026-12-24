@@ -118,9 +118,14 @@ final class SemaCacheContext {
         callResolutionModule = module
     }
 
-    func cachedCallResolution(for key: CallResolutionKey, symbols: SymbolTable) -> ResolvedCall? {
+    private func readsMatch(_ reads: SymbolTable.OverloadReadDependencies, in ctx: SemaModule) -> Bool {
+        ctx.symbols.overloadReadsMatch(reads)
+            && reads.bundledMemberFacts.allSatisfy { ctx.bundledIndex.contains($0.key) == $0.value }
+    }
+
+    func cachedCallResolution(for key: CallResolutionKey, ctx: SemaModule) -> ResolvedCall? {
         guard let entry = callResolutionCache[key] else { return nil }
-        guard symbols.overloadReadsMatch(entry.reads) else {
+        guard readsMatch(entry.reads, in: ctx) else {
             callResolutionCache[key] = nil
             return nil
         }
@@ -134,9 +139,9 @@ final class SemaCacheContext {
     /// at the wrong source location.
     func cacheCallResolution(
         _ result: ResolvedCall, for key: CallResolutionKey,
-        reads: SymbolTable.OverloadReadDependencies, symbols: SymbolTable
+        reads: SymbolTable.OverloadReadDependencies, ctx: SemaModule
     ) {
-        guard result.diagnostic == nil, symbols.overloadReadsMatch(reads) else { return }
+        guard result.diagnostic == nil, readsMatch(reads, in: ctx) else { return }
         callResolutionCache[key] = CallResolutionEntry(result: result, reads: reads)
     }
 
