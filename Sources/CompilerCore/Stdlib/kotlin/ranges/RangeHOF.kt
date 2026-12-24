@@ -2,6 +2,8 @@
 
 package kotlin.ranges
 
+import kotlin.random.nextUInt
+import kotlin.random.nextULong
 import kotlin.internal.KsSymbolName
 import kotlin.random.Random
 
@@ -46,26 +48,14 @@ private external fun __kk_charRangeRandomOrNullRandom(range: CharRange, random: 
 @KsSymbolName("__kk_uint_range_random")
 private external fun __kk_uintRangeRandom(range: UIntRange): UInt
 
-@KsSymbolName("__kk_uint_range_random_random")
-private external fun __kk_uintRangeRandomRandom(range: UIntRange, random: Random): UInt
-
 @KsSymbolName("__kk_uint_range_randomOrNull")
 private external fun __kk_uintRangeRandomOrNull(range: UIntRange): UInt?
-
-@KsSymbolName("__kk_uint_range_randomOrNull_random")
-private external fun __kk_uintRangeRandomOrNullRandom(range: UIntRange, random: Random): UInt?
 
 @KsSymbolName("__kk_ulong_range_random")
 private external fun __kk_ulongRangeRandom(range: ULongRange): ULong
 
-@KsSymbolName("__kk_ulong_range_random_random")
-private external fun __kk_ulongRangeRandomRandom(range: ULongRange, random: Random): ULong
-
 @KsSymbolName("__kk_ulong_range_randomOrNull")
 private external fun __kk_ulongRangeRandomOrNull(range: ULongRange): ULong?
-
-@KsSymbolName("__kk_ulong_range_randomOrNull_random")
-private external fun __kk_ulongRangeRandomOrNullRandom(range: ULongRange, random: Random): ULong?
 
 public fun IntRange.random(): Int = __kk_intRangeRandom(this)
 public fun IntRange.random(random: Random): Int = __kk_intRangeRandomRandom(this, random)
@@ -82,12 +72,22 @@ public fun CharRange.random(random: Random): Char = __kk_charRangeRandomRandom(t
 public fun CharRange.randomOrNull(): Char? = __kk_charRangeRandomOrNull(this)
 public fun CharRange.randomOrNull(random: Random): Char? = __kk_charRangeRandomOrNullRandom(this, random)
 
+// Explicit unsigned generators use the checked inclusive-range operations;
+// the default random calls retain the existing runtime bridges.
 public fun UIntRange.random(): UInt = __kk_uintRangeRandom(this)
-public fun UIntRange.random(random: Random): UInt = __kk_uintRangeRandomRandom(this, random)
+public fun UIntRange.random(random: Random): UInt = try {
+    random.nextUInt(this)
+} catch (failure: IllegalArgumentException) {
+    throw NoSuchElementException(failure.message)
+}
 public fun UIntRange.randomOrNull(): UInt? = __kk_uintRangeRandomOrNull(this)
-public fun UIntRange.randomOrNull(random: Random): UInt? = __kk_uintRangeRandomOrNullRandom(this, random)
+public fun UIntRange.randomOrNull(random: Random): UInt? = if (isEmpty()) null else random.nextUInt(this)
 
 public fun ULongRange.random(): ULong = __kk_ulongRangeRandom(this)
-public fun ULongRange.random(random: Random): ULong = __kk_ulongRangeRandomRandom(this, random)
+public fun ULongRange.random(random: Random): ULong = try {
+    random.nextULong(this)
+} catch (failure: IllegalArgumentException) {
+    throw NoSuchElementException(failure.message)
+}
 public fun ULongRange.randomOrNull(): ULong? = __kk_ulongRangeRandomOrNull(this)
-public fun ULongRange.randomOrNull(random: Random): ULong? = __kk_ulongRangeRandomOrNullRandom(this, random)
+public fun ULongRange.randomOrNull(random: Random): ULong? = if (isEmpty()) null else random.nextULong(this)

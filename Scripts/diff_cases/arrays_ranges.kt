@@ -1,4 +1,6 @@
 import kotlin.random.Random
+import kotlin.random.nextULong
+import kotlin.random.nextUInt
 import kotlin.random.nextInt
 import kotlin.random.nextLong
 
@@ -5169,6 +5171,46 @@ private class RecordingRandom : Random() {
     override fun nextLong(from: Long, until: Long): Long = from
 }
 
+private class UnsignedRangeCountingRandom: Random() {
+    var calls=0
+    override fun nextBits(bitCount: Int): Int { calls++; return 0 }
+}
+private class UnsignedRangeFailingRandom(val invalid: Boolean): Random() {
+    override fun nextBits(bitCount: Int): Int {
+        if(invalid) throw IllegalArgumentException("invalid random")
+        throw IllegalStateException("random")
+    }
+}
+private fun caseUnsignedRandomRangeSourceContracts() {
+    for (seed in listOf(0,42,-17)) {
+        for (range in listOf(1u..100u, 0u..255u, 0x7fffffffu..0x80000001u, UInt.MIN_VALUE..UInt.MAX_VALUE, (UInt.MAX_VALUE-3u)..UInt.MAX_VALUE, UInt.MIN_VALUE..(UInt.MIN_VALUE+3u), UInt.MAX_VALUE..UInt.MAX_VALUE)) {
+            val a=Random(seed); println(a.nextUInt(range)); println(a.nextInt())
+            val b=Random(seed); println(range.randomOrNull(b)); println(b.nextInt())
+            val c=Random(seed); println(range.random(c)); println(c.nextInt())
+        }
+        for (range in listOf(1uL..100uL, 0uL..255uL, 0x7fffffffffffffffuL..0x8000000000000001uL, ULong.MIN_VALUE..ULong.MAX_VALUE, (ULong.MAX_VALUE-3uL)..ULong.MAX_VALUE, ULong.MIN_VALUE..(ULong.MIN_VALUE+3uL), ULong.MAX_VALUE..ULong.MAX_VALUE)) {
+            val a=Random(seed); println(a.nextULong(range)); println(a.nextInt())
+            val b=Random(seed); println(range.randomOrNull(b)); println(b.nextInt())
+            val c=Random(seed); println(range.random(c)); println(c.nextInt())
+        }
+        val r=Random(seed)
+        println((1u..0u).randomOrNull(r))
+        println((1uL..0uL).randomOrNull(r))
+        println(r.nextInt())
+    }
+    val r=UnsignedRangeCountingRandom()
+    println((1u..100u).randomOrNull(r));println((1uL..100uL).randomOrNull(r));println(r.calls)
+    for (invalid in listOf(false,true)) {
+        for (block in listOf<() -> Any?>({ (1u..100u).randomOrNull(UnsignedRangeFailingRandom(invalid)) }, { (1uL..100uL).randomOrNull(UnsignedRangeFailingRandom(invalid)) }, { (1u..100u).random(UnsignedRangeFailingRandom(invalid)) }, { (1uL..100uL).random(UnsignedRangeFailingRandom(invalid)) })) {
+            try { block(); println("accepted") } catch(e: IllegalStateException) { println("state:" + e.message) } catch(e: IllegalArgumentException) { println("arg:" + e.message) } catch(e: NoSuchElementException) { println("empty:" + e.message) }
+        }
+    }
+    try { Random(42).nextUInt(5u..3u) } catch(e: IllegalArgumentException){println(e.message)}
+    try { Random(42).nextULong(5uL..3uL) } catch(e: IllegalArgumentException){println(e.message)}
+    try { (5u..3u).random(Random(42)) } catch(e: NoSuchElementException){println(e.message)}
+    try { (5uL..3uL).random(Random(42)) } catch(e: NoSuchElementException){println(e.message)}
+}
+
 private fun caseSeededRangeRandomAndRandomOrNull() {
     println((1..100).random(Random(42)))
     println((1..100).randomOrNull(Random(42)))
@@ -6563,6 +6605,8 @@ fun main() {
     caseUnsignedZipArrays()
     println("[seeded_range_random_and_random_or_null]")
     caseSeededRangeRandomAndRandomOrNull()
+    println("[unsigned_random_range_source_contracts]")
+    caseUnsignedRandomRangeSourceContracts()
     caseVirtualDispatch()
     println("[unsigned_array_by_throwing]")
     caseUnsignedArrayByThrowing()
