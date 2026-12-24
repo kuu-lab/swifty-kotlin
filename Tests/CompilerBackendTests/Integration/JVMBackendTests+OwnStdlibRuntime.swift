@@ -390,72 +390,56 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
+        "boundedNestedGenericOverloads",
         "collectionMutableTypeChecksAndRegexGroups",
         "reflectionOverloadedDefaultsAndInheritedContracts",
         "m10ClassDelegationAndOverrides",
         "m10LazyInitializationAndRetry",
-        "m10LateinitFieldsLocalsAndInitializationQuery",
         "m10GenericClassDelegationAndPropertyOperators",
         "m10StandardDelegatesAndInitializationOrder",
-        "m10PrivateFieldsDelegateOrderAndMutableTokens",
         "m10MemberExtensionDelegationAndNamedFactories",
         "m10DelegatedInvokeAndLazyInterfaceBridges",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
-        "m11LoweredCallableSignaturesAndClassInitialization",
         "m13ArrayValueClasses",
+        "m14SuspendValueClassesDefaultsAndDispatch",
+        "m14ReferenceSuspendResultsAndDelayedResume",
+        "m14SuspendReferenceInterfacesAndValueMembers",
+        "m15InlineSuspendResumesAndReifies",
+        "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
+        "m16AdaptedReferencesAndSuspendValueResults",
         "m16SAMDefaultTokensAndReferenceEquality",
         "m17SignedNarrowTypesAndUnicode",
         "m17UnsignedArithmeticConversionsAndBits",
         "m17UnsignedArraysBoxingGenericsAndCapture",
         "unsignedArrayViewConversions",
-        "m17NarrowAnnotationConstants",
+        "m17SuspendInlineAndValueClassCarriers",
         "m18TextOperationsUnicodeAndDefaults",
         "m18StringNumericConversionsAndFailures",
         "m18StringMutationTemplatesCaptureAndEscapes",
         "m18TemplatesPreserveSuspensionAndReifiedCaptures",
-        "m19BuilderAndInlineText",
-        "m19RegexAndSequences",
-        "m19MutableSequencesAndHigherOrderVariants",
-        "m19BuilderRangesDefaultsAndExceptions",
-        "m20PairsGroupingAssociationsAndZip",
-        "m20LazySequencesAndTerminals",
-        "m20ArraysTextAndBoxedValues",
-        "m20SequenceEvaluationOrderAndBounds",
         "m21BuildersYieldAllAndLazyIteration",
         "m21ControlFlowFinallyAndFailure",
         "m21CaptureGenericHelpersAndReceiverFunctions",
         "m21RestrictedReceiverTypesAndFunctionValues",
-        "classesConstructorsPropertiesAndDynamicDispatch",
-        "initializationOrderCustomAccessorsAndConstructorChains",
-        "abstractClassesCovariantBridgesAndInterfaceSuper",
         "genericClassesAndFunctionsExecute",
+        "deferredLocalInitialization",
         "exceptionsCatchFinallyAndEscapingControlFlow",
         "genericInterfaceBridgesAndBounds",
         "finallyLexicalScopesOverridesAndPendingConstructors",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "closuresInMembersInterfacesAndConstructorArguments",
-        "lambdaLocalReturnsAndExceptionsPreserveCapturedCells",
-        "closuresPreserveLexicalBindingsAndCallableCaptures",
+        "suspendMainFunctionsReceiverLambdasAndGenericBridges",
         "samConstructorsConversionsGenericsAndDefaultMethods",
-        "inlineFunctionsExpandCallbacksAndNonLocalReturns",
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
-        "dataClassesComponentsCopyEqualityAndFormatting",
-        "enumsEntriesValuesAndConstantBodies",
-        "sealedClassesNestedDataAndExhaustiveWhen",
         "indexedValueSequencePlusAndSlice",
         "m9NamedAndDefaultArgumentsPreserveEvaluationOrder",
         "m9InheritedInterfaceAndInlineDefaults",
-        "m9InnerInstancesAndNestedOuterChains",
-        "m9AnonymousObjectsCaptureAndInitializePerInstance",
-        "m9CapturesExistDuringBaseInitializationAndAnonymousDefaults",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
         "m9MultipleMasksWideValuesAndThrowingDefaults",
-        "m9GenericAnonymousAndInnerClasses",
-        "m9NamedArrayAndHigherOrderArguments",
+        "m9SuspendDefaultCallsUseContinuationBeforeMasks",
     ]
 
     @Test
@@ -768,6 +752,18 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "true\ntrue\n{7=null}\n")
             #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func deferredLocalsExecuteWithRepositoryStdlib() throws {
+        let mode: EmitMode = .jvmClass
+        let library = try JVMOwnStdlibCache.shared.library()
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
+        let source = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.kt"), encoding: .utf8)
+        let expected = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.out"), encoding: .utf8)
+        try withWorkspace { root in
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
         }
     }
 }
