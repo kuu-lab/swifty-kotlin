@@ -676,6 +676,29 @@ private fun case_sequence_selector_extrema() {
     for (m in 0..3) println(escapeSequenceSelectorExtrema(sequenceOf("escape", "other"), m))
 }
 
+private class NullableExtremaKey(val label: String, val rank: Int) {
+    override fun toString(): String = label
+}
+
+private fun caseSequenceComparatorNullableExtrema() {
+    val first = NullableExtremaKey("first", 2)
+    val second = NullableExtremaKey("second", 2)
+    val low = NullableExtremaKey("low", 1)
+    val data = listOf(first, second, low)
+    var trace = ""
+    val comparator: Comparator<NullableExtremaKey> = Comparator { a, b -> trace += "${a.label}:${b.label};"; a.rank.compareTo(b.rank) }
+    val biggest = data.asSequence().maxWithOrNull(comparator)
+    println("max=$biggest:${biggest === first}:$trace")
+    trace = ""
+    val smallest = data.asSequence().minWithOrNull(comparator)
+    println("min=$smallest:${smallest === low}:$trace")
+    trace = ""
+    println("empty=${emptySequence<NullableExtremaKey>().minWithOrNull(comparator)}:single=${sequenceOf(first).maxWithOrNull(comparator)}:$trace")
+    val nullable = sequenceOf("b", null, "a")
+    val order: Comparator<String?> = Comparator { a, b -> (a ?: "").compareTo(b ?: "") }
+    println("nullable=${nullable.minWithOrNull(order)}:${nullable.maxWithOrNull(order)}")
+}
+
 private fun case_sequence_sorted_descending() {
     println(sequenceOf(3, 1, 2, 1).sortedDescending().toList())
     println(sequenceOf("b", "a", "c").sortedDescending().toList())
@@ -1118,6 +1141,8 @@ fun main() {
     case_sequence_sorted_by_descending()
     println("[sequence_selector_extrema]")
     case_sequence_selector_extrema()
+    println("[sequence_comparator_nullable_extrema]")
+    caseSequenceComparatorNullableExtrema()
     println("[sequence_sorted_descending]")
     case_sequence_sorted_descending()
     println("[sequence_sum]")
