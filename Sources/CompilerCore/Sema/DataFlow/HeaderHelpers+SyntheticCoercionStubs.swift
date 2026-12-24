@@ -3,36 +3,106 @@ extension DataFlowSemaPhase {
     func registerSyntheticCoercionStubs(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        nativeSourceIndex: BundledDeclarationIndex
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
 
         if let kotlinPackageSymbol = symbols.lookup(fqName: kotlinPkg) {
             let coercions = coercionRows(packageFQName: kotlinPkg, packageSymbol: kotlinPackageSymbol, symbols: symbols, interner: interner, types: types)
-            coercions.fn("toByte", "kk_int_to_byte", on: types.intType, ret: types.byteType)
-            coercions.fn("toShort", "kk_int_to_short", on: types.intType, ret: types.shortType)
+            let intOwner = kotlinPkg + [interner.intern("Int")]
+            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toByte"), arity: 0) {
+                coercions.fn("toByte", "kk_int_to_byte", on: types.intType, ret: types.byteType)
+            }
+            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toShort"), arity: 0) {
+                coercions.fn("toShort", "kk_int_to_short", on: types.intType, ret: types.shortType)
+            }
             coercions.fn("toInt", "kk_primitive_identity", on: types.intType, ret: types.intType)
-            coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
-            coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
+            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toLong"), arity: 0) {
+                coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toFloat"), arity: 0
+            ) {
+                coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
+            }
 
-            coercions.fn("toUByte", "kk_int_to_ubyte", on: types.intType, ret: types.ubyteType)
-            coercions.fn("toUShort", "kk_int_to_ushort", on: types.intType, ret: types.ushortType)
-            coercions.fn("toUInt", "kk_int_to_uint", on: types.intType, ret: types.uintType)
-            coercions.fn("toULong", "kk_int_to_ulong", on: types.intType, ret: types.ulongType)
-            coercions.fn("toByte", "kk_long_to_byte", on: types.longType, ret: types.byteType)
-            coercions.fn("toShort", "kk_long_to_short", on: types.longType, ret: types.shortType)
-            coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
-            coercions.fn("toFloat", "kk_long_to_float", on: types.longType, ret: types.floatType)
-            coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
-            coercions.fn("toUByte", "kk_long_to_ubyte", on: types.longType, ret: types.ubyteType)
-            coercions.fn("toUShort", "kk_long_to_ushort", on: types.longType, ret: types.ushortType)
-            coercions.fn("toUInt", "kk_long_to_uint", on: types.longType, ret: types.uintType)
-            coercions.fn("toULong", "kk_long_to_ulong", on: types.longType, ret: types.ulongType)
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toUByte"), arity: 0
+            ) {
+                coercions.fn("toUByte", "kk_int_to_ubyte", on: types.intType, ret: types.ubyteType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toUShort"), arity: 0
+            ) {
+                coercions.fn("toUShort", "kk_int_to_ushort", on: types.intType, ret: types.ushortType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toUInt"), arity: 0
+            ) {
+                coercions.fn("toUInt", "kk_int_to_uint", on: types.intType, ret: types.uintType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Int")],
+                name: interner.intern("toULong"), arity: 0
+            ) {
+                coercions.fn("toULong", "kk_int_to_ulong", on: types.intType, ret: types.ulongType)
+            }
+            let longOwner = kotlinPkg + [interner.intern("Long")]
+            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toByte"), arity: 0) {
+                coercions.fn("toByte", "kk_long_to_byte", on: types.longType, ret: types.byteType)
+            }
+            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toShort"), arity: 0) {
+                coercions.fn("toShort", "kk_long_to_short", on: types.longType, ret: types.shortType)
+            }
+            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toInt"), arity: 0) {
+                coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Long")],
+                name: interner.intern("toFloat"), arity: 0
+            ) {
+                coercions.fn("toFloat", "kk_long_to_float", on: types.longType, ret: types.floatType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Long")],
+                name: interner.intern("toDouble"), arity: 0
+            ) {
+                coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Long")],
+                name: interner.intern("toUByte"), arity: 0
+            ) {
+                coercions.fn("toUByte", "kk_long_to_ubyte", on: types.longType, ret: types.ubyteType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Long")],
+                name: interner.intern("toUShort"), arity: 0
+            ) {
+                coercions.fn("toUShort", "kk_long_to_ushort", on: types.longType, ret: types.ushortType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Long")],
+                name: interner.intern("toUInt"), arity: 0
+            ) {
+                coercions.fn("toUInt", "kk_long_to_uint", on: types.longType, ret: types.uintType)
+            }
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Long")],
+                name: interner.intern("toULong"), arity: 0
+            ) {
+                coercions.fn("toULong", "kk_long_to_ulong", on: types.longType, ret: types.ulongType)
+            }
 
             coercions.fn("toFloat", "kk_double_to_float", on: types.doubleType, ret: types.floatType)
 
-            // Unsigned integer conversion functions (KUU-919). Bundled Kotlin
-            // source declares no UByte/UShort/UInt/ULong `toX` members, so an
+            // Unsigned integer conversion functions (KUU-919). For
+            // conversions without bundled declarations, an
             // implicit-receiver call such as `toShort()` inside
             // `fun UShort.f()` had no receiver-matching `kotlin.toX` overload
             // and failed overload resolution. Explicit receivers are already
@@ -81,12 +151,31 @@ extension DataFlowSemaPhase {
                 ("toDouble", "kk_ulong_to_double", types.ulongType, types.doubleType),
                 ("toUByte", "kk_ulong_to_ubyte", types.ulongType, types.ubyteType),
                 ("toUShort", "kk_ulong_to_ushort", types.ulongType, types.ushortType),
-                // KSP-1533: there is no kk_ulong_to_uint; kk_long_to_uint
-                // truncates the same raw-register representation.
-                ("toUInt", "kk_long_to_uint", types.ulongType, types.uintType),
             ]
+            let ubyteOwner = kotlinPkg + [interner.intern("UByte")]
+            let ushortOwner = kotlinPkg + [interner.intern("UShort")]
             for stub in unsignedConversionStubs {
+                if stub.receiver == types.ubyteType,
+                   nativeSourceIndex.contains(owner: ubyteOwner, name: interner.intern(stub.name), arity: 0)
+                {
+                    continue
+                }
+                if stub.receiver == types.ushortType,
+                   nativeSourceIndex.contains(owner: ushortOwner, name: interner.intern(stub.name), arity: 0)
+                {
+                    continue
+                }
                 coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
+            }
+
+            // Source-backed on the Native stdlib lane; retain the same
+            // built-in conversion when that declaration isn't available.
+            // Use the source index: old artifacts may index synthetic records.
+            // The existing exact signature check handles imported overloads.
+            let ulongOwner = kotlinPkg + [interner.intern("ULong")]
+            if !nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern("toUInt"), arity: 0) {
+                // KSP-1533: truncate the shared raw 64-bit representation.
+                coercions.fn("toUInt", "kk_long_to_uint", on: types.ulongType, ret: types.uintType)
             }
 
             // KUU-938: explicit primitive receivers use the conversion path in
