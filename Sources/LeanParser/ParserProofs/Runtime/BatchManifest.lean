@@ -1,4 +1,4 @@
-import ParserProofs.BatchManifest
+import ParserProofs.CLIInputParsingPlans
 
 namespace ParserProofs.Runtime.BatchManifest
 

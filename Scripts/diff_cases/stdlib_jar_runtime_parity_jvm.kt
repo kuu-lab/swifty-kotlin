@@ -401,6 +401,7 @@ private fun caseFileResolve() {
 }
 
 fun main() {
+    casePrecompiledArrayLastIndex()
     println("[longCoerceInLinksPrecompiledKotlin]")
     caseLongCoerceInLinksPrecompiledKotlin()
     println("[nullableListRemovalMatchesPrecompiledKotlin]")
@@ -446,4 +447,11 @@ fun main() {
     println("[create_coroutine_deferred_one_shot]")
     caseCreateCoroutineDefersInvocationAndCanOnlyResumeOnce()
     caseFileResolve()
+}
+
+private fun casePrecompiledArrayLastIndex() {
+    println(longArrayOf(4L, 5L).lastIndex)
+    println(longArrayOf().lastIndex)
+    println(floatArrayOf(1f, 2f, 3f).lastIndex)
+    println(floatArrayOf().lastIndex)
 }
