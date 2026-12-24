@@ -775,6 +775,13 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/collections/ArrayGetOrElse/Arrays.kt",
+      "virtualPath": "<kswiftk-jvm>/array-get-or-else.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
       "path": "declarations/ArraySearch.kt",
       "virtualPath": "<kswiftk-jvm>/array-search.kt",
       "excludeFromStdlibBuild": true,
