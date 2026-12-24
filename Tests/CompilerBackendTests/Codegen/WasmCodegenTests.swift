@@ -2271,6 +2271,51 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func signedRangeCountUsesUnsignedDistance() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let parameters = (0..<3).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
+        let args = parameters.map { arena.appendExpr(.symbolRef($0.symbol)) }
+        var body: [KIRInstruction] = zip(args, parameters).map {
+            .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+        }
+        let range = call("__kk_long_progression_fromClosedRange", args, &body)
+        let result = call("__kk_range_count", [range], &body)
+        body.append(.returnValue(result))
+        function(1, "count", parameters, body)
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        // Official Kotlin 2.4.20 LongProgression.count(), all counts representable as Int.
+        const cases = [["1", "3", "1", 3], ["3", "1", "-1", 3], ["1", "5", "2", 3], ["2", "5", "2", 2], ["2", "1", "1", 0], ["1", "2", "-1", 0], ["-9223372036854775808", "9223372036854775807", "9223372036854775807", 3], ["9223372036854775807", "-9223372036854775808", "-9223372036854775807", 3], ["-9223372036854775808", "0", "9223372036854775807", 2], ["0", "-9223372036854775808", "-9223372036854775807", 2], ["-9223372036854775808", "9223372036854775807", "4611686018427387904", 4], ["9223372036854775807", "-9223372036854775808", "-4611686018427387904", 4], ["-9223372036854775808", "-9223372036854775808", "1", 1], ["9223372036854775807", "9223372036854775807", "-1", 1], ["-9223372036854775807", "9223372036854775807", "9223372036854775807", 3], ["9223372036854775807", "-9223372036854775807", "-9223372036854775807", 3]];
+        for (const [f,l,s,expected] of cases) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e.count(BigInt(f),BigInt(l),BigInt(s)), BigInt(expected));
+        }
+        console.log(cases.length+" signed range counts");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "16 signed range counts\n")
+    }
+
+    @Test
     func runsCollectionHOFIntrinsicsUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
