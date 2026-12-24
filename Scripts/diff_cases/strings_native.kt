@@ -689,6 +689,12 @@ private fun case_string_chunked_windowed_transform() {
     println(chars.windowed(3, 2) { it.length })
     println("hello".windowedSequence(2) { it.length }.toList())
     println("hello".windowedSequence(3, 2) { it.length }.toList())
+
+    // Same defaulted calls with a String-backed CharSequence of length five.
+    println("hello".windowed(3, 2, true) { it.length })
+    val shortChars: CharSequence = "hello"
+    println(shortChars.windowed(2) { it.length })
+    println(shortChars.windowed(3, 2) { it.length })
 }
 
 private fun dumpStringEdgeFixtureLines(prefix: String, values: List<String>) {

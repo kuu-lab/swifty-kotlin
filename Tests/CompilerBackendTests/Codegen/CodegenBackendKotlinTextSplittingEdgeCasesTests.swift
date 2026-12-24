@@ -139,15 +139,7 @@ struct CodegenBackendKotlinTextSplittingEdgeCasesTests {
     @Test func testKotlinTextWindowedTransformDefaultArgsAndInvalidSize() throws {
         let source = """
         fun main() {
-            println("hello".windowed(2) { it.length })
-            println("hello".windowed(3, 2) { it.length })
-            println("hello".windowed(3, 2, true) { it.length })
-
             val chars: CharSequence = "hello"
-            println(chars.windowed(2) { it.length })
-            println(chars.windowed(3, 2) { it.length })
-            println("hello".windowedSequence(2) { it.length }.toList())
-            println("hello".windowedSequence(3, 2) { it.length }.toList())
 
             try {
                 "abc".chunked(0) { it.length }
@@ -177,13 +169,6 @@ struct CodegenBackendKotlinTextSplittingEdgeCasesTests {
             moduleName: "KotlinTextWindowedTransformDefaultArgsAndInvalidSize",
             expected:
                 """
-                [2, 2, 2, 2]
-                [3, 3]
-                [3, 3, 1]
-                [2, 2, 2, 2]
-                [3, 3]
-                [2, 2, 2, 2]
-                [3, 3]
                 size 0 must be greater than zero.
                 size must be positive, but was 0
                 step must be positive, but was 0
