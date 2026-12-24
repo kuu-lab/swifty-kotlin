@@ -7,6 +7,12 @@ public interface ClosedRange<T : Comparable<T>> {
     public fun isEmpty(): Boolean = start > endInclusive
 }
 
+public interface ClosedFloatingPointRange<T : Comparable<T>> : ClosedRange<T> {
+    public fun lessThanOrEquals(a: T, b: T): Boolean
+    public override operator fun contains(value: T): Boolean
+    public override fun isEmpty(): Boolean
+}
+
 public interface OpenEndRange<T : Comparable<T>> {
     public val start: T
     public val endExclusive: T
