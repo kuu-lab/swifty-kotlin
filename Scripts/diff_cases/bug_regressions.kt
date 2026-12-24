@@ -2602,6 +2602,8 @@ fun main() {
     caseRandomNextUBytesOverloads()
     println("[RandomNextDoubleRejectsNaNBounds]")
     caseRandomNextDoubleRejectsNaNBounds()
+    println("[buffered_output_stream_boundaries]")
+    caseBufferedOutputStreamBoundaries()
     println("[RandomAsKotlinRandom]")
     caseRandomAsKotlinRandom()
     println("[RandomAsJavaRandom]")
@@ -2851,4 +2853,26 @@ private fun caseOpaqueInstantErasedCastAndBoundEquals() {
     println(instant is Instant)
     println(unrelated is Instant)
     println((first::equals)(second))
+}
+
+private fun caseBufferedOutputStreamBoundaries() {
+    val sink = java.io.ByteArrayOutputStream()
+    for (size in listOf(0,-1)) try { sink.buffered(size); println("accepted") } catch(e: IllegalArgumentException) { println("bad") }
+    val b: java.io.OutputStream = sink.buffered(3)
+    println(b === sink)
+    println(b.buffered(0) === b)
+    b.write(1)
+    b.write(2)
+    println(sink.size())
+    b.write(3)
+    println(sink.size())
+    b.write(4)
+    println(sink.size())
+    b.flush()
+    println(sink.toByteArray().joinToString(","))
+    b.write(byteArrayOf(5,6,7,8))
+    println(sink.toByteArray().joinToString(","))
+    b.write(9)
+    b.close()
+    println(sink.toByteArray().joinToString(","))
 }

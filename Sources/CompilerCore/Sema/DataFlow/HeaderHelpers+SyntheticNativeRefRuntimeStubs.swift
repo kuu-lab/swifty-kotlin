@@ -37,14 +37,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        registerCreateCleanerStub(
-            packageFQName: nativeRefPkg,
-            experimentalNativeApiSymbol: experimentalNativeApiSymbol,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-
         registerRootSetStatisticsStub(
             packageFQName: nativeRuntimePkg,
             nativeRuntimeApiSymbol: nativeRuntimeApiSymbol,
@@ -139,88 +131,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             types: types,
             interner: interner
-        )
-    }
-
-    private func registerCreateCleanerStub(
-        packageFQName: [InternedString],
-        experimentalNativeApiSymbol: SymbolID?,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let functionName = interner.intern("createCleaner")
-        let functionFQName = packageFQName + [functionName]
-        let pkgSymbol = symbols.lookup(fqName: packageFQName)
-
-        guard !BundledSyntheticStubRegistration.bundledIndex.contains(
-            ownerFQName: packageFQName,
-            name: functionName,
-            arity: 2
-        ) else {
-            return
-        }
-
-        guard symbols.lookupAll(fqName: functionFQName).isEmpty else {
-            return
-        }
-
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        if let pkgSymbol {
-            symbols.setParentSymbol(pkgSymbol, for: functionSymbol)
-        }
-        symbols.setExternalLinkName("kk_cleaner_create", for: functionSymbol)
-
-        attachExperimentalNativeApi(
-            to: functionSymbol,
-            markerFQName: experimentalNativeApiSymbol.flatMap {
-                symbols.symbol($0)?.fqName.map { interner.resolve($0) }.joined(separator: ".")
-            } ?? "kotlin.experimental.ExperimentalNativeApi",
-            symbols: symbols
-        )
-
-        let anyType = types.anyType
-        let blockType = types.make(.functionType(FunctionType(
-            params: [anyType],
-            returnType: types.unitType
-        )))
-
-        let parameterSpecs: [(name: String, type: TypeID)] = [
-            ("value", anyType),
-            ("block", blockType),
-        ]
-        var valueParameterSymbols: [SymbolID] = []
-        for spec in parameterSpecs {
-            let paramName = interner.intern(spec.name)
-            let paramSymbol = symbols.define(
-                kind: .valueParameter,
-                name: paramName,
-                fqName: functionFQName + [paramName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(functionSymbol, for: paramSymbol)
-            valueParameterSymbols.append(paramSymbol)
-        }
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: parameterSpecs.map(\.type),
-                returnType: anyType,
-                isSuspend: false,
-                valueParameterSymbols: valueParameterSymbols,
-                valueParameterHasDefaultValues: Array(repeating: false, count: parameterSpecs.count),
-                valueParameterIsVararg: Array(repeating: false, count: parameterSpecs.count)
-            ),
-            for: functionSymbol
         )
     }
 

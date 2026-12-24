@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.NativeNullableLoweringRuntime
-import ParserProofs.PhysicalTypeLowering
+import ParserProofs.PhysicalValueClassPlans
 
 section
 

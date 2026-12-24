@@ -47,8 +47,20 @@ extension JVMFunctionBuilder {
         if target.isText { return try stringPart(id) ?? value(.string) }
         return try requireValue(id)
     }
+    /// A text observation uses the Kotlin value, not an erased JVM carrier.
+    /// Keep the evaluation result (and therefore any effects) unchanged.
+    func logicalTextValue(_ result: JVMValue, expression id: ExprID) throws -> JVMValue {
+        if program.usesLegacyDurationLongMapping(), result.type == .long,
+           let semantic = program.sema.bindings.exprType(for: id),
+           case let .classType(duration) = program.sema.types.kind(of: program.specialized(semantic)),
+           program.sema.symbols.symbol(duration.classSymbol)?.fqName
+               == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
+            return try convert(result, to: .reference("kotlin/time/Duration", nullable: false))
+        }
+        return result
+    }
     func stringPart(_ id: ExprID) throws -> JVMValue? {
-        if let result = try expression(id) { return result }
+        if let result = try expression(id) { return try logicalTextValue(result, expression: id) }
         if terminated { return nil }
         guard try program.expressionType(id) == .unit else { throw fail("String interpolation requires a value.", id) }
         return try constant(.string("kotlin.Unit"), .string)

@@ -693,6 +693,7 @@ private fun caseFixtureInlineCapturedTryFinally() {
 }
 
 fun main() {
+    caseCapturedCallbackExceptions()
     println("[inline_captured_try_finally]")
     caseFixtureInlineCapturedTryFinally()
     println("[throw_from_inline_return_cleanup]")
@@ -775,4 +776,49 @@ private inline fun <reified T> castOrNullLogged(value: Any?): T? {
 
 private fun caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements() {
     println(castOrNullLogged<String>(42))
+}
+
+private class CapturedExceptionCaseBuilder {
+    private val names: MutableSet<String> = HashSet()
+    var count: Int = 0
+    fun element(name: String, suffix: String = "") {
+        require(names.add(name + suffix)) { "duplicate:$name$suffix" }
+        count += 1
+    }
+    fun fail(message: String = "method") { throw IllegalArgumentException(message) }
+}
+private fun capturedExceptionCaseBuild(vararg values: Int, action: CapturedExceptionCaseBuilder.() -> Unit = {}): Int {
+    val builder = CapturedExceptionCaseBuilder()
+    builder.action()
+    return builder.count
+}
+private fun capturedExceptionCaseInvokePlain(action: () -> Int): Int = action()
+private fun capturedExceptionCaseInvokeUnary(value: Int, action: (Int) -> Int): Int = action(value)
+private fun capturedExceptionCaseInvokeReceiver(action: CapturedExceptionCaseBuilder.() -> Int): Int = CapturedExceptionCaseBuilder().action()
+private fun caseCapturedCallbackExceptions() {
+    val captured = "x"
+    var finalized = false
+    try { capturedExceptionCaseBuild(1) { element(captured); element(captured) }; error("accepted duplicate") }
+    catch (e: IllegalArgumentException) { println("captured:source:default:require"); println(e.message) }
+    finally { finalized = true }
+    println(finalized)
+    try { capturedExceptionCaseBuild { element(captured); element(captured) }; error("accepted empty vararg duplicate") }
+    catch (e: IllegalArgumentException) { println("captured:empty-vararg"); println(e.message) }
+    try { capturedExceptionCaseBuild(1) { fail(captured) }; error("accepted throwing method") }
+    catch (e: IllegalArgumentException) { println("captured:explicit-method"); println(e.message) }
+    try { capturedExceptionCaseBuild(1) { element("plain"); element("plain") }; error("accepted noncaptured duplicate") }
+    catch (e: IllegalArgumentException) { println("noncaptured:source:require"); println(e.message) }
+    try { capturedExceptionCaseInvokePlain { error(captured) }; error("accepted throwing plain lambda") }
+    catch (e: IllegalStateException) { println("captured:plain"); println(e.message) }
+    try { capturedExceptionCaseInvokeUnary(1) { CapturedExceptionCaseBuilder().fail(captured); it }; error("accepted throwing unary lambda") }
+    catch (e: IllegalArgumentException) { println("captured:unary:source"); println(e.message) }
+    try { listOf(1).map { CapturedExceptionCaseBuilder().fail(captured); it }; error("accepted throwing collection lambda") }
+    catch (e: IllegalArgumentException) { println("captured:collection:source"); println(e.message) }
+    println(capturedExceptionCaseBuild(1, 2, 3) { element(captured); element("second") })
+    val seed = 7
+    println(capturedExceptionCaseInvokePlain { seed + 2 })
+    println(capturedExceptionCaseInvokeUnary(3) { it + seed })
+    println(capturedExceptionCaseInvokeReceiver { seed + 2 })
+    println(listOf(1, 2).map { it + seed }.joinToString())
+    println("normal:captured:side-effects:collections")
 }

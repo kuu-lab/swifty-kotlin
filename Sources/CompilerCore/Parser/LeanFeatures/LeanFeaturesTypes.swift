@@ -53,22 +53,14 @@ extension LeanParser {
         }
     }
 
-    private typealias TypeArgumentSubstitution = @convention(c) (UnsafePointer<UInt8>?, Int) -> UInt8
-
-    private static let typeArgumentSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_type_argument_substitution_projection", as: TypeArgumentSubstitution.self
-    )
-
     static func typeArgumentSubstitutionProjection(_ chain: [UInt8]) -> TypeArgumentProjection {
-        guard let select = typeArgumentSubstitutionEntry else {
+        guard let result = runScan(TypeArgumentSubstitutionInput(bytes: chain)) else {
             preconditionFailure("Lean type argument substitution is unavailable")
         }
-        return chain.withUnsafeBufferPointer { tags in
-            guard let projection = TypeArgumentProjection(rawValue: select(tags.baseAddress, tags.count)) else {
-                preconditionFailure("Lean could not select a type argument projection")
-            }
-            return projection
+        guard let projection = TypeArgumentProjection(rawValue: result.projection) else {
+            preconditionFailure("Lean could not select a type argument projection")
         }
+        return projection
     }
 }
 
@@ -964,26 +956,11 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ExpectActualTypeShapeMatcher = @convention(c) (
-        UnsafePointer<UInt64>?, Int
-    ) -> UInt8
-
-    private static let expectActualTypeShapeEntry = featureSymbol(
-        "kswiftk_lean_parser_match_expect_actual_type_shape", as: ExpectActualTypeShapeMatcher.self
-    )
-
     static func matchExpectActualTypeShape(words: [UInt64]) -> Bool {
-        guard let match = expectActualTypeShapeEntry else {
+        guard let result = runScan(ExpectActualTypeShapeInput(words: words)) else {
             preconditionFailure("Lean expect/actual type shape matching is unavailable")
         }
-        let result = words.withUnsafeBufferPointer { buffer in
-            match(buffer.baseAddress, buffer.count)
-        }
-        switch result {
-        case 0: return false
-        case 1: return true
-        default: preconditionFailure("Lean returned an invalid expect/actual type shape decision")
-        }
+        return result.matched
     }
 }
 
