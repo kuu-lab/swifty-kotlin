@@ -314,10 +314,10 @@ private let collectionSortedABI = RuntimeABISectionBuilder("Collection")
 
 public extension RuntimeABISpec {
     static let collectionSortedFunctions: [RuntimeABIFunctionSpec] = [
-        collectionSortedABI.th("__kk_tree_set_new", "comparatorRaw"),
+        collectionSortedABI.nt("__kk_tree_set_new", "comparatorRaw"),
         collectionSortedABI.th("__kk_tree_set_new_collection", "collectionRaw"),
         collectionSortedABI.th("__kk_tree_set_new_sorted_set", "setRaw"),
-        collectionSortedABI.th("__kk_tree_set_init", "setRaw comparatorRaw"),
+        collectionSortedABI.nt("__kk_tree_set_init", "setRaw comparatorRaw"),
         collectionSortedABI.th("__kk_sorted_set_comparator", "setRaw"),
         collectionSortedABI.th("__kk_sorted_set_first", "setRaw outThrown"),
         collectionSortedABI.th("__kk_sorted_set_last", "setRaw outThrown"),
@@ -330,12 +330,12 @@ public extension RuntimeABISpec {
         collectionSortedABI.th("__kk_sorted_set_higher", "setRaw element"),
         collectionSortedABI.th("__kk_sorted_set_poll_first", "setRaw"),
         collectionSortedABI.th("__kk_sorted_set_poll_last", "setRaw"),
-        collectionSortedABI.th("__kk_sorted_set_descending", "setRaw"),
+        collectionSortedABI.nt("__kk_sorted_set_descending", "setRaw"),
         collectionSortedABI.th("__kk_sorted_set_descending_iterator", "setRaw"),
-        collectionSortedABI.th("__kk_tree_map_new", "comparatorRaw"),
+        collectionSortedABI.nt("__kk_tree_map_new", "comparatorRaw"),
         collectionSortedABI.th("__kk_tree_map_new_map", "mapRaw"),
         collectionSortedABI.th("__kk_tree_map_new_sorted_map", "mapRaw"),
-        collectionSortedABI.th("__kk_tree_map_init", "mapRaw comparatorRaw"),
+        collectionSortedABI.nt("__kk_tree_map_init", "mapRaw comparatorRaw"),
         collectionSortedABI.th("__kk_sorted_map_comparator", "mapRaw"),
         collectionSortedABI.th("__kk_sorted_map_first_key", "mapRaw outThrown"),
         collectionSortedABI.th("__kk_sorted_map_last_key", "mapRaw outThrown"),
@@ -350,8 +350,8 @@ public extension RuntimeABISpec {
         collectionSortedABI.th("__kk_sorted_map_last_entry", "mapRaw"),
         collectionSortedABI.th("__kk_sorted_map_poll_first_entry", "mapRaw"),
         collectionSortedABI.th("__kk_sorted_map_poll_last_entry", "mapRaw"),
-        collectionSortedABI.th("__kk_sorted_map_descending", "mapRaw"),
-        collectionSortedABI.th("__kk_sorted_map_descending_key_set", "mapRaw"),
+        collectionSortedABI.nt("__kk_sorted_map_descending", "mapRaw"),
+        collectionSortedABI.nt("__kk_sorted_map_descending_key_set", "mapRaw"),
     ]
 }
 
