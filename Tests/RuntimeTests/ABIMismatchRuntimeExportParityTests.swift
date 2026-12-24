@@ -47,6 +47,34 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testFlatStringTransformationsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "kk_string_compareTo_flat",
+            "kk_string_lowercase_flat",
+            "kk_string_uppercase_flat",
+            "kk_string_replace_flat",
+            "kk_string_replaceFirst_flat",
+            "__kk_locale_new_language_country_flat",
+            "__kk_lowercase_locale_flat",
+            "__kk_uppercase_locale_flat",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        for name in ["__kk_string_first_flat", "__kk_string_toUIntOrNull_radix_flat"] {
+            let checked = try #require(RuntimeABISpec.byName[name])
+            #expect(checked.isThrowing)
+            let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+        }
+    }
+
+    @Test
     func testRangeConstructorsHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["__kk_char_rangeTo", "__kk_uint_rangeTo", "__kk_ulong_rangeTo"] {
