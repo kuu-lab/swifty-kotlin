@@ -20,6 +20,7 @@
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
+    "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
@@ -1183,6 +1184,13 @@
       "virtualPath": "<kswiftk-jvm>/sequence-shared-contains.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/MapQuantifiers/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-quantifiers.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/SequenceNullability.kt",

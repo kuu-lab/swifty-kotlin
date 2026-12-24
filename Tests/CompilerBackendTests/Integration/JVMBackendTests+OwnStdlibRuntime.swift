@@ -563,6 +563,46 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibMapQuantifiersUseJavaIsEmpty() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.Collections;
+            import java.util.Map;
+            import java.util.LinkedHashMap;
+            import kotlin.collections.MapsKt;
+
+            public final class Quantifiers {
+                static final class CountingMap extends LinkedHashMap<Integer,String> {
+                    int queries;
+                    @Override public boolean isEmpty() {
+                        queries++;
+                        return super.isEmpty();
+                    }
+                }
+
+                public static void main(String[] args) {
+                    Map<Integer,String> empty = Collections.emptyMap();
+                    System.out.println(MapsKt.<Number,CharSequence>any(empty) + ":" + MapsKt.<Number,CharSequence>none(empty));
+                    CountingMap populated = new CountingMap();
+                    populated.put(7, null);
+                    System.out.println(MapsKt.<Number,CharSequence>any(populated) + ":" + MapsKt.<Number,CharSequence>none(populated));
+                    System.out.println(populated.queries);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("Quantifiers.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "Quantifiers"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "false:true\ntrue:false\n2\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibRepeatableContainerMarker() throws {
         let library = try JVMOwnStdlibCache.shared.library()
         try withWorkspace { root in
