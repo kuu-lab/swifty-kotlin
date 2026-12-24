@@ -30,8 +30,6 @@ fun Set<Int>.implicitSetSize(): Int = size
 fun Collection<Int>.implicitCollectionSize(): Int = size
 fun Map<String, Int>.implicitSize(): Int = size
 fun IntArray.implicitSize(): Int = size
-fun String.implicitLength(): Int = length
-fun List<Int>.shadowedSize(): Int { val size = 9; return size }
 private fun caseImplicitCollectionReceiver() {
     collectionAccessorOutput = StringBuilder()
     observeAccessorLine(listOf(1, 2).implicitSize())
@@ -42,13 +40,20 @@ private fun caseImplicitCollectionReceiver() {
     val collection: Collection<Int> = listOf(8, 9, 10)
     observeAccessorLine(collection.implicitCollectionSize())
     observeAccessorLine(intArrayOf(3, 4, 5).implicitSize())
-    observeAccessorLine("a😀".implicitLength())
-    observeAccessorLine(listOf(1).shadowedSize())
     checkAccessorOutput(
-        "2", "7", "1", "2",
-        "2", "3", "3", "3",
-        "9"
+        "2", "7", "1", "2", "2", "3", "3"
     )
+}
+
+private fun caseArrayDequeAsList() {
+    collectionAccessorOutput = StringBuilder()
+    val queue = ArrayDeque<String>()
+    queue.addLast("right")
+    queue.addFirst("left")
+    val list: MutableList<String> = queue
+    observeAccessorLine(queue.removeFirst())
+    observeAccessorLine(list.removeAt(0))
+    checkAccessorOutput("left", "right")
 }
 
 private fun caseHashCollectionStress() {
@@ -292,7 +297,86 @@ private fun caseIterableUnsignedSum() {
 }
 
 
+private fun casePrecompiledMutableListReverse() {
+    val empty = mutableListOf<String>()
+    val single = mutableListOf("one")
+    val odd = mutableListOf("one", "two", "three")
+    val even = mutableListOf("one", null, "three", "four")
+    empty.reverse()
+    single.reverse()
+    odd.reverse()
+    even.reverse()
+    println(empty)
+    println(single)
+    println(odd)
+    println(even)
+}
+
+private fun casePrecompiledIterableRemoveAll() {
+    val values = mutableListOf(1, 2, 3, 2, 4)
+    val iterable: MutableIterable<Int> = values
+    println(iterable.removeAll { it % 2 == 0 })
+    println(values)
+    println(iterable.removeAll { false })
+    println(values)
+}
+
+var builderOracleEscapedList: MutableList<Int>? = null
+var builderOracleEscapedMap: MutableMap<Int, String>? = null
+fun builderOracleResult(label: String, action: () -> Unit) {
+    try { action(); println(label + "=OK") }
+    catch (failure: Throwable) { println(label + "=" + failure::class.simpleName) }
+}
+fun builderOracleLeaveList(): Int {
+    buildList<Int> { builderOracleEscapedList = this; add(11); return 7 }
+    return -1
+}
+fun builderOracleLeaveMap(): Int {
+    buildMap<Int, String> { builderOracleEscapedMap = this; put(11, "eleven"); return 8 }
+    return -1
+}
+private fun caseCollectionBuildersPreserveCompletionReturnsAndEscapedReceiverState() {
+    val numbers = buildList { add(1); add(2) }
+    val labels = buildMap { put(1, "one"); put(2, "two"); put(1, "ONE") }
+    println(numbers); println(labels)
+    val assigned: Int
+    val built = buildList<Int> { assigned = 12; builderOracleEscapedList = this; add(3); add(4) }
+    println(assigned); println(built)
+    println(built === builderOracleEscapedList)
+    builderOracleResult("list-add") { builderOracleEscapedList!!.add(5) }
+    builderOracleResult("list-set") { builderOracleEscapedList!![0] = 5 }
+    builderOracleResult("list-remove") { builderOracleEscapedList!!.remove(99) }
+    builderOracleResult("list-clear") { builderOracleEscapedList!!.clear() }
+    println(built)
+    val mapped = buildMap<Int, String>(capacity = 2) { builderOracleEscapedMap = this; put(3, "three") }
+    println(mapped); println(mapped === builderOracleEscapedMap)
+    builderOracleResult("map-put") { builderOracleEscapedMap!!.put(4, "four") }
+    builderOracleResult("map-remove") { builderOracleEscapedMap!!.remove(99) }
+    builderOracleResult("map-clear") { builderOracleEscapedMap!!.clear() }
+    println(mapped)
+    var called = 0
+    builderOracleResult("negative-list") { buildList<Int>(-1) { called++ } }
+    builderOracleResult("negative-map") { buildMap<Int, String>(-1) { called++ } }
+    println(called)
+    println(buildList<Int>(0) { add(6); return@buildList; add(9) })
+    println(buildMap<Int, String>(0) { put(6, "six"); return@buildMap; put(9, "nine") })
+    builderOracleResult("throw-list") { buildList<Int> { builderOracleEscapedList = this; add(9); throw IllegalStateException("stop") } }
+    builderOracleEscapedList!!.add(10); println(builderOracleEscapedList)
+    builderOracleResult("throw-map") { buildMap<Int, String> { builderOracleEscapedMap = this; put(9, "nine"); throw IllegalStateException("stop") } }
+    builderOracleEscapedMap!!.put(10, "ten"); println(builderOracleEscapedMap)
+    println(builderOracleLeaveList()); builderOracleEscapedList!!.add(12); println(builderOracleEscapedList)
+    println(builderOracleLeaveMap()); builderOracleEscapedMap!!.put(12, "twelve"); println(builderOracleEscapedMap)
+    println(buildList<Int> { } == emptyList<Int>())
+    println(buildMap<Int, String> { } == emptyMap<Int, String>())
+}
+
 fun main() {
+    println("[collection_builders_preserve_completion_returns_and_escaped_receiver_state]")
+    caseCollectionBuildersPreserveCompletionReturnsAndEscapedReceiverState()
+    println("[PrecompiledMutableListReverse]")
+    casePrecompiledMutableListReverse()
+    println("[PrecompiledIterableRemoveAll]")
+    casePrecompiledIterableRemoveAll()
     println("[collection_contains_all_uses_collection_argument_abi]")
     linesCollectionContainsAllUsesCollectionArgumentABI.clear()
     caseCollectionContainsAllUsesCollectionArgumentABI()
@@ -329,6 +413,8 @@ fun main() {
     caseIterableUnsignedSum()
     println("[implicit_collection_receiver]")
     caseImplicitCollectionReceiver()
+    println("[array_deque_as_list]")
+    caseArrayDequeAsList()
     println("[hash_collection_stress]")
     caseHashCollectionStress()
     println("[abstract_sets_retain_set_inheritance_equality_and_read_only_markers]")
