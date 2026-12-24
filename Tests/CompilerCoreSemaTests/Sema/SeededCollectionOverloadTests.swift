@@ -77,4 +77,54 @@ struct SeededCollectionOverloadTests {
             values.scan(operation = { acc, item -> acc + item }, initial = "")
         """, includeStdlib: true, allowDefaultStdlibLibrary: true)
     }
+
+    @Test
+    func indexedSeededCallsUseDeclaredMappingAndIndexTypes() throws {
+        let context = try kirContext(from: """
+        import kotlin.collections.scanIndexed as accumulateIndexed
+        fun list(values: List<Int>): List<String> =
+            values.runningFoldIndexed(operation = { index, acc, item -> acc + (index + item) }, initial = "")
+        fun sequence(values: Sequence<Int>?): Sequence<String>? =
+            values?.runningFoldIndexed(operation = { index, acc, item -> acc + (index + item) }, initial = "")
+        fun alias(values: List<Int>, op: (Int, String, Int) -> String): List<String> =
+            values.accumulateIndexed(operation = op, initial = "")
+        fun array(values: Array<Int>): List<String> =
+            values.runningFoldIndexed(operation = { index, acc, item -> acc + (index + item) }, initial = "")
+        fun primitive(values: IntArray): List<String> =
+            values.runningFoldIndexed(operation = { index, acc, item -> acc + (index + item) }, initial = "")
+        fun iterable(values: Iterable<Int>): List<String> =
+            values.runningFoldIndexed(operation = { index, acc, item -> acc + (index + item) }, initial = "")
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let calls = allExprIDs(in: ast, path: context.inputPath(), ctx: context) { _, expression in
+            let name: InternedString
+            switch expression {
+            case let .memberCall(_, callee, _, _, _), let .safeMemberCall(_, callee, _, _, _):
+                name = callee
+            default:
+                return false
+            }
+            return ["scanIndexed", "runningFoldIndexed", "accumulateIndexed"].contains(context.interner.resolve(name))
+        }
+        #expect(calls.count == 6)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 1, 1: 0])
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(binding.substitutedTypeArguments.count == signature.typeParameterSymbols.count)
+            #expect(binding.substitutedTypeArguments.last == sema.types.stringType)
+        }
+    }
+
+    @Test
+    func noStdlibDoesNotFabricateSeededCalls() throws {
+        _ = try semaContext(from: """
+        fun missing(values: List<Int>) = values.scan(0) { acc: Int, item: Int -> acc + item }
+        fun missingIndexed(values: List<Int>) =
+            values.runningFoldIndexed(0) { index: Int, acc: Int, item: Int -> index + acc + item }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member", count: 2)])
+    }
 }

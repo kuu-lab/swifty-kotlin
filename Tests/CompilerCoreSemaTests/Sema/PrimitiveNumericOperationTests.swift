@@ -77,6 +77,118 @@ struct PrimitiveBitFunctionTypeTests {
     }
 
     @Test
+    func implicitBooleanOperatorResolvesItsDeclaredMemberBeforeNestedInference() throws {
+        let context = try semaContext(from: """
+        @Suppress("UNCHECKED_CAST")
+        fun <T> predicate(): T = true as T
+        fun Boolean.probe(): Boolean = xor(other = predicate())
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "xor", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", "Boolean", "xor"])
+        let flags = try #require(sema.symbols.symbol(callee)?.flags)
+        #expect(flags.contains(.compilerDefinedMember))
+        #expect(flags.intersection([.importedCompiledKotlinBody, .importedWithoutKotlinBody, .requiresLexicalExtensionScope]).isEmpty)
+    }
+
+    @Test
+    func implicitBooleanNotBindsTheDeclaredOperator() throws {
+        let context = try semaContext(from: """
+        fun Boolean.probe(): Boolean = not()
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "not", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let declaration = try #require(sema.symbols.symbol(callee))
+        #expect(declaration.fqName.map(context.interner.resolve) == ["kotlin", "Boolean", "not"])
+        #expect(declaration.flags.contains(.operatorFunction))
+        #expect(declaration.flags.contains(.compilerDefinedMember))
+    }
+
+    @Test
+    func compilerDefinedBooleanRegistrationPreservesSourceDeclarationAndUpgradesArchiveStub() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let owner = ["kotlin", "Boolean"].map(interner.intern)
+        let name = interner.intern("xor")
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        for sourceDeclared in [false, true] {
+            let symbols = SymbolTable()
+            let original = symbols.define(
+                kind: .function, name: name, fqName: owner + [name],
+                declSite: sourceDeclared ? range : nil,
+                visibility: .public, flags: sourceDeclared ? [] : [.synthetic, .infixFunction]
+            )
+            symbols.setFunctionSignature(
+                FunctionSignature(receiverType: types.booleanType, parameterTypes: [types.booleanType], returnType: types.booleanType),
+                for: original
+            )
+            symbols.setExternalLinkName("existing_xor", for: original)
+            let registered = registerSyntheticFunctionStub(
+                named: "xor", ownerFQName: owner, parentSymbol: nil,
+                receiverType: types.booleanType,
+                parameters: [(name: "other", type: types.booleanType, hasDefault: false, isVararg: false)],
+                returnType: types.booleanType, externalLinkName: "kk_bitwise_xor",
+                flags: [.synthetic, .infixFunction, .compilerDefinedMember],
+                matchReturnType: true, types: types, symbols: symbols, interner: interner
+            )
+            #expect(registered == original)
+            let flags = try #require(symbols.symbol(original)?.flags)
+            #expect(flags.contains(.compilerDefinedMember) == !sourceDeclared)
+            #expect(symbols.externalLinkName(for: original) == (sourceDeclared ? "existing_xor" : "kk_bitwise_xor"))
+        }
+    }
+
+    @Test
+    func compilerDefinedMemberFlagIsSeparateFromImportedCallableProvenance() {
+        let compilerMember = SymbolFlags.compilerDefinedMember
+        #expect(compilerMember.rawValue == UInt64(1) << 38)
+        #expect(compilerMember.intersection([.importedCompiledKotlinBody, .importedWithoutKotlinBody, .requiresLexicalExtensionScope]).isEmpty)
+    }
+
+    @Test(arguments: ["Int", "Long", "UInt", "ULong", "UByte", "UShort"])
+    func implicitIntegralInverseBindsThePrimitiveMember(primitive: String) throws {
+        let context = try semaContext(from: """
+        fun \(primitive).probe(): \(primitive) = inv()
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "inv", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, "inv"])
+    }
+
+    @Test(arguments: ["Int", "Long"], ["shl", "shr", "ushr"])
+    func implicitSignedShiftBindsThePrimitiveMember(primitive: String, name: String) throws {
+        let context = try semaContext(from: """
+        fun \(primitive).probe(count: Int): \(primitive) = \(name)(bitCount = count)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, name])
+        #expect(sema.symbols.functionSignature(for: callee)?.parameterTypes == [sema.types.intType])
+    }
+
+    @Test(arguments: ["UInt", "ULong"], ["shl", "shr"])
+    func implicitUnsignedShiftBindsThePrimitiveMember(primitive: String, name: String) throws {
+        let context = try semaContext(from: """
+        fun \(primitive).probe(count: Int): \(primitive) = \(name)(bitCount = count)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, name])
+        #expect(sema.symbols.functionSignature(for: callee)?.parameterTypes == [sema.types.intType])
+    }
+
+    @Test
     func testUnsignedRotationsPreserveReceiverType() throws {
         let source = """
         fun probe(ui: UInt, ul: ULong, count: Int) {
