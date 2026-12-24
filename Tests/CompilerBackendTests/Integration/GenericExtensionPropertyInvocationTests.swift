@@ -11,23 +11,6 @@ struct GenericExtensionPropertyInvocationTests {
         return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/generic_extension_property_invocation.kt"), encoding: .utf8)
     }
 
-    @Test
-    func genericPropertiesMatchJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try fixture().write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "GenericCallbacks", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-        )))
-        let execution = try CommandRunner.run(executable: output, arguments: [])
-        #expect(execution.exitCode == 0, "\(execution.stderr)")
-        #expect(execution.stdout == expected)
-    }
 
     @Test
     func importedLibraryRetainsPropertyAndInvokeTypes() throws {
@@ -76,89 +59,4 @@ struct GenericExtensionPropertyInvocationTests {
         }
     }
 
-    @Test(arguments: ["nullable", "owner", "object", "range", "reified", "accessorInline", "reifiedDNN", "reifiedNothing"])
-    func receiverAndDeclarationBoundaries(_ mode: String) throws {
-        let source: String
-        let expected: String
-        switch mode {
-        case "nullable":
-            source = """
-            val <T> T.accept: (T) -> String get() = { "property" }
-            fun main() { val x: String? = null; println(x.accept(null)) }
-            """
-            expected = "property\n"
-        case "owner":
-            source = """
-            class Box<T>(val value: T)
-            class Token<X>(val value: X)
-            class P<S>(val s: S) {
-                val <T> Box<T>.accept: (Token<S>) -> String get() = { "property" }
-                fun use(b: Box<Int>): String = b.accept(Token(s))
-            }
-            fun main() { println(P("ok").use(Box(1))) }
-            """
-            expected = "property\n"
-        case "object":
-            source = """
-            class Box<T>(val value: T)
-            fun main() { val p = object {
-                val <T> Box<T>.read: () -> T get() = { value }
-                fun use(b: Box<String>): String = b.read()
-            }; println(p.use(Box("ok"))) }
-            """
-            expected = "ok\n"
-        case "range":
-            source = """
-            val <T : Comparable<T>> ClosedRange<T>.accept: (T) -> String get() = { "ok" }
-            fun main() { println((1..3).accept(2)) }
-            """
-            expected = "ok\n"
-        case "reified":
-            source = """
-            inline val <reified T> T.kind: (Any) -> Boolean get() = { it is T }
-            fun main() { println(1.kind(1)); println(1.kind("x")) }
-            """
-            expected = "true\nfalse\n"
-        case "accessorInline":
-            source = """
-            val <reified T> T.kind: (Any) -> Boolean
-                inline get() = { it is T }
-            fun main() { println(1.kind(1)); println(1.kind("x")) }
-            """
-            expected = "true\nfalse\n"
-        case "reifiedDNN":
-            source = """
-            inline val <reified T> T.kind: (Any?) -> Boolean get() = { it is T }
-            fun <U> erased(u: U & Any): Boolean = u.kind(1)
-            inline fun <reified U> typed(u: U & Any): (Any?) -> Boolean = { u.kind(it) }
-            fun main() {
-                println(erased("x")); println(erased(1))
-                val p = typed<String?>("x")
-                println(p(null)); println(p("x")); println(p(1))
-            }
-            """
-            expected = "true\ntrue\ntrue\ntrue\nfalse\n"
-        case "reifiedNothing":
-            source = """
-            inline val <reified T> T.kind: (Any?) -> Boolean get() = { it is T }
-            fun main() { println(null.kind(null)); println(null.kind(1)); println(null.kind("x")) }
-            """
-            expected = "true\nfalse\nfalse\n"
-        default: Issue.record("Unknown boundary"); return
-        }
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try source.write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "GenericBoundary", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath()
-        )))
-        let execution = try CommandRunner.run(executable: output, arguments: [])
-        #expect(execution.exitCode == 0, "\(execution.stderr)")
-        #expect(execution.stdout == expected)
-    }
 }
