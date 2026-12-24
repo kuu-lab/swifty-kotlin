@@ -2369,7 +2369,27 @@ private fun caseEdgeStringHOFFindFindLast() {
     println("".findLast { it == 'a' })
 }
 
+class Solver {
+    private fun calibrationValue(row: String): Int = "${row.first { it.isDigit() }}${row.last { it.isDigit() }}".toInt()
+
+    private fun calibrationWithLocals(row: String): Int {
+        val first = row.first { it.isDigit() }
+        val last = row.last { it.isDigit() }
+        return "$first$last".toInt()
+    }
+
+    fun run(): Int = calibrationValue("a1b2")
+    fun runWithLocals(): Int = calibrationWithLocals("a1b2")
+    fun solvePart1(): Int = listOf("1abc2", "pqr3stu8vwx", "a1b2c3d4e5f", "treb7uchet").sumOf { calibrationValue(it) }
+    fun solvePart2(): Int = listOf("219", "823", "123", "214", "49872", "18234", "76").sumOf { calibrationValue(it) }
+}
+
 private fun caseEdgeStringHOFFirstLastSingle() {
+    println(Solver().run())
+    println(Solver().runWithLocals())
+    println(Solver().solvePart1())
+    println(Solver().solvePart2())
+
     println("abc".first())
     println("abc".last())
     println("a".single())
@@ -4204,7 +4224,51 @@ private fun caseRotateExecutesThroughBundledKotlin() {
     println(0x0F0F0F0F.rotateLeft(4).rotateRight(4))
 }
 
+// KUU-1106: Kotlin 2.2+ HexFormat APIs are stable without stdlib opt-in.
+private fun caseMigratedHexFormatBuilder() {
+    println(255.toHexString())
+    println(255L.toHexString())
+    println(byteArrayOf(1, 2).toHexString())
+    println("ff".hexToInt())
+    println("ff".hexToLong())
+    println("ff".hexToShort())
+    println("ff".hexToUByte())
+    println("ff".hexToUShort())
+    println("ff".hexToUInt())
+    println("ff".hexToULong())
+    println("0102".hexToByteArray().toHexString())
+    println(byteArrayOf(1, 2, 3).toHexString(1, 3))
+    println(HexFormat {}.upperCase)
+    println(255.toHexString(HexFormat.UpperCase))
+    val format = HexFormat {
+        upperCase = true
+        number {
+            prefix = "0x"
+            removeLeadingZeros = true
+            minLength = 4
+        }
+        bytes {
+            byteSeparator = ":"
+            bytePrefix = "["
+            byteSuffix = "]"
+        }
+    }
+    val byteOptions: HexFormat.BytesHexFormat = format.bytes
+    val numberOptions: HexFormat.NumberHexFormat = format.number
+    println(byteOptions.byteSeparator)
+    println(numberOptions.minLength)
+    println(255.toHexString(format))
+    println("0x00FF".hexToInt(format))
+    val encoded = byteArrayOf(1, -1).toHexString(format)
+    println(encoded)
+    println(encoded.hexToByteArray(format).toHexString())
+    println(255.toHexString(HexFormat { number.removeLeadingZeros = true }))
+}
+
 fun main() {
+    println("[migrated_hex_format_builder]")
+    caseMigratedHexFormatBuilder()
+
     println("[bundled_bit_count]")
     caseBitCountFunctionsExecuteThroughBundledKotlin()
     println("[bundled_take_one_bit]")
