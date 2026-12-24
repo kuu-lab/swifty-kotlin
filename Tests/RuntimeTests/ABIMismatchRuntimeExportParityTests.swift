@@ -78,6 +78,25 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testKClassMetadataRegistrationHasNoThrownResultChannel() throws {
+        let name = "__kk_kclass_register_metadata"
+        let exports = try runtimeExportedABIs()
+        let export = try #require(exports.first { $0.name == name })
+        let spec = try #require(RuntimeABISpec.byName[name])
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(spec.parameterTypeStrings == Array(repeating: RuntimeABICType.intptr.rawValue, count: 8))
+        #expect(spec.parameterTypeStrings == export.parameterTypes)
+        #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+        #expect(spec.returnTypeString == export.returnType)
+        let checked = try #require(RuntimeABISpec.byName["__kk_kclass_object_instance"])
+        let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+        #expect(checked.isThrowing)
+        #expect(hasThrownResult)
+        #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(checked.name))
+    }
+
+    @Test
     func testRawNumericOperationsHaveNoThrownResultChannel() throws {
         let names = [
             "kk_float_to_bits", "kk_bits_to_float", "kk_double_to_bits", "kk_bits_to_double",

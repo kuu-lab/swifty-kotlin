@@ -256,7 +256,7 @@ public extension RuntimeABISpec {
         operatorABI.th("__kk_kclass_object_instance", "kclassRaw outThrown"),
         operatorABI.nt("__kk_kclass_register_sealed_subclass", "typeToken subclassToken nameHint"),
         operatorABI.nt("__kk_kclass_sealed_subclasses", "kclassRaw"),
-        operatorABI.th("__kk_kclass_register_metadata", "typeToken qualifiedNameRaw simpleNameRaw supertypeNameRaw flags fieldCount memberCount constructorCount"),
+        operatorABI.nt("__kk_kclass_register_metadata", "typeToken qualifiedNameRaw simpleNameRaw supertypeNameRaw flags fieldCount memberCount constructorCount"),
         operatorABI.nt("__kk_kclass_register_type_parameter", "typeToken index identity nameRaw varianceOrdinal isReified upperBoundsRaw"),
         operatorABI.nt("__kk_kclass_register_enclosing_metadata", "typeToken enclosingClassNameRaw declaringClassNameRaw memberKind memberNameRaw memberSignatureRaw"),
         operatorABI.nt("__kk_kclass_is_data", "kclassRaw"),
