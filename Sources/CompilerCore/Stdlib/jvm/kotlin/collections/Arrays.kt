@@ -18,9 +18,6 @@ public fun <T : Any> Array<out T?>.filterNotNull(): List<T> {
     return result
 }
 
-public fun <T> Array<out T>.getOrNull(index: Int): T? =
-    if (index < 0 || index >= size) null else this[index]
-
 public fun <T> Array<out T>.first(): T {
     if (size == 0) throw NoSuchElementException("Array is empty.")
     return this[0]
@@ -44,9 +41,6 @@ public inline fun <T> Array<out T>.firstOrNull(predicate: (T) -> Boolean): T? {
 }
 
 public fun <T> Array<out T>.lastOrNull(): T? = getOrNull(size - 1)
-
-public fun IntArray.getOrNull(index: Int): Int? =
-    if (index < 0 || index >= size) null else this[index]
 
 public inline fun CharArray.any(predicate: (Char) -> Boolean): Boolean {
     for (element in this) if (predicate(element)) return true
@@ -391,11 +385,3 @@ fun ShortArray.toList(): List<Short> = this.asSequence().toList()
 public fun ShortArray.toMutableList(): MutableList<Short> = this.asSequence().toMutableList()
 fun ShortArray.isEmpty(): Boolean = this.size == 0
 fun ShortArray.isNotEmpty(): Boolean = this.size != 0
-
-public fun <T> Array<out Array<out T>>.flatten(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        for (nestedElement in element) result.add(nestedElement)
-    }
-    return result
-}

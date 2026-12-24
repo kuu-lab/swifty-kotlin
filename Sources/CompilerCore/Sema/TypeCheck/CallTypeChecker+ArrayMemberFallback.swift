@@ -183,10 +183,30 @@ extension CallTypeChecker {
             )
         }
         guard !userCandidates.isEmpty || !sourceCandidates.isEmpty else { return [] }
-        let suppressMatchingSingleArgumentSignature = calleeName == knownNames.sumOf
-            && arguments?.count == 1
-            && arguments?.first?.isSpread == false
-        let argumentLabel = suppressMatchingSingleArgumentSignature ? arguments?.first?.label : nil
+        let fixedArguments = arguments.flatMap { args in
+            !args.isEmpty && !args.contains(where: \.isSpread) ? args : nil
+        }
+        let hasSingleArgument = fixedArguments?.count == 1
+        let argumentLabel = hasSingleArgument ? arguments?.first?.label : nil
+        let candidates = userCandidates + sourceCandidates
+        let preferred: Set<SymbolID>
+        if fixedArguments != nil, !userCandidates.isEmpty, !sourceCandidates.isEmpty {
+            let candidateIDs = Set(candidates)
+            // Use the ordinary value lookup order, including single-name
+            // imports before package declarations. Equal-tier overloads
+            // are kept together for normal ambiguity checking.
+            preferred = Set(ctx.valueScopeLookup(calleeName, matching: { candidate in
+                guard candidateIDs.contains(candidate),
+                      let symbol = sema.symbols.symbol(candidate)
+                else { return false }
+                return !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                    && ctx.visibilityChecker.isAccessible(
+                        symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                    )
+            }).matches)
+        } else {
+            preferred = []
+        }
         func plannerCandidate(
             _ candidate: SymbolID,
             isUserCandidate: Bool
@@ -197,7 +217,22 @@ extension CallTypeChecker {
                 preconditionFailure("Array source-backed candidate lost its function signature")
             }
             let labelMatches: Bool
-            if isUserCandidate, let argumentLabel {
+            if let fixedArguments, fixedArguments.count > 1 {
+                // Stay within exact, fully supplied signatures. A reordered
+                // mapping, omitted default, or vararg needs applicability
+                // comparison rather than exact-signature shadowing.
+                if signature.parameterTypes.count == fixedArguments.count,
+                   !signature.valueParameterIsVararg.contains(true),
+                   let first = fixedArguments.first,
+                   let callRange = ctx.ast.arena.exprRange(first.expr),
+                   let mapping = parameterMappingForCallArguments(
+                       fixedArguments, in: signature, callRange: callRange, ctx: ctx
+                   ) {
+                    labelMatches = fixedArguments.indices.allSatisfy { mapping[$0] == $0 }
+                } else {
+                    labelMatches = false
+                }
+            } else if isUserCandidate, let argumentLabel {
                 labelMatches = signature.valueParameterSymbols.first
                     .flatMap { sema.symbols.symbol($0)?.name } == argumentLabel
             } else {
@@ -214,10 +249,19 @@ extension CallTypeChecker {
                 labelMatches: labelMatches
             )
         }
+        if !preferred.isEmpty {
+            var seen = Set<SymbolID>()
+            let unique = candidates.filter { seen.insert($0).inserted }
+            return LeanArraySourceBackedCandidatesPlanner.select(
+                userCandidates: unique.filter(preferred.contains).map { plannerCandidate($0, isUserCandidate: true) },
+                sourceCandidates: unique.filter { !preferred.contains($0) }.map { plannerCandidate($0, isUserCandidate: false) },
+                shadowedSignatureArity: fixedArguments?.count ?? 0
+            )
+        }
         return LeanArraySourceBackedCandidatesPlanner.select(
             userCandidates: userCandidates.map { plannerCandidate($0, isUserCandidate: true) },
             sourceCandidates: sourceCandidates.map { plannerCandidate($0, isUserCandidate: false) },
-            suppressMatchingSingleArgumentSignature: suppressMatchingSingleArgumentSignature
+            shadowedSignatureArity: 0
         )
     }
 
@@ -241,18 +285,6 @@ extension CallTypeChecker {
         }
 
         let knownNames = KnownCompilerNames(interner: interner)
-        // Kotlin hides FloatArray/DoubleArray.contains. Do not accept an
-        // unresolved member and leave a dangling call for the linker.
-        if calleeName == knownNames.contains,
-           let receiverType = sema.bindings.exprTypes[receiverID],
-           let (_, receiverSymbol) = resolveClassTypeSymbol(
-               sema.types.makeNonNullable(receiverType), sema: sema
-           ),
-           receiverSymbol.fqName == knownNames.kotlinFloatArrayFQName
-               || receiverSymbol.fqName == knownNames.kotlinDoubleArrayFQName
-        {
-            return nil
-        }
         // Old libraries without the zero-argument kotlin.text declaration
         // carry only a CharArray bridge, never an arbitrary array conversion.
         if calleeName == knownNames.concatToString {
@@ -292,8 +324,6 @@ extension CallTypeChecker {
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
-        } else if calleeName == knownNames.copyOf, let firstArgument = args.first {
-            inferArrayMemberIntArgument(firstArgument.expr, ctx: ctx, locals: &locals)
         }
         if fallbackDecision.returnsCollection {
             sema.bindings.markCollectionExpr(id)
@@ -345,11 +375,8 @@ extension CallTypeChecker {
     ) -> UInt8? {
         guard isSupportedArrayMember(calleeName, knownNames: knownNames) else { return nil }
         return switch calleeName {
-        case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
-        case knownNames.fill: 6
         case knownNames.get: 8
-        case knownNames.contains: 9
         case knownNames.concatToString: 11
         default:
             nil
