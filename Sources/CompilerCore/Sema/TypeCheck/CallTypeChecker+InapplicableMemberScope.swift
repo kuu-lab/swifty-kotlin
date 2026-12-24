@@ -147,10 +147,11 @@ extension CallTypeChecker {
             // Once rejected nominal members have been excluded, a lexical
             // extension retry follows the same applicable import tiers as
             // a call that had no nominal member candidate.
-            let next = applicableImplicitExtensionTier(
+            let applicableExtensions = applicableImplicitExtensionTier(
                 retryScope, named: name, args: args, range: range,
                 explicitTypeArgs: explicitTypeArgs, ctx: ctx, locals: locals, excluding: excluded
-            ) ?? retryScope
+            )
+            let next = applicableExtensions ?? retryScope
             let nextUnblocked = next.filter { !ctx.isCandidateBlockedByDslMarker($0) }
             let visibleNext = Set(ctx.filterByVisibility(nextUnblocked).visible)
             let retry = LeanParser.memberApplicabilityScopeRetry(
@@ -159,7 +160,14 @@ extension CallTypeChecker {
                 excluded: excludedOrder
             )
             if retry.action == .final {
-                return (symbolIDs(retry.final), symbolSet(retry.excluded), symbolSet(retry.known))
+                let selected = symbolIDs(retry.final)
+                // Individually viable scope extensions settle the tier just as
+                // a viable nominal member does. An ambiguity within that tier
+                // must not trigger lower-tier recovery.
+                let known = symbolSet(retry.known).union(
+                    selected.filter(Set(applicableExtensions ?? []).contains)
+                )
+                return (selected, symbolSet(retry.excluded), known)
             }
             guard retry.action == .probe, retry.receiver < receiverEntries.count else {
                 preconditionFailure("Lean member-applicability retry returned an invalid plan")

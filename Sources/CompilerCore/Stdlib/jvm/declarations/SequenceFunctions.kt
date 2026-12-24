@@ -21,7 +21,6 @@ fun <T, R: Any> Sequence<T>.mapIndexedNotNull(transform: (Int, T) -> R?): Sequen
 fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequence<T> = null!!
-fun <T: Any> Sequence<T?>.requireNoNulls(): Sequence<T> = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 fun <T, R> Sequence<T>.flatMap(transform: (T) -> Sequence<R>): Sequence<R> = null!!
@@ -52,21 +51,10 @@ fun <T> Sequence<T>.chunked(size: Int): Sequence<List<T>> = null!!
 fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Sequence<R> = null!!
 fun <T> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): Sequence<List<T>> = null!!
 fun <T, R> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false, transform: (List<T>) -> R): Sequence<R> = null!!
-fun <T> Sequence<T>.count(): Int = 0
-fun <T> Sequence<T>.any(): Boolean = false
-fun <T> Sequence<T>.none(): Boolean = false
-fun <T> Sequence<T>.first(): T = null!!
-fun <T> Sequence<T>.firstOrNull(): T? = null
-fun <T> Sequence<T>.last(): T = null!!
-fun <T> Sequence<T>.lastOrNull(): T? = null
-fun <T> Sequence<T>.single(): T = null!!
-fun <T> Sequence<T>.singleOrNull(): T? = null
 fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
     contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     return null!!
 }
-fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int = 0
-fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int = 0
 fun Sequence<Double>.minOrNull(): Double? = null
 fun Sequence<Float>.minOrNull(): Float? = null
 fun Sequence<Double>.maxOrNull(): Double? = null

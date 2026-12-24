@@ -26,6 +26,7 @@ enum WasmRuntimeHelpers {
         "kk_empty_array",
         "kk_array_of_nulls",
         "__kk_array_copyOf",
+        "kk_vararg_spread_concat",
         "kk_array_get_inbounds",
         "kk_array_get",
         "kk_array_set",
@@ -630,6 +631,9 @@ enum WasmRuntimeHelpers {
         case "__kk_array_copyOf":
             extraLocals = 2
             emitArrayCopyBody(&code, ctx: ctx)
+        case "kk_vararg_spread_concat":
+            extraLocals = 6
+            emitVarargSpreadConcatBody(&code, ctx: ctx)
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)

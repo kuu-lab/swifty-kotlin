@@ -227,6 +227,27 @@ private fun case_list_average_overflow() {
     println(listOf<Byte>(Byte.MAX_VALUE, Byte.MAX_VALUE).average())
 }
 
+private class SearchRank(val value: Int) : Comparable<SearchRank> {
+    override fun compareTo(other: SearchRank): Int = value.compareTo(other.value)
+}
+
+private class SearchRow(val rank: SearchRank?)
+
+private fun caseDeclaredListBinarySearchByJvm() {
+    val values = listOf(SearchRow(null), SearchRow(SearchRank(3)), SearchRow(SearchRank(7)))
+    val select: (SearchRow) -> SearchRank? = { it.rank }
+    println(values.binarySearchBy(selector = select, toIndex = 3, key = SearchRank(7), fromIndex = 1))
+    println(values.binarySearchBy(key = null, selector = select))
+    println(values.binarySearchBy(SearchRank(5)) { row -> return@binarySearchBy row.rank })
+    val absent: List<SearchRow>? = null
+    println(absent?.binarySearchBy(SearchRank(3), selector = select))
+    try {
+        values.binarySearchBy(SearchRank(3), fromIndex = 2, toIndex = 1, selector = select)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun case_list_chunked_invalid_size() {
     val list = listOf(1, 2, 3)
     try {
@@ -510,6 +531,22 @@ private fun case_list_index_properties() {
     val builder: CharSequence = StringBuilder("live").append('!')
     println(builder.indices.toList())
     println("😀".indices.toList())
+}
+
+private fun case_iterable_list_copy_routes() {
+    val values = mutableListOf("first", null, "last")
+    val iterable: Iterable<String?> = values
+    val collection: Collection<String?> = values
+    val iterableCopy = iterable.toMutableList()
+    val collectionCopy = collection.toMutableList()
+    val snapshot = iterable.toList()
+    iterableCopy.add("one")
+    collectionCopy.add("two")
+    values.add("later")
+    println(iterableCopy.joinToString(","))
+    println(collectionCopy.joinToString(","))
+    println(snapshot.joinToString(","))
+    println(values.joinToString(","))
 }
 
 private fun case_list_iterator() {
@@ -977,6 +1014,13 @@ operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
 operator fun java.util.HashMap<String, Int>.iterator(): Iterator<Int> =
     listOf(10, 20).iterator()
 
+private fun case_map_scalar_quantifiers() {
+    val empty: Map<Int, String?> = emptyMap()
+    val populated: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
+    println("${empty.any()}:${empty.none()}")
+    println("${populated.any()}:${populated.none()}")
+}
+
 private fun caseMapOperatorShadowing() {
     val empty = linkedMapOf<String, Int>()
     for (item in empty) println(item)
@@ -991,6 +1035,15 @@ private fun case_list_to_map() {
     val map = list.toMap()
     println(map)
     println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
+}
+
+private fun case_iterable_reversed_snapshot() {
+    val original = mutableListOf("first", null, "middle", "last")
+    val values: Iterable<String?> = original
+    println(values.reversed().joinToString(","))
+    println(original.joinToString(","))
+    println(emptyList<Int>().reversed().size)
+    println(listOf("only").reversed().joinToString(","))
 }
 
 private fun case_iterable_set_conversions() {
@@ -1553,6 +1606,8 @@ fun main() {
     case_list_average_overflow()
     println("[list_chunked_invalid_size]")
     case_list_chunked_invalid_size()
+    println("[jvm_declared_list_binary_search_by]")
+    caseDeclaredListBinarySearchByJvm()
     println("[list_chunked_windowed]")
     case_list_chunked_windowed()
     println("[unsigned_array_predicate_endpoints]")
@@ -1565,6 +1620,8 @@ fun main() {
     case_list_drop_last_while()
     println("[list_element_at]")
     case_list_element_at()
+    println("[map_scalar_quantifiers]")
+    case_map_scalar_quantifiers()
     println("[mutable_collection_retain_predicates]")
     caseMutableCollectionRetainPredicates()
     println("[list_get_add_index_messages]")
@@ -1573,6 +1630,8 @@ fun main() {
     case_list_index_properties()
     println("[jvm_iterable_comparator_extrema]")
     caseIterableComparatorExtremaJvm()
+    println("[iterable_list_copy_routes]")
+    case_iterable_list_copy_routes()
     println("[list_iterator]")
     case_list_iterator()
     println("[iterable_last_predicate]")
@@ -1623,6 +1682,8 @@ fun main() {
     caseMapOperatorShadowing()
     println("[list_to_map]")
     case_list_to_map()
+    println("[iterable_reversed_snapshot]")
+    case_iterable_reversed_snapshot()
     println("[iterable_set_conversions]")
     case_iterable_set_conversions()
     println("[declared_map_transform_destinations]")
