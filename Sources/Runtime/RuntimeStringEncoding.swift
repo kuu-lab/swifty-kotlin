@@ -31,7 +31,9 @@ public func __kk_string_toByteArray_flat(
     _ hash: Int
 ) -> Int {
     let source = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    return runtimeMakeEncodedByteArray(KotlinStringSurrogateEncoding.unicodeString(source).utf8.map { Int(Int8(bitPattern: $0)) })
+    // The JDK default UTF-8 encoder replaces an isolated UTF-16 surrogate
+    // with '?' (also used by the process-output encoder).
+    return runtimeMakeEncodedByteArray(KotlinStringSurrogateEncoding.printableString(source).utf8.map { Int(Int8(bitPattern: $0)) })
 }
 @_cdecl("__kk_charset_utf_8")
 public func __kk_charset_utf_8() -> Int { CharsetTag.utf8.rawValue }
@@ -173,7 +175,7 @@ public func __kk_string_encodeToByteArray_range_flat(
 ) -> Int {
     let source = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     let slice = runtimeUTF16Substring(source, startIndex: startIndex, endIndex: endIndex)
-    return runtimeMakeEncodedByteArray(KotlinStringSurrogateEncoding.unicodeString(slice).utf8.map { Int(Int8(bitPattern: $0)) })
+    return runtimeMakeEncodedByteArray(KotlinStringSurrogateEncoding.printableString(slice).utf8.map { Int(Int8(bitPattern: $0)) })
 }
 
 // Sema types this as ByteArray — must return ArrayBox.

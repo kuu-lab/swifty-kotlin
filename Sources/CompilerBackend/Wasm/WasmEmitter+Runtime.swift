@@ -512,6 +512,7 @@ enum WasmRuntimeHelpers {
     private static let fixedArityHelpers = [
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
+        "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
     ]
@@ -851,6 +852,9 @@ enum WasmRuntimeHelpers {
         case "__kk_string_concat_flat":
             extraLocals = 9
             emitConcatFlatBody(&code, ctx: ctx)
+        case "__kk_string_encodeToByteArray_range_flat":
+            extraLocals = 12
+            emitStringEncodeUTF8RangeBody(&code, ctx: ctx)
         case "__kk_string_equals_flat":
             extraLocals = 4
             emitStringEqualsFlatBody(&code, ctx: ctx)
