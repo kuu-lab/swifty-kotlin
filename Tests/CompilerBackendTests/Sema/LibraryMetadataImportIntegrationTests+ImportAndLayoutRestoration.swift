@@ -16,7 +16,8 @@ extension LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "TypedImport",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -51,7 +52,8 @@ extension LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "KClassImport",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -85,7 +87,8 @@ extension LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "UnsignedImport",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -133,7 +136,8 @@ extension LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "LayoutImport",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -185,7 +189,8 @@ extension LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "PropertyLayoutImport",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -294,7 +299,8 @@ extension LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "BrokenImport",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -322,7 +328,8 @@ extension LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "WildcardApp",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -397,7 +404,8 @@ extension LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "MixedImportApp",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
