@@ -345,6 +345,7 @@ enum WasmRuntimeHelpers {
         "__kk_ulong_range_next",
         "__kk_range_to_list",
         "__kk_range_count",
+        "__kk_range_endExclusive",
         "__kk_range_isEmpty",
         "__kk_range_sum",
         "__kk_range_reversed",
@@ -2036,6 +2037,9 @@ enum WasmRuntimeHelpers {
         case "__kk_range_count":
             extraLocals = 0
             emitRangeCountBody(&code)
+        case "__kk_range_endExclusive":
+            extraLocals = 2
+            emitRangeEndExclusiveBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_range_isEmpty":
             extraLocals = 0
             emitRangeIsEmptyBody(&code)
