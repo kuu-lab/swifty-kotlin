@@ -224,48 +224,6 @@ extension CallTypeChecker {
         return true
     }
 
-    func bindSyntheticStringMemberDirectlyIfAvailable(
-        _ id: ExprID,
-        calleeName: InternedString,
-        argumentCount: Int,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) {
-        let normalizedReceiverType = sema.types.makeNonNullable(receiverType)
-        guard isSyntheticStringLikeType(normalizedReceiverType, sema: sema) else {
-            return
-        }
-        let stringMemberFQName = [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            calleeName,
-        ]
-        guard let chosen = sema.symbols.lookupAll(fqName: stringMemberFQName).first(where: { candidate in
-                  isSyntheticStringMemberCandidate(
-                      candidate,
-                      named: calleeName,
-                      receiverType: normalizedReceiverType,
-                      sema: sema,
-                      interner: interner
-                  )
-                      && (sema.symbols.functionSignature(for: candidate)?.parameterTypes.count ?? Int.max) == argumentCount
-              })
-        else {
-            return
-        }
-        let mapping = Dictionary(uniqueKeysWithValues: (0..<argumentCount).map { ($0, $0) })
-        sema.bindings.bindCall(
-            id,
-            binding: CallBinding(
-                chosenCallee: chosen,
-                substitutedTypeArguments: [],
-                parameterMapping: mapping
-            )
-        )
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-    }
-
     func syntheticCharSequenceType(sema: SemaModule) -> TypeID? {
         guard let charSequenceSymbol = sema.types.charSequenceInterfaceSymbol else {
             return nil
