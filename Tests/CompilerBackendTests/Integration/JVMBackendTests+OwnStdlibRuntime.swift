@@ -381,8 +381,6 @@ extension JVMBackendTests {
     // These named tests already call repositoryStdlibRuntimeRegression, but
     // still need the separate official Kotlin compiler → owned runtime route.
     private static let separatelyNamedOwnStdlibCases = [
-        "inferredMutableCallableReferences",
-        "reflectionParameterNames",
         "nonReifiedCallableReferenceAdapters",
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
