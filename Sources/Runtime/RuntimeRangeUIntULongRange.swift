@@ -33,7 +33,7 @@ public func __kk_uint_range_iterator(_ rangeRaw: Int) -> Int {
 @_cdecl("__kk_uint_range_hasNext")
 public func __kk_uint_range_hasNext(_ iterRaw: Int) -> Int {
     let object = resolveRuntimeObjectHandle(iterRaw)
-    if object is RuntimeIteratorBuilderBox { return __kk_iterator_builder_hasNext(iterRaw) }
+    if object is RuntimeIteratorBuilderBox { return runtimeIteratorBuilderHasNext(iterRaw) }
     guard let iterator = object as? RuntimeRangeIteratorBox else { return 0 }
     let current = UInt(bitPattern: iterator.current)
     let last = UInt(bitPattern: iterator.last)

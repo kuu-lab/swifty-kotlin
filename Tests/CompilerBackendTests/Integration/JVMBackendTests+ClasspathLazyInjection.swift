@@ -6,6 +6,39 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func frameworkRuntimeCapabilitiesRequireClassAndMethodShapes() throws {
+        for composeAvailable in [true, false] {
+            try withWorkspace { root in
+                let composerStart = composeAvailable
+                    ? "void startReplaceableGroup(int key);"
+                    : "static void startReplaceableGroup(int key) {}"
+                let factory = composeAvailable ? "class Factory {}" : "@interface Factory {}"
+                let fixtures = [
+                    "Composer.java": "package androidx.compose.runtime; public interface Composer { \(composerStart) void endReplaceableGroup(); }",
+                    "Composable.java": "package androidx.compose.runtime; public @interface Composable {}",
+                    "CreateGraphKt.java": "package dev.zacsweers.metro; public class CreateGraphKt {}",
+                    "DependencyGraph.java": "package dev.zacsweers.metro; public @interface DependencyGraph { \(factory) }",
+                    "Unrelated.java": "package fixture; public class Unrelated {}",
+                ]
+                for (name, source) in fixtures {
+                    try source.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+                }
+                let compiled = try jvmTool("javac", ["--release", "8", "-d", "classes"] + fixtures.keys.sorted(), root: root)
+                try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+                let index = try JVMClasspathIndex.load([root.appendingPathComponent("classes").path])
+                let expected: Set<JVMClasspathRuntimeCapability> = composeAvailable ? [.compose] : [.metro]
+                #expect(index.runtimeCapabilities == expected)
+                #expect(index.hasComposeRuntime == composeAvailable)
+                #expect(index.classes["androidx/compose/runtime/Composer"] != nil)
+                #expect(index.classes["dev/zacsweers/metro/DependencyGraph$Factory"] != nil)
+                #expect(index.lazyClassNames.contains("androidx/compose/runtime/Composer") == composeAvailable)
+                #expect(index.lazyClassNames.contains("dev/zacsweers/metro/DependencyGraph$Factory") != composeAvailable)
+                #expect(!index.lazyClassNames.contains("fixture/Unrelated"))
+            }
+        }
+    }
+
+    @Test
     func oversizedClasspathFallsBackToReferencedLazyInjection() throws {
         try withWorkspace { root in
             let dependency = try javaFixture(root)

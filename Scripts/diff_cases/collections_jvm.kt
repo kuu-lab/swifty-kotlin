@@ -2172,6 +2172,41 @@ private fun case_list_reversed_view() {
     println(base)
 }
 
+private fun caseMutableCollectionBulkFiltering() {
+    val removed: MutableCollection<Int?> = arrayListOf(1, null, 2, 3, 2, 4, 5, 6)
+    val iterable: Iterable<Int?> = SearchInput(listOf(null, 2))
+    println(removed.removeAll(elements = iterable))
+    println(removed.removeAll(elements = arrayOf(3, 4)))
+    println(removed.removeAll(elements = sequenceOf(5)))
+    println(removed.removeAll(elements = emptyArray<Int?>()))
+    println(removed.removeAll(elements = emptySequence<Int?>()))
+    println(removed)
+
+    val retained: MutableCollection<Int?> = linkedSetOf(1, null, 2, 3, 4)
+    val keep: Iterable<Int?> = SearchInput(listOf(null, 2, 3))
+    println(retained.retainAll(elements = keep))
+    println(retained.retainAll(elements = arrayOf(null, 3)))
+    println(retained.retainAll(elements = sequenceOf(3)))
+    println(retained.retainAll(elements = sequenceOf(3)))
+    println(retained)
+    println(retained.retainAll(elements = emptyArray<Int?>()))
+    println(retained)
+}
+
+private fun caseIterableMinusOverloads() {
+    val source: Iterable<String?> = SearchInput(listOf("b", "a", null, "b", "c", null))
+    val removed: Iterable<String?> = SearchInput(listOf("b", null, "x"))
+    val nullable: String? = null
+    println(source - "b")
+    println(source.minus(element = nullable))
+    println(source.minus(elements = removed))
+    println(source - arrayOf("b", null, "x"))
+    println(source - sequenceOf("b", null, "x"))
+    println(source - emptyArray<String?>())
+    println(source - emptySequence<String?>())
+    println(source.toList())
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -2189,6 +2224,10 @@ fun main() {
     caseIterableTraversal()
     println("[mutable_collection_add_all]")
     caseMutableCollectionAddAll()
+    println("[mutable_collection_bulk_filtering]")
+    caseMutableCollectionBulkFiltering()
+    println("[iterable_minus_overloads]")
+    caseIterableMinusOverloads()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[sequence_minus_operators]")
