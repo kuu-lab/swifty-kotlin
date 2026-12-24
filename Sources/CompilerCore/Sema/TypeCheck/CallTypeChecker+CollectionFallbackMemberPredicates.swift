@@ -252,7 +252,7 @@ extension CallTypeChecker {
              knownNames.maxWith, knownNames.maxWithOrNull,
              knownNames.minWith, knownNames.minWithOrNull:
             return argCount == 1
-        case knownNames.toCollection, knownNames.filterNotNullTo:
+        case knownNames.toCollection:
             return argCount == 1
         case knownNames.reduceTo:
             return argCount == 2

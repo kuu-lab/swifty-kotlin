@@ -1470,7 +1470,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "filterNotNullTo",
             "foldRight",
             "foldIndexed",
             "foldRightIndexed",
@@ -1573,7 +1572,6 @@ package struct KnownCompilerNames {
             "retainAll",
         ].map { interner.intern($0) })
         destinationCollectionReturningMembers = Set([
-            "filterNotNullTo",
             "reduceTo",
             "toCollection",
         ].map { interner.intern($0) })
@@ -1640,7 +1638,6 @@ package struct KnownCompilerNames {
             "flatMapIndexedTo",
             "mapIndexedNotNullTo",
             "filterIndexedTo",
-            "filterNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
             "sumOf",

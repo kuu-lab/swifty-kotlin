@@ -305,7 +305,7 @@ extension CallTypeChecker {
         }
         let isIterableFilterFamilyHOF = [
             "filterIndexedTo",
-            "filterNotNullTo", "filterNotTo", "filterTo",
+            "filterNotTo", "filterTo",
         ].contains(calleeStr)
             && !isMapReceiver
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
@@ -395,8 +395,6 @@ extension CallTypeChecker {
         if let inferredType = flow.inferZipMemberSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferToCollectionSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferFilterNotNullToSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferGenericOnEachSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
