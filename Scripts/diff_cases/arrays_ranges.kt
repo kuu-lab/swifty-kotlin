@@ -6058,7 +6058,22 @@ private fun caseFixtureStdlibKsp912UshortConstructor() {
     println("inferred=$inferred typed=$typed")
 }
 
+private fun caseArrayGroupByTo() {
+    val xs: Array<out String?> = arrayOf("aa", null, "b", "ac")
+    val d = linkedMapOf<Int?, MutableList<String?>>(2 to mutableListOf("seed"))
+    val key: (String?) -> Int? = { it?.length }
+    val same = xs.groupByTo(destination = d, keySelector = key)
+    println(same === d)
+    println(same)
+    println(xs.groupByTo(mutableMapOf(), key))
+    println(xs.groupByTo(destination = mutableMapOf<Any?, MutableList<Int?>>(), keySelector = key) { it?.length })
+    val absent: Array<out String?>? = null
+    println(absent?.groupByTo(mutableMapOf(), key))
+}
+
 fun main() {
+    println("[array_group_by_to]")
+    caseArrayGroupByTo()
     println("[stdlib_ksp848_floatarray_constructor]")
     caseFixtureStdlibKsp848FloatarrayConstructor()
     println("[stdlib_ksp912_ushort_constructor]")
