@@ -325,6 +325,26 @@ struct RuntimeIoInteropStreamTests {
         #expect(thrown == failure && partialBytes == [7])
     }
 
+    @Test
+    func markAndSupportQueriesPreserveCheckedResetBehavior() {
+        var thrown = 0
+        let first = __kk_bytearrayinputstream_new(array([1, 2]), &thrown)
+        #expect(thrown == 0)
+        #expect(kk_unbox_bool(__kk_input_stream_mark_supported(first)) == 1)
+        #expect(__kk_input_stream_mark(first, 2) == 0)
+        #expect(__kk_input_stream_read(first, &thrown) == 1 && thrown == 0)
+        _ = __kk_input_stream_reset(first, &thrown)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(first, &thrown) == 1 && thrown == 0)
+
+        let second = __kk_bytearrayinputstream_new(array([3]), &thrown)
+        let sequence = __kk_sequence_input_stream_new(first, second)
+        #expect(kk_unbox_bool(__kk_input_stream_mark_supported(sequence)) == 0)
+        #expect(__kk_input_stream_mark(sequence, 2) == 0)
+        _ = __kk_input_stream_reset(sequence, &thrown)
+        #expect(thrown != 0)
+    }
+
     @Test(arguments: [
         ([Int](), 0),
         ([-1, 0, 7], 1),
