@@ -354,7 +354,7 @@ private let runtimeListIteratorRemoveThunk: @convention(c) (Int, UnsafeMutablePo
 
 private func registerRuntimeListIteratorItables(raw: Int, box: RuntimeListIteratorBox) {
     registerIteratorItable(raw: raw, hasNext: runtimeListIteratorHasNextThunk, next: runtimeListIteratorNextThunk)
-    if box.removeAction != nil {
+    if box.supportsRemove {
         // KSP-1064: `registerListIteratorItable` below always claims ifaceSlot 1
         // for this same object's `ListIterator` itable. `MutableIterator`'s
         // default ifaceSlot (1) would collide with it — both tables would then
@@ -420,7 +420,7 @@ private func registerRuntimeCollectionBoxIdentity(raw: Int, box: AnyObject) {
     case is RuntimeMapBox:
         typeID = mapRuntimeTypeID
     case let iterator as RuntimeListIteratorBox:
-        typeID = iterator.removeAction == nil ? runtimeIteratorInterfaceTypeID : runtimeMutableIteratorInterfaceTypeID
+        typeID = iterator.supportsRemove ? runtimeMutableIteratorInterfaceTypeID : runtimeIteratorInterfaceTypeID
         registerRuntimeListIteratorItables(raw: raw, box: iterator)
     case is RuntimeRangeIteratorBox:
         typeID = runtimeIteratorInterfaceTypeID

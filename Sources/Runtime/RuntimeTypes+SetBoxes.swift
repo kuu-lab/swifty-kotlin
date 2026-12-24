@@ -111,7 +111,7 @@ final class RuntimeSetBox {
 
     /// The root index survives reversal and range filtering, including a
     /// sorted map's key projection. Values remain in their typed storage form.
-    private func navigationIndexedValues() throws -> [(Int, RuntimeValue)] {
+    func navigationIndexedValues() throws -> [(Int, RuntimeValue)] {
         if let viewParent {
             var values = try viewParent.navigationIndexedValues()
             if isDescendingView { values.reverse() }
@@ -134,13 +134,21 @@ final class RuntimeSetBox {
         }
         let values = try navigationIndexedValues()
         guard let selected = first ? values.first : values.last else { return nil }
+        return try removeNavigationValue(atRootIndex: selected.0)
+    }
+
+    func removeNavigationValue(atRootIndex index: Int) throws -> RuntimeValue? {
+        guard sorted else { return nil }
+        guard !isEffectivelyReadOnly else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
         var root = self
         while let parent = root.viewParent { root = parent }
         if let raw = root.backingMapRaw, let map = runtimeMapBox(from: raw) {
-            return try map.removeNavigationEntry(atRootIndex: selected.0)?.0
+            return try map.removeNavigationEntry(atRootIndex: index)?.0
         }
-        guard root.sorted, root.storage.indices.contains(selected.0) else { return nil }
-        let value = root.storage.remove(at: selected.0)
+        guard root.sorted, root.storage.indices.contains(index) else { return nil }
+        let value = root.storage.remove(at: index)
         root.directModCount += 1
         return value
     }
