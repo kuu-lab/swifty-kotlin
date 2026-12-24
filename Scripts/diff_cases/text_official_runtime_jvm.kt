@@ -50,6 +50,20 @@ private fun caseM18TextOperationsUnicodeAndDefaults() {
     val missing: String? = null; observeM18TextOfficial(missing.orEmpty()); observeM18TextOfficial(missing.isNullOrEmpty()); observeM18TextOfficial(missing.isNullOrBlank()); observeM18TextOfficial(missing.toString())
 }
 
+private fun caseCharSequenceCharacterBoundaries() {
+    val input: CharSequence = StringBuilder("Σ😀z")
+    val starts: (CharSequence, Char, Boolean) -> Boolean = CharSequence::startsWith
+    val ends: (Char, Boolean) -> Boolean = input::endsWith
+    println(starts(input, 'ς', true))
+    println(ends('Z', true))
+    println(input.startsWith(char = 'Σ'))
+    println(input.endsWith(char = 'z'))
+    println("İ".startsWith(char = 'i', ignoreCase = true))
+    println("😀".startsWith('\uD83D'))
+    println("😀".endsWith('\uDE00'))
+    println("".endsWith('x'))
+}
+
 private fun caseM18StringNumericConversionsAndFailures() {
     observeM18TextOfficial("7f".toByte(16)); observeM18TextOfficial("32767".toShort()); observeM18TextOfficial("ff".toInt(16)); observeM18TextOfficial("9223372036854775807".toLong())
     observeM18TextOfficial("１２".toInt()); observeM18TextOfficial("-0.5".toDouble()); observeM18TextOfficial("1.5".toFloat())
@@ -311,6 +325,38 @@ private fun caseCheckNotNullVariants() {
     println(messages)
 }
 
+private class IndexedAffixText(private val value: String) : CharSequence {
+    var slices = 0
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        slices++
+        return value.substring(startIndex, endIndex)
+    }
+    override fun toString(): String = "not the indexed text"
+}
+
+private fun caseStringAndCharSequenceRemoveAffixes() {
+    val text = "A😀B"
+    val prefix = String::removePrefix
+    val suffix = text::removeSuffix
+    val seq: CharSequence = IndexedAffixText("<😀>")
+    val probe = seq as IndexedAffixText
+    println(prefix(text, IndexedAffixText("A")))
+    println(suffix(IndexedAffixText("B")))
+    println(text.removeSurrounding(IndexedAffixText("A"), IndexedAffixText("B")))
+    println(text.removePrefix("x") === text)
+    println("aba".removeSurrounding("ab", "ba"))
+    println("abab".removeSurrounding("ab").length)
+    println(seq.removePrefix("<"))
+    println(seq.removeSuffix(">"))
+    println(seq.removeSurrounding("<", ">"))
+    println(seq.removeSurrounding("?"))
+    println(seq.removePrefix("?"))
+    println(seq.removeSuffix("?"))
+    println(probe.slices)
+}
+
 private fun caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
     val text: CharSequence = "Kotlin"
     checkTextOfficial(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false), "2")
@@ -420,6 +466,45 @@ private fun caseKotlinStringInternUsesJDKMethod() {
     checkTextOfficial("already".intern() === "already", "true")
 }
 
+private var templateTrace = ""
+private class TemplateRender {
+    override fun toString(): String {
+        templateTrace += "render;"
+        return "head"
+    }
+}
+private fun templatePart(): String {
+    templateTrace += "part;"
+    return "tail"
+}
+private fun renderTemplateTry(shouldThrow: Boolean): String {
+    return "prefix:${TemplateRender()}:${try {
+        templateTrace += "try;"
+        if (shouldThrow) throw IllegalStateException("ordinary")
+        "normal"
+    } catch (problem: IllegalStateException) {
+        templateTrace += "catch;"
+        "caught"
+    } finally {
+        templateTrace += "finally;"
+    }}:${templatePart()}"
+}
+private fun caseTemplateTryPreservesPrefixAndEvaluationOrder() {
+    println(renderTemplateTry(true))
+    println(templateTrace)
+    templateTrace = ""
+    println(renderTemplateTry(false))
+    println(templateTrace)
+}
+
+private fun caseCharSequenceRepeat() {
+    val text: CharSequence = StringBuilder("α🌙")
+    println(text.repeat(n = 2))
+    println(text.repeat(n = 1))
+    println(text.repeat(n = 0).length)
+    println(try { text.repeat(n = -2); "unexpected" } catch (e: IllegalArgumentException) { e.message })
+}
+
 private fun caseDeclaredCharSequenceLastIndex() {
     val sequence: CharSequence = StringBuilder("a😀")
     println("[char_sequence_last_index] " + sequence.lastIndex + ":" + "".lastIndex)
@@ -448,12 +533,35 @@ private fun lexicalRangeSlice(receiver: CharSequence, range: IntRange): String {
     return receiver.substring(range)
 }
 
+private fun selectedLocalMin(source: CharSequence, order: Comparator<Char>): Char {
+    fun CharSequence.minWith(comparator: Comparator<Char>): Char = 'z'
+    return source.minWith(order)
+}
+
+private fun caseCharSequenceComparatorMinimum() {
+    val narrow = Comparator<Char> { a, b -> b.compareTo(a) }
+    val wide = Comparator<Any> { a, b -> (a as Char).code.compareTo((b as Char).code) }
+    val source: CharSequence = "cab"
+    val empty: CharSequence = ""
+    val absent: CharSequence? = null
+    println(source.minWith(narrow))
+    println(source.minWithOrNull(wide))
+    println("cab".minWith(wide))
+    println(empty.minWithOrNull(narrow))
+    println(absent?.minWith(wide))
+    println(selectedLocalMin(source, narrow))
+}
+
 fun main() {
     caseDeclaredCharSequenceLastIndex()
     println("[char_sequence_range_slices]")
     caseCharSequenceRangeSlices()
+    println("[templateTryPreservesPrefixAndEvaluationOrder]")
+    caseTemplateTryPreservesPrefixAndEvaluationOrder()
     println("[stringComparisonThroughAlias]")
     caseStringComparisonThroughAlias()
+    println("[char_sequence_comparator_minimum]")
+    caseCharSequenceComparatorMinimum()
     println("[m19BuilderAndInlineText]")
     m19TextOutput.clear()
     caseM19BuilderAndInlineText()
@@ -488,6 +596,8 @@ fun main() {
         "界Z", "界", "", "true", "true",
         "null"
     ).joinToString("\n", postfix = "\n"))
+    println("[charSequenceCharacterBoundaries]")
+    caseCharSequenceCharacterBoundaries()
     println("[m18_string_numeric_conversions_and_failures]")
     m18TextOfficialOutput = ""
     caseM18StringNumericConversionsAndFailures()
@@ -529,6 +639,8 @@ fun main() {
         "arg1", "str1", "paused", "str2", "arg3",
         "str3", "T1:T2:T3", "UInt:true:4294967295"
     ).joinToString("\n", postfix = "\n"))
+    println("[stringAndCharSequenceRemoveAffixes]")
+    caseStringAndCharSequenceRemoveAffixes()
     println("[lastIndexOfAnyResolvesOnExplicitCharSequenceReceiver]")
     caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver()
     println("[findAnyOfAndFindLastAnyOfMatchKotlinRuntime]")
@@ -547,6 +659,8 @@ fun main() {
     caseStringCompanionFormatDoesNotCaptureUserFormatFunctions()
     println("[kotlinStringInternUsesJDKMethod]")
     caseKotlinStringInternUsesJDKMethod()
+    println("[charSequenceRepeat]")
+    caseCharSequenceRepeat()
     println("[rootStringCasing]")
     caseRootStringCasing()
 

@@ -291,7 +291,16 @@ For a small instrumentation check without building the stdlib, use the same
 explicit-jobs arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
 enables the stdlib-build prohibition. To compare against the existing packaged
 producer, leave `--codegen-parallel` off; add it for the explicitly parallel
-Native backend. The frontend worker count is explicit; `--sema-serial` disables
+Native backend. For a controlled compiler invocation with an independent
+Native function-body worker cap, pass `-Xfrontend jobs=8 -Xfrontend codegen-parallel
+-Xfrontend codegen-jobs=2`. The effective cap is the smaller of the frontend
+worker count and the first valid positive cap; a cap alone does not enable
+parallel emission, and a cap of 1 selects serial emission. Partitioned object
+emission still schedules its separate primary-globals task, and the instruction
+budget can produce more object partitions than the worker count. The cap does
+not change Lex/Parse/BuildAST or Sema worker counts. The benchmark wrapper
+currently supports the uncapped parallel mode only.
+The frontend worker count is explicit; `--sema-serial` disables
 eligible Sema workers, but Lex/Parse are not controlled by that flag. Use
 `--no-phase-timing` for an otherwise identical untimed comparison. The phase
 summary is saved verbatim in stderr; nested/accumulated subphases overlap and

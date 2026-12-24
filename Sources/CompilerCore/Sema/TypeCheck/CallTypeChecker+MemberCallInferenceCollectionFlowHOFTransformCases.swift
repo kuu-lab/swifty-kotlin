@@ -7,7 +7,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
              knownNames.associate,
-             knownNames.takeLastWhile, knownNames.dropLastWhile, knownNames.onEach,
+             knownNames.takeLastWhile, knownNames.onEach,
              knownNames.requireNoNulls, knownNames.asSequence,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
             if calleeName == knownNames.requireNoNulls, !args.isEmpty {
@@ -152,7 +152,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeName {
-                case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeLastWhile, knownNames.dropLastWhile: sema.types.booleanType
+                case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeLastWhile: sema.types.booleanType
                 case knownNames.forEach, knownNames.onEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
                 case knownNames.mapMember, knownNames.associateBy, knownNames.associateWith,
@@ -261,7 +261,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                         }
                     }
-                case knownNames.dropLastWhile, knownNames.onEach:
+                case knownNames.onEach:
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(
                             symbols: sema.symbols,
