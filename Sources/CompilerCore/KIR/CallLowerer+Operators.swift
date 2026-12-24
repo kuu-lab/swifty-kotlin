@@ -1098,21 +1098,21 @@ extension CallLowerer {
                 || lhsType == sema.types.charType
                 || rhsType == sema.types.charType
             {
-                rangeToCallee = interner.intern("__kk_char_rangeTo")
+                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.charClosed.rawValue)
             } else if lhsType == sema.types.longType || rhsType == sema.types.longType {
-                rangeToCallee = interner.intern("__kk_long_rangeTo")
+                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.longClosed.rawValue)
             } else if sema.bindings.isFloatingPointRangeExpr(exprID) {
                 if lhsType == sema.types.floatType || rhsType == sema.types.floatType {
-                    rangeToCallee = interner.intern("__kk_float_rangeTo")
+                    rangeToCallee = interner.intern(KIRRuntimeRangeFactory.floatClosed.rawValue)
                 } else {
-                    rangeToCallee = interner.intern("__kk_double_rangeTo")
+                    rangeToCallee = interner.intern(KIRRuntimeRangeFactory.doubleClosed.rawValue)
                 }
             } else if sema.bindings.isULongRangeExpr(exprID) {
-                rangeToCallee = interner.intern("__kk_ulong_rangeTo")
+                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.ulongClosed.rawValue)
             } else if sema.bindings.isUIntRangeExpr(exprID) {
-                rangeToCallee = interner.intern("__kk_uint_rangeTo")
+                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.uintClosed.rawValue)
             } else {
-                rangeToCallee = interner.intern("__kk_op_rangeTo")
+                rangeToCallee = interner.intern(KIRRuntimeRangeFactory.intClosed.rawValue)
             }
             instructions.append(.call(callee: rangeToCallee, arguments: [lhsID, rhsID], result: result, canThrow: false))
             appendRuntimeRangeItableRegistrations(
@@ -1127,23 +1127,23 @@ extension CallLowerer {
             if sema.bindings.isFloatingPointRangeExpr(exprID) {
                 let elementType = sema.bindings.floatingPointRangeElementType(forExpr: exprID)
                 if elementType == sema.types.floatType {
-                    rangeUntilCallee = interner.intern("__kk_float_rangeUntil")
+                    rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.floatOpen.rawValue)
                 } else {
-                    rangeUntilCallee = interner.intern("__kk_double_rangeUntil")
+                    rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.doubleOpen.rawValue)
                 }
             } else if sema.bindings.isCharRangeExpr(exprID)
                 || lhsType == sema.types.charType
                 || rhsType == sema.types.charType
             {
-                rangeUntilCallee = interner.intern("__kk_char_rangeUntil")
+                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.charOpen.rawValue)
             } else if lhsType == sema.types.longType || rhsType == sema.types.longType {
-                rangeUntilCallee = interner.intern("__kk_long_rangeUntil")
+                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.longOpen.rawValue)
             } else if sema.bindings.isULongRangeExpr(exprID) {
-                rangeUntilCallee = interner.intern("__kk_op_ulong_rangeUntil")
+                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.ulongOpen.rawValue)
             } else if sema.bindings.isUIntRangeExpr(exprID) {
-                rangeUntilCallee = interner.intern("__kk_uint_rangeUntil")
+                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.uintOpen.rawValue)
             } else {
-                rangeUntilCallee = interner.intern("__kk_op_rangeUntil")
+                rangeUntilCallee = interner.intern(KIRRuntimeRangeFactory.intOpen.rawValue)
             }
             instructions.append(.call(callee: rangeUntilCallee, arguments: [lhsID, rhsID], result: result, canThrow: false))
             appendRuntimeRangeItableRegistrations(

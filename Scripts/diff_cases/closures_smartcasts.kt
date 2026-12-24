@@ -1,3 +1,4 @@
+import kotlin.ExperimentalContextParameters
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
 import kotlin.coroutines.Continuation
@@ -1686,6 +1687,14 @@ private fun caseMigratedDirectExtensionCallback() {
 }
 
 
+@OptIn(ExperimentalContextParameters::class)
+private fun caseContextHelperArity() {
+    val result = context("context-ok") { contextOf<String>() }
+    println(result)
+    println(context("context-two", 2) { contextOf<String>() })
+    println(context(1, 2, "context-six", 4, 5, 6) { contextOf<String>() })
+}
+
 fun main() {
     println("[migrated_direct_extension_callback]")
     caseMigratedDirectExtensionCallback()
@@ -1885,6 +1894,8 @@ fun main() {
     caseNominalExtensionPropertyInvoke()
     println("[inline_property_invoke_non_local_return]")
     caseInlinePropertyInvokeNonLocalReturn()
+    println("[context_helper_arity]")
+    caseContextHelperArity()
 }
 
 private class ScopeFunctionFixtureBuilder {

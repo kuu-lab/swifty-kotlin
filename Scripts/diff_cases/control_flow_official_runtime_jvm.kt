@@ -648,6 +648,7 @@ private fun caseKuu4529ElvisNewlineTakeIfAndAnnotatedCatch() {
 }
 
 fun main() {
+    caseMutableCallableStorage()
     println("[labeledDestructuringLoopsHandleBreakContinueAndFinally]")
     officialControlResults.clear()
     caseLabeledDestructuringLoopsHandleBreakContinueAndFinally()
@@ -867,4 +868,35 @@ private fun caseOutputRegressionWhenSubjectNarrowing() {
     println(outputRegressionMessage(OutputRegressionFirst()))
     println(outputRegressionMessage(OutputRegressionSecond()))
     println(outputRegressionMessage(null))
+}
+
+fun storageCallableZero(): Int = 42
+fun storageCallableAdd(value: Int): Int = value + 1
+fun storageCallableSubtract(value: Int): Int = value - 1
+class StorageCallableCounter(val seed: Int) { fun storageCallableAdd(value: Int): Int = seed + value }
+private fun caseMutableCallableStorage() {
+    var same = ::storageCallableZero
+    same = ::storageCallableZero
+    println(same())
+    var changing = ::storageCallableAdd
+    val original = changing
+    changing = ::storageCallableSubtract
+    println(changing.invoke(7))
+    println(changing(7))
+    println(original(7))
+    var captured = ::storageCallableAdd
+    val change = { captured = ::storageCallableSubtract }
+    change()
+    println(captured(7))
+    var bound = StorageCallableCounter(1)::storageCallableAdd
+    bound = StorageCallableCounter(2)::storageCallableAdd
+    println(bound(7))
+    var typed: (Int) -> Int = ::storageCallableAdd
+    typed = ::storageCallableSubtract
+    println(typed(7))
+    var lambda = { value: Int -> value + 1 }
+    lambda = { value: Int -> value - 1 }
+    println(lambda(7))
+    val branch = if (true) ::storageCallableAdd else ::storageCallableSubtract
+    println(branch(7))
 }

@@ -3,6 +3,66 @@ import Foundation
 import Testing
 
 extension CompactMetadataIndexTests {
+    @Test func compactBodyAssemblyPreservesLegacySplittingAndByteRanges() {
+        let cases = [
+            ["symbols=0"],
+            ["symbols=4", "", "A\r", "\nB", "C\r\nD"],
+            ["symbols=3", "cafe\u{301}", "🇯🇵\t文", "X\u{0085}Y\u{2028}Z\u{2029}W"],
+            ["symbols=2", "a\u{0000}b", "X\u{000B}Y\u{000C}Z"],
+        ]
+        for serialized in cases {
+            let expected = (serialized.joined(separator: "\n") + "\n")
+                .split(whereSeparator: \.isNewline).dropFirst()
+            let actual = CompactMetadataIndex.bodyLines(from: serialized)
+            #expect(actual.map { Array($0.utf8) } == expected.map { Array($0.utf8) })
+            var body = Data()
+            var expectedBody = Data()
+            for (row, line) in zip(actual, expected) {
+                let bytes = Data((line + "\n").utf8)
+                let range = CompactMetadataIndex.appendBodyLine(row, to: &body)
+                #expect(range.offset == expectedBody.count)
+                #expect(range.length == bytes.count)
+                expectedBody.append(bytes)
+            }
+            #expect(body == expectedBody)
+        }
+    }
+
+    @Test func compactBodyAndWireOffsetsStillMatchLegacySerialization() {
+        let records = [
+            MetadataRecord(kind: .function, mangledName: "demo_f", fqName: "demo.f"),
+            MetadataRecord(kind: .property, mangledName: "cafe\u{301}", fqName: "demo.文"),
+            MetadataRecord(kind: .field, mangledName: "demo_value", fqName: "demo.value",
+                           propertyGetterExternalLinkName: "a\u{0}b"),
+        ]
+        let encoder = MetadataEncoder()
+        let data = encoder.serializeCompactIndexed(records)
+        let header = CompactMetadataIndex.magic.count
+        var expectedBody = Data()
+        let expectedRanges = encoder.serialize(records).split(whereSeparator: \.isNewline)
+            .dropFirst().map { line in
+                let bytes = Data((line + "\n").utf8)
+                let range = (offset: expectedBody.count, length: bytes.count)
+                expectedBody.append(bytes)
+                return range
+            }
+        data.withUnsafeBytes { raw in
+            let stringTableBytes = Int(UInt32(littleEndian: raw.loadUnaligned(
+                fromByteOffset: header + 8, as: UInt32.self
+            )))
+            let recordsStart = header + 16 + stringTableBytes
+            let expectedBodyStart = recordsStart + records.count * CompactMetadataIndex.entrySize
+            #expect(Data(data[expectedBodyStart...]) == expectedBody)
+            for (row, expected) in expectedRanges.enumerated() {
+                let start = recordsStart + row * CompactMetadataIndex.entrySize
+                let offset = UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: start, as: UInt64.self))
+                let length = UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: start + 8, as: UInt64.self))
+                #expect(offset == UInt64(expected.offset))
+                #expect(length == UInt64(expected.length))
+            }
+        }
+    }
+
     @Test func stringTableMatchesLegacyWithUnicodeAndMissingFields() {
         let decomposed = "cafe\u{301}"
         let composed = "caf\u{E9}"

@@ -16,6 +16,10 @@ if ! grep -qx 'ParserProofs\.MethodDescriptor' "$modules_out"; then
   echo "FAIL: ParserProofs.MethodDescriptor must be included in ParserRuntime modules" >&2
   exit 1
 fi
+if ! grep -qx 'BackendProofs\.WasmExportSelection' "$modules_out"; then
+  echo "FAIL: separated backend model must remain reachable from ParserRuntime" >&2
+  exit 1
+fi
 if ! grep -q '^ParserProofs\.Runtime\.' "$modules_out"; then
   echo "FAIL: ParserProofs.Runtime.* modules must be included in ParserRuntime modules" >&2
   exit 1
@@ -46,6 +50,7 @@ mkdir -p \
   "$fake_repo/Sources/CompilerCore/Parser" \
   "$fake_repo/Sources/CompilerCore/Driver" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Runtime" \
+  "$fake_repo/Sources/LeanParser/BackendProofs" \
   "$fake_repo/Sources/LeanParser/TestSources/ParserProofs/Tests" \
   "$fake_repo/Sources/LeanParser/Bridge"
 
@@ -73,12 +78,23 @@ printf '/* bridge */\n' > "$fake_repo/Sources/LeanParser/Bridge.c"
 printf '/* header */\n' > "$fake_repo/Sources/LeanParser/BridgeSupport.h"
 printf 'def sharedVal : Nat := 1\n' > "$fake_repo/Sources/LeanParser/ParserProofs/Shared.lean"
 printf 'def mdVal : Nat := 2\n' > "$fake_repo/Sources/LeanParser/ParserProofs/MethodDescriptor.lean"
-printf '/- leading comment -/\n-- line comment\nimport ParserProofs.Shared\ndef runVal : Nat := sharedVal + 1\n' \
+printf 'def backendVal : Nat := 3\n' > "$fake_repo/Sources/LeanParser/BackendProofs/SharedBackend.lean"
+printf '/- leading comment -/\n-- line comment\nimport ParserProofs.Shared\nimport BackendProofs.SharedBackend\ndef runVal : Nat := sharedVal + backendVal\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Run.lean"
 printf 'import ParserProofs.Shared\ntheorem t : sharedVal = 1 := rfl\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/ProofOnly.lean"
 
 fp_base="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+
+# The new library is separate from ParserProofs, but its runtime-reachable
+# model is part of the native bridge source identity.
+printf 'def backendVal : Nat := 4\n' > "$fake_repo/Sources/LeanParser/BackendProofs/SharedBackend.lean"
+fp_after_backend="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+if [[ "$fp_base" == "$fp_after_backend" ]]; then
+  echo "FAIL: editing a runtime-reachable backend model must change the fingerprint" >&2
+  exit 1
+fi
+printf 'def backendVal : Nat := 3\n' > "$fake_repo/Sources/LeanParser/BackendProofs/SharedBackend.lean"
 
 printf 'enum LeanParser { static func bridgeOnly() {} }\n' \
   > "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
@@ -165,6 +181,10 @@ if command -v lake >/dev/null 2>&1; then
 
   (cd "$fake_repo/Sources/LeanParser" && lake build ParserRuntime >/dev/null)
 
+  if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/BackendProofs/SharedBackend.c" ]]; then
+    echo "FAIL: ParserRuntime must emit IR for transitively imported BackendProofs model" >&2
+    exit 1
+  fi
   if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/Shared.c" ]]; then
     echo "FAIL: lake build ParserRuntime must emit IR for imported ParserProofs.Shared" >&2
     exit 1
