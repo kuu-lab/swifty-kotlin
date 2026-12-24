@@ -324,8 +324,6 @@ extension CallTypeChecker {
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
-        } else if calleeName == knownNames.copyOf, let firstArgument = args.first {
-            inferArrayMemberIntArgument(firstArgument.expr, ctx: ctx, locals: &locals)
         }
         if fallbackDecision.returnsCollection {
             sema.bindings.markCollectionExpr(id)
