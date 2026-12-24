@@ -345,6 +345,22 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testPairAccessUsesCanonicalRuntimeSymbolsOnly() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for legacy in ["component1", "component2"] {
+            #expect(RuntimeABISpec.byName[legacy] == nil)
+            #expect(exports[legacy] == nil)
+        }
+        for name in ["__kk_pair_first", "__kk_pair_second"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testPrimitiveArrayListCopiesHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in [
