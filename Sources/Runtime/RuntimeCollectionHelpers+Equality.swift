@@ -683,7 +683,7 @@ public func kk_structural_ne(_ lhs: Int, _ rhs: Int) -> Int {
 ///
 /// `nullableRaw` is the operand statically known to be nullable. Its slot
 /// holds the null sentinel, a registered box, or a raw value (external
-/// `Long?`-returning entries such as `__kk_long_range_randomOrNull_random`
+/// nullable numeric entries
 /// pass raw bits through unchanged), so only the sentinel itself marks
 /// null — a registry membership test would misclassify every raw non-null
 /// value as null. A raw value that equals the sentinel's bit pattern

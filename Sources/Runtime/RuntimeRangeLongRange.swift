@@ -41,12 +41,6 @@ public func __kk_long_range_randomOrNull(_ rangeRaw: Int) -> Int {
                                   functionName: "__kk_long_range_randomOrNull")
 }
 
-@_cdecl("__kk_long_range_randomOrNull_random")
-public func __kk_long_range_randomOrNull_random(_ rangeRaw: Int, _ randomRaw: Int) -> Int {
-    runtimeRangeRandomOrNullEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, randomRaw: randomRaw,
-                                  functionName: "__kk_long_range_randomOrNull_random")
-}
-
 @_cdecl("__kk_long_range_firstOrNull")
 public func kk_long_range_firstOrNull(_ rangeRaw: Int) -> Int {
     runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "kk_long_range_firstOrNull") { range in
