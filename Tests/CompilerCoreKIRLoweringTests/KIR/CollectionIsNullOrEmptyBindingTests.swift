@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct CollectionIsNullOrEmptyBindingTests {
     @Test(arguments: ["Collection", "List", "Set", "Map", "Array"])
-    func selectedCollectionExtensionUsesOrdinaryCallAndUnboundProbeKeepsBridge(_ family: String) throws {
+    func selectedCollectionExtensionUsesOrdinaryCallAndUnboundProbeDoesNotFabricateBridge(_ family: String) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let interner = fixture.interner
         let range = makeRange()
@@ -50,6 +50,13 @@ struct CollectionIsNullOrEmptyBindingTests {
                 prependReceiverForUnresolvedCollectionCall: true, instructions: &instructions,
                 loweredReceiverOverride: loweredReceiver
             )
+            if source == nil {
+                for instruction in instructions {
+                    guard case let .call(_, name, _, _, _, _, _, _) = instruction else { continue }
+                    #expect(name == calleeName)
+                }
+                return (nil, calleeName)
+            }
             try #require(instructions.count == 1)
             guard case let .call(symbol, name, args, returned, canThrow, thrown, _, _) = instructions[0] else {
                 Issue.record("Expected a sole direct call")
@@ -62,16 +69,7 @@ struct CollectionIsNullOrEmptyBindingTests {
             return (symbol, name)
         }
 
-        let (fallbackSymbol, fallbackName) = try lower()
-        let expectedBridge = switch family {
-        case "List": "kk_list_is_empty"
-        case "Set": "__kk_set_is_empty"
-        case "Map": "__kk_map_is_empty"
-        case "Array": "kk_array_is_empty"
-        default: "__kk_collection_isEmpty"
-        }
-        #expect(fallbackSymbol == nil)
-        #expect(interner.resolve(fallbackName) == expectedBridge)
+        _ = try lower()
 
         let source = fixture.symbols.define(
             kind: .function, name: calleeName,
@@ -90,4 +88,50 @@ struct CollectionIsNullOrEmptyBindingTests {
             #expect(boundName == calleeName)
         }
     }
+
+    @Test(arguments: ["List<Int>?", "Collection<Int>?", "Array<Int>?", "Set<Int>?", "Map<String, Int>?"])
+    func absentDeclarationIsNotAnImplicitCollectionQuery(type: String) throws {
+        let context = makeContextFromSource("""
+        package kotlin.collections
+        interface Set<out T> : Collection<T>
+        interface Map<K, out V>
+        fun query(value: \(type)): Boolean = value.isNullOrEmpty()
+        """, includeStdlib: false)
+        try runSema(context)
+        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
+    @Test
+    func ordinarySourceDeclarationsResolveAllFiveReceiverFamilies() throws {
+        let context = makeContextFromSource("""
+        package kotlin.collections
+        interface Set<out T> : Collection<T>
+        interface Map<K, out V>
+        fun <T> Collection<T>?.isNullOrEmpty(): Boolean = this == null
+        fun <T> Array<out T>?.isNullOrEmpty(): Boolean = this == null
+        fun <K, V> Map<out K, V>?.isNullOrEmpty(): Boolean = this == null
+        fun list(x: List<Int>?): Boolean = x.isNullOrEmpty()
+        fun set(x: Set<Int>?): Boolean = x.isNullOrEmpty()
+        fun map(x: Map<String, Int>?): Boolean = x.isNullOrEmpty()
+        fun array(x: Array<Int>?): Boolean = x.isNullOrEmpty()
+        fun collection(x: Collection<Int>?): Boolean = x.isNullOrEmpty()
+        """, includeStdlib: false)
+        try runSema(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let name = context.interner.intern("isNullOrEmpty")
+        var count = 0
+        for offset in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(offset))
+            guard case let .memberCall(_, callee, _, _, _)? = ast.arena.expr(id), callee == name else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", "collections", "isNullOrEmpty"])
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            count += 1
+        }
+        #expect(count == 5)
+    }
+
 }
