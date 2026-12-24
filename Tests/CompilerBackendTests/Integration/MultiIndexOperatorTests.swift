@@ -54,30 +54,4 @@ struct MultiIndexOperatorTests {
             }
         }
     }
-
-    @Test
-    func multiIndexGetSet() throws {
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let input = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/multi_index_get_set.kt").path
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let output = directory.appendingPathComponent("multi-index").path
-        let options = CompilerOptions(
-            moduleName: "MultiIndexOperators",
-            inputs: [input], outputPath: output,
-            emit: .executable, target: defaultTargetTriple(),
-            optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: true
-        )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "fromSource=\(false), O\(0): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "fromSource=\(false), O\(0): \(result.stderr)")
-        #expect(result.stdout == "\nc\nB\nB\nC\nf\nE\n30\n21\n",
-                "fromSource=\(false), O\(0): \(result.stdout)")
-    }
 }
