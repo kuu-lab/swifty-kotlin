@@ -318,7 +318,151 @@ struct CallableReferenceContextualInputTests {
 }
 
 @Suite
+struct CallableReferenceVarargMemberTests {
+    @Test func reflectiveCallUsesDeclaredVarargAndOrdinaryExtensionTier() throws {
+        let ctx = try semaContext(from: """
+        package sample
+
+        fun (() -> Int).call(label: String): String = "extension:" + label
+        fun value(): Int = 7
+        fun arg(value: Int): Int = value
+        fun check(flag: () -> Int) {
+            val noArgs: Int = (::value).call()
+            val positional: Int = (::arg).call(7)
+            val spread: Int = (::arg).call(*arrayOf(7))
+            val named: Int = (::arg).call(args = arrayOf(7))
+            val lexical: String = flag.call(label = "lambda")
+            val reference: String = (::value).call(label = "reference")
+        }
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let memberName = ["kotlin", "reflect", "KCallable", "call"].map(ctx.interner.intern)
+        let extensionName = ["sample", "call"].map(ctx.interner.intern)
+        var memberCalls = 0
+        var extensionCalls = 0
+        var namedCalls = 0
+        for (id, binding) in sema.bindings.callBindings {
+            guard let declaration = sema.symbols.symbol(binding.chosenCallee),
+                  declaration.fqName == memberName || declaration.fqName == extensionName,
+                  case let .memberCall(_, _, _, args, _)? = ast.arena.expr(id)
+            else { continue }
+            if declaration.fqName == memberName {
+                memberCalls += 1
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                if args.first?.label == ctx.interner.intern("args") {
+                    namedCalls += 1
+                    #expect(binding.parameterMapping == [0: 0])
+                    #expect(signature.valueParameterIsVararg == [true])
+                    #expect(args.first?.isSpread == false)
+                }
+            } else {
+                extensionCalls += 1
+            }
+        }
+        #expect(memberCalls == 4)
+        #expect(namedCalls == 1)
+        #expect(extensionCalls == 2)
+    }
+
+    @Test func rawReflectiveCallRejectsUnsupportedTypeArgumentsAndLabels() throws {
+        let ctx = makeContextFromSource("""
+        fun target(): Int = 7
+        fun check() {
+            (::target).call<String>()
+            (::target).call(wrong = 7)
+        }
+        """, includeStdlib: true)
+        try runSema(ctx)
+        let lines = Set(ctx.errorDiagnostics.compactMap { diagnostic in
+            diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+        })
+        #expect(lines == [3, 4])
+    }
+}
+
+@Suite
+struct CallableReferenceMetadataPropertyTests {
+    @Test func rawReferenceMetadataPropertyIsNotAFunction() throws {
+        _ = try semaContext(from: """
+        fun target(): Int = 7
+        fun wrong(): String = (::target).name()
+        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: true)
+    }
+
+    @Test func reflectionPropertiesWinOnlyOnCallableReferenceReceivers() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.reflect.KType
+
+        val (() -> Int).name: String get() = "extension-name"
+        val (() -> Int).returnType: String get() = "extension-type"
+        val (() -> Int).isSuspend: String get() = "extension-suspend"
+        val (() -> Int).parameters: String get() = "extension-parameters"
+
+        fun target(): Int = 7
+        suspend fun suspended(): Int = 9
+
+        fun metadata() {
+            val ref = ::target
+            val name: String = ref.name
+            val type: KType = ref.returnType
+            val suspendedFlag: Boolean = (::suspended).isSuspend
+            val parameterCount: Int = ref.parameters.size
+        }
+
+        fun extensions(value: () -> Int) {
+            val name: String = value.name
+            val type: String = value.returnType
+            val suspendedFlag: String = value.isSuspend
+            val parameters: String = value.parameters
+        }
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let selected = Set(sema.bindings.identifierSymbols.values.compactMap { symbol in
+            sema.symbols.symbol(symbol).map { $0.fqName.map(ctx.interner.resolve).joined(separator: ".") }
+        })
+        for property in ["name", "returnType", "isSuspend", "parameters"] {
+            #expect(selected.contains("kotlin.reflect.KCallable." + property))
+            let extensionProperty = try #require(sema.symbols.lookup(fqName: ["sample", property].map(ctx.interner.intern)))
+            let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: extensionProperty))
+            #expect(sema.bindings.extensionPropertyGetterCalls.values.contains { $0.chosenCallee == getter })
+        }
+    }
+}
+
+@Suite
 struct CallableReferenceCallByContextTests {
+    @Test func callableReferenceCallByRejectsExplicitFunctionTypeArguments() throws {
+        _ = try semaContext(from: """
+        fun target(): Int = 7
+        fun check() { (::target).callBy<String>(emptyMap()) }
+        """, expecting: [.error("KSWIFTK-SEMA-0002")], includeStdlib: true)
+    }
+
+    @Test func inapplicableCallableReferenceMemberDoesNotMaskExtensionAmbiguity() throws {
+        _ = try semaContext(from: """
+        interface Left
+        interface Right
+        class Both : Left, Right
+        fun (() -> Int).callBy(value: Left): String = "left"
+        fun (() -> Int).callBy(value: Right): String = "right"
+        fun target(): Int = 7
+        fun check(): String = (::target).callBy(Both())
+        """, expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: true)
+    }
+
+    @Test func applicableCallableReferenceMemberWinsBeforeExpectedReturnType() throws {
+        _ = try semaContext(from: """
+        import kotlin.reflect.KParameter
+        fun (() -> Int).callBy(args: Map<KParameter, Any?>): String = "extension"
+        fun target(): Int = 7
+        fun check(): String = (::target).callBy(emptyMap())
+        """, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: true)
+    }
+
     @Test(arguments: [EmitMode.kirDump])
     func boundCallByContextualizesEmptyMap(mode: EmitMode) throws {
         let ctx = try semaContext(from: """
