@@ -746,10 +746,12 @@ public inline fun <V, M : MutableMap<in {{T}}, in V>> {{T}}Array.associateWithTo
 }
 
 //@ end
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.first(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[0]
 }
+//@ end
 
 //@ except UByte UShort UInt ULong
 public fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
@@ -806,10 +808,12 @@ public inline fun <K, V> {{T}}Array.groupBy(
 }
 
 //@ end
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.last(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[this.size - 1]
 }
+//@ end
 
 //@ except UByte UShort UInt ULong
 public fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {

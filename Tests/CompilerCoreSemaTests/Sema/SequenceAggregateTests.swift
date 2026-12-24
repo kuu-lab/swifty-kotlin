@@ -51,6 +51,36 @@ struct SequenceAggregateReceiverTypeTests {
     }
 
     @Test
+    func boundedNumericAggregatesRequireDeclaredOverloadsWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun nominalSum(values: Sequence<Int>): Int = values.sum()
+        fun nominalAverage(values: Sequence<Int>): Double = values.average()
+        fun <S : Sequence<Int>> sum(values: S): Int = values.sum()
+        fun <S : Sequence<Int>> average(values: S?): Double? = values?.average()
+        fun <S : Sequence<String>> unsupported(values: S): Int = values.sum()
+        fun <C : Collection<Int>> collection(values: C): Double = values.average()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 6)], includeStdlib: false)
+    }
+
+    @Test
+    func boundedNumericCallsUseUserDeclarationsWithoutStdlib() throws {
+        let ctx = try semaContext(from: """
+        package test
+        fun <T> Sequence<T>.sum(): String = "user sum"
+        fun Sequence<String>.average(): String = "user average"
+        fun <S : Sequence<String>> total(values: S): String = values.sum()
+        fun <S : Sequence<String>> mean(values: S?): String? = values?.average()
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let owners = sema.bindings.callBindings.values.compactMap { binding -> [String]? in
+            guard let symbol = sema.symbols.symbol(binding.chosenCallee) else { return nil }
+            return symbol.fqName.map(ctx.interner.resolve)
+        }
+        #expect(owners.contains(["test", "sum"]))
+        #expect(owners.contains(["test", "average"]))
+    }
+
+    @Test
     func intSequenceAggregatesKeepTheirSourceBindings() throws {
         let source = """
         fun intSum(values: Sequence<Int>): Int = values.sum()

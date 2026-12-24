@@ -13,22 +13,6 @@ private let collectionBridgeBase: [RuntimeABIFunctionSpec] = [
     collectionABI.th("kk_iterable_iterator", "iterableRaw outThrown"),
 ]
 
-private let listClosureBridgeFunctions = [
-    RuntimeABISpec.listMaxOfSpec,
-    RuntimeABISpec.listMaxWithSpec,
-    RuntimeABISpec.listMaxWithOrNullSpec,
-    RuntimeABISpec.listMinOfSpec,
-    RuntimeABISpec.listMinWithSpec,
-    RuntimeABISpec.listMinWithOrNullSpec,
-]
-
-private let listComparatorBridgeFunctions = [
-    RuntimeABISpec.listMaxOfWithSpec,
-    RuntimeABISpec.listMaxOfWithOrNullSpec,
-    RuntimeABISpec.listMinOfWithSpec,
-    RuntimeABISpec.listMinOfWithOrNullSpec,
-]
-
 private let sequenceAndSetBridgeFunctions: [RuntimeABIFunctionSpec] = [
     rangeABI.nt("__kk_range_hasNext", "iterRaw"),
     rangeABI.th("__kk_range_iterator", "rangeRaw outThrown"),
@@ -42,26 +26,16 @@ private let sequenceAndSetBridgeFunctions: [RuntimeABIFunctionSpec] = [
 ]
 
 public extension RuntimeABISpec {
-    static let listMaxOfSpec = collectionABI.th("kk_list_maxOf", "listRaw fnPtr closureRaw outThrown")
-    static let listMaxWithSpec = collectionABI.th("kk_list_maxWith", "listRaw fnPtr closureRaw outThrown")
-    static let listMaxWithOrNullSpec = collectionABI.th("kk_list_maxWithOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinOfSpec = collectionABI.th("kk_list_minOf", "listRaw fnPtr closureRaw outThrown")
-    static let listMinWithSpec = collectionABI.th("kk_list_minWith", "listRaw fnPtr closureRaw outThrown")
-    static let listMinWithOrNullSpec = collectionABI.th("kk_list_minWithOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMaxOfWithSpec = collectionABI.th("kk_list_maxOfWith", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
-    static let listMaxOfWithOrNullSpec = collectionABI.th("kk_list_maxOfWithOrNull", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
-    static let listMinOfWithSpec = collectionABI.th("kk_list_minOfWith", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
-    static let listMinOfWithOrNullSpec = collectionABI.th("kk_list_minOfWithOrNull", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
 
     static let sequenceFilterNotSpec: RuntimeABIFunctionSpec = sequenceABI.nt("kk_sequence_filterNot", "seqRaw fnPtr closureRaw")
 
     static let numericRuntimeBridgeFunctions: [RuntimeABIFunctionSpec] = [
         charABI.nt("kk_char_category", "value"),
         charABI.th("kk_char_code", "value"),
-        charABI.th("kk_char_directionality", "value"),
-        charABI.th("kk_char_toDouble", "value"),
+        charABI.nt("kk_char_directionality", "value"),
+        charABI.nt("kk_char_toDouble", "value"),
         charABI.th("kk_char_toDoubleOrNull", "value"),
-        charABI.th("kk_char_toInt", "value"),
+        charABI.nt("kk_char_toInt", "value"),
         charABI.th("kk_char_toIntOrNull", "value"),
         numericConversionABI.nt("__kk_double_toBits", "value"),
         numericConversionABI.nt("__kk_double_toRawBits", "value"),
@@ -123,8 +97,6 @@ public extension RuntimeABISpec {
 
     static let collectionBridgeFunctions: [RuntimeABIFunctionSpec] =
         collectionBridgeBase
-        + listClosureBridgeFunctions
-        + listComparatorBridgeFunctions
         + sequenceAndSetBridgeFunctions
 
     static let timeAndPathBridgeFunctions: [RuntimeABIFunctionSpec] = [

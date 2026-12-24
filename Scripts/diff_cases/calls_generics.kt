@@ -253,6 +253,11 @@ private fun case_migrated_generic_companion_extension_lambda() {
     println(genericLambdaUseStringCompanion())
 }
 
+private fun casePairStringFirstProperty() {
+    val pair = Pair("left", "right")
+    println(pair.first)
+}
+
 private fun caseGenericFunctionValuePairFieldString() {
     val block: (String) -> Unit = { p -> print("val=$p;") }
     val pair = Pair(block, "hello")
@@ -1067,6 +1072,21 @@ private fun caseIdenticalFunInterfaceConstructorReferencesCompareEqual() {
 
 open class Parent<T>(val value: T)
 class Child<T>(value: T) : Parent<T>(value)
+class ExpectedTypeSameNamedMember {
+    val x: Int = 1
+    fun x(): String = "OK"
+}
+
+private fun caseExpectedTypeSameNamedPropertyAndFunction() {
+    val property: KProperty1<ExpectedTypeSameNamedMember, Int> = ExpectedTypeSameNamedMember::x
+    val propertyFunction: (ExpectedTypeSameNamedMember) -> Int = ExpectedTypeSameNamedMember::x
+    val function: (ExpectedTypeSameNamedMember) -> String = ExpectedTypeSameNamedMember::x
+    val value = ExpectedTypeSameNamedMember()
+    println(property.get(value))
+    println(propertyFunction(value))
+    println(function(value))
+}
+
 private fun caseInheritedGenericPropertyReferenceReadsStoredValue() {
     val ref = Child<Int>::value
     println(ref.get(Child(42)))
@@ -1723,6 +1743,12 @@ private fun caseMigratedPrelinkedDefaults() {
     println(ctx.minusKey(ContinuationInterceptor) === EmptyCoroutineContext)
 }
 
+private fun readonlyVarargArrayTransforms(vararg values: String) {
+    println(values.mapIndexed { index, text -> "$index:$text" })
+    println(values.filterIndexed { index, text -> index != 0 && text.startsWith("pre") })
+    println(values.filterNot { it == "present" })
+}
+
 fun main() {
     println("[migrated_generic_bound_checkcast]")
     caseMigratedGenericBoundCheckcast()
@@ -1746,6 +1772,8 @@ fun main() {
     caseDirectImportsCallSingletonExtensionGetters()
     println("[DirectImportsKeepSingletonReceiverInOtherReceiverScopes]")
     caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes()
+    println("[readonly_vararg_array_transforms]")
+    readonlyVarargArrayTransforms("present", "other", "present", "prefix")
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
     println("[function_typed_property_unit_return]")
@@ -1804,6 +1832,8 @@ fun main() {
     caseIdenticalFunInterfaceConstructorReferencesCompareEqual()
     println("[inherited_generic_property_reference_reads_stored_value]")
     caseInheritedGenericPropertyReferenceReadsStoredValue()
+    println("[expected_type_same_named_property_and_function]")
+    caseExpectedTypeSameNamedPropertyAndFunction()
     println("[primitive_to_string_references_in_sequences]")
     casePrimitiveToStringReferencesInSequences()
     println("[vararg_k_parameter_types_use_corresponding_array_types]")
@@ -1839,6 +1869,8 @@ fun main() {
     case_migrated_generic_higher_order_function_values()
     println("[migrated_generic_companion_extension_lambda]")
     case_migrated_generic_companion_extension_lambda()
+    println("[pair_string_first_property]")
+    casePairStringFirstProperty()
     println("[generic_function_value_pair_field_string]")
     caseGenericFunctionValuePairFieldString()
     println("[generic_function_value_pair_field_int]")
