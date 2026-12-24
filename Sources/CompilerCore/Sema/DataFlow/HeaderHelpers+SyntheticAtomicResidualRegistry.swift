@@ -364,17 +364,5 @@ extension DataFlowSemaPhase {
             types: types
         )
 
-        let lockSymbol = ensureClassSymbol(
-            named: "Lock",
-            in: concurrentPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let lockType = types.make(.classType(ClassType(
-            classSymbol: lockSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(lockType, for: lockSymbol)
     }
 }

@@ -1888,6 +1888,13 @@
       "path": "declarations/Function.kt",
       "virtualPath": "<kswiftk-jvm>/function-root.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/concurrent/LockHandle.kt",
+      "virtualPath": "<kswiftk-jvm>/kswiftk-lock-handle.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "consumerIdentifiers": ["Lock"]
     }
   ],
   "runtimeClassAliases": {
