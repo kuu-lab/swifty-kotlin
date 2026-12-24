@@ -1863,6 +1863,33 @@ private fun caseIterableElementAccess() {
     }
 }
 
+private fun caseCollectionCardinality() {
+    val single: List<String?> = listOf("one")
+    val singleNull: List<String?> = listOf(null)
+    val empty: List<String?> = emptyList()
+    val multiple: List<String?> = listOf("one", "two")
+    println(single.single())
+    println(single.singleOrNull())
+    println(singleNull.single())
+    println(multiple.singleOrNull())
+    println(empty.singleOrNull())
+    val candidates: List<Iterable<String?>> = listOf(single, singleNull, SearchInput(single), SearchInput(singleNull))
+    for (source in candidates) {
+        println(source.single())
+        println(source.singleOrNull())
+    }
+    val emptyValues: List<Iterable<String?>> = listOf(empty, SearchInput(empty))
+    val manyValues: List<Iterable<String?>> = listOf(multiple, SearchInput(multiple))
+    for (source in emptyValues) {
+        println(source.singleOrNull())
+        try { println(source.single()) } catch (_: NoSuchElementException) { println("empty") }
+    }
+    for (source in manyValues) {
+        println(source.singleOrNull())
+        try { println(source.single()) } catch (_: IllegalArgumentException) { println("multiple") }
+    }
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1872,6 +1899,8 @@ fun main() {
     caseCollectionRequiredEnds()
     println("[iterable_element_access]")
     caseIterableElementAccess()
+    println("[collection_cardinality]")
+    caseCollectionCardinality()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[sequence_minus_operators]")
