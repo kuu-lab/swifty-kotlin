@@ -1,4 +1,4 @@
-import ParserProofs.JVMFramePlans
+import BackendProofs.JVMFramePlans
 
 namespace ParserProofs.Runtime.LocalSlotAllocation
 

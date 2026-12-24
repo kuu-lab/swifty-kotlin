@@ -1,7 +1,7 @@
 /-
 Record-shaped verification type tag decision for the generated word binding.
 -/
-import ParserProofs.JVMFramePlans
+import BackendProofs.JVMFramePlans
 
 namespace ParserProofs.Runtime.VerificationTypeTag
 
