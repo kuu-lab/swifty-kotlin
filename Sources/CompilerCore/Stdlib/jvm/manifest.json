@@ -36,6 +36,7 @@
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
+    "kotlin/collections/ArrayToHashSet.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
@@ -1092,6 +1093,13 @@
       "path": "declarations/ArrayElementAtOrNull.kt",
       "virtualPath": "<kswiftk-jvm>/array-element-at-or-null.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayToHashSet.kt",
+      "virtualPath": "<kswiftk-jvm>/array-to-hash-set-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
