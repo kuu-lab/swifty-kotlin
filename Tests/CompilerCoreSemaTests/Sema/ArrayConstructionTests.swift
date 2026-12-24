@@ -371,6 +371,21 @@ struct ArrayEraseHeuristicNegativeTests {
 
 @Suite
 struct ArrayFillRangeTests {
+    @Test
+    func noStdlibDoesNotInventFill() throws {
+        let ctx = try semaContext(
+            from: """
+            @file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+            fun generic(xs: Array<String>) { xs.fill("x"); xs.fill("x", 1); xs.fill("x", 1, 2) }
+            fun signed(xs: IntArray) { xs.fill(1); xs.fill(1, 1); xs.fill(1, 1, 2) }
+            fun unsigned(xs: UIntArray) { xs.fill(1u); xs.fill(1u, 1); xs.fill(1u, 1, 2) }
+            """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 9)
+    }
+
     private func context(_ source: String, useStdlibLibrary: Bool) -> CompilationContext {
         if useStdlibLibrary { TestStdlibCache.shared.prepare() }
         return makeContextFromSource(
