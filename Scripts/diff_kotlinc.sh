@@ -615,7 +615,10 @@ run_case() {
   if [[ "$file" == */compile_fail/*.kt ]]; then
     run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
       >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
-    if [[ $ref_compile -ne 0 && $ref_compile -ne 124 && $candidate_compile -ne 0 && $candidate_compile -ne 124 ]]; then echo "PASS $file"; return 0; fi
+    # kotlinc COMPILATION_ERROR and kswiftc's diagnostic failure both use 1.
+    # A timeout, missing executable, internal-error exit or signal termination
+    # is not evidence that an invalid source was rejected by either compiler.
+    if [[ $ref_compile -eq 1 && $candidate_compile -eq 1 ]]; then echo "PASS $file"; return 0; fi
     echo "FAIL $file (compile acceptance: kotlinc=$ref_compile kswiftc=$candidate_compile)"
     sed -n '1,80p' "$dir/reference-compile.err" "$dir/candidate-compile.err"
     return 1
