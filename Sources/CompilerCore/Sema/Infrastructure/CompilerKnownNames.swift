@@ -1508,8 +1508,6 @@ package struct KnownCompilerNames {
             "reduceOrNull",
             "reduceIndexed",
             "reduceIndexedOrNull",
-            "runningReduce",
-            "runningReduceIndexed",
             "sortedBy",
             "unzip",
             "min",
@@ -1593,8 +1591,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "toCollection",
-            "runningReduce",
-            "runningReduceIndexed",
             "toMutableList",
         ].map { interner.intern($0) })
         intReturningMembers = Set([
