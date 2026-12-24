@@ -26,6 +26,7 @@
     "kotlin/OptIn.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
+    "kotlin/collections/ArrayFlatMap.kt",
     "kotlin/collections/MapNullableMapping/Maps.kt",
     "kotlin/collections/MapCount/Maps.kt",
     "kotlin/collections/IterableSortedSet.kt",
@@ -1423,6 +1424,14 @@
       "virtualPath": "<kswiftk-jvm>/m20-iterable-scalar-slices.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayFlatMap.kt",
+      "virtualPath": "<kswiftk-jvm>/array-flat-map-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/CollectionIndexing.kt",

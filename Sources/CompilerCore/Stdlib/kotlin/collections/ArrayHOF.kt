@@ -46,18 +46,6 @@ public fun <T, R : Any> Array<out T>.mapNotNull(transform: (T) -> R?): List<R> {
     return result
 }
 
-public fun <T, R> Array<out T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
-    val result = mutableListOf<R>()
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        val nestedIterator = transform(this[i]).iterator()
-        while (nestedIterator.hasNext()) result.add(nestedIterator.next())
-        i++
-    }
-    return result
-}
-
 public inline fun <T> Array<out T>.forEach(action: (T) -> Unit) {
     var i = 0
     val sz = this.size
