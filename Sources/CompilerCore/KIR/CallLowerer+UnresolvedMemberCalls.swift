@@ -37,7 +37,6 @@ extension CallLowerer {
             case interner.intern("sorted"): interner.intern("kk_sequence_sorted")
             case interner.intern("sortedDescending"): interner.intern("kk_sequence_sortedDescending")
             case interner.intern("filterNotNull"): interner.intern("kk_sequence_filterNotNull")
-            case interner.intern("withIndex"): interner.intern("kk_sequence_withIndex")
             case interner.intern("toHashSet"): interner.intern("kk_sequence_toHashSet")
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")

@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct SequenceNonthrowingFallbackTests {
     @Test(arguments: [
-        "sorted", "sortedDescending", "filterNotNull", "withIndex", "toHashSet", "shuffled",
+        "sorted", "sortedDescending", "filterNotNull", "toHashSet", "shuffled",
         "contains", "indexOf", "lastIndexOf", "elementAtOrNull", "plusElement", "minus", "minusElement",
     ])
     func memberLoweringPreservesCompatibilityABIAndSourceBinding(_ memberName: String) throws {
@@ -194,4 +194,26 @@ struct SequenceNonthrowingFallbackTests {
             })
         }
     }
+    @Test
+    func withIndexRequiresAndPreservesOrdinaryDeclaration() throws {
+        _ = try semaContext(
+            from: "fun probe(values: Sequence<Int>) = values.withIndex()",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "withIndex")],
+            includeStdlib: false
+        )
+        let context = makeContextFromSource("""
+        fun Sequence<Int>.withIndex(): Int = 72
+        fun probe(values: Sequence<Int>): Int = values.withIndex()
+        """, includeStdlib: false)
+        try runToKIR(context)
+        #expect(!context.diagnostics.hasError)
+        let module = try #require(context.kir)
+        let source = try findKIRFunction(named: "withIndex", in: module, interner: context.interner)
+        let probe = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
+        #expect(probe.contains {
+            guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+            return symbol == source.symbol
+        })
+    }
+
 }
