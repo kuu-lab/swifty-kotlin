@@ -59,6 +59,26 @@ private fun caseThrowFromInlineReturnCleanup() {
     catch (caught: Throwable) { println(if (caught === failure) "caught" else "bad") }
 }
 
+private class CancellationCatchScope {
+    class CancellationException : kotlin.Exception("shadow")
+}
+private typealias BuiltinCancellationCatch = kotlin.coroutines.cancellation.CancellationException
+
+private fun caseNominalCancellationCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CancellationCatchScope.CancellationException()
+        throw BuiltinCancellationCatch("cancel")
+    } catch (error: CancellationCatchScope.CancellationException) {
+        "shadow"
+    } catch (error: BuiltinCancellationCatch) {
+        "builtin"
+    } catch (error: kotlin.Throwable) {
+        "other"
+    }
+    println(select(true))
+    println(select(false))
+}
+
 private fun caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage() {
     val dq = ArrayDeque<Int>()
     try {
@@ -698,6 +718,8 @@ fun main() {
     caseFixtureInlineCapturedTryFinally()
     println("[throw_from_inline_return_cleanup]")
     caseThrowFromInlineReturnCleanup()
+    println("[nominal_cancellation_catch_identity]")
+    caseNominalCancellationCatchIdentity()
     println("[artifact_throwable_subclass_to_string]")
     caseArtifactThrowableSubclassToString()
     println("[catch_sibling_discrimination_basic]")
