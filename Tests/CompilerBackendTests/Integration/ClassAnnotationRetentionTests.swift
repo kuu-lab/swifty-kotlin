@@ -9,26 +9,12 @@ struct ClassAnnotationRetentionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func fixture(_ suffix: String) throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/ClassAnnotationRetention/class_annotation_retention.\(suffix)"), encoding: .utf8)
+    private func sourceFixture() throws -> String {
+        try String(contentsOf: repository.appendingPathComponent("Scripts/diff_cases/class_annotation_retention.kt"), encoding: .utf8)
     }
 
-    @Test
-    func runtimeAnnotationsMatchJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("retention.kt").path
-        let output = directory.appendingPathComponent("retention").path
-        try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "ClassAnnotationRetention", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-        )))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == (try fixture("expected")))
+    private func expectedFixture() throws -> String {
+        try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/ClassAnnotationRetention/class_annotation_retention.expected"), encoding: .utf8)
     }
 
     @Test
@@ -38,7 +24,7 @@ struct ClassAnnotationRetentionTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
-        let source = try fixture("kt")
+        let source = try sourceFixture()
         let boundary = try #require(source.range(of: "fun main() {"))
         let libraryInput = directory.appendingPathComponent("producer.kt").path
         let library = directory.appendingPathComponent("RetentionAPI").path
@@ -57,6 +43,6 @@ struct ClassAnnotationRetentionTests {
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == (try fixture("expected")))
+        #expect(result.stdout == (try expectedFixture()))
     }
 }
