@@ -321,7 +321,10 @@ extension CollectionDestinationResolutionTests {
         let member = indexed ? "flatMapIndexedTo" : "flatMapTo"
         let params = indexed ? "Int,Int" : "Int"
         let wrongParams = indexed ? "String,Int" : "String"
-        for transform in ["(\(params))->Iterable<Int>?", "(\(wrongParams))->Iterable<Int>"] {
+        for transform in [
+            "(\(params))->Iterable<Int>?", "(\(wrongParams))->Iterable<Int>",
+            "(\(params))->List<Int>?", "(\(wrongParams))->List<Int>",
+        ] {
             _ = try semaContext(from: """
                 fun invalid(xs: \(receiver)<Int>, dest: MutableList<Int>, f:\(transform)) =
                     xs.\(member)(dest,f)
@@ -329,22 +332,22 @@ extension CollectionDestinationResolutionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func destinationIterableTransformValuesUseApplicableSourceAndLexicalOverloads(indexed: Bool) throws {
+    @Test(arguments: [false, true], ["Iterable", "List"])
+    func destinationIterableTransformValuesUseApplicableSourceAndLexicalOverloads(indexed: Bool, returned: String) throws {
         let member = indexed ? "flatMapIndexedTo" : "flatMapTo"
         let params = indexed ? "Int,Int" : "Int"
         let wrongParams = indexed ? "String,Int" : "String"
         let invoke = indexed ? #"f("abc",3)"# : #"f("abc")"#
         let ctx = try semaContext(from: """
             package probe
-            fun List<Int>.\(member)(dest:MutableList<Int>, f:(\(wrongParams))->Iterable<Int>):String =
+            fun List<Int>.\(member)(dest:MutableList<Int>, f:(\(wrongParams))->\(returned)<Int>):String =
                 "list:" + \(invoke).toList().size
-            fun Set<Int>.\(member)(dest:MutableList<Int>, f:(\(wrongParams))->Iterable<Int>):String =
+            fun Set<Int>.\(member)(dest:MutableList<Int>, f:(\(wrongParams))->\(returned)<Int>):String =
                 "set:" + \(invoke).toList().size
-            fun a(xs:List<Int>, dest:MutableList<Int>, f:(\(params))->Iterable<Int>):MutableList<Int> = xs.\(member)(dest,f)
-            fun b(xs:Set<Int>, dest:MutableList<Int>, f:(\(params))->Iterable<Int>):MutableList<Int> = xs.\(member)(dest,f)
-            fun c(xs:List<Int>, dest:MutableList<Int>, f:(\(wrongParams))->Iterable<Int>):String = xs.\(member)(dest,f)
-            fun d(xs:Set<Int>, dest:MutableList<Int>, f:(\(wrongParams))->Iterable<Int>):String = xs.\(member)(dest,f)
+            fun a(xs:List<Int>, dest:MutableList<Int>, f:(\(params))->\(returned)<Int>):MutableList<Int> = xs.\(member)(dest,f)
+            fun b(xs:Set<Int>, dest:MutableList<Int>, f:(\(params))->\(returned)<Int>):MutableList<Int> = xs.\(member)(dest,f)
+            fun c(xs:List<Int>, dest:MutableList<Int>, f:(\(wrongParams))->\(returned)<Int>):String = xs.\(member)(dest,f)
+            fun d(xs:Set<Int>, dest:MutableList<Int>, f:(\(wrongParams))->\(returned)<Int>):String = xs.\(member)(dest,f)
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

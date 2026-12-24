@@ -27,9 +27,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let sequenceFQName = [
             interner.intern("kotlin"), interner.intern("sequences"), interner.intern("Sequence"),
         ]
-        guard let actualReturnFQName = resolveClassTypeSymbol(returnType, sema: sema)?.symbol.fqName,
-              actualReturnFQName == sequenceFQName || actualReturnFQName == knownNames.kotlinCollectionsIterableFQName
+        guard let actualReturnFQName = resolveClassTypeSymbol(returnType, sema: sema)?.symbol.fqName
         else { return false }
+        let iterableFQName = knownNames.kotlinCollectionsIterableFQName
+        // The nominal List interface extends Collection/Iterable; its
+        // callback value uses the declared Iterable-returning overload.
+        let requiredReturnFQName: [InternedString]
+        switch actualReturnFQName {
+        case sequenceFQName:
+            requiredReturnFQName = sequenceFQName
+        case iterableFQName, knownNames.kotlinCollectionsListFQName:
+            requiredReturnFQName = iterableFQName
+        default:
+            return false
+        }
         return sema.symbols.lookupAll(fqName: [
             interner.intern("kotlin"), interner.intern("collections"), calleeName,
         ]).contains { candidate in
@@ -41,7 +52,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                   signature.parameterTypes.count == 2,
                   case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[1])
             else { return false }
-            return resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName == actualReturnFQName
+            return resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName == requiredReturnFQName
         }
     }
 
