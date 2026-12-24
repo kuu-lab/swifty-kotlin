@@ -248,15 +248,6 @@ extension CallTypeChecker {
         ) {
             return nil
         }
-        // Once List.slice has source declarations, argument labels and
-        // receiver/parameter applicability belong to normal overload resolution.
-        // The legacy range-vs-indices shortcut otherwise binds even an unknown
-        // argument label; retain it only for stdlib-free configurations.
-        if calleeName == knownNames.slice,
-           receiverClassification.isListReceiver,
-           hasDeclaredListSlice(sema: sema, knownNames: knownNames) {
-            return nil
-        }
         let isArrayReceiver = receiverClassification.isArrayReceiver
         let isIterableWindowedTransformCall: Bool = {
             guard memberName == "windowed",
@@ -595,17 +586,6 @@ extension CallTypeChecker {
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
-    }
-
-    private func hasDeclaredListSlice(sema: SemaModule, knownNames: KnownCompilerNames) -> Bool {
-        let fqName = knownNames.kotlinCollectionsPackage + [knownNames.slice]
-        return sema.symbols.lookupAll(fqName: fqName).contains { candidate in
-            guard sema.symbols.isSourceBackedSymbol(candidate),
-                  let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let owner = driver.helpers.nominalSymbol(of: receiver, types: sema.types)
-            else { return false }
-            return sema.symbols.symbol(owner)?.fqName == knownNames.kotlinCollectionsListFQName
-        }
     }
 
     private func validateCollectionFallbackCallee(
@@ -977,40 +957,6 @@ extension CallTypeChecker {
                 }
                 if !labelMatches.isEmpty {
                     allCandidates = labelMatches
-                }
-            }
-            // KSP-1001: List.slice has both IntRange and Iterable<Int>
-            // overloads. The collection fallback is intentionally arity-based
-            // for most legacy members, but selecting the first slice overload
-            // would route a List<Int> argument to the IntRange declaration.
-            if memberName == knownNames.slice,
-               argCount == 1,
-               let firstArgExpr = argExprs.first
-            {
-                let isIntRangeArgument: Bool = if let firstArgType = sema.bindings.exprTypes[firstArgExpr] {
-                    if let (_, argumentSymbol) = resolveClassTypeSymbol(
-                        sema.types.makeNonNullable(firstArgType), sema: sema
-                    ) {
-                        argumentSymbol.name == knownNames.intRange
-                    } else {
-                        sema.bindings.isRangeExpr(firstArgExpr) && firstArgType == sema.types.intType
-                    }
-                } else {
-                    sema.bindings.isRangeExpr(firstArgExpr)
-                }
-                let targetParameterID = isIntRangeArgument ? knownNames.intRange : knownNames.iterable
-                if let sliceMatch = allCandidates.first(where: { candidate in
-                    guard let signature = sema.symbols.functionSignature(for: candidate),
-                          signature.parameterTypes.count == 1,
-                          let (_, parameterSymbol) = resolveClassTypeSymbol(
-                              sema.types.makeNonNullable(signature.parameterTypes[0]), sema: sema
-                          )
-                    else {
-                        return false
-                    }
-                    return parameterSymbol.name == targetParameterID
-                }) {
-                    return sliceMatch
                 }
             }
             if memberName == knownNames.addAll,

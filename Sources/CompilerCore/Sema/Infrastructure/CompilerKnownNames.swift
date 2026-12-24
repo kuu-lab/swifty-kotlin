@@ -1541,7 +1541,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
-            "slice",
             "binarySearch",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
@@ -1606,7 +1605,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "toCollection",
-            "slice",
             "scan",
             "scanIndexed",
             "runningFold",

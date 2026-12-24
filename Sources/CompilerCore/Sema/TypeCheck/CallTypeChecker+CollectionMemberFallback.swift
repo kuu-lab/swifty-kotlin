@@ -447,8 +447,7 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.toList
-            || memberName == knownNames.slice,
+        if memberName == knownNames.toList,
            let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName)
         {
             return sema.types.make(.classType(ClassType(
