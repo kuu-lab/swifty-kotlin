@@ -230,9 +230,14 @@ struct ReceiverPredicateEquivalenceTests {
                 expected: [.arrayLike, .concreteArrayLike]
             ),
             TypeCase(
-                name: "user Regex (simple-name fallback)",
-                type: fixture.classType(["com", "example", "Regex"], kind: .class),
+                name: "kotlin.text.Regex",
+                type: fixture.classType(["kotlin", "text", "Regex"], kind: .class),
                 expected: [.regex]
+            ),
+            TypeCase(
+                name: "user Regex (unrelated nominal FQN)",
+                type: fixture.classType(["com", "example", "Regex"], kind: .class),
+                expected: []
             ),
             TypeCase(
                 name: "kotlinx.coroutines Channel<String>",

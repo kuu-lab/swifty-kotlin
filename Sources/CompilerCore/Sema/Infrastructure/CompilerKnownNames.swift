@@ -2155,7 +2155,9 @@ package struct KnownCompilerNames {
     }
 
     func isRegexSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == regex || symbolMatches(symbol, fqName: kotlinRegexFQName)
+        // Only the declared Kotlin Regex nominal owns its flat runtime ABI.
+        // A user-defined class with the same short name is unrelated.
+        symbolMatches(symbol, fqName: kotlinRegexFQName)
     }
 
     /// True for runtime-backed atomic box classes whose constructors are
