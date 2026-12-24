@@ -2,6 +2,7 @@ import ParserProofs.LSPDiagnostics
 import ParserProofs.Runtime.LSPCodeActionRequestRange
 import ParserProofs.Runtime.LSPCodeActionSourceRoute
 import ParserProofs.Runtime.LSPHoverMarkdown
+import ParserProofs.Runtime.LSPDiagnosticsRuntime
 
 namespace ParserProofs.Tests.LSPCodeActionRequestRange
 
@@ -89,3 +90,13 @@ example : (run ⟨ByteArray.mk #[255], some 1, none, none⟩).present =
 example : (run ⟨"unused".toUTF8, some 1, none, none⟩).present = false := by decide
 
 end ParserProofs.Tests.LSPHoverMarkdown
+
+namespace ParserProofs.Tests.LSPReferenceSymbol
+
+open ParserProofs.Runtime.LSPReferenceSymbol
+
+example (identifier call callableTarget callableValue : UInt8) :
+    (run ⟨identifier, call, callableTarget, callableValue⟩).source =
+      compute identifier call callableTarget callableValue := rfl
+
+end ParserProofs.Tests.LSPReferenceSymbol
