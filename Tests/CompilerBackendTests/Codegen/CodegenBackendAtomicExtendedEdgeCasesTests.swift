@@ -43,6 +43,11 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicInt
+        import kotlin.concurrent.atomics.fetchAndIncrement
+        import kotlin.concurrent.atomics.fetchAndDecrement
+        import kotlin.concurrent.atomics.incrementAndFetch
+        import kotlin.concurrent.atomics.fetchAndUpdate
+        import kotlin.concurrent.atomics.updateAndFetch
         import kotlin.concurrent.atomics.AtomicLong
         import kotlin.concurrent.atomics.AtomicBoolean
         import kotlin.concurrent.atomics.AtomicReference
@@ -639,6 +644,10 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicInt
+        import kotlin.concurrent.atomics.incrementAndFetch
+        import kotlin.concurrent.atomics.decrementAndFetch
+        import kotlin.concurrent.atomics.fetchAndIncrement
+        import kotlin.concurrent.atomics.fetchAndDecrement
         import kotlin.concurrent.atomics.AtomicIntArray
         import kotlin.concurrent.atomics.AtomicLong
         import kotlin.concurrent.atomics.AtomicLongArray
@@ -1040,6 +1049,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         @file:Suppress("DEPRECATION_ERROR")
         import kotlin.concurrent.atomics.AtomicInt
+        import kotlin.concurrent.atomics.fetchAndIncrement
+        import kotlin.concurrent.atomics.fetchAndDecrement
         import kotlin.concurrent.atomics.AtomicLong
         import kotlin.concurrent.atomics.AtomicIntArray
         import kotlin.concurrent.atomics.AtomicLongArray

@@ -37,3 +37,27 @@ struct RangeStepSourceRoutingTests {
         #expect(sourceCallees.isSubset(of: Set(sema.bindings.callBindings.values.map(\.chosenCallee))))
     }
 }
+
+extension RangeStepSourceRoutingTests {
+    @Test
+    func preservesWellTypedBootstrapRangeStepCalls() throws {
+        _ = try kirContext(from: """
+        fun ints(amount: Int) = (1..7).step(step = amount)
+        fun longs(amount: Long) = (1L..7L).step(step = amount)
+        fun longLiteral() = (1L..7L).step(2)
+        fun chars(amount: Int) = ('a'..'g').step(step = amount)
+        """, includeStdlib: false)
+    }
+
+    @Test(arguments: [
+        "fun wrongLabel() = (1..7).step(other = 2)",
+        "fun wrongType() = (1..7).step(\"not an Int\")",
+        "fun wrongCount() = (1..7).step()",
+        "fun wrongWidth(amount: Int) = (1L..7L).step(amount)",
+        "fun missingUnsigned() = (1u..7u).step(2)",
+        "fun missingUnsignedLong() = (1uL..7uL).step(2L)",
+    ])
+    func diagnosesUnsupportedBootstrapRangeStepCalls(source: String) throws {
+        _ = try semaContext(from: [source], expecting: [.error("KSWIFTK-SEMA-0024")])
+    }
+}

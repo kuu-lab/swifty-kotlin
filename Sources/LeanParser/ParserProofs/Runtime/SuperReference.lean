@@ -1,4 +1,4 @@
-import ParserProofs.SuperReference
+import ParserProofs.SupertypePlans
 
 namespace ParserProofs.Runtime.SuperReference
 

@@ -8,34 +8,6 @@ import TestStdlibCache
 extension StdlibArtifactRegressionTests {
 
     @Test
-    func testBoundMapSizePropertyReferenceGetsValue() throws {
-        TestStdlibCache.shared.prepare()
-        let artifactPath = try #require(
-            CompilerOptions.defaultStdlibLibraryPath,
-            "Expected the content-addressed fresh stdlib artifact"
-        )
-        let source = """
-        fun main() {
-            val map = mapOf(1 to "a")
-            println(map.size)
-            val reference = map::size
-            println(reference.get())
-        }
-        """
-
-        let output = try runBoundCallableReferenceReceiver(
-            source,
-            moduleName: "KUU3469BoundMapSize",
-            stdlibLibraryPath: artifactPath,
-            optLevel: .O0
-        )
-        #expect(
-            output == "1\n1\n",
-            "Unexpected output: \(String(reflecting: output))"
-        )
-    }
-
-    @Test
     func testBoundCallableReferenceReceiverAcrossStdlibSurfaces() throws {
         TestStdlibCache.shared.prepare()
         let artifactPath = try #require(

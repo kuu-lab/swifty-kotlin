@@ -930,10 +930,6 @@ extension KotlinParser {
         )
     }
 
-    func offsetPastBalancedGroup(from offset: Int, maxDistance: Int? = nil) -> Int {
-        LeanParser.offsetPastParens(self, from: offset, maxDistance: maxDistance)
-    }
-
     func offsetPastTypeArguments(from offset: Int) -> Int {
         LeanParser.offsetPastTypeArguments(self, from: offset)
     }

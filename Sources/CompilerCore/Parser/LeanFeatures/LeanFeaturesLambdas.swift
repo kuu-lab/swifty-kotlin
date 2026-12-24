@@ -168,14 +168,6 @@ extension LeanParser {
         let closeIndex: Int
     }
 
-    private static let functionTypeCallableReceiverEntry = featureSymbol(
-        "kswiftk_lean_parser_function_type_callable_receiver", as: FunctionTypeCallableReceiverPlan.self
-    )
-
-    private typealias FunctionTypeCallableReceiverPlan = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
     private static func functionTypeCallableReceiverWord(_ kind: TokenKind) -> UInt64 {
         switch kind {
         case .symbol(.lParen): return 1

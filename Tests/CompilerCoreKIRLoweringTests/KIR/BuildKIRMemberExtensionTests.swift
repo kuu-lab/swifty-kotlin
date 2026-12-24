@@ -426,6 +426,15 @@ extension BuildKIRRegressionTests {
 
 extension BuildKIRRegressionTests {
     @Test
+    func testNoStdlibDoesNotInventNonCancellableObject() throws {
+        let ctx = try semaContext(from: "class Ordinary", includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let owner = ["kotlinx", "coroutines", "NonCancellable"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupNominal(fqName: owner) == nil)
+        #expect(sema.symbols.lookupNominal(fqName: ["kotlinx", "coroutines", "Job"].map(ctx.interner.intern)) != nil)
+    }
+
+    @Test
     func testSyntheticReceiverExtensionPropertiesCaptureBoundReceiver() throws {
         let ctx = try kirContext(from: """
         import kotlinx.coroutines.*
@@ -438,6 +447,8 @@ extension BuildKIRRegressionTests {
             get() = this.currentTime
         val CoroutineScope.scopeProbe: Boolean
             get() = coroutineContext != null
+
+        fun sourceSingleton(): Job = NonCancellable
 
         @OptIn(ExperimentalCoroutinesApi::class)
         fun main() {
@@ -456,6 +467,27 @@ extension BuildKIRRegressionTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
+        let singleton = try #require(ctx.symbol("kotlinx.coroutines.NonCancellable"))
+        let singletonInfo = try #require(sema.symbols.symbol(singleton))
+        #expect(singletonInfo.kind == .object)
+        #expect(singletonInfo.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == "__bundled_kotlinx/coroutines/NonCancellable.kt")
+        #expect(sema.symbols.externalLinkName(for: singleton) == "kk_non_cancellable_instance")
+        let singletonFunction = try #require(module.arena.declarations.compactMap { entry -> KIRFunction? in
+            guard case let .function(function) = entry, ctx.interner.resolve(function.name) == "sourceSingleton"
+            else { return nil }
+            return function
+        }.first)
+        let singletonCalls = singletonFunction.body.filter {
+            guard case let .call(symbol, name, arguments, _, canThrow, thrown, _, _) = $0 else { return false }
+            return symbol == singleton && ctx.interner.resolve(name) == "kk_non_cancellable_instance"
+                && arguments.isEmpty && !canThrow && thrown == nil
+        }
+        #expect(singletonCalls.count == 1)
+        #expect(!singletonFunction.body.contains {
+            guard case let .call(_, name, _, _, _, _, _, _) = $0 else { return false }
+            return ctx.interner.resolve(name) == "kk_object_new"
+        })
+
         let scope = try #require(ctx.symbol("kotlinx.coroutines.test.TestScope"))
         let properties = ["probe", "scopeProbe"].flatMap { name in
             sema.symbols.lookupAll(fqName: [ctx.interner.intern(name)])
@@ -526,38 +558,17 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testImplicitReceiverOrdinaryFunctionsAreNotInvoked() throws {
-        let ctx = try kirContext(from: """
+        _ = try semaContext(from: """
         fun <T> List<T>.myProp(): Int = 99
 
         fun main() {
-            val l = listOf(1, 2, 3)
-            println(l.run { myProp })
-            println(l.run { first })
+            val user: List<Int>.() -> Int = { myProp }
+            val stdlib: List<Int>.() -> Int = { first }
         }
-        """, includeStdlib: true)
-        let sema = try #require(ctx.sema)
-        let module = try #require(ctx.kir)
-        let forbidden = Set(sema.symbols.lookupByShortName(
-            ctx.interner.intern("myProp")
-        ) + sema.symbols.lookupAll(fqName: [
-            ctx.interner.intern("kotlin"),
-            ctx.interner.intern("collections"),
-            ctx.interner.intern("first"),
-        ]))
-        #expect(!forbidden.isEmpty)
-        let functions = findAllKIRFunctions(in: module)
-        #expect(!functions.contains { function in
-            function.body.contains { instruction in
-                switch instruction {
-                case let .call(symbol, _, _, _, _, _, _, _):
-                    return symbol.map { forbidden.contains($0) } == true
-                case let .virtualCall(symbol, _, _, _, _, _, _, _):
-                    return symbol.map { forbidden.contains($0) } == true
-                default:
-                    return false
-                }
-            }
-        }, "ordinary functions must not be invoked through the property-style path")
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0309", containing: "function invocation 'myProp()' expected"),
+            .error("KSWIFTK-SEMA-0309", containing: "function invocation 'first()' expected"),
+        ], includeStdlib: true)
     }
 }
 #endif

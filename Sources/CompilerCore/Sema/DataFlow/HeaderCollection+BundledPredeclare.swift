@@ -54,6 +54,11 @@ extension BundledPredeclareRow {
             paths: ["__bundled_kotlin/Comparator.kt"], bundledStdlibOnly: true,
             skipFileIfDefined: ["kotlin", "Comparator"]
         ),
+        // Keep existing synthetic free overloads on the real interface.
+        .init(
+            packageFQName: ["kotlinx", "cinterop"], kind: .interfaceOnly,
+            names: ["NativeFreeablePlacement"], bundledStdlibOnly: true
+        ),
         .init(
             packageFQName: ["kotlin"], paths: ["__bundled_kotlin/ArrayIntrinsics.kt"],
             bundledStdlibOnly: true, skipFileIfDefined: ["kotlin", "Array"],
@@ -64,13 +69,33 @@ extension BundledPredeclareRow {
             firstShellTypeParameter: "T"
         ),
         .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["ByteArrayOutputStream"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "ByteArrayOutputStream"]
+        ),
+        .init(
             paths: ["__bundled_java/nio/charset/Charset.kt", "__bundled_kotlin/text/StringEncoding.kt"],
             skipSweepIfDefined: ["java", "nio", "charset", "Charset"]
         ),
         .init(paths: ["__bundled_java/util/Locale.kt"], skipSweepIfDefined: ["java", "util", "Locale"]),
+        .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["SequenceInputStream"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "SequenceInputStream"]
+        ),
         .init(packageFQName: ["kotlin", "random"], names: ["Random"]),
         .init(packageFQName: ["java", "util"], names: ["Random"]),
+        .init(
+            packageFQName: ["java", "lang"], kind: .classOnly, names: ["ClassLoader"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "lang", "ClassLoader"]
+        ),
         .init(packageFQName: ["kotlin", "native"], names: ["OsFamily"]),
+        // The native allocation intrinsics attach their signatures to this
+        // interface before ordinary bundled headers are collected.
+        .init(packageFQName: ["kotlinx", "cinterop"], kind: .interfaceOnly,
+              names: ["NativePlacement"], bundledStdlibOnly: true),
+        // Pinned's existing native bridge signatures must refer to the source
+        // nominal when available, not to a competing synthetic class.
+        .init(packageFQName: ["kotlinx", "cinterop"], kind: .classOnly,
+              names: ["Pinned"], bundledStdlibOnly: true),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["MemoryUsage"]),
         .init(packageFQName: ["kotlin", "native"], names: ["CpuArchitecture"]),
         .init(
@@ -83,14 +108,17 @@ extension BundledPredeclareRow {
             packageFQName: ["kotlin", "time"], names: ["ExperimentalTime"],
             paths: ["__bundled_kotlin/time/ExperimentalTime.kt"], bundledStdlibOnly: true
         ),
+        // Native concurrency registers bridge signatures against this opaque
+        // handle; let the bundled declaration claim its existing nominal.
+        .init(packageFQName: ["kotlin", "native", "internal"], kind: .classOnly,
+              names: ["NativePtr"], bundledStdlibOnly: true),
         .init(packageFQName: ["kotlin", "reflect"], names: ["KVariance"]),
         .init(packageFQName: ["kotlin", "reflect"], names: ["KTypeProjection"]),
-        // KSP-1323: annotation classes cannot claim synthetic shells, so AssociatedObjectKey must be
-        // predeclared; the marker interfaces take the same path for a single owner.
+        // Claim the source-backed reflection interfaces before synthetic member bootstrap.
         .init(
             packageFQName: ["kotlin", "reflect"],
             names: [
-                "AssociatedObjectKey", "KAnnotatedElement", "KClassifier", "KDeclarationContainer", "KFunction",
+                "KAnnotatedElement", "KClassifier", "KDeclarationContainer", "KFunction",
                 "KMutableProperty", "KParameter", "KProperty", "KTypeParameter",
             ]
         ),
@@ -98,8 +126,18 @@ extension BundledPredeclareRow {
             packageFQName: ["kotlin", "coroutines", "cancellation"], kind: .classOnly,
             names: ["CancellationException"]
         ),
+        .init(
+            packageFQName: ["kotlinx", "cinterop"], kind: .interfaceOnly,
+            names: ["CEnum"], bundledStdlibOnly: true
+        ),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["GCInfo"]),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["RootSetStatistics"]),
+        // The Native stdlib supplies File's nominal ABI-facing members.
+        // Claim it before the Java I/O bootstrap registers fallback members.
+        .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["File"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "File"]
+        ),
     ]
 }
 
@@ -278,6 +316,66 @@ extension DataFlowSemaPhase {
                 types.setNominalTypeParameterSymbols([parameterSymbol], for: shell)
                 types.setNominalTypeParameterVariances([.invariant], for: shell)
             }
+        }
+    }
+}
+
+extension DataFlowSemaPhase {
+    /// Array storage is a language builtin even when no stdlib headers were loaded.
+    /// Attach its read signature to the bootstrap shells, not to source or imported
+    /// owners, so their actual operator declarations retain ordinary ownership.
+    func registerArrayReadIntrinsics(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let kotlin = interner.intern("kotlin")
+        let name = interner.intern("get")
+        let indexName = interner.intern("index")
+        let arrays: [(String, TypeID?)] = [
+            ("Array", nil), ("BooleanArray", types.booleanType),
+            ("ByteArray", types.byteType), ("CharArray", types.charType),
+            ("DoubleArray", types.doubleType), ("FloatArray", types.floatType),
+            ("IntArray", types.intType), ("LongArray", types.longType),
+            ("ShortArray", types.shortType), ("UByteArray", types.ubyteType),
+            ("UShortArray", types.ushortType), ("UIntArray", types.uintType),
+            ("ULongArray", types.ulongType),
+        ]
+        for (arrayName, scalar) in arrays {
+            let ownerName = [kotlin, interner.intern(arrayName)]
+            let memberName = ownerName + [name]
+            guard let owner = symbols.lookup(fqName: ownerName),
+                  let symbol = symbols.symbol(owner), symbol.kind == .class,
+                  symbol.flags.contains(.synthetic),
+                  !symbols.isSourceBackedSymbol(owner),
+                  symbols.lookupAll(fqName: memberName).isEmpty
+            else { continue }
+
+            let parameters = types.nominalTypeParameterSymbols(for: owner)
+            let element: TypeID
+            if let scalar { element = scalar }
+            else if let parameter = parameters.first {
+                element = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+            } else { continue }
+            let receiver = types.make(.classType(ClassType(
+                classSymbol: owner, args: parameters.isEmpty ? [] : [.invariant(element)], nullability: .nonNull
+            )))
+            let member = symbols.define(
+                kind: .function, name: name, fqName: memberName, declSite: nil,
+                visibility: .public, flags: [.synthetic, .operatorFunction, .arrayReadIntrinsic]
+            )
+            symbols.setParentSymbol(owner, for: member)
+            let index = symbols.define(
+                kind: .valueParameter, name: indexName, fqName: memberName + [indexName],
+                declSite: nil, visibility: .private, flags: [.synthetic]
+            )
+            symbols.setParentSymbol(member, for: index)
+            symbols.setPropertyType(types.intType, for: index)
+            symbols.setFunctionSignature(
+                FunctionSignature(
+                    receiverType: receiver, parameterTypes: [types.intType], returnType: element,
+                    valueParameterSymbols: [index], typeParameterSymbols: parameters,
+                    classTypeParameterCount: parameters.count
+                ), for: member
+            )
         }
     }
 }

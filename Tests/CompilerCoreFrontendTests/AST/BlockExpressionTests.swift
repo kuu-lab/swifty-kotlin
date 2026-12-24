@@ -152,15 +152,12 @@ struct BlockExpressionTests {
         """,
     ]
 
-    private static nonisolated(unsafe) var _sharedBlockKIRCtx: CompilationContext?
+    private static let _sharedBlockKIRCtx = Result<CompilationContext, any Error> {
+        try makeSharedKIRContext(sources: Self.blockCaseSources)
+    }
 
     private func sharedBlockKIRCtx() throws -> CompilationContext {
-        if let cached = Self._sharedBlockKIRCtx {
-            return cached
-        }
-        let ctx = try makeSharedKIRContext(sources: Self.blockCaseSources)
-        Self._sharedBlockKIRCtx = ctx
-        return ctx
+        try Self._sharedBlockKIRCtx.get()
     }
 
     @Test
@@ -185,7 +182,7 @@ struct BlockExpressionTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runFrontend(ctx)
             let ast = try #require(ctx.ast)
             let foundBlockExpr = ast.arena.exprs.contains { expr in
@@ -247,7 +244,7 @@ struct BlockExpressionTests {
     ) throws -> (body: FunctionBody, ast: ASTModule, ctx: CompilationContext) {
         var extracted: (body: FunctionBody, ast: ASTModule, ctx: CompilationContext)?
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runFrontend(ctx)
             let ast = try #require(ctx.ast)
 
@@ -355,7 +352,7 @@ struct BlockExpressionTests {
         fun main() = compute()
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runFrontend(ctx)
             let ast = try #require(ctx.ast)
             var foundMultiStmtBlock = false

@@ -76,6 +76,30 @@ struct RuntimeInstantTests {
     }
 
     @Test
+    func testInstantEpochAdjustmentNormalizesFullWidthAndClampsToKotlinBounds() {
+        let cases: [(Int, Int, Int, Int)] = [
+            (1, 1_500_000_000, 2, 500_000_000),
+            (1, 3_500_000_000, 4, 500_000_000),
+            (1, -3_500_000_000, -3, 500_000_000),
+            (0, Int.max, 9_223_372_036, 854_775_807),
+            (0, Int.min, -9_223_372_037, 145_224_192),
+            (Int.max, Int.max, 31_556_889_864_403_199, 999_999_999),
+            (Int.min, Int.min, -31_557_014_167_219_200, 0),
+            (31_556_889_864_403_199, 999_999_999, 31_556_889_864_403_199, 999_999_999),
+            (31_556_889_864_403_199, 1_000_000_000, 31_556_889_864_403_199, 999_999_999),
+            (-31_557_014_167_219_200, -1, -31_557_014_167_219_200, 0),
+            (-31_557_014_167_219_200, 1, -31_557_014_167_219_200, 1),
+            (Int.max, Int.min, 31_556_889_864_403_199, 999_999_999),
+            (Int.min, Int.max, -31_557_014_167_219_200, 0),
+        ]
+        for (seconds, adjustment, expectedSeconds, expectedNanos) in cases {
+            let instant = kk_instant_from_epoch_seconds(seconds, adjustment)
+            #expect(kk_instant_epoch_seconds(instant) == expectedSeconds)
+            #expect(kk_instant_nano_of_second(instant) == expectedNanos)
+        }
+    }
+
+    @Test
     func testInstantEpochMillisecondsForBeforeEpochValues() {
         let beforeEpoch = kk_instant_from_epoch_seconds(-2, 500_000_000)
 

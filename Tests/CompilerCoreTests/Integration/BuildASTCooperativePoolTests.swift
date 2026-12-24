@@ -34,11 +34,22 @@ struct BuildASTCooperativePoolTests {
         for _ in 0 ..< callers {
             Task.detached {
                 do {
-                    let ctx = makeCompilationContext(inputs: inputs, frontendFlags: ["jobs=4"], includeStdlib: true)
+                    let ctx = makeCompilationContext(inputs: inputs, frontendFlags: ["jobs=4"], includeStdlib: false)
                     try LoadSourcesPhase().run(ctx)
                     try LexPhase().run(ctx)
                     try ParsePhase().run(ctx)
+                    // All user files must enter the same 4-worker parallel branch.
+                    if ctx.frontendJobs != 4 || ctx.syntaxTrees.count != inputs.count {
+                        box.lock.withLock {
+                            box.errors.append("Expected 4 jobs and \(inputs.count) syntax trees")
+                        }
+                    }
                     try BuildASTPhase().run(ctx)
+                    if ctx.ast?.files.count != inputs.count || ctx.diagnostics.hasError {
+                        box.lock.withLock {
+                            box.errors.append("BuildAST must complete every user file without errors")
+                        }
+                    }
                 } catch {
                     box.lock.withLock { box.errors.append("\(error)") }
                 }

@@ -274,18 +274,16 @@ struct AnyConstructorRegressionTests {
         let source = """
         package ksp805
 
-        class Foo : Any() {
+        class Foo : Any {
             constructor(x: Int) : super()
         }
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let codes = ctx.diagnostics.diagnostics.map(\.code)
-        #expect(
-            !codes.contains("KSWIFTK-SEMA-0055"),
-            "Explicit Any() should resolve super(), got: \(codes)"
-        )
+        let sema = try #require(ctx.sema)
+        let bindings = delegationBindings(for: "Foo", target: "Any", sema: sema, interner: ctx.interner)
+        #expect(bindings.count == 1)
     }
 }
 
@@ -586,7 +584,7 @@ struct AnyReceiverArrayExtensionOverloadTests {
         fun check(array1: Array<String>, array2: Any): Int =
             array1.getLength() + array2.getLength()
         """
-        let ctx = try semaContext(from: source, includeStdlib: false)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

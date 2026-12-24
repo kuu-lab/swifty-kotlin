@@ -1,4 +1,4 @@
-import ParserProofs.InitializationFlow
+import ParserProofs.ClassInitializationAndFlowPlans
 import Std.Data.HashSet.Basic
 
 namespace ParserProofs.Runtime.InitializationFlow

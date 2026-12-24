@@ -136,20 +136,33 @@ extension BuildKIRRegressionTests {
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let materialized = body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, _, _, result?, _, _, _, _) = instruction,
-                  module.arena.callableValueInfo(for: result)?.isFunctionValueBox == true
-            else { return nil }
-            return result
+        let sema = try #require(ctx.sema)
+        let calls = kirCalls(in: body)
+        let compare = try #require(calls.first { call in
+            guard let symbol = call.symbol.flatMap(sema.symbols.symbol) else { return false }
+            return symbol.name == KnownCompilerNames(interner: ctx.interner).compareValuesBy
+        })
+        let argument = try #require(compare.arguments.last)
+        // Follow the vararg through the copies and tagging calls that feed the
+        // source call, rather than counting intermediate callable boxes.
+        var arrayValues: Set<KIRExprID> = [argument]
+        for instruction in body.prefix(compare.index).reversed() {
+            switch instruction {
+            case let .copy(from, to) where arrayValues.contains(to):
+                arrayValues.insert(from)
+            case let .call(_, _, arguments, result?, _, _, _, _) where arrayValues.contains(result):
+                if let input = arguments.first { arrayValues.insert(input) }
+            default:
+                break
+            }
         }
-        let stored = body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
-                  arguments.count == 3, materialized.contains(arguments[2])
-            else { return nil }
-            return arguments[2]
+        let stores = kirCalls(to: .arraySet, in: body, interner: ctx.interner).filter {
+            $0.index < compare.index && $0.arguments.count == 3 && arrayValues.contains($0.arguments[0])
         }
-        #expect(materialized.count == 5)
-        #expect(Set(stored.suffix(4)) == Set(materialized.suffix(4)))
+        #expect(stores.map { module.arena.expr($0.arguments[1]) } == [Int64(0), 1, 2, 3].map { .intLiteral($0) })
+        let selectors = stores.map { $0.arguments[2] }
+        #expect(Set(selectors).count == 4)
+        #expect(selectors.allSatisfy { module.arena.callableValueInfo(for: $0)?.isFunctionValueBox == true })
     }
 
     @Test func testBuildKIRImportedCompareValuesByCallableReferenceIsMaterialized() throws {
@@ -195,12 +208,6 @@ extension BuildKIRRegressionTests {
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let materializedCallbacks = body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, _, _, result?, _, _, _, _) = instruction,
-                  module.arena.callableValueInfo(for: result)?.isFunctionValueBox == true
-            else { return nil }
-            return result
-        }
         let visitPairSymbol = try sourceSymbol(named: "visitPair", in: ctx)
         let callbacks = body.compactMap { instruction -> KIRExprID? in
             guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
@@ -208,9 +215,10 @@ extension BuildKIRRegressionTests {
             else { return nil }
             return arguments.last
         }
-        #expect(materializedCallbacks.count == 2)
-        #expect(callbacks.count == 3)
-        #expect(callbacks.prefix(2).allSatisfy { !materializedCallbacks.contains($0) })
+        try #require(callbacks.count == 3)
+        #expect(callbacks.prefix(2).allSatisfy {
+            module.arena.callableValueInfo(for: $0)?.isFunctionValueBox == true
+        }, "Both callable-reference operands must be materialized at the call boundary.")
         let literalCallback = try #require(callbacks.last)
         guard case .symbolRef? = module.arena.expr(literalCallback) else {
             Issue.record("inline lambda literals must remain directly expandable")
@@ -913,12 +921,18 @@ extension BuildKIRRegressionTests {
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "test", in: module, interner: ctx.interner)
-        let boxedReceivers = body.filter { instruction in
-            guard case let .call(_, _, _, value?, _, _, _, _) = instruction else { return false }
-            return module.arena.callableValueInfo(for: value)?.isFunctionValueBox == true
+        let members = Set(["bar", "foo"].map(ctx.interner.intern))
+        let dispatches = body.compactMap { instruction -> (InternedString, KIRExprID)? in
+            guard case let .virtualCall(_, callee, _, arguments, _, _, _, _) = instruction,
+                  members.contains(callee), arguments.count == 1
+            else { return nil }
+            return (callee, arguments[0])
         }
-        #expect(boxedReceivers.count == 2,
-                "Expected both anonymous Int.() -> String receivers boxed, got \(boxedReceivers.count)")
+        #expect(dispatches.count == 2)
+        #expect(Set(dispatches.map { $0.0 }) == members)
+        #expect(dispatches.allSatisfy {
+            module.arena.callableValueInfo(for: $0.1)?.isFunctionValueBox == true
+        }, "Each virtual member must receive a boxed extension receiver.")
     }
 
     @Test func testBuildKIRDoesNotRewrapBoxedFunctionValueForCollectionStorage() throws {
