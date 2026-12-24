@@ -1,5 +1,5 @@
 import ParserProofs.JVMClassfile
-import ParserProofs.PhysicalValueClassPlans
+import BackendProofs.PhysicalValueClassPlans
 import ParserProofs.StdlibRuntimeSupport
 
 namespace ParserProofs.Runtime.BoxingDecision
