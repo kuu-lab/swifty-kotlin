@@ -144,10 +144,6 @@ public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
 public fun String.toLowerCase(): String = __jvmLowercase(this, java.util.Locale.getDefault())
 
-public fun String.reversed(): String {
-    val builder = StringBuilder(this)
-    return builder.reverse().toString()
-}
 public fun String?.toBoolean(): Boolean = this != null && __jvmEqualsIgnoreCase(this, "true")
 public fun String.toByte(radix: Int = 10): Byte = __jvmParseByte(this, checkRadix(radix))
 public fun String.toByteOrNull(radix: Int = 10): Byte? {
