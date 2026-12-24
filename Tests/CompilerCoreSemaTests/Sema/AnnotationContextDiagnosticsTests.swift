@@ -248,13 +248,15 @@ extension AnnotationContextDiagnosticsTests {
     }
 
 extension AnnotationContextDiagnosticsTests {
-    private let composeRuntimeStubs = """
-    package androidx.compose.runtime
+    private var composeRuntimeStubs: String {
+        """
+        package androidx.compose.runtime
 
-    annotation class Composable
-    annotation class ReadOnlyComposable
-    annotation class DisallowComposableCalls
-    """
+        annotation class Composable
+        annotation class ReadOnlyComposable
+        annotation class DisallowComposableCalls
+        """
+    }
 
     @Test
     func composableValidationDiagnosticsKeepCallExpressionRanges() throws {

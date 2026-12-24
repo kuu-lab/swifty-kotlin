@@ -4,6 +4,8 @@ import CompilerCore
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
 
+    static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
+
     static let wasiMonotonicClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
         "__kk_time_mark_now_reading_nanos": 0,
@@ -23,6 +25,7 @@ enum WasmRuntimeHelpers {
         "kk_array_of",
         "kk_empty_array",
         "kk_array_of_nulls",
+        "__kk_array_copyOf",
         "kk_array_get_inbounds",
         "kk_array_get",
         "kk_array_set",
@@ -84,6 +87,7 @@ enum WasmRuntimeHelpers {
         // slot3 = element count, slot4 = flags (bit0 = read-only).
         "__kk_list_of",
         "__kk_array_list_of",
+        "__kk_array_list_is_read_only", "__kk_builder_list_freeze",
         "__kk_emptyList",
         "__kk_list_size",
         "__kk_list_check_modification",
@@ -197,12 +201,16 @@ enum WasmRuntimeHelpers {
         "__kk_kparameter_set_array_component",
         "__kk_kproperty_stub_create",
         "__kk_kfunction_create",
+        "kk_callable_ref_tag_kfunction",
         "__kk_kconstructor_create",
         "__kk_kconstructor_set_jvm_visibility",
         "__kk_kconstructor_set_parameter_type",
         "__kk_kclass_register_metadata",
         "__kk_kclass_register_type_parameter",
         "__kk_kclass_register_display_name",
+        "__kk_kclass_register_cast_name",
+        "$__kk_wasm_registered_cast_name",
+        "$__kk_wasm_cast_qualified_name",
         "__kk_kclass_register_enclosing_metadata",
         "__kk_kclass_register_single_annotation",
         "__kk_kclass_register_object",
@@ -328,7 +336,7 @@ enum WasmRuntimeHelpers {
         "kk_function_value_tag_arity",
         "__kk_function_set_description", "__kk_function_copy_description",
         "__kk_function_set_enclosing_class",
-        "kk_iterable_iterator", "__kk_collection_size",
+        "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
         "kk_char_code",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
@@ -348,6 +356,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_math_fma_float",
         "__kk_math_scalb", "__kk_math_scalb_float",
         "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate",
         "__kk_double_ulp", "__kk_float_ulp",
@@ -469,7 +478,7 @@ enum WasmRuntimeHelpers {
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         functionCalleeNames.contains(name) || wasiMonotonicClockBridgeArities[name] != nil
-            || throwableHelperKind(for: name) != nil
+            || name == wasiRandomSeedBridge || throwableHelperKind(for: name) != nil
     }
 
     static func emittedBody(
@@ -618,6 +627,9 @@ enum WasmRuntimeHelpers {
             code.end()
             code.end()
             code.localGet(1)
+        case "__kk_array_copyOf":
+            extraLocals = 2
+            emitArrayCopyBody(&code, ctx: ctx)
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
@@ -707,7 +719,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 3
             emitOpIsBody(&code, ctx: ctx)
         case "kk_op_cast":
-            extraLocals = 0
+            extraLocals = 3
             emitOpCastBody(&code, ctx: ctx)
         case "kk_op_safe_cast":
             extraLocals = 0
@@ -787,6 +799,9 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: nil, objectLocal: 1
             )
             code.localGet(1)
+        case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
+            extraLocals = 0
+            emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
         case "__kk_list_size":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
@@ -1133,6 +1148,25 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_reglist_add":
             extraLocals = 1
             emitReglistAddBody(&code, ctx: ctx)
+        case wasiRandomSeedBridge:
+            guard let randomGetImport = ctx.randomGetImport, argumentCount == 0 else { return nil }
+            extraLocals = 1
+            // Preview 1 accepts an unaligned byte buffer and fills exactly eight bytes.
+            let address = Int32(truncatingIfNeeded: ctx.dataOffset(for: Array(repeating: 0, count: 8)))
+            code.i32Const(address)
+            code.i32Const(8)
+            code.call(randomGetImport)
+            code.openIf()
+            // This nonthrowing ABI must never substitute a predictable seed on host error.
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            code.i32Const(address)
+            code.i64Load(offset: 0)
+            code.localSet(0)
+            code.i32Const(address)
+            code.i64Const(0)
+            code.i64Store(offset: 0)
+            code.localGet(0)
         case let name where wasiMonotonicClockBridgeArities[name] != nil:
             guard ctx.monotonicClockImport != nil,
                   wasiMonotonicClockBridgeArities[name] == argumentCount
@@ -1213,6 +1247,12 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "kk_callable_ref_tag_kfunction":
+            extraLocals = 0
+            // Preserve the existing invocable value. KIR emits the separate
+            // KCallable metadata registrations after tagging; this does not
+            // implement the remaining KFunction reflection surface on Wasm.
+            code.localGet(0)
         case "__kk_kfunction_create":
             extraLocals = 1
             emitSmallBoxBody(
@@ -1248,6 +1288,16 @@ enum WasmRuntimeHelpers {
         case "__kk_kclass_register_display_name":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 6, argumentCount: argumentCount)
+        case "__kk_kclass_register_cast_name":
+            guard argumentCount == 2 else { return nil }
+            extraLocals = 1
+            emitKClassCastNameRegistrationBody(&code, ctx: ctx)
+        case "$__kk_wasm_registered_cast_name":
+            extraLocals = 1
+            emitRegisteredKClassCastNameBody(&code, ctx: ctx)
+        case "$__kk_wasm_cast_qualified_name":
+            extraLocals = 1
+            emitWasmCastQualifiedNameBody(&code, ctx: ctx)
         case "__kk_kclass_register_enclosing_metadata":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 7, argumentCount: argumentCount)
@@ -1790,7 +1840,7 @@ enum WasmRuntimeHelpers {
         case "kk_iterable_iterator":
             extraLocals = 1
             emitIterableIteratorBody(&code, ctx: ctx)
-        case "__kk_collection_size":
+        case "__kk_collection_size", "__kk_collection_size_checked":
             extraLocals = 2
             emitCollectionSizeBody(&code, ctx: ctx)
         case "kk_char_code":
@@ -1944,6 +1994,9 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.f32ReinterpretI32)
             code.op(WasmOpcode.f64PromoteF32)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "__kk_math_fma_float":
+            extraLocals = 5
+            emitFloatFmaBody(&code, localBase: argumentCount)
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
@@ -2965,6 +3018,122 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Add)
         code.localGet(sign)
         code.op(WasmOpcode.i64Or)
+    }
+
+    /// Float FMA needs a single rounding; merely promoting, multiplying,
+    /// adding in f64 and demoting can double-round a midpoint incorrectly.
+    /// A finite f32 product is exact in f64 (at most 48 significand bits).
+    /// All its possible sums with a finite f32 addend and residuals fit the
+    /// normal f64 range, so use error-free TwoSum for the addition. Rounding
+    /// that exact sum to odd in f64 before demotion avoids double rounding.
+    /// See Boldo and Melquiond, "Emulation of FMA and correctly-rounded sums:
+    /// proved algorithms using rounding to odd", IEEE TC 57(4), 2008.
+    static func emitFloatFmaBody(_ code: inout WasmCode, localBase: Int) {
+        let product = localBase
+        let addend = localBase + 1
+        let sum = localBase + 2
+        let z = localBase + 3
+        let residual = localBase + 4
+
+        func promote(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f64PromoteF32)
+        }
+        func loadDouble(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func storeDouble(_ code: inout WasmCode, _ local: Int) {
+            code.op(WasmOpcode.i64ReinterpretF64)
+            code.localSet(local)
+        }
+        func demote(_ code: inout WasmCode) {
+            code.op(WasmOpcode.f32DemoteF64)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
+        }
+
+        promote(&code, 0)
+        promote(&code, 1)
+        code.op(WasmOpcode.f64Mul)
+        storeDouble(&code, product)
+        promote(&code, 2)
+        storeDouble(&code, addend)
+        loadDouble(&code, product)
+        loadDouble(&code, addend)
+        code.op(WasmOpcode.f64Add)
+        storeDouble(&code, sum)
+
+        // Non-finite arithmetic already gives the specified NaN/infinity.
+        // An odd finite rounded sum is already the round-to-odd value,
+        // whether exact or inexact; neither path requires a residual.
+        code.localGet(sum)
+        code.i64Const(Int64.max)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(0x7FF0_0000_0000_0000)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        loadDouble(&code, sum)
+        demote(&code)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // TwoSum: z = sum - product;
+        // residual = (product - (sum - z)) + (addend - z).
+        loadDouble(&code, sum)
+        loadDouble(&code, product)
+        code.op(WasmOpcode.f64Sub)
+        storeDouble(&code, z)
+        loadDouble(&code, product)
+        loadDouble(&code, sum)
+        loadDouble(&code, z)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Sub)
+        loadDouble(&code, addend)
+        loadDouble(&code, z)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Add)
+        storeDouble(&code, residual)
+
+        code.localGet(residual)
+        code.i64Const(Int64.max)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        // Exact, including signed zero: no intermediate rounding adjustment.
+        loadDouble(&code, sum)
+        demote(&code)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // An inexact even sum moves to the adjacent odd f64 in the exact
+        // result's direction. Nearest-even demotion now rounds only once.
+        code.localGet(residual)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.localGet(sum)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.elseBranch()
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.end()
+        code.op(WasmOpcode.f64ReinterpretI64)
+        demote(&code)
     }
 
     /// Compute positive spacing from the unbiased magnitude, keeping the raw-bit ABI.

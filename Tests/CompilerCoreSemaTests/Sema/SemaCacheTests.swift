@@ -715,6 +715,139 @@ struct SemaCacheContextTests {
         })
     }
 
+    @Test func callResolutionCacheTracksCallSiteAndCandidateContext() {
+        let setup = makeSemaModule()
+        let ctx = setup.ctx, types = setup.types, symbols = setup.symbols
+        types.symbolTable = symbols
+        func symbol(_ name: String, kind: SymbolKind, owner: String? = nil) -> SymbolID {
+            let interned = setup.interner.intern(name)
+            return symbols.define(
+                kind: kind, name: interned, fqName: owner.map { [setup.interner.intern($0), interned] } ?? [interned],
+                declSite: nil, visibility: .public, flags: []
+            )
+        }
+        func range(_ file: Int32, offset: Int = 0) -> SourceRange {
+            SourceRange(
+                start: SourceLocation(file: FileID(rawValue: file), offset: offset),
+                end: SourceLocation(file: FileID(rawValue: file), offset: offset + 1)
+            )
+        }
+        func call(_ name: String, _ args: [CallArg], file: Int32 = 1, offset: Int = 0) -> CallExpr {
+            CallExpr(range: range(file, offset: offset), calleeName: setup.interner.intern(name), args: args)
+        }
+        func check(
+            _ fn: SymbolID, initial: CallExpr, changed: CallExpr, receiver: TypeID? = nil,
+            expectedMapping: [Int: Int]? = nil, mutate: () -> Void = {}
+        ) {
+            let resolver = OverloadResolver()
+            let cache = SemaCacheContext()
+            resolver.cacheContext = cache
+            func resolve(_ resolver: OverloadResolver, _ call: CallExpr) -> ResolvedCall {
+                resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, implicitReceiverType: receiver, ctx: ctx)
+            }
+            #expect(resolve(resolver, initial).chosenCallee == fn)
+            #expect(resolve(resolver, initial).chosenCallee == fn)
+            #expect(cache.callResolutionHits == 1)
+            mutate()
+            let expected = resolve(OverloadResolver(), changed)
+            let observed = resolve(resolver, changed)
+            if let expectedMapping {
+                #expect(expected.chosenCallee == fn)
+                #expect(expected.parameterMapping == expectedMapping)
+            } else {
+                #expect(expected.chosenCallee == nil)
+            }
+            #expect(observed.chosenCallee == expected.chosenCallee)
+            #expect(observed.parameterMapping == expected.parameterMapping)
+            #expect(observed.substitutedTypeArguments == expected.substitutedTypeArguments)
+            #expect(observed.diagnostic == expected.diagnostic)
+            #expect(cache.callResolutionMisses == 2)
+            #expect(cache.callResolutionHits == 1)
+        }
+
+        // Bound errors can be omitted in imported JVM stub files or suppressed
+        // in a source range. Neither successful recovery applies elsewhere.
+        let f = symbol("f", kind: .function), t = symbol("T", kind: .typeParameter)
+        let tt = types.make(.typeParam(TypeParamType(symbol: t)))
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [tt], returnType: tt, typeParameterSymbols: [t]
+        ), for: f)
+        symbols.setTypeParameterUpperBounds([types.stringType], for: t)
+        ctx.jvmClasspathStubFiles = [FileID(rawValue: 0)]
+        check(f, initial: call("f", [CallArg(type: types.intType)], file: 0),
+              changed: call("f", [CallArg(type: types.intType)]))
+        ctx.diagnostics.addSuppression(code: "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR", range: range(1))
+        check(f, initial: call("f", [CallArg(type: types.intType)]),
+              changed: call("f", [CallArg(type: types.intType)], offset: 20))
+
+        let g = symbol("g", kind: .function)
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [types.intType, types.intType], returnType: types.intType,
+            valueParameterHasDefaultValues: [true, true]
+        ), for: g)
+        check(g, initial: call("g", [CallArg(type: types.intType, bindsToLastParameter: true)]),
+              changed: call("g", [CallArg(type: types.intType)]), expectedMapping: [0: 0])
+
+        let h = symbol("h", kind: .function), ht = symbol("HT", kind: .typeParameter)
+        let htt = types.make(.typeParam(TypeParamType(symbol: ht)))
+        let parent = symbol("Parent", kind: .class), left = symbol("Left", kind: .class)
+        let right = symbol("Right", kind: .class)
+        types.setNominalDirectSupertypes([parent], for: left)
+        types.setNominalDirectSupertypes([parent], for: right)
+        let lt = types.make(.classType(ClassType(classSymbol: left)))
+        let rt = types.make(.classType(ClassType(classSymbol: right)))
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [htt, htt], returnType: htt, typeParameterSymbols: [ht]
+        ), for: h)
+        let hc = call("h", [CallArg(type: lt), CallArg(type: rt)])
+        check(h, initial: hc, changed: hc) {
+            symbols.setAnnotations([MetadataAnnotationRecord(
+                annotationFQName: KnownCompilerAnnotation.onlyInputTypes.qualifiedName
+            )], for: ht)
+        }
+
+        let k = symbol("k", kind: .function), kp = symbol("kp", kind: .valueParameter)
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [types.uintType], returnType: types.intType,
+            valueParameterSymbols: [kp]
+        ), for: k)
+        let coercion = [MetadataAnnotationRecord(
+            annotationFQName: KnownCompilerAnnotation.implicitIntegerCoercion.qualifiedName
+        )]
+        ctx.implicitSignedToUnsignedIntegerConversionEnabled = true
+        symbols.setAnnotations(coercion, for: kp)
+        let kc = call("k", [CallArg(type: types.intType, signedIntegerLiteral: 1)])
+        check(k, initial: kc, changed: kc) { symbols.setAnnotations([], for: kp) }
+        symbols.setAnnotations(coercion, for: kp)
+        check(k, initial: kc, changed: kc) { ctx.implicitSignedToUnsignedIntegerConversionEnabled = false }
+
+        let box = symbol("Box", kind: .class), bt = symbol("BT", kind: .typeParameter)
+        let btt = types.make(.typeParam(TypeParamType(symbol: bt)))
+        types.setNominalTypeParameterSymbols([bt], for: box)
+        types.setNominalTypeParameterVariances([.invariant], for: box)
+        let boxInt = types.make(.classType(ClassType(classSymbol: box, args: [.invariant(types.intType)])))
+        let member = symbol("accept", kind: .function, owner: "Box")
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [btt], returnType: types.intType,
+            typeParameterSymbols: [bt], classTypeParameterCount: 1
+        ), for: member)
+        let mc = call("accept", [CallArg(type: types.stringType)])
+        check(member, initial: mc, changed: mc, receiver: boxInt) {
+            symbols.setParentSymbol(box, for: member)
+        }
+
+        let lambdaFn = symbol("lambda", kind: .function)
+        let plain = types.make(.functionType(FunctionType(params: [], returnType: types.intType)))
+        let receiverFn = types.make(.functionType(FunctionType(
+            receiver: types.stringType, params: [], returnType: types.intType
+        )))
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [receiverFn], returnType: types.intType
+        ), for: lambdaFn)
+        check(lambdaFn, initial: call("lambda", [CallArg(type: plain, isLambdaLiteral: true)]),
+              changed: call("lambda", [CallArg(type: plain)]))
+    }
+
     @Test func testCallResolutionCacheKeyDistinguishesDifferentCandidates() {
         let setup = makeSemaModule()
         let interner = setup.interner

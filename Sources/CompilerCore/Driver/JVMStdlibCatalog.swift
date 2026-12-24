@@ -4,19 +4,22 @@ package enum JVMStdlibCatalog {
     private static let rangeFunctionIdentifiers: Set<String> = ["reversed", "step", "contains", "all"]
     private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "LongRange", "CharRange", "IntProgression", "LongProgression", "CharProgression"]
 
-    struct Manifest: Decodable {
+    struct Manifest: Decodable, Sendable {
         let schemaVersion: Int
         let commonSources: [String]
         let requiredLazyClassNames: Set<String>?
         let runtimeClassAliases: [String: String]?
         let declarations: [Declaration]
     }
-    struct Declaration: Decodable {
+    struct Declaration: Decodable, Sendable {
         let path: String
         let virtualPath: String
         let excludeFromStdlibBuild: Bool
         let commonSource: Bool?
         let runtimeFacade: String?
+        /// The producer supplies ordinary public facade methods for the
+        /// inline declarations in this file, not just inline bodies.
+        let publicInlineFacadeReferences: Bool?
         let onlyForStdlibBuild: Bool?
         let appendForConsumers: String?
         let consumerIdentifiers: Set<String>?
@@ -26,6 +29,12 @@ package enum JVMStdlibCatalog {
         return URL(fileURLWithPath: resources).appendingPathComponent("Stdlib")
     }
     static func manifest() throws -> Manifest {
+        try bundledManifest.get()
+    }
+
+    // Bundle.module is fixed for the process. Use the same decoded catalog for
+    // declaration injection and code emission, including callable references.
+    private static let bundledManifest: Result<Manifest, Error> = Result {
         let root = try resourceRoot().appendingPathComponent("jvm")
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: root.appendingPathComponent("manifest.json")))
         guard manifest.schemaVersion == 1 else { throw JVMFrontendError(message: "Unsupported JVM stdlib source manifest version.") }
@@ -36,6 +45,17 @@ package enum JVMStdlibCatalog {
     static func read(_ path: String, commonSource: Bool = false) throws -> Data {
         guard !path.hasPrefix("/"), !path.split(separator: "/").contains("..") else { throw JVMFrontendError(message: "Invalid JVM stdlib resource path.") }
         return try Data(contentsOf: resourceRoot().appendingPathComponent(commonSource ? path : "jvm/" + path))
+    }
+
+    static func readDeclaration(_ declaration: Declaration) throws -> Data {
+        let source = try read(declaration.path, commonSource: declaration.commonSource == true)
+        guard declaration.path.hasSuffix(BundledStdlibTemplate.fileSuffix) else { return source }
+        let expanded = try BundledStdlibTemplate.expand(source, at: declaration.path)
+        // Each JVM manifest entry owns one virtual path and one facade.
+        guard expanded.count == 1, let expansion = expanded.first else {
+            throw JVMFrontendError(message: "JVM declaration template must expand to one source: " + declaration.path)
+        }
+        return expansion.contents
     }
 
     package static func runtimeSourceFingerprint() throws -> String {
@@ -86,7 +106,7 @@ package enum JVMStdlibCatalog {
             }
             if let identifiers = declaration.consumerIdentifiers,
                !ctx.options.stdlibOnly, identifiers.isDisjoint(with: referencedIdentifiers) { continue }
-            var source = try read(declaration.path, commonSource: declaration.commonSource == true)
+            var source = try readDeclaration(declaration)
             if !ctx.options.stdlibOnly, let extra = declaration.appendForConsumers {
                 let content = String(decoding: try read(extra), as: UTF8.self)
                 source.append(Data(content.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().joined(separator: "\n").utf8))

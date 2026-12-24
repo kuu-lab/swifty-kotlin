@@ -290,9 +290,6 @@ public final class CodegenPhase: CompilerPhase {
     }
 
     private func makeBackend(ctx: CompilationContext) throws -> LLVMBackend {
-        let parallelJobs = ctx.options.frontendFlags.contains("codegen-parallel")
-            ? ctx.frontendJobs
-            : 1
         return try LLVMBackend(
             target: ctx.options.target,
             optLevel: ctx.options.optLevel,
@@ -300,7 +297,7 @@ public final class CodegenPhase: CompilerPhase {
             diagnostics: ctx.diagnostics,
             moduleName: ctx.options.moduleName,
             phaseTimer: ctx.phaseTimer,
-            parallelJobs: parallelJobs,
+            parallelJobs: ctx.options.codegenWorkers,
             maxInstructionsPerObjectPartition: ctx.options.codegenPartitionInstructions,
             session: session ?? LLVMBackendSession()
         )
@@ -924,8 +921,26 @@ public final class CodegenPhase: CompilerPhase {
         }
 
         let encoder = MetadataEncoder()
+        let additionalWasmBodies: Set<SymbolID>
+        if ctx.options.target.isWasm && !ctx.options.stdlibOnly {
+            let initializerLinks = [objectInitializerLinkNames, companionInitializerLinkNames,
+                                    objectLazyInitializerLinkNames, enumStaticInitLinkNames]
+            let exportedInitializerLinks = Set(initializerLinks.flatMap { links in
+                links.compactMap { owner, link in
+                    Self.isExportedWasmMetadataOwner(owner, symbols: sema.symbols) ? link : nil
+                }
+            })
+            additionalWasmBodies = Self.reachableWasmMetadataBodies(
+                module: module, sema: sema, interner: ctx.interner,
+                functionLinkNames: functionLinkNamesBySymbol, initializerLinks: exportedInitializerLinks
+            )
+        } else {
+            additionalWasmBodies = []
+        }
         let requiredNonPublicSymbols = ctx.options.stdlibOnly ? []
-            : InlineMetadataDependencies.collect(module: module, sema: sema)
+            : InlineMetadataDependencies.collect(
+                module: module, sema: sema, additionalBodySymbols: additionalWasmBodies
+            )
         let records = encoder.buildRecords(
             symbols: sema.symbols,
             types: sema.types,
@@ -972,6 +987,70 @@ public final class CodegenPhase: CompilerPhase {
             includeNonPublic: ctx.options.includeNonPublicReflectionMetadata || ctx.options.stdlibOnly,
             runtimeReflectionOnly: true
         )
+    }
+
+    /// Library consumers need FQN metadata for private globals and types
+    /// reached by serialized Wasm bodies, not a public declaration for them.
+    /// Start at exported statically linked functions and exported owners'
+    /// initializer bodies, then use the same direct/virtual dependency rule
+    /// as the KIR artifact writer. Unreachable private helpers stay private
+    /// and are not added to metadata merely because they have a body.
+    private static func reachableWasmMetadataBodies(
+        module: KIRModule,
+        sema: SemaModule,
+        interner: StringInterner,
+        functionLinkNames: [SymbolID: String],
+        initializerLinks: Set<String>
+    ) -> Set<SymbolID> {
+        var functions: [SymbolID: KIRFunction] = [:]
+        for decl in module.arena.declarations {
+            if case let .function(function) = decl {
+                functions[function.symbol] = function
+            }
+        }
+        var worklist = functions.values.filter { function in
+            let name = interner.resolve(function.name)
+            if let link = functionLinkNames[function.symbol], initializerLinks.contains(link) {
+                return true
+            }
+            if name.hasPrefix("__kk_library_top_level_init_") {
+                return true
+            }
+            return !function.isInlineOnly && !function.isSuspend && !function.body.isEmpty
+                && isExportedWasmMetadataOwner(function.symbol, symbols: sema.symbols)
+                && isMaterializableWasmFunction(function.symbol, symbols: sema.symbols)
+        }
+        var visited: Set<SymbolID> = []
+        while let function = worklist.popLast() {
+            guard visited.insert(function.symbol).inserted else { continue }
+            let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
+                ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
+                ?? function.body
+            for instruction in body {
+                guard let call = calledFunctionSymbol(instruction),
+                      let callee = functions[call.symbol],
+                      isTransitiveWasmBodyDependency(call.symbol, symbols: sema.symbols,
+                                                     isDirectCall: call.isDirectCall)
+                else { continue }
+                worklist.append(callee)
+            }
+        }
+        return visited
+    }
+
+    private static func isExportedWasmMetadataOwner(_ symbol: SymbolID, symbols: SymbolTable) -> Bool {
+        var current = symbol
+        var visited: Set<SymbolID> = []
+        while visited.insert(current).inserted, let info = symbols.symbol(current) {
+            if info.kind == .package { return true }
+            guard info.visibility == .public || info.visibility == .protected,
+                  !info.flags.contains(.importedLibrary),
+                  !info.flags.contains(.localFunction)
+            else { return false }
+            guard let parent = symbols.parentSymbolIfKnown(for: current) else { return true }
+            current = parent
+        }
+        return false
     }
 
     private static func objectInitializerOwnerSymbolID(from name: String) -> Int32? {
