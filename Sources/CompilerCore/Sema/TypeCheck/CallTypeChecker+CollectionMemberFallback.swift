@@ -167,16 +167,8 @@ extension CallTypeChecker {
             return sema.types.make(.primitive(.int, .nonNull))
         }
 
-        if memberName == knownNames.sum {
-            return collectionSumResultType(elementType: receiverElementType, sema: sema) ?? receiverElementType
-        }
-
         if memberName == knownNames.maxBy {
             return receiverElementType
-        }
-
-        if memberName == knownNames.average {
-            return sema.types.doubleType
         }
 
         let transformExpr: ExprID? = if memberName == knownNames.chunked, args.count == 2 {
@@ -271,8 +263,7 @@ extension CallTypeChecker {
             return sema.types.make(.primitive(.boolean, .nonNull))
         }
 
-        if memberName == knownNames.sort ||
-            memberName == knownNames.sortBy ||
+        if memberName == knownNames.sortBy ||
             memberName == knownNames.sortByDescending ||
             memberName == knownNames.clear
         {
@@ -342,8 +333,7 @@ extension CallTypeChecker {
             )
         }
 
-        if memberName == knownNames.getOrNull
-            || memberName == knownNames.elementAtOrNull
+        if memberName == knownNames.elementAtOrNull
             || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
         {
             return sema.types.makeNullable(receiverElementType)
@@ -449,163 +439,12 @@ extension CallTypeChecker {
             )
         }
 
-        let subListOwnerFQName = isMutableReceiver
-            ? knownNames.kotlinCollectionsMutableListFQName
-            : knownNames.kotlinCollectionsListFQName
-        if memberName == knownNames.subList,
-           let subListOwnerSymbol = sema.symbols.lookupNominal(fqName: subListOwnerFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: subListOwnerSymbol,
-                args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-        if memberName == knownNames.toList
-            || memberName == knownNames.slice
-            || memberName == knownNames.minusElement,
+        if memberName == knownNames.toList,
            let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName)
         {
-            if memberName == knownNames.minusElement, isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: receiverElementType
-                )
-            }
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
                 args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toTypedArray {
-            return makeSyntheticArrayType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: receiverElementType
-            )
-        }
-
-        if memberName == knownNames.toIntArray,
-           let intArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinIntArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: intArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toCharArray,
-           let charArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinCharArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: charArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toBooleanArray,
-           let booleanArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinBooleanArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: booleanArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toShortArray,
-           let shortArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinShortArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: shortArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toDoubleArray,
-           let doubleArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinDoubleArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: doubleArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toFloatArray,
-           let floatArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinFloatArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: floatArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toLongArray,
-           let longArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinLongArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: longArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toByteArray,
-           let byteArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinByteArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: byteArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toUByteArray,
-           let ubyteArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinUByteArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: ubyteArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toUShortArray,
-           let ushortArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinUShortArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: ushortArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toUIntArray,
-           let uintArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinUIntArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: uintArraySymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.toULongArray,
-           let ulongArraySymbol = sema.symbols.lookup(fqName: knownNames.kotlinULongArrayFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: ulongArraySymbol,
-                args: [],
                 nullability: .nonNull
             )))
         }
@@ -633,52 +472,6 @@ extension CallTypeChecker {
             return sema.types.make(.classType(ClassType(
                 classSymbol: listSymbol,
                 args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.scan
-            || memberName == knownNames.scanIndexed
-            || memberName == knownNames.runningFold
-            || memberName == knownNames.runningFoldIndexed,
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
-        {
-            let accumulatorType: TypeID
-            if args.count >= 1, let inferredInitType = sema.bindings.exprTypes[args[0].expr] {
-                accumulatorType = inferredInitType
-            } else {
-                accumulatorType = sema.types.anyType
-            }
-            return sema.types.make(.classType(ClassType(
-                classSymbol: listSymbol,
-                args: [.invariant(accumulatorType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if isListReceiver || isSetReceiver,
-           isSetReturningCollectionBinaryMember(memberName, interner: interner),
-           let setSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsSetFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: setSymbol,
-                args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.withIndex,
-           let iterableSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsIterableFQName),
-           let indexedValueSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIndexedValueFQName)
-        {
-            let indexedValueType = sema.types.make(.classType(ClassType(
-                classSymbol: indexedValueSymbol,
-                args: [.out(receiverElementType)],
-                nullability: .nonNull
-            )))
-            return sema.types.make(.classType(ClassType(
-                classSymbol: iterableSymbol,
-                args: [.out(indexedValueType)],
                 nullability: .nonNull
             )))
         }
@@ -1284,27 +1077,6 @@ extension CallTypeChecker {
             return (argumentIndex: 0, expectedType: expectedType)
         }
 
-        if memberName == knownNames.scan
-            || memberName == knownNames.scanIndexed
-            || memberName == knownNames.runningFold
-            || memberName == knownNames.runningFoldIndexed, argCount == 2
-        {
-            let params: [TypeID] = if memberName == knownNames.scanIndexed
-                || memberName == knownNames.runningFoldIndexed
-            {
-                [sema.types.intType, sema.types.anyType, receiverElementType]
-            } else {
-                [sema.types.anyType, receiverElementType]
-            }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: params,
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-
         if memberName == knownNames.runningReduce
             || memberName == knownNames.runningReduceIndexed
             || memberName == knownNames.reduceRightIndexed
@@ -1382,29 +1154,6 @@ extension CallTypeChecker {
                 nullability: .nonNull
             )))
             return (argumentIndex: 1, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.binarySearchBy, (2...4).contains(argCount) {
-            let keyType = args.indices.contains(0)
-                ? (sema.bindings.exprTypes[args[0].expr] ?? sema.types.nullableAnyType)
-                : sema.types.nullableAnyType
-            let selectorReturnType: TypeID = if keyType == sema.types.errorType {
-                sema.types.nullableAnyType
-            } else {
-                switch sema.types.kind(of: keyType) {
-                case .nothing:
-                    sema.types.nullableAnyType
-                default:
-                        sema.types.makeNonNullable(keyType)
-                }
-            }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType],
-                returnType: selectorReturnType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: argCount - 1, expectedType: expectedType)
         }
 
         return nil
