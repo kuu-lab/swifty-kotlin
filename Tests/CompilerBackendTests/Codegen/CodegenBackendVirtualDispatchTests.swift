@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerBackend
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -57,15 +58,16 @@ struct CodegenBackendVirtualDispatchTests {
         }
     }
 
-    @Test(arguments: [true, false])
-    func testNestedObjectGenericReturnAcrossDeclarationAndValueShapes(allowDefaultStdlibLibrary: Bool) throws {
+    // Cached-stdlib execution uses the same exact Kotlin source in the Native diff lane.
+    @Test
+    func testNestedObjectGenericReturnAcrossDeclarationAndValueShapes() throws {
         for optLevel in [OptimizationLevel.O0, .O2] {
             try assertKotlinOutput(
-                try diffCaseSource("nested_object_generic_return_matrix.kt"),
+                try CompilerTestSupport.repositoryFileSource("Scripts/diff_cases/nested_object_generic_return_matrix.kt"),
                 moduleName: "KUU1966NestedObjectGenericReturnMatrix",
                 expected: "direct\nbase\ngeneric\nin.txt\n42\n43\ntrue\nfalse\nSECOND\npair:7\necho\n8\nplain\nnested-class\ntop\nobject-nested\n",
                 optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: false
             )
         }
     }
