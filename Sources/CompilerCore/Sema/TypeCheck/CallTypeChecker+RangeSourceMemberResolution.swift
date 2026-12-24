@@ -42,36 +42,12 @@ extension CallTypeChecker {
         )))
     }
 
-    func declaredRangeSourceLookup(
-        named calleeName: InternedString,
-        receiverExpr: ExprID,
-        receiverType: TypeID,
-        rangesPackage: [InternedString],
-        ctx: TypeInferenceContext
-    ) -> (receiverType: TypeID, candidates: [SymbolID])? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        guard sema.symbols.lookup(fqName: rangesPackage + [calleeName]) != nil,
-              let lookupType = sourceLevelRangeMemberLookupType(
-                  receiverExpr: receiverExpr, receiverType: receiverType, sema: sema, interner: interner
-              )
-        else { return nil }
-
-        let candidates = collectRangeSourceExtensionCandidates(
-            named: calleeName, receiverType: lookupType, sema: sema, interner: interner
-        )
-        guard hasVisibleRangeSourceDeclaration(in: candidates, ctx: ctx) else { return nil }
-        return (lookupType, candidates)
-    }
-
-    func hasVisibleRangeSourceDeclaration(in candidates: [SymbolID], ctx: TypeInferenceContext) -> Bool {
-        let (visible, _) = ctx.filterByVisibility(candidates)
-        return visible.contains { candidate in
-            ctx.sema.symbols.isSourceBackedSymbol(candidate)
-                && !ctx.sema.symbols.isSyntheticStubSymbol(candidate)
-                && !ctx.isImportedSymbolShadowedBySource(candidate)
-                && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: ctx.sema.symbols)
-        }
+    func isBundledRangeSourceMember(
+        _ calleeName: InternedString,
+        interner: StringInterner
+    ) -> Bool {
+        let knownNames = KnownCompilerNames(interner: interner)
+        return knownNames.bundledRangeSourceMemberNames.contains(calleeName)
     }
 
     func sourceLevelRangeMemberLookupType(
@@ -81,22 +57,15 @@ extension CallTypeChecker {
         interner: StringInterner,
         allowSyntacticRangeExpression: Bool = false
     ) -> TypeID? {
-        let resolution = leanRangeSourceMemberResolution(
+        guard let rangeKind = leanRangeSourceMemberResolution(
             receiverExpr: receiverExpr,
             receiverType: receiverType,
             sema: sema,
             interner: interner,
             allowSyntacticRangeExpression: allowSyntacticRangeExpression
-        )
-        return sourceLevelRangeMemberLookupType(resolution, sema: sema, interner: interner)
-    }
-
-    private func sourceLevelRangeMemberLookupType(
-        _ resolution: LeanRangeSourceMemberResolution,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID? {
-        guard let rangeKind = resolution.lookupTypeKind else { return nil }
+        ).lookupTypeKind else {
+            return nil
+        }
 
         let knownNames = KnownCompilerNames(interner: interner)
         let typeID: InternedString
@@ -135,6 +104,22 @@ extension CallTypeChecker {
             args: [],
             nullability: .nonNull
         )))
+    }
+
+    func sourceLevelRangeMemberReceiverKind(
+        receiverExpr: ExprID,
+        receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner,
+        allowSyntacticRangeExpression: Bool = false
+    ) -> MemberDispatchReceiverKind? {
+        leanRangeSourceMemberResolution(
+            receiverExpr: receiverExpr,
+            receiverType: receiverType,
+            sema: sema,
+            interner: interner,
+            allowSyntacticRangeExpression: allowSyntacticRangeExpression
+        ).receiverKind
     }
 
     private func leanRangeSourceMemberResolution(
@@ -210,7 +195,10 @@ extension CallTypeChecker {
             return nil
         }
         guard let lookupType = sourceLevelRangeMemberLookupType(
-            resolution, sema: request.sema, interner: request.interner
+            receiverExpr: request.receiverID,
+            receiverType: receiverType,
+            sema: request.sema,
+            interner: request.interner
         ) else { return nil }
 
         let candidates = collectRangeSourceExtensionCandidates(
@@ -285,13 +273,13 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
         let rangesPackageFQName = knownNames.kotlinRangesPackage
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
-        // Archive import can parent a package extension to its receiver.
-        // Use the declaration FQN to exclude the default-import tier.
         return ctx.cachedScopeLookup(calleeName).filter { candidate in
             guard let symbol = ctx.cachedSymbol(candidate),
                   symbol.kind == .function,
                   sema.symbols.isSourceBackedSymbol(candidate),
-                  symbol.fqName != rangesPackageFQName + [calleeName],
+                  let parentID = sema.symbols.parentSymbol(for: candidate),
+                  let parent = sema.symbols.symbol(parentID),
+                  parent.fqName != rangesPackageFQName,
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let declaredReceiver = signature.receiverType
             else {

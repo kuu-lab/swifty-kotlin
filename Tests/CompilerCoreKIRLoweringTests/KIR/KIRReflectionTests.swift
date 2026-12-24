@@ -24,6 +24,99 @@ struct KClassBooleanIntrospectionTests {
         return calls.first { $0.callee == interned }
     }
 
+    @Test func legacyPropertiesDoNotReplaceDeclaredExtensions() throws {
+        let ctx = try kirContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        class Model
+        val KClass<*>.properties: String get() = "property"
+        fun KClass<*>.properties(): String = "function"
+        fun read(): String = Model::class.properties
+        fun literalCall(): String = Model::class.properties()
+        fun typedCall(klass: KClass<*>): String = klass.properties()
+        fun safeCall(klass: KClass<*>?): String? = klass?.properties()
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let declarations = sema.symbols.lookupAll(fqName: ["sample", "properties"].map(ctx.interner.intern))
+        let property = try #require(declarations.first { sema.symbols.symbol($0)?.kind == .property })
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        let function = try #require(declarations.first { sema.symbols.symbol($0)?.kind == .function })
+        for (name, selected) in [("read", getter), ("literalCall", function), ("typedCall", function), ("safeCall", function)] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            #expect(kirCalls(in: body).contains { $0.symbol == selected })
+            #expect(!kirCalls(in: body).contains { ctx.interner.resolve($0.callee) == "__kk_kclass_properties" })
+        }
+
+        let bootstrap = try kirContext(from: """
+        class Model
+        fun compatibility(): List<Any> = Model::class.properties
+        """, includeStdlib: false)
+        #expect(!bootstrap.diagnostics.hasError, "\(bootstrap.diagnostics.diagnostics)")
+        let compatibility = try findKIRFunctionBody(
+            named: "compatibility", in: try #require(bootstrap.kir), interner: bootstrap.interner
+        )
+        let values = compatibility.compactMap { instruction -> KIRExprID? in
+            guard case let .returnValue(value) = instruction else { return nil }
+            return value
+        }
+        let value = try #require(values.last)
+        #expect(compatibility.contains { instruction in
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction else { return false }
+            return result == value && arguments.count == 1
+        })
+    }
+
+    @Test func constructorPropertyDoesNotReplaceSameNamedFunctionInBootstrap() throws {
+        let ctx = try kirContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        import kotlin.reflect.KFunction
+        class Box
+        fun KClass<*>.constructors(): String = "extension"
+        fun property(): Collection<KFunction<Box>> = Box::class.constructors
+        fun explicit(): String = Box::class.constructors()
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let extensionSymbol = try #require(sema.symbols.lookup(
+            fqName: ["sample", "constructors"].map(ctx.interner.intern)
+        ))
+        let explicit = try findKIRFunctionBody(named: "explicit", in: module, interner: ctx.interner)
+        #expect(kirCalls(in: explicit).contains { $0.symbol == extensionSymbol })
+    }
+
+    @Test func instanceCheckUsesTheSelectedMemberRatherThanSameNamedExtensions() throws {
+        let ctx = try kirContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+
+        fun KClass<*>.isInstance(marker: String, count: Int): String = "$marker:$count"
+        fun selected(k: KClass<*>, value: Any?): Boolean = k.isInstance(value)
+        fun literal(): String = Int::class.isInstance("literal", 1)
+        fun variable(k: KClass<*>): String = k.isInstance("variable", 2)
+        fun safe(k: KClass<*>?): String? = k?.isInstance("safe", 3)
+        fun KClass<*>.implicit(): String = isInstance("implicit", 4)
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let extensionSymbol = try #require(sema.symbols.lookup(
+            fqName: ["sample", "isInstance"].map(ctx.interner.intern)
+        ))
+        let builtin = ctx.interner.intern("__kk_kclass_isInstance")
+        let selected = try findKIRFunctionBody(named: "selected", in: module, interner: ctx.interner)
+        #expect(kirCalls(in: selected).contains { $0.callee == builtin && $0.arguments.count == 2 })
+        for name in ["literal", "variable", "safe", "implicit"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = kirCalls(in: body)
+            #expect(calls.contains { $0.symbol == extensionSymbol })
+            #expect(!calls.contains { $0.callee == builtin })
+        }
+    }
+
     @Test func testClassLiteralIsDataEmitsRuntimeCallAndMetadata() throws {
         let (ctx, calls) = try callsForMain("""
         data class Point(val x: Int)

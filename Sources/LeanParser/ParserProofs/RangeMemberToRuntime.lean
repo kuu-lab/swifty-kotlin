@@ -72,6 +72,33 @@ private def allowsRandomSourceLookup (receiver : Receiver) (member : String) : B
     member == "random" || member == "randomOrNull"
   | _ => false
 
+private def allowsResultFallback (member : String) (arity : Nat) : Bool :=
+  match member with
+  | "count" | "start" | "end" | "endInclusive" | "endExclusive"
+  | "toList" | "reversed" | "sum" | "sorted" => arity == 0
+  | "step" | "first" | "last" | "firstOrNull" | "lastOrNull" => arity ≤ 1
+  | "forEach" | "map" | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot"
+  | "reduce" | "reduceIndexed" | "find" | "findLast" | "any" | "all" | "none"
+  | "take" | "drop" | "chunked" => arity == 1
+  | "fold" | "foldIndexed" => arity == 2
+  | "windowed" => isWindowedArity arity
+  | _ => false
+
+structure Eligibility where
+  typedFallback : Bool
+  sourceLookup : Bool
+  resultFallback : Bool
+
+def eligibility (receiver : Receiver) (member : String) (arity : Nat) : Eligibility :=
+  let sourceMember := isSourceMember receiver member arity
+  ⟨allowsTypedFallback receiver member sourceMember,
+   sourceMember || allowsRandomSourceLookup receiver member,
+   allowsResultFallback member arity⟩
+
+theorem windowedResultFallback (receiver : Receiver) (arity : Nat) :
+    (eligibility receiver "windowed" arity).resultFallback =
+      (decide (1 ≤ arity) && decide (arity ≤ 3)) := rfl
+
 end ParserProofs.RangeMemberFallback
 end
 
@@ -101,7 +128,7 @@ private def unsignedProgressionSourceMembers : List String :=
     "contains", "isEmpty", "count", "sum", "reversed", "toList" ]
 
 private def intSourceMembers : List String :=
-  [ "mapIndexed", "mapNotNull", "filter", "filterIndexed",
+  [ "toList", "forEach", "map", "mapIndexed", "mapNotNull", "filter", "filterIndexed",
     "filterNot", "reduce", "reduceIndexed", "fold", "foldIndexed", "find", "findLast",
     "first_predicate", "firstOrNull", "firstOrNull_predicate", "last_predicate", "lastOrNull",
     "lastOrNull_predicate", "any", "all", "none", "chunked", "windowed", "take", "drop",
@@ -156,14 +183,13 @@ def linkName (kind : Receiver) (member : String) (arity : Int) : Option String :
   | "toList" => runtimeName kind member .longAndCharProgression
   | "iterator" | "forEach" | "map" | "average" => runtimeName kind member .long
   | "first" | "last" =>
-    if arity > 0 then
-      if kind.isULong then none else runtimeName kind (member ++ "_predicate")
+    if arity > 0 then runtimeName kind (member ++ "_predicate")
     else runtimeName kind member .long
   | "start" => runtimeName kind "first" .long
   | "end" => runtimeName kind "last" .long
   | "firstOrNull" | "lastOrNull" =>
     if arity = 0 then runtimeName kind member .long
-    else if kind.isULong then none else runtimeName kind (member ++ "_predicate")
+    else runtimeName kind (member ++ "_predicate")
   | "take" | "drop" | "sorted" => runtimeName kind member .longAndChar
   | "step" =>
     if arity = 0 then runtimeName kind member .longAndCharProgression
@@ -174,62 +200,4 @@ def linkName (kind : Receiver) (member : String) (arity : Int) : Option String :
   | _ => none
 
 end ParserProofs.RangeRuntimeDispatch
-end
-
-section
-namespace ParserProofs.RangeMemberFallback
-
-private def runtimeReceiver : Receiver → Option RangeRuntimeDispatch.Receiver
-  | .other => none
-  | .intRange => some .intRange
-  | .longRange => some .longRange
-  | .charRange => some .charRange
-  | .uintRange => some .uintRange
-  | .ulongRange => some .ulongRange
-  | .intProgression => some .intProgression
-  | .longProgression => some .longProgression
-  | .charProgression => some .charProgression
-  | .uintProgression => some .uintProgression
-  | .ulongProgression => some .ulongProgression
-
-private def hasRuntimeRoute (receiver : Receiver) (member : String) (arity : Nat) : Bool :=
-  (runtimeReceiver receiver).any (fun kind => (RangeRuntimeDispatch.linkName kind member (Int.ofNat arity)).isSome)
-
-private def allowsResultFallback (receiver : Receiver) (member : String) (arity : Nat) : Bool :=
-  match member with
-  | "start" | "end" | "endInclusive" | "endExclusive" => arity == 0
-  | "count" | "reversed" | "sum" | "sorted" | "toList" =>
-    arity == 0 && hasRuntimeRoute receiver member arity
-  | "firstOrNull" | "lastOrNull" =>
-    arity ≤ 1 && hasRuntimeRoute receiver member arity
-  | "first" | "last" =>
-    arity == 0 || (arity == 1 && hasRuntimeRoute receiver member arity)
-  | "step" => arity ≤ 1
-  | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot"
-  | "find" | "findLast" | "any" | "all" | "none"
-  | "reduce" | "reduceIndexed" | "take" | "drop" | "chunked" | "forEach" | "map" =>
-    -- The direct bootstrap call must have an ABI route. A suppressed
-    -- source-owned link is not enough to synthesize a result type.
-    arity == 1 && hasRuntimeRoute receiver member arity
-  | "foldIndexed" => arity == 2 && hasRuntimeRoute receiver member arity
-  | "fold" => arity == 2
-  | "windowed" => isWindowedArity arity && hasRuntimeRoute receiver member arity
-  | _ => false
-
-structure Eligibility where
-  typedFallback : Bool
-  sourceLookup : Bool
-  resultFallback : Bool
-
-def eligibility (receiver : Receiver) (member : String) (arity : Nat) : Eligibility :=
-  let sourceMember := isSourceMember receiver member arity
-  ⟨allowsTypedFallback receiver member sourceMember,
-   sourceMember || allowsRandomSourceLookup receiver member,
-   allowsResultFallback receiver member arity⟩
-
-theorem windowedResultFallback (receiver : Receiver) (arity : Nat) :
-    (eligibility receiver "windowed" arity).resultFallback =
-      ((decide (1 ≤ arity) && decide (arity ≤ 3)) && hasRuntimeRoute receiver "windowed" arity) := rfl
-
-end ParserProofs.RangeMemberFallback
 end
