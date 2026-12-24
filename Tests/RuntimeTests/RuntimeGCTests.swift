@@ -3754,15 +3754,9 @@ struct RuntimeGCTests {
     }
 
     @Test func testLastGCInfoCountsRootSetByPool() {
-        // This suite only holds gc+metadata isolation; borrow the threadLocal
-        // lock as well so the root we plant here cannot leak into another
-        // thread-local suite's pass (or survive into a later test's heap
-        // census — `__kk_thread_local_store` has no dispose counterpart).
-        let threadLocalLease = RuntimeTestIsolationLease(lockSet: .threadLocalOnly)
-        defer {
-            kk_runtime_reset_thread_local()
-            threadLocalLease.release()
-        }
+        // The suite already holds the process gate. Clear this extra root store
+        // before releasing it; thread-local state has no dispose operation.
+        defer { kk_runtime_reset_thread_local() }
         // Count each pool as a delta over a baseline pass so ambient roots
         // left behind by other suites cannot skew the attribution.
         kk_gc_collect()
