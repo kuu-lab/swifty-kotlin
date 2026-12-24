@@ -35,6 +35,19 @@ private fun firstPositiveArrayIndexed(values: Array<Int>): Int {
     return -1
 }
 
+private fun <T> arrayEmptyQuantifiers(values: Array<out T>): String =
+    "${values.any()}:${values.none()}"
+
+private fun caseArrayEmptyQuantifiers() {
+    println(arrayEmptyQuantifiers(emptyArray<String>()))
+    println(arrayEmptyQuantifiers(arrayOf<String?>(null)))
+    println(arrayEmptyQuantifiers(arrayOf("a", "b", "a")))
+    val values = arrayOf<Any?>(null, 1)
+    println(arrayEmptyQuantifiers(values))
+    values[0] = "x"
+    println(arrayEmptyQuantifiers(values))
+}
+
 private fun caseArrayIndexedObservation() {
     val trace = mutableListOf<String>()
     val values: Array<out String?> = arrayOf("a", null, "a")
@@ -3121,6 +3134,8 @@ fun main() {
     caseOrdinaryNestedArrayFlatten()
     println("[array_indexed_observation]")
     caseArrayIndexedObservation()
+    println("[array_empty_quantifiers]")
+    caseArrayEmptyQuantifiers()
     println("[primitive_array_index_properties]")
     case_primitive_array_index_properties()
     println("[array_index_of_last]")

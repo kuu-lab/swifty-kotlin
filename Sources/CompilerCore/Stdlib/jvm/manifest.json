@@ -35,6 +35,7 @@
     "kotlin/collections/ArrayAssociateWithDestination.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
     "kotlin/collections/MapNullableMapping/Maps.kt",
+    "kotlin/collections/ArrayEmptyQuantifiers.kt",
     "kotlin/collections/MapCount/Maps.kt",
     "kotlin/collections/IterableSortedSet.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
@@ -1355,6 +1356,13 @@
       "virtualPath": "<kswiftk-jvm>/unsigned-array-copies.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayEmptyQuantifiers.kt",
+      "virtualPath": "<kswiftk-jvm>/array-empty-quantifiers-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/UnsignedArrayWithIndex.kt",
