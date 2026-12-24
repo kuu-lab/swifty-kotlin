@@ -1,4 +1,4 @@
-import ParserProofs.TemplateQuotedLiteral
+import ParserProofs.StringTemplateLexing
 
 namespace ParserProofs.Runtime.TemplateQuotedLiteral
 
