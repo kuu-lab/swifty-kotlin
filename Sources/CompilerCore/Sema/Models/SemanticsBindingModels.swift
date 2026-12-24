@@ -158,6 +158,7 @@ public enum BuilderDSLKind: Equatable {
 
 public enum ScopeFunctionKind: Equatable {
     case scopeContext
+    // Kept for consumers of the public binding model; the compiler never emits it.
     case scopeUse
     case scopeUsePinned
     case scopeUseContents
@@ -209,5 +210,21 @@ public struct CatchClauseBinding: Equatable {
     public init(parameterSymbol: SymbolID = .invalid, parameterType: TypeID) {
         self.parameterSymbol = parameterSymbol
         self.parameterType = parameterType
+    }
+}
+
+
+extension CallBinding {
+    /// Kotlin supplies an array for a named vararg argument even without
+    /// an explicit spread operator. Interpret it using the chosen signature.
+    func spreadFlags(for arguments: [CallArgument], signature: FunctionSignature) -> [Bool] {
+        arguments.enumerated().map { index, argument in
+            if argument.isSpread { return true }
+            guard argument.label != nil,
+                  let parameter = parameterMapping[index],
+                  signature.valueParameterIsVararg.indices.contains(parameter)
+            else { return false }
+            return signature.valueParameterIsVararg[parameter]
+        }
     }
 }
