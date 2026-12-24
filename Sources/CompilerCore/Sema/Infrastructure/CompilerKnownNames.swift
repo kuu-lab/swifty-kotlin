@@ -562,7 +562,6 @@ package struct KnownCompilerNames {
     let associateTo: InternedString
     let mapKeysTo: InternedString
     let mapValuesTo: InternedString
-    let onEachIndexed: InternedString
     let pair: InternedString
     let iterable: InternedString
     let comparator: InternedString
@@ -587,7 +586,6 @@ package struct KnownCompilerNames {
     let yield: InternedString
     let yieldAll: InternedString
     let comparisons: InternedString
-    let catchName: InternedString
     let mapMember: InternedString
     let cancel: InternedString
     let join: InternedString
@@ -1280,7 +1278,6 @@ package struct KnownCompilerNames {
         initMember = interner.intern("init")
         underscore = interner.intern("_")
         bufferedReader = interner.intern("BufferedReader")
-        catchName = interner.intern("catch")
         mapMember = interner.intern("map")
         cancel = interner.intern("cancel")
         join = interner.intern("join")
@@ -1508,7 +1505,6 @@ package struct KnownCompilerNames {
             "asSequence",
             "toList",
             "toCollection",
-            "reversed",
             "sorted",
             "shuffled",
             "distinctBy",
@@ -1541,7 +1537,6 @@ package struct KnownCompilerNames {
             "clear",
         ].map { interner.intern($0) })
         mapOnlyMembers = Set([
-            "containsKey",
         ].map { interner.intern($0) })
         // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
         // by the legacy collection-member fallback. This is `collectionMembers`
@@ -1555,8 +1550,6 @@ package struct KnownCompilerNames {
         mapMembers = Set([
             "iterator",
             "filter",
-            "getOrElse",
-            "containsKey",
             "getOrPut",
             "putAll",
         ].map { interner.intern($0) })
@@ -1567,7 +1560,6 @@ package struct KnownCompilerNames {
             "reduceTo",
             "zip",
             "toList",
-            "reversed",
             "asReversed",
             "sorted",
             "distinctBy",
@@ -1609,7 +1601,6 @@ package struct KnownCompilerNames {
             "sortedDescending",
             "sortedWith",
             "shuffled",
-            "reversed",
             "asReversed",
             "distinctBy",
         ].map { interner.intern($0) })
@@ -1667,8 +1658,6 @@ package struct KnownCompilerNames {
             "toString",
         ].map { interner.intern($0) })
         collectionHOFNames = Set([
-            "map",
-            "mapNotNull",
             "forEach",
             "flatMap",
             "flatMapIndexed",
@@ -1685,8 +1674,6 @@ package struct KnownCompilerNames {
             "reduceIndexedOrNull",
             "sortedBy",
             "count",
-            "associateByTo",
-            "groupByTo",
             "filterTo",
             "filterNotTo",
             "mapTo",
@@ -1699,7 +1686,6 @@ package struct KnownCompilerNames {
             "filterNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
-            "onEachIndexed",
             "sumOf",
             "sumBy",
             "sumByDouble",
@@ -1721,7 +1707,6 @@ package struct KnownCompilerNames {
             "zipWithNext",
             "sum",
             "average",
-            "reversed",
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
@@ -1731,10 +1716,8 @@ package struct KnownCompilerNames {
             "collect",
         ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
-            "mapNotNull",
             "flatMap",
             "contains",
-            "onEachIndexed",
             "maxBy",
             "minBy",
             "maxByOrNull",
@@ -1867,7 +1850,6 @@ package struct KnownCompilerNames {
             "asIterable",
             "constrainOnce",
             "onEach",
-            "onEachIndexed",
             "take",
             "takeLast",
             "takeWhile",
@@ -1967,7 +1949,6 @@ package struct KnownCompilerNames {
             "mapNotNull",
             "filterIndexed",
             "onEach",
-            "onEachIndexed",
             "ifEmpty",
             "flatMap",
             "flatMapIndexed",
@@ -2003,11 +1984,9 @@ package struct KnownCompilerNames {
             "collectLatest",
             "first",
             "single",
-            "transform",
             "flatMapConcat",
             "flatMapMerge",
             "flatMapLatest",
-            "catch",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",
@@ -2015,7 +1994,6 @@ package struct KnownCompilerNames {
             "take",
             "collect",
             "single",
-            "catch",
         ].map { interner.intern($0) })
         use = interner.intern("use")
         usePinned = interner.intern("usePinned")
@@ -2159,7 +2137,6 @@ package struct KnownCompilerNames {
         associateTo = interner.intern("associateTo")
         mapKeysTo = interner.intern("mapKeysTo")
         mapValuesTo = interner.intern("mapValuesTo")
-        onEachIndexed = interner.intern("onEachIndexed")
         arrayFactoryFunctionNames = Set([
             "arrayOf",
             "emptyArray",

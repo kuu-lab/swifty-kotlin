@@ -7,12 +7,14 @@ import kotlin.experimental.ExperimentalTypeInference
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
+import kotlin.properties.Delegates
 import kotlin.reflect.KMutableProperty
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.findAnnotations
 import kotlin.jvm.JvmRepeatable
+import kotlin.properties.ReadWriteProperty
 
 private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) {
     val text = item.toString()
@@ -426,6 +428,126 @@ private fun caseOwnedAbstractClassesCovariantBridgesAndInterfaceSuper() {
     println(inherited.current.number())
 }
 
+interface Counter { var value: Int; fun next(step: Int = 1): Int; fun twice(): Int = next(2) }
+class Store(override var value: Int): Counter { override fun next(step: Int): Int { value += step; return value } }
+class OwnedM10CounterForward(var target: Counter): Counter by target
+class Override(target: Counter): Counter by target { override fun next(step: Int): Int = step * 10 }
+object Global: Counter by Store(20)
+class AnonymousDelegate: Counter by (object: Counter by Store(50) {}) { fun read(): Int = value }
+private fun caseOwnedM10ClassDelegationAndOverrides() {
+    val store = Store(10)
+    val forward = OwnedM10CounterForward(store)
+    println(forward.next()); forward.value = 30; println(store.value)
+    forward.target = Store(100)
+    println(forward.twice()); println(forward.value)
+    val override = Override(store)
+    println(override.next(3)); println(override.twice())
+    println(Global.next())
+    val anonymous: Counter = object: Counter by Store(40) {}
+    println(anonymous.next())
+    val captured: Counter = object: Counter by store {}
+    println(captured.next()); println(AnonymousDelegate().read())
+}
+
+fun mark(n: Int): Int { println(n); return n }
+interface I { fun read(): Int }
+class Impl(val n: Int): I { override fun read(): Int = n }
+open class Base { init { println(1) } }
+class Wrapper: Base(), I by Impl(mark(2)) {
+    val value: Int by lazy { mark(5) }
+    val initial = mark(3)
+    init { println(4) }
+}
+private fun caseOwnedM10StandardDelegatesAndInitializationOrder() {
+    val wrapper = Wrapper(); println(wrapper.read()); println(wrapper.value); println(wrapper.value)
+    var observed: Int by Delegates.observable(1) { p, old, new -> println(p.name); println(old); println(new) }
+    observed = 2; println(observed)
+    var accepted: Int by Delegates.vetoable(10) { p, old, new -> new > old }
+    accepted = 5; println(accepted); accepted = 20; println(accepted)
+    var required: String by Delegates.notNull()
+    try { println(required) } catch (e: IllegalStateException) { println("missing") }
+    required = "ready"; println(required)
+}
+
+interface Operation { operator fun invoke(n: Int = 21): Int }
+class OwnedM10OperationImplementation: Operation { override fun invoke(n: Int): Int = n * 2 }
+class OwnedM10OperationForward(delegate: Operation): Operation by delegate
+class Immediate: Lazy<Int> {
+    override val value: Int get() = 42
+    override fun isInitialized(): Boolean = true
+}
+class LazyForward(delegate: Lazy<Int>): Lazy<Int> by delegate
+private fun caseOwnedM10DelegatedInvokeAndLazyInterfaceBridges() {
+    val operation = OwnedM10OperationForward(OwnedM10OperationImplementation())
+    println(operation()); println(OwnedM10OperationForward(OwnedM10OperationImplementation())(20))
+    val direct: Lazy<Int> = Immediate()
+    println(direct.value)
+    val forwarded: Lazy<Int> = LazyForward(direct)
+    println(forwarded.value); println(forwarded.isInitialized())
+    val delegated: Int by Immediate(); println(delegated)
+}
+
+var calls = 0
+val ownedLazyTop: Int by lazy { calls += 1; 10 }
+class LazyBox(val seed: Int) { val value: Int by lazy { calls += 1; seed * 2 } }
+private fun caseOwnedM10LazyInitializationAndRetry() {
+    println(calls); println(ownedLazyTop); println(ownedLazyTop); println(calls)
+    val first = LazyBox(5); val second = LazyBox(7)
+    println(first.value); println(first.value); println(second.value); println(calls)
+    var attempts = 0
+    val retry by lazy(LazyThreadSafetyMode.NONE) { attempts += 1; if (attempts == 1) throw IllegalStateException("retry"); 42 }
+    try { println(retry) } catch (e: IllegalStateException) { println(e.message) }
+    println(retry); println(retry); println(attempts)
+    val nullable: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { calls += 1; null }
+    println(nullable); println(nullable); println(calls)
+    val state = lazy(lock = null) { 8 }
+    println(state.isInitialized()); println(state.value); println(state.isInitialized())
+}
+
+interface Cell<T> { var value: T; fun exchange(next: T): T; fun <R> identity(value: R): R = value }
+class IntCell(override var value: Int): Cell<Int> {
+    override fun exchange(next: Int): Int { val old = value; value = next; return old }
+}
+class Relay(delegate: Cell<Int>): Cell<Int> by delegate
+class Standard: ReadWriteProperty<Any?, Int> {
+    private var stored = 4
+    override operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = stored
+    override operator fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) { stored = value }
+}
+class ExtensionDelegate<T>(var stored: T)
+operator fun <T> ExtensionDelegate<T>.getValue(thisRef: Any?, property: KProperty<*>): T = stored
+operator fun <T> ExtensionDelegate<T>.setValue(thisRef: Any?, property: KProperty<*>, value: T) { stored = value }
+class Holder { var member: Int by Standard() }
+private fun caseOwnedM10GenericClassDelegationAndPropertyOperators() {
+    val relay = Relay(IntCell(10))
+    val cell: Cell<Int> = relay
+    println(cell.exchange(20)); println(relay.value); relay.value = 30; println(cell.value)
+    println(relay.identity("generic"))
+    val h = Holder(); println(h.member); h.member = 8; println(h.member)
+    var x: Int by ExtensionDelegate(3)
+    x += 5; println(x)
+}
+
+interface Extensions { fun Int.doubled(): Int }
+class Implementation: Extensions { override fun Int.doubled(): Int = this * 2 }
+class Forward(delegate: Extensions): Extensions by delegate { fun run(): Int = 21.doubled() }
+class Delegate(val value: Int)
+class Owner {
+    operator fun Delegate.getValue(thisRef: Owner, p: KProperty<*>): Int = value
+    val number: Int by Delegate(42)
+}
+var computed: Int = 1
+    get() = field + 1
+    private set(value) { field += value }
+private fun caseOwnedM10MemberExtensionDelegationAndNamedFactories() {
+    println(Forward(Implementation()).run()); println(Owner().number)
+    var observed: Int by Delegates.observable(onChange = { p, old, new -> println(new) }, initialValue = 1)
+    observed = 2; println(observed)
+    var limited: Int by Delegates.vetoable(onChange = { p, old, new -> new > old }, initialValue = 10)
+    limited = 5; println(limited)
+    computed = 3; println(computed)
+}
+
 fun main() {
     println("[annotated_function_parameters]")
     caseAnnotatedFunctionParameters()
@@ -467,4 +589,16 @@ fun main() {
     caseOwnedInitializationOrderCustomAccessorsAndConstructorChains()
     println("[owned_abstract_classes_covariant_bridges_and_interface_super]")
     caseOwnedAbstractClassesCovariantBridgesAndInterfaceSuper()
+    println("[owned_m10_class_delegation_and_overrides]")
+    caseOwnedM10ClassDelegationAndOverrides()
+    println("[owned_m10_standard_delegates_and_initialization_order]")
+    caseOwnedM10StandardDelegatesAndInitializationOrder()
+    println("[owned_m10_delegated_invoke_and_lazy_interface_bridges]")
+    caseOwnedM10DelegatedInvokeAndLazyInterfaceBridges()
+    println("[owned_m10_lazy_initialization_and_retry]")
+    caseOwnedM10LazyInitializationAndRetry()
+    println("[owned_m10_generic_class_delegation_and_property_operators]")
+    caseOwnedM10GenericClassDelegationAndPropertyOperators()
+    println("[owned_m10_member_extension_delegation_and_named_factories]")
+    caseOwnedM10MemberExtensionDelegationAndNamedFactories()
 }

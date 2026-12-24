@@ -400,8 +400,6 @@ extension CallTypeChecker {
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferFilterNotNullToSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferBinarySearchLambdaSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
         if let inferredType = flow.inferGenericOnEachSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferCollectionHOFSpecial(locals: &locals) { return inferredType }
@@ -466,7 +464,6 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["transform", "catch"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,

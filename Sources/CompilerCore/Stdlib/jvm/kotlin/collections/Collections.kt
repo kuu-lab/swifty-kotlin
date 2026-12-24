@@ -1,6 +1,5 @@
 package kotlin.collections
 
-import kotlin.jvm.internal.__jvmAddAllCollection
 import kotlin.jvm.internal.__jvmRemoveAllCollection
 import kotlin.jvm.internal.__jvmReverseOrder
 import kotlin.jvm.internal.__jvmSortListWithComparator
@@ -62,14 +61,6 @@ public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
     return result
 }
 
-public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        for (nestedElement in element) result.add(nestedElement)
-    }
-    return result
-}
-
 public fun <T> List<T>.takeLast(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return emptyList<T>()
@@ -119,13 +110,6 @@ public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
     }
     return result
 }
-public fun <T> Iterable<T>.asSequence(): kotlin.sequences.Sequence<T> {
-    val source = this
-    return object: kotlin.sequences.Sequence<T> {
-        override fun iterator(): Iterator<T> = source.iterator()
-    }
-}
-
 public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
 
 public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
@@ -154,26 +138,6 @@ public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? = last
 public inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNull(predicate)
 
 public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
-
-public fun Collection<Boolean>.toBooleanArray(): BooleanArray {
-    val result = BooleanArray(size)
-    var index = 0
-    for (value in this) {
-        result[index] = value
-        index += 1
-    }
-    return result
-}
-
-public fun Collection<Int>.toIntArray(): IntArray {
-    val result = IntArray(size)
-    var index = 0
-    for (value in this) {
-        result[index] = value
-        index += 1
-    }
-    return result
-}
 
 public inline fun <T> Iterable<T>.single(predicate: (T) -> Boolean): T {
     if (this is List<*>) return (this as List<T>).single(predicate)
@@ -235,12 +199,6 @@ public inline fun <T> List<T>.singleOrNull(predicate: (T) -> Boolean): T? {
 
 fun <T> collectionSizeOrDefault(value: Iterable<T>, defaultValue: Int): Int = if (value is Collection<*>) value.size else defaultValue
 fun <T> collectionSizeOrNull(value: Iterable<T>): Int? = if (value is Collection<*>) value.size else null
-fun <T> MutableCollection<in T>.addAll(elements: Iterable<T>): Boolean {
-    if (elements is Collection<*>) return __jvmAddAllCollection(this, elements as Collection<T>)
-    var changed = false
-    for (element in elements) if (this.add(element)) changed = true
-    return changed
-}
 
 public fun <T> arrayListOf(vararg elements: T): java.util.ArrayList<T> {
     val result = __jvmNewArrayList<T>()
@@ -325,12 +283,6 @@ public operator fun <T> Iterable<T>.minus(elements: kotlin.sequences.Sequence<T>
     return result
 }
 
-public fun <T> MutableCollection<in T>.addAll(elements: Array<out T>): Boolean = __jvmAddAllCollection(this, __jvmArrayList(elements))
-public fun <T> MutableCollection<in T>.addAll(elements: kotlin.sequences.Sequence<T>): Boolean {
-    var changed = false
-    for (element in elements) if (this.add(element)) changed = true
-    return changed
-}
 public fun <T> MutableList<T>.removeAll(predicate: (T) -> Boolean): Boolean {
     val list: MutableList<T> = this
     if (this !is java.util.RandomAccess) return (this as MutableIterable<T>).removeAll(predicate)
@@ -385,27 +337,6 @@ public fun <T> MutableCollection<in T>.retainAll(elements: kotlin.sequences.Sequ
 }
 
 public fun <T> List<T>.asReversed(): List<T> = ReversedListView(this)
-
-public fun Collection<Byte>.toByteArray(): ByteArray {
-    val array = ByteArray(size)
-    var index = 0
-    for (element in this) array[index++] = element
-    return array
-}
-
-public fun Collection<Float>.toFloatArray(): FloatArray {
-    val array = FloatArray(size)
-    var index = 0
-    for (element in this) array[index++] = element
-    return array
-}
-
-public fun Collection<Long>.toLongArray(): LongArray {
-    val array = LongArray(size)
-    var index = 0
-    for (element in this) array[index++] = element
-    return array
-}
 
 private class ReversedListView<T>(private val source: List<T>) : AbstractList<T>() {
     override val size: Int get() = source.size

@@ -38,15 +38,6 @@ public inline fun <K, V, R> Map<out K, V>.map(transform: (Map.Entry<K, V>) -> R)
     return result
 }
 
-public fun <K, V, R : Any> Map<K, V>.mapNotNull(transform: (Map.Entry<K, V>) -> R?): List<R> {
-    val result = mutableListOf<R>()
-    for (entry in this.entries) {
-        val value = transform(entry)
-        if (value != null) result.add(value)
-    }
-    return result
-}
-
 public inline fun <K, V, R> Map<K, V>.flatMap(transform: (Map.Entry<K, V>) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     for (entry in this.entries) {

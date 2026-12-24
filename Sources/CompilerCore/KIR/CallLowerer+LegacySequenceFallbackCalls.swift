@@ -120,8 +120,6 @@ extension CallLowerer {
             let toListID = interner.intern("toList")
             let firstID = interner.intern("first")
             let lastOrNullID = interner.intern("lastOrNull")
-            let toMutableListID = interner.intern("toMutableList")
-            let toSortedSetID = interner.intern("toSortedSet")
 
             let seqFirstCallee = interner.intern("kk_sequence_first")
             let seqLastOrNullCallee = interner.intern("kk_sequence_lastOrNull")
@@ -136,13 +134,6 @@ extension CallLowerer {
                 seqFirstCallee
             case lastOrNullID:
                 seqLastOrNullCallee
-            case toMutableListID:
-                toMutableListRuntimeCalleeForSequenceOrIterableFallback(
-                    useIterableFallback: useIterableRuntimeForTerminalFallback,
-                    interner: interner
-                )
-            case toSortedSetID:
-                interner.intern("kk_sequence_toSortedSet")
             default:
                 nil
             }
