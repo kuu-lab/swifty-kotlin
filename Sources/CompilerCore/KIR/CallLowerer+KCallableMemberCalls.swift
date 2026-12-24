@@ -20,7 +20,10 @@ extension CallLowerer {
         if case let .functionType(functionType) = sema.types.kind(of: nonNullType) {
             return functionType.isCallableReference
         }
-        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
+        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema),
+              symbol.fqName.count == 3,
+              symbol.fqName[0] == interner.intern("kotlin"),
+              symbol.fqName[1] == interner.intern("reflect") else {
             return false
         }
         let resolvedName = interner.resolve(symbol.name)
@@ -126,6 +129,9 @@ extension CallLowerer {
         let nonNullType = sema.types.makeNonNullable(receiverType)
         if let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema)
         {
+            guard symbol.fqName.count == 3,
+                  symbol.fqName[0] == interner.intern("kotlin"),
+                  symbol.fqName[1] == interner.intern("reflect") else { return false }
             let resolvedName = interner.resolve(symbol.name)
             return isKFunctionFamilyInterfaceName(resolvedName)
                 || resolvedName == "KCallable"
@@ -162,6 +168,14 @@ extension CallLowerer {
     ) -> KIRExprID? {
         let calleeStr = interner.resolve(calleeName)
         guard let runtimeFunc = Self.kFunctionMemberMap[calleeStr] else { return nil }
+        // This map describes reflective property access, never a real
+        // selected source function sharing the property name.
+        if let selected = sema.bindings.callBindings[exprID]?.chosenCallee,
+           sema.symbols.symbol(selected)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(selected),
+           !sema.symbols.isSyntheticStubSymbol(selected) {
+            return nil
+        }
         if let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
            sema.symbols.isSourceBackedSymbol(propertySymbol)
         {
