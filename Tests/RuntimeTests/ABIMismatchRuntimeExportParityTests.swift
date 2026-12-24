@@ -156,6 +156,32 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testMutexAndSemaphoreNonblockingStateOperationsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_mutex_create",
+            "__kk_mutex_tryLock",
+            "__kk_mutex_isLocked",
+            "__kk_mutex_holdsLock",
+            "__kk_semaphore_tryAcquire",
+            "__kk_semaphore_availablePermits",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        for name in ["__kk_mutex_tryLock_owner", "__kk_mutex_unlock_owner", "kk_semaphore_release"] {
+            let checked = try #require(RuntimeABISpec.byName[name])
+            #expect(checked.isThrowing)
+            let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+        }
+    }
+
+    @Test
     func testRawNumericOperationsHaveNoThrownResultChannel() throws {
         let names = [
             "kk_float_to_bits", "kk_bits_to_float", "kk_double_to_bits", "kk_bits_to_double",
