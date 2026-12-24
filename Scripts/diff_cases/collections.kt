@@ -6522,6 +6522,31 @@ private fun caseMigratedDeferredStdlibInline() {
     println(run { 7 })
 }
 
+private class DeclaredIteratorSet(private val backing: Set<Int>, private val fail: Boolean = false) : Set<Int> by backing {
+    override fun iterator(): Iterator<Int> {
+        if (fail) throw IllegalStateException("custom iterator")
+        return listOf(9, 7).iterator()
+    }
+}
+
+private fun declaredSetIteratorValues(set: Set<Int>): List<Int> {
+    val cursor = set.iterator()
+    val result = mutableListOf<Int>()
+    while (cursor.hasNext()) result.add(cursor.next())
+    return result
+}
+
+private fun caseDeclaredSetIterator() {
+    println(declaredSetIteratorValues(setOf(1, 2, 3)))
+    println(declaredSetIteratorValues(emptySet<Int>()))
+    println(declaredSetIteratorValues(DeclaredIteratorSet(setOf(1, 2))))
+    try {
+        declaredSetIteratorValues(DeclaredIteratorSet(setOf(1), true))
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
 fun main() {
     println("[migrated_deferred_stdlib_inline]")
     caseMigratedDeferredStdlibInline()
@@ -6540,6 +6565,8 @@ fun main() {
     caseExplicitCollectionArguments()
     println("[explicit_iterator_arguments]")
     caseExplicitIteratorArguments()
+    println("[declared_set_iterator]")
+    caseDeclaredSetIterator()
     println("[declared_map_entries_getter]")
     caseDeclaredMapEntriesGetter()
     println("[declared_map_size_getter]")
