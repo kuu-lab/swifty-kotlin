@@ -2,7 +2,7 @@ import Foundation
 
 package enum JVMStdlibCatalog {
     private static let rangeFunctionIdentifiers: Set<String> = ["reversed", "step", "contains", "all"]
-    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "CharRange", "IntProgression", "CharProgression"]
+    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "LongRange", "CharRange", "IntProgression", "LongProgression", "CharProgression"]
 
     struct Manifest: Decodable, Sendable {
         let schemaVersion: Int
@@ -45,6 +45,17 @@ package enum JVMStdlibCatalog {
     static func read(_ path: String, commonSource: Bool = false) throws -> Data {
         guard !path.hasPrefix("/"), !path.split(separator: "/").contains("..") else { throw JVMFrontendError(message: "Invalid JVM stdlib resource path.") }
         return try Data(contentsOf: resourceRoot().appendingPathComponent(commonSource ? path : "jvm/" + path))
+    }
+
+    static func readDeclaration(_ declaration: Declaration) throws -> Data {
+        let source = try read(declaration.path, commonSource: declaration.commonSource == true)
+        guard declaration.path.hasSuffix(BundledStdlibTemplate.fileSuffix) else { return source }
+        let expanded = try BundledStdlibTemplate.expand(source, at: declaration.path)
+        // Each JVM manifest entry owns one virtual path and one facade.
+        guard expanded.count == 1, let expansion = expanded.first else {
+            throw JVMFrontendError(message: "JVM declaration template must expand to one source: " + declaration.path)
+        }
+        return expansion.contents
     }
 
     package static func runtimeSourceFingerprint() throws -> String {
@@ -95,7 +106,7 @@ package enum JVMStdlibCatalog {
             }
             if let identifiers = declaration.consumerIdentifiers,
                !ctx.options.stdlibOnly, identifiers.isDisjoint(with: referencedIdentifiers) { continue }
-            var source = try read(declaration.path, commonSource: declaration.commonSource == true)
+            var source = try readDeclaration(declaration)
             if !ctx.options.stdlibOnly, let extra = declaration.appendForConsumers {
                 let content = String(decoding: try read(extra), as: UTF8.self)
                 source.append(Data(content.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().joined(separator: "\n").utf8))
@@ -123,7 +134,6 @@ package enum JVMStdlibCatalog {
     private static func isKotlinPathDeclaration(_ path: String) -> Bool {
         path.hasPrefix("kotlin/io/path/")
             || path == "declarations/KotlinIoPath.kt"
-            || path == "declarations/PathPredicates.kt"
     }
 
     private static func sourceReferences(to identifiers: Set<String>, in ctx: CompilationContext) -> Set<String> {
@@ -142,7 +152,7 @@ package enum JVMStdlibCatalog {
             var hasMembershipOperator = false
             var beginsForHeader = false
             var forHeaderParentheses: [Bool] = []
-            var hasCharacterRangeOperator = false
+            var literalRangeTypes: Set<String> = []
             let tokens = lexer.lexAll()
             for (index, token) in tokens.enumerated() {
                 switch token.kind {
@@ -165,8 +175,13 @@ package enum JVMStdlibCatalog {
                     beginsForHeader = false
                 case .symbol(.dotDot), .symbol(.dotDotLt):
                     if identifiers.contains("rangeTo") { fileReferences.insert("rangeTo") }
-                    if index > 0, case .charLiteral = tokens[index - 1].kind {
-                        hasCharacterRangeOperator = true
+                    let operands = [index - 1, index + 1].filter(tokens.indices.contains)
+                    for operand in operands {
+                        switch tokens[operand].kind {
+                        case .charLiteral: literalRangeTypes.insert("CharRange")
+                        case .longLiteral: literalRangeTypes.insert("LongRange")
+                        default: break
+                        }
                     }
                     beginsForHeader = false
                 default:
@@ -180,8 +195,8 @@ package enum JVMStdlibCatalog {
             ) != nil
             let usesDescendingRangeFunctions = hasDescendingRange
                 && (!fileReferences.isDisjoint(with: rangeFunctionIdentifiers) || hasMembershipOperator)
-            if hasCharacterRangeOperator && fileReferences.contains("step") && identifiers.contains("CharRange") {
-                fileReferences.insert("CharRange")
+            if !fileReferences.isDisjoint(with: rangeFunctionIdentifiers) {
+                fileReferences.formUnion(literalRangeTypes.intersection(identifiers))
             }
             let hasRangeContext = hasRangeType || hasKotlinRangesImport || usesDescendingRangeFunctions
                 || fileReferences.contains("rangeTo")
