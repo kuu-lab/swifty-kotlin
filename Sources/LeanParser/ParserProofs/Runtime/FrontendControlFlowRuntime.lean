@@ -346,6 +346,20 @@ def dispatchControlFlowBodyFrom (kind : UInt8) : UInt8 :=
 
 end TypeArguments.FFI
 
+namespace ParserProofs.Runtime.ParserControlFlowBody
+
+structure Input where
+  kind : UInt8
+
+structure Result where
+  dispatch : UInt8
+
+-- @describe scalar ParserProofs.Runtime.ParserControlFlowBody.run
+def run (input : Input) : Result :=
+  ⟨TypeArguments.FFI.dispatchControlFlowBodyFrom input.kind⟩
+
+end ParserProofs.Runtime.ParserControlFlowBody
+
 -- Original module: ParserProofs.Runtime.ControlFlowStatementEnd
 
 namespace ParserProofs.Runtime.ControlFlowStatementEnd
