@@ -57,8 +57,8 @@ private def collectFast (request : Request) : Array UInt64 := Id.run do
     output := output.push user.symbol
   for source in request.sourceCandidates do
     let signatureSuppressed :=
-      request.shadowedSignatureArity > 0 &&
-        source.parameterTypes.size == request.shadowedSignatureArity &&
+      ParserProofs.ArraySourceBackedCandidates.signatureArityCanShadow
+        request.shadowedSignatureArity source.parameterTypes.size &&
         source.labelMatches &&
         !source.hasTypeParameters &&
         !source.hasVararg &&
