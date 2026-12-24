@@ -1300,6 +1300,20 @@ private fun case_iterable_reversed_snapshot() {
     println(listOf("only").reversed().joinToString(","))
 }
 
+private fun caseArrayToHashSet() {
+    val values = arrayOf("b", null, "a", "b")
+    val set: java.util.HashSet<String?> = values.toHashSet()
+    println("${set.size}:${set.contains("a")}:${set.contains("b")}:${set.contains(null)}")
+    values[0] = "changed"
+    set.add("extra")
+    println("${set.size}:${set.contains("changed")}:${values.contains("extra")}")
+    val empty: HashSet<String?> = emptyArray<String?>().toHashSet()
+    empty.add(null)
+    println("${empty.size}:${empty.contains(null)}")
+    val singleton = arrayOf("x").toHashSet()
+    println("${singleton.remove("x")}:${singleton.isEmpty()}")
+}
+
 private fun case_iterable_set_conversions() {
     val values: Iterable<String?> = listOf("b", null, "a", "b", null, "c")
     println(values.toSet().joinToString(","))
@@ -2456,6 +2470,8 @@ fun main() {
     case_list_to_map()
     println("[iterable_reversed_snapshot]")
     case_iterable_reversed_snapshot()
+    println("[array_to_hash_set]")
+    caseArrayToHashSet()
     println("[iterable_set_conversions]")
     case_iterable_set_conversions()
     println("[declared_map_transform_destinations]")

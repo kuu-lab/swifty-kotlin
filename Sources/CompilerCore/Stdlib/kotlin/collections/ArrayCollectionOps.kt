@@ -54,8 +54,6 @@ public fun <T> Array<out T>.minusElement(element: T): List<T> = asList().minusEl
 
 public fun <T> Array<out T>.toSet(): Set<T> = asIterable().toSet()
 
-public fun <T> Array<out T>.toHashSet(): HashSet<T> = asIterable().toHashSet()
-
 public fun <T> Array<out T>.toMutableSet(): MutableSet<T> = asIterable().toMutableSet()
 
 @Suppress("UNCHECKED_CAST")
