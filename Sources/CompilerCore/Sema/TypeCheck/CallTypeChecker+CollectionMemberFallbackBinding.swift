@@ -320,7 +320,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        if args.isEmpty, hasApplicableScopedZeroParameterExtension(
+        if args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
             callID: id, named: calleeName, receiverType: receiverType, safeCall: safeCall, ctx: ctx
         ) {
             // The applicable declaration must go through ordinary resolution;
@@ -479,8 +479,7 @@ extension CallTypeChecker {
             isSequenceReceiver: isSequenceReceiver,
             // Real Kotlin declares a covariant `iterator(): MutableIterator<E>`
             // override on MutableIterable/MutableCollection (inherited by
-            // MutableList/MutableSet) and `subList(...): MutableList<E>` on
-            // MutableList. This fallback binds ahead of the normal overload
+            // MutableList/MutableSet). This fallback binds ahead of the normal overload
             // resolver for these well-known members (see the `!hasSourceBackedCandidate`
             // short-circuit in CallTypeChecker+MemberCallInferenceRegularResolution.swift),
             // so it must report the mutable-aware type itself.
@@ -934,7 +933,7 @@ extension CallTypeChecker {
         return mapping
     }
 
-    func hasApplicableScopedZeroParameterExtension(
+    func hasApplicableScopedExtensionWithNoArguments(
         callID: ExprID,
         named name: InternedString,
         receiverType: TypeID,
@@ -959,11 +958,8 @@ extension CallTypeChecker {
                 && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
                 && isScopeExtensionCandidate(candidate, ctx: ctx)
         }
-        func isOrdinaryZeroParameter(_ candidate: SymbolID) -> Bool {
-            guard let symbol = ctx.cachedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty
-            else { return false }
+        func isOrdinaryDeclaration(_ candidate: SymbolID) -> Bool {
+            guard let symbol = ctx.cachedSymbol(candidate) else { return false }
             if let source = symbol.declSite, driver.sourceManager?.origin(of: source.start.file) == .user {
                 return true
             }
@@ -971,14 +967,16 @@ extension CallTypeChecker {
                 && !sema.symbols.isImportedStdlibSymbol(candidate)
                 && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
         }
-        guard candidates.contains(where: isOrdinaryZeroParameter) else { return false }
+        guard candidates.contains(where: isOrdinaryDeclaration) else { return false }
+        // The resolver decides whether all parameters can be omitted; an
+        // empty call can still invoke a declaration with defaults or varargs.
         let call = CallExpr(range: range, calleeName: name, args: [], explicitTypeArgs: [])
         let viable = Set(ctx.resolver.probeCall(
             candidates: candidates, call: call, expectedType: nil,
             implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema
         ).viableCandidates.map(\.symbol))
         let nearest = ctx.valueScopeLookup(name, matching: viable.contains).matches
-        return !nearest.isEmpty && nearest.allSatisfy(isOrdinaryZeroParameter)
+        return !nearest.isEmpty && nearest.allSatisfy(isOrdinaryDeclaration)
     }
 
     private func resolveCollectionFallbackCallee(

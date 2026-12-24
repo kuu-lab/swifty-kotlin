@@ -120,8 +120,6 @@ extension CallTypeChecker {
         let resultType: TypeID? = switch (calleeName, args.count) {
         case (knownNames.matches, 1):
             sema.types.booleanType
-        case (knownNames.split, 1):
-            listStringType
         default:
             nil
         }
@@ -130,7 +128,7 @@ extension CallTypeChecker {
         }
 
         if args.indices.contains(0), let regexType {
-            let expectedType = calleeName == knownNames.matches || calleeName == knownNames.split
+            let expectedType = calleeName == knownNames.matches
                 ? regexType
                 : nil
             if let expectedType {

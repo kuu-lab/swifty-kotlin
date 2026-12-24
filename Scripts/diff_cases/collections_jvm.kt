@@ -981,6 +981,21 @@ private fun case_list_to_map() {
     println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
 }
 
+private fun case_iterable_set_conversions() {
+    val values: Iterable<String?> = listOf("b", null, "a", "b", null, "c")
+    println(values.toSet().joinToString(","))
+    println(values.distinct().joinToString(","))
+    val mutable = values.toMutableSet()
+    mutable.remove("b")
+    mutable.add("last")
+    println(mutable.joinToString(","))
+    println(values.toHashSet().contains(null))
+    println(values.toHashSet().size)
+    println(values.toSet().joinToString(","))
+    println(emptyList<Int>().toSet().size)
+    println(listOf("one").toSet().joinToString(","))
+}
+
 private fun case_list_transforms() {
     val list = listOf(3, 1, 2, 1)
     println(list.take(3))
@@ -1026,6 +1041,29 @@ private fun case_list_unzip() {
     val short = listOf("x", "y")
     println(long.zip(short))
 
+}
+
+private fun case_unzip_array_iterable_sequence() {
+    val array = arrayOf<Pair<Int, String?>>(Pair(3, "a"), Pair(1, null), Pair(3, "b"))
+    val projected: Array<out Pair<Int, String?>> = array
+    val split: Pair<List<Int>, List<String?>> = projected.unzip()
+    array[0] = Pair(9, "replacement")
+    println(split)
+    println(emptyArray<Pair<Int, String?>>().unzip())
+
+    val list = listOf<Pair<Int, String?>>(Pair(2, null), Pair(2, "x"))
+    val iterable: Iterable<Pair<Int, String?>> = list
+    println(iterable.unzip())
+    println(list.unzip())
+
+    var visits = 0
+    val sequence = sequenceOf(Pair(7, "s"), Pair(8, "t")).map { element ->
+        visits += 1
+        element
+    }.constrainOnce()
+    val separated = sequence.unzip()
+    println(visits)
+    println(separated)
 }
 
 private fun case_list_zip() {
@@ -1478,6 +1516,8 @@ fun main() {
     caseMapOperatorShadowing()
     println("[list_to_map]")
     case_list_to_map()
+    println("[iterable_set_conversions]")
+    case_iterable_set_conversions()
     println("[declared_map_transform_destinations]")
     caseDeclaredMapTransformDestinations()
     println("[list_transforms]")
@@ -1490,6 +1530,8 @@ fun main() {
     case_map_sequence_view()
     println("[list_unzip]")
     case_list_unzip()
+    println("[unzip_array_iterable_sequence]")
+    case_unzip_array_iterable_sequence()
     println("[list_zip]")
     case_list_zip()
 }
