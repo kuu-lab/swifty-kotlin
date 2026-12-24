@@ -26,6 +26,27 @@ struct KClassInvariantReceiverTests {
         #expect(calls.count == 3)
     }
 
+    @Test func javaPropertyUsesTheApplicableExtensionGetter() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        class Model
+        val KClass<Model>.java: String get() = "user property"
+        fun literal(): String = Model::class.java
+        fun typed(type: KClass<Model>): String = type.java
+        fun safe(type: KClass<Model>?): String? = type?.java
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let file = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(0)))
+        let property = try #require(sema.symbols.lookup(fqName: ["sample", "java"].map(ctx.interner.intern)))
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        let calls = sema.bindings.callBindings.filter { expression, binding in
+            ast.arena.exprRange(expression)?.start.file == file && binding.chosenCallee == getter
+        }
+        #expect(calls.count == 3)
+    }
+
     private static let arguments = ["Int", "Any", "out Any", "in Int", "*"]
     // Kotlin/JVM 2.3.10: row = actual argument, column = required argument.
     private static let accepted = [
@@ -311,6 +332,28 @@ struct KClassInvariantReceiverTests {
 
 @Suite
 struct KClassIsInstanceTests {
+    @Test func classHandlesAndUserExtensionsUseTheirDeclaredArgumentMappings() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        fun KClass<*>.isInstance(marker: String, count: Int): String = marker
+        fun literal(): Boolean = Int::class.isInstance(value = 42)
+        fun typed(k: KClass<*>): Boolean = k.isInstance(value = null)
+        fun safe(k: KClass<*>?): Boolean? = k?.isInstance(value = 42)
+        fun extensionCall(): String = Int::class.isInstance(count = 2, marker = "user")
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let member = ["kotlin", "reflect", "KClass", "isInstance"].map(ctx.interner.intern)
+        let user = ["sample", "isInstance"].map(ctx.interner.intern)
+        let bindings = sema.bindings.callBindings.values
+        let memberCalls = bindings.filter { sema.symbols.symbol($0.chosenCallee)?.fqName == member }
+        #expect(memberCalls.count == 3)
+        #expect(memberCalls.allSatisfy { $0.parameterMapping == [0: 0] })
+        let extensionCall = try #require(bindings.first { sema.symbols.symbol($0.chosenCallee)?.fqName == user })
+        #expect(extensionCall.parameterMapping == [0: 1, 1: 0])
+    }
+
     @Test func starReceiverIssue1988() throws {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KClass

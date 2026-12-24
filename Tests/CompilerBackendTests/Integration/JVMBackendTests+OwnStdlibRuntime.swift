@@ -107,9 +107,9 @@ extension JVMBackendTests {
             """
             try source.write(to: root.appendingPathComponent("JavaMapFilter.java"), atomically: true, encoding: .utf8)
             let compilation = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaMapFilter.java"], root: root)
-            try #require(compilation.exitCode == 0, compilation.stderr)
+            try #require(compilation.exitCode == 0, Comment(rawValue: compilation.stderr))
             let execution = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, "JavaMapFilter"])
-            #expect(execution.exitCode == 0, execution.stderr)
+            #expect(execution.exitCode == 0, Comment(rawValue: execution.stderr))
             #expect(execution.stdout == "{7=seven, 9=nine}\n{7=seven, 8=null, 9=nine}\n")
             #expect(execution.stderr.isEmpty)
         }
@@ -163,6 +163,42 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "7:null\nnull\n7:new\nnew\n")
             #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownedIntArrayLastIndexPreservesKotlinSourceAndJavaGetter() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import kotlin.collections.arrayLastIndex
+            import kotlin.collections.lastIndex
+
+            fun main() {
+                val values = intArrayOf(10, 20, 30)
+                println(values.arrayLastIndex())
+                println(values.lastIndex)
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            let kotlin = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(kotlin.stdout == "2\n2\n")
+            #expect(kotlin.stderr.isEmpty)
+
+            try """
+            import kotlin.collections.ArraysKt;
+
+            public class JavaGetterConsumer {
+                public static void main(String[] args) throws Exception {
+                    System.out.println(ArraysKt.getLastIndex(new int[] {10, 20}));
+                    System.out.println(ArraysKt.class.getDeclaredMethod("arrayLastIndex", int[].class).isSynthetic());
+                }
+            }
+            """.write(to: root.appendingPathComponent("JavaGetterConsumer.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaGetterConsumer.java"], root: root)
+            let javaConsumer = try java(["-cp", root.path + ":" + library.path, "JavaGetterConsumer"])
+            #expect(javaConsumer.stdout == "1\ntrue\n")
+            #expect(javaConsumer.stderr.isEmpty)
         }
     }
 
@@ -349,7 +385,6 @@ extension JVMBackendTests {
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
         "inheritedOnlyGenericDefaultReferenceAdapters",
-        "iteratorForUsesCursor",
         "arrayListFactoryABI",
         "intArrayToList",
         "intArrayLastIndex",

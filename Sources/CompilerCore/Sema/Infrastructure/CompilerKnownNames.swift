@@ -372,7 +372,6 @@ package struct KnownCompilerNames {
     let asSequence: InternedString
     let average: InternedString
     let binarySearch: InternedString
-    let binarySearchBy: InternedString
     let chunked: InternedString
     let coerceAtLeast: InternedString
     let coerceAtMost: InternedString
@@ -1107,7 +1106,6 @@ package struct KnownCompilerNames {
         asSequence = interner.intern("asSequence")
         average = interner.intern("average")
         binarySearch = interner.intern("binarySearch")
-        binarySearchBy = interner.intern("binarySearchBy")
         chunked = interner.intern("chunked")
         coerceAtLeast = interner.intern("coerceAtLeast")
         coerceAtMost = interner.intern("coerceAtMost")
@@ -1528,10 +1526,6 @@ package struct KnownCompilerNames {
             "toList",
             "toCollection",
             "toByteArray",
-            "toUByteArray",
-            "toUShortArray",
-            "toUIntArray",
-            "toULongArray",
             "reversed",
             "asReversed",
             "sorted",
@@ -1539,8 +1533,6 @@ package struct KnownCompilerNames {
             "distinctBy",
             "chunked",
             "windowed",
-            "firstNotNullOf",
-            "firstNotNullOfOrNull",
             "sortedDescending",
             "sortedByDescending",
             "joinToString",
@@ -1550,10 +1542,8 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
-            "subList",
             "slice",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
             "firstOrNull",
@@ -1589,11 +1579,8 @@ package struct KnownCompilerNames {
         // bundled declarations and their exact result types.
         mapMembers = Set([
             "contains",
-            "count",
             "iterator",
             "filter",
-            "firstNotNullOf",
-            "firstNotNullOfOrNull",
             "toList",
             "plus",
             "minus",
@@ -1622,7 +1609,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "toCollection",
-            "subList",
             "slice",
             "scan",
             "scanIndexed",
@@ -1639,7 +1625,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         boolReturningMembers = Set([
             "contains",
@@ -1770,7 +1755,6 @@ package struct KnownCompilerNames {
             "sumBy",
             "sumByDouble",
             "binarySearch",
-            "binarySearchBy",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -1784,9 +1768,7 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "takeWhile",
             "takeLastWhile",
-            "dropWhile",
             "dropLastWhile",
             "distinctBy",
             "zipWithNext",
@@ -1886,12 +1868,8 @@ package struct KnownCompilerNames {
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
-            "map",
-            "mapIndexed",
             "mapNotNull",
             "flatMap",
-            "find",
-            "findLast",
             "first",
             "firstOrNull",
             "last",
@@ -1901,13 +1879,10 @@ package struct KnownCompilerNames {
             "none",
             "count",
             "contentEquals",
-            "contentHashCode",
-            "contentToString",
             "indices",
             "lastIndex",
             "iterator",
             "withIndex",
-            "sort",
             "maxOf",
         ].map { interner.intern($0) })
         arraySourceBackedNames = Set([
@@ -2100,7 +2075,6 @@ package struct KnownCompilerNames {
         builtinFlowMemberNames = Set([
             "map",
             "filter",
-            "take",
             "collect",
             "collectLatest",
             "toList",
@@ -2143,12 +2117,8 @@ package struct KnownCompilerNames {
             "recover",
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
-            "toMutableList",
             "copyOf",
-            "copyOfRange",
-            "fill",
             "get",
-            "contains",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([

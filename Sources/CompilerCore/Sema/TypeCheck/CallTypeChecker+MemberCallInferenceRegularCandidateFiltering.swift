@@ -258,7 +258,6 @@ extension CallTypeChecker {
                 isNullLiteralReceiver: isNullLiteralReceiver,
                 isFlowReceiver: isFlowReceiver,
                 flowElementType: flowElementType,
-                hasLeadingLocaleArgument: hasLeadingLocaleArgument,
                 invisibleCandidates: invisible,
                 isSuperCall: isSuperCall,
                 locals: &locals
