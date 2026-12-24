@@ -140,6 +140,10 @@ inputs into executable suites.
   the import aliases and module boundary remain isolated.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
+- `nested_object_generic_return_matrix.kt` and
+  `kuu2840_exception_thrown_in_finally.kt` remain exact-source Swift inputs for
+  the source-stdlib route. Native parity runs their cached-stdlib route without
+  duplicating the original program or changing its isolated declarations.
 - `annotation_instances.kt` retains `package annotationmethods` because
   annotation rendering includes those fully qualified names.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
