@@ -654,42 +654,6 @@ extension CallTypeChecker {
         return contentType
     }
 
-    func extractResultElementType(
-        _ receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              symbol.fqName == knownNames.kotlinResultFQName,
-              let firstArg = classType.args.first
-        else {
-            return nil
-        }
-        switch firstArg {
-        case let .invariant(type), let .out(type), let .in(type):
-            return type
-        case .star:
-            return sema.types.anyType
-        }
-    }
-
-    func lookupResultMember(
-        _ name: String,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> SymbolID? {
-        let knownNames = KnownCompilerNames(interner: interner)
-        let memberFQName = knownNames.kotlinResultFQName + [interner.intern(name)]
-        let candidates = sema.symbols.lookupAll(fqName: memberFQName).filter { symbolID in
-            guard let sym = sema.symbols.symbol(symbolID) else { return false }
-            return sym.kind == .function
-        }
-        return candidates.first { symbolID in
-            !(sema.symbols.symbol(symbolID)?.flags.contains(.synthetic) ?? false)
-        } ?? candidates.first
-    }
-
     func makeResultType(
         elementType: TypeID,
         sema: SemaModule,

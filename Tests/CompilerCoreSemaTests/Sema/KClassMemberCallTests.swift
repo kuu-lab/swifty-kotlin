@@ -10,7 +10,7 @@ struct KClassMemberCallTests {
         _ = interner.intern("isInstance")
         let knownNames = KnownCompilerNames(interner: interner)
         let probes: [(String, KClassMemberCallPolicy.Member)] = [
-            ("java", .java), ("javaClass", .javaClass),
+            ("java", .java),
             ("properties", .properties), ("objectInstance", .objectInstance),
             ("sealedSubclasses", .sealedSubclasses), ("constructors", .constructors),
         ]
@@ -21,6 +21,7 @@ struct KClassMemberCallTests {
         #expect(KClassMemberCallPolicy.Member.resolve(knownNames.isInstance, knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("isinstance"), knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("js"), knownNames: knownNames) == nil)
+        #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("javaClass"), knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("other"), knownNames: knownNames) == nil)
     }
 
