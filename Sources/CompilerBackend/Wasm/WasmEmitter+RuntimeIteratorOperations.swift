@@ -362,12 +362,25 @@ extension WasmRuntimeHelpers {
     ) {
         let it = argumentCount, e = argumentCount + 1
         let acc = argumentCount + 2, i = argumentCount + 3
+        // Collection iteration and Comparable dispatch can execute user
+        // code. Preserve the first exception and do not interpret a failed
+        // hasNext/next call as an empty collection or an ordinary value.
+        func returnIfThrown() {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
+        returnIfThrown()
         code.localSet(it)
         if mode == .first || mode == .firstOrNull {
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            returnIfThrown()
             code.op(WasmOpcode.i64Eqz)
             code.openIf()
             if mode == .firstOrNull {
@@ -381,11 +394,13 @@ extension WasmRuntimeHelpers {
             code.end()
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            returnIfThrown()
             return
         }
         if mode == .min || mode == .max || mode == .minOrNull || mode == .maxOrNull {
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            returnIfThrown()
             code.op(WasmOpcode.i64Eqz)
             code.openIf()
             if mode == .minOrNull || mode == .maxOrNull {
@@ -399,19 +414,23 @@ extension WasmRuntimeHelpers {
             code.end()
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            returnIfThrown()
             code.localSet(acc)
             code.openBlock()
             code.openLoop()
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            returnIfThrown()
             code.op(WasmOpcode.i64Eqz)
             code.brIf(1)
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            returnIfThrown()
             code.localSet(e)
             code.localGet(e)
             code.localGet(acc)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_compare_values", 2)
+            returnIfThrown()
             code.i64Const(0)
             code.op(mode == .min || mode == .minOrNull
                     ? WasmOpcode.i64LtS : WasmOpcode.i64GtS)
@@ -428,6 +447,7 @@ extension WasmRuntimeHelpers {
         if mode == .single || mode == .singleOrNull {
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            returnIfThrown()
             code.op(WasmOpcode.i64Eqz)
             code.openIf()
             if mode == .singleOrNull {
@@ -441,9 +461,11 @@ extension WasmRuntimeHelpers {
             code.end()
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+            returnIfThrown()
             code.localSet(e)
             code.localGet(it)
             emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            returnIfThrown()
             code.i64Truthy()
             code.openIf()
             if mode == .singleOrNull {
@@ -469,10 +491,12 @@ extension WasmRuntimeHelpers {
         code.openLoop()
         code.localGet(it)
         emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+        returnIfThrown()
         code.op(WasmOpcode.i64Eqz)
         code.brIf(1)
         code.localGet(it)
         emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+        returnIfThrown()
         code.localSet(e)
         switch mode {
         case .count:
