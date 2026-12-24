@@ -13,6 +13,7 @@
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
+    "kotlin/sequences/SequenceReductions.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
     "kotlin/collections/Maps.kt",
@@ -893,6 +894,14 @@
       "path": "kotlin/sequences/SequenceMaterialization.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-materialization.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceReductions.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-reductions-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
