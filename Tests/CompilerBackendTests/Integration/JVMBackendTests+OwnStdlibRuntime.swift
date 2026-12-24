@@ -385,8 +385,6 @@ extension JVMBackendTests {
         "reflectionParameterNames",
         "nonReifiedCallableReferenceAdapters",
         "defaultedVarargCallableReferenceAdapters",
-        "inheritedGenericDefaultReferenceAdapters",
-        "inheritedOnlyGenericDefaultReferenceAdapters",
     ]
 
     private static let ownStdlibCases = [
