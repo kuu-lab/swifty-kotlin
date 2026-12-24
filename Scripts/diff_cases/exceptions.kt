@@ -29,6 +29,24 @@ private fun caseReaderReadTextChecked() {
     println(failure.closed)
 }
 
+private class CatchIdentityScope {
+    class Throwable : kotlin.Exception("shadow")
+}
+private typealias CatchIdentityBuiltin = kotlin.Throwable
+
+private fun caseNominalThrowableCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CatchIdentityScope.Throwable()
+        throw IllegalStateException("other")
+    } catch (error: CatchIdentityScope.Throwable) {
+        "shadow"
+    } catch (error: CatchIdentityBuiltin) {
+        "builtin"
+    }
+    println(select(true))
+    println(select(false))
+}
+
 fun caseCaughtExceptionClass(): String = try {
     throw IllegalArgumentException("bad input")
 } catch (failure: IllegalArgumentException) {
@@ -57,6 +75,26 @@ private fun caseThrowFromInlineReturnCleanup() {
     val marker = InlineCleanupFailure(failure)
     try { withReturningTryAndCleanup({ "body" }) { closeDuringInlineCleanup(marker, it) } }
     catch (caught: Throwable) { println(if (caught === failure) "caught" else "bad") }
+}
+
+private class CancellationCatchScope {
+    class CancellationException : kotlin.Exception("shadow")
+}
+private typealias BuiltinCancellationCatch = kotlin.coroutines.cancellation.CancellationException
+
+private fun caseNominalCancellationCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CancellationCatchScope.CancellationException()
+        throw BuiltinCancellationCatch("cancel")
+    } catch (error: CancellationCatchScope.CancellationException) {
+        "shadow"
+    } catch (error: BuiltinCancellationCatch) {
+        "builtin"
+    } catch (error: kotlin.Throwable) {
+        "other"
+    }
+    println(select(true))
+    println(select(false))
 }
 
 private fun caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage() {
@@ -698,6 +736,8 @@ fun main() {
     caseFixtureInlineCapturedTryFinally()
     println("[throw_from_inline_return_cleanup]")
     caseThrowFromInlineReturnCleanup()
+    println("[nominal_cancellation_catch_identity]")
+    caseNominalCancellationCatchIdentity()
     println("[artifact_throwable_subclass_to_string]")
     caseArtifactThrowableSubclassToString()
     println("[catch_sibling_discrimination_basic]")
@@ -742,6 +782,8 @@ fun main() {
     println("[kuu995_non_null_assertion_catch]")
     caseKuu995NonNullAssertionCatch()
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
+    println("[nominal_throwable_catch_identity]")
+    caseNominalThrowableCatchIdentity()
     println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
     caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")

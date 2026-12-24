@@ -44,6 +44,8 @@ extension CompilerCoreTests {
             override val key: CoroutineContext.Key<*> get() = Job.Key
         }
 
+        fun localNonCancellable(): Job = NonCancellable
+
         fun CoroutineScope.launch(
             context: CoroutineContext = EmptyCoroutineContext,
             start: CoroutineStart = CoroutineStart.DEFAULT,
@@ -63,6 +65,14 @@ extension CompilerCoreTests {
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
+        let sema = try #require(ctx.sema)
+        let pkg = ["kotlinx", "coroutines"].map(ctx.interner.intern)
+        let sourceSingleton = try #require(sema.symbols.lookupAll(fqName: pkg + [ctx.interner.intern("NonCancellable")]).first {
+            let file = sema.symbols.sourceFileID(for: $0)
+            return file.map { ctx.sourceManager.origin(of: $0) == .user } == true
+        })
+        #expect(sema.symbols.symbol(sourceSingleton)?.kind == .object)
+        #expect(sema.symbols.externalLinkName(for: sourceSingleton) == nil)
     }
 
     /// KUU-4249: the same vendored-source scenario leaves an imported
