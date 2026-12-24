@@ -429,10 +429,7 @@ extension JVMBackendTests {
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
         "indexedValueSequencePlusAndSlice",
-        "m9NamedAndDefaultArgumentsPreserveEvaluationOrder",
-        "m9InheritedInterfaceAndInlineDefaults",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
-        "m9MultipleMasksWideValuesAndThrowingDefaults",
         "m9SuspendDefaultCallsUseContinuationBeforeMasks",
     ]
 
