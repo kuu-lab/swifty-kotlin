@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.TypeSAMSubtypeRuntime
-import ParserProofs.ImplicitItUsage
+import ParserProofs.FrontendExpressionsClosures
 import ParserProofs.LocalDestructuring
 
 section
