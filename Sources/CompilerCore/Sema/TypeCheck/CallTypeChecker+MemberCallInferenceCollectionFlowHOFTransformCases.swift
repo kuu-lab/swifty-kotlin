@@ -6,36 +6,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.mapMember, knownNames.mapNotNull,
              knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
-             knownNames.onEach,
-             knownNames.requireNoNulls,
-             knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
-            if calleeName == knownNames.requireNoNulls, !args.isEmpty {
-                // The early requireNoNulls route only implements the receiver-only operation.
-                // Let ordinary resolution handle other shapes, including lexical extensions.
-                didReturnNil = true
-                return nil
-            }
+             knownNames.sum, knownNames.average, knownNames.reversed:
             if args.isEmpty {
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
-                case knownNames.requireNoNulls:
-                    let nonNullElementType = sema.types.makeNonNullable(collectionElementType)
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: nonNullElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(nonNullElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 case knownNames.sum:
                     // A type-parameter receiver still needs an applicable library overload.
                     if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
@@ -64,8 +38,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = receiverType
                     }
-                case knownNames.asReversed:
-                    resultType = receiverType
                 default: resultType = sema.types.anyType
                 }
                 if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver {
@@ -147,13 +119,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         )
                     }
                 }
-                if calleeName == knownNames.asReversed, !isSequenceReceiver {
-                    _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                }
             } else {
                 let lambdaReturnType: TypeID = switch calleeName {
                 case knownNames.filter: sema.types.booleanType
-                case knownNames.forEach, knownNames.onEach: sema.types.unitType
+                case knownNames.forEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
                 case knownNames.mapMember,
                      knownNames.mapNotNull: sema.types.nullableAnyType
@@ -238,22 +207,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         didBindIterableSource = false
                     }
                     if didBindListSource || didBindIterableSource {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
-                case knownNames.onEach:
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: collectionElementType
-                        )
-                    } else {
-                        resultType = receiverType
-                    }
-                    if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
                         if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                             sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                         }

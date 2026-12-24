@@ -202,6 +202,25 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testPrimitivePredicateQuantifiersKeepOnlySignedDeclarationsInTheOwner() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        for (name, isOwned) in [("SignedArrayQuantifiers", true), ("UnsignedArrayQuantifiers", false)] {
+            let path = "kotlin/collections/\(name).kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(manifest.commonSources.contains(path) == isOwned)
+            let sharedSource = try #require(native.first {
+                $0.path == "__bundled_kotlin/collections/\(name).kt"
+            })
+            let source = try JVMStdlibCatalog.readDeclaration(declaration)
+            #expect(source == sharedSource.contents)
+            #expect(String(decoding: source, as: UTF8.self).contains("@kotlin.internal.InlineOnly") == !isOwned)
+        }
+    }
+
+    @Test
     func testUnsignedArrayInlineEndpointsShareNativeAndConsumerDeclarationsOnly() throws {
         let path = "kotlin/collections/UnsignedArrayInlineEndpoints.kt.tmpl"
         let manifest = try JVMStdlibCatalog.manifest()
@@ -225,6 +244,23 @@ struct BundledStdlibTemplateTests {
                 #expect(text.components(separatedBy: prefix + ")").count == scalarCount)
             }
         }
+    }
+
+    @Test
+    func testSignedArrayPredicateEndpointsShareNativeAndOwnedJVMSource() throws {
+        let path = "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(manifest.commonSources.contains(path))
+        #expect(declaration.runtimeFacade == "kotlin/collections/ArraysKt")
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let sharedSource = try #require(native.first {
+            $0.path == "__bundled_kotlin/collections/SignedArrayPredicateEndpoints.kt"
+        })
+        #expect(source == sharedSource.contents)
     }
 
     /// `PrimitiveArrayCollectionOps.kt.tmpl` replaced one hand-written file of

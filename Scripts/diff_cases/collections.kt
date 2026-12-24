@@ -2039,6 +2039,16 @@ private fun caseIterableRunningReduceGenericOverloads() {
     println(listOf(1, 2, 3).asSequence().runningReduce { acc, value -> acc + value }.toList())
 }
 
+private fun caseIterableRunningReductionsUseDeclaredOverloads() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+    val nullableValues: Iterable<Int?> = listOf(null, 2, 3)
+    println(values.runningReduce(operation = { acc: Number, item: Int -> acc.toDouble() + item }))
+    println(values.runningReduce<Number, Int>(operation = { acc, item -> acc.toDouble() + item }))
+    println(nullableValues.runningReduceIndexed<Int?, Int?>(operation = { i, acc, item ->
+        i + (acc ?: 0) + (item ?: 0)
+    }))
+}
+
 private fun printScans(values: List<Int>) {
     println(values.scan(10) { acc, value -> acc + value })
 }
@@ -4367,6 +4377,25 @@ private fun caseDeclaredMapGetValue() {
     println(defaulted.getValue(key = 9))
     println(defaulted.getValue(key = 2))
     println(lexicalMapGetValueControl(input))
+}
+
+private fun lexicalMapGetOrDefaultControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getOrDefault(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrDefault(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrDefault() {
+    val input: Map<Int, String?> = linkedMapOf(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrDefault(7, fallback()))
+    println(input.getOrDefault(2, fallback()))
+    println(input.getOrDefault(9, fallback()))
+    val optional: Map<Int, String?>? = null
+    println(optional?.getOrDefault(7, fallback()))
+    println(evaluations)
+    println(lexicalMapGetOrDefaultControl(input))
+    println(Result.success("original").getOrDefault("fallback"))
 }
 
 private fun caseMapMaxByOrNullEmptyMap() {
@@ -6997,6 +7026,8 @@ fun main() {
     caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameterReceiver()
     println("[iterable_running_reduce_generic_overloads]")
     caseIterableRunningReduceGenericOverloads()
+    println("[iterable_running_reductions_use_declared_overloads]")
+    caseIterableRunningReductionsUseDeclaredOverloads()
     println("[codegen_collection_scan_uses_list_runtime_for_parameter_receiver]")
     caseCodegenCollectionScanUsesListRuntimeForParameterReceiver()
     println("[codegen_collection_scan_indexed_uses_list_runtime]")
@@ -7259,6 +7290,8 @@ fun main() {
     caseDeclaredMapToList()
     println("[declared_map_get_value]")
     caseDeclaredMapGetValue()
+    println("[declared_map_get_or_default]")
+    caseDeclaredMapGetOrDefault()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

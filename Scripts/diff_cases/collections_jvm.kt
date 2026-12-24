@@ -351,6 +351,41 @@ private fun case_list_drop_last_while() {
     println(emptyList<Int>().dropLastWhile { it > 0 })
 }
 
+private fun predicateNonlocal(values: IntArray): String {
+    values.first(predicate = { if (it == 1) return "nonlocal:$it"; false })
+    return "miss"
+}
+
+private fun caseSignedArrayPredicateEndpoints() {
+    val bytes = byteArrayOf(-128, 1, 127)
+    println("${bytes.first { it > 0 }}:${bytes.last { it > 0 }}:${bytes.firstOrNull { false }}:${bytes.lastOrNull { false }}")
+    val shorts = shortArrayOf(-32768, 1, 32767)
+    println("${shorts.first { it > 0 }}:${shorts.last { it > 0 }}:${shorts.firstOrNull { false }}:${shorts.lastOrNull { false }}")
+    val ints = intArrayOf(-2147483648, 1, 2147483647)
+    println("${ints.first { it > 0 }}:${ints.last { it > 0 }}:${ints.firstOrNull { false }}:${ints.lastOrNull { false }}")
+    val longs = longArrayOf(Long.MIN_VALUE, 1L, Long.MAX_VALUE)
+    println("${longs.first { it > 0L }}:${longs.last { it > 0L }}:${longs.firstOrNull { false }}:${longs.lastOrNull { false }}")
+    val floats = floatArrayOf(-0.0f, 1f, 2f)
+    println("${floats.first { it >= 0f }}:${floats.last { it >= 0f }}:${floats.firstOrNull { false }}:${floats.lastOrNull { false }}")
+    val doubles = doubleArrayOf(-0.0, 1.0, 2.0)
+    println("${doubles.first { it >= 0.0 }}:${doubles.last { it >= 0.0 }}:${doubles.firstOrNull { false }}:${doubles.lastOrNull { false }}")
+    val booleans = booleanArrayOf(true, false, true)
+    println("${booleans.first { !it }}:${booleans.last { !it }}:${booleans.firstOrNull { false }}:${booleans.lastOrNull { false }}")
+    val chars = charArrayOf('a', 'm', 'z')
+    println("${chars.first { it > 'a' }}:${chars.last { it > 'a' }}:${chars.firstOrNull { false }}:${chars.lastOrNull { false }}")
+    val front = mutableListOf<Int>()
+    val back = mutableListOf<Int>()
+    println(ints.firstOrNull(predicate = { front.add(it); it == 1 }))
+    println(ints.lastOrNull { back.add(it); it == 1 })
+    println(front)
+    println(back)
+    println(predicateNonlocal(ints))
+    try { println(byteArrayOf().first { true }) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(longArrayOf(4L).last { false }) } catch (e: NoSuchElementException) { println(e.message) }
+    val n: ShortArray? = null
+    println(n?.lastOrNull { true })
+}
+
 private fun <T> List<T>.readFromReceiver(index: Int, fallback: T): T = getOrElse(index) { fallback }
 private fun exitGet(values: List<Int>): Int {
     values.getOrElse(-1) { return 42 }
@@ -1087,6 +1122,20 @@ operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
 operator fun java.util.HashMap<String, Int>.iterator(): Iterator<Int> =
     listOf(10, 20).iterator()
 
+private fun case_map_entry_traversal() {
+    val empty: Map<Int, String?> = emptyMap()
+    empty.forEach { _ -> error("unexpected callback") }
+
+    val projected: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
+    projected.forEach(action = { entry -> println("${entry.key}:${entry.value}") })
+    println(firstMissingMapValue(projected))
+}
+
+private fun firstMissingMapValue(map: Map<out Number, String?>): Number? {
+    map.forEach { (key, value) -> if (value == null) return key }
+    return null
+}
+
 private fun case_map_scalar_quantifiers() {
     val empty: Map<Int, String?> = emptyMap()
     val populated: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
@@ -1191,6 +1240,61 @@ private fun case_list_unbound_property_reference() {
     println(size.get(emptyList<Int>()))
     val mutableSize = MutableList<Int>::size
     println(mutableSize.get(mutableListOf(1, 2, 3)))
+}
+
+private fun primitiveQuantifierSignedEscape(values: IntArray): String {
+    values.all { if (it == 2) return "signed:$it"; true }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun primitiveQuantifierUnsignedEscape(values: ULongArray): String {
+    values.none { if (it == ULong.MAX_VALUE) return "unsigned:$it"; false }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayPredicateQuantifiers() {
+    val bytes = byteArrayOf(-128, 127)
+    println("${bytes.any(predicate = { it > 0 })}:${bytes.all { it > 0 }}:${bytes.none { it > 0 }}")
+    val shorts = shortArrayOf(-32768, 32767)
+    println("${shorts.any(predicate = { it > 0 })}:${shorts.all { it > 0 }}:${shorts.none { it > 0 }}")
+    val ints = intArrayOf(Int.MIN_VALUE, 2, Int.MAX_VALUE)
+    println("${ints.any(predicate = { it > 0 })}:${ints.all { it > 0 }}:${ints.none { it > 0 }}")
+    val longs = longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE)
+    println("${longs.any(predicate = { it > 0L })}:${longs.all { it > 0L }}:${longs.none { it > 0L }}")
+    val floats = floatArrayOf(-0.0f, 0.0f, 2.0f)
+    println("${floats.any(predicate = { it > 0f })}:${floats.all { it > 0f }}:${floats.none { it > 0f }}")
+    val doubles = doubleArrayOf(-0.0, 0.0, 2.0)
+    println("${doubles.any(predicate = { it > 0.0 })}:${doubles.all { it > 0.0 }}:${doubles.none { it > 0.0 }}")
+    val booleans = booleanArrayOf(true, false)
+    println("${booleans.any(predicate = { it })}:${booleans.all { it }}:${booleans.none { it }}")
+    val chars = charArrayOf('a', 'z')
+    println("${chars.any(predicate = { it == 'z' })}:${chars.all { it == 'z' }}:${chars.none { it == 'z' }}")
+    val ubytes = ubyteArrayOf(0u, UByte.MAX_VALUE)
+    println("${ubytes.any(predicate = { it > 0u })}:${ubytes.all { it > 0u }}:${ubytes.none { it > 0u }}")
+    val ushorts = ushortArrayOf(0u, UShort.MAX_VALUE)
+    println("${ushorts.any(predicate = { it > 0u })}:${ushorts.all { it > 0u }}:${ushorts.none { it > 0u }}")
+    val uints = uintArrayOf(0u, UInt.MAX_VALUE)
+    println("${uints.any(predicate = { it > 0u })}:${uints.all { it > 0u }}:${uints.none { it > 0u }}")
+    val ulongs = ulongArrayOf(0uL, ULong.MAX_VALUE)
+    println("${ulongs.any(predicate = { it > 0uL })}:${ulongs.all { it > 0uL }}:${ulongs.none { it > 0uL }}")
+    var order = ""
+    println(ints.any { order += "$it;"; it == 2 })
+    println(order)
+    order = ""
+    println(ints.all { order += "$it;"; it < 0 })
+    println(order)
+    order = ""
+    println(ints.none { order += "$it;"; it == 2 })
+    println(order)
+    println(primitiveQuantifierSignedEscape(ints))
+    println(primitiveQuantifierUnsignedEscape(ulongs))
+    println(byteArrayOf().any { error("unexpected callback") })
+    println(ubyteArrayOf().all { error("unexpected callback") })
+    println(longArrayOf().none { error("unexpected callback") })
+    val absent: IntArray? = null
+    println(absent?.all { error("unexpected callback") })
 }
 
 private fun case_list_unzip() {
@@ -1740,6 +1844,52 @@ private fun caseCollectionRequiredEnds() {
     try { println(emptyIterable.last()) } catch (e: NoSuchElementException) { println(e.message) }
 }
 
+private fun caseIterableElementAccess() {
+    val list: Iterable<String?> = listOf("first", null, "last")
+    val iteratorOnly: Iterable<String?> = SearchInput(listOf("first", null, "last"))
+    for (source in listOf(list, iteratorOnly)) {
+        println(source.elementAt(index = 0))
+        println(source.elementAt(index = 1))
+        println(source.elementAtOrNull(index = -1))
+        println(source.elementAtOrNull(index = 2))
+        println(source.elementAtOrNull(index = 8))
+        var defaults = 0
+        val defaultValue: (Int) -> String? = { defaults += 1; "default:$it" }
+        println(source.elementAtOrElse(defaultValue = defaultValue, index = 1))
+        println(source.elementAtOrElse(defaultValue = defaultValue, index = -2))
+        println(source.elementAtOrElse(8, defaultValue))
+        println(defaults)
+        try { println(source.elementAt(8)) } catch (_: IndexOutOfBoundsException) { println("out of bounds") }
+    }
+}
+
+private fun caseCollectionCardinality() {
+    val single: List<String?> = listOf("one")
+    val singleNull: List<String?> = listOf(null)
+    val empty: List<String?> = emptyList()
+    val multiple: List<String?> = listOf("one", "two")
+    println(single.single())
+    println(single.singleOrNull())
+    println(singleNull.single())
+    println(multiple.singleOrNull())
+    println(empty.singleOrNull())
+    val candidates: List<Iterable<String?>> = listOf(single, singleNull, SearchInput(single), SearchInput(singleNull))
+    for (source in candidates) {
+        println(source.single())
+        println(source.singleOrNull())
+    }
+    val emptyValues: List<Iterable<String?>> = listOf(empty, SearchInput(empty))
+    val manyValues: List<Iterable<String?>> = listOf(multiple, SearchInput(multiple))
+    for (source in emptyValues) {
+        println(source.singleOrNull())
+        try { println(source.single()) } catch (_: NoSuchElementException) { println("empty") }
+    }
+    for (source in manyValues) {
+        println(source.singleOrNull())
+        try { println(source.single()) } catch (_: IllegalArgumentException) { println("multiple") }
+    }
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1747,6 +1897,10 @@ fun main() {
     caseCollectionNullableEnds()
     println("[collection_required_ends]")
     caseCollectionRequiredEnds()
+    println("[iterable_element_access]")
+    caseIterableElementAccess()
+    println("[collection_cardinality]")
+    caseCollectionCardinality()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[sequence_minus_operators]")
@@ -1803,10 +1957,14 @@ fun main() {
     case_list_destructuring()
     println("[list_drop_last_while]")
     case_list_drop_last_while()
+    println("[signed_array_predicate_endpoints]")
+    caseSignedArrayPredicateEndpoints()
     println("[list_inline_default_index]")
     caseListInlineDefaultIndex()
     println("[list_element_at]")
     case_list_element_at()
+    println("[map_entry_traversal]")
+    case_map_entry_traversal()
     println("[map_scalar_quantifiers]")
     case_map_scalar_quantifiers()
     println("[mutable_collection_retain_predicates]")
@@ -1887,6 +2045,8 @@ fun main() {
     case_list_unbound_property_reference()
     println("[map_sequence_view]")
     case_map_sequence_view()
+    println("[primitive_array_predicate_quantifiers]")
+    casePrimitiveArrayPredicateQuantifiers()
     println("[list_unzip]")
     case_list_unzip()
     println("[unzip_array_iterable_sequence]")

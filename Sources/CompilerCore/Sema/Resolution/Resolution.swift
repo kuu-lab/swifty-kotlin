@@ -488,6 +488,7 @@ extension OverloadResolver {
         // owners can itself allocate captures. Never replay a call that
         // allocated a fresh identity, even if the final result erased it.
         let captureCount = ctx.types.captureAllocationCount
+        let materializationCount = ctx.symbols.overloadMaterializationCount
         let defaultArgumentOwners = Dictionary(uniqueKeysWithValues: Set(candidates).compactMap { candidate in
             let inheritedOwner = implicitReceiverType.flatMap {
                 ctx.symbols.inheritedDefaultsOwner(for: candidate, receiver: ctx.types.makeNonNullable($0))
@@ -504,8 +505,10 @@ extension OverloadResolver {
             defaultArgumentOwners: defaultArgumentOwners
         )
         if captureCount == ctx.types.captureAllocationCount,
-           let cached = cache.cachedCallResolution(for: key, symbols: ctx.symbols),
-           captureCount == ctx.types.captureAllocationCount
+           materializationCount == ctx.symbols.overloadMaterializationCount,
+           let cached = cache.cachedCallResolution(for: key, ctx: ctx),
+           captureCount == ctx.types.captureAllocationCount,
+           materializationCount == ctx.symbols.overloadMaterializationCount
         {
             cache.recordCallResolutionHit()
             ctx.types.attribution?.increment(.overloadMemoHits)
@@ -527,13 +530,14 @@ extension OverloadResolver {
             )
         }
         if captureCount == ctx.types.captureAllocationCount,
+           materializationCount == ctx.symbols.overloadMaterializationCount,
            key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
            key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion,
            key.nominalGenericMetadataVersion == ctx.types.nominalGenericMetadataVersion,
            key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion,
            key.bindingDependencyVersions == ctx.symbols.overloadBindingVersions(for: key.bindingDependencySymbols)
         {
-            cache.cacheCallResolution(result, for: key, reads: reads, symbols: ctx.symbols)
+            cache.cacheCallResolution(result, for: key, reads: reads, ctx: ctx)
         }
         return result
     }

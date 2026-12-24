@@ -129,6 +129,10 @@ final class WasmModuleContext {
         static let newlineAddress: Int64 = 32
         static let typeIDOffset: Int64 = -16
         static let metaOffset: Int64 = -8
+        /// String-tagged headers only: zero is uncached; +(units + 1) is
+        /// proven ASCII; -(units + 1) is validated non-ASCII. The flat body,
+        /// including its legacy byte-length and hash slots, is unchanged.
+        static let stringUTF16CacheOffset: Int64 = metaOffset
         /// Body slot 1: the object's vtable pointer (arrays use it as
         /// element 1 — the two never collide because dispatch never runs on
         /// plain arrays).
@@ -1230,6 +1234,9 @@ final class WasmModuleContext {
         if name == WasmRuntimeHelpers.wasiReadBridge,
            fdReadImport == nil || argumentCount != 4
         {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
+        if name == WasmRuntimeHelpers.wasiWriteBridge, !isWASI || argumentCount != 4 {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
         guard WasmRuntimeHelpers.isEmittedHelperName(name) else {

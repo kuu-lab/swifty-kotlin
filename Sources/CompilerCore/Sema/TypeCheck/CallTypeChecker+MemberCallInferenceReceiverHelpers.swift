@@ -689,9 +689,9 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform, knownNames.dropWhile,
+        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform,
              knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest,
-             knownNames.catchName, knownNames.retryWhen:
+             knownNames.catchName:
             let lambdaArgIndex: Int
             if calleeName == knownNames.flatMapMerge && args.count == 2 {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
@@ -708,7 +708,7 @@ extension CallTypeChecker {
                 true
             }
             let lambdaReturnType: TypeID = switch calleeName {
-            case knownNames.filter, knownNames.dropWhile:
+            case knownNames.filter:
                 sema.types.booleanType
             case knownNames.collect, knownNames.collectLatest:
                 sema.types.unitType
@@ -716,23 +716,19 @@ extension CallTypeChecker {
                 sema.types.unitType
             case knownNames.catchName:
                 sema.types.unitType
-            case knownNames.retryWhen:
-                sema.types.booleanType
             default:
                 sema.types.anyType
             }
             let lambdaParameterTypes: [TypeID] = switch calleeName {
             case knownNames.catchName:
                 [sema.types.anyType]
-            case knownNames.retryWhen:
-                [sema.types.anyType, sema.types.longType]
             default:
                 [receiverElementType]
             }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: lambdaParameterTypes,
                 returnType: lambdaReturnType,
-                isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.dropWhile, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest, knownNames.retryWhen].contains(calleeName),
+                isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest].contains(calleeName),
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {
