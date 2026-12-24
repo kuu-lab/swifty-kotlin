@@ -14,10 +14,8 @@ private let collectionBridgeBase: [RuntimeABIFunctionSpec] = [
 ]
 
 private let listClosureBridgeFunctions = [
-    RuntimeABISpec.listMaxOfSpec,
     RuntimeABISpec.listMaxWithSpec,
     RuntimeABISpec.listMaxWithOrNullSpec,
-    RuntimeABISpec.listMinOfSpec,
     RuntimeABISpec.listMinWithSpec,
     RuntimeABISpec.listMinWithOrNullSpec,
 ]
@@ -42,10 +40,8 @@ private let sequenceAndSetBridgeFunctions: [RuntimeABIFunctionSpec] = [
 ]
 
 public extension RuntimeABISpec {
-    static let listMaxOfSpec = collectionABI.th("kk_list_maxOf", "listRaw fnPtr closureRaw outThrown")
     static let listMaxWithSpec = collectionABI.th("kk_list_maxWith", "listRaw fnPtr closureRaw outThrown")
     static let listMaxWithOrNullSpec = collectionABI.th("kk_list_maxWithOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinOfSpec = collectionABI.th("kk_list_minOf", "listRaw fnPtr closureRaw outThrown")
     static let listMinWithSpec = collectionABI.th("kk_list_minWith", "listRaw fnPtr closureRaw outThrown")
     static let listMinWithOrNullSpec = collectionABI.th("kk_list_minWithOrNull", "listRaw fnPtr closureRaw outThrown")
     static let listMaxOfWithSpec = collectionABI.th("kk_list_maxOfWith", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")

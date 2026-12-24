@@ -199,12 +199,7 @@ private let collectionHOFABI = RuntimeABISectionBuilder("Collection")
 public extension RuntimeABISpec {
     static let listSortedBySpec = collectionHOFABI.th("kk_list_sortedBy", "listRaw fnPtr closureRaw outThrown")
 
-    static let listMaxBySpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxBy", "listRaw fnPtr closureRaw outThrown")
-    static let listMaxByOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxByOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinByOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_minByOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinBySpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_minBy", "listRaw fnPtr closureRaw outThrown")
     static let listMaxOfOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxOfOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinOfOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_minOfOrNull", "listRaw fnPtr closureRaw outThrown")
 
     static let collectionHOFFunctions: [RuntimeABIFunctionSpec] = [
         collectionHOFABI.th("kk_list_forEach", "listRaw fnPtr closureRaw outThrown"),
@@ -226,12 +221,7 @@ public extension RuntimeABISpec {
         collectionHOFABI.nt("__kk_list_as_reversed", "listRaw"),
         collectionHOFABI.nt("__kk_mutable_list_as_reversed", "listRaw"),
         collectionHOFABI.th("kk_list_random", "listRaw outThrown"), collectionHOFABI.nt("kk_list_randomOrNull", "listRaw"),
-        listMaxBySpec,
-        listMaxByOrNullSpec,
-        listMinByOrNullSpec,
-        listMinBySpec,
         listMaxOfOrNullSpec,
-        listMinOfOrNullSpec,
         collectionHOFABI.nt("__kk_arraydeque_new"),
         collectionHOFABI.th("__kk_arraydeque_new_with_capacity", "capacity outThrown"),
         collectionHOFABI.nt("__kk_arraydeque_new_from_collection", "collectionRaw"),
