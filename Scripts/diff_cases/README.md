@@ -131,6 +131,10 @@ inputs into executable suites.
   builder inference and a distinct producer/consumer library test that splits
   its top-level declarations from its main; retain this standalone source so
   the import aliases and module boundary remain isolated.
+- `class_delegation_bound_overloads.kt` is the exact shared compile input for
+  the source-stdlib and split producer/consumer delegation tests. Keep this
+  source standalone so the producer declarations can be compiled separately
+  from its main; the native differential lane covers the artifact execution.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
 - `annotation_instances.kt` retains `package annotationmethods` because
