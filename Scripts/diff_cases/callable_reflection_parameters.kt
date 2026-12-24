@@ -27,6 +27,42 @@ class MigratedReflectionDeclaredMethods : MigratedReflectionParent() {
 
 fun MigratedReflectionDeclaredMethods(type: java.lang.Class<*>): Array<java.lang.reflect.Method> = type.getDeclaredMethods()
 
+private enum class EnumCallableReferenceEntry {
+    ENTRY;
+    fun label(): String = "entry"
+}
+
+private enum class EnumCallableReferenceShadowed {
+    ENTRY;
+    companion object {
+        fun valueOf(name: String): EnumCallableReferenceShadowed = ENTRY
+    }
+}
+
+private class EnumCallableReferencePlain(val value: Int) {
+    companion object {
+        fun from(value: Int): EnumCallableReferencePlain = EnumCallableReferencePlain(value)
+    }
+}
+
+private fun enumCallableReferenceBox(): String {
+    val fromName: (String) -> EnumCallableReferenceEntry = EnumCallableReferenceEntry::valueOf
+    val label: (EnumCallableReferenceEntry) -> String = EnumCallableReferenceEntry::label
+    val custom: (String) -> EnumCallableReferenceShadowed = EnumCallableReferenceShadowed::valueOf
+    val explicitCompanion: (String) -> EnumCallableReferenceShadowed = EnumCallableReferenceShadowed.Companion::valueOf
+    val ordinaryCompanion: (Int) -> EnumCallableReferencePlain = EnumCallableReferencePlain.Companion::from
+    return if (
+        fromName("ENTRY") == EnumCallableReferenceEntry.ENTRY
+            && label(EnumCallableReferenceEntry.ENTRY) == "entry"
+            && custom("ENTRY") == EnumCallableReferenceShadowed.ENTRY
+            && explicitCompanion("ENTRY") == EnumCallableReferenceShadowed.ENTRY
+            && ordinaryCompanion(17).value == 17
+            && EnumCallableReferenceEntry.valueOf("ENTRY") == EnumCallableReferenceEntry.ENTRY
+    ) "OK" else "FAIL"
+}
+
+private fun caseEnumValueOfCallableReferences() { print(enumCallableReferenceBox()) }
+
 private fun caseJavaDeclaredMethodsMetadata() {
     val methods = MigratedReflectionDeclaredMethods(MigratedReflectionDeclaredMethods::class.java)
     var hasMarker = false
@@ -546,6 +582,9 @@ fun main() {
     println(receiver.text)
     println("[class_member_dispatch_receiver]")
     caseClassMemberDispatchReceiver()
+    println("[enum_value_of_callable_references]")
+    caseEnumValueOfCallableReferences()
+    println()
     println("[class_member_visibility_and_return_types]")
     caseClassMemberVisibilityAndReturnTypes()
     println("[k_class_supertype_display]")
