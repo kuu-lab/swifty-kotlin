@@ -977,6 +977,36 @@ private fun caseDeclaredMapCountJvm() {
     println(sequenceOf(1, 2, 3).count())
 }
 
+private fun firstPositiveArrayScan(values: Array<Int>): Int {
+    values.scan(0) { acc, value -> if (value > 0) return value; acc }
+    return -1
+}
+
+private fun caseArrayRunningFolds() {
+    val values: Array<out String?> = arrayOf("a", null, "b")
+    val trace = mutableListOf<String?>()
+    println(values.runningFold(initial = "seed", operation = { acc, value -> trace.add(value); "$acc:$value" }))
+    println(trace)
+    println(values.scan("seed") { acc, value -> "$acc:$value" })
+    val indexes = mutableListOf<String>()
+    println(values.runningFoldIndexed("seed") { index, acc, value -> indexes.add("$index:$value"); "$acc:$index:$value" })
+    println(indexes)
+    println(values.scanIndexed("seed") { index, acc, value -> "$acc:$index:$value" })
+    val empty = emptyArray<String>()
+    println(empty.runningFold("seed") { _, _ -> error("unexpected") })
+    println(empty.runningFoldIndexed("seed") { _, _, _ -> error("unexpected") })
+    println(empty.scan("seed") { _, _ -> error("unexpected") })
+    println(empty.scanIndexed("seed") { _, _, _ -> error("unexpected") })
+    val mutable = arrayOf(1, 2, 3)
+    println(mutable.runningFoldIndexed(0) { index, acc, value -> if (index == 0) mutable[1] = 9; acc + value })
+    println(mutable.toList())
+    trace.clear()
+    try {
+        values.scan("seed") { acc, value -> trace.add(value); if (value == null) error("stop"); acc }
+    } catch (e: IllegalStateException) { println("$trace:${e.message}") }
+    println(firstPositiveArrayScan(arrayOf(-1, 4, 8)))
+}
+
 private fun casePrimitiveArrayScalarEndpoints() {
     val bytes = byteArrayOf(-128, 127)
     val emptyBytes = byteArrayOf()
@@ -2416,6 +2446,8 @@ fun main() {
     case_iterable_stable_natural_sort()
     println("[list_of]")
     case_list_of()
+    println("[array_running_folds]")
+    caseArrayRunningFolds()
     println("[primitive_array_scalar_endpoints]")
     casePrimitiveArrayScalarEndpoints()
     println("[primitive_array_to_mutable_list]")

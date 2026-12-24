@@ -9,6 +9,7 @@
     "kotlin/collections/IterableUnzip.kt",
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/Function.kt",
+    "kotlin/collections/ArrayRunningFolds.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
@@ -1087,6 +1088,14 @@
       "virtualPath": "<kswiftk-jvm>/array-with-index.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayRunningFolds.kt",
+      "virtualPath": "<kswiftk-jvm>/array-running-folds-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/ArrayElementAtOrNull.kt",
