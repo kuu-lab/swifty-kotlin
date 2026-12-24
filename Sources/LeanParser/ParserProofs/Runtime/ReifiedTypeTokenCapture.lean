@@ -1,4 +1,4 @@
-import ParserProofs.ReifiedTypeTokenCapture
+import ParserProofs.InlineGenericTypePlans
 
 namespace ParserProofs.Runtime.ReifiedTypeTokenCapture
 

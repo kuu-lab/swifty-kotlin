@@ -124,12 +124,6 @@ inductive AMResult where
   | success (mapping : List (Nat × Nat))
   deriving Repr, DecidableEq
 
-private def mem (n : Nat) : List Nat → Bool
-  | [] => false
-  | x :: xs => x == n || mem n xs
-
-private def listMem (n : Nat) (l : List Nat) : Bool := mem n l
-
 def amCallableValueOrder (parameterCount mappingCount : Nat) (targets : Array Nat) :
     Option (Array Nat) := do
   guard (parameterCount > 0 && parameterCount == targets.size && parameterCount == mappingCount)
@@ -462,10 +456,11 @@ def classify (superclassMembers : List Nat) (uncovered : List InterfaceProvider)
   if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
     some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
   else do
-    let depth ← (uncovered.map (·.depth)).min?
-    let nearest := uncovered.filter (·.depth == depth)
-    let branches := (nearest.map (·.directInterface)).eraseDups
-    if nearest.any (·.isConcrete) && 1 < (nearest.map (·.implementation)).eraseDups.length &&
+    -- An unrelated inherited implementation remains a competitor even
+    -- when its path is longer. Specificity comes from override ancestry,
+    -- not a globally shortest distance to the implementing class.
+    let branches := (uncovered.map (·.directInterface)).eraseDups
+    if uncovered.any (·.isConcrete) && 1 < (uncovered.map (·.implementation)).eraseDups.length &&
         1 < branches.length then
       some (.interfaces (branches.mergeSort (· ≤ ·)))
     else none
@@ -509,10 +504,8 @@ private def classifyFast (superclassMembers : List Nat) (uncovered : List Interf
   if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
     some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
   else do
-    let depth ← (uncovered.map (·.depth)).min?
-    let nearest := uncovered.filter (·.depth == depth)
-    let branches := dedupNatFastGo (nearest.map (·.directInterface)) {} []
-    if nearest.any (·.isConcrete) && 1 < (dedupNatFastGo (nearest.map (·.implementation)) {} []).length &&
+    let branches := dedupNatFastGo (uncovered.map (·.directInterface)) {} []
+    if uncovered.any (·.isConcrete) && 1 < (dedupNatFastGo (uncovered.map (·.implementation)) {} []).length &&
         1 < branches.length then
       some (.interfaces (branches.mergeSort (· ≤ ·)))
     else none

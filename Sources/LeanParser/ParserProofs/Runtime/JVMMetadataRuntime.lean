@@ -1,4 +1,4 @@
-import ParserProofs.JVMMetadata
+import ParserProofs.JVMMetadataPlans
 
 set_option warningAsError true
 

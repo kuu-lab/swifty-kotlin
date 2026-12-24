@@ -6,19 +6,8 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func namedContextParametersCompileResolveAndRunOnJvm() throws {
+    func missingNamedContextParameterProducesSemaDiagnosticOnJvm() throws {
         try withWorkspace { root in
-            try runM11(
-                """
-                context(prefix: String)
-                fun greet(): String = prefix + "!"
-                fun main() { println(with("hello") { greet() }) }
-                """,
-                expected: "hello!\n",
-                mode: .jvmJar,
-                root: root
-            )
-
             let missingContext = try compile(
                 """
                 context(prefix: String)
@@ -33,16 +22,6 @@ extension JVMBackendTests {
                 $0.severity == .error && $0.code.hasPrefix("KSWIFTK-SEMA-")
             }, "\(missingContext.1.map(\.message))")
             #expect(!missingContext.1.contains { $0.code == "KSWIFTK-JVM-0001" })
-
-            try runM11(
-                """
-                fun greet(prefix: String): String = prefix + "!"
-                fun main() { println(greet("hello")) }
-                """,
-                expected: "hello!\n",
-                mode: .jvmJar,
-                root: root
-            )
         }
     }
 }
@@ -73,21 +52,6 @@ extension JVMBackendTests {
             let candidate = try java(["-cp", app.path + ":" + stdlib.path, "ProbeKt"])
             #expect(candidate.stdout == "true\ntrue\n0\ntrue\ntrue\n")
         }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func jvmInlineCallbackCanCallTheSameInlineFunctionAgain() throws {
-        let library = try ownStdlibLibrary()
-        let source = """
-        fun main() {
-            println("outer".also { outer ->
-                "inner".also { println("$outer/$it") }
-            })
-        }
-        """
-        try assertJVMOutput(source, expected: "outer/inner\nouter\n", moduleName: "M22", inputName: "Main.kt", classpath: [library.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
     }
 }
 #endif

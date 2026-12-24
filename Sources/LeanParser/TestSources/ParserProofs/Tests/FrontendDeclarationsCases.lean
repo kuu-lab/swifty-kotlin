@@ -1,4 +1,6 @@
+import ParserProofs.Runtime.FrontendDeclarationsRuntime
 import ParserProofs.FrontendDeclarations
+import ParserProofs.DeclarationValidationPlans
 
 section
 
@@ -145,5 +147,75 @@ example : etScan [t 1 0, t 0 1, t 3 0] = .failure := by decide
 example : etScan [t 1 0, t 0 1, t 3 0, t 0 1, t 3 0, t 0 1, t 2 0] = .success 7 [1, 3, 5] := by decide
 
 end ParserProofs.Tests
+
+end
+
+namespace ParserProofs.Tests.LocalDeclarationTails
+
+open TypeArguments.FFI
+open ParserProofs.GeneratedEnumCodes
+
+private def localInput (kinds : List Kind) : Input :=
+  ⟨kinds.length, fun index => { kind := kinds[index]?.getD .eof }⟩
+
+example : scanLocalDeclarationTail (localInput
+    [.colon, .identifier, .openAngle, .openParen, .identifier, .colon, .identifier,
+      .closeParen, .identifier, .openAngle, .identifier, .closeAngle, .closeAngle, .byKeyword]) =
+    ⟨some ⟨1, 13, 13⟩, some ⟨13, true⟩⟩ := by decide
+
+example : scanLocalDeclarationTail (localInput [.colon, .semicolon, .assign]) =
+    ⟨some ⟨1, 1, 1⟩, some ⟨2, false⟩⟩ := by decide
+
+example : scanLocalDeclarationTail (localInput [.colon, .openAngle, .assign]) =
+    ⟨some ⟨1, 3, 0⟩, none⟩ := by decide
+
+example : scanLocalDeclarationTail (localInput [.byKeyword, .colon, .assign]) =
+    ⟨some ⟨2, 2, 2⟩, some ⟨0, true⟩⟩ := by decide
+
+private def localHeaderInput (tokens : List (Kind × Bool)) : Input :=
+  ⟨tokens.length, fun index =>
+    let (kind, identifierLike) := tokens[index]?.getD (.eof, false)
+    { kind, identifierLike }⟩
+
+example : scanLocalFunctionHeaderTail (localHeaderInput
+    [(.colon, false), (.whereKeyword, true), (.whereKeyword, true), (.identifier, true),
+     (.colon, false), (.identifier, true), (.comma, false), (.identifier, true),
+     (.colon, false), (.identifier, true), (.openBrace, false)]) 0 true = ⟨2, 10⟩ := by decide
+
+example : scanLocalFunctionHeaderTail (localHeaderInput
+    [(.colon, false), (.openParen, false), (.whereKeyword, true), (.identifier, true),
+     (.colon, false), (.identifier, true), (.openBrace, false), (.closeBrace, false),
+     (.closeParen, false), (.assign, false)]) 0 true = ⟨9, 9⟩ := by decide
+
+example : scanLocalFunctionHeaderTail (localHeaderInput
+    [(.whereKeyword, true), (.identifier, true), (.colon, false), (.semicolon, false),
+     (.assign, false)]) 0 true = ⟨0, 3⟩ := by decide
+
+example : scanLocalFunctionHeaderTail (localHeaderInput
+    [(.colon, false), (.whereKeyword, true), (.identifier, true), (.colon, false),
+     (.identifier, true), (.assign, false)]) 0 false = ⟨5, 5⟩ := by decide
+
+end ParserProofs.Tests.LocalDeclarationTails
+
+section
+
+/- Original module: DeclarationModifierConflicts. -/
+
+namespace ParserProofs.Tests.DeclarationModifierConflicts
+
+open ParserProofs.DeclarationModifierConflicts
+
+example :
+    emissions .member
+      (fun modifier => [.abstract, .final, .openModifier, .privateModifier].contains modifier)
+      (fun modifier => modifier != .privateModifier) =
+        [(.abstract, .final), (.final, .abstract), (.openModifier, .final),
+          (.privateModifier, .openModifier)] := by decide
+
+example :
+    emissions .member (fun modifier => [.abstract, .final, .openModifier].contains modifier)
+      (fun _ => true) = [(.final, .abstract), (.openModifier, .final)] := by decide
+
+end ParserProofs.Tests.DeclarationModifierConflicts
 
 end

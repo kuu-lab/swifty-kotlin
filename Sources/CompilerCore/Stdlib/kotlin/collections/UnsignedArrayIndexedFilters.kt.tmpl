@@ -1,0 +1,32 @@
+//@ file UnsignedArrayIndexedFilters UByte UShort UInt ULong
+//@ header
+package kotlin.collections
+
+//@ body
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.filterIndexed(predicate: (index: Int, {{T}}) -> Boolean): List<{{T}}> {
+    val result = mutableListOf<{{T}}>()
+    var i = 0
+    while (i < this.size) {
+        val element = this[i]
+        if (predicate(i, element)) result.add(element)
+        i++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    val result = mutableListOf<{{T}}>()
+    var i = 0
+    while (i < this.size) {
+        val element = this[i]
+        if (!predicate(element)) result.add(element)
+        i++
+    }
+    return result
+}

@@ -160,28 +160,20 @@ struct DeclarationHashPlan {
 }
 
 extension LeanParser {
-    private static let declarationHashRangesEntry = featureSymbol(
-        "kswiftk_lean_parser_declaration_hash_ranges", as: WordPlan.self
-    )
-
     static func declarationHashRanges(
         _ declarations: [DeclarationHashInput], sourceLength: Int
     ) -> [DeclarationHashPlan]? {
         guard !declarations.isEmpty else { return [] }
-        guard let entry = declarationHashRangesEntry else { return nil }
+        guard wordTransport != nil else { return nil }
         let wordCount = declarations.count * 9
         var input = [UInt64(sourceLength)]
         input.reserveCapacity(wordCount + 1)
         for declaration in declarations {
             declaration.encode(into: &input)
         }
-        var output = Array(repeating: UInt64(0), count: wordCount)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written == UInt64(wordCount) else { return nil }
+        guard let result = runScan(DeclarationHashRangesFFIInput(words: input)),
+              result.valid, result.ranges.count == wordCount else { return nil }
+        let output = result.ranges
 
         func span(at index: Int) -> Range<Int>? {
             let start = output[index]
@@ -391,21 +383,11 @@ extension LeanParser {
 // MARK: - DeclarationInheritanceSupport
 
 extension LeanParser {
-    private typealias CapturedUpperBoundEntry = @convention(c) (UnsafePointer<UInt8>?, Int, UInt8) -> UInt8
-
-    private static let capturedUpperBoundEntry = featureSymbol(
-        "kswiftk_lean_parser_captured_upper_bound",
-        as: CapturedUpperBoundEntry.self
-    )
-
     static func capturedUpperBoundApproximation(_ input: [UInt8], position: UInt8) -> Bool? {
-        guard let call = capturedUpperBoundEntry else { return nil }
-        return input.withUnsafeBufferPointer { buffer in
-            switch call(buffer.baseAddress, buffer.count, position) {
-            case 0: false
-            case 1: true
-            default: nil
-            }
+        switch runScan(CapturedUpperBoundInput(bytes: input, position: position))?.code {
+        case 0: false
+        case 1: true
+        default: nil
         }
     }
 }
@@ -1537,70 +1519,5 @@ extension LeanParser {
             preconditionFailure("Lean object owner position is unavailable")
         }
         return result.rejected == 1
-    }
-}
-
-// MARK: - ResolvedSupertypeDiagnostics
-
-struct ResolvedSupertypeDiagnosticPlan: Equatable {
-    let candidateIndex: Int
-    let diagnosticKind: UInt8
-    let rangeStart: Int
-    let rangeEnd: Int
-}
-
-extension LeanParser {
-    static func resolvedSupertypeDiagnostics(
-        declarationKind: UInt8,
-        bytes: [UInt8],
-        candidateCount: Int
-    ) -> [ResolvedSupertypeDiagnosticPlan]? {
-        guard candidateCount >= 0,
-              candidateCount <= 4_096,
-              candidateCount <= Int.max / 17,
-              bytes.count == candidateCount * 17,
-              let result = runScan(ResolvedSupertypeDiagnosticsInput(
-                  bytes: bytes,
-                  declarationKind: UInt64(declarationKind),
-                  candidateCount: UInt64(candidateCount)
-              ), capacityBoost: candidateCount * 4)
-        else {
-            return nil
-        }
-        guard result.valid,
-              result.diagnosticCount <= UInt64(candidateCount),
-              result.words.count == Int(result.diagnosticCount) * 4
-        else {
-            return nil
-        }
-
-        var plan: [ResolvedSupertypeDiagnosticPlan] = []
-        plan.reserveCapacity(Int(result.diagnosticCount))
-        var previousIndex: UInt64?
-        for offset in 0 ..< Int(result.diagnosticCount) {
-            let base = offset * 4
-            let indexWord = result.words[base]
-            let kindWord = result.words[base + 1]
-            let startWord = result.words[base + 2]
-            let endWord = result.words[base + 3]
-            guard indexWord < UInt64(candidateCount),
-                  previousIndex.map({ indexWord > $0 }) ?? true,
-                  kindWord == 1 || kindWord == 2,
-                  startWord <= UInt64(Int.max),
-                  endWord <= UInt64(Int.max),
-                  startWord <= endWord
-            else {
-                return nil
-            }
-            let candidateIndex = Int(indexWord)
-            plan.append(ResolvedSupertypeDiagnosticPlan(
-                candidateIndex: candidateIndex,
-                diagnosticKind: UInt8(kindWord),
-                rangeStart: Int(startWord),
-                rangeEnd: Int(endWord)
-            ))
-            previousIndex = indexWord
-        }
-        return plan
     }
 }

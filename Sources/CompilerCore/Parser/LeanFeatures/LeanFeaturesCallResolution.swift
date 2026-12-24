@@ -116,11 +116,7 @@ extension LeanParser {
         }
     }
 
-    private typealias CallableConflictEntry = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
-
-    private static let callableConflictEntry = featureSymbol(
-        "kswiftk_lean_parser_callable_conflict_comparison", as: CallableConflictEntry.self
-    )
+    private static let callableConflictScalar = CallableConflictFFIScalar(resolve: resolveFeatureSymbol)
 
     static func callableConflictComparison(
         incoming: CallableConflictDeclaration,
@@ -129,9 +125,11 @@ extension LeanParser {
         importedStub: Bool,
         differentFiles: Bool
     ) -> CallableConflictComparison? {
-        guard let compare = callableConflictEntry else { return nil }
         let context: UInt8 = (isJVM ? 1 : 0) | (importedStub ? 2 : 0) | (differentFiles ? 4 : 0)
-        return CallableConflictComparison(rawValue: compare(incoming.bits, existing.bits, context))
+        guard let result = callableConflictScalar?.call(CallableConflictFFIInput(
+            incoming: incoming.bits, existing: existing.bits, context: context
+        )) else { return nil }
+        return CallableConflictComparison(rawValue: result.comparison)
     }
 }
 
@@ -428,10 +426,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let callsInPlacePromotionEntry = featureSymbol(
-        "kswiftk_lean_parser_calls_in_place_promotion", as: WordPlan.self
-    )
-
     static func callsInPlacePromotionCandidates(
         isSafeCall: Bool,
         parameterSymbols: [SymbolID],
@@ -439,7 +433,7 @@ extension LeanParser {
         effects: [ContractCallsInPlaceEffect],
         initializedByArgument: [[SymbolID]]
     ) -> [SymbolID] {
-        guard let entry = callsInPlacePromotionEntry else {
+        guard wordTransport != nil else {
             preconditionFailure("Unable to run the bundled Lean callsInPlace promotion planner.")
         }
 
@@ -463,14 +457,11 @@ extension LeanParser {
             captureCount += symbols.count
         }
 
-        var output = Array(repeating: UInt64(0), count: max(1, captureCount))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, captureCount)
-            }
+        guard let result = runScan(CallsInPlacePromotionFFIInput(words: input)),
+              result.valid, result.symbols.count <= captureCount else {
+            preconditionFailure("Invalid result from the Lean callsInPlace promotion planner.")
         }
-        precondition(count <= UInt64(captureCount), "Invalid result from the Lean callsInPlace promotion planner.")
-        return output.prefix(Int(count)).map { SymbolID(rawValue: Int32(bitPattern: UInt32($0))) }
+        return result.symbols.map { SymbolID(rawValue: Int32(bitPattern: UInt32($0))) }
     }
 
     private static func symbolWord(_ symbol: SymbolID) -> UInt64 {
@@ -488,40 +479,23 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias MatchComposeCallbackCarriers = @convention(c) (
-        UnsafePointer<UInt8>, UnsafePointer<Int>, Int, UnsafePointer<UInt>, Int, Int
-    ) -> Int32
-
-    private static let matchComposeCallbackCarriers = featureSymbol(
-        "kswiftk_lean_parser_matches_compose_callback_carriers", as: MatchComposeCallbackCarriers.self
-    )
-
     static func matchesComposeCallbackCarriers(
         physical: [JVMValueType], logical: [JVMValueType], callbacks: Set<Int>, leadingParameterCount: Int
     ) -> Bool {
         guard physical.count == logical.count, !physical.isEmpty, !callbacks.isEmpty else { return false }
-        let match = requireLeanResult(matchComposeCallbackCarriers)
-        var bytes: [UInt8] = []
-        var offsets = [0]
+        var words = [UInt64(physical.count + logical.count)]
         for parameter in physical + logical {
             // Preserve Swift String equality for canonically equivalent descriptor spellings.
-            bytes.append(contentsOf: parameter.descriptor.precomposedStringWithCanonicalMapping.utf8)
-            offsets.append(bytes.count)
+            let bytes = parameter.descriptor.precomposedStringWithCanonicalMapping.utf8
+            words.append(UInt64(bytes.count))
+            words.append(contentsOf: bytes.lazy.map(UInt64.init))
         }
-        let indices = callbacks.map { UInt(bitPattern: $0) }
-        let result = bytes.withUnsafeBufferPointer { bytes in
-            offsets.withUnsafeBufferPointer { offsets in
-                indices.withUnsafeBufferPointer { indices in
-                    match(bytes.baseAddress!, offsets.baseAddress!, offsets.count - 1,
-                          indices.baseAddress!, indices.count, leadingParameterCount)
-                }
-            }
-        }
-        switch result {
-        case 0: return false
-        case 1: return true
-        default: preconditionFailure("Lean did not return a valid Compose callback carrier match.")
-        }
+        words.append(contentsOf: callbacks.map { UInt64(UInt(bitPattern: $0)) })
+        let result = requireLeanResult(runScan(ComposeCallbackCarriersInput(
+            words: words, leading: UInt64(UInt(bitPattern: leadingParameterCount))
+        )))
+        precondition(result.valid, "Lean did not return a valid Compose callback carrier match.")
+        return result.matched
     }
 }
 
@@ -775,10 +749,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let externalCalleeMaxArgumentCountsEntry = featureSymbol(
-        "kswiftk_lean_parser_callee_max_argument_counts", as: WordPlan.self
-    )
-
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
     private static let externalCalleeNamesScalarBinding: ExternalCalleeNamesScalar? = {
@@ -795,15 +765,12 @@ extension LeanParser {
     }
 
     static func externalCalleeMaxArgumentCounts(_ input: [UInt64], outputCapacity: Int) -> ArraySlice<UInt64>? {
-        guard let entry = externalCalleeMaxArgumentCountsEntry else { return nil }
-        var output = Array(repeating: UInt64(0), count: outputCapacity)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written <= UInt64(outputCapacity), written.isMultiple(of: 2) else { return nil }
-        return output.prefix(Int(written))
+        guard wordTransport != nil else { return nil }
+        precondition(outputCapacity >= 0, "Can't construct Array with count < 0")
+        guard let result = runScan(ExternalCalleeNamesFFIInput(words: input)),
+              result.valid, result.pairs.count <= outputCapacity,
+              result.pairs.count.isMultiple(of: 2) else { return nil }
+        return result.pairs[...]
     }
 }
 

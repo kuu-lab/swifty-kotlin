@@ -6,6 +6,7 @@ fun __jvmSuppressedExceptions(throwable: Throwable): Array<Throwable> = null!!
 fun __jvmFileName(file: java.io.File): String = null!!
 
 fun __jvmCloseResource(resource: java.io.Closeable) {}
+fun __jvmCloseAutoCloseable(resource: java.lang.AutoCloseable) {}
 fun __jvmByteArrayOutputStream(size: Int): Any = null!!
 fun __jvmInputStreamAvailable(stream: java.io.InputStream): Int = 0
 fun __jvmInputStreamRead(stream: java.io.InputStream, buffer: ByteArray): Int = 0
@@ -246,6 +247,6 @@ fun <T> __jvmCollectionClear(collection: Collection<T>) {}
 fun <T> __jvmCollectionAddAll(collection: Collection<T>, elements: Collection<T>): Boolean = false
 fun <T> __jvmCollectionRemoveAll(collection: Collection<T>, elements: Collection<T>): Boolean = false
 fun <T> __jvmCollectionRetainAll(collection: Collection<T>, elements: Collection<T>): Boolean = false
-fun <K, V> __jvmMapPutAll(map: MutableMap<K, V>, values: Map<K, V>) {}
+fun <K, V> __jvmMapPutAll(map: MutableMap<K, V>, values: Map<out K, V>) {}
 fun __jvmBuilderSerializationFailure(message: String): Throwable = null!!
 fun __jvmBuilderConcurrentModificationFailure(message: String?): Throwable = null!!

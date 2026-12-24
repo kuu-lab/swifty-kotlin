@@ -17,7 +17,8 @@ extension JVMBackendTests {
                 println(identity<String?>(null) ?: "ordinary-null")
             }
             """
-            try runM11(source, expected: "ok\nordinary-null\n", mode: .jvmClass, root: root)
+            let compiled = try compile(source, root: root, mode: mode)
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
 
             let runtime = try m11Runtime()
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path

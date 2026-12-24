@@ -39,38 +39,6 @@ extension DataFlowSemaPhase {
             symbols: symbols
         )
 
-        let betaInteropApiSymbol = ensureAnnotationClassSymbol(
-            named: "BetaInteropApi",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        if let cinteropPkgSymbol {
-            symbols.setParentSymbol(cinteropPkgSymbol, for: betaInteropApiSymbol)
-        }
-        appendStandardAnnotationMetadata(
-            to: betaInteropApiSymbol,
-            targets: [
-                "AnnotationTarget.TYPEALIAS",
-                "AnnotationTarget.FUNCTION",
-                "AnnotationTarget.PROPERTY",
-                "AnnotationTarget.ANNOTATION_CLASS",
-                "AnnotationTarget.CLASS",
-            ],
-            retention: "AnnotationRetention.BINARY",
-            symbols: symbols
-        )
-        appendMetadataAnnotations(
-            [
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.RequiresOptIn",
-                    arguments: ["level=RequiresOptIn.Level.WARNING"]
-                ),
-            ],
-            to: betaInteropApiSymbol,
-            symbols: symbols
-        )
-
         let nativePointedSymbol = ensureClassSymbol(
             named: "NativePointed",
             in: cinteropPkg,
@@ -386,7 +354,9 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(cEnumType, for: cEnumSymbol)
-        appendMetadataAnnotations(deprecatedCEnumAnnotations(), to: cEnumSymbol, symbols: symbols)
+        if !symbols.isSourceBackedSymbol(cEnumSymbol) {
+            appendMetadataAnnotations(deprecatedCEnumAnnotations(), to: cEnumSymbol, symbols: symbols)
+        }
 
 
         let cEnumVarType = types.make(.classType(ClassType(
@@ -593,7 +563,6 @@ extension DataFlowSemaPhase {
         registerCInteropPointerConversionStubs(
             cinteropPkg: cinteropPkg,
             cPointerSymbol: cPointerSymbol,
-            cPointedType: cPointedType,
             symbols: symbols,
             types: types,
             interner: interner

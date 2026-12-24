@@ -190,10 +190,6 @@ extension LeanParser {
 
 
 extension LeanParser {
-    private static let annotationRetentionEntry = featureSymbol(
-        "kswiftk_lean_batch_annotation_retention", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func annotationRetentionKind(_ argument: String) -> AnnotationRetentionKind {
         retentionDecision(for: argument, imports: [0]).kind
     }
@@ -223,10 +219,10 @@ extension LeanParser {
         var input: [UInt64] = []
         appendRetentionSpelling(normalized, to: &input)
         input.append(contentsOf: imports)
-        let output = requireLeanResult(try? LeanBatchCall.invoke(
-            annotationRetentionEntry, input: input, outputCapacity: 64
-        ).get())
-        precondition(output.count >= 2, "Invalid Lean annotation retention result")
+        let result = requireLeanResult(runScan(AnnotationRetentionInput(words: input)))
+        precondition(result.valid && result.words.count >= 2 && result.words.count <= 64,
+                     "Invalid Lean annotation retention result")
+        let output = result.words
         let kind: AnnotationRetentionKind
         switch output[0] {
         case 0: kind = .runtime
@@ -740,13 +736,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let jvmAnnotationProxyOrderEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_annotation_proxy_order", as: WordPlan.self
-    )
-
     static func jvmAnnotationProxyMemberOrder(defaultedNames: [String?]) -> [Int]? {
         guard !defaultedNames.isEmpty else { return [] }
-        guard let plan = jvmAnnotationProxyOrderEntry else { return nil }
         var input = [UInt64(defaultedNames.count)]
         for name in defaultedNames {
             if let name {
@@ -757,14 +748,10 @@ extension LeanParser {
             }
         }
         let count = defaultedNames.count
-        var output = [UInt64](repeating: 0, count: count)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                plan(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written == UInt64(count), output.allSatisfy({ $0 < UInt64(count) }) else { return nil }
-        return output.map(Int.init)
+        guard let result = runScan(JVMAnnotationProxyOrderInput(words: input)),
+              result.valid, result.order.count == count,
+              result.order.allSatisfy({ $0 < UInt64(count) }) else { return nil }
+        return result.order.map(Int.init)
     }
 }
 
