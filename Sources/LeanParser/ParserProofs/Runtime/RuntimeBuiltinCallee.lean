@@ -1,4 +1,4 @@
-import ParserProofs.RuntimeBuiltinCallee
+import ParserProofs.StdlibRuntimeCallPlans
 
 namespace ParserProofs.Runtime.RuntimeBuiltinCallee
 
