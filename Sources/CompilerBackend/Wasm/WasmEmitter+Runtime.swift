@@ -512,6 +512,18 @@ enum WasmRuntimeHelpers {
     private static let fixedArityHelpers = [
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
+        "kk_atomic_int_create": 1,
+        "__kk_atomic_int_load": 1,
+        "__kk_atomic_int_store": 2,
+        "__kk_atomic_int_exchange": 2,
+        "kk_atomic_int_compareAndSet": 3,
+        "__kk_atomic_int_compareAndExchange": 3,
+        "__kk_atomic_int_fetchAndAdd": 2,
+        "__kk_atomic_int_addAndFetch": 2,
+        "__kk_atomic_int_fetchAndIncrement": 1,
+        "__kk_atomic_int_fetchAndDecrement": 1,
+        "__kk_atomic_int_incrementAndFetch": 1,
+        "__kk_atomic_int_decrementAndFetch": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
@@ -1700,6 +1712,22 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         // `LazyImpl` field words mirror the class layout
         // `initializer@2, mode@3, lock@4, cached@5, computed@6` (byte 16...48).
+        case "kk_atomic_int_create":
+            extraLocals = 1
+            emitAtomicIntNewBody(&code, ctx: ctx)
+        case "__kk_atomic_int_load",
+             "__kk_atomic_int_store",
+             "__kk_atomic_int_exchange",
+             "kk_atomic_int_compareAndSet",
+             "__kk_atomic_int_compareAndExchange",
+             "__kk_atomic_int_fetchAndAdd",
+             "__kk_atomic_int_addAndFetch",
+             "__kk_atomic_int_fetchAndIncrement",
+             "__kk_atomic_int_fetchAndDecrement",
+             "__kk_atomic_int_incrementAndFetch",
+             "__kk_atomic_int_decrementAndFetch":
+            extraLocals = 2
+            emitAtomicIntAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_lazy_new":
             if argumentCount >= 6 {
                 extraLocals = 0
