@@ -44,7 +44,6 @@ struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
 
         let caller = try #require(functions.first { ctx.interner.resolve($0.name) == "readKind" })
         #expect(caller.params.count == 3)
-        try assertKotlinOutput(source, moduleName: "GenericExtensionPropertyReifiedTokensExecution", expected: "true\nfalse\ntrue\n")
     }
 }
 

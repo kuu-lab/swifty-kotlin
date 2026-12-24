@@ -2,6 +2,7 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import kotlin.coroutines.*
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 
@@ -498,6 +499,94 @@ private fun caseM16ReifiedReferencesSpecializeAndEscape() {
     println((text as kotlin.reflect.KFunction<*>).name); println((text as kotlin.reflect.KFunction<*>).isInline)
 }
 
+var DefaultedVarargEvaluations = 0
+fun DefaultedVarargDefaults(): Array<String> { DefaultedVarargEvaluations++; return arrayOf("default") }
+fun DefaultedVarargCount(vararg xs: String = DefaultedVarargDefaults()): Int = xs.size
+fun DefaultedVarargPlain(vararg xs: String): Int = xs.size
+fun DefaultedVarargNumbers(vararg xs: Int = intArrayOf(1, 2)): Int = xs.size
+private fun caseDefaultedVarargCallableReferenceAdapters() {
+    val f: () -> Int = ::DefaultedVarargCount
+    println(DefaultedVarargEvaluations)
+    println(f()); println(DefaultedVarargEvaluations)
+    println(f()); println(DefaultedVarargEvaluations)
+    val empty: () -> Int = ::DefaultedVarargPlain
+    println(empty())
+    val packed: (Array<String>) -> Int = ::DefaultedVarargCount
+    println(packed(arrayOf("x", "y"))); println(DefaultedVarargEvaluations)
+    val numeric: () -> Int = ::DefaultedVarargNumbers
+    println(numeric())
+}
+
+
+fun NonReifiedTotal(a: Int = 7, b: Int = 2): Int = a + b
+fun <T> NonReifiedSame(value: T, ignored: Int = 2): T = value
+fun NonReifiedCount(vararg values: String): Int = values.size
+fun NonReifiedSum(vararg values: Int): Int { var result = 0; for (value in values) result += value; return result }
+fun <T> NonReifiedPack(vararg values: T): Array<out T> = values
+fun NonReifiedCountArrays(vararg values: Array<String>): Int = values.size
+fun NonReifiedCountAny(vararg values: Any): Int = values.size
+fun NonReifiedIdentity(value: Int): Int = value
+fun Int.NonReifiedBump(delta: Int = 2): Int = this + delta
+class NonReifiedCounter(val seed: Int = 40) { fun add(value: Int = 2): Int = seed + value }
+open class NonReifiedBase { open fun value(n: Int = 3): Int = n }
+class NonReifiedDerived: NonReifiedBase() { override fun value(n: Int): Int = n + 10 }
+var NonReifiedEvaluations = 0
+fun NonReifiedOwner(): NonReifiedCounter { NonReifiedEvaluations++; return NonReifiedCounter() }
+suspend fun NonReifiedLoad(value: Int = 5): Int = value + 1
+fun NonReifiedLaunch(block: suspend () -> Int) {
+    block.startCoroutine(object: Continuation<Int> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+    })
+}
+private fun caseNonReifiedCallableReferenceAdapters() {
+    val zero: () -> Int = ::NonReifiedTotal
+    val partial: (Int) -> Int = ::NonReifiedTotal
+    println(zero()); println(partial(40)); println(zero is kotlin.reflect.KFunction<*>)
+    val bound: () -> Int = NonReifiedOwner()::add
+    println(NonReifiedEvaluations); println(bound()); println(bound()); println(NonReifiedEvaluations)
+    val unbound: (NonReifiedCounter) -> Int = NonReifiedCounter::add
+    println(unbound(NonReifiedCounter(10)))
+    val constructor: () -> NonReifiedCounter = ::NonReifiedCounter
+    println(constructor().seed)
+    val extension: () -> Int = 40::NonReifiedBump
+    val unboundExtension: (Int) -> Int = Int::NonReifiedBump
+    println(extension()); println(unboundExtension(20))
+    val inherited: () -> Int = NonReifiedDerived()::value
+    println(inherited())
+    val generic: (String) -> String = ::NonReifiedSame
+    println(generic("generic"))
+    val unit: (Int, Int) -> Unit = ::NonReifiedTotal
+    unit(1, 2); println(unit is kotlin.reflect.KFunction<*>)
+    val empty: () -> Int = ::NonReifiedCount
+    val scalar: (String) -> Int = ::NonReifiedCount
+    val many: (String, String) -> Int = ::NonReifiedCount
+    val packed: (Array<String>) -> Int = ::NonReifiedCount
+    println(empty()); println(scalar("x")); println(many("x", "y")); println(packed(arrayOf("x", "y", "z")))
+    val numbers: (Int, Int) -> Int = ::NonReifiedSum
+    println(numbers(20, 22))
+    val genericArray: (String) -> Array<out String> = ::NonReifiedPack
+    val boxedArray: (Int) -> Array<out Int> = ::NonReifiedPack
+    println(genericArray("x").javaClass.name); println(boxedArray(1).javaClass.name)
+    val arrays: (Array<out Array<String>>) -> Int = ::NonReifiedCountArrays
+    println(arrays(arrayOf(arrayOf("x"))))
+    val varargUnit: (String) -> Unit = ::NonReifiedCount
+    varargUnit("x"); println(varargUnit is kotlin.reflect.KFunction<*>)
+    val converted: suspend () -> Int = ::NonReifiedTotal
+    val suspending: suspend () -> Int = ::NonReifiedLoad
+    println(converted is kotlin.reflect.KFunction<*>)
+    NonReifiedLaunch(converted); NonReifiedLaunch(suspending)
+    val packedUnit: (Array<Any>) -> Unit = ::NonReifiedCountAny
+    val scalarUnit: (Any) -> Unit = ::NonReifiedCountAny
+    val scalarUnitAgain: (Any) -> Unit = ::NonReifiedCountAny
+    println(packedUnit == scalarUnit)
+    println(scalarUnit == scalarUnitAgain)
+    println(packedUnit is kotlin.reflect.KFunction<*>)
+    val direct: suspend (Int) -> Int = ::NonReifiedIdentity
+    println(direct is kotlin.reflect.KFunction<*>)
+    NonReifiedLaunch { direct(42) }
+}
+
 fun main() {
     caseInheritedGenericDefaultReferenceAdapters()
     caseInheritedOnlyGenericDefaultReferenceAdapters()
@@ -600,6 +689,10 @@ fun main() {
     officialGenericsResults.clear()
     caseCallableReferenceCallByAllowsInapplicableMemberExtensions()
     check(officialGenericsResults == listOf("control:x", "custom:x", "custom:generic", "42", "42", "42", "map:0", "map:1", "member", "custom:named", "42", "reflect:7", "custom:safe"))
+    println("[defaultedVarargCallableReferenceAdapters]")
+    caseDefaultedVarargCallableReferenceAdapters()
+    println("[nonReifiedCallableReferenceAdapters]")
+    caseNonReifiedCallableReferenceAdapters()
 }
 
 class OutputRegressionFormatter(private val prefix: String) {
