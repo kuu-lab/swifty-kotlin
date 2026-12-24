@@ -630,16 +630,15 @@ public func __kk_buffered_reader_forEachLine(
     }
 }
 
-// Errors during stream reads bubble up as an empty string with no thrown
-// exception, mirroring the lenient behaviour of our other reader helpers
-// (`readLine`, `readLines`). The Sema extension signature is `() -> String`,
-// so the only ABI argument is the receiver handle — no `outThrown` parameter.
+// Reader.readText consumes the remaining text without closing the reader.
 @_cdecl("__kk_reader_readText")
-public func __kk_reader_readText(_ readerRaw: Int) -> Int {
-    guard let reader = runtimeReaderCharSource(from: readerRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_readText received invalid Reader handle")
+public func __kk_reader_readText(_ readerRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        guard let reader = runtimeReaderCharSource(from: readerRaw) else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_readText received invalid Reader handle")
+        }
+        return runtimeMakeUTF8StringRaw(try reader.readText())
     }
-    return runtimeMakeUTF8StringRaw(reader.readText())
 }
 
 @_cdecl("__kk_reader_read_range")
