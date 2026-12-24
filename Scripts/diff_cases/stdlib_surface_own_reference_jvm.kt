@@ -4,6 +4,11 @@
 
 import java.nio.charset.Charset
 import kotlin.text.Charsets
+import kotlin.sequences.requireNoNulls as requireChecked
+import kotlin.sequences.indexOf as findFirst
+import kotlin.sequences.lastIndexOf as findLast
+import kotlin.sequences.elementAtOrElse as indexed
+import kotlin.reflect.*
 import kotlin.math.*
 
 private val observedStdlibOutput = mutableListOf<String>()
@@ -138,6 +143,59 @@ private fun casePutIfAbsentReflection() {
     checkStdlibOutput(
         "2", "null", "first"
     )
+}
+
+class PutIfAbsentDelegatingMap(private val backing: MutableMap<String, String>) : MutableMap<String, String> by backing {
+    override fun get(key: String): String? {
+        println("get override")
+        return backing.get(key)
+    }
+    override fun put(key: String, value: String): String? {
+        println("put override")
+        return backing.put(key, value)
+    }
+}
+open class PutIfAbsentBaseMap : MutableMap<String, String> by mutableMapOf()
+class PutIfAbsentChildMap : PutIfAbsentBaseMap() {
+    fun addMissing() = super.putIfAbsent("super", "inserted")
+}
+open class PutIfAbsentQualifiedBaseMap(private val backing: MutableMap<String, String>) : MutableMap<String, String> by backing {
+    override fun putIfAbsent(key: String, value: String): String? {
+        println("qualified base putIfAbsent")
+        return backing.putIfAbsent(key, value)
+    }
+}
+class PutIfAbsentQualifiedChildMap : PutIfAbsentQualifiedBaseMap(mutableMapOf()), MutableMap<String, String> by mutableMapOf() {
+    fun addMissing() = super<MutableMap>.putIfAbsent("qualified", "inserted")
+}
+
+private fun caseMutableMapPutIfAbsent() {
+    val values = linkedMapOf<String, String?>("null" to null, "present" to "old")
+    println(values.putIfAbsent("new", "first"))
+    println(values.putIfAbsent("present", "replacement"))
+    println(values.putIfAbsent("null", "filled"))
+    println(values.entries.joinToString(",") { "${it.key}=${it.value}" })
+
+    val typed: MutableMap<String, String?> = linkedMapOf("present" to "old")
+    println(typed.putIfAbsent("present", "replacement"))
+    println(typed.putIfAbsent("new", "first"))
+
+    val delegated = PutIfAbsentDelegatingMap(mutableMapOf())
+    println(delegated.putIfAbsent("key", "first"))
+    println(delegated.putIfAbsent("key", "replacement"))
+
+    println(PutIfAbsentChildMap().addMissing())
+    val qualifiedChild = PutIfAbsentQualifiedChildMap()
+    println(qualifiedChild.addMissing())
+    println(qualifiedChild.get("qualified"))
+
+    val referenceMap: MutableMap<String, String> = linkedMapOf()
+    val reference: (String, String) -> String? = referenceMap::putIfAbsent
+    println(reference("reference", "first"))
+    println(reference("reference", "replacement"))
+    val unitReference: (String, String) -> Unit = referenceMap::putIfAbsent
+    unitReference("unit", "inserted")
+    println(referenceMap.get("unit"))
 }
 
 class Checked { constructor(value: Int) { check(value == 11) } }
@@ -299,6 +357,235 @@ private fun caseOwnCollectionNumericAggregates() {
 
 private fun caseOwnRepeat() { repeat(3) { print(it) }; println() }
 
+private fun caseNullableScalarObjectMethods() {
+    val x: Int? = null
+    println(x.hashCode())
+    println(x.toString())
+    println(x == 5)
+    println(x == null)
+    val y: Int? = 5
+    println(y.hashCode())
+    println(y.toString())
+    println(y == 5)
+    val z: Long? = null
+    println(z.hashCode())
+    val c: Char? = null
+    println(c.hashCode())
+}
+
+fun typed(range: IntRange, value: Int): Boolean = range.contains(value)
+
+private fun caseInferredIntRangeReceiver() {
+    val range = 0..10
+    println(range.contains(5))
+    println(5 in range)
+    println(range.start)
+    println(range.endInclusive)
+    println(range is IntRange)
+    println(typed(range, 7))
+    var total = 0
+    for (value in range) { total += value }
+    println(total)
+    println(range.toString())
+}
+
+private fun caseNullCastExceptionMessage() {
+    val text: String? = null
+    try {
+        println(text as String)
+    } catch (error: NullPointerException) {
+        println(error.message)
+    }
+    val count: Int? = null
+    try {
+        println(count as Int)
+    } catch (error: NullPointerException) {
+        println(error.message)
+    }
+    val safe: String? = null
+    println(safe as? String)
+}
+
+fun top(): Int = 7
+fun sum(x: Int, y: String?): Int = x + (y?.length ?: 0)
+
+class Counter(val base: Int) {
+    fun add(value: Int): Int = base + value
+}
+
+fun String.measure(): Int = length
+fun lengths(values: List<Int>): Int = values.size
+
+private fun caseCallableReferenceToString() {
+    println(::top)
+    println((::sum).toString())
+    val counter = Counter(10)
+    println((counter::add).toString())
+    println((Counter::add).toString())
+    println((String::measure).toString())
+    println(("abc"::measure).toString())
+    println((::lengths).toString())
+}
+
+private fun caseStringFormattingAndCaseHelpers() {
+    println("%d-%s".format(5, "x"))
+    println("%,.1f".format(java.util.Locale.US, 1234.5))
+    println("hello".capitalize())
+    println("hello".replaceFirstChar { it.uppercaseChar() })
+    println("hello".replaceFirstChar { "H" })
+    var calls = 0
+    println("".replaceFirstChar { calls++; it.uppercaseChar() }.isEmpty())
+    println(calls)
+}
+
+private fun caseArrayListFactoryABI() {
+    val values = arrayListOf("a", "b")
+    values.add("c")
+    println(values)
+    println(values.removeAt(1))
+    println(values[1])
+    values[0] = "z"
+    println(values[0])
+    println(arrayListOf<String>().size)
+    println(arrayListOf<String?>(null))
+    val source = arrayOf("x", "y")
+    val copy = arrayListOf(*source)
+    source[0] = "changed"
+    println(copy)
+    println(mutableListOf(1, 2))
+}
+
+private fun caseIntArrayToList() {
+    val source = intArrayOf(-2147483648, 0, 2147483647)
+    val copy = source.toList()
+    source[0] = 7
+    println(copy)
+    println(intArrayOf().toList())
+    println(intArrayOf(1).toList())
+    println(arrayOf("control").toList())
+}
+
+fun last(values: IntArray): Int = values.lastIndex
+private fun caseIntArrayLastIndex() {
+    println(intArrayOf().lastIndex)
+    println(intArrayOf(7).lastIndex)
+    println(last(intArrayOf(1, 2, 3)))
+    val values = intArrayOf(8, 9)
+    println(values[values.lastIndex])
+    println(values.size)
+}
+
+private fun caseReferenceAndIntArrayIndices() {
+    val strings = arrayOf("a", "b")
+    for (index in strings.indices) println(strings[index])
+    val ints = intArrayOf(7, 8)
+    for (index in ints.indices) println(ints[index])
+    val empty = emptyArray<String>().indices
+    println(empty.first)
+    println(empty.last)
+    println(empty.isEmpty())
+    for (index in emptyArray<String>().indices) println("unexpected")
+    for (index in intArrayOf().indices) println("unexpected")
+    println(strings.size)
+    println(ints[1])
+}
+
+fun empty(values: Array<out Any?>): Boolean = values.isEmpty()
+private fun caseReferenceArrayIsEmpty() {
+    println(emptyArray<String>().isEmpty())
+    println(arrayOf<String?>(null).isEmpty())
+    println(empty(arrayOf("x")))
+    println(empty(emptyArray<Any?>()))
+    println(listOf(1).isEmpty())
+}
+
+private fun caseReferenceArrayToList() {
+    val source = arrayOf<String?>("a", null, "b")
+    val copy = source.toList()
+    source[0] = "changed"
+    println(copy)
+    println(arrayOf("one").toList())
+    println(emptyArray<String>().toList())
+    println(arrayOf(arrayOf("nested")).toList()[0][0])
+    println(listOf(1, 2).toList())
+}
+
+private fun caseIntRangeIteratorABI() {
+    val range = kotlin.ranges.IntRange(1, 3)
+    val erasedRange: Any = range
+    println(erasedRange is MutableIterable<*>)
+    val cursor = range.iterator()
+    val erasedCursor: Any = cursor
+    println(erasedCursor is MutableIterator<*>)
+    println(cursor.nextInt())
+    println(cursor.next())
+    println(cursor.nextInt())
+    println(cursor.hasNext())
+    try { cursor.nextInt() } catch (e: NoSuchElementException) { println("exhausted") }
+    val iterable: Iterable<Int> = range
+    for (value in iterable) println(value)
+    for (value in range) println(value)
+    val empty = kotlin.ranges.IntRange(2, 1).iterator()
+    println(empty.hasNext())
+    try { empty.next() } catch (e: NoSuchElementException) { println("empty") }
+    val edge = kotlin.ranges.IntRange(2147483647, 2147483647).iterator()
+    println(edge.nextInt())
+    println(edge.hasNext())
+    for (value in 1..2) println(value)
+}
+
+// KUU-2756: read-only collection factories must expose the same runtime
+// classes as kotlinc (concrete JDK types and bundled Empty* singletons),
+// never Collections.unmodifiable* wrappers.
+private fun caseCollectionFactoryJavaClass() {
+    println(setOf(1, 7, 53).javaClass)
+    println(listOf(1, 7, 53).javaClass)
+    println(mapOf(1 to "one", 7 to "seven", 53 to "fifty-three").javaClass)
+    println(setOf(1).javaClass)
+    println(listOf(1).javaClass)
+    println(mapOf(1 to "one").javaClass)
+    println(emptyList<Int>().javaClass)
+    println(emptySet<Int>().javaClass)
+    println(emptyMap<Int, Int>().javaClass)
+    println(listOf<Int>().javaClass)
+    println(setOf<Int>().javaClass)
+    println(mapOf<Int, Int>().javaClass)
+    println(mutableListOf(1).javaClass)
+    println(mutableSetOf(1).javaClass)
+    println(mutableMapOf(1 to "a").javaClass)
+    println(emptyList<Int>() === emptyList<Int>())
+    println(emptyList<Int>().iterator().javaClass)
+    println(emptyMap<Int, Int>().keys.javaClass)
+    println(emptyMap<Int, Int>().values.javaClass)
+    println(listOf(1, 7, 53))
+    println(setOf(1, 7, 53))
+    println(mapOf(1 to "one", 2 to "two"))
+    println(listOf(1, 7, 53).size)
+    println(setOf(1, 7, 53).contains(7))
+    println(mapOf(1 to "one")[1])
+}
+
+class Strange {
+    override fun equals(other: Any?): Boolean { println("equals"); return true }
+}
+private fun caseNullLiteralComparisonDoesNotCallUserEquals() {
+    val strange = Strange()
+    println(strange == null)
+    println(null == strange)
+    println(strange.equals(null))
+}
+
+private fun caseUnsignedFloatingPointBoundaries() {
+    println(9223372036854776831uL.toDouble())
+    println(9223372036854776832uL.toDouble())
+    println(9223372036854776833uL.toDouble())
+    println(18446744073709550591uL.toDouble())
+    println(18446744073709550592uL.toDouble())
+    println(18446744073709551615uL.toDouble())
+    println(9223372036854776833uL.toFloat())
+    println(4294967295u.toDouble())
+}
+
 data class OwnBooleanRow(val visible: Boolean)
 class OwnBooleanCustom { fun not(): String = "custom" }
 fun ownBooleanNegate(value: Boolean?): Boolean? = value?.not()
@@ -310,7 +597,257 @@ private fun caseOwnBooleanNotMemberMatchesUnaryNot() {
     println(OwnBooleanCustom().not())
 }
 
+private fun longDownToFirst(): Long { print("first "); return 9L }
+private fun longDownToLast(): Long { println("last"); return 1L }
+private class DownToBox(val number: Int)
+private infix fun DownToBox.downTo(other: Int): String = "custom:" + (number - other)
+
+private fun caseLongDownTo() {
+    val selected: LongProgression = longDownToFirst() downTo longDownToLast()
+    println(selected.toList())
+    println(selected.first)
+    println(selected.last)
+    println(selected.step)
+    println((7 downTo 4L step 2L).toList())
+    println((7L downTo 4 step 2L).toList())
+    println((Long.MAX_VALUE downTo Long.MAX_VALUE - 2L).toList())
+    println((Long.MIN_VALUE + 2L downTo Long.MIN_VALUE).toList())
+    println((1L downTo 3L).toList())
+    println((5 downTo 2).toList())
+    println(DownToBox(9) downTo 2)
+    println(DownToBox(9).downTo(other = 2))
+}
+
+private fun <T : Any> checkedElements(source: Sequence<T?>): Sequence<T> =
+    source.requireChecked()
+
+private fun requireNoNullsIsLazy() {
+    var pulls = 0
+    val source = sequenceOf<Int?>(1, null, 3).map { pulls++; it }
+    val checked: Sequence<Int> = checkedElements(source)
+    val first = checked.iterator()
+    println(pulls)
+    println(first.hasNext())
+    println(pulls)
+    println(first.next())
+    println(pulls)
+    println(first.hasNext())
+    println(pulls)
+    try {
+        println(first.next())
+    } catch (_: IllegalArgumentException) {
+        println("null rejected")
+    }
+    println(pulls)
+    println(checked.iterator().next())
+    println(pulls)
+    println(checkedElements(emptySequence<String?>()).toList())
+}
+
+private fun caseSequenceIndependentIterators() {
+    val distinct = sequenceOf(1, 1, 2, 3).distinct()
+    println(distinct.toList()); println(distinct.toList())
+    val a = distinct.iterator(); val b = distinct.iterator()
+    println(a.next()); println(b.next()); println(a.next()); println(b.next())
+    val by = sequenceOf(1, 3, 2, 4).distinctBy { it % 2 }
+    println(by.toList()); println(by.toList())
+    println(listOf(1, 2, 3, 4).windowed(3, 2, true))
+    println(listOf(1, 2, 3, 4).chunked(3))
+    println(listOf(1, 2, 3).sortedBy { -it })
+    println("a::b:".split(":")); println("ab".split(""))
+    println("\n  first\n    second\n".trimIndent())
+    println("\n  |first\n  |second\n".trimMargin())
+    requireNoNullsIsLazy()
+}
+
+private fun <T> firstIndex(sequence: Sequence<T>, element: T): Int =
+    sequence.findFirst(element = element)
+
+private fun <T> lastIndex(sequence: Sequence<T>, element: T): Int =
+    sequence.findLast(element = element)
+
+private class SearchKey(val id: Int, val isNeedle: Boolean = false) {
+    override fun equals(other: Any?): Boolean = isNeedle && other is SearchKey && id == other.id
+    override fun hashCode(): Int = id
+}
+
+private fun sequenceElementSearch() {
+    var pulls = 0
+    val source = sequenceOf<Int?>(null, 2, null, 2, 3).map { pulls++; it }
+    println(firstIndex(source, 2))
+    println(pulls)
+    println(lastIndex(source, 2))
+    println(pulls)
+    println(firstIndex(source, null))
+    println(lastIndex(source, null))
+    println(firstIndex(emptySequence<String>(), "missing"))
+    println(lastIndex(source, 9))
+    val throwing = sequenceOf(1, 2).map { if (it == 2) throw IllegalArgumentException("upstream") else it }
+    println(firstIndex(throwing, 1))
+    try {
+        println(lastIndex(throwing, 1))
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    val keys = sequenceOf(SearchKey(3), SearchKey(5), SearchKey(3))
+    println(firstIndex(keys, SearchKey(3, isNeedle = true)))
+    println(lastIndex(keys, SearchKey(3, isNeedle = true)))
+}
+
+var hashes = 0
+class Key(val n: Int) {
+    override fun equals(other: Any?): Boolean = other is Key && n == other.n
+    override fun hashCode(): Int { hashes++; return n }
+}
+private fun caseSequenceDropWhileConsumption() {
+    println(sequenceOf(Key(1), Key(1), Key(2)).distinct().count()); println(hashes)
+    var reads = 0
+    val dropped = sequenceOf(1, 2, 3).onEach { reads++ }.dropWhile { it < 2 }.iterator()
+    println(dropped.next()); println(reads)
+    println(dropped.hasNext()); println(reads); println(dropped.next()); println(reads)
+    sequenceElementSearch()
+}
+
+private fun <T> lookup(sequence: Sequence<T>, index: Int, fallback: (Int) -> T): T =
+    sequence.indexed(index = index, defaultValue = fallback)
+private fun elementAtOrElseControls() {
+    var pulls = 0
+    var fallbacks = 0
+    val seq = sequenceOf(10, 20, 30).map { pulls++; it }
+    val fallback: (Int) -> Int = { fallbacks++; it * 100 }
+    println(lookup(seq, -1, fallback))
+    println("$pulls:$fallbacks")
+    println(lookup(seq, 1, fallback))
+    println("$pulls:$fallbacks")
+    println(lookup(seq, 7, fallback))
+    println("$pulls:$fallbacks")
+    println(lookup(sequenceOf<String?>(null), 0) { "not null" })
+    val upstream = sequenceOf(10, 20).map { if (it == 20) throw IllegalArgumentException("upstream") else it }
+    println(lookup(upstream, 0, fallback))
+    try {
+        println(lookup(upstream, 1, fallback))
+    } catch (failure: IllegalArgumentException) {
+        println(failure.message)
+    }
+    try {
+        println(lookup(seq, -1) { throw IndexOutOfBoundsException("fallback") })
+    } catch (failure: IndexOutOfBoundsException) {
+        println(failure.message)
+    }
+    println(fallbacks)
+}
+
+private fun caseSequenceRuntimeBoundaries() {
+    var drops = 0
+    val dropped = sequenceOf(1, 2, 3).onEach { drops++ }.drop(1).iterator()
+    println(dropped.hasNext()); println(drops); println(dropped.next()); println(drops)
+    var reads = 0
+    val windows = sequenceOf(1, 2, 3, 4).onEach { reads++ }.windowed(1, 3)
+    val iterator = windows.iterator()
+    println(reads); println(iterator.next()); println(reads)
+    println(iterator.next()); println(reads); println(iterator.hasNext())
+    var transforms = 0
+    val chunks = sequenceOf(1, 2, 3).chunked(2) { transforms++; it.size }
+    val chunkIterator = chunks.iterator()
+    println(transforms); println(chunkIterator.hasNext()); println(transforms); println(chunkIterator.next())
+    println(sequenceOf(1, 2).windowed(1) { null as String? }.toList())
+    println(sequenceOf(1, 2, 3).zipWithNext { a, b -> null as String? }.toList())
+    val text = StringBuilder("a,b,c")
+    val parts = Regex(",").splitToSequence(text).iterator()
+    text[0] = 'z'
+    println(parts.next()); println(parts.next()); println(parts.next()); println(parts.hasNext())
+    println(Regex("").splitToSequence("ab").toList())
+    println(Regex(",").splitToSequence("a,b,c", 2).toList())
+    elementAtOrElseControls()
+}
+
+private fun caseOwnCharSurrogatePredicates() {
+    println('\uD7FF'.isHighSurrogate())
+    println('\uD800'.isHighSurrogate())
+    println('\uDBFF'.isHighSurrogate())
+    println('\uDC00'.isHighSurrogate())
+    println('\uDBFF'.isLowSurrogate())
+    println('\uDC00'.isLowSurrogate())
+    println('\uDFFF'.isLowSurrogate())
+    println('\uE000'.isLowSurrogate())
+}
+
+private fun caseM22BundledArraySortByFunctionReferences() {
+    val values = arrayOf(1, 2)
+    val sort: ((Int) -> Int?) -> Unit = values::sortBy
+    sort { -it }
+    println(values.toList())
+
+    val sorted: ((Int) -> Int?) -> List<Int> = arrayOf(2, 1)::sortedByDescending
+    println(sorted { it })
+
+    val nullable: ((String) -> Int?) -> List<String> = arrayOf("a", "bb", "c")::sortedByDescending
+    println(nullable { if (it.length == 1) null else it.length })
+}
+
+fun (() -> Int).callBy(label: String): String = "custom:" + label
+fun KFunction<String>.callBy(label: Int): String = "reflect:" + label
+fun (() -> Int).withLabel(label: String): String = "control:" + label
+fun (() -> String).callBy(args: Map<String, Any?>): String = "map:" + args.size
+fun <T : String> label(): T = "generic" as T
+fun value(): Int = 42
+fun text(): String = "member"
+private fun caseCallableReferenceCallByExtensionContracts() {
+    val ref = ::value
+    val control: String = ref.withLabel("x")
+    val custom: String = ref.callBy("x")
+    val generic: String = ref.callBy(label())
+    val member: Int = ref.callBy(emptyMap())
+    val explicit: Int = ref.callBy(emptyMap<KParameter, Any?>())
+    val erased: Any? = (ref as KFunction<*>).callBy(emptyMap())
+    println(control); println(custom); println(generic)
+    println(member); println(explicit); println(erased)
+    val strings = ::text
+    val fromMap: String = strings.callBy(emptyMap<String, Any?>())
+    val populated: String = strings.callBy(mapOf("label" to 1))
+    val memberBeforeExtension: String = strings.callBy(emptyMap())
+    println(fromMap); println(populated); println(memberBeforeExtension)
+    println(ref.callBy(label = "named"))
+    println(ref.callBy(args = emptyMap()))
+    println(strings.callBy(7))
+    val maybe = if (value() == 42) ::value else null
+    println(maybe?.callBy("safe"))
+}
+
+class Outer { data class Nested(val value: Int) }
+fun listResult(): List<Int> = listOf(1, 2)
+fun mapResult(): Map<String, Int> = mapOf("x" to 3)
+fun arrayResult(): Array<String> = arrayOf("a", "b")
+fun primitiveResult(): IntArray = intArrayOf(4, 5)
+fun nestedResult(): Outer.Nested = Outer.Nested(7)
+val listProperty: List<Int> = listOf(6)
+fun unitResult() {}
+fun nullableUnitResult(): Unit? = null
+private fun caseReflectionMappedTypes() {
+    println(::unitResult.call()); println(::nullableUnitResult.call())
+    println(::listResult.call()); println(::listResult.returnType.classifier)
+    println(::mapResult.call()); println(::mapResult.returnType.classifier)
+    println(::arrayResult.call().joinToString()); println(::arrayResult.returnType.classifier)
+    println(::primitiveResult.call().joinToString()); println(::primitiveResult.returnType.classifier)
+    println(::nestedResult.call()); println(::nestedResult.returnType.classifier)
+    println(::listProperty.get()); println(::listProperty.returnType.classifier)
+}
+
+fun fail(): Int = throw IllegalStateException("failure")
+val broken: Int get() = throw IllegalArgumentException("getter")
+private fun caseReflectionInvocationFailures() {
+    try { ::fail.call() } catch (e: Throwable) { println(e.javaClass.name) }
+    val callback = ::fail
+    try { callback() } catch (e: Throwable) { println(e.javaClass.name) }
+    try { ::broken.call() } catch (e: Throwable) { println(e.javaClass.name) }
+    try { ::broken.get() } catch (e: Throwable) { println(e.javaClass.name) }
+}
+
 fun main() {
+    println("[m22_bundled_array_sort_by_function_references]")
+    caseM22BundledArraySortByFunctionReferences()
+    println("[own_char_surrogate_predicates]")
+    caseOwnCharSurrogatePredicates()
     println("[own_boolean_not_member_matches_unary_not]")
     caseOwnBooleanNotMemberMatchesUnaryNot()
     println("[own_math_surface]")
@@ -331,6 +868,8 @@ fun main() {
     caseOwnEnumArrayFirstOrNullAndLastIndex()
     println("[put_if_absent_reflection]")
     casePutIfAbsentReflection()
+    println("[mutable_map_put_if_absent]")
+    caseMutableMapPutIfAbsent()
     println("[own_collection_destructuring]")
     caseOwnCollectionDestructuring()
     println("[own_iterable_map_to_identity]")
@@ -341,6 +880,50 @@ fun main() {
     casePreconditionControlFlow()
     println("[long_progression_step]")
     caseLongProgressionStep()
+    println("[long_down_to]")
+    caseLongDownTo()
+    println("[nullable_scalar_object_methods]")
+    caseNullableScalarObjectMethods()
+    println("[inferred_int_range_receiver]")
+    caseInferredIntRangeReceiver()
+    println("[null_cast_exception_message]")
+    caseNullCastExceptionMessage()
+    println("[callable_reference_to_string]")
+    caseCallableReferenceToString()
+    println("[string_formatting_and_case_helpers]")
+    caseStringFormattingAndCaseHelpers()
+    println("[array_list_factory_a_b_i]")
+    caseArrayListFactoryABI()
+    println("[int_array_to_list]")
+    caseIntArrayToList()
+    println("[int_array_last_index]")
+    caseIntArrayLastIndex()
+    println("[reference_and_int_array_indices]")
+    caseReferenceAndIntArrayIndices()
+    println("[reference_array_is_empty]")
+    caseReferenceArrayIsEmpty()
+    println("[reference_array_to_list]")
+    caseReferenceArrayToList()
+    println("[int_range_iterator_a_b_i]")
+    caseIntRangeIteratorABI()
+    println("[collection_factory_java_class]")
+    caseCollectionFactoryJavaClass()
+    println("[null_literal_comparison_does_not_call_user_equals]")
+    caseNullLiteralComparisonDoesNotCallUserEquals()
+    println("[unsigned_floating_point_boundaries]")
+    caseUnsignedFloatingPointBoundaries()
+    println("[sequence_independent_iterators]")
+    caseSequenceIndependentIterators()
+    println("[sequence_drop_while_consumption]")
+    caseSequenceDropWhileConsumption()
+    println("[sequence_runtime_boundaries]")
+    caseSequenceRuntimeBoundaries()
+    println("[callable_reference_call_by_extension_contracts]")
+    caseCallableReferenceCallByExtensionContracts()
+    println("[reflection_mapped_types]")
+    caseReflectionMappedTypes()
+    println("[reflection_invocation_failures]")
+    caseReflectionInvocationFailures()
     println("[own_numeric_radix_conversions]")
     caseOwnNumericRadixConversions()
     println("[own_collection_numeric_aggregates]")
