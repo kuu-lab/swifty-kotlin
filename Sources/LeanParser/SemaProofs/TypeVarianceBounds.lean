@@ -180,26 +180,76 @@ def ResolvedType.localSymbol [Monad m] (isLocal : UInt32 → m Bool) :
     return if ← isLocal symbol then some symbol else none
   | _ => pure none
 
-partial def collectResolved (load : UInt32 → IO ResolvedType) (isLocal : UInt32 → IO Bool)
+-- Both syntax-reference and resolved-type IDs are UInt32. A path contains
+-- only distinct IDs from that finite domain; there is no arbitrary depth cap.
+private theorem mappedDistinct (ids : List UInt32) (distinct : ids.Nodup) :
+    (ids.map UInt32.toNat).Nodup := by
+  induction ids with
+  | nil => simp
+  | cons id rest ih =>
+    simp only [List.map_cons, List.nodup_cons] at distinct ⊢
+    refine ⟨?_, ih distinct.2⟩
+    intro present
+    obtain ⟨other, member, equal⟩ := List.mem_map.mp present
+    have same : other = id := UInt32.toNat_inj.mp equal
+    exact distinct.1 (same ▸ member)
+
+private theorem distinctIDsBound (ids : List UInt32) (distinct : ids.Nodup) :
+    ids.length ≤ UInt32.size := by
+  have subset : ids.map UInt32.toNat ⊆ List.range UInt32.size := by
+    intro n present
+    obtain ⟨id, _, equal⟩ := List.mem_map.mp present
+    subst n
+    exact List.mem_range.mpr (UInt32.toNat_lt_size id)
+  simpa using (mappedDistinct ids distinct).length_le_of_subset subset
+
+private abbrev DistinctPath := { ids : List UInt32 // ids.Nodup }
+
+private def emptyPath : DistinctPath := ⟨[], by simp⟩
+
+private def extendPath (path : DistinctPath) (id : UInt32) (fresh : id ∉ path.val) :
+    DistinctPath := ⟨id :: path.val, List.nodup_cons.mpr ⟨fresh, path.property⟩⟩
+
+private theorem extendPathDecreases (path : DistinctPath) (id : UInt32)
+    (fresh : id ∉ path.val) :
+    UInt32.size - (extendPath path id fresh).val.length < UInt32.size - path.val.length := by
+  have bound := distinctIDsBound (id :: path.val) (List.nodup_cons.mpr ⟨fresh, path.property⟩)
+  simp only [List.length_cons] at bound
+  simp only [extendPath, List.length_cons]
+  omega
+
+-- The former worklist visited children ++ rest after each step. This is
+-- depth-first, left-to-right traversal with the same state and callback order.
+-- Only the active path is checked: repeated/shared nodes on different paths
+-- must still be loaded and inspected. Malformed cycles fail the full IO
+-- computation, so the runtime cannot publish a partial symbol set.
+private def visitDepthFirst (step : UInt32 → α → IO (List UInt32 × α))
+    (path : DistinctPath) (node : UInt32) (state : α) : IO α := do
+  if cycle : node ∈ path.val then
+    throw (IO.userError "Cyclic type graph during unsafe variance collection")
+  else
+    let (children, state) ← step node state
+    let next := extendPath path node cycle
+    children.foldlM (fun state child => visitDepthFirst step next child state) state
+termination_by UInt32.size - path.val.length
+decreasing_by exact extendPathDecreases path node cycle
+
+def collectResolved (load : UInt32 → IO ResolvedType) (isLocal : UInt32 → IO Bool)
     (pending : List UInt32) (symbols : Std.HashSet UInt32) : IO (Std.HashSet UInt32) := do
-  match pending with
-  | [] => return symbols
-  | type :: rest =>
+  let step := fun type symbols => do
     match ← load type with
-    | .branches children => collectResolved load isLocal (children ++ rest) symbols
+    | .branches children => return (children, symbols)
     | node@(.parameter _ _) =>
       let symbol ← node.localSymbol isLocal
-      let symbols := symbol.elim symbols symbols.insert
-      collectResolved load isLocal rest symbols
+      return ([], symbol.elim symbols symbols.insert)
+  pending.foldlM (fun symbols type => visitDepthFirst step emptyPath type symbols) symbols
 
-partial def collectReferences (load : UInt32 → IO Reference)
+def collectReferences (load : UInt32 → IO Reference)
     (inspect : UInt32 → Std.HashSet UInt32 → IO (Std.HashSet UInt32))
     (pending : List UInt32) (symbols : Std.HashSet UInt32) : IO (Std.HashSet UInt32) := do
-  match pending with
-  | [] => return symbols
-  | ref :: rest =>
-    let (children, symbols) ← (← load ref).step inspect symbols
-    collectReferences load inspect (children ++ rest) symbols
+  let step := fun ref symbols => do
+    (← load ref).step inspect symbols
+  pending.foldlM (fun symbols ref => visitDepthFirst step emptyPath ref symbols) symbols
 
 theorem unrelated_annotation_keeps_its_base (inspect : UInt32 → α → Id α)
     (state : α) (base : UInt32) :
