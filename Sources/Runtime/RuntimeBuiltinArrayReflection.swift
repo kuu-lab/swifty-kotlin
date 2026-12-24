@@ -145,7 +145,7 @@ private func invokeArrayMember(_ environment: Int, _ arguments: Int, _: Int, _ t
             case RuntimeTypeTokenEncoding.longBase: value = kk_unbox_long(values[2])
             case RuntimeTypeTokenEncoding.ulongBase: value = kk_unbox_ulong(values[2])
             case RuntimeTypeTokenEncoding.floatBase: value = kk_unbox_float(values[2])
-            case RuntimeTypeTokenEncoding.doubleBase: value = kk_unbox_double_nonnull(values[2])
+            case RuntimeTypeTokenEncoding.doubleBase: value = kk_unbox_double(values[2])
             default: value = kk_unbox_int(values[2])
             }
             _ = kk_array_set(receiver, position, value, thrown)
