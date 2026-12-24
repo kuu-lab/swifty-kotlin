@@ -2918,7 +2918,85 @@ private fun caseLLVMCompanionGetterReceiver() {
     println(LLVMCompanionGetterClass().readAnswer())
 }
 
+
+@JvmInline
+private value class ExtraDefaultArgIC(val s: String)
+
+private interface ExtraDefaultArgIFoo<T> {
+    fun foo(x: T, s: String = "K"): String
+}
+
+private class ExtraDefaultArgFooImpl : ExtraDefaultArgIFoo<ExtraDefaultArgIC> {
+    override fun foo(x: ExtraDefaultArgIC, s: String): String = x.s + s
+}
+
+private fun caseMigratedGenericValueClassDefaultArguments() {
+    val concrete = ExtraDefaultArgFooImpl()
+    val generic: ExtraDefaultArgIFoo<ExtraDefaultArgIC> = concrete
+    println(concrete.foo(ExtraDefaultArgIC("O")))
+    println(generic.foo(ExtraDefaultArgIC("O")))
+    println(concrete.foo(ExtraDefaultArgIC("O"), "!"))
+    println(generic.foo(ExtraDefaultArgIC("O"), "!"))
+}
+
+
+@JvmInline private value class ExtraDefaultArgNumberValue(val value: Int)
+@JvmInline private value class ExtraDefaultArgDoubleValue(val value: Double)
+@JvmInline private value class ExtraDefaultArgMaybeValue(val value: String?)
+private class ExtraDefaultArgPayload(val text: String)
+@JvmInline private value class ExtraDefaultArgRefValue(val value: ExtraDefaultArgPayload)
+@JvmInline private value class ExtraDefaultArgGenericText<T : String>(val value: T)
+
+private interface ExtraDefaultArgNumberService<T> { fun number(value: T, suffix: String = "!"): String }
+private class ExtraDefaultArgNumberImpl : ExtraDefaultArgNumberService<ExtraDefaultArgNumberValue> {
+    override fun number(value: ExtraDefaultArgNumberValue, suffix: String): String = value.value.toString() + suffix
+}
+private interface ExtraDefaultArgDoubleService<T> { fun double(value: T, suffix: String = "!"): String }
+private class ExtraDefaultArgDoubleImpl : ExtraDefaultArgDoubleService<ExtraDefaultArgDoubleValue> {
+    override fun double(value: ExtraDefaultArgDoubleValue, suffix: String): String = value.value.toString() + suffix
+}
+private interface ExtraDefaultArgMaybeService<T> { fun maybe(value: T, suffix: String = "!"): String }
+private class ExtraDefaultArgMaybeImpl : ExtraDefaultArgMaybeService<ExtraDefaultArgMaybeValue> {
+    override fun maybe(value: ExtraDefaultArgMaybeValue, suffix: String): String = (value.value ?: "null") + suffix
+}
+private interface ExtraDefaultArgRefService<T> { fun reference(value: T, suffix: String = "!"): String }
+private class ExtraDefaultArgRefImpl : ExtraDefaultArgRefService<ExtraDefaultArgRefValue> {
+    override fun reference(value: ExtraDefaultArgRefValue, suffix: String): String = value.value.text + suffix
+}
+private interface ExtraDefaultArgStringService<T> { fun text(value: T, suffix: String = "!"): String }
+private class ExtraDefaultArgStringImpl : ExtraDefaultArgStringService<String> {
+    override fun text(value: String, suffix: String): String = value + suffix
+}
+private interface ExtraDefaultArgGenericService<T> { fun generic(value: T, suffix: String = "!"): String }
+private class ExtraDefaultArgGenericImpl : ExtraDefaultArgGenericService<ExtraDefaultArgGenericText<String>> {
+    override fun generic(value: ExtraDefaultArgGenericText<String>, suffix: String): String = value.value + suffix
+}
+private fun caseMigratedGenericValueClassDefaultArgumentBackings() {
+    val number: ExtraDefaultArgNumberService<ExtraDefaultArgNumberValue> = ExtraDefaultArgNumberImpl()
+    println(ExtraDefaultArgNumberImpl().number(ExtraDefaultArgNumberValue(42)))
+    println(number.number(ExtraDefaultArgNumberValue(42)))
+    val double: ExtraDefaultArgDoubleService<ExtraDefaultArgDoubleValue> = ExtraDefaultArgDoubleImpl()
+    println(ExtraDefaultArgDoubleImpl().double(ExtraDefaultArgDoubleValue(-0.0)))
+    println(double.double(ExtraDefaultArgDoubleValue(-0.0)))
+    val maybe: ExtraDefaultArgMaybeService<ExtraDefaultArgMaybeValue> = ExtraDefaultArgMaybeImpl()
+    println(ExtraDefaultArgMaybeImpl().maybe(ExtraDefaultArgMaybeValue(null)))
+    println(maybe.maybe(ExtraDefaultArgMaybeValue("X")))
+    val reference: ExtraDefaultArgRefService<ExtraDefaultArgRefValue> = ExtraDefaultArgRefImpl()
+    println(ExtraDefaultArgRefImpl().reference(ExtraDefaultArgRefValue(ExtraDefaultArgPayload("R"))))
+    println(reference.reference(ExtraDefaultArgRefValue(ExtraDefaultArgPayload("R"))))
+    val string: ExtraDefaultArgStringService<String> = ExtraDefaultArgStringImpl()
+    println(ExtraDefaultArgStringImpl().text("S"))
+    println(string.text("S"))
+    val generic: ExtraDefaultArgGenericService<ExtraDefaultArgGenericText<String>> = ExtraDefaultArgGenericImpl()
+    println(ExtraDefaultArgGenericImpl().generic(ExtraDefaultArgGenericText("G")))
+    println(generic.generic(ExtraDefaultArgGenericText("G")))
+}
+
 fun main() {
+    println("[value_class_generic_interface_default_arg]")
+    caseMigratedGenericValueClassDefaultArguments()
+    println("[value_class_generic_interface_default_arg_backings]")
+    caseMigratedGenericValueClassDefaultArgumentBackings()
     println("[llvm_annotated_secondary_constructors]")
     caseLLVMAnnotatedSecondaryConstructors()
     println("[llvm_enum_constructor_delegation]")
@@ -3252,6 +3330,12 @@ fun main() {
     caseGenericDelegatePreservesReturnDispatch()
     println("[context_member_extension_interface_dispatch]")
     caseContextMemberExtensionKeepsReceivers()
+    println("[fixture_inherited_nested_fallback]")
+    caseFixtureInheritedNestedFallback()
+    println("[fixture_static_class_initializer]")
+    caseFixtureStaticClassInitializer()
+    println("[fixture_inline_qualified_super]")
+    caseFixtureInlineQualifiedSuper()
 }
 
 data class LoweredDouble(val value: Double)
@@ -3422,4 +3506,57 @@ private fun caseObjectLiteralApplyOuterCapture() {
     val x = ApplyCaptureOwner(42)
     println(x.map)
     println(x.discarded)
+}
+
+
+open class FixtureFallbackBase { class FixtureFallbackEntry(val number: Int) }
+class FixtureFallbackEntry(val text: String)
+class FixtureFallbackChild : FixtureFallbackBase() { fun value() = FixtureFallbackEntry("outer") }
+private fun caseFixtureInheritedNestedFallback() { println(FixtureFallbackChild().value().text) }
+
+var fixtureStaticGlobal = "A"
+
+class FixtureStaticInitializerClass {
+    init {
+        fixtureStaticGlobal += "D"
+    }
+
+    companion object {
+        init {
+            fixtureStaticGlobal += "B"
+        }
+
+        init {
+            fixtureStaticGlobal += "C"
+        }
+    }
+}
+
+private fun caseFixtureStaticClassInitializer() {
+    if (fixtureStaticGlobal != "A") {
+        println("fail1: global = $fixtureStaticGlobal")
+        return
+    }
+
+    FixtureStaticInitializerClass()
+    if (fixtureStaticGlobal == "ABCD") println("OK") else println("fail2: global = $fixtureStaticGlobal")
+}
+
+inline fun fixtureQualifiedSuperRun(block: () -> String): String = block()
+
+interface FixtureQualifiedLeft { fun value(): String = "left" }
+interface FixtureQualifiedRight { fun value(): String = "right" }
+
+class FixtureQualifiedBoth : FixtureQualifiedLeft, FixtureQualifiedRight {
+    private inline fun inlineLeft(): String = super<FixtureQualifiedLeft>.value()
+    override fun value(): String = super<FixtureQualifiedRight>.value()
+    fun throughInline(): String = inlineLeft()
+    fun throughLambda(): String = fixtureQualifiedSuperRun { super<FixtureQualifiedLeft>.value() }
+}
+
+private fun caseFixtureInlineQualifiedSuper() {
+    val both = FixtureQualifiedBoth()
+    println(both.throughInline())
+    println(both.throughLambda())
+    println(both.value())
 }

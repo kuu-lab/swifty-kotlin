@@ -1,6 +1,7 @@
 // DIFF_WASM
 
 import kotlin.math.hypot
+import kotlin.math.nextTowards
 import kotlin.math.nextDown
 import kotlin.math.nextUp
 import kotlin.math.roundToInt
@@ -547,6 +548,81 @@ private fun caseStaticPrimitiveCompare() {
     }
 }
 
+private fun narrowByteOperand(marker: Int, value: Byte): Byte { println(marker); return value }
+private fun narrowShortOperand(marker: Int, value: Short): Short { println(marker); return value }
+private fun narrowUByteOperand(marker: Int, value: UByte): UByte { println(marker); return value }
+private fun narrowUShortOperand(marker: Int, value: UShort): UShort { println(marker); return value }
+
+private fun narrowByteRow(a: Byte) {
+    println(a.compareTo(Byte.MIN_VALUE))
+    println(a.compareTo((-1).toByte()))
+    println(a.compareTo(0.toByte()))
+    println(a.compareTo(1.toByte()))
+    println(a.compareTo(Byte.MAX_VALUE))
+}
+private fun narrowShortRow(a: Short) {
+    println(a.compareTo(Short.MIN_VALUE))
+    println(a.compareTo((-1).toShort()))
+    println(a.compareTo(0.toShort()))
+    println(a.compareTo(1.toShort()))
+    println(a.compareTo(Short.MAX_VALUE))
+}
+private fun narrowUByteRow(a: UByte) {
+    println(a.compareTo(UByte.MIN_VALUE))
+    println(a.compareTo(1u.toUByte()))
+    println(a.compareTo(127u.toUByte()))
+    println(a.compareTo(128u.toUByte()))
+    println(a.compareTo(UByte.MAX_VALUE))
+}
+private fun narrowUShortRow(a: UShort) {
+    println(a.compareTo(UShort.MIN_VALUE))
+    println(a.compareTo(1u.toUShort()))
+    println(a.compareTo(32767u.toUShort()))
+    println(a.compareTo(32768u.toUShort()))
+    println(a.compareTo(UShort.MAX_VALUE))
+}
+private fun caseStaticNarrowCompare() {
+    println("[static_narrow_compare]")
+    println(narrowByteOperand(201, Byte.MIN_VALUE).compareTo(narrowByteOperand(202, Byte.MAX_VALUE)))
+    println(narrowShortOperand(203, Short.MAX_VALUE).compareTo(narrowShortOperand(204, Short.MIN_VALUE)))
+    println(narrowUByteOperand(205, UByte.MAX_VALUE).compareTo(narrowUByteOperand(206, 1u.toUByte())))
+    println(narrowUShortOperand(207, UShort.MIN_VALUE).compareTo(narrowUShortOperand(208, UShort.MAX_VALUE)))
+    narrowByteRow(Byte.MIN_VALUE)
+    narrowByteRow((-1).toByte())
+    narrowByteRow(0.toByte())
+    narrowByteRow(1.toByte())
+    narrowByteRow(Byte.MAX_VALUE)
+    narrowShortRow(Short.MIN_VALUE)
+    narrowShortRow((-1).toShort())
+    narrowShortRow(0.toShort())
+    narrowShortRow(1.toShort())
+    narrowShortRow(Short.MAX_VALUE)
+    narrowUByteRow(UByte.MIN_VALUE)
+    narrowUByteRow(1u.toUByte())
+    narrowUByteRow(127u.toUByte())
+    narrowUByteRow(128u.toUByte())
+    narrowUByteRow(UByte.MAX_VALUE)
+    narrowUShortRow(UShort.MIN_VALUE)
+    narrowUShortRow(1u.toUShort())
+    narrowUShortRow(32767u.toUShort())
+    narrowUShortRow(32768u.toUShort())
+    narrowUShortRow(UShort.MAX_VALUE)
+}
+
+private fun caseNextTowards() {
+    println("[floating_next_towards]")
+    for (a in doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 1.0, -1.0, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(-1.0, -0.0, 0.0, 1.0, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, Float.MIN_VALUE, -Float.MIN_VALUE, 1.0f, -1.0f, Float.MAX_VALUE, -Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(-1.0f, -0.0f, 0.0f, 1.0f, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+}
+
 private fun printBuilderChars(chars: CharArray) {
     for (character in chars) {
         println(when (character) {
@@ -582,8 +658,10 @@ private fun caseCharArrayBulkCopyABI() {
 fun main() {
     caseSystemTiming()
     caseBooleanNotABI()
+    caseNextTowards()
     caseFloatFma()
     caseStaticCharCompare()
+    caseStaticNarrowCompare()
     caseStaticPrimitiveCompare()
     caseMathScalb()
     caseFloatingUlp()
