@@ -1532,14 +1532,6 @@ public func __kk_char_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePo
     return runtimeCharRangeRandom(range, randomRaw: 0, outThrown: outThrown)
 }
 
-@_cdecl("__kk_char_range_random_random")
-public func __kk_char_range_random_random(_ rangeRaw: Int, _ randomRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_char_range_random_random")
-    }
-    return runtimeCharRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
-}
-
 
 func runtimeSignedProgressionLast(start: Int, end: Int, step: Int) -> Int {
     if step > 0 {

@@ -6079,6 +6079,41 @@ private fun caseArrayGroupByTo() {
     println(absent?.groupByTo(mutableMapOf(), key))
 }
 
+private class SignedRangeCountingRandom: Random() {
+    var calls = 0
+    override fun nextBits(bitCount: Int): Int { calls++; return 0 }
+}
+private class SignedRangeFailingRandom(val invalid: Boolean): Random() {
+    override fun nextBits(bitCount: Int): Int {
+        if (invalid) throw IllegalArgumentException("invalid random")
+        throw IllegalStateException("random")
+    }
+}
+private fun caseSignedExplicitRangeRandom() {
+    for(seed in listOf(0,42,-17)){
+        for(range in listOf(1..100, -100..100, Int.MIN_VALUE..Int.MAX_VALUE, (Int.MAX_VALUE-3)..Int.MAX_VALUE, Int.MIN_VALUE..(Int.MIN_VALUE+3), Int.MAX_VALUE..Int.MAX_VALUE)){
+            val r=Random(seed); println(range.random(r)); println(r.nextInt())
+        }
+        for(range in listOf(1L..100L, -100L..100L, Long.MIN_VALUE..Long.MAX_VALUE, (Long.MAX_VALUE-3)..Long.MAX_VALUE, Long.MIN_VALUE..(Long.MIN_VALUE+3), Long.MAX_VALUE..Long.MAX_VALUE)){
+            val r=Random(seed); println(range.random(r)); println(r.nextInt())
+        }
+        for(range in listOf('a'..'z', Char.MIN_VALUE..Char.MAX_VALUE, '\uFFFC'..Char.MAX_VALUE, Char.MIN_VALUE..'\u0003', Char.MAX_VALUE..Char.MAX_VALUE)){
+            val r=Random(seed); println(range.random(r).code); println(r.nextInt())
+        }
+    }
+    val r=SignedRangeCountingRandom()
+    println((1..100).random(r)); println((1L..100L).random(r)); println(('a'..'z').random(r)); println(r.calls)
+    for(block in listOf<() -> Any>({ (5..3).random(r) }, { (5L..3L).random(r) }, { ('z'..'a').random(r) })){
+        try { block(); println("accepted") } catch(e: NoSuchElementException){println("empty:" + e.message)}
+    }
+    println(r.calls)
+    for(invalid in listOf(false,true)) {
+        for(block in listOf<() -> Any>({ (1..100).random(SignedRangeFailingRandom(invalid)) }, { (1L..100L).random(SignedRangeFailingRandom(invalid)) }, { ('a'..'z').random(SignedRangeFailingRandom(invalid)) })){
+            try { block(); println("accepted") } catch(e: IllegalStateException){println("state:" + e.message)} catch(e: IllegalArgumentException){println("arg:" + e.message)} catch(e: NoSuchElementException){println("empty:" + e.message)}
+        }
+    }
+}
+
 fun main() {
     println("[array_group_by_to]")
     caseArrayGroupByTo()
@@ -6569,6 +6604,8 @@ fun main() {
     println("[unsigned_array_by_or_null]")
     caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
+    println("[signed_explicit_range_random]")
+    caseSignedExplicitRangeRandom()
 }
 
 private fun primitiveArrayReduceNonLocalReturn(): String {
