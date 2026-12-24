@@ -30,6 +30,29 @@ private fun case_map_sequence_view() {
     println(second.next().key)
 }
 
+private fun firstPositiveArrayIndexed(values: Array<Int>): Int {
+    values.forEachIndexed { index, value -> if (value > 0) return index }
+    return -1
+}
+
+private fun caseArrayIndexedObservation() {
+    val trace = mutableListOf<String>()
+    val values: Array<out String?> = arrayOf("a", null, "a")
+    values.forEachIndexed(action = { index, value -> trace.add("$index:$value") })
+    println(trace)
+    emptyArray<String>().forEachIndexed { _, _ -> error("unexpected") }
+    println("empty")
+    val mutable = arrayOf(1, 2, 3)
+    val seen = mutableListOf<Int>()
+    mutable.forEachIndexed { index, value -> if (index == 0) mutable[1] = 9; seen.add(value) }
+    println(seen)
+    val indexes = mutableListOf<Int>()
+    try {
+        mutable.forEachIndexed { index, _ -> indexes.add(index); if (index == 1) error("stop") }
+    } catch (e: IllegalStateException) { println("$indexes:${e.message}") }
+    println(firstPositiveArrayIndexed(arrayOf(-1, 0, 4, 8)))
+}
+
 private fun caseSetBackedInterfaceDispatch(): String {
     val collection: Collection<Int> = setOf(1, 2, 3)
     var sum = 0
@@ -665,6 +688,27 @@ private fun escapeFindLast(source: Array<Int>): String {
     source.findLast { if (it == 2) return "escaped"; false }
     return "unexpected"
 }
+private fun firstPositiveArrayDistinct(values: Array<Int>): Int {
+    values.distinctBy { if (it > 0) return it; it }
+    return -1
+}
+
+private fun caseArrayDistinctBy() {
+    val values: Array<out String?> = arrayOf("ab", null, "c", "zz", null, "d")
+    val trace = mutableListOf<String?>()
+    println(values.distinctBy(selector = { trace.add(it); it?.length }))
+    println(trace)
+    println(emptyArray<String>().distinctBy { error("unexpected") })
+    val mutable = arrayOf("a", "b", "cc")
+    println(mutable.distinctBy { if (it == "a") mutable[1] = "long"; it.length })
+    println(mutable.toList())
+    trace.clear()
+    try {
+        values.distinctBy { trace.add(it); if (it == null) error("stop"); it.length }
+    } catch (e: IllegalStateException) { println("$trace:${e.message}") }
+    println(firstPositiveArrayDistinct(arrayOf(-1, 4, 8)))
+}
+
 private fun caseGenericArrayFindLastInline() {
     val visits = mutableListOf<String?>()
     val values = arrayOf<String?>("a", null, "b", "a", "c")
@@ -1328,6 +1372,20 @@ private fun case_iterable_reversed_snapshot() {
     println(original.joinToString(","))
     println(emptyList<Int>().reversed().size)
     println(listOf("only").reversed().joinToString(","))
+}
+
+private fun caseArrayToHashSet() {
+    val values = arrayOf("b", null, "a", "b")
+    val set: java.util.HashSet<String?> = values.toHashSet()
+    println("${set.size}:${set.contains("a")}:${set.contains("b")}:${set.contains(null)}")
+    values[0] = "changed"
+    set.add("extra")
+    println("${set.size}:${set.contains("changed")}:${values.contains("extra")}")
+    val empty: HashSet<String?> = emptyArray<String?>().toHashSet()
+    empty.add(null)
+    println("${empty.size}:${empty.contains(null)}")
+    val singleton = arrayOf("x").toHashSet()
+    println("${singleton.remove("x")}:${singleton.isEmpty()}")
 }
 
 private fun case_iterable_set_conversions() {
@@ -2030,6 +2088,19 @@ private fun caseIterableSetAlgebra() {
     println(source subtract source)
 }
 
+private fun caseArraySetAlgebra() {
+    val values: Array<out String?> = arrayOf("b", null, "a", "b", "c")
+    val other: Iterable<String?> = listOf("c", "d", null, "b", "d")
+    println(values.intersect(other = other))
+    println(values union other)
+    println(values subtract other)
+    val empty = emptyArray<String?>()
+    println(empty intersect other)
+    println(empty union other)
+    println(values subtract emptyList<String?>())
+    println(values.toList())
+}
+
 private class SearchInput<T>(private val values: List<T>) : Iterable<T> {
     override fun iterator(): Iterator<T> = values.iterator()
 }
@@ -2130,6 +2201,31 @@ private fun caseCollectionCardinality() {
         println(source.singleOrNull())
         try { println(source.single()) } catch (_: IllegalArgumentException) { println("multiple") }
     }
+}
+
+private fun escapeArrayMapDestination(values: Array<Int>, destination: MutableList<Int>): Int {
+    values.mapTo(destination) { if (it > 0) return it; it }
+    return -1
+}
+
+private fun caseArrayMapFilterDestinations() {
+    val values: Array<out String?> = arrayOf("ab", null, "c")
+    val dest = mutableListOf<Any?>("seed")
+    var trace = ""
+    val mapped = values.mapTo(dest) { trace += "$it;"; it?.length }
+    println("mapped=$dest:${mapped === dest}:$trace")
+    val filtered = linkedSetOf<Any?>("seed")
+    trace = ""
+    val kept = values.filterTo(filtered) { trace += "$it;"; it != null }
+    println("filter=$filtered:${kept === filtered}:$trace")
+    val empty = emptyArray<String?>()
+    println("empty=${empty.mapTo(dest) { error("unexpected") } === dest}:$dest")
+    val mutable = arrayOf(1, 2, 3)
+    val seen = mutable.mapTo(mutableListOf<Int>()) { value -> if (value == 1) mutable[1] = 9; value }
+    println("mutation=$seen:${mutable.toList()}")
+    val escape = mutableListOf<Int>()
+    val escaped = escapeArrayMapDestination(arrayOf(-1, 2, 4), escape)
+    println("escape=$escaped:$escape")
 }
 
 private fun caseCollectionPrimitiveArrays() {
@@ -2329,6 +2425,8 @@ fun main() {
     caseIterableElementAccess()
     println("[collection_cardinality]")
     caseCollectionCardinality()
+    println("[array_map_filter_destinations]")
+    caseArrayMapFilterDestinations()
     println("[collection_primitive_arrays]")
     caseCollectionPrimitiveArrays()
     println("[iterable_traversal]")
@@ -2343,6 +2441,8 @@ fun main() {
     caseIterablePlusOverloads()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
+    println("[array_set_algebra]")
+    caseArraySetAlgebra()
     println("[sequence_minus_operators]")
     caseJvmSequenceMinusOperators()
     println("[sequence_minus_laziness]")
@@ -2351,6 +2451,8 @@ fun main() {
     caseJvmArrayComponents()
     println("[ordinary_nested_array_flatten]")
     caseOrdinaryNestedArrayFlatten()
+    println("[array_indexed_observation]")
+    caseArrayIndexedObservation()
     println("[primitive_array_index_properties]")
     case_primitive_array_index_properties()
     println("[ordinary_array_get_or_else]")
@@ -2400,6 +2502,8 @@ fun main() {
     casePrimitiveArrayFindEnds()
     println("[list_destructuring]")
     case_list_destructuring()
+    println("[array_right_reductions]")
+    caseArrayRightReductions()
     println("[primitive_array_reductions]")
     casePrimitiveArrayReductions()
     println("[list_drop_last_while]")
@@ -2430,6 +2534,8 @@ fun main() {
     caseIterableLastPredicate()
     println("[iterable_first_predicate]")
     caseIterableFirstPredicate()
+    println("[array_distinct_by]")
+    caseArrayDistinctBy()
     println("[generic_array_find_last_inline]")
     caseGenericArrayFindLastInline()
     println("[unsigned_array_index_properties]")
@@ -2486,6 +2592,8 @@ fun main() {
     case_list_to_map()
     println("[iterable_reversed_snapshot]")
     case_iterable_reversed_snapshot()
+    println("[array_to_hash_set]")
+    caseArrayToHashSet()
     println("[iterable_set_conversions]")
     case_iterable_set_conversions()
     println("[declared_map_transform_destinations]")
@@ -2534,6 +2642,33 @@ private fun primitiveUnsignedReduceNonLocal(values: ULongArray): String {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun lastPositiveArrayRight(values: Array<Int>): Int {
+    values.foldRight(0) { value, acc -> if (value > 0) return value; acc }
+    return -1
+}
+
+private fun caseArrayRightReductions() {
+    val values: Array<out String?> = arrayOf("a", null, "c")
+    val trace = mutableListOf<String?>()
+    println(values.foldRight(initial = "seed", operation = { value, acc -> trace.add(value); "($value:$acc)" }))
+    println(trace)
+    println(arrayOf("a", "b", "c").reduceRight { value, acc -> "($value:$acc)" })
+    val indexedTrace = mutableListOf<String>()
+    println(values.reduceRightIndexed { index, value, acc -> indexedTrace.add("$index:$value"); "$index:$value:$acc" })
+    println(indexedTrace)
+    println(emptyArray<String>().foldRight("seed") { _, _ -> error("unexpected") })
+    println(arrayOf("one").reduceRight { _, _ -> error("unexpected") })
+    println(arrayOf("one").reduceRightIndexed { _, _, _ -> error("unexpected") })
+    try { emptyArray<String>().reduceRight { _, acc -> acc } }
+    catch (e: UnsupportedOperationException) { println(e.message) }
+    try { emptyArray<String>().reduceRightIndexed { _, _, acc -> acc } }
+    catch (e: UnsupportedOperationException) { println(e.message) }
+    val mutable = arrayOf(1, 2, 3)
+    println(mutable.reduceRightIndexed { index, value, acc -> if (index == 1) mutable[0] = 9; value + acc })
+    println(mutable.toList())
+    println(lastPositiveArrayRight(arrayOf(4, 8, -1)))
+}
+
 private fun casePrimitiveArrayReductions() {
     val bytes = byteArrayOf(-128, 1, 127)
     println("${bytes.reduce { _, value -> value }}:${bytes.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${bytes.reduceOrNull(operation = { acc, _ -> acc })}:${bytes.reduceIndexedOrNull { _, _, value -> value }}")
