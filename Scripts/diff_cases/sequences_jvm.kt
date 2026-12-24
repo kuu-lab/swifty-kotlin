@@ -545,6 +545,27 @@ private fun case_sequence_sorted() {
     println(sequenceOf(3, 1, 2).sortedDescending().toList())
 }
 
+private class SequenceNaturalSortRanked(val rank: Int, val label: String) : Comparable<SequenceNaturalSortRanked> {
+    override fun compareTo(other: SequenceNaturalSortRanked): Int = rank.compareTo(other.rank)
+    override fun toString(): String = label
+}
+private fun case_sequence_natural_sort() {
+    var reads = 0
+    val input = sequenceOf(SequenceNaturalSortRanked(2, "b1"), SequenceNaturalSortRanked(1, "a1"), SequenceNaturalSortRanked(2, "b2"), SequenceNaturalSortRanked(1, "a2")).onEach { reads++ }
+    val asc = input.sorted()
+    val desc = input.sortedDescending()
+    println(reads)
+    println(asc.toList())
+    println(reads)
+    println(desc.toList())
+    println(reads)
+    println(asc.toList())
+    println(reads)
+    println(sequenceOf(3, 1, 2, 1).sorted().toList())
+    println(sequenceOf(3, 1, 2, 1).sortedDescending().toList())
+    println(emptySequence<Int>().sorted().toList())
+}
+
 private fun case_sequence_sorted_by_descending() {
     println(sequenceOf("cc", "a", "bbb").sortedByDescending { it.length }.toList())
     println(sequenceOf(1, 2, 3).sortedByDescending {
@@ -554,6 +575,49 @@ private fun case_sequence_sorted_by_descending() {
             else -> "carrot"
         }
     }.toList())
+}
+
+private fun escapeSequenceSelectorExtrema(source: Sequence<String>, mode: Int): String {
+    when (mode) {
+        0 -> source.maxBy { if (it == "escape") return "max"; it.length }
+        1 -> source.minBy { if (it == "escape") return "min"; it.length }
+        2 -> source.maxByOrNull { if (it == "escape") return "maxOrNull"; it.length }
+        else -> source.minByOrNull { if (it == "escape") return "minOrNull"; it.length }
+    }
+    return "unexpected"
+}
+
+private fun case_sequence_selector_extrema() {
+    var calls = 0
+    val one = sequenceOf("only")
+    println(one.maxBy { calls++; it.length })
+    println(one.minBy { calls++; it.length })
+    println(one.maxByOrNull { calls++; it.length })
+    println(one.minByOrNull { calls++; it.length })
+    println(calls)
+    val empty = emptySequence<String>()
+    println(empty.maxByOrNull { calls++; it.length })
+    println(empty.minByOrNull { calls++; it.length })
+    try { empty.maxBy { calls++; it.length }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-max") }
+    try { empty.minBy { calls++; it.length }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-min") }
+    println(calls)
+    var iterators = 0
+    val source = object : Sequence<String> {
+        override fun iterator(): Iterator<String> {
+            iterators++
+            return listOf("long", "same", "x").iterator()
+        }
+    }
+    val visited = mutableListOf<String>()
+    println(source.maxBy { visited.add(it); it.length })
+    println(visited)
+    visited.clear()
+    println(source.minByOrNull { visited.add(it); it.length })
+    println(visited)
+    println(iterators)
+    for (m in 0..3) println(escapeSequenceSelectorExtrema(sequenceOf("escape", "other"), m))
 }
 
 private fun case_sequence_sorted_descending() {
@@ -586,6 +650,51 @@ private fun case_sequence_sumby() {
         if (value == 2) 10 else value
     })
     println(emptySequence<Int>().sumBy { 5 })
+}
+
+private fun escapeSequenceAggregate(input: Sequence<Int>, kind: Int): String {
+    when (kind) {
+        0 -> input.any { return "any" }
+        1 -> input.all { return "all" }
+        2 -> input.none { return "none" }
+        3 -> input.first { return "first" }
+        4 -> input.fold(1) { _, _ -> return "fold" }
+        5 -> input.forEach { return "forEach" }
+        else -> input.indexOfLast { return "indexOfLast" }
+    }
+    return "unexpected"
+}
+
+private fun case_sequence_inline_aggregates() {
+    val events = mutableListOf<Int>()
+    val numbers = sequenceOf(1, 2, 3, 4).onEach { events.add(it) }
+    println(numbers.any { it == 2 })
+    println(events.toList())
+    events.clear()
+    println(numbers.all { it < 3 })
+    println(events.toList())
+    events.clear()
+    println(numbers.none { it == 2 })
+    println(events.toList())
+    println(numbers.count { it % 2 == 0 })
+    println(numbers.first { it > 2 })
+    println(numbers.firstOrNull { it > 4 })
+    println(numbers.lastOrNull { it % 2 == 1 })
+    println(numbers.indexOfFirst { it > 2 })
+    println(numbers.indexOfLast { it % 2 == 0 })
+    println(numbers.partition { it % 2 == 0 })
+    println(numbers.groupBy { it % 2 })
+    println(numbers.groupBy({ it % 2 }, { "n$it" }))
+    println(numbers.associate { Pair(it % 2, "n$it") })
+    println(numbers.associateBy { it % 2 })
+    println(numbers.associateBy({ it % 2 }, { "n$it" }))
+    println(numbers.associateWith { "n$it" })
+    println(numbers.fold("") { left, right -> "$left$right" })
+    println(numbers.sumBy { it + 1 })
+    println(numbers.sumByDouble { it.toDouble() })
+    try { emptySequence<Int>().first { true }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-first") }
+    for (kind in 0..6) println(escapeSequenceAggregate(numbers, kind))
 }
 
 private fun case_sequence_take() {
@@ -884,14 +993,20 @@ fun main() {
     case_sequence_single_or_null()
     println("[sequence_sorted]")
     case_sequence_sorted()
+    println("[sequence_natural_sort]")
+    case_sequence_natural_sort()
     println("[sequence_sorted_by_descending]")
     case_sequence_sorted_by_descending()
+    println("[sequence_selector_extrema]")
+    case_sequence_selector_extrema()
     println("[sequence_sorted_descending]")
     case_sequence_sorted_descending()
     println("[sequence_sum]")
     case_sequence_sum()
     println("[sequence_sumby]")
     case_sequence_sumby()
+    println("[sequence_inline_aggregates]")
+    case_sequence_inline_aggregates()
     println("[sequence_take]")
     case_sequence_take()
     println("[sequence_take_drop_negative]")

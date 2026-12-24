@@ -123,19 +123,19 @@ extension CallTypeChecker {
         else { return nil }
 
         let ctx = request.ctx
+        let nonNullReceiver = ctx.sema.types.makeNonNullable(receiverType)
+        // Structural String has ordinary numeric and IntRange substring
+        // declarations. Preserve the separate custom CharSequence/member tier
+        // and the range recovery for subSequence.
+        if isSubstring, nonNullReceiver == ctx.sema.types.stringType {
+            return nil
+        }
         var refinedArgTypes = argTypes
         let rangeType = request.args.count == 1 ? sourceLevelRangeMemberLookupType(
             receiverExpr: request.args[0].expr, receiverType: argTypes[0],
             sema: ctx.sema, interner: ctx.interner
         ) : nil
         if let rangeType { refinedArgTypes[0] = rangeType }
-        let nonNullReceiver = ctx.sema.types.makeNonNullable(receiverType)
-        // Numeric substring on the structural String type has ordinary extension
-        // candidates. Keep the recovery for range arguments and custom nominal
-        // CharSequence receivers, where it still adjusts the argument or member tier.
-        if isSubstring, rangeType == nil, nonNullReceiver == ctx.sema.types.stringType {
-            return nil
-        }
         if isSubstring {
             let nonNullArgs = refinedArgTypes.map(ctx.sema.types.makeNonNullable)
             guard rangeType != nil || nonNullArgs.allSatisfy({ $0 == ctx.sema.types.intType }) else { return nil }
@@ -922,50 +922,4 @@ extension CallTypeChecker {
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
     }
-
-    func bindKClassFindAssociatedObjectCall(
-        _ id: ExprID,
-        args: [CallArgument],
-        explicitTypeArgs: [TypeID],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID {
-        let sema = ctx.sema
-        let interner = ctx.interner
-
-        for arg in args {
-            _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals)
-        }
-
-        let functionFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("reflect"),
-            interner.intern("findAssociatedObject"),
-        ]
-        if let chosen = sema.symbols.lookupAll(fqName: functionFQName).first(where: { candidate in
-            sema.symbols.symbol(candidate)?.kind == .function
-        }) {
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: explicitTypeArgs,
-                    parameterMapping: [:]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-            driver.helpers.checkOptIn(
-                for: chosen,
-                ctx: ctx,
-                range: range,
-                diagnostics: ctx.sema.diagnostics
-            )
-        }
-
-        let nullableAnyType = sema.types.makeNullable(sema.types.anyType)
-        sema.bindings.bindExprType(id, type: nullableAnyType)
-        return nullableAnyType
-    }
-
 }
