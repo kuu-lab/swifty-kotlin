@@ -6,35 +6,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.mapMember, knownNames.mapNotNull,
              knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
-             knownNames.requireNoNulls,
              knownNames.sum, knownNames.average, knownNames.reversed:
-            if calleeName == knownNames.requireNoNulls, !args.isEmpty {
-                // The early requireNoNulls route only implements the receiver-only operation.
-                // Let ordinary resolution handle other shapes, including lexical extensions.
-                didReturnNil = true
-                return nil
-            }
             if args.isEmpty {
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
-                case knownNames.requireNoNulls:
-                    let nonNullElementType = sema.types.makeNonNullable(collectionElementType)
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: nonNullElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(nonNullElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 case knownNames.sum:
                     // A type-parameter receiver still needs an applicable library overload.
                     if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
