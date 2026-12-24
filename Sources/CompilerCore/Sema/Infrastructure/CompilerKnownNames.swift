@@ -1576,7 +1576,6 @@ package struct KnownCompilerNames {
             "iterator",
             "filter",
             "toList",
-            "plus",
             "getOrElse",
             "containsKey",
             "getValue",
