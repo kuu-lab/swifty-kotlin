@@ -476,25 +476,6 @@ extension CallTypeChecker {
             )))
         }
 
-        if memberName == knownNames.scan
-            || memberName == knownNames.scanIndexed
-            || memberName == knownNames.runningFold
-            || memberName == knownNames.runningFoldIndexed,
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
-        {
-            let accumulatorType: TypeID
-            if args.count >= 1, let inferredInitType = sema.bindings.exprTypes[args[0].expr] {
-                accumulatorType = inferredInitType
-            } else {
-                accumulatorType = sema.types.anyType
-            }
-            return sema.types.make(.classType(ClassType(
-                classSymbol: listSymbol,
-                args: [.invariant(accumulatorType)],
-                nullability: .nonNull
-            )))
-        }
-
         let listPreservingMembers = knownNames.listPreservingMembers
         if memberName == knownNames.shuffled, isSequenceReceiver {
             return makeSyntheticSequenceType(
@@ -1094,27 +1075,6 @@ extension CallTypeChecker {
                 nullability: .nonNull
             )))
             return (argumentIndex: 0, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.scan
-            || memberName == knownNames.scanIndexed
-            || memberName == knownNames.runningFold
-            || memberName == knownNames.runningFoldIndexed, argCount == 2
-        {
-            let params: [TypeID] = if memberName == knownNames.scanIndexed
-                || memberName == knownNames.runningFoldIndexed
-            {
-                [sema.types.intType, sema.types.anyType, receiverElementType]
-            } else {
-                [sema.types.anyType, receiverElementType]
-            }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: params,
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
         }
 
         if memberName == knownNames.runningReduce

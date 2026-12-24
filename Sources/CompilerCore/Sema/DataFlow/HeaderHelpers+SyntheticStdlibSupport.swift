@@ -154,7 +154,7 @@ extension DataFlowSemaPhase {
                     receiverType: .boolean,
                     parameters: [SyntheticStubParameterSpec(name: "other", type: .boolean)],
                     returnType: .boolean,
-                    flags: [.synthetic, .infixFunction]
+                    flags: [.synthetic, .infixFunction, .compilerDefinedMember]
                 )
             },
             context: context,

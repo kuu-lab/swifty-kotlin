@@ -5,11 +5,17 @@ enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
 
     static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
+    static let wasiCloseBridge = "__kk_io_fs_close"
 
     static let wasiClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
         "__kk_time_mark_now_reading_nanos": 0,
         "kk_clock_system_now": 0,
+        "__kk_system_currentTimeMillis": 0,
+        "__kk_system_getTimeMillis": 0,
+        "__kk_system_nanoTime": 0,
+        "__kk_system_getTimeNanos": 0,
+        "__kk_system_getTimeMicros": 0,
     ]
 
     static let instantAccessorOffsets = [
@@ -106,6 +112,7 @@ enum WasmRuntimeHelpers {
         "__kk_mutable_list_add", "__kk_wasm_mutable_list_add_storage",
         "__kk_mutable_list_set", "__kk_wasm_mutable_list_set_storage",
         "__kk_mutable_list_removeAt", "__kk_wasm_mutable_list_remove_at_storage",
+        "__kk_mutable_list_clear_checked", "__kk_wasm_mutable_list_clear_storage",
         "__kk_list_to_list",
         "__kk_intArray_toList", "__kk_longArray_toList",
         "__kk_shortArray_toList", "__kk_byteArray_toList",
@@ -489,7 +496,7 @@ enum WasmRuntimeHelpers {
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
-            || name == wasiRandomSeedBridge || instantAccessorOffsets[name] != nil
+            || name == wasiRandomSeedBridge || name == wasiCloseBridge || instantAccessorOffsets[name] != nil
             || throwableHelperKind(for: name) != nil
     }
 
@@ -869,6 +876,17 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_mutable_list_remove_at_storage":
             extraLocals = 4
             emitMutableListRemoveAtBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_mutable_list_clear_checked":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 8,
+                storageHelper: "__kk_wasm_mutable_list_clear_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
+            )
+        case "__kk_wasm_mutable_list_clear_storage":
+            extraLocals = 1
+            emitMutableListClearBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_list_to_list":
             extraLocals = 5
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
@@ -1178,6 +1196,38 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_reglist_add":
             extraLocals = 1
             emitReglistAddBody(&code, ctx: ctx)
+        case wasiCloseBridge:
+            guard let fdCloseImport = ctx.fdCloseImport, argumentCount == 1 else { return nil }
+            extraLocals = 1
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Stream Closed")
+            emitThrow(&code, ctx: ctx, ctorName: "$__kk_wasm_io_exception_new_message")
+            code.end()
+            code.localGet(0)
+            code.op(WasmOpcode.i32WrapI64)
+            code.call(fdCloseImport)
+            code.op(WasmOpcode.i64ExtendI32U)
+            code.localTee(1)
+            code.i64Truthy()
+            code.openIf()
+            code.localGet(1)
+            code.i64Const(8) // WASI errno::badf
+            code.op(WasmOpcode.i64Eq)
+            code.openIf(result: .i64)
+            emitLiteralString(&code, ctx: ctx, "Close failed: Bad file descriptor")
+            code.elseBranch()
+            emitLiteralString(&code, ctx: ctx, "Close failed: WASI errno ")
+            code.localGet(1)
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            code.end()
+            emitThrow(&code, ctx: ctx, ctorName: "$__kk_wasm_io_exception_new_message")
+            code.end()
+            code.i64Const(0)
         case wasiRandomSeedBridge:
             guard let randomGetImport = ctx.randomGetImport, argumentCount == 0 else { return nil }
             extraLocals = 1
@@ -1201,9 +1251,9 @@ enum WasmRuntimeHelpers {
             guard ctx.clockTimeGetImport != nil,
                   wasiClockBridgeArities[name] == argumentCount
             else { return nil }
-            let realtime = name == "kk_clock_system_now"
-            extraLocals = realtime ? 2 : 0
-            if realtime {
+            let instant = name == "kk_clock_system_now"
+            extraLocals = instant ? 2 : 0
+            if instant {
                 // Split the unsigned Preview 1 count before any signed
                 // conversion: both results fit in the corresponding Kotlin field.
                 code.i64Const(0) // WASI CLOCKID_REALTIME
@@ -1224,8 +1274,19 @@ enum WasmRuntimeHelpers {
                 code.op(WasmOpcode.i64RemU)
                 code.i64Store(offset: 0)
                 code.localGet(1)
+            } else if name == "__kk_system_currentTimeMillis" || name == "__kk_system_getTimeMillis" {
+                code.i64Const(0) // WASI CLOCKID_REALTIME
+                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+                code.i64Const(1_000_000)
+                code.op(WasmOpcode.i64DivU)
             } else {
                 emitHelperCall(&code, ctx: ctx, "$__kk_wasm_monotonic_now", 0)
+                if name == "__kk_system_getTimeMicros" {
+                    // Match Native: saturate the monotonic nanoseconds before
+                    // converting the signed reading to microseconds.
+                    code.i64Const(1_000)
+                    code.op(WasmOpcode.i64DivS)
+                }
             }
         case let name where instantAccessorOffsets[name] != nil:
             guard ctx.isWASI, argumentCount == 1, let offset = instantAccessorOffsets[name] else { return nil }

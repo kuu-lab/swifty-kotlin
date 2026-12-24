@@ -78,6 +78,11 @@ extension CallLowerer {
         if memberName == "isInstance" {
             return isSelectedKClassIsInstance(exprID, sema: sema, interner: interner)
         }
+        if memberName == "properties" {
+            // Only the unbound compatibility property uses reflection metadata.
+            return sema.bindings.callBindings[exprID] == nil
+                && sema.bindings.identifierSymbol(for: exprID) == nil
+        }
         if memberName == "constructors" {
             // A selected function is not KClass's construction metadata.
             // Keep unbound property reads supported for bootstrap with no stdlib.

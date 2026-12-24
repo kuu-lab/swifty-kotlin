@@ -567,6 +567,13 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/TextFiltering.kt",
+      "virtualPath": "<kswiftk-jvm>/text-filtering.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "kotlin/text/TextPrivateInlineFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-text-private-inline.kt",
       "excludeFromStdlibBuild": true
@@ -685,6 +692,12 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/IterableSetAlgebra.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-set-algebra.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "declarations/IterableFlatten.kt",
@@ -962,6 +975,13 @@
       "path": "declarations/TextCollectionFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-text-runtime.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/text/TextVisiting.kt",
+      "virtualPath": "<kswiftk-jvm>/text-visiting.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "declarations/Exceptions.kt",

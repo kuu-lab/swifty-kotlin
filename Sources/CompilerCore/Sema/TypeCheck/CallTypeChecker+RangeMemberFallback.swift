@@ -840,26 +840,12 @@ extension CallTypeChecker {
             isULongRange: rangeKind.isULongRangeLike
         )
 
-        // Use the same declared parameter slots for expected types and call
-        // binding, including reordered named arguments and omitted defaults.
-        var parameterMapping: [Int: Int] = [:]
-        var nextPositionalParameter = 0
-        for (index, arg) in args.enumerated() {
-            if let label = arg.label,
-               let namedIndex = signature.valueParameterSymbols.firstIndex(where: {
-                   sema.symbols.symbol($0)?.name == label
-               })
-            {
-                parameterMapping[index] = namedIndex
-                // Resume positional arguments after the named parameter.
-                nextPositionalParameter = namedIndex + 1
-            } else {
-                parameterMapping[index] = nextPositionalParameter
-                nextPositionalParameter += 1
-            }
-        }
+        guard let callRange = ctx.ast.arena.exprRange(id),
+              let parameterMapping = parameterMappingForCallArguments(
+                  args, in: signature, callRange: callRange, ctx: ctx
+              )
+        else { return nil }
 
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         var rConcrete: TypeID?
 
         for (index, arg) in args.enumerated() {
@@ -893,20 +879,6 @@ extension CallTypeChecker {
                 if ctx.ast.arena.expr(arg.expr)?.isLambdaOrCallableRef == true {
                     sema.bindings.markCollectionHOFLambdaExpr(arg.expr)
                 }
-
-                if rConcrete == nil,
-                   let lambdaExpr = ctx.ast.arena.expr(arg.expr),
-                   case let .lambdaLiteral(_, bodyExpr, _, _) = lambdaExpr {
-                    let bodyType = sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
-                    switch calleeName {
-                    case knownNames.mapMember, knownNames.mapIndexed:
-                        rConcrete = bodyType
-                    case knownNames.mapNotNull:
-                        rConcrete = sema.types.makeNonNullable(bodyType)
-                    default:
-                        break
-                    }
-                }
             } else {
                 let expectedType: TypeID?
                 if calleeName == knownNames.fold || calleeName == knownNames.foldIndexed {
@@ -925,18 +897,24 @@ extension CallTypeChecker {
             }
         }
 
-        let concreteR = rConcrete ?? sema.types.anyType
-        var substitutions: [TypeVarID: TypeID] = [:]
-        for (_, typeVar) in typeVarBySymbol {
-            substitutions[typeVar] = concreteR
+        // Keep early callback context, but let the resolver validate the call
+        // and infer its type arguments from the actual source signature.
+        let callArgs = args.map { argument in
+            let literal = integerArgumentValues(argument.expr, ctx: ctx)
+            return CallArg.source(
+                argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                callRange: callRange, ast: ctx.ast, signedIntegerLiteral: literal.signed,
+                unsignedIntegerLiteral: literal.unsigned
+            )
         }
-
-        let resolved = ResolvedCall(
-            chosenCallee: sourceSymbol,
-            substitutedTypeArguments: substitutions,
-            parameterMapping: parameterMapping,
-            diagnostic: nil
+        let resolved = ctx.resolver.resolveCall(
+            candidates: [sourceSymbol],
+            call: CallExpr(range: callRange, calleeName: calleeName, args: callArgs),
+            expectedType: nil,
+            implicitReceiverType: sourceLookupReceiverType,
+            ctx: sema
         )
+        guard resolved.diagnostic == nil, resolved.chosenCallee == sourceSymbol else { return nil }
 
         let returnType = bindCallAndResolveReturnType(id, chosen: sourceSymbol, resolved: resolved, sema: sema)
         if isRangeMemberReturningCollection(calleeName, knownNames: knownNames) {
