@@ -1,4 +1,4 @@
-import ParserProofs.VirtualDispatchPlans
+import ParserProofs.VirtualCallPlanning
 
 namespace ParserProofs.Runtime.VirtualCallABI
 
