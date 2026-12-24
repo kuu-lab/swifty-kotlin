@@ -20,3 +20,12 @@ public inline fun <R, T : R> Result<T>.recover(transform: (exception: Throwable)
     val exception = this.exceptionOrNull()
     return if (exception == null) this else Result.success(transform(exception))
 }
+
+public inline fun <R, T : R> Result<T>.recoverCatching(transform: (exception: Throwable) -> R): Result<R> {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) this else runCatching { transform(exception) }
+}
+
+@Suppress("UNCHECKED_CAST")
+public inline fun <R, T> Result<T>.mapCatching(transform: (value: T) -> R): Result<R> =
+    if (this.isSuccess) runCatching { transform(this.getOrThrow()) } else this as Result<R>

@@ -1,4 +1,4 @@
-import ParserProofs.StdlibSnapshotFingerprint
+import ParserProofs.ArtifactCacheLifecyclePlans
 
 namespace ParserProofs.Runtime.StdlibSnapshotFingerprint
 

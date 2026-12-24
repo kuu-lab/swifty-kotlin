@@ -1,5 +1,6 @@
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -552,6 +553,235 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func wasiSystemTimingBridgesPreserveClockChoiceUnitsAndSaturation() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let bridges = [
+            ("millis", "__kk_system_getTimeMillis"),
+            ("currentMillis", "__kk_system_currentTimeMillis"),
+            ("nanos", "__kk_system_getTimeNanos"),
+            ("nanoTime", "__kk_system_nanoTime"),
+            ("micros", "__kk_system_getTimeMicros"),
+        ]
+        let declarations = bridges.enumerated().map { index, bridge in
+            let result = arena.appendExpr(.unit)
+            let function = makeFunction(
+                symbol: SymbolID(rawValue: Int32(index + 1)), name: bridge.0, params: [],
+                body: [
+                    .call(callee: interner.intern(bridge.1), arguments: [], result: result, canThrow: false),
+                    .returnValue(result),
+                ]
+            )
+            return arena.appendDecl(.function(function))
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!diagnostics.hasError)
+        try #require(wasm.stubbedCallees.isEmpty)
+        let script = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        const binary = fs.readFileSync(process.argv[2]);
+        const wasi = new WASI({ version: "preview1", args: [], env: {} });
+        const expected = [
+          [0, 1234567890123n], [0, 0xffffffffffffffffn],
+          [1, 4567890n], [1, 0xffffffffffffffffn],
+          [1, 9876543n], [1, 0xffffffffffffffffn],
+        ];
+        let index = 0;
+        let memory;
+        const imports = { ...wasi.wasiImport, clock_time_get(id, precision, out) {
+          const pair = expected[index++];
+          if (!pair || id !== pair[0] || precision !== 1n || out % 8 !== 0) {
+            throw new Error("clock contract");
+          }
+          new DataView(memory.buffer).setBigUint64(out, pair[1], true);
+          return 0;
+        }};
+        const { instance, module } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: imports });
+        memory = instance.exports.memory;
+        console.log(WebAssembly.Module.imports(module).filter(x => x.name === "clock_time_get").length);
+        for (const name of ["millis", "currentMillis", "nanos", "nanoTime", "micros", "micros"]) {
+          console.log(instance.exports[name]().toString());
+        }
+        console.log(index === expected.length);
+        """
+        let output = try runUnderNode(wasm.bytes, script: script)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == "1\n1234567\n18446744073709\n4567890\n9223372036854775807\n9876\n9223372036854775\ntrue\n")
+
+        let js = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmJS, diagnostics: DiagnosticEngine()
+        )
+        #expect(Set(js.stubbedCallees) == Set(bridges.map { $0.1 }))
+    }
+
+    @Test
+    func wasiRealtimeReturnsAnInstantWithNormalizedEpochComponents() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        func exported(_ name: String, callee: String, receiver: Bool = false, more: [KIRExprID] = []) -> KIRDeclID {
+            let symbol = SymbolID(rawValue: 100 + Int32(arena.declarations.count))
+            let input = SymbolID(rawValue: 200 + symbol.rawValue)
+            let params = receiver ? [KIRParameter(symbol: input, type: TypeID(rawValue: 0))] : []
+            let result = arena.appendExpr(.unit)
+            let args = (receiver ? [arena.appendExpr(.symbolRef(input))] : []) + more
+            let body: [KIRInstruction] = [
+                .call(callee: interner.intern(callee), arguments: args, result: result, canThrow: false),
+                .returnValue(result),
+            ]
+            return arena.appendDecl(.function(makeFunction(symbol: symbol, name: name, params: params, body: body)))
+        }
+        let instant = WasmRuntimeHelpers.stableNominalTypeID("kotlin.time.Instant")
+        let token = arena.appendExpr(.intLiteral(Int64(bitPattern: UInt64(instant) << 9 | 6)))
+        let functions = [
+            exported("systemNow", callee: "kk_clock_system_now"),
+            exported("seconds", callee: "kk_instant_epoch_seconds", receiver: true),
+            exported("nanos", callee: "kk_instant_nano_of_second", receiver: true),
+            exported("isInstant", callee: "kk_op_is", receiver: true, more: [token]),
+            exported("monotonic", callee: "__kk_time_mark_now_reading_nanos"),
+        ]
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: functions)], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let runner = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        const binary = fs.readFileSync(process.argv[2]);
+        const wasi = new WASI({ version: "preview1", args: [], env: {} });
+        const { instance: live } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: wasi.wasiImport });
+        wasi.initialize(live);
+        const before = BigInt(Date.now()) - 60000n;
+        const h = live.exports.systemNow();
+        const now = live.exports.seconds(h) * 1000n + live.exports.nanos(h) / 1000000n;
+        const after = BigInt(Date.now()) + 60000n;
+        console.log(live.exports.isInstant(h) === 1n && now >= before && now <= after);
+        console.log(live.exports.nanos(h) >= 0n && live.exports.nanos(h) < 1000000000n);
+        const imports = WebAssembly.Module.imports(new WebAssembly.Module(binary));
+        console.log(imports.filter(i => i.name === "clock_time_get").length === 1);
+
+        let memory, current = 0n, failing = false;
+        const ids = [];
+        const { instance: fixed } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: {
+          ...wasi.wasiImport, clock_time_get(id, precision, ptr) {
+            if (precision !== 1n || ptr % 8 !== 0) throw new Error("clock contract");
+            ids.push(id);
+            if (failing) return 1;
+            new DataView(memory.buffer).setBigUint64(ptr, current, true);
+            return 0;
+          },
+        }});
+        memory = fixed.exports.memory;
+        for (const value of [0n, 999999999n, 1000000000n, 0xffffffffffffffffn]) {
+          current = value;
+          const instant = fixed.exports.systemNow();
+          console.log(fixed.exports.seconds(instant) === value / 1000000000n &&
+                      fixed.exports.nanos(instant) === value % 1000000000n);
+        }
+        console.log(fixed.exports.monotonic() === 0x7fffffffffffffffn);
+        failing = true;
+        try { fixed.exports.systemNow(); console.log("missed failure"); }
+        catch (error) { console.log(error instanceof WebAssembly.RuntimeError); }
+        console.log(ids.join(",") === "0,0,0,0,1,0");
+        """
+        let output = try runUnderNode(wasm.bytes, script: runner)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == String(repeating: "true\n", count: 10))
+
+        let js = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmJS, diagnostics: nil
+        )
+        #expect(Set(js.stubbedCallees) == [
+            "kk_clock_system_now", "kk_instant_epoch_seconds",
+            "kk_instant_nano_of_second", "__kk_time_mark_now_reading_nanos",
+        ])
+        #expect(!String(decoding: js.bytes, as: UTF8.self).contains("clock_time_get"))
+    }
+
+    @Test
+    func wasiFileCloseConsumesTheGuestDescriptorAndThrowsTypedIOErrors() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let printlnRaw = interner.intern("__kk_println_raw")
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let out = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: out,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return out
+        }
+        func report(_ value: KIRExprID) {
+            body.append(println(printlnRaw, call("kk_any_to_string", [value, int(1)])))
+        }
+        func close(_ fd: Int64) -> KIRExprID {
+            let error = arena.appendExpr(.unit)
+            _ = call("__kk_io_fs_close", [int(fd)], thrown: error)
+            return error
+        }
+        func typeMatches(_ error: KIRExprID, _ name: String) {
+            let id = WasmRuntimeHelpers.stableNominalTypeID(name)
+            let token = int(Int64(bitPattern: UInt64(id) << 9 | 6))
+            report(call("kk_op_is", [error, token]))
+        }
+
+        report(call("kk_op_eq", [close(3), int(0)]))
+        let closed = close(3)
+        typeMatches(closed, "kotlinx.io.IOException")
+        typeMatches(closed, "java.io.IOException")
+        typeMatches(closed, "kotlin.Exception")
+        body.append(println(printlnRaw, call("__kk_throwable_message", [closed])))
+        let negative = close(-1)
+        typeMatches(negative, "kotlinx.io.IOException")
+        body.append(println(printlnRaw, call("__kk_throwable_message", [negative])))
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let script = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        import { fileURLToPath } from "node:url";
+        const binary = fs.readFileSync(process.argv[2]);
+        const scratch = fileURLToPath(new URL(".", import.meta.url));
+        const wasi = new WASI({ version: "preview1", args: [], env: {}, preopens: { "/fixture": scratch } });
+        const { instance } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: wasi.wasiImport });
+        wasi.start(instance);
+        """
+        let run = try runUnderNode(wasm.bytes, script: script)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "1\n1\n1\n1\nClose failed: Bad file descriptor\n1\nStream Closed\n")
+
+        let js = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmJS, diagnostics: nil
+        )
+        #expect(js.stubbedCallees.contains("__kk_io_fs_close"))
+        #expect(!String(decoding: js.bytes, as: UTF8.self).contains("fd_close"))
+        let (helloModule, helloEntry) = makeHelloModule()
+        let hello = try emit(helloModule, entry: helloEntry)
+        #expect(!String(decoding: hello, as: UTF8.self).contains("fd_close"))
+    }
+
+    @Test
     func runsSourceUppercaseHelperUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -832,6 +1062,53 @@ struct WasmCodegenTests {
         let run = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
         #expect(run.status == 0)
         #expect(run.stdout == "hello\n")
+    }
+
+    @Test
+    func handlesNullableEnumItableRegistrationFromKotlinSource() throws {
+        let source = """
+        enum class Entry { ZERO, ONE }
+        fun none(): Entry? = null
+        fun typed(): Entry = Entry.ONE
+
+        fun main(): Int {
+            var observed = 0
+            if (none() === null) observed += 1
+            if (typed().ordinal == 1) observed += 2
+            return observed
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-enum-singletons-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmEnumSingletons", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let wasm = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let script = """
+            import { WASI } from "node:wasi";
+            import fs from "node:fs";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            console.log(instance.exports.main().toString());
+            """
+            if let run = try runUnderNode(Array(wasm), script: script) {
+                #expect(run.status == 0, Comment(rawValue: run.stderr))
+                #expect(run.stdout == "3\n")
+            }
+        }
     }
 
     @Test
