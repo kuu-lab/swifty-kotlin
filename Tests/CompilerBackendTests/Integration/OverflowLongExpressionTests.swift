@@ -7,7 +7,7 @@ import Testing
 import TestStdlibCache
 
 @Suite(.serialized)
-struct KUU2240OverflowLongExpressionTests {
+struct OverflowLongExpressionTests {
     private static let source = #"""
     // Pinned JetBrains Kotlin testData: compiler/testData/codegen/box/binaryOp/overflowLong.kt
     // commit: 679366a83f99851b42f64795f10ed803ff011c73

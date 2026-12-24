@@ -213,8 +213,7 @@ extension CallLowerer {
         // KClass handles are runtime boxes with no source itable, so member
         // calls reached through `?.` must use the same runtime registry
         // bridges as the non-safe-call path in `lowerMemberCallExpr`.
-        if CallLowerer.kclassMembers.contains(calleeStr),
-           calleeStr != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner),
+        if shouldLowerKClassReflectionMember(exprID, memberName: calleeStr, sema: sema, interner: interner),
            isKClassReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
             let callLabel = driver.ctx.makeLoopLabel()
@@ -1326,8 +1325,7 @@ extension CallLowerer {
             )
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
-            // is a narrow Sema-set flag (only a handful of HOF names opt in via
-            // markDeferredCollectionHOFLambdaIfNeeded), not a general "is this
+            // is a narrow Sema-set flag for collection HOFs, not a general "is this
             // syntactically a lambda" check. loweredMemberCalleeName's dispatch
             // key must be computed the same way here as in the regular
             // (non-safe) path, or it can resolve to a mismatched runtime entry
