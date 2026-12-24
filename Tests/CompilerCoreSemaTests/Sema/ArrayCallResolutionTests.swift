@@ -6,6 +6,41 @@ import Testing
 
 @Suite
 struct ArrayCallResolutionTests {
+    @Test func indexedRightReductionSelectsBundledArrayOverloads() throws {
+        let ctx = try semaContext(from: """
+        fun generic(values: Array<Int>): Any =
+            values.reduceRightIndexed(operation = { index: Int, value: Int, accumulator: Any ->
+                if (index == 0) value else accumulator
+            })
+        fun primitive(values: DoubleArray): Double =
+            values.reduceRightIndexed { index, value, accumulator -> index + value - accumulator }
+        """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let calls = memberCallExprIDs(named: "reduceRightIndexed", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        try #require(calls.count == 2)
+        let int = sema.types.intType
+        let double = sema.types.doubleType
+        let expected = [[int, int, sema.types.anyType], [int, double, double]]
+        for (call, params) in zip(calls, expected) {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName == [names.kotlin, names.collections, names.reduceRightIndexed])
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            guard case let .memberCall(_, _, _, arguments, _) = ast.arena.expr(call),
+                  let operation = arguments.first,
+                  let operationType = sema.bindings.exprType(for: operation.expr),
+                  case let .functionType(function) = sema.types.kind(of: operationType)
+            else {
+                Issue.record("Expected the selected reduction to bind its three-argument callback")
+                continue
+            }
+            #expect(function.params == params)
+        }
+    }
+
     @Test func rightReductionBindsConcreteArrayCallbackParameters() throws {
         let ctx = try semaContext(from: """
         fun concrete(values: Array<Double>): Double =

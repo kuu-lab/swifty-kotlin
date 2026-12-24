@@ -943,6 +943,63 @@ private fun unsignedArrayAssociateWithNonLocal(): String {
     return "missed"
 }
 
+private fun caseArrayReduceRightIndexed() {
+    val indices = mutableListOf<Int>()
+    println(arrayOf(10, 20, 30, 40).reduceRightIndexed(operation = { index, value, accumulator ->
+        indices.add(index)
+        index + value - accumulator
+    }))
+    println(indices)
+    println(arrayOf(1, 2, 3).reduceRightIndexed<Any, Int> { index, value, accumulator ->
+        if (index == 0) "first:" + value else accumulator
+    })
+    val widened: Any = arrayOf(1, 2, 3).reduceRightIndexed { index: Int, value: Int, accumulator: Any ->
+        if (index == 0) "inferred:" + value else accumulator
+    }
+    println(widened)
+    println(arrayOf<String?>(null, "a", null).reduceRightIndexed { index, value, accumulator ->
+        value ?: accumulator ?: index.toString()
+    })
+    println(arrayOf(7).reduceRightIndexed { _, _, _ -> error("singleton must not invoke the callback") })
+
+    println(byteArrayOf(1, 2, 3).reduceRightIndexed { index, value, accumulator ->
+        (index + value - accumulator).toByte()
+    })
+    println(shortArrayOf(1, 2, 3).reduceRightIndexed { index, value, accumulator ->
+        (index + value - accumulator).toShort()
+    })
+    println(intArrayOf(1, 2, 3).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(longArrayOf(1L, 2L, 3L).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(floatArrayOf(1.5f, 2.5f, 3.5f).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(doubleArrayOf(1.25, 2.5, 5.0).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(charArrayOf('a', 'b', 'c').reduceRightIndexed { index, value, accumulator ->
+        if (index == 0) accumulator else value
+    })
+    println(booleanArrayOf(true, false, true).reduceRightIndexed { index, value, accumulator ->
+        if (index == 0) value && accumulator else value || accumulator
+    })
+    println(doubleArrayOf(3.5).reduceRightIndexed { _, _, _ -> error("singleton must not invoke the callback") })
+
+    try {
+        emptyArray<Int>().reduceRightIndexed { _, value, accumulator -> value + accumulator }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+    try {
+        doubleArrayOf().reduceRightIndexed { _, value, accumulator -> value + accumulator }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+}
+
 private fun caseArrayIterableExtensions() {
     println(inlineArrayReturn())
     println(arrayOf(1).zip("user"))
@@ -6235,6 +6292,8 @@ fun main() {
     unsignedArrayMapDestination()
     println("[primitive_array_as_iterable]")
     casePrimitiveArrayAsIterable()
+    println("[array_reduce_right_indexed]")
+    caseArrayReduceRightIndexed()
     println("[unsigned_array_associate_with]")
     unsignedArrayAssociateWith()
     println("[array_iterable_extensions]")
