@@ -903,6 +903,67 @@ private fun escapeSequenceFilterDestination(values: Sequence<Int>, destination: 
     return -1
 }
 
+private fun tracedSequenceMapDestination(values: Array<String?>, trace: MutableList<String>): Sequence<String?> =
+    Sequence {
+        trace.add("iterator")
+        object : Iterator<String?> {
+            private var i = 0
+            override fun hasNext(): Boolean {
+                trace.add("has:$i")
+                return i < values.size
+            }
+            override fun next(): String? {
+                trace.add("pull:$i")
+                return values[i++]
+            }
+        }
+    }
+
+private fun escapeSequenceMapTo(values: Sequence<Int>, destination: MutableCollection<Any?>): Int {
+    values.mapTo(destination) { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun escapeSequenceMapNotNullTo(values: Sequence<Int>, destination: MutableCollection<Any?>): Int {
+    values.mapNotNullTo(destination) { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun caseSequenceMapDestinations() {
+    for (skip in listOf(false, true)) {
+        for (values in listOf(emptyArray<String?>(), arrayOf<String?>("a", null, "bb"))) {
+            val destination = mutableListOf<Any?>("seed")
+            val trace = mutableListOf<String>()
+            val transform: (String?) -> Int? = { x -> trace.add("map:$x"); x?.length }
+            val input = tracedSequenceMapDestination(values, trace)
+            val result = if (skip) input.mapNotNullTo(destination = destination, transform = transform)
+                else input.mapTo(destination = destination, transform = transform)
+            println("${result === destination}:$destination:$trace")
+        }
+    }
+    for (skip in listOf(false, true)) {
+        val values = arrayOf<String?>("a", "b", "c")
+        val destination = mutableListOf<Any?>()
+        val trace = mutableListOf<String>()
+        val transform: (String?) -> Int? = { x ->
+            trace.add("map:$x")
+            if (x == "a") values[1] = "changed"
+            if (x == "changed") throw IllegalStateException("stop")
+            x?.length
+        }
+        val input = tracedSequenceMapDestination(values, trace)
+        try {
+            if (skip) input.mapNotNullTo(destination, transform) else input.mapTo(destination, transform)
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$destination:$trace:${values.toList()}")
+        }
+    }
+    val destination = mutableListOf<Any?>()
+    println("${escapeSequenceMapTo(sequenceOf(-1, 4, 8), destination)}:$destination")
+    destination.clear()
+    println("${escapeSequenceMapNotNullTo(sequenceOf(-1, 4, 8), destination)}:$destination")
+}
+
 private fun caseSequenceFilterDestinations() {
     val source = listOf(3, null, 2, 3)
     var trace = ""
@@ -1223,6 +1284,8 @@ fun main() {
     case_sequence_toset()
     println("[sequence_filter_destinations]")
     caseSequenceFilterDestinations()
+    println("[sequence_map_destinations]")
+    caseSequenceMapDestinations()
     println("[sequence_windowed]")
     case_sequence_windowed()
     println("[sequence_observation]")
