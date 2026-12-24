@@ -22,6 +22,28 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
     }
 
+
+    private func hasDeclaredSequenceDestinationTransform(for returnType: TypeID) -> Bool {
+        let sequenceFQName = [
+            interner.intern("kotlin"), interner.intern("sequences"), interner.intern("Sequence"),
+        ]
+        guard resolveClassTypeSymbol(returnType, sema: sema)?.symbol.fqName == sequenceFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: [
+            interner.intern("kotlin"), interner.intern("collections"), calleeName,
+        ]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiver = signature.receiverType,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName,
+                  signature.parameterTypes.count == 2,
+                  case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[1])
+            else { return false }
+            return resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName == sequenceFQName
+        }
+    }
+
     func nestedDestinationCallLeavesTypeParametersUnfixed(_ expr: ExprID) -> Bool {
         checker.partiallyInferredNestedCallType(expr, ctx: ctx)
             .map { !$0.unboundTypeVarBySymbol.isEmpty } ?? false
@@ -304,7 +326,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             let actualTransformType = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: effectiveLambdaExpectedType)
             // An eager flatMapTo needs a flattenable transform, not a scalar
-            // value or a named function returning a primitive. A lexical
+            // value or a named function returning a primitive. Sequence-return
+            // function values must select the actual Sequence-transform
+            // overload instead of the Iterable-transform shortcut. A lexical
             // overload may accept these values; ordinary applicability decides.
             // Preserve deferred destination inference and contextual callbacks.
             if calleeName == knownNames.flatMapTo || calleeName == knownNames.flatMapIndexedTo,
@@ -319,10 +343,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 case .primitive:
                     true
                 case let .functionType(transform):
-                    if case .nameRef = ast.arena.expr(args[1].expr),
-                       case .primitive = sema.types.kind(of: sema.types.makeNonNullable(transform.returnType))
-                    {
-                        true
+                    if case .nameRef = ast.arena.expr(args[1].expr) {
+                        if case .primitive = sema.types.kind(of: sema.types.makeNonNullable(transform.returnType)) {
+                            true
+                        } else {
+                            hasDeclaredSequenceDestinationTransform(for: transform.returnType)
+                        }
                     } else {
                         false
                     }
