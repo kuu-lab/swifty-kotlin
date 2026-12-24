@@ -1703,6 +1703,41 @@ private fun primitiveArrayCountNonLocal(): String {
 }
 
 private fun <T> primitiveCollectionCount(values: Collection<T>): Int = values.count()
+private fun firstPositiveArraySingleEscape(values: Array<Int>): Int {
+    values.single { if (it > 0) return it; false }
+    return -1
+}
+
+private fun caseArraySingle() {
+    println(arrayOf("x").single())
+    println(arrayOf<String?>(null).single())
+    println(emptyArray<String>().singleOrNull())
+    println(arrayOf("a", "b").singleOrNull())
+    println(arrayOf("x").singleOrNull())
+    try { emptyArray<String>().single() }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { arrayOf("a", "b").single() }
+    catch (e: IllegalArgumentException) { println(e.message) }
+    val values: Array<out String?> = arrayOf("a", null, "b", null, "c")
+    println(values.single(predicate = { it == "b" }))
+    println(arrayOf<String?>(null, "a").single { it == null })
+    try { values.single { false } }
+    catch (e: NoSuchElementException) { println(e.message) }
+    val trace = mutableListOf<String?>()
+    try { values.single { trace.add(it); it == null } }
+    catch (e: IllegalArgumentException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    println(values.singleOrNull { trace.add(it); it == null })
+    println(trace)
+    println(values.singleOrNull { false })
+    println(emptyArray<String>().singleOrNull { error("unexpected") })
+    val mutable = arrayOf(1, 2)
+    println(mutable.singleOrNull { if (it == 1) mutable[1] = 9; it == 9 })
+    println(mutable.toList())
+    println(firstPositiveArraySingleEscape(arrayOf(-1, 4, 8)))
+}
+
 private fun caseCollectionScalarCount() {
     println(listOf(1, 2, 3).count())
     println(emptyList<Int>().count())
@@ -2903,6 +2938,8 @@ fun main() {
     caseSizedArrayCopies()
     println("[primitive_array_count]")
     casePrimitiveArrayCount()
+    println("[array_single]")
+    caseArraySingle()
     println("[collection_scalar_count]")
     caseCollectionScalarCount()
     println("[unsigned_array_collection_members]")
