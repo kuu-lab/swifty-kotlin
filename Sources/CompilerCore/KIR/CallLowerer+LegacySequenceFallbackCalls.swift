@@ -1,3 +1,5 @@
+import RuntimeABI
+
 extension CallLowerer {
 
     private static let throwingSequenceSingleArgCallees: Set<String> = [
@@ -138,9 +140,11 @@ extension CallLowerer {
                 nil
             }
             if let runtimeCallee {
-                let canThrow = runtimeCallee == seqFirstCallee
-                    || runtimeCallee == seqLastOrNullCallee
-                    || runtimeCallee == seqToListCallee
+                // The ABI's explicit exception-result slot determines call
+                // shape; legacy effect flags alone do not add an argument.
+                let spec = RuntimeABISpec.byName[interner.resolve(runtimeCallee)]
+                let canThrow = spec?.isThrowing == true
+                    && spec?.parameters.last?.isThrownResult == true
                 instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: canThrow))
                 return result
             }
