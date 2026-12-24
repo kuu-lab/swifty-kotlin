@@ -3,8 +3,12 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
 import kotlin.coroutines.*
+import kotlin.text.lastIndex
+import kotlin.text.lastIndex as textLastIndex
 import kotlin.text.compareTo
 import kotlin.text.compareTo as compareText
+import kotlin.text.lowercase
+import kotlin.text.lowercase as rootLowercase
 
 private fun caseStringComparisonThroughAlias() {
     println("É".compareText("é", ignoreCase = true))
@@ -44,6 +48,20 @@ private fun caseM18TextOperationsUnicodeAndDefaults() {
     observeM18TextOfficial("".firstOrNull()); observeM18TextOfficial("abc".first()); observeM18TextOfficial("abc".last())
     val chars = "A界Z".toCharArray(1, 3); observeM18TextOfficial(chars.concatToString()); observeM18TextOfficial(chars.concatToString(0, 1))
     val missing: String? = null; observeM18TextOfficial(missing.orEmpty()); observeM18TextOfficial(missing.isNullOrEmpty()); observeM18TextOfficial(missing.isNullOrBlank()); observeM18TextOfficial(missing.toString())
+}
+
+private fun caseCharSequenceCharacterBoundaries() {
+    val input: CharSequence = StringBuilder("Σ😀z")
+    val starts: (CharSequence, Char, Boolean) -> Boolean = CharSequence::startsWith
+    val ends: (Char, Boolean) -> Boolean = input::endsWith
+    println(starts(input, 'ς', true))
+    println(ends('Z', true))
+    println(input.startsWith(char = 'Σ'))
+    println(input.endsWith(char = 'z'))
+    println("İ".startsWith(char = 'i', ignoreCase = true))
+    println("😀".startsWith('\uD83D'))
+    println("😀".endsWith('\uDE00'))
+    println("".endsWith('x'))
 }
 
 private fun caseM18StringNumericConversionsAndFailures() {
@@ -307,6 +325,38 @@ private fun caseCheckNotNullVariants() {
     println(messages)
 }
 
+private class IndexedAffixText(private val value: String) : CharSequence {
+    var slices = 0
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        slices++
+        return value.substring(startIndex, endIndex)
+    }
+    override fun toString(): String = "not the indexed text"
+}
+
+private fun caseStringAndCharSequenceRemoveAffixes() {
+    val text = "A😀B"
+    val prefix = String::removePrefix
+    val suffix = text::removeSuffix
+    val seq: CharSequence = IndexedAffixText("<😀>")
+    val probe = seq as IndexedAffixText
+    println(prefix(text, IndexedAffixText("A")))
+    println(suffix(IndexedAffixText("B")))
+    println(text.removeSurrounding(IndexedAffixText("A"), IndexedAffixText("B")))
+    println(text.removePrefix("x") === text)
+    println("aba".removeSurrounding("ab", "ba"))
+    println("abab".removeSurrounding("ab").length)
+    println(seq.removePrefix("<"))
+    println(seq.removeSuffix(">"))
+    println(seq.removeSurrounding("<", ">"))
+    println(seq.removeSurrounding("?"))
+    println(seq.removePrefix("?"))
+    println(seq.removeSuffix("?"))
+    println(probe.slices)
+}
+
 private fun caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
     val text: CharSequence = "Kotlin"
     checkTextOfficial(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false), "2")
@@ -358,6 +408,16 @@ private fun caseJvmCharSurrogatesAndCaseMapping() {
     println('İ'.lowercase())
 }
 
+private fun caseIndexedTextSlices() {
+    val text = "A🌙界!"
+    val sequence: CharSequence = StringBuilder("abcδ")
+    println(text.slice(indices = 1..3))
+    println(text.substring(range = 1..2))
+    println(text.slice(indices = 12..11).length)
+    println(sequence.slice(indices = listOf(3, 0, 3, 2)))
+    println(sequence.slice(indices = emptyList()).length)
+}
+
 private fun caseKuu2911StringSliceAndCodePointAt() {
     checkTextOfficial("kotlin".slice(0..2), "kot")
     checkTextOfficial("kotlin".slice(listOf(0, 2)), "kt")
@@ -391,6 +451,31 @@ private fun caseStringCompanionFormatDoesNotCaptureUserFormatFunctions() {
     checkTextOfficial(String.format("%s", "stdlib"), "stdlib")
 }
 
+private fun String.lowercase(label: String): String = label + this
+private fun caseRootStringCasing() {
+    val upper: (String) -> String = String::uppercase
+    val lower: () -> String = "İΣ"::rootLowercase
+    val missing: String? = null
+    println("straße".uppercase())
+    println("İΣ".lowercase())
+    println(upper("iı"))
+    println(lower())
+    println(missing?.uppercase())
+    println("".lowercase().length)
+    println("x".lowercase("local:"))
+    println(("i" as java.lang.String).toUpperCase(java.util.Locale.ROOT))
+    println(("I" as java.lang.String).toLowerCase(java.util.Locale.ROOT))
+}
+
+private fun caseUtf8TextEncoding() {
+    val text = "A🌙界!"
+    println(text.encodeToByteArray().decodeToString())
+    println(text.encodeToByteArray(startIndex = 3).decodeToString())
+    println(text.encodeToByteArray(endIndex = 1).decodeToString())
+    println(text.encodeToByteArray(startIndex = 1, endIndex = 3, throwOnInvalidSequence = true).decodeToString())
+    println("".encodeToByteArray().decodeToString().length)
+}
+
 private fun caseKotlinStringInternUsesJDKMethod() {
     val builder = StringBuilder()
     builder.append("he")
@@ -398,6 +483,58 @@ private fun caseKotlinStringInternUsesJDKMethod() {
     val a = builder.toString()
     checkTextOfficial(a.intern() === "hello", "true")
     checkTextOfficial("already".intern() === "already", "true")
+}
+
+private var templateTrace = ""
+private class TemplateRender {
+    override fun toString(): String {
+        templateTrace += "render;"
+        return "head"
+    }
+}
+private fun templatePart(): String {
+    templateTrace += "part;"
+    return "tail"
+}
+private fun renderTemplateTry(shouldThrow: Boolean): String {
+    return "prefix:${TemplateRender()}:${try {
+        templateTrace += "try;"
+        if (shouldThrow) throw IllegalStateException("ordinary")
+        "normal"
+    } catch (problem: IllegalStateException) {
+        templateTrace += "catch;"
+        "caught"
+    } finally {
+        templateTrace += "finally;"
+    }}:${templatePart()}"
+}
+private fun caseTemplateTryPreservesPrefixAndEvaluationOrder() {
+    println(renderTemplateTry(true))
+    println(templateTrace)
+    templateTrace = ""
+    println(renderTemplateTry(false))
+    println(templateTrace)
+}
+
+private fun caseCharSequenceRepeat() {
+    val text: CharSequence = StringBuilder("α🌙")
+    println(text.repeat(n = 2))
+    println(text.repeat(n = 1))
+    println(text.repeat(n = 0).length)
+    println(try { text.repeat(n = -2); "unexpected" } catch (e: IllegalArgumentException) { e.message })
+}
+
+private fun caseDeclaredCharSequenceLastIndex() {
+    val sequence: CharSequence = StringBuilder("a😀")
+    println("[char_sequence_last_index] " + sequence.lastIndex + ":" + "".lastIndex)
+    var visits = 0
+    fun read(value: CharSequence?): CharSequence? {
+        visits++
+        return value
+    }
+    println("[char_sequence_last_index_safe] " + read(sequence)?.textLastIndex + ":" + read(null)?.textLastIndex + ":" + visits)
+    fun String.lastIndex(): Int = 87
+    println("[char_sequence_last_index_local] " + "abc".lastIndex())
 }
 
 private fun caseCharSequenceRangeSlices() {
@@ -415,11 +552,35 @@ private fun lexicalRangeSlice(receiver: CharSequence, range: IntRange): String {
     return receiver.substring(range)
 }
 
+private fun selectedLocalMin(source: CharSequence, order: Comparator<Char>): Char {
+    fun CharSequence.minWith(comparator: Comparator<Char>): Char = 'z'
+    return source.minWith(order)
+}
+
+private fun caseCharSequenceComparatorMinimum() {
+    val narrow = Comparator<Char> { a, b -> b.compareTo(a) }
+    val wide = Comparator<Any> { a, b -> (a as Char).code.compareTo((b as Char).code) }
+    val source: CharSequence = "cab"
+    val empty: CharSequence = ""
+    val absent: CharSequence? = null
+    println(source.minWith(narrow))
+    println(source.minWithOrNull(wide))
+    println("cab".minWith(wide))
+    println(empty.minWithOrNull(narrow))
+    println(absent?.minWith(wide))
+    println(selectedLocalMin(source, narrow))
+}
+
 fun main() {
+    caseDeclaredCharSequenceLastIndex()
     println("[char_sequence_range_slices]")
     caseCharSequenceRangeSlices()
+    println("[templateTryPreservesPrefixAndEvaluationOrder]")
+    caseTemplateTryPreservesPrefixAndEvaluationOrder()
     println("[stringComparisonThroughAlias]")
     caseStringComparisonThroughAlias()
+    println("[char_sequence_comparator_minimum]")
+    caseCharSequenceComparatorMinimum()
     println("[m19BuilderAndInlineText]")
     m19TextOutput.clear()
     caseM19BuilderAndInlineText()
@@ -454,6 +615,8 @@ fun main() {
         "界Z", "界", "", "true", "true",
         "null"
     ).joinToString("\n", postfix = "\n"))
+    println("[charSequenceCharacterBoundaries]")
+    caseCharSequenceCharacterBoundaries()
     println("[m18_string_numeric_conversions_and_failures]")
     m18TextOfficialOutput = ""
     caseM18StringNumericConversionsAndFailures()
@@ -495,6 +658,8 @@ fun main() {
         "arg1", "str1", "paused", "str2", "arg3",
         "str3", "T1:T2:T3", "UInt:true:4294967295"
     ).joinToString("\n", postfix = "\n"))
+    println("[stringAndCharSequenceRemoveAffixes]")
+    caseStringAndCharSequenceRemoveAffixes()
     println("[lastIndexOfAnyResolvesOnExplicitCharSequenceReceiver]")
     caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver()
     println("[findAnyOfAndFindLastAnyOfMatchKotlinRuntime]")
@@ -503,16 +668,24 @@ fun main() {
     caseJavaLangStringExposesJDKStaticAndInstanceMembers()
     println("[check_not_null_variants]")
     caseCheckNotNullVariants()
+    println("[utf8TextEncoding]")
+    caseUtf8TextEncoding()
     println("[kuu2911StringSliceAndCodePointAt]")
     caseKuu2911StringSliceAndCodePointAt()
     println("[jvm_char_surrogates_and_case_mapping]")
     caseJvmCharSurrogatesAndCaseMapping()
+    println("[indexedTextSlices]")
+    caseIndexedTextSlices()
     println("[stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments]")
     caseStringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments()
     println("[stringCompanionFormatDoesNotCaptureUserFormatFunctions]")
     caseStringCompanionFormatDoesNotCaptureUserFormatFunctions()
     println("[kotlinStringInternUsesJDKMethod]")
     caseKotlinStringInternUsesJDKMethod()
+    println("[charSequenceRepeat]")
+    caseCharSequenceRepeat()
+    println("[rootStringCasing]")
+    caseRootStringCasing()
 
     println("[m18_concat_templates_and_order]")
     caseM18ConcatenationTemplatesAndEvaluationOrder()

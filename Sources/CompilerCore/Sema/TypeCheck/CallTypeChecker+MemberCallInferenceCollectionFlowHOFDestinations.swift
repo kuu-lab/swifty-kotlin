@@ -135,19 +135,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             var destinationElementType = destinationTypeArgument(at: 0, minimumArity: 1)
             var destinationMapKeyType = destinationTypeArgument(at: 0, minimumArity: 2)
             var destinationMapValueType = destinationTypeArgument(at: 1, minimumArity: 2)
-            var pairReturnType: TypeID = if calleeName == knownNames.associateTo {
-                if let pairSymbol = lookupStdlibSymbol("Pair", symbols: sema.symbols, interner: interner) {
-                    sema.types.make(.classType(ClassType(
-                        classSymbol: pairSymbol,
-                        args: [.invariant(destinationMapKeyType), .invariant(destinationMapValueType)],
-                        nullability: .nonNull
-                    )))
-                } else {
-                    sema.types.anyType
-                }
-            } else {
-                sema.types.anyType
-            }
             let destinationNeedsDeferredInference = isInferableNestedCallExpr(args[0].expr, ast: ast)
                 && (typeContainsNothingType(destinationElementType, sema: sema)
                     || typeContainsNothingType(destinationMapKeyType, sema: sema)
@@ -270,13 +257,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         nullability: .nonNull
                     )))
                 }()
-            case knownNames.associateTo:
-                sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: pairReturnType,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
             case knownNames.mapKeysTo:
                 sema.types.make(.functionType(FunctionType(
                     params: [collectionElementType],
@@ -323,12 +303,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
             }
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: effectiveLambdaExpectedType)
-            func unwrappedTypeArgument(_ arg: TypeArg) -> TypeID {
-                switch arg {
-                case let .invariant(id), let .out(id), let .in(id): id
-                case .star: sema.types.anyType
-                }
-            }
             if destinationNeedsDeferredInference {
                 let rawLambdaReturnType = inferredLambdaReturnType(argExpr: args[1].expr, ast: ast, sema: sema)
                 let deferredDestinationElementType: TypeID = switch calleeName {
@@ -346,16 +320,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 default:
                     sema.types.anyType
                 }
-                let deferredMapPairTypes: (key: TypeID, value: TypeID)? = if case let .classType(pairClassType) = sema.types.kind(
-                    of: sema.types.makeNonNullable(rawLambdaReturnType)
-                ), pairClassType.args.count == 2 {
-                    (
-                        unwrappedTypeArgument(pairClassType.args[0]),
-                        unwrappedTypeArgument(pairClassType.args[1])
-                    )
-                } else {
-                    nil
-                }
                 func mutableMapExpectedType(key: TypeID, value: TypeID) -> TypeID? {
                     guard let mutableMapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner) else {
                         didReturnNil = true
@@ -372,12 +336,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     mutableMapExpectedType(key: rawLambdaReturnType, value: collectionMapTypes.value)
                 case knownNames.mapValuesTo:
                     mutableMapExpectedType(key: collectionMapTypes.key, value: rawLambdaReturnType)
-                case knownNames.associateTo:
-                    if let deferredMapPairTypes {
-                        mutableMapExpectedType(key: deferredMapPairTypes.key, value: deferredMapPairTypes.value)
-                    } else {
-                        nil
-                    }
                 case knownNames.filterTo where isMapReceiver, knownNames.filterNotTo where isMapReceiver:
                     mutableMapExpectedType(key: collectionMapTypes.key, value: collectionMapTypes.value)
                 default:
@@ -434,15 +392,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         destinationElementType = destinationTypeArgument(at: 0, minimumArity: 1)
                         destinationMapKeyType = destinationTypeArgument(at: 0, minimumArity: 2)
                         destinationMapValueType = destinationTypeArgument(at: 1, minimumArity: 2)
-                        if calleeName == knownNames.associateTo,
-                           let pairSymbol = lookupStdlibSymbol("Pair", symbols: sema.symbols, interner: interner)
-                        {
-                            pairReturnType = sema.types.make(.classType(ClassType(
-                                classSymbol: pairSymbol,
-                                args: [.invariant(destinationMapKeyType), .invariant(destinationMapValueType)],
-                                nullability: .nonNull
-                            )))
-                        }
                     } else {
                         ctx.sema.diagnostics.rollback(to: reinferDiagnosticsCheckpoint)
                         for diagnostic in firstPassDestinationDiagnostics {
@@ -527,21 +476,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 receiverDeclaresMapArguments
                     ? boundLambdaReturnType.map { (key: collectionMapTypes.key, value: $0) }
                     : nil
-            case knownNames.associateTo:
-                {
-                    guard let lambdaReturn = boundLambdaReturnType,
-                          case let .classType(pairClassType) = sema.types.kind(
-                              of: sema.types.makeNonNullable(lambdaReturn)
-                          ),
-                          pairClassType.args.count == 2
-                    else {
-                        return nil
-                    }
-                    return (
-                        key: unwrappedTypeArgument(pairClassType.args[0]),
-                        value: unwrappedTypeArgument(pairClassType.args[1])
-                    )
-                }()
             default:
                 receiverDeclaresMapArguments ? collectionMapTypes : nil
             }
@@ -608,24 +542,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return sema.types.errorType
             }
             resultType = destinationType
-            if calleeName == knownNames.associateTo, isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [
-                    collectionElementType, destinationMapKeyType, destinationMapValueType
-                ]
-            }
-            if calleeName == knownNames.associateTo {
-                let sourceTypeArguments = [collectionElementType, destinationMapKeyType, destinationMapValueType, nonNullableDestinationType]
-                if bindBundledListSourceFunction(
-                    typeArguments: sourceTypeArguments
-                ) || bindBundledIterableSourceFunction(typeArguments: sourceTypeArguments) {
-                    if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                    }
-                }
-            }
-            if let sourceBackedSequenceAggregateTypeArguments {
-                bindBundledSequenceAggregateSource(typeArguments: sourceBackedSequenceAggregateTypeArguments, locals: &locals)
-            }
             if [knownNames.filterTo, knownNames.filterNotTo, knownNames.filterIndexedTo].contains(calleeName),
                !isSequenceReceiver
             {

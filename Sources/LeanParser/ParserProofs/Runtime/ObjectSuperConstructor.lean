@@ -1,4 +1,4 @@
-import ParserProofs.ConstructorResolutionPlans
+import ParserProofs.ConstructorCallPlans
 
 namespace ParserProofs.Runtime.ObjectSuperConstructor
 
