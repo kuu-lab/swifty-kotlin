@@ -30,6 +30,7 @@
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/io/encoding/Base64.kt",
+    "kotlin/collections/ArrayIndexOfLast.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
     "kotlin/collections/MapForEach/Maps.kt",
@@ -1112,6 +1113,14 @@
       "virtualPath": "<kswiftk-jvm>/array-find-last.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayIndexOfLast.kt",
+      "virtualPath": "<kswiftk-jvm>/array-index-of-last-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/ArrayComponents.kt",
