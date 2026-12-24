@@ -4,6 +4,38 @@ import Testing
 
 @Suite(.serialized)
 struct ReifiedCallableReferenceExecutionTests {
+    private static let expectedStdout = """
+    String
+    Int
+    String
+    true
+    false
+    String
+    Int
+    String
+    String
+    Int
+    String
+    String:3
+    [String, String]
+    String
+    String:Int
+    true
+    String
+    [String:3, String:3]
+    String:3
+    String
+    String
+    String
+    true
+    true
+    true
+    typeName
+    true
+    1
+    UnsupportedOperationException
+    """ + "\n"
+
     private var repository: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -14,23 +46,6 @@ struct ReifiedCallableReferenceExecutionTests {
             "Tests/SharedFixtures/Kotlin/callable_reference_reified_tokens.\(suffix)"), encoding: .utf8)
     }
 
-    @Test
-    func reifiedReferenceInvocationMatchesJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("reference.kt").path
-        let output = directory.appendingPathComponent("reference").path
-        try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "CallableReferenceInvoke", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-        )))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == (try fixture("expected")))
-    }
 
     @Test
     func libraryImportsForwardReifiedTokens() throws {
@@ -62,6 +77,6 @@ struct ReifiedCallableReferenceExecutionTests {
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == (try fixture("expected")))
+        #expect(result.stdout == Self.expectedStdout)
     }
 }

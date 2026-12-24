@@ -7,24 +7,21 @@ enum KClassMemberCallPolicy {
     enum Member: UInt8 {
         case other = 0
         case java = 1
-        case js = 2
-        case javaClass = 3
+        case js = 2 // Retained for Lean wire compatibility.
+        case javaClass = 3 // Retained for Lean wire compatibility.
         case properties = 4
         case objectInstance = 5
         case sealedSubclasses = 6
         case constructors = 7
         case isInstance = 8
 
-        static func resolve(_ name: InternedString, interner: StringInterner) -> Self? {
-            switch interner.resolve(name) {
-            case "java": .java
-            case "js": .js
-            case "javaClass": .javaClass
-            case "properties": .properties
-            case "objectInstance": .objectInstance
-            case "sealedSubclasses": .sealedSubclasses
-            case "constructors": .constructors
-            case "isInstance": .isInstance
+        static func resolve(_ name: InternedString, knownNames: KnownCompilerNames) -> Self? {
+            switch name {
+            case knownNames.java: .java
+            case knownNames.propertiesName: .properties
+            case knownNames.objectInstance: .objectInstance
+            case knownNames.sealedSubclasses: .sealedSubclasses
+            case knownNames.constructors: .constructors
             default: nil
             }
         }
@@ -41,8 +38,8 @@ enum KClassMemberCallPolicy {
     enum Action: UInt8 {
         case ordinary = 0
         case java = 1
-        case js = 2
-        case javaClass = 3
+        case js = 2 // Retained for Lean wire compatibility.
+        case javaClass = 3 // Retained for Lean wire compatibility.
         case properties = 4
         case objectInstance = 5
         case sealedSubclasses = 6

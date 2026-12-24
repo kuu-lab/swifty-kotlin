@@ -679,7 +679,6 @@ extension CallLowerer {
             let internedMemberName = memberName
             let toListName = interner.intern("toList")
             let firstName = interner.intern("first")
-            let lastName = interner.intern("last")
             switch internedMemberName {
             case toListName:
                 return interner.intern("kk_sequence_to_list")
@@ -692,14 +691,8 @@ extension CallLowerer {
                 }
             case interner.intern("elementAt"):
                 return interner.intern("kk_sequence_elementAt")
-            case interner.intern("single"):
-                return interner.intern("kk_sequence_single")
-            case interner.intern("singleOrNull"):
-                return interner.intern("kk_sequence_singleOrNull")
-            case interner.intern("any"):
+            case interner.intern("any") where hofArity == 0:
                 return interner.intern("kk_sequence_any")
-            case interner.intern("all"):
-                return interner.intern("kk_sequence_all")
             case interner.intern("none"):
                 return interner.intern("kk_sequence_none")
             case interner.intern("filterNot"):
@@ -710,20 +703,12 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_onEachIndexed")
             case interner.intern("plus"):
                 return interner.intern("kk_sequence_plus_element")
-            case interner.intern("ifEmpty"):
-                return interner.intern("kk_sequence_ifEmpty")
             case firstName:
                 return interner.intern("kk_sequence_first")
-            case lastName:
-                return interner.intern("kk_sequence_last")
             case interner.intern("lastOrNull"):
                 return interner.intern("kk_sequence_lastOrNull")
             case interner.intern("max"):
                 return interner.intern("kk_sequence_max")
-            case interner.intern("sum"):
-                return interner.intern("kk_sequence_sum")
-            case interner.intern("average"):
-                return interner.intern("kk_sequence_average")
             case interner.intern("toCollection"):
                 return interner.intern("kk_sequence_toCollection")
             case interner.intern("toMutableList"):
@@ -731,8 +716,6 @@ extension CallLowerer {
                     useIterableFallback: useIterableRuntimeForCollectionFallback,
                     interner: interner
                 )
-            case interner.intern("toMutableSet"):
-                return interner.intern("kk_sequence_toMutableSet")
             case interner.intern("min"):
                 return interner.intern("kk_sequence_min")
             case interner.intern("reduceOrNull"):
@@ -956,29 +939,41 @@ extension CallLowerer {
         }
     }
 
-    func collectionIsNullOrEmptyRuntimeCallee(
-        receiverType: TypeID,
+    /// Preserve the historical receiver-only bridge when no call binding
+    /// exists, including a binding recovered from a callable target.
+    func emitUnresolvedCollectionIsNullOrEmpty(
+        memberName: InternedString,
+        sourceArgumentCount: Int,
+        binding: CallBinding?,
+        receiverExpr: ExprID,
+        receiver: KIRExprID,
+        result: KIRExprID,
         sema: SemaModule,
-        interner: StringInterner
-    ) -> InternedString? {
-        guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema) else {
-            return nil
-        }
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> Bool {
+        guard sourceArgumentCount == 0,
+              memberName == interner.intern("isNullOrEmpty"),
+              binding == nil,
+              let (_, symbol) = resolveClassTypeSymbol(
+                  sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
+                  sema: sema
+              )
+        else { return false }
 
         let knownNames = KnownCompilerNames(interner: interner)
+        let runtimeName: String
         switch collectionKindWithSupertypes(of: symbol, sema: sema, knownNames: knownNames) {
-        case .map?:
-            return interner.intern("__kk_map_is_empty")
-        case .set?:
-            return interner.intern("__kk_set_is_empty")
-        case .array?:
-            return interner.intern("kk_array_is_empty")
-        case .list?:
-            return interner.intern("kk_list_is_empty")
-        case .collection?:
-            return interner.intern("__kk_collection_isEmpty")
-        case .sequence?, nil:
-            return nil
+        case .map?: runtimeName = "__kk_map_is_empty"
+        case .set?: runtimeName = "__kk_set_is_empty"
+        case .array?: runtimeName = "kk_array_is_empty"
+        case .list?: runtimeName = "kk_list_is_empty"
+        case .collection?: runtimeName = "__kk_collection_isEmpty"
+        case .sequence?, nil: return false
         }
+        instructions.append(.call(
+            callee: interner.intern(runtimeName), arguments: [receiver], result: result, canThrow: false
+        ))
+        return true
     }
 }
