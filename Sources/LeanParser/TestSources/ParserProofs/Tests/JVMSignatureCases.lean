@@ -1,6 +1,6 @@
 import ParserProofs.MethodDescriptor
 import ParserProofs.Runtime.JVMPropertySignature
-import ParserProofs.JVMMetadata
+import ParserProofs.JVMMetadataPlans
 import ParserProofs.Runtime.JVMSignatureVariables
 import ParserProofs.JVMGenericSignaturePlans
 
