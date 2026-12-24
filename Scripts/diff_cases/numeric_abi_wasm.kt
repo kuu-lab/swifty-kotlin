@@ -623,6 +623,214 @@ private fun caseNextTowards() {
     }
 }
 
+private fun printBuilderChars(chars: CharArray) {
+    for (character in chars) {
+        println(when (character) {
+            '\u0000' -> 0
+            'β' -> 946
+            'z' -> 122
+            'x' -> 120
+            else -> -1
+        })
+    }
+}
+
+private fun caseCharArrayBulkCopyABI() {
+    println("[chararray_bulk_copy_abi]")
+    val builder = StringBuilder()
+    builder.append('a')
+    builder.append('β')
+    builder.append('z')
+    val target = CharArray(4)
+    builder.toCharArray(target, 1, 1, 3)
+    printBuilderChars(target)
+    val insertion = CharArray(1)
+    insertion[0] = 'x'
+    builder.insertRange(1, insertion, 0, 1)
+    builder.deleteAt(0)
+    val overlapping = CharArray(3)
+    builder.toCharArray(overlapping, 0, 0, 3)
+    printBuilderChars(overlapping)
+    builder.toCharArray(target, 4, 0, 0)
+    printBuilderChars(target)
+}
+
+private fun mixedByteOperand(marker: Int, value: Byte): Byte { println(marker); return value }
+private fun mixedShortOperand(marker: Int, value: Short): Short { println(marker); return value }
+private fun mixedIntOperand(marker: Int, value: Int): Int { println(marker); return value }
+private fun mixedLongOperand(marker: Int, value: Long): Long { println(marker); return value }
+private fun mixedByteShortCompare(a: Byte, b: Short): Int = a.compareTo(b)
+private fun mixedByteShortRow(a: Byte) {
+    println(mixedByteShortCompare(a, Short.MIN_VALUE))
+    println(mixedByteShortCompare(a, (-1).toShort()))
+    println(mixedByteShortCompare(a, 0.toShort()))
+    println(mixedByteShortCompare(a, 1.toShort()))
+    println(mixedByteShortCompare(a, Short.MAX_VALUE))
+}
+private fun mixedByteIntCompare(a: Byte, b: Int): Int = a.compareTo(b)
+private fun mixedByteIntRow(a: Byte) {
+    println(mixedByteIntCompare(a, Int.MIN_VALUE))
+    println(mixedByteIntCompare(a, (-1)))
+    println(mixedByteIntCompare(a, 0))
+    println(mixedByteIntCompare(a, 1))
+    println(mixedByteIntCompare(a, Int.MAX_VALUE))
+}
+private fun mixedByteLongCompare(a: Byte, b: Long): Int = a.compareTo(b)
+private fun mixedByteLongRow(a: Byte) {
+    println(mixedByteLongCompare(a, Long.MIN_VALUE))
+    println(mixedByteLongCompare(a, (-1).toLong()))
+    println(mixedByteLongCompare(a, 0.toLong()))
+    println(mixedByteLongCompare(a, 1.toLong()))
+    println(mixedByteLongCompare(a, Long.MAX_VALUE))
+}
+private fun mixedShortByteCompare(a: Short, b: Byte): Int = a.compareTo(b)
+private fun mixedShortByteRow(a: Short) {
+    println(mixedShortByteCompare(a, Byte.MIN_VALUE))
+    println(mixedShortByteCompare(a, (-1).toByte()))
+    println(mixedShortByteCompare(a, 0.toByte()))
+    println(mixedShortByteCompare(a, 1.toByte()))
+    println(mixedShortByteCompare(a, Byte.MAX_VALUE))
+}
+private fun mixedShortIntCompare(a: Short, b: Int): Int = a.compareTo(b)
+private fun mixedShortIntRow(a: Short) {
+    println(mixedShortIntCompare(a, Int.MIN_VALUE))
+    println(mixedShortIntCompare(a, (-1)))
+    println(mixedShortIntCompare(a, 0))
+    println(mixedShortIntCompare(a, 1))
+    println(mixedShortIntCompare(a, Int.MAX_VALUE))
+}
+private fun mixedShortLongCompare(a: Short, b: Long): Int = a.compareTo(b)
+private fun mixedShortLongRow(a: Short) {
+    println(mixedShortLongCompare(a, Long.MIN_VALUE))
+    println(mixedShortLongCompare(a, (-1).toLong()))
+    println(mixedShortLongCompare(a, 0.toLong()))
+    println(mixedShortLongCompare(a, 1.toLong()))
+    println(mixedShortLongCompare(a, Long.MAX_VALUE))
+}
+private fun mixedIntByteCompare(a: Int, b: Byte): Int = a.compareTo(b)
+private fun mixedIntByteRow(a: Int) {
+    println(mixedIntByteCompare(a, Byte.MIN_VALUE))
+    println(mixedIntByteCompare(a, (-1).toByte()))
+    println(mixedIntByteCompare(a, 0.toByte()))
+    println(mixedIntByteCompare(a, 1.toByte()))
+    println(mixedIntByteCompare(a, Byte.MAX_VALUE))
+}
+private fun mixedIntShortCompare(a: Int, b: Short): Int = a.compareTo(b)
+private fun mixedIntShortRow(a: Int) {
+    println(mixedIntShortCompare(a, Short.MIN_VALUE))
+    println(mixedIntShortCompare(a, (-1).toShort()))
+    println(mixedIntShortCompare(a, 0.toShort()))
+    println(mixedIntShortCompare(a, 1.toShort()))
+    println(mixedIntShortCompare(a, Short.MAX_VALUE))
+}
+private fun mixedIntLongCompare(a: Int, b: Long): Int = a.compareTo(b)
+private fun mixedIntLongRow(a: Int) {
+    println(mixedIntLongCompare(a, Long.MIN_VALUE))
+    println(mixedIntLongCompare(a, (-1).toLong()))
+    println(mixedIntLongCompare(a, 0.toLong()))
+    println(mixedIntLongCompare(a, 1.toLong()))
+    println(mixedIntLongCompare(a, Long.MAX_VALUE))
+}
+private fun mixedLongByteCompare(a: Long, b: Byte): Int = a.compareTo(b)
+private fun mixedLongByteRow(a: Long) {
+    println(mixedLongByteCompare(a, Byte.MIN_VALUE))
+    println(mixedLongByteCompare(a, (-1).toByte()))
+    println(mixedLongByteCompare(a, 0.toByte()))
+    println(mixedLongByteCompare(a, 1.toByte()))
+    println(mixedLongByteCompare(a, Byte.MAX_VALUE))
+}
+private fun mixedLongShortCompare(a: Long, b: Short): Int = a.compareTo(b)
+private fun mixedLongShortRow(a: Long) {
+    println(mixedLongShortCompare(a, Short.MIN_VALUE))
+    println(mixedLongShortCompare(a, (-1).toShort()))
+    println(mixedLongShortCompare(a, 0.toShort()))
+    println(mixedLongShortCompare(a, 1.toShort()))
+    println(mixedLongShortCompare(a, Short.MAX_VALUE))
+}
+private fun mixedLongIntCompare(a: Long, b: Int): Int = a.compareTo(b)
+private fun mixedLongIntRow(a: Long) {
+    println(mixedLongIntCompare(a, Int.MIN_VALUE))
+    println(mixedLongIntCompare(a, (-1)))
+    println(mixedLongIntCompare(a, 0))
+    println(mixedLongIntCompare(a, 1))
+    println(mixedLongIntCompare(a, Int.MAX_VALUE))
+}
+private fun caseStaticMixedSignedCompare() {
+    println("[static_mixed_signed_compare]")
+    println(mixedByteOperand(401, Byte.MIN_VALUE).compareTo(mixedShortOperand(402, Short.MAX_VALUE)))
+    mixedByteShortRow(Byte.MIN_VALUE)
+    mixedByteShortRow((-1).toByte())
+    mixedByteShortRow(0.toByte())
+    mixedByteShortRow(1.toByte())
+    mixedByteShortRow(Byte.MAX_VALUE)
+    println(mixedByteOperand(403, Byte.MIN_VALUE).compareTo(mixedIntOperand(404, Int.MAX_VALUE)))
+    mixedByteIntRow(Byte.MIN_VALUE)
+    mixedByteIntRow((-1).toByte())
+    mixedByteIntRow(0.toByte())
+    mixedByteIntRow(1.toByte())
+    mixedByteIntRow(Byte.MAX_VALUE)
+    println(mixedByteOperand(405, Byte.MIN_VALUE).compareTo(mixedLongOperand(406, Long.MAX_VALUE)))
+    mixedByteLongRow(Byte.MIN_VALUE)
+    mixedByteLongRow((-1).toByte())
+    mixedByteLongRow(0.toByte())
+    mixedByteLongRow(1.toByte())
+    mixedByteLongRow(Byte.MAX_VALUE)
+    println(mixedShortOperand(407, Short.MIN_VALUE).compareTo(mixedByteOperand(408, Byte.MAX_VALUE)))
+    mixedShortByteRow(Short.MIN_VALUE)
+    mixedShortByteRow((-1).toShort())
+    mixedShortByteRow(0.toShort())
+    mixedShortByteRow(1.toShort())
+    mixedShortByteRow(Short.MAX_VALUE)
+    println(mixedShortOperand(409, Short.MIN_VALUE).compareTo(mixedIntOperand(410, Int.MAX_VALUE)))
+    mixedShortIntRow(Short.MIN_VALUE)
+    mixedShortIntRow((-1).toShort())
+    mixedShortIntRow(0.toShort())
+    mixedShortIntRow(1.toShort())
+    mixedShortIntRow(Short.MAX_VALUE)
+    println(mixedShortOperand(411, Short.MIN_VALUE).compareTo(mixedLongOperand(412, Long.MAX_VALUE)))
+    mixedShortLongRow(Short.MIN_VALUE)
+    mixedShortLongRow((-1).toShort())
+    mixedShortLongRow(0.toShort())
+    mixedShortLongRow(1.toShort())
+    mixedShortLongRow(Short.MAX_VALUE)
+    println(mixedIntOperand(413, Int.MIN_VALUE).compareTo(mixedByteOperand(414, Byte.MAX_VALUE)))
+    mixedIntByteRow(Int.MIN_VALUE)
+    mixedIntByteRow((-1))
+    mixedIntByteRow(0)
+    mixedIntByteRow(1)
+    mixedIntByteRow(Int.MAX_VALUE)
+    println(mixedIntOperand(415, Int.MIN_VALUE).compareTo(mixedShortOperand(416, Short.MAX_VALUE)))
+    mixedIntShortRow(Int.MIN_VALUE)
+    mixedIntShortRow((-1))
+    mixedIntShortRow(0)
+    mixedIntShortRow(1)
+    mixedIntShortRow(Int.MAX_VALUE)
+    println(mixedIntOperand(417, Int.MIN_VALUE).compareTo(mixedLongOperand(418, Long.MAX_VALUE)))
+    mixedIntLongRow(Int.MIN_VALUE)
+    mixedIntLongRow((-1))
+    mixedIntLongRow(0)
+    mixedIntLongRow(1)
+    mixedIntLongRow(Int.MAX_VALUE)
+    println(mixedLongOperand(419, Long.MIN_VALUE).compareTo(mixedByteOperand(420, Byte.MAX_VALUE)))
+    mixedLongByteRow(Long.MIN_VALUE)
+    mixedLongByteRow((-1).toLong())
+    mixedLongByteRow(0.toLong())
+    mixedLongByteRow(1.toLong())
+    mixedLongByteRow(Long.MAX_VALUE)
+    println(mixedLongOperand(421, Long.MIN_VALUE).compareTo(mixedShortOperand(422, Short.MAX_VALUE)))
+    mixedLongShortRow(Long.MIN_VALUE)
+    mixedLongShortRow((-1).toLong())
+    mixedLongShortRow(0.toLong())
+    mixedLongShortRow(1.toLong())
+    mixedLongShortRow(Long.MAX_VALUE)
+    println(mixedLongOperand(423, Long.MIN_VALUE).compareTo(mixedIntOperand(424, Int.MAX_VALUE)))
+    mixedLongIntRow(Long.MIN_VALUE)
+    mixedLongIntRow((-1).toLong())
+    mixedLongIntRow(0.toLong())
+    mixedLongIntRow(1.toLong())
+    mixedLongIntRow(Long.MAX_VALUE)
+}
+
 private enum class OrdinalLight { RED, GREEN }
 private enum class OrdinalMode { OFF, ON }
 
@@ -660,6 +868,7 @@ fun main() {
     caseNextTowards()
     caseFloatFma()
     caseStaticCharCompare()
+    caseStaticMixedSignedCompare()
     caseStaticNarrowCompare()
     caseStaticPrimitiveCompare()
     caseMathScalb()
@@ -678,6 +887,7 @@ fun main() {
     caseIntShiftABI()
     caseSquareRootABI()
     caseLongShiftABI()
+    caseCharArrayBulkCopyABI()
     caseIEEEremainder()
 }
 

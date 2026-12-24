@@ -1087,11 +1087,45 @@ operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
 operator fun java.util.HashMap<String, Int>.iterator(): Iterator<Int> =
     listOf(10, 20).iterator()
 
+private fun case_map_entry_traversal() {
+    val empty: Map<Int, String?> = emptyMap()
+    empty.forEach { _ -> error("unexpected callback") }
+
+    val projected: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
+    projected.forEach(action = { entry -> println("${entry.key}:${entry.value}") })
+    println(firstMissingMapValue(projected))
+}
+
+private fun firstMissingMapValue(map: Map<out Number, String?>): Number? {
+    map.forEach { (key, value) -> if (value == null) return key }
+    return null
+}
+
 private fun case_map_scalar_quantifiers() {
     val empty: Map<Int, String?> = emptyMap()
     val populated: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
     println("${empty.any()}:${empty.none()}")
     println("${populated.any()}:${populated.none()}")
+
+    val visited = mutableListOf<Number>()
+    println(populated.any { visited.add(it.key); it.value == null })
+    println(visited)
+    visited.clear()
+    println(populated.all { visited.add(it.key); it.value != null })
+    println(visited)
+    visited.clear()
+    println(populated.none { visited.add(it.key); it.key == 8 })
+    println(visited)
+
+    println(empty.any { error("unexpected callback") })
+    println(empty.all { error("unexpected callback") })
+    println(empty.none { error("unexpected callback") })
+    println(mapPredicateQuantifierNonlocalReturn(populated))
+}
+
+private fun mapPredicateQuantifierNonlocalReturn(map: Map<out Number, String?>): String {
+    map.any { if (it.value == null) return "nonlocal:${it.key}"; false }
+    return "unreached"
 }
 
 private fun caseMapOperatorShadowing() {
@@ -1682,9 +1716,51 @@ private fun caseIterableSearch() {
     println(list.indexOf("b"))
 }
 
+private fun caseCollectionNullableEnds() {
+    val list: List<String?> = listOf(null, "middle", "last")
+    val asIterable: Iterable<String?> = list
+    val onlyIterator: Iterable<String?> = SearchInput(list)
+    val noValues: List<String?> = emptyList()
+    val single: Iterable<String?> = SearchInput(listOf("single"))
+    println(list.firstOrNull())
+    println(list.lastOrNull())
+    println(asIterable.firstOrNull())
+    println(asIterable.lastOrNull())
+    println(onlyIterator.firstOrNull())
+    println(onlyIterator.lastOrNull())
+    println(noValues.firstOrNull())
+    println(noValues.lastOrNull())
+    println(SearchInput(noValues).firstOrNull())
+    println(SearchInput(noValues).lastOrNull())
+    println(single.firstOrNull())
+    println(single.lastOrNull())
+}
+
+private fun caseCollectionRequiredEnds() {
+    val list: List<String?> = listOf(null, "middle", "last")
+    val asIterable: Iterable<String?> = list
+    val onlyIterator: Iterable<String?> = SearchInput(list)
+    val empty: List<String?> = emptyList()
+    val emptyIterable: Iterable<String?> = SearchInput(empty)
+    println(list.first())
+    println(list.last())
+    println(asIterable.first())
+    println(asIterable.last())
+    println(onlyIterator.first())
+    println(onlyIterator.last())
+    try { println(empty.first()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(empty.last()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptyIterable.first()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptyIterable.last()) } catch (e: NoSuchElementException) { println(e.message) }
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
+    println("[collection_nullable_ends]")
+    caseCollectionNullableEnds()
+    println("[collection_required_ends]")
+    caseCollectionRequiredEnds()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[sequence_minus_operators]")
@@ -1745,6 +1821,8 @@ fun main() {
     caseListInlineDefaultIndex()
     println("[list_element_at]")
     case_list_element_at()
+    println("[map_entry_traversal]")
+    case_map_entry_traversal()
     println("[map_scalar_quantifiers]")
     case_map_scalar_quantifiers()
     println("[mutable_collection_retain_predicates]")

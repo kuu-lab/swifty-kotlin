@@ -22,6 +22,7 @@
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
+    "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
@@ -574,6 +575,13 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
+      "path": "kotlin/text/TextPredicateSlices.kt",
+      "virtualPath": "<kswiftk-jvm>/text-predicate-slices.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "kotlin/text/TextPrivateInlineFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-text-private-inline.kt",
       "excludeFromStdlibBuild": true
@@ -595,6 +603,12 @@
       "virtualPath": "<kswiftk-jvm>/string-delimiter-operations.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceMapFilter.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-shared-map-filter.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "declarations/BigDecimals.kt",
@@ -624,6 +638,12 @@
       "virtualPath": "<kswiftk-jvm>/collections.kt",
       "excludeFromStdlibBuild": false,
       "appendForConsumers": "declarations/CollectionFactories.kt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceObservation.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-shared-on-each.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "declarations/IndexedValue.kt",
@@ -702,6 +722,18 @@
     {
       "path": "kotlin/collections/IterableSearch.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-search.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/CollectionNullableEnds.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-collection-nullable-ends.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/CollectionRequiredEnds.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-collection-required-ends.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
@@ -1198,6 +1230,12 @@
       "consumerIdentifiers": ["indices", "lastIndex"]
     },
     {
+      "path": "kotlin/sequences/SequenceScalarExtrema.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-scalar-extrema.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/ArraySequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-source.kt",
       "excludeFromStdlibBuild": true
@@ -1324,6 +1362,13 @@
       "virtualPath": "<kswiftk-jvm>/sequence-shared-contains.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/MapForEach/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-entry-traversal.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "kotlin/collections/MapQuantifiers/Maps.kt",

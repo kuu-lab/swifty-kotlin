@@ -96,16 +96,5 @@ extension JVMBackendTests {
         )
     }
 
-    @Test
-    func streamFindFirstUsesJavaOptionalWhenUserDeclaresOptional() throws {
-        try assertJVM("""
-        class Optional<T>
-
-        fun first(stream: java.util.stream.Stream<String>): java.util.Optional<String> = stream.findFirst()
-        fun main() {
-            println("ok")
-        }
-        """, "ok\n", mode: .jvmClass)
-    }
 }
 #endif

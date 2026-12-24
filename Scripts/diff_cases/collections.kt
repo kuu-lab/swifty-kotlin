@@ -4346,6 +4346,48 @@ private fun caseDeclaredMapToList() {
     println(listOf(2, 7).toList())
 }
 
+private fun lexicalMapGetValueControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getValue(marker: Pair<Int, String>): String = marker.second + size
+    return source.getValue(7 to "local")
+}
+
+private fun caseDeclaredMapGetValue() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    val result: String? = input.getValue(key = 7)
+    println(result)
+    println(input.getValue(key = 2))
+    val optional: Map<Int, String?>? = null
+    println(optional?.getValue(key = 7))
+    try {
+        input.getValue(key = 9)
+    } catch (failure: NoSuchElementException) {
+        println(failure.message)
+    }
+    val defaulted: Map<Int, String?> = input.withDefault { key -> "default:" + key }
+    println(defaulted.getValue(key = 9))
+    println(defaulted.getValue(key = 2))
+    println(lexicalMapGetValueControl(input))
+}
+
+private fun lexicalMapGetOrDefaultControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getOrDefault(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrDefault(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrDefault() {
+    val input: Map<Int, String?> = linkedMapOf(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrDefault(7, fallback()))
+    println(input.getOrDefault(2, fallback()))
+    println(input.getOrDefault(9, fallback()))
+    val optional: Map<Int, String?>? = null
+    println(optional?.getOrDefault(7, fallback()))
+    println(evaluations)
+    println(lexicalMapGetOrDefaultControl(input))
+    println(Result.success("original").getOrDefault("fallback"))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -7234,6 +7276,10 @@ fun main() {
     caseDeclaredMapPlus()
     println("[declared_map_to_list]")
     caseDeclaredMapToList()
+    println("[declared_map_get_value]")
+    caseDeclaredMapGetValue()
+    println("[declared_map_get_or_default]")
+    caseDeclaredMapGetOrDefault()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

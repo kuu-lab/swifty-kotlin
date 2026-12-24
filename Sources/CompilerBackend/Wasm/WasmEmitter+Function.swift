@@ -878,32 +878,42 @@ final class WasmFunctionEmission {
               case .primitive(.int, .nonNull) = types.kind(of: kindType),
               case let .primitive(lhs, .nonNull) = types.kind(of: lhsType),
               case let .primitive(rhs, .nonNull) = types.kind(of: rhsType),
-              lhs == rhs,
               case let .intLiteral(kind) = arena.expr(arguments[2])
         else { return false }
 
-        // The ABI kind is emitted by primitiveCompareABIKind in CallLowerer.
-        switch (lhs, kind) {
-        case (.byte, 0), (.short, 0), (.ubyte, 0), (.ushort, 0),
-             (.int, 0), (.long, 1), (.uint, 2), (.ulong, 3),
-             (.boolean, 4), (.float, 6), (.double, 7):
-            break
-        default:
-            return false
+        // Integer compareTo overloads select the signed widest ABI kind.
+        // Both operands are independently normalized to their declared width.
+        func signedInteger(_ type: PrimitiveType) -> Bool {
+            switch type {
+            case .byte, .short, .int, .long: true
+            default: false
+            }
+        }
+        if signedInteger(lhs), signedInteger(rhs) {
+            guard kind == (lhs == .long || rhs == .long ? 1 : 0) else { return false }
+        } else {
+            guard lhs == rhs else { return false }
+            switch (lhs, kind) {
+            case (.ubyte, 0), (.ushort, 0), (.uint, 2), (.ulong, 3),
+                 (.boolean, 4), (.float, 6), (.double, 7):
+                break
+            default:
+                return false
+            }
         }
 
-        func emitKey(_ expression: KIRExprID) {
+        func emitKey(_ expression: KIRExprID, type: PrimitiveType) {
             resolveValue(expression)
-            switch lhs {
+            switch type {
             case .byte, .short:
                 // Restore the signed storage width before comparing as i64.
-                let shift: Int64 = lhs == .byte ? 56 : 48
+                let shift: Int64 = type == .byte ? 56 : 48
                 code.i64Const(shift)
                 code.op(WasmOpcode.i64Shl)
                 code.i64Const(shift)
                 code.op(WasmOpcode.i64ShrS)
             case .ubyte, .ushort:
-                code.i64Const(lhs == .ubyte ? 0xFF : 0xFFFF)
+                code.i64Const(type == .ubyte ? 0xFF : 0xFFFF)
                 code.op(WasmOpcode.i64And)
             case .int:
                 code.op(WasmOpcode.i32WrapI64)
@@ -912,20 +922,20 @@ final class WasmFunctionEmission {
                 code.op(WasmOpcode.i32WrapI64)
                 code.op(WasmOpcode.i64ExtendI32U)
             case .float, .double:
-                emitFloatingCompareKey(isFloat: lhs == .float)
+                emitFloatingCompareKey(isFloat: type == .float)
             default:
                 break
             }
         }
-        let signed = lhs == .byte || lhs == .short || lhs == .int || lhs == .long
-        emitKey(arguments[0])
-        emitKey(arguments[1])
+        let signed = signedInteger(lhs) && signedInteger(rhs)
+        emitKey(arguments[0], type: lhs)
+        emitKey(arguments[1], type: rhs)
         code.op(signed ? WasmOpcode.i64LtS : WasmOpcode.i64LtU)
         code.openIf(result: .i64)
         code.i64Const(-1)
         code.elseBranch()
-        emitKey(arguments[0])
-        emitKey(arguments[1])
+        emitKey(arguments[0], type: lhs)
+        emitKey(arguments[1], type: rhs)
         code.op(signed ? WasmOpcode.i64GtS : WasmOpcode.i64GtU)
         code.op(WasmOpcode.i64ExtendI32U)
         code.end()
