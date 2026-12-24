@@ -566,15 +566,6 @@ public fun <T> Sequence<T>.minus(predicate: (T) -> Boolean): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.ifEmpty(defaultValue: () -> Sequence<T>): Sequence<T> = sequence {
-    val iterator = this@ifEmpty.iterator()
-    if (iterator.hasNext()) {
-        yieldAll(iterator)
-    } else {
-        yieldAll(defaultValue())
-    }
-}
-
 // These checks use the iterator directly: materializing the sequence reads
 // past the first decisive element, including for the zero-argument checks.
 public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
