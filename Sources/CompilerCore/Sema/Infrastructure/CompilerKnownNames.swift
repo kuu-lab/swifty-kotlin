@@ -395,7 +395,6 @@ package struct KnownCompilerNames {
     let takeWhile: InternedString
     let takeLastWhile: InternedString
     let dropWhile: InternedString
-    let dropLastWhile: InternedString
     let onEach: InternedString
     let drop: InternedString
     let eachCount: InternedString
@@ -1768,7 +1767,6 @@ package struct KnownCompilerNames {
             "sortedWith",
             "sortedArrayWith",
             "takeLastWhile",
-            "dropLastWhile",
             "distinctBy",
             "zipWithNext",
             "asSequence",
@@ -1817,7 +1815,6 @@ package struct KnownCompilerNames {
             "sortByDescending",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "dropLastWhile",
             "takeLastWhile",
             "reversed",
             "reduceRight",
@@ -2273,7 +2270,6 @@ package struct KnownCompilerNames {
         takeWhile = interner.intern("takeWhile")
         takeLastWhile = interner.intern("takeLastWhile")
         dropWhile = interner.intern("dropWhile")
-        dropLastWhile = interner.intern("dropLastWhile")
         onEach = interner.intern("onEach")
         js = interner.intern("js")
         javaClass = interner.intern("javaClass")
