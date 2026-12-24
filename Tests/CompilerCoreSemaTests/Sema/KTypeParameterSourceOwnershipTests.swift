@@ -16,10 +16,12 @@ struct KTypeParameterSourceOwnershipTests {
 
         fun readUpperBounds(value: KTypeParameter): List<KType> = value.upperBounds
         """.utf8))
-        for resource in ["KTypeParameter.kt", "KType.kt", "KAnnotatedElement.kt"] {
+        for resource in ["KTypeParameter.kt", "KType.kt", "KAnnotatedElement.kt", "KVariance.kt", "KTypeProjection.kt"] {
             let input = try #require(sources.first { $0.path == "__bundled_kotlin/reflect/\(resource)" })
             _ = manager.addFile(path: input.path, contents: input.contents, origin: .bundledStdlib)
         }
+        let bridgeAnnotation = try #require(sources.first { $0.path == "__bundled_kotlin/internal/Annotations.kt" })
+        _ = manager.addFile(path: bridgeAnnotation.path, contents: bridgeAnnotation.contents, origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(
                 moduleName: "KTypeParameterSourceOwnership", inputs: [path], outputPath: "unused.kir",
