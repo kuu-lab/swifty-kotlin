@@ -198,6 +198,22 @@ struct RuntimeRegexTests {
     }
 
     @Test
+    func matchResultDestructuredBridgesPreserveMatchIdentityAndNull() throws {
+        let regex = withFlatString("(a)") { data, length, byteCount, hash in
+            kk_regex_create_flat(data, length, byteCount, hash, nil)
+        }
+        let match = regexFind(regex, input: "a")
+        try #require(match != runtimeNullSentinelInt)
+        let destructured = __kk_match_result_destructured(match)
+        #expect(destructured == match)
+        #expect(__kk_match_result_destructured_match(destructured) == match)
+        for missing in [0, runtimeNullSentinelInt] {
+            #expect(__kk_match_result_destructured(missing) == runtimeNullSentinelInt)
+            #expect(__kk_match_result_destructured_match(missing) == runtimeNullSentinelInt)
+        }
+    }
+
+    @Test
     func flatStringRegexRuntimeAPIsUseFlattenedStringFields() {
         let regexRaw = withFlatString("[a-z]+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)

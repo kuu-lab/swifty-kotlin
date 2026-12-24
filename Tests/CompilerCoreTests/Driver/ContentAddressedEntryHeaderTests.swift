@@ -48,38 +48,26 @@ struct ContentAddressedEntryHeaderTests {
         let store = ContentAddressedStore(rootPath: root.path)
         let key = String(repeating: "a", count: 64)
         let storedEntry = root.appendingPathComponent("aa").appendingPathComponent(key)
-        let legacyEntry = Data("KSWKCAS1\n\(FileFingerprint.sha256Hex(fixture.payload))\n".utf8) + fixture.payload
+        let expectedEntry = Data("KSWKCAS1\n\(FileFingerprint.sha256Hex(fixture.payload))\n".utf8) + fixture.payload
 
         #expect(store.store(key: key, payload: fixture.payload))
-        #expect(try Data(contentsOf: storedEntry) == legacyEntry)
+        #expect(try Data(contentsOf: storedEntry) == expectedEntry)
 
-        let entry = fixture.entry(from: legacyEntry)
+        let entry = fixture.entry(from: expectedEntry)
         if let entry {
             try entry.write(to: storedEntry)
         } else {
             try FileManager.default.removeItem(at: storedEntry)
         }
 
-        let legacyPayload = entry.flatMap(legacyLoad)
-        #expect(legacyPayload == fixture.expected)
-        #expect(store.load(key: key) == legacyPayload)
+        let expectedPayload = fixture.expected
+        #expect(store.load(key: key) == expectedPayload)
         #expect(store.statistics == .init(
-            hits: legacyPayload == nil ? 0 : 1,
-            misses: legacyPayload == nil ? 1 : 0,
-            corrupted: entry != nil && legacyPayload == nil ? 1 : 0,
+            hits: expectedPayload == nil ? 0 : 1,
+            misses: expectedPayload == nil ? 1 : 0,
+            corrupted: entry != nil && expectedPayload == nil ? 1 : 0,
             stores: 1
         ))
-        #expect(store.contains(key: key) == (legacyPayload != nil))
-    }
-
-    private func legacyLoad(_ entry: Data) -> Data? {
-        let magic = Data("KSWKCAS1\n".utf8)
-        let digestEnd = magic.count + 64
-        guard entry.count > digestEnd, entry.prefix(magic.count) == magic, entry[digestEnd] == 0x0A else {
-            return nil
-        }
-        let payload = Data(entry.dropFirst(digestEnd + 1))
-        let recorded = String(decoding: entry[magic.count ..< digestEnd], as: UTF8.self)
-        return FileFingerprint.sha256Hex(payload) == recorded ? payload : nil
+        #expect(store.contains(key: key) == (expectedPayload != nil))
     }
 }
