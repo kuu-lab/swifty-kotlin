@@ -6,6 +6,14 @@ extension CallTypeChecker {
         request: MemberCallInferenceRequest,
         lookupReceiverType: TypeID
     ) {
+        // These List calls deliberately use ordinary source applicability.
+        // Retain Iterable.forEach so function-valued arguments can select it.
+        if requiresDeclaredListCallbackShape(
+            named: request.calleeName, args: request.args,
+            receiverType: lookupReceiverType, ctx: request.ctx
+        ) {
+            return
+        }
         let receiverClassification = ReceiverClassifier(sema: request.sema, interner: request.interner).classify(
             receiverID: request.receiverID,
             receiverType: lookupReceiverType,
