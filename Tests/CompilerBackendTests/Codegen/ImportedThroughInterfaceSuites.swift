@@ -34,7 +34,7 @@ struct ImportedVirtualStringABIRegressionTests {
                 defer { try? FileManager.default.removeItem(atPath: output) }
                 let context = makeCompilationContext(
                     inputs: [path], emit: .executable,
-                    outputPath: output, searchPaths: [libraryPath]
+                    outputPath: output, searchPaths: [libraryPath], includeStdlib: true
                 )
                 try runToLowering(context)
                 try CodegenPhase().run(context)
