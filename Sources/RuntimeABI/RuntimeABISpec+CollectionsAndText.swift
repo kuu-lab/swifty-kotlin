@@ -520,7 +520,7 @@ public extension RuntimeABISpec {
         ret: .nullableUInt8Pointer
     )
 
-    static let stringReplaceFlatSpec: RuntimeABIFunctionSpec = stringABI.th(
+    static let stringReplaceFlatSpec: RuntimeABIFunctionSpec = stringABI.nt(
         "kk_string_replace_flat",
         "data:nullableConstUInt8Pointer length byteCount hash oldData:nullableConstUInt8Pointer oldLength "
             + "oldByteCount oldHash newData:nullableConstUInt8Pointer newLength newByteCount newHash "
@@ -528,7 +528,7 @@ public extension RuntimeABISpec {
         ret: .nullableUInt8Pointer
     )
 
-    static let stringReplaceFirstFlatSpec: RuntimeABIFunctionSpec = stringABI.th(
+    static let stringReplaceFirstFlatSpec: RuntimeABIFunctionSpec = stringABI.nt(
         "kk_string_replaceFirst_flat",
         "data:nullableConstUInt8Pointer length byteCount hash oldData:nullableConstUInt8Pointer oldLength "
             + "oldByteCount oldHash newData:nullableConstUInt8Pointer newLength newByteCount newHash "
@@ -575,13 +575,13 @@ public extension RuntimeABISpec {
         stringABI.th("kk_string_from_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
         stringABI.th("kk_string_to_flat", "raw outLength:nullableIntptrPointer outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer", ret: .nullableUInt8Pointer),
         bridgeStringConcatFlatSpec,
-        stringABI.th(
+        stringABI.nt(
             "kk_string_lowercase_flat",
             "data:nullableConstUInt8Pointer length byteCount hash outLength:nullableIntptrPointer "
                 + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
             ret: .nullableUInt8Pointer
         ),
-        stringABI.th(
+        stringABI.nt(
             "kk_string_uppercase_flat",
             "data:nullableConstUInt8Pointer length byteCount hash outLength:nullableIntptrPointer "
                 + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
@@ -589,7 +589,7 @@ public extension RuntimeABISpec {
         ),
         stringReplaceFlatSpec,
         stringReplaceFirstFlatSpec,
-        stringABI.th("kk_string_compareTo_flat", "lhsData:nullableConstUInt8Pointer lhsLength lhsByteCount lhsHash rhsData:nullableConstUInt8Pointer rhsLength rhsByteCount rhsHash"),
+        stringABI.nt("kk_string_compareTo_flat", "lhsData:nullableConstUInt8Pointer lhsLength lhsByteCount lhsHash rhsData:nullableConstUInt8Pointer rhsLength rhsByteCount rhsHash"),
         stringABI.nt("__kk_string_equals_flat", "data:nullableConstUInt8Pointer length byteCount hash otherData:nullableConstUInt8Pointer otherLength otherByteCount otherHash"),
         stringABI.th("__kk_string_first_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
         stringABI.th("__kk_string_last_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
@@ -607,18 +607,18 @@ public extension RuntimeABISpec {
         stringABI.nt("kk_string_lowercase", "strRaw"),
         stringABI.nt("kk_string_uppercase", "strRaw"),
         stringABI.nt("__kk_locale_new_flat", "identifierData:nullableConstUInt8Pointer identifierLength identifierByteCount identifierHash"),
-        stringABI.th(
+        stringABI.nt(
             "__kk_locale_new_language_country_flat",
             "languageData:nullableConstUInt8Pointer languageLength languageByteCount languageHash "
                 + "countryData:nullableConstUInt8Pointer countryLength countryByteCount countryHash",
         ),
-        stringABI.th(
+        stringABI.nt(
             "__kk_lowercase_locale_flat",
             "data:nullableConstUInt8Pointer length byteCount hash localeRaw outLength:nullableIntptrPointer "
                 + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
             ret: .nullableUInt8Pointer
         ),
-        stringABI.th(
+        stringABI.nt(
             "__kk_uppercase_locale_flat",
             "data:nullableConstUInt8Pointer length byteCount hash localeRaw outLength:nullableIntptrPointer "
                 + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
