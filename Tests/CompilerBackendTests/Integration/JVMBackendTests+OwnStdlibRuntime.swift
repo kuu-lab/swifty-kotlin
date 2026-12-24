@@ -392,9 +392,6 @@ extension JVMBackendTests {
     private static let ownStdlibCases = [
         "collectionMutableTypeChecksAndRegexGroups",
         "reflectionOverloadedDefaultsAndInheritedContracts",
-        "m10LazyInitializationAndRetry",
-        "m10GenericClassDelegationAndPropertyOperators",
-        "m10MemberExtensionDelegationAndNamedFactories",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
         "m13ArrayValueClasses",
