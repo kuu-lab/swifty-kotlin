@@ -98,6 +98,48 @@ private func mapStringKeys(_ raw: Int) -> [String] {
 @Suite(.runtimeIsolation(.all))
 struct RuntimeSortedCollectionTests {
     @Test
+    func checkedSortedInsertionPropagatesComparatorWithoutMutation() throws {
+        let comparator = makeCheckedBoundComparator()
+        let empty = makeTreeSet([], comparatorRaw: comparator)
+        let populated = makeTreeSet([1, 3, 5], comparatorRaw: comparator)
+        let box = try #require(runtimeSetBox(from: populated))
+        let before = box.modCount
+        var thrown = 0
+        let view = kk_sorted_set_sub_set(populated, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let exception = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, exception, nil)
+        _ = kk_mutable_set_add(empty, 2, &thrown)
+        #expect(thrown == exception)
+        #expect(setElements(empty).isEmpty)
+        _ = kk_mutable_set_add(populated, 2, &thrown)
+        #expect(thrown == exception)
+        _ = kk_mutable_collection_add_throwing(view, 2, &thrown)
+        #expect(thrown == exception)
+        #expect(setElements(populated) == [1, 3, 5])
+        #expect(box.modCount == before)
+        _ = kk_array_set(comparator, 0, 0, nil)
+        #expect(kk_mutable_set_add(view, 2, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_mutable_set_add(view, 2, &thrown) == 0)
+        #expect(thrown == 0)
+        _ = kk_mutable_collection_add_throwing(view, 6, &thrown)
+        #expect(thrown != 0)
+        #expect(setElements(populated) == [1, 2, 3, 5])
+        #expect(box.modCount == before + 1)
+
+        let map = makeTreeMap([(1, 10)], comparatorRaw: comparator)
+        let keys = kk_sorted_map_descending_key_set(map)
+        _ = kk_mutable_set_add(keys, 2, &thrown)
+        #expect(thrown != 0)
+        #expect(mapKeys(map) == [1])
+        box.freeze()
+        _ = kk_mutable_set_add(populated, 4, &thrown)
+        #expect(thrown != 0)
+        #expect(setElements(populated) == [1, 2, 3, 5])
+    }
+
+    @Test
     func treeSetSortsAndDedupesOnInsert() {
         let set = makeTreeSet([3, 1, 2, 1, 3])
         #expect(setElements(set) == [1, 2, 3])
