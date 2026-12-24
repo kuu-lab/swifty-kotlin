@@ -4,6 +4,7 @@
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 private val officialLanguageJarResults = mutableListOf<String>()
 
@@ -223,6 +224,26 @@ private fun caseNamedContextParameter() { println(with("hello") { greetNamedCont
 private fun greetExplicitContextProbe(prefix: String): String = prefix + "!"
 private fun caseExplicitContextParameter() { println(greetExplicitContextProbe("hello")) }
 
+private fun durationSecondsNullableSign(duration: Duration?): Boolean? = duration?.isNegative()
+
+private fun caseDurationSecondsAndMeasureTime() {
+    println(3.seconds.inWholeMilliseconds)
+    println((-3).seconds.inWholeMilliseconds)
+    println(Long.MAX_VALUE.seconds.inWholeMilliseconds)
+    println(Long.MIN_VALUE.seconds.inWholeMilliseconds)
+    println(3L.seconds.inWholeSeconds)
+    println(0.5.seconds.inWholeMilliseconds)
+    val elapsed = measureTime {
+        var total = 0
+        repeat(10) { total += it }
+    }
+    println(elapsed.isNegative())
+    println(elapsed.inWholeNanoseconds >= 0L)
+    println((-3).seconds.isNegative())
+    println(durationSecondsNullableSign((-3).seconds))
+    println(durationSecondsNullableSign(null))
+}
+
 fun main() {
     println("[overloadedExtensionAnonymousObjectsHaveDistinctNames]")
     caseOverloadedExtensionAnonymousObjectsHaveDistinctNames()
@@ -301,4 +322,6 @@ fun main() {
     caseNamedContextParameter()
     println("[explicitContextParameter]")
     caseExplicitContextParameter()
+    println("[duration_seconds_and_measure_time]")
+    caseDurationSecondsAndMeasureTime()
 }

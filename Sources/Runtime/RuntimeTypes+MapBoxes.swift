@@ -62,6 +62,15 @@ final class RuntimeMapBox {
         return invertCompare ? -base : base
     }
 
+    func sortedCompareChecked(_ lhs: Int, _ rhs: Int) throws -> Int {
+        var thrown = 0
+        let base = comparatorRaw != 0
+            ? runtimeInvokeComparator(comparatorRaw, lhs, rhs, outThrown: &thrown)
+            : runtimeCompareValues(lhs, rhs, outThrown: &thrown)
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        return invertCompare ? -base : base
+    }
+
     private func sortedKeySearch(for rawKey: Int) -> (found: Bool, index: Int) {
         var low = 0
         var high = keyStorage.count - 1
@@ -252,10 +261,13 @@ final class RuntimeMapBox {
     private var orderedWindowContext: (root: RuntimeMapBox, window: OrderedWindow)? {
         guard hasSortedViewChain else { return nil }
         let root = storageRoot
-        return (root, orderedWindow(root: root))
+        return (root, orderedWindow(root: root, compare: { $0.sortedCompare($1, $2) }))
     }
 
-    private func orderedWindow(root: RuntimeMapBox) -> OrderedWindow {
+    private func orderedWindow(
+        root: RuntimeMapBox,
+        compare: (RuntimeMapBox, Int, Int) throws -> Int
+    ) rethrows -> OrderedWindow {
         guard let backingMap else {
             return OrderedWindow(
                 lowerBound: 0,
@@ -263,12 +275,12 @@ final class RuntimeMapBox {
                 isReversed: false
             )
         }
-        var window = backingMap.orderedWindow(root: root)
+        var window = try backingMap.orderedWindow(root: root, compare: compare)
         if isDescendingView {
             window.isReversed.toggle()
         }
         if let rangeView {
-            window = narrowOrderedWindow(window, range: rangeView, root: root)
+            window = try narrowOrderedWindow(window, range: rangeView, root: root, compare: compare)
         }
         return window
     }
@@ -276,15 +288,16 @@ final class RuntimeMapBox {
     private func narrowOrderedWindow(
         _ window: OrderedWindow,
         range: RuntimeSortedRange,
-        root: RuntimeMapBox
-    ) -> OrderedWindow {
+        root: RuntimeMapBox,
+        compare: (RuntimeMapBox, Int, Int) throws -> Int
+    ) rethrows -> OrderedWindow {
         var start = 0
         var end = window.count
         if let lowerBoundRaw = range.lowerBoundRaw {
-            start = firstOrderedPosition(in: window, root: root, bound: lowerBoundRaw)
+            start = try firstOrderedPosition(in: window, root: root, bound: lowerBoundRaw, compare: compare)
         }
         if let upperBoundRaw = range.upperBoundRaw {
-            end = firstOrderedPosition(in: window, root: root, bound: upperBoundRaw)
+            end = try firstOrderedPosition(in: window, root: root, bound: upperBoundRaw, compare: compare)
         }
         if end < start {
             end = start
@@ -292,13 +305,16 @@ final class RuntimeMapBox {
         return window.selectingPositions(start..<end)
     }
 
-    private func firstOrderedPosition(in window: OrderedWindow, root: RuntimeMapBox, bound: Int) -> Int {
+    private func firstOrderedPosition(
+        in window: OrderedWindow, root: RuntimeMapBox, bound: Int,
+        compare: (RuntimeMapBox, Int, Int) throws -> Int
+    ) rethrows -> Int {
         var low = 0
         var high = window.count
         while low < high {
             let mid = low + (high - low) / 2
             let rootIndex = window.isReversed ? window.upperBound - 1 - mid : window.lowerBound + mid
-            if sortedCompare(root.keyStorage[rootIndex].legacyRawValue, bound) < 0 {
+            if try compare(self, root.keyStorage[rootIndex].legacyRawValue, bound) < 0 {
                 low = mid + 1
             } else {
                 high = mid
@@ -310,6 +326,37 @@ final class RuntimeMapBox {
     private func orderedSlice(_ storage: [RuntimeValue], window: OrderedWindow) -> [RuntimeValue] {
         let slice = storage[window.lowerBound..<window.upperBound]
         return window.isReversed ? Array(slice.reversed()) : Array(slice)
+    }
+
+    func navigationKeyValues() throws -> [RuntimeValue] {
+        guard let backingMap else { return keyStorage }
+        if hasSortedViewChain {
+            let root = storageRoot
+            let window = try orderedWindow(root: root, compare: { try $0.sortedCompareChecked($1, $2) })
+            return orderedSlice(root.keyStorage, window: window)
+        }
+        var keys = try backingMap.navigationKeyValues()
+        if isDescendingView { keys.reverse() }
+        guard let rangeView else { return keys }
+        return try keys.filter {
+            try rangeView.contains($0.legacyRawValue, using: sortedCompareChecked)
+        }
+    }
+
+    func navigationEntries() throws -> [(RuntimeValue, RuntimeValue)] {
+        guard let backingMap else { return Array(zip(keyStorage, valueStorage)) }
+        if hasSortedViewChain {
+            let root = storageRoot
+            let window = try orderedWindow(root: root, compare: { try $0.sortedCompareChecked($1, $2) })
+            return Array(zip(orderedSlice(root.keyStorage, window: window),
+                             orderedSlice(root.valueStorage, window: window)))
+        }
+        var entries = try backingMap.navigationEntries()
+        if isDescendingView { entries.reverse() }
+        guard let rangeView else { return entries }
+        return try entries.filter {
+            try rangeView.contains($0.0.legacyRawValue, using: sortedCompareChecked)
+        }
     }
 
     private var orderedEntries: [(RuntimeValue, RuntimeValue)] {

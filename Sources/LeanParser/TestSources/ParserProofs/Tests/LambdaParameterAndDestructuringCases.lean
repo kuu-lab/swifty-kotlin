@@ -1,6 +1,6 @@
 import ParserProofs.Runtime.TypeSAMSubtypeRuntime
 import ParserProofs.FrontendExpressionsClosures
-import ParserProofs.LocalDestructuring
+import ParserProofs.LambdaAndDestructuring
 
 section
 

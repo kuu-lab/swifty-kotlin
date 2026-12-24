@@ -449,23 +449,21 @@ extension DataFlowSemaPhase {
                 }
             }
         }
-        // `CoroutineStart.isLazy`: a compile-time-folded member. The enum
-        // entries are symbolic markers consumed by the launch/async start-mode
-        // rewrite and carry no distinct runtime value (name/ordinal/equality
-        // all collapse), so the property cannot be implemented as a runtime
-        // comparison. Reads lower to this external name and
-        // CoroutineLoweringPass rewrites each call to a Boolean constant from
-        // the referenced entry, mirroring the launcher fallback (an
-        // unresolved receiver folds to `false`, i.e. non-LAZY).
-        registerSyntheticObjectProperty(
-            ownerSymbol: coroutineStartSymbol,
-            ownerType: coroutineStartType,
-            name: "isLazy",
-            propertyType: types.booleanType,
-            externalLinkName: "kk_coroutine_start_is_lazy",
-            symbols: symbols,
-            interner: interner
-        )
+        // Only the declaration-free enum markers need the legacy folding
+        // ABI. A source-backed enum value must use its ordinary getter.
+        if !context.bundledIndex.contains(
+            ownerFQName: coroutineStartFQName, name: interner.intern("isLazy"), arity: 0
+        ) {
+            registerSyntheticObjectProperty(
+                ownerSymbol: coroutineStartSymbol,
+                ownerType: coroutineStartType,
+                name: "isLazy",
+                propertyType: types.booleanType,
+                externalLinkName: "kk_coroutine_start_is_lazy",
+                symbols: symbols,
+                interner: interner
+            )
+        }
         let channelType = types.make(.classType(ClassType(
             classSymbol: channelSymbol,
             args: [.invariant(channelElementType)],
