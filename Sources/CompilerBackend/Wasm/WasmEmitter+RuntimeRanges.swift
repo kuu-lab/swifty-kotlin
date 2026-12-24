@@ -804,6 +804,7 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitRangeContainsBody(_ code: inout WasmCode) {
+        // Signed bounds are checked separately; the distance and step magnitude are unsigned.
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
@@ -819,7 +820,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.op(WasmOpcode.i64Sub)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.op(WasmOpcode.i64RemS)
+        code.op(WasmOpcode.i64RemU)
         code.op(WasmOpcode.i64Eqz)
         code.op(WasmOpcode.i32And)
         code.elseBranch()
@@ -840,7 +841,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.op(WasmOpcode.i64Sub)
-        code.op(WasmOpcode.i64RemS)
+        code.op(WasmOpcode.i64RemU)
         code.op(WasmOpcode.i64Eqz)
         code.op(WasmOpcode.i32And)
         code.elseBranch()
