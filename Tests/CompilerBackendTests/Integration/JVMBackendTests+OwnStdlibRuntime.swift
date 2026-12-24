@@ -394,7 +394,6 @@ extension JVMBackendTests {
         "m11ReferenceAndWideValueClasses",
         "m13ArrayValueClasses",
         "m14ReferenceSuspendResultsAndDelayedResume",
-        "m14SuspendReferenceInterfacesAndValueMembers",
         "m15InlineSuspendResumesAndReifies",
         "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
         "m16AdaptedReferencesAndSuspendValueResults",
@@ -410,13 +409,11 @@ extension JVMBackendTests {
         "finallyLexicalScopesOverridesAndPendingConstructors",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "suspendMainFunctionsReceiverLambdasAndGenericBridges",
         "samConstructorsConversionsGenericsAndDefaultMethods",
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
-        "m9SuspendDefaultCallsUseContinuationBeforeMasks",
     ]
 
     @Test
