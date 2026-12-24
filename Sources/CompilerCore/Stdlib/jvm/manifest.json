@@ -38,7 +38,8 @@
     "kotlin/time/InstantParsing.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
     "kotlin/text/HexFormatFactory.kt",
-    "kotlin/text/CharDirectionality/CharDirectionality.kt"
+    "kotlin/text/CharDirectionality/CharDirectionality.kt",
+    "kotlin/collections/MapPutAll/Maps.kt"
   ],
   "requiredLazyClassNames": [
     "kotlin/ranges/CharProgression",
@@ -781,6 +782,18 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/MutableCollectionFiltering.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-mutable-collection-filtering.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableMinus.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-minus.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/IterableTraversal.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-traversal.kt",
       "excludeFromStdlibBuild": true,
@@ -844,6 +857,12 @@
     {
       "path": "kotlin/sequences/SequenceSelectorExtrema.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-selector-extrema-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceFlatTransforms.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-flat-transforms.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
@@ -1709,6 +1728,13 @@
     {
       "path": "kotlin/collections/MapNullAwareLookup.kt",
       "virtualPath": "<kswiftk-jvm>/map-null-aware-lookup.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/MapPutAll/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-put-all.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
       "commonSource": true

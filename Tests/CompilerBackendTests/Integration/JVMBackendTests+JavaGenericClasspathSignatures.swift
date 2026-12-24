@@ -69,5 +69,58 @@ extension JVMBackendTests {
             #expect(errors.contains { $0.severity == .error })
         }
     }
+
+    @Test
+    func javaFunctionZeroSignaturesPreserveRawAndProjectedResultTypes() throws {
+        let stdlib = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            package interop;
+            import kotlin.jvm.functions.Function0;
+            public final class Callbacks {
+              public static String exact(Function0<String> f) { return f.invoke(); }
+              public static String covariant(Function0<? extends String> f) { return f.invoke(); }
+              public static Object wildcard(Function0<?> f) { return f.invoke(); }
+              public static Object raw(Function0 f) { return f.invoke(); }
+              public static Function0<String> factory() { return () -> "factory"; }
+              public static Function0<?> starFactory() { return () -> "star-factory"; }
+              public static Function0 rawFactory() { return () -> "raw-factory"; }
+            }
+            """.write(to: root.appendingPathComponent("Callbacks.java"), atomically: true, encoding: .utf8)
+            let dependency = root.appendingPathComponent("dependency").path
+            let javac = try jvmTool("javac", ["--release", "8", "-cp", stdlib.path, "-d", dependency, "Callbacks.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+            let classpath = [dependency, stdlib.path]
+            let source = """
+            import interop.Callbacks
+            fun main() {
+             println(Callbacks.exact { "exact" })
+             println(Callbacks.covariant { "covariant" })
+             println(Callbacks.wildcard { "wildcard" })
+             println(Callbacks.raw { "raw" })
+             println(Callbacks.factory()())
+             println(Callbacks.starFactory()())
+             println(Callbacks.rawFactory()())
+             println(Callbacks.wildcard { null })
+            }
+            """
+            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "callback-classes", mode: .jvmClass, classpath: classpath)
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            for runtime in [stdlib.path, try m11Runtime()] {
+                let run = try java(["-Xverify:all", "-cp", [app.path, dependency, runtime].joined(separator: ":"), "MainKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stderr.isEmpty)
+                #expect(run.stdout == "exact\ncovariant\nwildcard\nraw\nfactory\nstar-factory\nraw-factory\nnull\n")
+            }
+
+            let rejected = """
+            import interop.Callbacks
+            fun invalid() = Callbacks.exact { 42 }
+            """
+            let (_, failure, errors) = try m22Build(root: root, sources: [("Reject.kt", rejected)], name: "reject.jar", classpath: classpath)
+            #expect(failure != 0)
+            #expect(errors.contains { $0.severity == .error && $0.message.contains("Return type mismatch") })
+        }
+    }
 }
 #endif

@@ -762,7 +762,6 @@ package struct KnownCompilerNames {
     let listPreservingMembers: Set<InternedString>
     let boolOneParamMembers: Set<InternedString>
     let oneParamMembers: Set<InternedString>
-    let bundledRangeSourceMemberNames: Set<InternedString>
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
     let collectionHOFNames: Set<InternedString>
@@ -1063,7 +1062,12 @@ package struct KnownCompilerNames {
         // AtomicArray and AtomicNativePtr use ordinary Kotlin member and
         // extension lookup; no importless migration candidate is needed.
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
             [kotlin, kotlinConcurrent, atomicArrayName],
+            // These scalar classes already declare their core members.
+            // Their helper extensions must follow ordinary import scope.
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
         ])
 
@@ -1507,7 +1511,6 @@ package struct KnownCompilerNames {
             "toCollection",
             "sorted",
             "shuffled",
-            "distinctBy",
             "chunked",
             "windowed",
             "sortedDescending",
@@ -1549,7 +1552,6 @@ package struct KnownCompilerNames {
         mapMembers = Set([
             "iterator",
             "filter",
-            "putAll",
         ].map { interner.intern($0) })
         collectionReturningMembers = Set([
             "asSequence",
@@ -1620,30 +1622,6 @@ package struct KnownCompilerNames {
             "maxOf",
             "minOf",
         ].map { interner.intern($0) })
-        bundledRangeSourceMemberNames = Set([
-            "contains",
-            "isEmpty",
-            "iterator",
-            "toList",
-            "forEach",
-            "map",
-            "mapIndexed",
-            "mapNotNull",
-            "filter",
-            "filterIndexed",
-            "filterNot",
-            "take",
-            "drop",
-            "chunked",
-            "windowed",
-            "sorted",
-            "average",
-            "random",
-            "randomOrNull",
-            "step",
-            "plus",
-            "minus",
-        ].map { interner.intern($0) })
         progressionFirstLastMemberNames = Set([
             "first",
             "firstOrNull",
@@ -1687,7 +1665,6 @@ package struct KnownCompilerNames {
             "sumOf",
             "sumBy",
             "sumByDouble",
-            "binarySearch",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -1701,7 +1678,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "distinctBy",
             "zipWithNext",
             "sum",
             "average",
@@ -1983,7 +1959,6 @@ package struct KnownCompilerNames {
             "single",
             "flatMapConcat",
             "flatMapMerge",
-            "flatMapLatest",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",
@@ -2179,7 +2154,9 @@ package struct KnownCompilerNames {
     }
 
     func isRegexSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == regex || symbolMatches(symbol, fqName: kotlinRegexFQName)
+        // Only the declared Kotlin Regex nominal owns its flat runtime ABI.
+        // A user-defined class with the same short name is unrelated.
+        symbolMatches(symbol, fqName: kotlinRegexFQName)
     }
 
     /// True for runtime-backed atomic box classes whose constructors are
@@ -2208,8 +2185,7 @@ package struct KnownCompilerNames {
     }
 
     func isCoroutineHandleSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == job || symbol.name == deferred
-            || symbolMatches(symbol, fqName: kotlinxCoroutinesJobFQName)
+        symbolMatches(symbol, fqName: kotlinxCoroutinesJobFQName)
             || symbolMatches(symbol, fqName: kotlinxCoroutinesDeferredFQName)
     }
 

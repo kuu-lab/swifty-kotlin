@@ -35,7 +35,7 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
                 marker = true
             }
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -57,7 +57,7 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
         class Box {
             constructor() { runPlain { return } }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
@@ -85,7 +85,7 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
                 value = 1
             }
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
         try runSema(ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0424", in: ctx)

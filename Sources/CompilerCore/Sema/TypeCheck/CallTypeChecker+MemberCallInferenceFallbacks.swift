@@ -654,22 +654,6 @@ extension CallTypeChecker {
         return contentType
     }
 
-    func makeResultType(
-        elementType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard let resultClassSymbol = sema.symbols.lookup(fqName: knownNames.kotlinResultFQName) else {
-            return nil
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: resultClassSymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
-    }
-
     func tryBindComparatorMemberFallback(
         _ id: ExprID,
         calleeName: InternedString,
