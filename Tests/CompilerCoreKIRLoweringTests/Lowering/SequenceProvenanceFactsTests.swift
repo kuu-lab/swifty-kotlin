@@ -4,7 +4,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct SequenceProvenanceFactsParityTests {
+struct SequenceProvenanceFactsTests {
     private typealias State = CollectionLiteralLoweringSupport.CollectionRewriteState
     private typealias Facts = CollectionLiteralLoweringSupport.ClassificationFacts
 
