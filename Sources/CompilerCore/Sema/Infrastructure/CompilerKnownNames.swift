@@ -1468,7 +1468,6 @@ package struct KnownCompilerNames {
             ["kotlin", "text", "CharDirectionality"],
             ["kotlinx", "coroutines", "CoroutineStart"],
             ["kotlin", "native", "concurrent", "TransferMode"],
-            ["kotlin", "native", "concurrent", "InvalidMutabilityException"],
             ["kotlin", "sequences", "SequenceScope"],
             ["kotlin", "concurrent", "atomics", "AtomicNativePtr"],
             ["kotlin", "concurrent", "AtomicArray"],
@@ -1552,7 +1551,6 @@ package struct KnownCompilerNames {
         mapMembers = Set([
             "iterator",
             "filter",
-            "putAll",
         ].map { interner.intern($0) })
         collectionReturningMembers = Set([
             "asSequence",
@@ -1957,7 +1955,6 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "first",
-            "flatMapConcat",
             "flatMapMerge",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([

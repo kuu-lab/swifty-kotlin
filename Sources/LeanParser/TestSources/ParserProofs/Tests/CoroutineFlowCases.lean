@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineLoweringPlans
+import ParserProofs.CoroutineCallLoweringPlans
 import ParserProofs.CoroutineGC
 import ParserProofs.Flow
 import ParserProofs.ChannelCallPlans
