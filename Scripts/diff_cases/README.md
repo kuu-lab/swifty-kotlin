@@ -185,3 +185,9 @@ inputs into executable suites.
   value-class carrier and constructor cases with observed generated simple
   names (Box, Text, V, Wide). Keep the official-only declaration route and
   separate observed names rather than silently changing expected output.
+
+- `inherited_generic_default_reference_adapters_jvm.kt` and
+  `inherited_only_generic_default_reference_adapters_jvm.kt` keep distinct
+  owned JVM class/stock-producer fixtures and their fixed adjacent outputs.
+  Both declare Api/IntBase/IntLeaf, with explicit overrides versus inherited
+  implementations respectively; do not merge their conflicting declarations.

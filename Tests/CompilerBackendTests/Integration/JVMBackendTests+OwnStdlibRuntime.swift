@@ -383,8 +383,6 @@ extension JVMBackendTests {
     private static let separatelyNamedOwnStdlibCases = [
         "nonReifiedCallableReferenceAdapters",
         "defaultedVarargCallableReferenceAdapters",
-        "inheritedGenericDefaultReferenceAdapters",
-        "inheritedOnlyGenericDefaultReferenceAdapters",
     ]
 
     private static let ownStdlibCases = [
