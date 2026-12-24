@@ -21,26 +21,6 @@ extension DataFlowSemaPhase {
         )
         let nativeConcurrentPkgSymbol = symbols.lookup(fqName: nativeConcurrentPkg)
 
-        // TransferMode is source-backed. Keep only the early nominal anchor
-        // because Worker.execute is registered before bundled headers are collected.
-        _ = ensureNativeConcurrentEnum(
-            named: "TransferMode",
-            entries: [],
-            in: nativeConcurrentPkg,
-            pkgSymbol: nativeConcurrentPkgSymbol,
-            symbols: symbols,
-            interner: interner
-        )
-        // FutureState is source-backed. Keep only its early nominal anchor here
-        // because Worker/Future registration runs before bundled headers are collected.
-        _ = ensureNativeConcurrentEnum(
-            named: "FutureState",
-            entries: [],
-            in: nativeConcurrentPkg,
-            pkgSymbol: nativeConcurrentPkgSymbol,
-            symbols: symbols,
-            interner: interner
-        )
         for step in NativeConcurrentRegistrationStep.allCases {
             registerNativeConcurrentStep(
                 step,

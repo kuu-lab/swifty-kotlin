@@ -9,6 +9,21 @@ import Testing
 struct EnumEntriesSourceMigrationTests {
     private static let fixture = SemaFixture(surface: "source-backed enum entries", includeStdlib: true)
 
+    @Test func bareModeDoesNotInventWorkerEnumNominals() throws {
+        let ctx = makeContextFromSource("class Ordinary")
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let pkg = ["kotlin", "native", "concurrent"].map(ctx.interner.intern)
+        for name in ["TransferMode", "FutureState"] {
+            #expect(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]) == nil)
+        }
+        // The existing Worker/Future handle bootstrap is independent.
+        for name in ["Worker", "Future"] {
+            #expect(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]) != nil)
+        }
+    }
+
     @Test func remainingBundledEnumsExposeSourceBackedEntries() throws {
         let (sema, interner) = try Self.fixture.shared()
         let enumEntries = try #require(sema.symbols.lookup(fqName: [
@@ -31,6 +46,12 @@ struct EnumEntriesSourceMigrationTests {
             let name = package + typeName
             let fqName = name.map(interner.intern)
             let enumSymbol = try #require(sema.symbols.lookup(fqName: fqName), "Missing enum \(name)")
+            if package == ["kotlin", "native", "concurrent"] {
+                #expect(sema.symbols.symbol(enumSymbol)?.kind == .enumClass)
+                #expect(sema.symbols.isSourceBackedSymbol(enumSymbol))
+                #expect(!sema.symbols.isSyntheticStubSymbol(enumSymbol))
+                #expect(sema.symbols.lookupAll(fqName: fqName).count == 1)
+            }
             let enumType = sema.types.make(.classType(ClassType(
                 classSymbol: enumSymbol, args: [], nullability: .nonNull
             )))
