@@ -18,6 +18,22 @@ public class AtomicInteger {
     @KsSymbolName("__kk_atomic_int_exchange")
     public external fun exchange(new: Int): Int
 
+    public fun getAndUpdate(transform: (Int) -> Int): Int {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndSet(old, newValue)) return old
+        }
+    }
+
+    public fun updateAndGet(transform: (Int) -> Int): Int {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndSet(old, newValue)) return newValue
+        }
+    }
+
     @KsSymbolName("__kk_atomic_int_load")
     public external fun get(): Int
 
