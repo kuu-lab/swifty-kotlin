@@ -104,7 +104,8 @@ struct WellKnownSymbolsTests {
         import kotlin.enumValueOf as evo
         import kotlin.enums.enumEntries as ee
         enum class Direction { NORTH, SOUTH }
-        fun south(): Direction = evo<Direction>("SOUTH")
+        fun south(): Direction = evo<Direction>(name = "SOUTH")
+        inline fun <reified T : Enum<T>> reifiedValue(name: String): T = evo<T>(name)
         fun entries() = ee<Direction>()
         """
         let (sema, interner) = try Self.fixture.make(source: source)
@@ -115,13 +116,11 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValueOf
-                    && $0.value.chosenCallee == valueOfSymbol
-            },
-            "evo<Direction>(...) must take the enumValueOf intrinsic path"
-        )
+        let valueCalls = sema.bindings.callBindings.values.filter { $0.chosenCallee == valueOfSymbol }
+        #expect(valueCalls.count == 2)
+        #expect(valueCalls.allSatisfy {
+            $0.parameterMapping == [0: 0] && $0.substitutedTypeArguments.count == 1
+        })
         #expect(
             sema.bindings.callBindings.contains {
                 sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
@@ -129,6 +128,35 @@ struct WellKnownSymbolsTests {
             },
             "ee<Direction>() must take the enumEntries intrinsic path"
         )
+    }
+
+    @Test
+    func wasmEnumValueOfAllowsConcreteButNotSymbolicTokens() throws {
+        let builtin = "/virtual/EnumValueOf.kt"
+        let input = "/virtual/wasm-enum-value.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: builtin, contents: Data("""
+        package kotlin
+        inline fun <reified T : Enum<T>> enumValueOf(name: String): T = null!!
+        """.utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: input, contents: Data("""
+        import kotlin.enumValueOf as enumLookup
+        enum class Color { RED, GREEN }
+        fun concrete(): Color = enumLookup<Color>("GREEN")
+        inline fun <reified T : Enum<T>> aliased(name: String): T = enumLookup<T>(name)
+        inline fun <reified T : Enum<T>> qualified(name: String): T = kotlin.enumValueOf<T>(name)
+        """.utf8))
+        let ctx = CompilationContext(
+            options: CompilerOptions(moduleName: "WasmEnumLookup", inputs: [builtin, input],
+                                     outputPath: "unused", emit: .kirDump, target: .wasmWASI,
+                                     includeStdlib: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.map(\.message) == Array(
+            repeating: "WebAssembly enum value lookup requires a concrete enum type argument.",
+            count: 2
+        ))
     }
 
     @Test
