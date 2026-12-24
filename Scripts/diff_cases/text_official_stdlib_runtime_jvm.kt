@@ -27,6 +27,28 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
+private fun caseTextSetMaterializationWithoutReflect() {
+    val empty: CharSequence = ""
+    val sequence: CharSequence = StringBuilder("bcabbc")
+    val unbound: (CharSequence) -> Set<Char> = CharSequence::toSet
+    val bound: () -> Set<Char> = sequence::toSet
+    println(unbound(empty) === emptySet<Char>())
+    println(unbound("z"))
+    println(bound())
+}
+
+private fun caseTextListMaterializationWithoutReflect() {
+    val empty: CharSequence = ""
+    val one: CharSequence = "a"
+    val text: CharSequence = StringBuilder("abc")
+    val list: (CharSequence) -> List<Char> = CharSequence::toList
+    val pairs: ((Char, Char) -> String) -> List<String> = text::zipWithNext
+    println(list(empty) === emptyList<Char>())
+    println(list(one))
+    println(pairs { a, b -> a.toString() + b })
+    println(one.zipWithNext { _, _ -> "unexpected" } === emptyList<String>())
+}
+
 private fun casePredicateSlicesWithoutReflect() {
     val text = "a😀b"
     val sequence: CharSequence = StringBuilder(text)
@@ -223,6 +245,10 @@ private fun caseCharSequenceFlatMapWithoutReflect() {
 }
 
 fun main() {
+    println("[text_set_materialization_without_reflect]")
+    caseTextSetMaterializationWithoutReflect()
+    println("[text_list_materialization_without_reflect]")
+    caseTextListMaterializationWithoutReflect()
     println("[text_predicate_slices_without_reflect]")
     casePredicateSlicesWithoutReflect()
     println("[text_filtering_without_reflect]")
