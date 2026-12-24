@@ -4,6 +4,59 @@ import Foundation
 import Testing
 
 struct JVMStdlibCatalogTests {
+    @Test(arguments: [EmitMode.jvmJar, .kirDump])
+    func inputStreamReadBytesUsesItsBackendDeclaration(emit: EmitMode) throws {
+        let path = "ReadBytesProbe.kt"
+        let source = """
+        import java.io.BufferedInputStream
+        import java.io.InputStream
+        fun readPlain(stream: InputStream): ByteArray = stream.readBytes()
+        fun readBuffered(stream: BufferedInputStream): ByteArray = stream.readBytes()
+        """
+        let sources = SourceManager()
+        let sourceFile = sources.addFile(path: path, contents: Data(source.utf8), origin: .user)
+        let options = CompilerOptions(
+            moduleName: "ReadBytesProbe", inputs: [path], outputPath: "probe",
+            emit: emit, target: .hostDefault(), includeStdlib: false
+        )
+        let ctx = CompilationContext(
+            options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        if emit.isJVM {
+            try JVMPreparationPhase().run(ctx)
+        }
+        try LexPhase().run(ctx)
+        try ParsePhase().run(ctx)
+        try BuildASTPhase().run(ctx)
+        try SemaPhase().run(ctx)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.message)
+        try #require(errors.isEmpty, "\(errors)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let file = try #require(ast.files.first { $0.fileID == sourceFile })
+        try #require(file.topLevelDecls.count == 2)
+        for declaration in file.topLevelDecls {
+            guard case let .funDecl(function)? = ast.arena.decl(declaration),
+                  case let .expr(body, _) = function.body
+            else {
+                Issue.record("Expected a readBytes expression body")
+                continue
+            }
+            let callee = try #require(sema.bindings.callBinding(for: body)?.chosenCallee)
+            if emit.isJVM {
+                let symbol = try #require(sema.symbols.symbol(callee))
+                let site = try #require(symbol.declSite)
+                #expect(sources.path(of: site.start.file) == "<kswiftk-jvm>/byte-streams.kt")
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "io", "readBytes"])
+                #expect(sema.symbols.externalLinkName(for: callee) == nil)
+            } else {
+                #expect(sema.symbols.externalLinkName(for: callee) == "__kk_input_stream_readAllBytes")
+            }
+        }
+    }
+
     @Test
     func charDigitConversionsUseTheirPackagedSourceAndRuntimeFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()
@@ -11,6 +64,26 @@ struct JVMStdlibCatalogTests {
         #expect(declaration.path == "kotlin/text/CharsDigits.kt")
         #expect(declaration.runtimeFacade == "kotlin/text/CharsKt")
         #expect(declaration.excludeFromStdlibBuild)
+    }
+
+    @Test
+    func optInUsesTheSameSourceForConsumerAndProducer() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let path = "kotlin/OptIn.kt"
+        #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+        let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/opt-in.kt" })
+        #expect(declaration.path == path)
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        for stdlib in [false, true] {
+            let options = CompilerOptions(moduleName: "Catalog", inputs: stdlib ? [] : ["main.kt"], outputPath: "/private/tmp/catalog-opt-in.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: stdlib)
+            let context = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try JVMPreparationPhase().run(context)
+            #expect(!context.diagnostics.hasError)
+            let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
+            #expect(paths.filter { $0 == declaration.virtualPath }.count == (stdlib ? 0 : 1))
+            #expect(paths.filter { $0.hasSuffix("/Stdlib/kotlin/OptIn.kt") }.count == (stdlib ? 1 : 0))
+        }
     }
 
     @Test
@@ -36,6 +109,7 @@ struct JVMStdlibCatalogTests {
             #expect(paths.contains("<kswiftk-jvm>/string-count-slices.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/string-nullable-floating-parsers.kt") == !stdlib)
             // The producer builds the physical Closeable.kt; consumers use the same
             // source through the facade without compiling a second copy of its body.
             #expect(paths.contains("<kswiftk-jvm>/closeable.kt") == !stdlib)
@@ -49,6 +123,7 @@ struct JVMStdlibCatalogTests {
                 #expect(!paths.contains("<kswiftk-jvm>/path-predicates.kt"))
             }
             #expect(paths.contains { $0.hasSuffix("/Stdlib/kotlin/Unit.kt") } == stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/char-sequence-endpoints.kt") == !stdlib)
         }
     }
 
@@ -216,6 +291,87 @@ struct JVMStdlibCatalogTests {
         #expect(duplicates.isEmpty, "\(duplicates)")
     }
 
+    enum AccessorBodyLocation: String, CaseIterable, Sendable {
+        case externalFacade
+        case genericReceiverInExternalFacade
+        case producer
+        case consumerEmitted
+        case catalogWithoutFacade
+        case inlineProperty
+        case inlineGetter
+        case inferredPropertyType
+        case user
+    }
+
+    @Test(arguments: AccessorBodyLocation.allCases)
+    func onlyExplicitNonInlineFacadeExtensionAccessorsSkipBodyChecking(
+        location: AccessorBodyLocation
+    ) throws {
+        let source = switch location {
+        case .genericReceiverInExternalFacade:
+            "val <T> T.facadeProbe: Int get() = unavailableProducerImplementation()"
+        case .inlineProperty:
+            "inline val String.facadeProbe: Int get() = unavailableProducerImplementation()"
+        case .inlineGetter:
+            "val String.facadeProbe: Int inline get() = unavailableProducerImplementation()"
+        case .inferredPropertyType:
+            "val String.facadeProbe get() = unavailableProducerImplementation()"
+        default:
+            "val String.facadeProbe: Int get() = unavailableProducerImplementation()"
+        }
+
+        // Use a real facade's virtual path but supply a tiny stand-alone source.
+        // This models the source manager state after JVM preparation without
+        // requiring an official JVM classpath or building the stdlib producer.
+        let userFile = location == .user
+        let path = switch location {
+        case .user: "UserAccessor.kt"
+        case .catalogWithoutFacade: "<kswiftk-jvm>/console.kt"
+        default: "<kswiftk-jvm>/files.kt"
+        }
+        let sourceManager = SourceManager()
+        let file = sourceManager.addFile(
+            path: path, contents: Data(source.utf8), origin: userFile ? .user : .residualStdlib
+        )
+        if location == .externalFacade || location == .genericReceiverInExternalFacade {
+            _ = sourceManager.addFile(
+                path: "ReadFacadeAccessor.kt",
+                contents: Data("fun readFacadeValue(): Int = \"x\".facadeProbe".utf8),
+                origin: .user
+            )
+        }
+        let options = CompilerOptions(
+            moduleName: "CatalogAccessorProbe", inputs: [path], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false,
+            stdlibOnly: location == .producer
+        )
+        let context = CompilationContext(
+            options: options, sourceManager: sourceManager,
+            diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        if !userFile {
+            context.jvmStdlibDeclarationFiles.insert(file)
+        }
+        if location == .consumerEmitted {
+            context.jvmConsumerEmittedStdlibFiles.insert(file)
+        }
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try BuildASTPhase().run(context)
+        try SemaPhase().run(context)
+
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        switch location {
+        case .externalFacade, .genericReceiverInExternalFacade:
+            #expect(errors.isEmpty, "\(errors)")
+        default:
+            #expect(errors.contains {
+                $0.code == "KSWIFTK-SEMA-0023"
+                    && $0.message.contains("unavailableProducerImplementation")
+            }, "\(errors)")
+        }
+    }
+
     @Test
     func textWindowExtensionsUseTheirPackagedSourceAndRuntimeFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()
@@ -225,6 +381,29 @@ struct JVMStdlibCatalogTests {
         #expect(declaration.path == "kotlin/text/TextWindows.kt")
         #expect(declaration.runtimeFacade == "kotlin/text/StringsKt")
         #expect(declaration.excludeFromStdlibBuild)
+    }
+
+    @Test(arguments: [
+        ("fun test() = ('a'..'g').reversed()", "<kswiftk-jvm>/char-progression-functions.kt", true),
+        ("fun test() = (1..5L).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = listOf(1, 2).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", false),
+        ("fun test() = ('a'..'g').toString()", "<kswiftk-jvm>/char-progression-functions.kt", false),
+    ])
+    func rangeLiteralContextLoadsOnlyReferencedProgressionDeclarations(
+        source: String, declarationPath: String, expected: Bool
+    ) throws {
+        let options = CompilerOptions(
+            moduleName: "Catalog", inputs: ["main.kt"], outputPath: "/private/tmp/catalog.jar",
+            emit: .jvmJar, target: .hostDefault(), stdlibOnly: false
+        )
+        let context = CompilationContext(
+            options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        _ = context.sourceManager.addFile(
+            path: "main.kt", contents: Data(source.utf8), origin: .user
+        )
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        #expect(context.sourceManager.containsFile(path: declarationPath) == expected)
     }
 
     @Test

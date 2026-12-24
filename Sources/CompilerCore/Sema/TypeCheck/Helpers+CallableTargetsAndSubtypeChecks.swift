@@ -381,6 +381,10 @@ extension TypeCheckHelpers {
         {
             return true
         }
+        if let symbol = sema.symbols.symbol(symbolID),
+           isOwnedStructuralStringOperator(symbol, receiverType: receiverType, sema: sema) {
+            return false
+        }
         let receiverNominals = allNominalSymbols(
             of: receiverType,
             types: sema.types,

@@ -2,6 +2,13 @@
 // DIFF_SKIP_NATIVE: Compare generic calling and inline dispatch in JVM class output with both stdlib implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import Factories.inherited as inheritedValue
+import Factories.next as nextValue
+import Initializer.read as importedRead
+
+import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
+
 import java.io.Closeable
 
 private val outputInlineResult = mutableListOf<String>()
@@ -114,6 +121,48 @@ private fun caseLocalFunctionDefaultArguments() {
     )
 }
 
+private class ConstructorProjectionItem
+
+private fun projectedConstructors(type: KClass<in ConstructorProjectionItem>): Collection<KFunction<Any>> =
+    type.constructors
+
+private fun caseKClassNonNullUpperBound() {
+    val projected: KClass<in ConstructorProjectionItem> = ConstructorProjectionItem::class
+    println(projectedConstructors(projected).size)
+}
+
+open class FactoryBase {
+    private var inheritedCount = 0
+    fun inherited(step: Int = 2): Int { inheritedCount += step; return inheritedCount }
+}
+object Factories : FactoryBase() {
+    private var count = 10
+    fun next(step: Int = 1): Int { count += step; return count }
+}
+object Initializer {
+    private var value = 7
+    val initial = importedRead()
+    fun read(): Int = value
+}
+fun Factories?.readNullable(): Int = nextValue()
+fun Factories?.readInherited(): Int = inheritedValue()
+fun String.readImported(): Int = nextValue(3)
+class Reader { fun read(): Int = nextValue(2) }
+fun shadow(): Int { val nextValue: () -> Int = { 99 }; return nextValue() }
+private fun caseImportedSingletonReceivers() {
+    val nullable: Factories? = null
+    println(nullable.readNullable())
+    println(nullable.readInherited())
+    println(Factories.readNullable())
+    println(Factories.readInherited())
+    println("receiver".readImported())
+    println(Reader().read())
+    println(nullable?.next())
+    println(Factories.next())
+    println(shadow())
+    println(Initializer.initial)
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -125,4 +174,8 @@ fun main() {
     caseCloseableUseControlFlow()
     println("[local_function_default_arguments]")
     caseLocalFunctionDefaultArguments()
+    println("[kclass_non_null_upper_bound]")
+    caseKClassNonNullUpperBound()
+    println("[imported_singleton_receivers]")
+    caseImportedSingletonReceivers()
 }

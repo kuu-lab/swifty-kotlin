@@ -305,6 +305,113 @@ private fun caseUnsignedComparisonAndToStringUIntUnaffected() {
     println(big.toString())
 }
 
+private class UnsignedArrayNullableExtremaKey(val label: String, val comparisons: StringBuilder) : Comparable<UnsignedArrayNullableExtremaKey> {
+    override fun compareTo(other: UnsignedArrayNullableExtremaKey): Int {
+        comparisons.append(label).append(":").append(other.label).append(";")
+        return 0
+    }
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayNullableExtremaNonlocal(values: UIntArray): String {
+    values.maxOfOrNull { if (it > 5u) return "exit:$it"; it }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayNullableSelectorExtrema() {
+    val ubyteValues = ubyteArrayOf(255u, 0u, 255u)
+    val ubyteEmpty = ubyteArrayOf()
+    println(ubyteValues.minOfOrNull(selector = { it }))
+    println(ubyteEmpty.minOfOrNull { it })
+    val ubyteminOfOrNullFloat: Float? = ubyteValues.minOfOrNull { it.toFloat() }
+    println(ubyteminOfOrNullFloat?.toRawBits())
+    println(ubyteEmpty.minOfOrNull { it.toFloat() })
+    val ubyteminOfOrNullDouble: Double? = ubyteValues.minOfOrNull { it.toDouble() }
+    println(ubyteminOfOrNullDouble?.toRawBits())
+    println(ubyteEmpty.minOfOrNull { it.toDouble() })
+    println(ubyteValues.maxOfOrNull(selector = { it }))
+    println(ubyteEmpty.maxOfOrNull { it })
+    val ubytemaxOfOrNullFloat: Float? = ubyteValues.maxOfOrNull { it.toFloat() }
+    println(ubytemaxOfOrNullFloat?.toRawBits())
+    println(ubyteEmpty.maxOfOrNull { it.toFloat() })
+    val ubytemaxOfOrNullDouble: Double? = ubyteValues.maxOfOrNull { it.toDouble() }
+    println(ubytemaxOfOrNullDouble?.toRawBits())
+    println(ubyteEmpty.maxOfOrNull { it.toDouble() })
+    val ushortValues = ushortArrayOf(65535u, 0u, 65535u)
+    val ushortEmpty = ushortArrayOf()
+    println(ushortValues.minOfOrNull(selector = { it }))
+    println(ushortEmpty.minOfOrNull { it })
+    val ushortminOfOrNullFloat: Float? = ushortValues.minOfOrNull { it.toFloat() }
+    println(ushortminOfOrNullFloat?.toRawBits())
+    println(ushortEmpty.minOfOrNull { it.toFloat() })
+    val ushortminOfOrNullDouble: Double? = ushortValues.minOfOrNull { it.toDouble() }
+    println(ushortminOfOrNullDouble?.toRawBits())
+    println(ushortEmpty.minOfOrNull { it.toDouble() })
+    println(ushortValues.maxOfOrNull(selector = { it }))
+    println(ushortEmpty.maxOfOrNull { it })
+    val ushortmaxOfOrNullFloat: Float? = ushortValues.maxOfOrNull { it.toFloat() }
+    println(ushortmaxOfOrNullFloat?.toRawBits())
+    println(ushortEmpty.maxOfOrNull { it.toFloat() })
+    val ushortmaxOfOrNullDouble: Double? = ushortValues.maxOfOrNull { it.toDouble() }
+    println(ushortmaxOfOrNullDouble?.toRawBits())
+    println(ushortEmpty.maxOfOrNull { it.toDouble() })
+    val uintValues = uintArrayOf(UInt.MAX_VALUE, 0u, UInt.MAX_VALUE)
+    val uintEmpty = uintArrayOf()
+    println(uintValues.minOfOrNull(selector = { it }))
+    println(uintEmpty.minOfOrNull { it })
+    val uintminOfOrNullFloat: Float? = uintValues.minOfOrNull { it.toFloat() }
+    println(uintminOfOrNullFloat?.toRawBits())
+    println(uintEmpty.minOfOrNull { it.toFloat() })
+    val uintminOfOrNullDouble: Double? = uintValues.minOfOrNull { it.toDouble() }
+    println(uintminOfOrNullDouble?.toRawBits())
+    println(uintEmpty.minOfOrNull { it.toDouble() })
+    println(uintValues.maxOfOrNull(selector = { it }))
+    println(uintEmpty.maxOfOrNull { it })
+    val uintmaxOfOrNullFloat: Float? = uintValues.maxOfOrNull { it.toFloat() }
+    println(uintmaxOfOrNullFloat?.toRawBits())
+    println(uintEmpty.maxOfOrNull { it.toFloat() })
+    val uintmaxOfOrNullDouble: Double? = uintValues.maxOfOrNull { it.toDouble() }
+    println(uintmaxOfOrNullDouble?.toRawBits())
+    println(uintEmpty.maxOfOrNull { it.toDouble() })
+    val ulongValues = ulongArrayOf(ULong.MAX_VALUE, 0uL, ULong.MAX_VALUE)
+    val ulongEmpty = ulongArrayOf()
+    println(ulongValues.minOfOrNull(selector = { it }))
+    println(ulongEmpty.minOfOrNull { it })
+    val ulongminOfOrNullFloat: Float? = ulongValues.minOfOrNull { it.toFloat() }
+    println(ulongminOfOrNullFloat?.toRawBits())
+    println(ulongEmpty.minOfOrNull { it.toFloat() })
+    val ulongminOfOrNullDouble: Double? = ulongValues.minOfOrNull { it.toDouble() }
+    println(ulongminOfOrNullDouble?.toRawBits())
+    println(ulongEmpty.minOfOrNull { it.toDouble() })
+    println(ulongValues.maxOfOrNull(selector = { it }))
+    println(ulongEmpty.maxOfOrNull { it })
+    val ulongmaxOfOrNullFloat: Float? = ulongValues.maxOfOrNull { it.toFloat() }
+    println(ulongmaxOfOrNullFloat?.toRawBits())
+    println(ulongEmpty.maxOfOrNull { it.toFloat() })
+    val ulongmaxOfOrNullDouble: Double? = ulongValues.maxOfOrNull { it.toDouble() }
+    println(ulongmaxOfOrNullDouble?.toRawBits())
+    println(ulongEmpty.maxOfOrNull { it.toDouble() })
+    val comparisons = StringBuilder()
+    val values = uintArrayOf(2u, 3u, 4u)
+    println(values.minOfOrNull { UnsignedArrayNullableExtremaKey(it.toString(), comparisons) }?.label)
+    println(values.maxOfOrNull { UnsignedArrayNullableExtremaKey(it.toString(), comparisons) }?.label)
+    println(comparisons)
+    val nanD: Double? = values.maxOfOrNull { if (it == 3u) Double.NaN else it.toDouble() }
+    val nanF: Float? = values.minOfOrNull { if (it == 2u) Float.NaN else it.toFloat() }
+    println(nanD?.isNaN())
+    println(nanF?.isNaN())
+    val minZeroD: Double? = values.minOfOrNull { if (it == 3u) -0.0 else 0.0 }
+    val maxZeroF: Float? = values.maxOfOrNull { if (it == 3u) 0.0f else -0.0f }
+    println(1.0 / minZeroD!!)
+    println(1.0f / maxZeroF!!)
+    var visited = 0
+    println(ulongArrayOf(42uL).maxOfOrNull { visited++; it.toString() })
+    println(visited)
+    println(uintArrayOf().minOfOrNull { visited++; it })
+    println(visited)
+    try { values.maxOfOrNull { if (it == 3u) throw IllegalArgumentException("callback"); it } } catch (e: IllegalArgumentException) { println(e.message) }
+    println(unsignedArrayNullableExtremaNonlocal(uintArrayOf(0u, 6u, 7u)))
+}
+
 private fun caseUnsignedRangeMembershipOperator() {
     println(3u in (1u..5u))
     println(7u in (1u..5u))
@@ -317,6 +424,9 @@ private fun caseUnsignedRangeMembershipOperator() {
     println('c' in ('a'..'e'))
     println('z' in ('a'..'e'))
 }
+
+private fun ClosedFloatingPointRange<Double>.start(): String = "extension:" + start
+private fun ClosedFloatingPointRange<Float>.endInclusive(): String = "extension:" + endInclusive
 
 private fun caseFloatingPointRangeMembershipAndStringification() {
     // KUU-748 regression: a range literal used directly as the
@@ -367,6 +477,47 @@ private fun caseFloatingPointRangeMembershipAndStringification() {
     println(floatOpen.isEmpty())
     println(floatOpen.toString())
     println(floatOpen)
+}
+
+private fun inheritedWideIterator(): Iterator<Long> = object : LateSourceWideIterator() {
+    var available = true
+    override fun hasNext(): Boolean = available
+    override fun read(): Long { available = false; return Long.MIN_VALUE }
+}
+private fun importedWideIterator(a: LongArray): Iterator<Long> = object : LongIterator() {
+    private var index = 0
+    override fun hasNext(): Boolean = index < a.size
+    override fun nextLong(): Long = a[index++]
+}
+private fun inheritedNullableIterator(): Iterator<Long?> = object : LateSourceNullableIterator() {
+    private var index = 0
+    override fun hasNext(): Boolean = index < 3
+    override fun read(): Long? = when (index++) { 0 -> null; 1 -> Long.MIN_VALUE; else -> 35L }
+}
+private fun inheritedIntIterator(): Iterator<Int> = object : LateSourceIntIterator() {
+    var available = true
+    override fun hasNext(): Boolean = available
+    override fun read(): Int { available = false; return 17 }
+}
+private abstract class LateSourceWideIterator : Iterator<Long> {
+    final override fun next(): Long = read()
+    abstract fun read(): Long
+}
+private abstract class LateSourceNullableIterator : Iterator<Long?> {
+    final override fun next(): Long? = read()
+    abstract fun read(): Long?
+}
+private abstract class LateSourceIntIterator : Iterator<Int> {
+    final override fun next(): Int = read()
+    abstract fun read(): Int
+}
+private fun caseInheritedIteratorErasure() {
+    val raw = longArrayOf(Long.MIN_VALUE, 42L)
+    println(Sequence { inheritedWideIterator() }.toList().joinToString())
+    println(Sequence { importedWideIterator(raw) }.toList().joinToString())
+    println(Sequence { inheritedNullableIterator() }.toList().joinToString())
+    println(Sequence { inheritedIntIterator() }.toList().joinToString())
+    println(inheritedWideIterator().next())
 }
 
 private fun caseForInRangePrintSequence() {
@@ -446,6 +597,21 @@ private fun unsignedChecks() {
     } catch (e: NoSuchElementException) {
         println(e.message)
     }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayLastIndexOf() {
+    val bytes: Int = ubyteArrayOf(255u, 3u, 255u).lastIndexOf(element = 255u)
+    val shorts: Int = ushortArrayOf(255u, 65535u, 255u).lastIndexOf(65535u)
+    val ints: Int = uintArrayOf(UInt.MAX_VALUE, 65535u, UInt.MAX_VALUE, 65535u).lastIndexOf(UInt.MAX_VALUE)
+    val longs: Int = ulongArrayOf(ULong.MAX_VALUE, 4294967295uL, ULong.MAX_VALUE, 4294967295uL).lastIndexOf(ULong.MAX_VALUE)
+    println(bytes)
+    println(shorts)
+    println(ints)
+    println(longs)
+    println(ulongArrayOf(1uL, 4294967297uL).lastIndexOf(1uL))
+    println(uintArrayOf(2u, 1u).lastIndexOf(UInt.MAX_VALUE))
+    println(ubyteArrayOf().lastIndexOf(0u))
 }
 
 private fun caseArrayRandomOverloads() {
@@ -968,6 +1134,55 @@ private fun caseArrayJoinToStringEmpty() {
     val empty = emptyArray<Int>()
     println(empty.joinToString())
     println(empty.joinToString(prefix = "<", postfix = ">"))
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayFilterDestination() {
+    val source = uintArrayOf(UInt.MAX_VALUE, 2u, 0u)
+    val destination = mutableListOf<Any?>("seed", null)
+    val filtered: MutableList<Any?> = source.filterTo(destination = destination, predicate = {
+        if (it == UInt.MAX_VALUE) {
+            source[0] = 0u
+            source[1] = 9u
+        }
+        it > 0u
+    })
+    filtered.add("tail")
+    println(destination.joinToString())
+    val rejected: MutableList<UInt> = source.filterNotTo(mutableListOf<UInt>()) { it == 0u }
+    val indexed: MutableList<UInt> = source.filterIndexedTo(mutableListOf<UInt>()) { i, _ -> i == 1 }
+    println(rejected.joinToString())
+    println(indexed.joinToString())
+    val bytes = ubyteArrayOf(255u, 1u)
+    println(bytes.filterTo(mutableListOf<UByte>()) { it == 255u.toUByte() }.joinToString())
+    println(bytes.filterNotTo(mutableListOf<UByte>()) { it == 255u.toUByte() }.joinToString())
+    println(bytes.filterIndexedTo(mutableListOf<UByte>()) { i, _ -> i == 0 }.joinToString())
+    val shorts = ushortArrayOf(1u, 65535u)
+    println(shorts.filterTo(mutableListOf<UShort>()) { it == 65535u.toUShort() }.joinToString())
+    println(shorts.filterNotTo(mutableListOf<UShort>()) { it == 1u.toUShort() }.joinToString())
+    println(shorts.filterIndexedTo(mutableListOf<UShort>()) { i, _ -> i == 1 }.joinToString())
+    val longs = ulongArrayOf(ULong.MAX_VALUE, 1uL)
+    println(longs.filterTo(mutableListOf<ULong>()) { it == ULong.MAX_VALUE }.joinToString())
+    println(longs.filterNotTo(mutableListOf<ULong>()) { it == 1uL }.joinToString())
+    println(longs.filterIndexedTo(mutableListOf<ULong>()) { i, v -> i == 0 && v == ULong.MAX_VALUE }.joinToString())
+    println(ulongArrayOf().filterIndexedTo(mutableListOf(7uL)) { _, _ -> false }.joinToString())
+    println(unsignedArrayFilterDestinationNonLocal())
+    val prefix = mutableListOf<UInt>()
+    try {
+        uintArrayOf(1u, 2u).filterNotTo(prefix) {
+            if (it == 2u) throw IllegalArgumentException("predicate")
+            false
+        }
+    } catch (error: IllegalArgumentException) {
+        println(prefix.joinToString())
+        println(error.message)
+    }
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayFilterDestinationNonLocal(): String {
+    uintArrayOf(1u).filterIndexedTo(mutableListOf<UInt>()) { _, _ -> return "non-local" }
+    return "missed"
 }
 
 private fun readonlyVarargArrayJoining(vararg values: String) {
@@ -2349,6 +2564,39 @@ private fun caseSequenceArrayRangeTerminals() {
     println("ulong-endpoint=${(ULong.MAX_VALUE..ULong.MAX_VALUE).toList()}")
 }
 
+private class UnsignedArrayMaxSelectorKey(val score: Int, val label: String): Comparable<UnsignedArrayMaxSelectorKey> {
+    override fun compareTo(other: UnsignedArrayMaxSelectorKey): Int = score.compareTo(other.score)
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayMaxSelectorNonlocal(values: UIntArray): String {
+    values.maxOf { if (it > 5u) return "exit:$it"; it }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArraySelectorMaxOf() {
+    println(ubyteArrayOf(0u, 255u).maxOf { it })
+    println(ushortArrayOf(0u, 65535u).maxOf { it })
+    println(uintArrayOf(0u, UInt.MAX_VALUE).maxOf(selector = { it }))
+    println(ulongArrayOf(0uL, ULong.MAX_VALUE, 1uL).maxOf { it })
+    var order = ""
+    val tie = uintArrayOf(2u, 3u, 4u).maxOf { order += ":$it"; UnsignedArrayMaxSelectorKey(2, it.toString()) }
+    println("${tie.label}$order")
+    val d: Double = ulongArrayOf(0uL, 1uL).maxOf { if (it == 0uL) Double.NaN else 2.0 }
+    println(d.isNaN())
+    val f: Float = ushortArrayOf(2u, 1u).maxOf { if (it == 1.toUShort()) Float.NaN else 2.0f }
+    println(f.isNaN())
+    val zeroD: Double = uintArrayOf(0u, 1u).maxOf { if (it == 0u) -0.0 else 0.0 }
+    val zeroF: Float = ubyteArrayOf(1u, 0u).maxOf { if (it == 0.toUByte()) -0.0f else 0.0f }
+    println(1.0 / zeroD)
+    println(1.0f / zeroF)
+    var visited = 0
+    println(ulongArrayOf(42uL).maxOf { visited++; it.toString() })
+    println(visited)
+    try { uintArrayOf().maxOf { visited++; it } } catch (e: NoSuchElementException) { println("empty:$visited") }
+    try { uintArrayOf(1u, 2u, 3u).maxOf { if (it == 2u) throw IllegalArgumentException("callback"); it } } catch (e: IllegalArgumentException) { println(e.message) }
+    println(unsignedArrayMaxSelectorNonlocal(uintArrayOf(0u, 6u, 7u)))
+}
+
 private fun caseArrayOfElementIsCheck() {
     val values = arrayOf<Any>(1, 'a', true, 1.5, "s")
     println(describe(values[0]))
@@ -2587,6 +2835,63 @@ private fun casePrintlnCharArrayPrintsContents() {
     println()
     println(charArrayOf('a', 'b', 'c'))
     println(CharArray(0) { 'x' })
+}
+
+private class UnsignedComparatorSelectorOrder(val events: StringBuilder): Comparator<Any?> {
+    override fun compare(a: Any?, b: Any?): Int {
+        events.append(a).append(":").append(b).append(";")
+        return (a?.toString() ?: "").length.compareTo((b?.toString() ?: "").length)
+    }
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedComparatorSelectorNonlocal(values: UIntArray, comparator: Comparator<Any?>): String {
+    values.maxOfWith(comparator) { if (it > 5u) return "exit:$it"; it.toString() }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayComparatorSelectorExtrema() {
+    val trace = StringBuilder()
+    val comparator = UnsignedComparatorSelectorOrder(trace)
+    val ubyteValues = ubyteArrayOf(1u, 255u, 9u)
+    println(ubyteValues.maxOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ubyteValues.minOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ubyteValues.maxOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ubyteValues.minOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ubyteArrayOf().maxOfWithOrNull(comparator) { it.toString() })
+    println(ubyteArrayOf().minOfWithOrNull(comparator) { it.toString() })
+    val ushortValues = ushortArrayOf(1u, 65535u, 9u)
+    println(ushortValues.maxOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ushortValues.minOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ushortValues.maxOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ushortValues.minOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ushortArrayOf().maxOfWithOrNull(comparator) { it.toString() })
+    println(ushortArrayOf().minOfWithOrNull(comparator) { it.toString() })
+    val uintValues = uintArrayOf(1u, UInt.MAX_VALUE, 9u)
+    println(uintValues.maxOfWith(comparator = comparator, selector = { it.toString() }))
+    println(uintValues.minOfWith(comparator = comparator, selector = { it.toString() }))
+    println(uintValues.maxOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(uintValues.minOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(uintArrayOf().maxOfWithOrNull(comparator) { it.toString() })
+    println(uintArrayOf().minOfWithOrNull(comparator) { it.toString() })
+    val ulongValues = ulongArrayOf(1uL, ULong.MAX_VALUE, 9uL)
+    println(ulongValues.maxOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ulongValues.minOfWith(comparator = comparator, selector = { it.toString() }))
+    println(ulongValues.maxOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ulongValues.minOfWithOrNull(comparator = comparator, selector = { it.toString() }))
+    println(ulongArrayOf().maxOfWithOrNull(comparator) { it.toString() })
+    println(ulongArrayOf().minOfWithOrNull(comparator) { it.toString() })
+    println(trace)
+    var visited = 0
+    println(uintArrayOf(7u).minOfWith(comparator) { visited++; null as String? })
+    println(visited)
+    println(uintArrayOf().maxOfWithOrNull(comparator) { visited++; it.toString() })
+    println(visited)
+    try { uintArrayOf().maxOfWith(comparator) { visited++; it.toString() } } catch (e: NoSuchElementException) { println("max-empty:$visited") }
+    try { uintArrayOf().minOfWith(comparator) { visited++; it.toString() } } catch (e: NoSuchElementException) { println("min-empty:$visited") }
+    println(unsignedComparatorSelectorNonlocal(uintArrayOf(0u, 6u, 7u), comparator))
+    try { uintArrayOf(1u, 2u).minOfWith(comparator) { if (it == 2u) throw IllegalArgumentException("selector"); it.toString() } } catch (e: IllegalArgumentException) { println(e.message) }
+    val throwing = Comparator<String> { _, _ -> throw IllegalArgumentException("compare") }
+    try { uintArrayOf(1u, 2u).maxOfWith(throwing) { it.toString() } } catch (e: IllegalArgumentException) { println(e.message) }
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -3247,6 +3552,23 @@ private fun caseEdgeArrayOfBoxesPrimitives() {
     println(mixed.asSequence().filterIsInstance<Boolean>().toList())
 }
 
+private fun caseArraySequenceObservesArrayChanges() {
+    val values = arrayOf(1, 2)
+    val projected: Array<out Int> = values
+    val sequence: Sequence<Int> = projected.asSequence()
+    values[0] = 8
+    val first = sequence.iterator()
+    val second = sequence.iterator()
+    println(first.next())
+    println(second.next())
+    values[1] = 9
+    println(first.next())
+    println(second.next())
+    println(sequence.toList().joinToString())
+    val empty: Array<out Int> = arrayOf()
+    println(empty.asSequence().iterator().hasNext())
+}
+
 private fun caseArrayUnzipKeepsOrderAndNullableEntries() {
     val pairs = arrayOf<Pair<Int, String?>>(Pair(3, "a"), Pair(1, null), Pair(3, "b"))
     val projected: Array<out Pair<Int, String?>> = pairs
@@ -3573,6 +3895,697 @@ private fun unsignedOnEachReturn(values: ULongArray): ULong {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedSelectorSumNonlocal(values: ULongArray): String {
+    values.sumOf { if (it > 5uL) return "exit:$it"; it }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArraySelectorSum() {
+    val a = ubyteArrayOf(255u, 1u)
+    val b = ushortArrayOf(65535u, 2u)
+    val c = ulongArrayOf(ULong.MAX_VALUE, 2uL)
+    println(a.sumOf(selector = { it.toInt() }))
+    println(a.sumOf { it.toLong() })
+    println(a.sumOf { it.toDouble() }.toRawBits())
+    println(a.sumOf { it.toUInt() })
+    println(a.sumOf { it.toULong() })
+    println(b.sumOf { it.toInt() })
+    println(b.sumOf { it.toLong() })
+    println(b.sumOf { it.toDouble() }.toRawBits())
+    println(b.sumOf { it.toUInt() })
+    println(b.sumOf { it.toULong() })
+    println(c.sumOf { it.toInt() })
+    println(c.sumOf { it.toLong() })
+    println(c.sumOf { it.toDouble() }.toRawBits())
+    println(c.sumOf { it.toUInt() })
+    println(c.sumOf { it })
+    println(ubyteArrayOf(1u, 2u).sumOf { if (it == 1.toUByte()) Int.MAX_VALUE else 1 })
+    println(ubyteArrayOf(1u, 2u).sumOf { if (it == 1.toUByte()) Long.MAX_VALUE else 1L })
+    println(ushortArrayOf(1u, 2u).sumOf { if (it == 1.toUShort()) UInt.MAX_VALUE else 1u })
+    println(ulongArrayOf(1uL, 2uL).sumOf { if (it == 1uL) Double.NaN else 1.0 }.isNaN())
+    var order = ""
+    println(ubyteArrayOf(1u, 2u, 3u).sumOf { order += ":$it"; it.toInt() })
+    println(order)
+    var visited = 0
+    println(ulongArrayOf().sumOf { visited++; it })
+    println(visited)
+    try { b.sumOf { if (it == 2.toUShort()) throw IllegalArgumentException("callback"); it.toInt() } } catch(e: IllegalArgumentException) { println(e.message) }
+    println(unsignedSelectorSumNonlocal(ulongArrayOf(0uL, 6uL, 7uL)))
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedInlineUByteAll(): String {
+    ubyteArrayOf(255u, 2u).all { it -> return "UByte:all:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteAny(): String {
+    ubyteArrayOf(255u, 2u).any { it -> return "UByte:any:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteCount(): String {
+    ubyteArrayOf(255u, 2u).count { it -> return "UByte:count:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFilter(): String {
+    ubyteArrayOf(255u, 2u).filter { it -> return "UByte:filter:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFilterIndexed(): String {
+    ubyteArrayOf(255u, 2u).filterIndexed { index, element -> return "UByte:filterIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFilterNot(): String {
+    ubyteArrayOf(255u, 2u).filterNot { it -> return "UByte:filterNot:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFind(): String {
+    ubyteArrayOf(255u, 2u).find { it -> return "UByte:find:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFindLast(): String {
+    ubyteArrayOf(255u, 2u).findLast { it -> return "UByte:findLast:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFirst(): String {
+    ubyteArrayOf(255u, 2u).first { it -> return "UByte:first:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFirstOrNull(): String {
+    ubyteArrayOf(255u, 2u).firstOrNull { it -> return "UByte:firstOrNull:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFlatMap(): String {
+    ubyteArrayOf(255u, 2u).flatMap<String> { it -> return "UByte:flatMap:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFold(): String {
+    ubyteArrayOf(255u, 2u).fold("seed") { acc, element -> return "UByte:fold:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteFoldIndexed(): String {
+    ubyteArrayOf(255u, 2u).foldIndexed("seed") { index, acc, element -> return "UByte:foldIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteLast(): String {
+    ubyteArrayOf(255u, 2u).last { it -> return "UByte:last:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteLastOrNull(): String {
+    ubyteArrayOf(255u, 2u).lastOrNull { it -> return "UByte:lastOrNull:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteMapIndexed(): String {
+    ubyteArrayOf(255u, 2u).mapIndexed<String> { index, element -> return "UByte:mapIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteNone(): String {
+    ubyteArrayOf(255u, 2u).none { it -> return "UByte:none:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteReduce(): String {
+    ubyteArrayOf(255u, 2u).reduce { acc, element -> return "UByte:reduce:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteReduceIndexed(): String {
+    ubyteArrayOf(255u, 2u).reduceIndexed { index, acc, element -> return "UByte:reduceIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteReduceIndexedOrNull(): String {
+    ubyteArrayOf(255u, 2u).reduceIndexedOrNull { index, acc, element -> return "UByte:reduceIndexedOrNull:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteReduceOrNull(): String {
+    ubyteArrayOf(255u, 2u).reduceOrNull { acc, element -> return "UByte:reduceOrNull:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteRunningFold(): String {
+    ubyteArrayOf(255u, 2u).runningFold("seed") { acc, element -> return "UByte:runningFold:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteRunningFoldIndexed(): String {
+    ubyteArrayOf(255u, 2u).runningFoldIndexed("seed") { index, acc, element -> return "UByte:runningFoldIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteRunningReduce(): String {
+    ubyteArrayOf(255u, 2u).runningReduce { acc, element -> return "UByte:runningReduce:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteRunningReduceIndexed(): String {
+    ubyteArrayOf(255u, 2u).runningReduceIndexed { index, acc, element -> return "UByte:runningReduceIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteScan(): String {
+    ubyteArrayOf(255u, 2u).scan("seed") { acc, element -> return "UByte:scan:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUByteScanIndexed(): String {
+    ubyteArrayOf(255u, 2u).scanIndexed("seed") { index, acc, element -> return "UByte:scanIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortAll(): String {
+    ushortArrayOf(65535u, 2u).all { it -> return "UShort:all:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortAny(): String {
+    ushortArrayOf(65535u, 2u).any { it -> return "UShort:any:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortCount(): String {
+    ushortArrayOf(65535u, 2u).count { it -> return "UShort:count:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFilter(): String {
+    ushortArrayOf(65535u, 2u).filter { it -> return "UShort:filter:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFilterIndexed(): String {
+    ushortArrayOf(65535u, 2u).filterIndexed { index, element -> return "UShort:filterIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFilterNot(): String {
+    ushortArrayOf(65535u, 2u).filterNot { it -> return "UShort:filterNot:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFind(): String {
+    ushortArrayOf(65535u, 2u).find { it -> return "UShort:find:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFindLast(): String {
+    ushortArrayOf(65535u, 2u).findLast { it -> return "UShort:findLast:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFirst(): String {
+    ushortArrayOf(65535u, 2u).first { it -> return "UShort:first:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFirstOrNull(): String {
+    ushortArrayOf(65535u, 2u).firstOrNull { it -> return "UShort:firstOrNull:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFlatMap(): String {
+    ushortArrayOf(65535u, 2u).flatMap<String> { it -> return "UShort:flatMap:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFold(): String {
+    ushortArrayOf(65535u, 2u).fold("seed") { acc, element -> return "UShort:fold:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortFoldIndexed(): String {
+    ushortArrayOf(65535u, 2u).foldIndexed("seed") { index, acc, element -> return "UShort:foldIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortLast(): String {
+    ushortArrayOf(65535u, 2u).last { it -> return "UShort:last:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortLastOrNull(): String {
+    ushortArrayOf(65535u, 2u).lastOrNull { it -> return "UShort:lastOrNull:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortMapIndexed(): String {
+    ushortArrayOf(65535u, 2u).mapIndexed<String> { index, element -> return "UShort:mapIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortNone(): String {
+    ushortArrayOf(65535u, 2u).none { it -> return "UShort:none:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortReduce(): String {
+    ushortArrayOf(65535u, 2u).reduce { acc, element -> return "UShort:reduce:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortReduceIndexed(): String {
+    ushortArrayOf(65535u, 2u).reduceIndexed { index, acc, element -> return "UShort:reduceIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortReduceIndexedOrNull(): String {
+    ushortArrayOf(65535u, 2u).reduceIndexedOrNull { index, acc, element -> return "UShort:reduceIndexedOrNull:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortReduceOrNull(): String {
+    ushortArrayOf(65535u, 2u).reduceOrNull { acc, element -> return "UShort:reduceOrNull:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortRunningFold(): String {
+    ushortArrayOf(65535u, 2u).runningFold("seed") { acc, element -> return "UShort:runningFold:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortRunningFoldIndexed(): String {
+    ushortArrayOf(65535u, 2u).runningFoldIndexed("seed") { index, acc, element -> return "UShort:runningFoldIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortRunningReduce(): String {
+    ushortArrayOf(65535u, 2u).runningReduce { acc, element -> return "UShort:runningReduce:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortRunningReduceIndexed(): String {
+    ushortArrayOf(65535u, 2u).runningReduceIndexed { index, acc, element -> return "UShort:runningReduceIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortScan(): String {
+    ushortArrayOf(65535u, 2u).scan("seed") { acc, element -> return "UShort:scan:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUShortScanIndexed(): String {
+    ushortArrayOf(65535u, 2u).scanIndexed("seed") { index, acc, element -> return "UShort:scanIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntAll(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).all { it -> return "UInt:all:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntAny(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).any { it -> return "UInt:any:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntCount(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).count { it -> return "UInt:count:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFilter(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).filter { it -> return "UInt:filter:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFilterIndexed(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).filterIndexed { index, element -> return "UInt:filterIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFilterNot(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).filterNot { it -> return "UInt:filterNot:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFind(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).find { it -> return "UInt:find:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFindLast(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).findLast { it -> return "UInt:findLast:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFirst(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).first { it -> return "UInt:first:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFirstOrNull(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).firstOrNull { it -> return "UInt:firstOrNull:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFlatMap(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).flatMap<String> { it -> return "UInt:flatMap:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFold(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).fold("seed") { acc, element -> return "UInt:fold:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntFoldIndexed(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).foldIndexed("seed") { index, acc, element -> return "UInt:foldIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntLast(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).last { it -> return "UInt:last:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntLastOrNull(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).lastOrNull { it -> return "UInt:lastOrNull:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntMapIndexed(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).mapIndexed<String> { index, element -> return "UInt:mapIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntNone(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).none { it -> return "UInt:none:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntReduce(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).reduce { acc, element -> return "UInt:reduce:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntReduceIndexed(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).reduceIndexed { index, acc, element -> return "UInt:reduceIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntReduceIndexedOrNull(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).reduceIndexedOrNull { index, acc, element -> return "UInt:reduceIndexedOrNull:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntReduceOrNull(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).reduceOrNull { acc, element -> return "UInt:reduceOrNull:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntRunningFold(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).runningFold("seed") { acc, element -> return "UInt:runningFold:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntRunningFoldIndexed(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).runningFoldIndexed("seed") { index, acc, element -> return "UInt:runningFoldIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntRunningReduce(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).runningReduce { acc, element -> return "UInt:runningReduce:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntRunningReduceIndexed(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).runningReduceIndexed { index, acc, element -> return "UInt:runningReduceIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntScan(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).scan("seed") { acc, element -> return "UInt:scan:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineUIntScanIndexed(): String {
+    uintArrayOf(UInt.MAX_VALUE, 2u).scanIndexed("seed") { index, acc, element -> return "UInt:scanIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongAll(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).all { it -> return "ULong:all:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongAny(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).any { it -> return "ULong:any:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongCount(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).count { it -> return "ULong:count:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFilter(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).filter { it -> return "ULong:filter:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFilterIndexed(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).filterIndexed { index, element -> return "ULong:filterIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFilterNot(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).filterNot { it -> return "ULong:filterNot:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFind(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).find { it -> return "ULong:find:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFindLast(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).findLast { it -> return "ULong:findLast:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFirst(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).first { it -> return "ULong:first:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFirstOrNull(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).firstOrNull { it -> return "ULong:firstOrNull:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFlatMap(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).flatMap<String> { it -> return "ULong:flatMap:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFold(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).fold("seed") { acc, element -> return "ULong:fold:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongFoldIndexed(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).foldIndexed("seed") { index, acc, element -> return "ULong:foldIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongLast(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).last { it -> return "ULong:last:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongLastOrNull(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).lastOrNull { it -> return "ULong:lastOrNull:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongMapIndexed(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).mapIndexed<String> { index, element -> return "ULong:mapIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongNone(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).none { it -> return "ULong:none:$it" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongReduce(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).reduce { acc, element -> return "ULong:reduce:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongReduceIndexed(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).reduceIndexed { index, acc, element -> return "ULong:reduceIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongReduceIndexedOrNull(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).reduceIndexedOrNull { index, acc, element -> return "ULong:reduceIndexedOrNull:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongReduceOrNull(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).reduceOrNull { acc, element -> return "ULong:reduceOrNull:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongRunningFold(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).runningFold("seed") { acc, element -> return "ULong:runningFold:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongRunningFoldIndexed(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).runningFoldIndexed("seed") { index, acc, element -> return "ULong:runningFoldIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongRunningReduce(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).runningReduce { acc, element -> return "ULong:runningReduce:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongRunningReduceIndexed(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).runningReduceIndexed { index, acc, element -> return "ULong:runningReduceIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongScan(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).scan("seed") { acc, element -> return "ULong:scan:$element" }
+    return "fell-through"
+}
+
+private fun unsignedInlineULongScanIndexed(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 2uL).scanIndexed("seed") { index, acc, element -> return "ULong:scanIndexed:$index:$element" }
+    return "fell-through"
+}
+
+private fun caseUnsignedArrayInlineContracts() {
+    println("[unsigned_array_inline_contracts]")
+    println(unsignedInlineUByteAll())
+    println(unsignedInlineUByteAny())
+    println(unsignedInlineUByteCount())
+    println(unsignedInlineUByteFilter())
+    println(unsignedInlineUByteFilterIndexed())
+    println(unsignedInlineUByteFilterNot())
+    println(unsignedInlineUByteFind())
+    println(unsignedInlineUByteFindLast())
+    println(unsignedInlineUByteFirst())
+    println(unsignedInlineUByteFirstOrNull())
+    println(unsignedInlineUByteFlatMap())
+    println(unsignedInlineUByteFold())
+    println(unsignedInlineUByteFoldIndexed())
+    println(unsignedInlineUByteLast())
+    println(unsignedInlineUByteLastOrNull())
+    println(unsignedInlineUByteMapIndexed())
+    println(unsignedInlineUByteNone())
+    println(unsignedInlineUByteReduce())
+    println(unsignedInlineUByteReduceIndexed())
+    println(unsignedInlineUByteReduceIndexedOrNull())
+    println(unsignedInlineUByteReduceOrNull())
+    println(unsignedInlineUByteRunningFold())
+    println(unsignedInlineUByteRunningFoldIndexed())
+    println(unsignedInlineUByteRunningReduce())
+    println(unsignedInlineUByteRunningReduceIndexed())
+    println(unsignedInlineUByteScan())
+    println(unsignedInlineUByteScanIndexed())
+    println(unsignedInlineUShortAll())
+    println(unsignedInlineUShortAny())
+    println(unsignedInlineUShortCount())
+    println(unsignedInlineUShortFilter())
+    println(unsignedInlineUShortFilterIndexed())
+    println(unsignedInlineUShortFilterNot())
+    println(unsignedInlineUShortFind())
+    println(unsignedInlineUShortFindLast())
+    println(unsignedInlineUShortFirst())
+    println(unsignedInlineUShortFirstOrNull())
+    println(unsignedInlineUShortFlatMap())
+    println(unsignedInlineUShortFold())
+    println(unsignedInlineUShortFoldIndexed())
+    println(unsignedInlineUShortLast())
+    println(unsignedInlineUShortLastOrNull())
+    println(unsignedInlineUShortMapIndexed())
+    println(unsignedInlineUShortNone())
+    println(unsignedInlineUShortReduce())
+    println(unsignedInlineUShortReduceIndexed())
+    println(unsignedInlineUShortReduceIndexedOrNull())
+    println(unsignedInlineUShortReduceOrNull())
+    println(unsignedInlineUShortRunningFold())
+    println(unsignedInlineUShortRunningFoldIndexed())
+    println(unsignedInlineUShortRunningReduce())
+    println(unsignedInlineUShortRunningReduceIndexed())
+    println(unsignedInlineUShortScan())
+    println(unsignedInlineUShortScanIndexed())
+    println(unsignedInlineUIntAll())
+    println(unsignedInlineUIntAny())
+    println(unsignedInlineUIntCount())
+    println(unsignedInlineUIntFilter())
+    println(unsignedInlineUIntFilterIndexed())
+    println(unsignedInlineUIntFilterNot())
+    println(unsignedInlineUIntFind())
+    println(unsignedInlineUIntFindLast())
+    println(unsignedInlineUIntFirst())
+    println(unsignedInlineUIntFirstOrNull())
+    println(unsignedInlineUIntFlatMap())
+    println(unsignedInlineUIntFold())
+    println(unsignedInlineUIntFoldIndexed())
+    println(unsignedInlineUIntLast())
+    println(unsignedInlineUIntLastOrNull())
+    println(unsignedInlineUIntMapIndexed())
+    println(unsignedInlineUIntNone())
+    println(unsignedInlineUIntReduce())
+    println(unsignedInlineUIntReduceIndexed())
+    println(unsignedInlineUIntReduceIndexedOrNull())
+    println(unsignedInlineUIntReduceOrNull())
+    println(unsignedInlineUIntRunningFold())
+    println(unsignedInlineUIntRunningFoldIndexed())
+    println(unsignedInlineUIntRunningReduce())
+    println(unsignedInlineUIntRunningReduceIndexed())
+    println(unsignedInlineUIntScan())
+    println(unsignedInlineUIntScanIndexed())
+    println(unsignedInlineULongAll())
+    println(unsignedInlineULongAny())
+    println(unsignedInlineULongCount())
+    println(unsignedInlineULongFilter())
+    println(unsignedInlineULongFilterIndexed())
+    println(unsignedInlineULongFilterNot())
+    println(unsignedInlineULongFind())
+    println(unsignedInlineULongFindLast())
+    println(unsignedInlineULongFirst())
+    println(unsignedInlineULongFirstOrNull())
+    println(unsignedInlineULongFlatMap())
+    println(unsignedInlineULongFold())
+    println(unsignedInlineULongFoldIndexed())
+    println(unsignedInlineULongLast())
+    println(unsignedInlineULongLastOrNull())
+    println(unsignedInlineULongMapIndexed())
+    println(unsignedInlineULongNone())
+    println(unsignedInlineULongReduce())
+    println(unsignedInlineULongReduceIndexed())
+    println(unsignedInlineULongReduceIndexedOrNull())
+    println(unsignedInlineULongReduceOrNull())
+    println(unsignedInlineULongRunningFold())
+    println(unsignedInlineULongRunningFoldIndexed())
+    println(unsignedInlineULongRunningReduce())
+    println(unsignedInlineULongRunningReduceIndexed())
+    println(unsignedInlineULongScan())
+    println(unsignedInlineULongScanIndexed())
+}
+
 private fun caseUnsignedArrayOnEach() {
     val bytes = ubyteArrayOf(255.toUByte())
     val shorts = ushortArrayOf(65535.toUShort())
@@ -3651,6 +4664,61 @@ private fun caseEdgeUnsignedPrimitiveArrayCopyOfRangeReturnsUnsignedArrays() {
     ulongCopy[1] = 9000uL
     println(ulongs[1])
     println(ulongCopy[1])
+}
+
+private class UnsignedFlatMapDest(
+    private val inner: MutableList<String?> = mutableListOf()
+) : MutableCollection<String?> by inner {
+    val events = StringBuilder()
+    override fun add(element: String?): Boolean {
+        events.append("add:").append(element).append(";")
+        return inner.add(element)
+    }
+    override fun addAll(elements: Collection<String?>): Boolean {
+        events.append("all:").append(elements).append(";")
+        return inner.addAll(elements)
+    }
+    fun values(): String = inner.toString()
+}
+private class UnsignedFlatMapIterable(private val data: List<String?>) : Iterable<String?> {
+    override fun iterator(): Iterator<String?> = data.iterator()
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedFlatMapReturn(a: UIntArray, destination: MutableList<String>): String {
+    a.flatMapIndexedTo(destination) { index, value ->
+        if (index == 1) return "exit:$value"
+        listOf(value.toString())
+    }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayFlatMapDestinations() {
+    println(ubyteArrayOf(255u, 1u).flatMapIndexed { i, v -> listOf("$i:$v") })
+    println(ushortArrayOf(65535u, 2u).flatMapIndexed { i, v -> listOf("$i:$v") })
+    println(uintArrayOf(UInt.MAX_VALUE, 3u).flatMapIndexed { i, v -> listOf("$i:$v") })
+    println(ulongArrayOf(ULong.MAX_VALUE, 4uL).flatMapIndexed { i, v -> listOf("$i:$v") })
+    val a = UnsignedFlatMapDest()
+    val b = UnsignedFlatMapDest()
+    println(ubyteArrayOf(255u, 1u).flatMapTo(a) { listOf(it.toString(), null) } === a)
+    println(ushortArrayOf(65535u).flatMapTo(a) { UnsignedFlatMapIterable(listOf(it.toString())) } === a)
+    println(uintArrayOf(UInt.MAX_VALUE).flatMapTo(a) { listOf(it.toString()) } === a)
+    println(ulongArrayOf(ULong.MAX_VALUE).flatMapTo(a) { listOf(it.toString()) } === a)
+    println(ubyteArrayOf(255u, 1u).flatMapIndexedTo(b) { i, v -> listOf("$i:$v", null) } === b)
+    println(ushortArrayOf(65535u).flatMapIndexedTo(b) { i, v -> UnsignedFlatMapIterable(listOf("$i:$v")) } === b)
+    println(uintArrayOf(UInt.MAX_VALUE).flatMapIndexedTo(b) { i, v -> listOf("$i:$v") } === b)
+    println(ulongArrayOf(ULong.MAX_VALUE).flatMapIndexedTo(b) { i, v -> listOf("$i:$v") } === b)
+    println(a.values())
+    println(a.events)
+    println(b.values())
+    println(b.events)
+    val output = mutableListOf("seed")
+    println(unsignedFlatMapReturn(uintArrayOf(2u, 3u, 4u), output))
+    println(output)
+    var visited = 0
+    println(uintArrayOf().flatMapTo(output) { visited++; listOf(it.toString()) } === output)
+    println(visited)
+    try { uintArrayOf(1u, 2u).flatMapTo(output) { if (it == 2u) throw IllegalArgumentException("callback"); listOf(it.toString()) } } catch(e: IllegalArgumentException) { println(e.message) }
+    println(output)
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -3996,6 +5064,52 @@ private fun caseSeededAndEmptyRanges() {
     println(a.nextInt() == b.nextInt())
 }
 
+private fun unsignedArrayZipNonlocal(): String {
+    ulongArrayOf(ULong.MAX_VALUE, 1uL).zip(ulongArrayOf(1uL, 0uL)) { a, b ->
+        if (a == ULong.MAX_VALUE && b == 1uL) return "nonlocal"
+        a
+    }
+    return "missing nonlocal"
+}
+private fun caseUnsignedZipArrays() {
+    val bytes = ubyteArrayOf(255u, 1u)
+    val shorts = ushortArrayOf(65535u, 1u)
+    val ints = uintArrayOf(UInt.MAX_VALUE, 1u)
+    val longs = ulongArrayOf(ULong.MAX_VALUE, 1uL)
+    println(bytes zip ubyteArrayOf(1u))
+    println(shorts zip ushortArrayOf(2u))
+    println(ints zip uintArrayOf(3u))
+    println(longs zip ulongArrayOf(4uL))
+    val names: Array<out String?> = arrayOf(null, "two", "ignored")
+    println(bytes zip names)
+    println(shorts zip names)
+    println(ints zip names)
+    println(longs zip names)
+    println(bytes.zip(other = ubyteArrayOf(9u)) { a, b -> "$a/$b" })
+    println(shorts.zip(ushortArrayOf(8u)) { a, b -> "$a/$b" })
+    println(ints.zip(uintArrayOf(7u)) { a, b -> "$a/$b" })
+    println(longs.zip(ulongArrayOf(6uL)) { a, b -> "$a/$b" })
+    println(bytes.zip(other = names, transform = { a, b -> if (b == null) null else "$a/$b" }))
+    println(shorts.zip(names) { a, b -> "$a/$b" })
+    println(ints.zip(names) { a, b -> "$a/$b" })
+    println(longs.zip(names) { a, b -> "$a/$b" })
+    val snapshot = longs zip names
+    longs[0] = 0uL
+    println(snapshot)
+    println(longs.zip(names) { a, b ->
+        if (a == 0uL) longs[1] = ULong.MAX_VALUE
+        "$a/$b"
+    })
+    println(ulongArrayOf() zip names)
+    println(longs zip ulongArrayOf())
+    println(unsignedArrayZipNonlocal())
+    try {
+        longs.zip(names) { a, b -> if (b == "two") throw IllegalArgumentException("zip") else a }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
 private fun caseVirtualDispatch() {
     println("[virtual_dispatch]")
     val custom: Random = RecordingRandom()
@@ -4015,6 +5129,43 @@ private class UnsignedExtremaProbe : Comparator<Any> {
 private class UnsignedExtremaThrow : Comparator<ULong> {
     override fun compare(a: ULong, b: ULong): Int = throw IllegalArgumentException("compare")
 }
+private class UnsignedArrayMinSelectorKey(val score: Int, val label: String, private val comparisons: StringBuilder): Comparable<UnsignedArrayMinSelectorKey> {
+    override fun compareTo(other: UnsignedArrayMinSelectorKey): Int {
+        comparisons.append(label).append(":").append(other.label).append(";")
+        return score.compareTo(other.score)
+    }
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayMinSelectorNonlocal(values: UIntArray): String {
+    values.minOf { if (it > 5u) return "exit:$it"; it }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArraySelectorMinOf() {
+    println(ubyteArrayOf(255u, 128u, 17u).minOf { it })
+    println(ushortArrayOf(65535u, 32768u, 1u).minOf { it })
+    println(uintArrayOf(UInt.MAX_VALUE, 2147483648u, 23u).minOf(selector = { it }))
+    println(ulongArrayOf(ULong.MAX_VALUE, 9223372036854775808uL, 1uL).minOf { it })
+    var order = ""
+    val comparisons = StringBuilder()
+    val tie = uintArrayOf(2u, 3u, 4u).minOf { order += ":$it"; UnsignedArrayMinSelectorKey(2, it.toString(), comparisons) }
+    println("${tie.label}$order|$comparisons")
+    val d: Double = ulongArrayOf(0uL, 1uL).minOf { if (it == 0uL) Double.NaN else 2.0 }
+    println(d.isNaN())
+    val f: Float = ushortArrayOf(2u, 1u).minOf { if (it == 1.toUShort()) Float.NaN else 2.0f }
+    println(f.isNaN())
+    val zeroD: Double = uintArrayOf(0u, 1u).minOf { if (it == 0u) -0.0 else 0.0 }
+    val zeroF: Float = ubyteArrayOf(1u, 0u).minOf { if (it == 0.toUByte()) -0.0f else 0.0f }
+    println(1.0 / zeroD)
+    println(1.0f / zeroF)
+    var visited = 0
+    println(ulongArrayOf(42uL).minOf { visited++; it.toString() })
+    println(visited)
+    try { uintArrayOf().minOf { visited++; it } } catch (e: NoSuchElementException) { println("empty:$visited") }
+    try { uintArrayOf(1u, 2u, 3u).minOf { if (it == 2u) throw IllegalArgumentException("callback"); it } } catch (e: IllegalArgumentException) { println(e.message) }
+    println(unsignedArrayMinSelectorNonlocal(uintArrayOf(0u, 6u, 7u)))
+}
+
 private fun caseUnsignedArrayComparatorExtrema() {
     val tie = UnsignedExtremaProbe()
     println(ubyteArrayOf(255u, 1u).maxWith(tie))
@@ -4240,11 +5391,57 @@ private fun unsignedArrayTakeWhileNonLocal(): String {
     return "missed"
 }
 
+private fun caseLongArraySequencePreservesWideElements() {
+    val source = longArrayOf(1L, Long.MIN_VALUE)
+    val sequence: Sequence<Long> = source.asSequence()
+    source[0] = 50L
+    val first = sequence.iterator()
+    val second = sequence.iterator()
+    println(first.next())
+    println(second.next())
+    println(first.next())
+    println(second.next())
+    println(sequence.toList().joinToString())
+    println(longArrayOf().asSequence().iterator().hasNext())
+}
+
 private fun caseEdgeLongRangeFirstLastOrNull() {
     println((1L..5L).firstOrNull())
     println((1L..5L).lastOrNull())
     println((10L..1L).firstOrNull())
     println((10L..1L).lastOrNull())
+}
+
+private fun caseArrayIndexOfFirstShortCircuit() {
+    val maze=arrayOf(charArrayOf('S','.'));println(maze.indexOfFirst { 'S' in it })
+
+    val emptyCalls = intArrayOf(0)
+    val emptyIndex = emptyArray<Int>().indexOfFirst { emptyCalls[0]++; true }
+    println(emptyIndex)
+    println(emptyCalls[0])
+
+    val noMatchCalls = intArrayOf(0)
+    val noMatchIndex = arrayOf(1, 2, 3).indexOfFirst { noMatchCalls[0]++; it == 4 }
+    println(noMatchIndex)
+    println(noMatchCalls[0])
+
+    val firstCalls = intArrayOf(0)
+    val firstIndex = arrayOf(4, 5, 6).indexOfFirst { firstCalls[0]++; it == 4 }
+    println(firstIndex)
+    println(firstCalls[0])
+
+    val middleCalls = intArrayOf(0)
+    val middleIndex = arrayOf(4, 5, 6).indexOfFirst { middleCalls[0]++; it == 5 }
+    println(middleIndex)
+    println(middleCalls[0])
+
+    val lastCalls = intArrayOf(0)
+    val lastIndex = arrayOf(4, 5, 6).indexOfFirst { lastCalls[0]++; it == 6 }
+    println(lastIndex)
+    println(lastCalls[0])
+
+    val covariant: Array<out String> = arrayOf("a", "b")
+    println(covariant.indexOfFirst { it == "b" })
 }
 
 private fun caseEdgeProgressionConstructorsPureKotlin() {
@@ -4369,6 +5566,96 @@ private fun caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifac
     println((1..5).reduceIndexed { index, acc, value -> acc + index * value })
 }
 
+private fun caseUnsignedArrayByThrowing() {
+    println(ubyteArrayOf(250u, 2u, 3u).maxBy { it.toInt() % 2 })
+    println(ushortArrayOf(65000u, 1u, 2u).minBy { it.toInt() % 2 })
+    println(uintArrayOf(UInt.MAX_VALUE, 1u).maxBy { "tie" })
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u).minBy { 1 })
+    println(ubyteArrayOf(250u, 1u).minBy { it.toInt() })
+    println(ushortArrayOf(1u, 65535u).maxBy { it.toInt() })
+    println(uintArrayOf(1u, UInt.MAX_VALUE).minBy { if (it == UInt.MAX_VALUE) -0.0 else 0.0 })
+    println(ulongArrayOf(1u, ULong.MAX_VALUE).maxBy { if (it == ULong.MAX_VALUE) Double.NaN else 1.0 })
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u).minBy { if (it == ULong.MAX_VALUE) Float.NaN else 1.0f })
+
+    var calls = 0
+    println(ulongArrayOf(ULong.MAX_VALUE).maxBy { calls++; 0 })
+    try {
+        ulongArrayOf().minBy { calls++; 0 }
+        println("missing minBy exception")
+    } catch (e: NoSuchElementException) {
+        println("empty minBy: ${e.message}")
+    }
+    try {
+        uintArrayOf().maxBy { calls++; 0 }
+        println("missing maxBy exception")
+    } catch (e: NoSuchElementException) {
+        println("empty maxBy: ${e.message}")
+    }
+    println(calls)
+    try {
+        ulongArrayOf(1uL, 2uL).maxBy { if (it == 2uL) throw IllegalArgumentException("selector") else 0 }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    println(unsignedArrayByNonLocal())
+}
+
+private fun unsignedArrayByNonLocal(): String {
+    ulongArrayOf(1uL, 2uL).minBy { if (it == 2uL) return "nonlocal" else 0 }
+    return "missing nonlocal"
+}
+
+private class UnsignedExtremumKey(val rank: Int) : Comparable<UnsignedExtremumKey> {
+    override fun compareTo(other: UnsignedExtremumKey): Int = rank.compareTo(other.rank)
+}
+
+private fun caseUnsignedArrayByOrNull() {
+    println(ubyteArrayOf(1u, 250u, 2u).maxByOrNull { it.toInt() % 3 })
+    println(ushortArrayOf(1u, 65000u, 2u).minByOrNull { it.toInt() % 3 })
+    println(uintArrayOf(UInt.MAX_VALUE, 1u, 2u).maxByOrNull { "same" })
+    println(ulongArrayOf(ULong.MAX_VALUE, 1u, 9223372036854775808uL).minByOrNull { UnsignedExtremumKey(0) })
+    println(ubyteArrayOf(250u, 1u).minByOrNull { it.toInt() })
+    println(ushortArrayOf(1u, 65535u).maxByOrNull { it.toInt() })
+    println(uintArrayOf(1u, UInt.MAX_VALUE).minByOrNull { if (it == UInt.MAX_VALUE) "a" else "z" })
+    println(ulongArrayOf(1u, ULong.MAX_VALUE).maxByOrNull { UnsignedExtremumKey(if (it == ULong.MAX_VALUE) 2 else 1) })
+
+    var calls = 0
+    println(ulongArrayOf().maxByOrNull { calls++; 1 })
+    println(ulongArrayOf(ULong.MAX_VALUE).minByOrNull { calls++; 1 })
+    println(calls)
+    val source = ulongArrayOf(3u, 4u, 5u)
+    val events = StringBuilder()
+    val winner = source.maxByOrNull {
+        events.append(it.toString()).append(",")
+        if (it == 3uL) source[2] = ULong.MAX_VALUE
+        UnsignedExtremumKey(if (it == ULong.MAX_VALUE) 1 else 0)
+    }
+    println(winner)
+    println(events.toString())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeLastWhile() {
+    val visits = mutableListOf<UInt>()
+    val suffix: List<UInt> = uintArrayOf(3u, 1u, 2u, 4u).takeLastWhile(predicate = {
+        visits.add(it)
+        it > 1u
+    })
+    println(visits.joinToString())
+    println(suffix.joinToString())
+    println(ubyteArrayOf(1u, 255u).takeLastWhile { true }.joinToString())
+    println(ushortArrayOf(65535u).takeLastWhile { false }.size)
+    println(ulongArrayOf(0uL, ULong.MAX_VALUE).takeLastWhile { it != 0uL }.joinToString())
+    println(uintArrayOf().takeLastWhile { false }.size)
+    println(unsignedArrayTakeLastWhileNonLocal())
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedArrayTakeLastWhileNonLocal(): String {
+    uintArrayOf(1u).takeLastWhile { return "non-local" }
+    return "missed"
+}
+
 private fun readonlyVarargArraySearch(vararg values: String) {
     println(values.indexOf("present"))
     println(values.lastIndexOf("present"))
@@ -4379,9 +5666,46 @@ private fun readonlyVarargArraySearch(vararg values: String) {
     println(values.all { it == "present" })
 }
 
+private fun nativePrimitiveArrayFindExit(input: IntArray): Int {
+    input.find { if (it > 0) return it; false }
+    return -1
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun nativePrimitiveArrayFindLastExit(input: ULongArray): ULong? {
+    input.findLast { if (it > 0uL) return it; false }
+    return null
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayFindInlineReturns() {
+    println(nativePrimitiveArrayFindExit(intArrayOf(-4, 3, 7)))
+    println(nativePrimitiveArrayFindExit(intArrayOf(-4, 0)))
+    println(nativePrimitiveArrayFindLastExit(ulongArrayOf(1uL, ULong.MAX_VALUE, 0uL)))
+    println(nativePrimitiveArrayFindLastExit(ulongArrayOf(0uL)))
+}
+
+private fun caseNullableReferenceArrayEmptiness() {
+    fun summarize(value: Array<out Number>?) {
+        println(value.isNullOrEmpty().toString())
+        if (!value.isNullOrEmpty()) println(value.size.toString())
+    }
+    summarize(null)
+    summarize(emptyArray<Int>())
+    summarize(arrayOf(1, 2))
+}
+
 fun main() {
+    println("[unsigned_array_take_last_while]")
+    unsignedArrayTakeLastWhile()
+    println("[nullable_reference_array_emptiness]")
+    caseNullableReferenceArrayEmptiness()
     println("[readonly_vararg_array_search]")
     readonlyVarargArraySearch("present", "other", "present", "prefix")
+    println("[primitive_array_find_inline_returns]")
+    casePrimitiveArrayFindInlineReturns()
+    println("[array_index_of_first_short_circuit]")
+    caseArrayIndexOfFirstShortCircuit()
     println("[artifact_range_hof_reduce]")
     caseArtifactRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact()
     println("[bundled_unsigned_infix]")
@@ -4428,6 +5752,8 @@ fun main() {
     caseListSumOfWithUnsignedSelectorExecutesThroughBundledKotlin()
     println("[list_sum_on_non_int_element_types_executes_through_bundled_kotlin]")
     caseListSumOnNonIntElementTypesExecutesThroughBundledKotlin()
+    println("[unsigned_array_comparator_selector_extrema]")
+    caseUnsignedArrayComparatorSelectorExtrema()
     println("[unsigned_array_copy_conversions]")
     caseUnsignedArrayCopyConversions()
     println("[println_char_array_prints_contents]")
@@ -4484,6 +5810,8 @@ fun main() {
     caseEdgeArrayFirstNotNullOfOrNull()
     println("[edge_array_of_boxes_primitives]")
     caseEdgeArrayOfBoxesPrimitives()
+    println("[array_sequence_observes_array_changes]")
+    caseArraySequenceObservesArrayChanges()
     println("[edge_array_map_filter]")
     caseEdgeArrayMapFilter()
     println("[array_unzip_order_and_nullable_entries]")
@@ -4526,12 +5854,17 @@ fun main() {
     caseEdgeUnsignedPrimitiveArrayAsListView()
     println("[edge_unsigned_primitive_array_to_typed_array]")
     caseEdgeUnsignedPrimitiveArrayToTypedArray()
+    println("[unsigned_array_selector_sum]")
+    caseUnsignedArraySelectorSum()
     println("[unsigned_array_on_each]")
+    caseUnsignedArrayInlineContracts()
     caseUnsignedArrayOnEach()
     println("[edge_unsigned_primitive_array_copy_of_new_size_and_init]")
     caseEdgeUnsignedPrimitiveArrayCopyOfNewSizeAndInit()
     println("[edge_unsigned_primitive_array_copy_of_range_returns_unsigned_arrays]")
     caseEdgeUnsignedPrimitiveArrayCopyOfRangeReturnsUnsignedArrays()
+    println("[unsigned_array_flat_map_destinations]")
+    caseUnsignedArrayFlatMapDestinations()
     println("[unsigned_array_element_at_or_null]")
     caseUnsignedArrayElementAtOrNull()
     println("[edge_list_to_int_array_round_trip]")
@@ -4563,6 +5896,8 @@ fun main() {
     println("[edge_range_random_or_null_and_empty_exceptions]")
     caseEdgeRangeRandomOrNullAndEmptyExceptions()
 
+    println("[long_array_sequence_preserves_wide_elements]")
+    caseLongArraySequencePreservesWideElements()
     println("[edge_long_range_first_last_or_null]")
     caseEdgeLongRangeFirstLastOrNull()
     println("[edge_progression_constructors_pure_kotlin]")
@@ -4612,6 +5947,8 @@ fun main() {
     caseArrayJoinToStringEmpty()
     println("[list_array_join_to_string_edge_cases]")
     caseListArrayJoinToStringEdgeCases()
+    println("[unsigned_array_last_index_of]")
+    unsignedArrayLastIndexOf()
     println("[readonly_vararg_array_joining]")
     readonlyVarargArrayJoining("a", "bc", "def")
     println("[array_random_overloads]")
@@ -4622,6 +5959,8 @@ fun main() {
     unsignedArrayGroupBy()
     println("[covariant_array_view_stores]")
     caseCovariantArrayViewStores()
+    println("[unsigned_array_filter_destination]")
+    unsignedArrayFilterDestination()
     println("[int_array_join_to_string]")
     caseIntArrayJoinToString()
     println("[array_any_all_none_capturing_and_empty]")
@@ -4740,6 +6079,8 @@ fun main() {
     caseIntArraySequenceObservesWrites()
     println("[sequence_array_range_terminals]")
     caseSequenceArrayRangeTerminals()
+    println("[unsigned_array_selector_max_of]")
+    caseUnsignedArraySelectorMaxOf()
     println("[array_of_element_is_check]")
     caseArrayOfElementIsCheck()
     println("[array_of_indexed_assign_boxing]")
@@ -4768,10 +6109,17 @@ fun main() {
     caseUnsignedComparisonULongMaxValueBoundary()
     println("[UnsignedComparisonAndToStringUIntUnaffected]")
     caseUnsignedComparisonAndToStringUIntUnaffected()
+    println("[unsigned_array_nullable_selector_extrema]")
+    caseUnsignedArrayNullableSelectorExtrema()
     println("[unsigned_range_membership_operator]")
     caseUnsignedRangeMembershipOperator()
     println("[floating_point_range_membership_and_stringification]")
     caseFloatingPointRangeMembershipAndStringification()
+    println("[floating_point_range_endpoint_extensions]")
+    println((1.0..3.0).start())
+    println((1f..3f).endInclusive())
+    println("[inherited_iterator_erasure]")
+    caseInheritedIteratorErasure()
     println("[for_in_range_print_sequence]")
     caseForInRangePrintSequence()
     println("[range_long_min_erased_iteration]")
@@ -4794,11 +6142,19 @@ fun main() {
     println("[edge_random_next_int_range]")
     caseEdgeRandomNextIntRange()
 
+    println("[unsigned_array_selector_min_of]")
+    caseUnsignedArraySelectorMinOf()
     println("[unsigned_array_comparator_extrema]")
     caseUnsignedArrayComparatorExtrema()
     caseSeededAndEmptyRanges()
+    println("[unsigned_array_zip_arrays]")
+    caseUnsignedZipArrays()
     println("[seeded_range_random_and_random_or_null]")
     caseSeededRangeRandomAndRandomOrNull()
     caseVirtualDispatch()
+    println("[unsigned_array_by_throwing]")
+    caseUnsignedArrayByThrowing()
+    println("[unsigned_array_by_or_null]")
+    caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
 }
