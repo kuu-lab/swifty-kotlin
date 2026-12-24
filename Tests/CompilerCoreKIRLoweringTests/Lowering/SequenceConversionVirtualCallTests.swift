@@ -9,7 +9,8 @@ struct SequenceConversionVirtualCallTests {
         case map, filter, flatMap, flatMapIndexed
         case requireNoNulls, requireNoNullsWithoutTracking, asSequence
 
-        case chunked, chunkedExpandedTransform, unzip
+        case chunked, chunkedExpandedTransform, unzip, partition
+        case groupBy, associate, associateBy, associateWith
         case plus, plusCollection, plusElement, minus, minusElement
 
         var name: String {
@@ -25,7 +26,8 @@ struct SequenceConversionVirtualCallTests {
         var argumentCount: Int {
             switch self {
             case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed, .chunked,
-                 .plus, .plusCollection, .plusElement, .minus, .minusElement: 1
+                 .plus, .plusCollection, .plusElement, .minus, .minusElement, .partition,
+                 .groupBy, .associate, .associateBy, .associateWith: 1
             case .chunkedExpandedTransform: 3
             default: 0
             }
@@ -48,9 +50,12 @@ struct SequenceConversionVirtualCallTests {
         let result = arena.appendTemporary(type: nil)
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-        if shape == .asSequence || shape == .chunked || shape == .chunkedExpandedTransform || shape == .unzip {
+        switch shape {
+        case .asSequence, .chunked, .chunkedExpandedTransform, .unzip, .partition,
+             .groupBy, .associate, .associateBy, .associateWith:
             state.listExprIDs.insert(receiver.rawValue)
-        } else if shape != .requireNoNullsWithoutTracking {
+        case .requireNoNullsWithoutTracking: break
+        default:
             state.sequenceExprIDs.insert(receiver.rawValue)
         }
         let arguments = (0 ..< shape.argumentCount).map { _ in arena.appendTemporary(type: nil) }
