@@ -563,3 +563,59 @@ extension CollectionInferenceContractTests {
         #expect(averages == [sema.types.doubleType, sema.types.doubleType])
     }
 }
+
+extension CollectionInferenceContractTests {
+    @Test(arguments: ["Sequence", "Iterable", "Collection", "List", "Array"])
+    func associateWithRequiresADeclaration(_ receiver: String) throws {
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)<Int>) = s.associateWith { it }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateWith")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func lexicalAssociateWithKeepsItsOwnDefaultedSignature() throws {
+        let ctx = try semaContext(
+            from: """
+            package local
+            fun <T> Sequence<T>.associateWith(selector: (T) -> String = { "local" }): String = "local"
+            fun probe(s: Sequence<Int>): String = s.associateWith()
+            """,
+            includeStdlib: false
+        )
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let call = try #require(memberCallExprIDs(
+            named: "associateWith", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+        ).first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(callee.fqName == ctx.interner.internQualifiedName("local.associateWith"))
+        #expect(binding.parameterMapping.isEmpty)
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+    }
+}
+
+extension CollectionInferenceContractTests {
+    @Test(arguments: ["Sequence", "Collection", "List"], [false, true])
+    func associateByRequiresADeclaration(_ receiver: String, _ hasValueTransform: Bool) throws {
+        let call = hasValueTransform ? "s.associateBy({ it }, { it + 1 })" : "s.associateBy { it }"
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)<Int>) = \(call)",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateBy")],
+            includeStdlib: false
+        )
+    }
+}
+
+extension CollectionInferenceContractTests {
+    @Test(arguments: ["Sequence", "Collection", "List"])
+    func associateRequiresADeclaration(_ receiver: String) throws {
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)<Int>) = s.associate { it }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associate")],
+            includeStdlib: false
+        )
+    }
+}

@@ -45,4 +45,28 @@ struct ListSliceOverloadResolutionTests {
         }
         #expect(Set(names) == ["IntRange", "Iterable"])
     }
+
+    @Test(arguments: [
+        "fun invalid(list: List<Int>, indices: Iterable<Int>): List<Int> = list.slice(indices)",
+        "fun invalid(list: MutableList<Int>): List<Int> = list.slice(0..1)",
+        "fun invalid(list: List<Int>?, indices: Iterable<Int>): List<Int>? = list?.slice(indices)",
+    ])
+    func undeclaredSliceReportsAnUnresolvedMember(source: String) throws {
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
+    @Test
+    func lexicalListSliceStillResolvesWithoutStdlib() throws {
+        let ctx = try semaContext(from: ["""
+        fun List<Int>.slice(marker: String): String = marker
+        fun selected(list: List<Int>): String = list.slice(marker = "local")
+        """])
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("slice")
+        #expect(sema.bindings.callBindings.values.contains { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName == [name]
+        })
+    }
+
 }

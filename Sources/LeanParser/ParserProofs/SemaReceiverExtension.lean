@@ -21,7 +21,7 @@ def isKnownArrayMemberTag (tag : UInt8) : Bool :=
 def arrayMemberArityIsValid (tag argumentCount : UInt8) : Bool :=
   match tag with
   | 1 | 2 | 7 | 10 | 11 => argumentCount == 0
-  | 3 => argumentCount == 0 || argumentCount == 1
+  | 3 => argumentCount == 0
   | 4 => argumentCount == 2
   | 5 => argumentCount == 1 || argumentCount == 2 || argumentCount == 3 || argumentCount == 4
   | 6 | 8 | 9 => argumentCount == 1
