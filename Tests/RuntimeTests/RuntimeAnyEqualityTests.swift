@@ -65,6 +65,18 @@ private let runtimeAnyEntryEqualsOverride: @convention(c) (
         && kk_array_get(receiver, 1, nil) == entry.value ? 1 : 0
 }
 
+private let runtimeDeepStringThrowingOverride: KKFunctionEntryPoint1 = { receiver, outThrown in
+    _ = kk_array_set(receiver, 1, kk_array_get(receiver, 1, nil) + 1, nil)
+    outThrown?.pointee = kk_array_get(receiver, 0, nil)
+    return 0
+}
+
+private let runtimeDeepStringCountingOverride: KKFunctionEntryPoint1 = { receiver, outThrown in
+    outThrown?.pointee = 0
+    _ = kk_array_set(receiver, 1, kk_array_get(receiver, 1, nil) + 1, nil)
+    return kk_array_get(receiver, 0, nil)
+}
+
 private let runtimeCallableReferenceTarget: KKFunctionEntryPoint1 = { value, outThrown in
     outThrown?.pointee = 0
     return value
@@ -542,6 +554,44 @@ struct RuntimeAnyEqualityTests {
         let collisionSecond = runtimeMapEntryNew(key: registerRuntimeObject(RuntimeStringBox("BB")), value: 8)
         #expect(kk_any_hashCode(collisionFirst, 0) == kk_any_hashCode(collisionSecond, 0))
         #expect(RuntimeElementKey(value: collisionFirst).hashValue != RuntimeElementKey(value: collisionSecond).hashValue)
+    }
+
+    @Test
+    func testContentDeepStringPropagatesNestedOverrideWithoutRetry() {
+        let exception = kk_illegal_state_exception_new()
+        let throwing = kk_object_new(2, 0x51_31)
+        _ = kk_array_set(throwing, 0, exception, nil)
+        _ = kk_array_set(throwing, 1, 0, nil)
+        _ = kk_object_register_any_to_string(
+            throwing, unsafeBitCast(runtimeDeepStringThrowingOverride, to: Int.self)
+        )
+        let counting = kk_object_new(2, 0x51_32)
+        let text = registerRuntimeObject(RuntimeStringBox("element"))
+        _ = kk_array_set(counting, 0, text, nil)
+        _ = kk_array_set(counting, 1, 0, nil)
+        _ = kk_object_register_any_to_string(
+            counting, unsafeBitCast(runtimeDeepStringCountingOverride, to: Int.self)
+        )
+        let inner = kk_array_new(2)
+        _ = kk_array_set(inner, 0, throwing, nil)
+        _ = kk_array_set(inner, 1, counting, nil)
+        let outer = kk_array_new(1)
+        _ = kk_array_set(outer, 0, inner, nil)
+        var thrown = 123
+        _ = __kk_array_contentDeepToString(outer, &thrown)
+        #expect(thrown == exception)
+        #expect(kk_array_get(throwing, 1, nil) == 1)
+        #expect(kk_array_get(counting, 1, nil) == 0)
+        _ = kk_array_set(inner, 0, counting, nil)
+        #expect(extractString(from: __kk_array_contentDeepToString(outer, &thrown)) == "[[element, element]]")
+        #expect(thrown == 0)
+        #expect(kk_array_get(counting, 1, nil) == 2)
+        _ = kk_array_set(inner, 0, runtimeNullSentinelInt, nil)
+        #expect(extractString(from: __kk_array_contentDeepToString(outer, &thrown)) == "[[null, element]]")
+        #expect(thrown == 0)
+        #expect(kk_array_get(counting, 1, nil) == 3)
+        #expect(extractString(from: __kk_array_contentDeepToString(outer, nil)) == "[[null, element]]")
+        #expect(kk_array_get(counting, 1, nil) == 4)
     }
 
     @Test

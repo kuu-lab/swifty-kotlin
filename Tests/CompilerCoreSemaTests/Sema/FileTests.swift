@@ -80,12 +80,6 @@ struct FileInvariantSeparatorsPathTests {
 struct FileIsRootedTests {
     private static let fixture = SemaFixture(surface: "File.isRooted", includeStdlib: true)
 
-    private func sharedSema(
-        sourceLocation: Testing.SourceLocation = #_sourceLocation
-    ) throws -> (SemaModule, StringInterner) {
-        try Self.fixture.shared(sourceLocation: sourceLocation)
-    }
-
     private func makeSema(
         source: String = "fun noop() {}",
         sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -98,7 +92,7 @@ struct FileIsRootedTests {
     /// The accessor getter must share the same external link name so codegen
     /// can dispatch the property read through `kk_file_isRooted`.
     @Test func testFileIsRootedExtensionPropertyIsRegistered() throws {
-        let (sema, interner) = try sharedSema()
+        let (sema, interner) = try makeSema()
         let kotlinIOPkg = ["kotlin", "io"].map { interner.intern($0) }
         let javaIOPkg = ["java", "io"].map { interner.intern($0) }
         let fileSymbol = try #require(sema.symbols.lookup(

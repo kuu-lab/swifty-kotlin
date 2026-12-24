@@ -33,11 +33,27 @@ struct AbstractListOpenMemberTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil,
+                                             allowDefaultStdlibLibrary: false)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
             let ast = try #require(ctx.ast)
+            let collectionPkg = ["kotlin", "collections"].map(ctx.interner.intern)
+            for (name, variance) in [("AbstractCollection", TypeVariance.out), ("AbstractMutableCollection", .invariant),
+                                     ("AbstractList", .out), ("AbstractMutableList", .invariant)] {
+                let namePath = collectionPkg + [ctx.interner.intern(name)]
+                let nominal = try #require(sema.symbols.lookupNominal(fqName: namePath))
+                #expect(sema.symbols.isSourceBackedSymbol(nominal))
+                #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+                #expect(sema.types.nominalTypeParameterVariances(for: nominal) == [variance])
+                let constructors = sema.symbols.lookupAll(fqName: namePath + [ctx.interner.intern("<init>")])
+                    .filter { sema.symbols.symbol($0)?.kind == .constructor }
+                let ctor = try #require(constructors.first)
+                #expect(constructors.count == 1)
+                #expect(sema.symbols.isSourceBackedSymbol(ctor))
+                #expect(sema.symbols.symbol(ctor)?.visibility == .protected)
+            }
             let fqName = ["kotlin", "collections", "AbstractList"].map(ctx.interner.intern)
             let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
             let listFQName = ["kotlin", "collections", "List"].map(ctx.interner.intern)
@@ -135,6 +151,34 @@ struct AbstractDoubleTimeSourceConstructorTests {
         #expect(signature.receiverType == ownerType)
         #expect(signature.parameterTypes == [durationUnitType])
         #expect(signature.returnType == ownerType)
+        // TimeSources.kt supplies these concrete/abstract library types. The
+        // ordinary declarations, rather than invented shells, own their hierarchy.
+        let comparableMarksName = ["kotlin", "time", "TimeSource", "WithComparableMarks"].map(ctx.interner.intern)
+        let comparableMarks = try #require(sema.symbols.lookup(fqName: comparableMarksName))
+        let longSource = try #require(sema.symbols.lookup(fqName: kotlinTime + [ctx.interner.intern("AbstractLongTimeSource")]))
+        let testSource = try #require(sema.symbols.lookup(fqName: kotlinTime + [ctx.interner.intern("TestTimeSource")]))
+        for (nominal, parent) in [(ownerSymbol, comparableMarks), (longSource, comparableMarks), (testSource, longSource)] {
+            #expect(sema.symbols.isSourceBackedSymbol(nominal))
+            #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+            #expect(sema.symbols.directSupertypes(for: nominal).contains(parent))
+        }
+    }
+
+    @Test
+    func noStdlibDoesNotInventConcreteTimeSources() throws {
+        let ctx = makeContextFromSource("""
+        import kotlin.time.AbstractDoubleTimeSource
+        import kotlin.time.AbstractLongTimeSource
+        import kotlin.time.TestTimeSource
+
+        fun probe(a: AbstractDoubleTimeSource, b: AbstractLongTimeSource, c: TestTimeSource) {}
+        """)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        for name in ["AbstractDoubleTimeSource", "AbstractLongTimeSource", "TestTimeSource"] {
+            #expect(sema.symbols.lookupAll(fqName: ["kotlin", "time", name].map(ctx.interner.intern)).isEmpty)
+        }
     }
 }
 
