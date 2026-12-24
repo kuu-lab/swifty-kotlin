@@ -40,6 +40,13 @@ extension CallTypeChecker {
         }
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
+        // A nominal Sequence has an ordinary requireNoNulls declaration.
+        // Do not synthesize a narrowed Sequence when that declaration is absent
+        // or inapplicable. Keep the separate synthetic-marker and Iterable
+        // compatibility paths until their receiver representation is migrated.
+        if calleeName == knownNames.requireNoNulls, receiverClassifier.isSequenceLikeType(receiverType) {
+            return nil
+        }
         // A nominal member with a value parameter is not a callback target.
         // When the callable argument has an ordinary extension candidate, let
         // overload resolution handle its scope, labels and expected type before

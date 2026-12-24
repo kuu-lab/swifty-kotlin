@@ -1,3 +1,5 @@
+import RuntimeABI
+
 extension CallLowerer {
     func runtimeCallableInvokeCallee(
         callableValueCallBinding: CallableValueCallBinding?,
@@ -24,16 +26,10 @@ extension CallLowerer {
         return interner.intern(runtimeName)
     }
 
-    private static let thrownChannelCalleeNames: Set<String> = [
-        "kk_runtime_result_get_or_else",
-        "kk_runtime_result_get_or_throw",
-        "kk_runtime_result_map",
-        "kk_runtime_result_fold",
-        "kk_runtime_result_on_success",
-        "kk_runtime_result_on_failure",
-        "kk_runtime_result_recover",
-        "kk_runtime_result_recover_catching",
-        "kk_runtime_result_run_catching",
+    // Legacy call routes that materialize an explicit KIR thrown-result slot.
+    // Other registered throwing calls can still propagate via their implicit
+    // channel; ABI throwability alone must not opt them into this routing.
+    private static let legacyExplicitThrownChannelRoutes: Set<String> = [
         "__kk_channel_result_get_or_throw",
         "__kk_synchronized",
         "__kk_cancellable_continuation_resume",
@@ -78,7 +74,11 @@ extension CallLowerer {
         "__kk_regex_replace_lambda",
         "__kk_sequence_builder_yieldAll_checked",
         "kk_sequence_elementAt",
+        "kk_sequence_toMutableList",
+        "kk_sequence_unzip",
         "kk_iterable_iterator",
+        "__kk_collection_toList",
+        "__kk_collection_toTypedArray",
         // KUU-1404: channel send/receive surface terminal status
         // (closed/cancelled) through the outThrown channel as Kotlin
         // exceptions (ClosedSendChannelException /
@@ -141,6 +141,20 @@ extension CallLowerer {
         // through the outThrown channel.
         "__kk_throwable_initCause",
     ]
+
+    private static let thrownChannelCalleeNames: Set<String> = {
+        // Result's complete runtime family already shares the explicit channel
+        // route. Derive its membership and ABI facts from the registry instead
+        // of maintaining a second list of Result bridge spellings.
+        let resultNames = RuntimeABISpec.resultFunctions.lazy.filter {
+            $0.isThrowing && $0.parameters.last?.isThrownResult == true
+        }.map(\.name)
+        let legacyNames = legacyExplicitThrownChannelRoutes.lazy.filter { name in
+            guard let spec = RuntimeABISpec.byName[name] else { return false }
+            return spec.isThrowing && spec.parameters.last?.isThrownResult == true
+        }
+        return Set(resultNames).union(legacyNames)
+    }()
 
     private static let nonRethrowingThrownChannelCalleeNames: Set<String> = [
         "kk_runtime_result_recover_catching",

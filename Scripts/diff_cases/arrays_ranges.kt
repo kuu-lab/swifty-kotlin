@@ -13,6 +13,19 @@ fun defaultStep(): Int {
     return 2
 }
 
+private fun caseArrayRequireNoNulls() {
+    val nullable: Array<Int?> = arrayOf(1, 2)
+    val nonNull: Array<Int> = nullable.requireNoNulls()
+    println(nonNull.contentToString())
+
+    try {
+        arrayOf<Int?>(1, null).requireNoNulls()
+        println("unexpected")
+    } catch (e: IllegalArgumentException) {
+        println("null rejected")
+    }
+}
+
 class Counter(val value: Int)
 operator fun Counter.inc(step: Int = defaultStep()): Counter = Counter(value + step)
 operator fun Counter.dec(step: Int = defaultStep()): Counter = Counter(value - step)
@@ -3074,6 +3087,33 @@ private fun caseEdgePrimitiveArrayFactoryVsZeroInit() {
     println(zeroInit[4])
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseSourceBackedPrimitiveArrayFactoryVarargs() {
+    val none = doubleArrayOf()
+    val single = doubleArrayOf(-1.5)
+    val multiple = doubleArrayOf(1.25, -2.5)
+    val spread = doubleArrayOf(*multiple)
+    val mixed = doubleArrayOf(3.5, *multiple, 4.5)
+    println(none.size)
+    println(if (single.size == 1 && single[0] == -1.5) 1 else 0)
+    println(if (multiple.size == 2 && multiple[0] == 1.25 && multiple[1] == -2.5) 1 else 0)
+    multiple[0] = 9.0
+    println(if (spread.size == 2 && spread[0] == 1.25 && spread[1] == -2.5) 1 else 0)
+    println(if (mixed.size == 4 && mixed[0] == 3.5 && mixed[1] == 1.25 && mixed[2] == -2.5 && mixed[3] == 4.5) 1 else 0)
+
+    val unsignedNone = uintArrayOf()
+    val unsignedSingle = uintArrayOf(4294967295u)
+    val unsignedMultiple = uintArrayOf(1u, 4294967294u)
+    val unsignedSpread = uintArrayOf(*unsignedMultiple)
+    val unsignedMixed = uintArrayOf(2u, *unsignedMultiple, 3u)
+    println(unsignedNone.size)
+    println(if (unsignedSingle.size == 1 && unsignedSingle[0] == 4294967295u) 1 else 0)
+    println(if (unsignedMultiple.size == 2 && unsignedMultiple[0] == 1u && unsignedMultiple[1] == 4294967294u) 1 else 0)
+    unsignedMultiple[0] = 7u
+    println(if (unsignedSpread.size == 2 && unsignedSpread[0] == 1u && unsignedSpread[1] == 4294967294u) 1 else 0)
+    println(if (unsignedMixed.size == 4 && unsignedMixed[0] == 2u && unsignedMixed[1] == 1u && unsignedMixed[2] == 4294967294u && unsignedMixed[3] == 3u) 1 else 0)
+}
+
 private fun caseEdgePrimitiveArrayMultipleTypes() {
     val shorts = shortArrayOf(10, 20, 30)
     println(shorts.size)
@@ -6080,6 +6120,8 @@ private fun caseArrayGroupByTo() {
 }
 
 fun main() {
+    println("[array_require_no_nulls]")
+    caseArrayRequireNoNulls()
     println("[array_group_by_to]")
     caseArrayGroupByTo()
     println("[stdlib_ksp848_floatarray_constructor]")
@@ -6169,6 +6211,8 @@ fun main() {
     caseEdgePrimitiveArraySizeZero()
     println("[edge_primitive_array_factory_vs_zero_init]")
     caseEdgePrimitiveArrayFactoryVsZeroInit()
+    println("[source_backed_primitive_array_factory_varargs]")
+    caseSourceBackedPrimitiveArrayFactoryVarargs()
     println("[edge_primitive_array_multiple_types]")
     caseEdgePrimitiveArrayMultipleTypes()
     println("[edge_uint_array_factory_and_access]")

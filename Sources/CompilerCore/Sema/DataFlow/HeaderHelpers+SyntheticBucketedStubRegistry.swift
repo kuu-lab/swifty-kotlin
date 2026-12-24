@@ -46,7 +46,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 interner: interner,
                 bundledIndex: context.bundledIndex,
                 importedStdlibTopLevelFunctionExtension: context.importedStdlibTopLevelFunctionExtension,
-                skipStats: context.skipStats
+                skipStats: context.skipStats,
+                isJVMTarget: context.isJVMTarget
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "KClassBootstrapProperties") { phase, symbols, types, interner, context in

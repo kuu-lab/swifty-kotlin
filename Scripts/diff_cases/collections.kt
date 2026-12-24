@@ -8,6 +8,54 @@ fun caseBuilderMutation(): String {
     return changed.joinToString(",")
 }
 
+// KUU-1893: preserve a private nested Set element through both predicate lambdas.
+class MigratedFoldSolver {
+    private data class Range(val start: Long) {
+        operator fun contains(n: Long) = n == start
+        fun translate(n: Long) = n + 10L
+    }
+
+    private val maps = listOf(setOf(Range(3L)))
+
+    fun solve(): Long = maps.fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+
+    fun empty(): Long = listOf(emptySet<Range>()).fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+
+    fun missing(): Long = maps.fold(4L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+
+    fun chained(): Long = listOf(setOf(Range(3L)), setOf(Range(13L))).fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+}
+
+private data class MigratedFoldTopLevelRange(val start: Long) {
+    operator fun contains(n: Long) = n == start
+    fun translate(n: Long) = n + 10L
+}
+
+class MigratedFoldTopLevelSolver {
+    private val maps = listOf(setOf(MigratedFoldTopLevelRange(3L)))
+
+    fun solve(): Long = maps.fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+}
+
+private fun casePrivateNestedContainsInFold() {
+    val solver = MigratedFoldSolver()
+    println(solver.solve())
+    println(MigratedFoldTopLevelSolver().solve())
+    println(solver.empty())
+    println(solver.missing())
+    println(solver.chained())
+}
+
 fun caseGenericCollectionHof(): String {
     val grouped = listOf("a1", "b2", "a3", "b4").groupBy { it.first() }
     return grouped.mapValues { (_, values) -> values.map { it.last().digitToInt() }.sum() }
@@ -4485,6 +4533,24 @@ private fun caseDeclaredMapGetOrPut() {
     println(lexicalMutableMapGetOrPutControl(input))
 }
 
+private fun lexicalMutableMapPutAllControl(source: MutableMap<Number, Any?>): String {
+    fun MutableMap<Number, Any?>.putAll(marker: String): String = marker + size
+    return source.putAll("local")
+}
+
+private fun caseDeclaredMapPutAll() {
+    val input = linkedMapOf<Number, Any?>(7 to "seven", 2 to null)
+    val projected: MutableMap<in Int, in String?> = input
+    projected.putAll(from = mapOf(2 to "updated", 9 to "nine"))
+    projected.putAll(pairs = listOf(5 to "five", 7 to "changed"))
+    projected.putAll(pairs = sequenceOf(8 to null))
+    projected.putAll(pairs = arrayOf(3 to "three"))
+    val optional: MutableMap<in Int, in String?>? = null
+    println(optional?.putAll(pairs = listOf(13 to "irrelevant")))
+    println(input.entries.map { "${it.key}:${it.value}" })
+    println(lexicalMutableMapPutAllControl(input))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -5373,6 +5439,45 @@ private class BridgeFixtureCustomMutableList : AbstractMutableList<Int>() {
     override fun set(index: Int, element: Int): Int = backing.set(index, element)
     override fun add(index: Int, element: Int) { backing.add(index, element) }
     override fun removeAt(index: Int): Int = backing.removeAt(index)
+}
+
+// KUU-1312: Check both inferred and erased view types.
+private fun checkView(value: Any) {
+    println(value is MutableList<*>)
+    println(value is RandomAccess)
+    println(value is List<*>)
+    println(value is Collection<*>)
+    println(value is Iterable<*>)
+    println(value is ArrayList<*>)
+}
+
+private fun caseListViewConformance() {
+    val list = mutableListOf(1, 2, 3, 4)
+    val sub = list.subList(1, 3)
+    println(sub is MutableList<*>)
+    println(sub is RandomAccess)
+    checkView(sub)
+    checkView(sub.subList(0, 1))
+    sub[0] = 20
+    ((sub as Any) as MutableList<Int>).add(30)
+    println(list)
+    val reversed = list.asReversed()
+    println(reversed is MutableList<*>)
+    println(reversed is RandomAccess)
+    checkView(reversed)
+    checkView(reversed.subList(0, 1))
+    val mutableReversed = (reversed as Any) as MutableList<Int>
+    mutableReversed[0] = 40
+    reversed.add(0, 50)
+    println(list)
+    val readOnly: List<Int> = list
+    checkView(readOnly.asReversed())
+    checkView(readOnly.subList(0, 1))
+    val deque = ArrayDeque<Int>()
+    deque.add(1)
+    deque.add(2)
+    checkView(deque.subList(0, 1))
+    checkView(deque.asReversed())
 }
 
 private fun caseMutableListSubListPreservesSourceView() {
@@ -6760,6 +6865,8 @@ private fun caseDeclaredSetIterator() {
 }
 
 fun main() {
+    println("[private_nested_contains_fold]")
+    casePrivateNestedContainsInFold()
     println("[migrated_deferred_stdlib_inline]")
     caseMigratedDeferredStdlibInline()
 
@@ -7398,6 +7505,8 @@ fun main() {
     caseDeclaredMapGetOrElse()
     println("[declared_map_get_or_put]")
     caseDeclaredMapGetOrPut()
+    println("[declared_map_put_all]")
+    caseDeclaredMapPutAll()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
@@ -7523,6 +7632,8 @@ fun main() {
     caseMutableListMutationDispatch()
     println("[mutable_list_sub_list_preserves_source_view]")
     caseMutableListSubListPreservesSourceView()
+    println("[list_view_conformance]")
+    caseListViewConformance()
     println("[stdlib_kotlin_collections_n_List_interface]")
     case_stdlib_kotlin_collections_n_List_interface()
     println("[MutableCollectionEdgeCases]")

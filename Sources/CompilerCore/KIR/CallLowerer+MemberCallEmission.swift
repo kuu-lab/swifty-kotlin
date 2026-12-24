@@ -1066,11 +1066,14 @@ extension CallLowerer {
         }
         if loweredCalleeText == "kk_worker_execute_after",
            finalArguments.count == 3,
-           sourceArgExprs.count == 2
+           sourceArgExprs.count == 2,
+           let operation = workerExecuteAfterOperationExpr(
+               sourceArgExprs: sourceArgExprs, callBinding: callBinding
+           )
         {
             let operationArgs = makeClosureThunkExpandedArguments(
                 loweredArgID: finalArguments[2],
-                argExprID: sourceArgExprs[1],
+                argExprID: operation,
                 sema: sema,
                 arena: arena,
                 interner: interner,
