@@ -553,8 +553,20 @@ extension CallTypeChecker {
               receiver.args.count == 1, owner.fqName == sequenceFQName,
               let actual = sema.bindings.exprType(for: argExpr),
               case let .functionType(transform) = sema.types.kind(of: sema.types.makeNonNullable(actual)),
-              resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName == sequenceFQName
+              let actualReturn = resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName
         else { return false }
+        let iterableFQName = [interner.intern("kotlin"), interner.intern("collections"), interner.intern("Iterable")]
+        let listFQName = [interner.intern("kotlin"), interner.intern("collections"), interner.intern("List")]
+        let requiredReturn: [InternedString]
+        switch actualReturn {
+        case sequenceFQName:
+            requiredReturn = sequenceFQName
+        case iterableFQName, listFQName:
+            // List extends Collection/Iterable.
+            requiredReturn = iterableFQName
+        default:
+            return false
+        }
         return sema.symbols.lookupAll(fqName: Array(sequenceFQName.dropLast()) + [calleeName]).contains { candidate in
             guard sema.symbols.isSourceBackedSymbol(candidate),
                   !sema.symbols.isSyntheticStubSymbol(candidate),
@@ -564,7 +576,7 @@ extension CallTypeChecker {
                   signature.parameterTypes.count == 1,
                   case let .functionType(parameter) = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
-            return resolveClassTypeSymbol(parameter.returnType, sema: sema)?.symbol.fqName == sequenceFQName
+            return resolveClassTypeSymbol(parameter.returnType, sema: sema)?.symbol.fqName == requiredReturn
         }
     }
 
