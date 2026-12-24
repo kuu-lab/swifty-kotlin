@@ -42,6 +42,7 @@
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/collections/ArrayMapIndexedNotNull.kt",
     "kotlin/time/DurationEncoding.kt",
+    "kotlin/collections/ArrayAllEqual.kt",
     "kotlin/time/DurationUnit.kt",
     "kotlin/collections/ArraySetAlgebra.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
@@ -781,6 +782,14 @@
       "virtualPath": "<kswiftk-jvm>/m20-iterable-search.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayAllEqual.kt",
+      "virtualPath": "<kswiftk-jvm>/array-all-equal-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/CollectionNullableEnds.kt",
