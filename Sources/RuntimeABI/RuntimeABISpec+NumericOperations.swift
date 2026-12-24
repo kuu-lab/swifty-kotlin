@@ -89,7 +89,7 @@ private let charABI = RuntimeABISectionBuilder("Char")
 
 public extension RuntimeABISpec {
     static let charFunctions: [RuntimeABIFunctionSpec] = [
-        charABI.th("__kk_char_rangeTo", "startValue endValue"),
+        charABI.nt("__kk_char_rangeTo", "startValue endValue"),
         charABI.nt("kk_char_compareTo", "lhsRaw rhsRaw"),
         charABI.nt("__kk_char_unicode_category", "code"),
         charABI.th("__kk_char_is_uppercase", "code"),
@@ -459,13 +459,13 @@ public extension RuntimeABISpec {
         rangeABI.th("__kk_long_range_map", "rangeRaw fnPtr closureRaw outThrown"),
         rangeABI.th("__kk_long_range_random", "rangeRaw outThrown"),
         rangeABI.th("__kk_long_range_random_random", "rangeRaw randomRaw outThrown"),
-        rangeABI.th("__kk_uint_rangeTo", "lhs rhs"),
+        rangeABI.nt("__kk_uint_rangeTo", "lhs rhs"),
         rangeABI.nt("__kk_uint_downTo", "lhs rhs"),
         rangeABI.nt("__kk_uint_step", "rangeRaw stepValue"),
         rangeABI.nt("__kk_uint_range_iterator", "rangeRaw"),
         rangeABI.nt("__kk_uint_range_hasNext", "iterRaw"),
         rangeABI.nt("__kk_uint_range_next", "iterRaw"),
-        rangeABI.th("__kk_ulong_rangeTo", "lhs rhs"),
+        rangeABI.nt("__kk_ulong_rangeTo", "lhs rhs"),
         rangeABI.nt("__kk_ulong_downTo", "lhs rhs"),
         rangeABI.nt("__kk_ulong_step", "rangeRaw stepValue"),
         rangeABI.th("__kk_char_range_step", "rangeRaw stepVal outThrown"),
@@ -509,7 +509,7 @@ public extension RuntimeABISpec {
         rangeABI.th("__kk_uint_range_windowed", "rangeRaw size step partialWindows outThrown"),
         rangeABI.th("__kk_ulong_range_first_orThrow", "rangeRaw outThrown"),
         rangeABI.th("__kk_ulong_range_last_orThrow", "rangeRaw outThrown"),
-        rangeABI.th("__kk_ulong_range_step", "rangeRaw"),
+        rangeABI.nt("__kk_ulong_range_step", "rangeRaw"),
         rangeABI.th("__kk_ulong_range_forEach", "rangeRaw lambdaRaw captureRaw outThrown"),
         rangeABI.th("__kk_ulong_range_randomOrNull", "rangeRaw"),
         rangeABI.th("__kk_ulong_range_randomOrNull_random", "rangeRaw randomRaw"),

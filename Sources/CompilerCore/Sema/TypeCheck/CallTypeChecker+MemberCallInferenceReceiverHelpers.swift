@@ -671,24 +671,6 @@ extension CallTypeChecker {
         }
 
         switch calleeName {
-        case knownNames.toList:
-            guard args.isEmpty else {
-                return nil
-            }
-            let listSymbol = sema.symbols.lookupByShortName(ctx.interner.intern("List")).first
-            let resultType: TypeID = if let listSymbol {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(receiverElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
         case knownNames.first:
             guard args.isEmpty else {
                 return nil
@@ -851,21 +833,6 @@ extension CallTypeChecker {
         }
         return symbol.fqName.count >= 2
             && symbol.fqName.last! == knownNames.file
-            && symbol.fqName[symbol.fqName.count - 2] == knownNames.io
-    }
-
-    func isBufferedReaderType(
-        _ receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        let knownNames = KnownCompilerNames(interner: interner)
-        let nonNullType = sema.types.makeNonNullable(receiverType)
-        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
-            return false
-        }
-        return symbol.fqName.count >= 2
-            && symbol.fqName.last! == knownNames.bufferedReader
             && symbol.fqName[symbol.fqName.count - 2] == knownNames.io
     }
 

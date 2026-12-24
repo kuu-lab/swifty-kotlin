@@ -1464,6 +1464,24 @@ private fun caseMigratedScopeCallbackPriority() {
 }
 
 
+fun migratedOuterLocalCaptureBox(): String {
+    var s: Any? = null
+    var log = ""
+    for (t in arrayOf("1", "2", "3")) {
+        class C {
+            inner class D {
+                fun foo() = t
+            }
+        }
+        if (s == null) s = C()
+        log += (s as C).D().foo()
+    }
+    return log
+}
+private fun caseMigratedOuterLocalCapture() { print(migratedOuterLocalCaptureBox()) }
+
+
+
 var events = ""
 var getters = 0
 class MigratedDirectExtensionHolder(var seed: Int)
@@ -1537,6 +1555,9 @@ private fun caseMigratedDirectExtensionCallback() {
 fun main() {
     println("[migrated_direct_extension_callback]")
     caseMigratedDirectExtensionCallback()
+    println("[migrated_outer_local_capture]")
+    caseMigratedOuterLocalCapture()
+    println()
     println("[scopePriority_any]")
     caseMigratedScopePriorityAny()
     println("[scopePriority_sam]")
