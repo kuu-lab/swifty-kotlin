@@ -1,7 +1,182 @@
 @testable import CompilerCore
-import Foundation
-import Testing
 @testable import CompilerTestSupport
+import Testing
+import Foundation
+
+@Suite
+struct AnnotationArgumentLeanTests {
+    @Test(arguments: [
+        (#"@Marker("" + "a+b" + "") class Subject"#, [#""\u0061\u002b\u0062""#]),
+        (#"@Marker(`message` = $$"a$x" + $$$"""b\q""") class Subject"#,
+         [#"message="\u0061\u0024\u0078\u0062\u005c\u0071""#]),
+        ("@Marker(\"\"\"A\r\nB\r\"\"\" + \"C\\t\") class Subject",
+         [#""\u0041\u000a\u0042\u000a\u0043\u0009""#]),
+        (#"@Marker(message = "\uD800" + "\uDC00" + "\uDFFF") class Subject"#,
+         [#"message="\ud800\udc00\udfff""#]),
+        (#"@Marker("a" +, $$"value $$name" + "!", ("b" + "c")) class Subject"#,
+         [#""a"+"#, #"$$"value $$name"+"!""#, #"("b"+"c")"#]),
+        (#"@Marker(, ], }, discarded < 1, last, ) class Subject"#,
+         ["]", "}", "discarded<1", "last"]),
+        ("@Marker([incomplete, second) class Subject", ["[incomplete,second"]),
+    ])
+    func annotationArgumentsAndClosingPosition(source: String, expected: [String]) throws {
+        let (tokens, interner, diagnostics) = lex(source)
+        #expect(!diagnostics.hasError)
+        try checkAnnotation(tokens, interner: interner, arguments: expected)
+    }
+
+    @Test
+    func nestedRangesAndSeparatorsAcrossChunks() throws {
+        let nested = Array(repeating: "call([a,b],{a,b->a})", count: 11).joined(separator: ",")
+        let first = "nested=outer(\(nested))"
+        let arguments = [first] + (0 ..< 40).map { "value\($0)" }
+        let (tokens, interner, diagnostics) = lex("@Marker(\(arguments.joined(separator: ", ")),,) class Subject")
+        #expect(!diagnostics.hasError)
+        try checkAnnotation(tokens, interner: interner, arguments: arguments)
+    }
+
+    @Test(arguments: [
+        (#"@Marker("x" + "y", pending"#, [#""\u0078\u0079""#]),
+        ("@Marker(pending", []),
+        ("@Marker(", []),
+    ])
+    func unterminatedArgumentsConsumeInputAndKeepOnlyCompletedRanges(source: String, expected: [String]) throws {
+        let (tokens, interner, _) = lex(source)
+        let parsed = try #require(AnnotationParsingSupport.parseAnnotation(
+            from: tokens, start: 0, interner: interner, allowUseSiteTarget: true
+        ))
+        #expect(parsed.nextIndex == tokens.endIndex)
+        #expect(parsed.annotation.arguments == expected)
+        #expect(parsed.annotation.constructionTokens == Array(tokens.dropFirst()))
+    }
+
+    @Test
+    func mismatchedMultiDollarQuotesPreserveLiteralTokenText() throws {
+        let (original, interner, diagnostics) = lex(#"@Marker($$"left" + "right", tail) class Subject"#)
+        #expect(!diagnostics.hasError)
+        var tokens = original
+        let quote = try #require(tokens.lastIndex { $0.kind == .multiDollarStringQuote(dollarCount: 2) })
+        tokens[quote] = Token(kind: .multiDollarStringQuote(dollarCount: 3), range: tokens[quote].range)
+        try checkAnnotation(tokens, interner: interner, arguments: [#"$$"left"+"right""#, "tail"])
+    }
+
+    @Test
+    func missingTokensPreserveArgumentTextAndClosingPosition() throws {
+        let (original, interner, _) = lex(#"@Marker("left" + "right", tail) class Subject"#)
+        var tokens = original
+        let plus = try #require(tokens.firstIndex { $0.kind == .symbol(.plus) })
+        tokens[plus] = Token(kind: .missing(expected: .symbol(.plus)), range: tokens[plus].range)
+        let missingText = "<missing:\(TokenKind.symbol(.plus))>"
+        try checkAnnotation(tokens, interner: interner, arguments: ["\"left\"\(missingText)\"right\"", "tail"])
+    }
+
+    private func checkAnnotation(_ tokens: [Token], interner: StringInterner, arguments: [String]) throws {
+        let next = try #require(tokens.firstIndex { $0.kind == .keyword(.class) })
+        let parsed = try #require(AnnotationParsingSupport.parseAnnotation(
+            from: tokens, start: 0, interner: interner, allowUseSiteTarget: true
+        ))
+        #expect(parsed.nextIndex == next)
+        #expect(parsed.annotation.arguments == arguments)
+        #expect(parsed.annotation.constructionTokens == Array(tokens[1 ..< next]))
+    }
+}
+
+@Suite
+struct AnnotationArgumentListLeanTests {
+    @Test
+    func typeAnnotationsWithNewlinesAndCommentsPassFrontendValidation() throws {
+        let (_, ctx) = try buildASTModule(
+            from: """
+            annotation class Marker
+            typealias AfterNewline = @Marker
+                (() -> Unit)?
+            typealias AfterComment = @Marker/* gap */(name: Int) -> Unit
+            """,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+    }
+
+    @Test(arguments: [
+        "@Marker (value: Int) -> Unit",
+        "@Marker ((Int) -> Int)?",
+        "@Marker(val value: Int)",
+        "@Marker (var value: Int)",
+        "@Marker (val",
+        "@Marker(var",
+        "@Marker (>() -> Unit)",
+    ])
+    func typeAnnotationLeavesOpeningParenForTypeParser(_ source: String) throws {
+        let parsed = try parseAnnotation(source, typeContext: true)
+        #expect(parsed.nextIndex == 2)
+        #expect(parsed.annotation.constructionTokens?.count == 1)
+        #expect(parsed.annotation.arguments.isEmpty)
+    }
+
+    @Test(arguments: [
+        ("@Marker((Int) -> Int)", "?"),
+        ("@Marker(value: Int)", " -> Unit"),
+        ("@Marker (List<() -> Unit>)", " Int"),
+        ("@Marker ({ value -> value })", " Int"),
+        ("@Marker ([value -> value])", " Int"),
+        (#"@Marker ("${value -> value}")"#, " Int"),
+        ("@Marker (() -> Unit", ""),
+        ("@Marker (", ""),
+    ])
+    func typeAnnotationConsumesArgumentListAndKeepsItsEnd(_ annotation: String, trailing: String) throws {
+        let (tokens, interner, _) = lex(annotation + trailing)
+        let parsed = try #require(AnnotationParsingSupport.parseAnnotation(
+            from: Array(tokens.dropLast()), start: 0, interner: interner,
+            allowUseSiteTarget: false, typeContext: true
+        ))
+        let constructionTokens = try #require(parsed.annotation.constructionTokens)
+        #expect(constructionTokens.dropFirst().first?.kind == .symbol(.lParen))
+        #expect(parsed.nextIndex == tokens.count - lex(trailing).tokens.count)
+        #expect(parsed.nextIndex == 1 + constructionTokens.count)
+    }
+
+    @Test(arguments: [
+        ("@Marker (value: Int) -> Unit", 1),
+        ("@Marker(val value: Int)", 1),
+        ("@Marker (var value: Int)", 1),
+        ("@Marker ((Int) -> Int)?", 1),
+    ])
+    func declarationAnnotationConsumesTheSameGroup(_ source: String, argumentCount: Int) throws {
+        let parsed = try parseAnnotation(source, typeContext: false)
+        #expect(parsed.nextIndex > 2)
+        #expect(parsed.annotation.arguments.count == argumentCount)
+    }
+
+    @Test
+    func typeAnnotationCarriesDepthAndLookaheadAcrossBatches() throws {
+        let parameters = Array(repeating: "Int", count: 32).joined(separator: ", ")
+        let trailingArrow = try parseAnnotation("@Marker (\(parameters)) -> Unit", typeContext: true)
+        #expect(trailingArrow.nextIndex == 2)
+
+        let enclosedArrow = try parseAnnotation("@Marker (() -> \(parameters)) Int", typeContext: true)
+        #expect(enclosedArrow.nextIndex == 2)
+
+        let withTypeArgument = "@Marker (List<\(parameters), () -> Unit>) Int"
+        let shieldedArrow = try parseAnnotation(withTypeArgument, typeContext: true)
+        #expect(shieldedArrow.nextIndex == lex(withTypeArgument).tokens.count - 2)
+
+        let incomplete = try parseAnnotation("@Marker (() -> \(parameters)", typeContext: true)
+        #expect(incomplete.annotation.constructionTokens?.last?.kind == .eof)
+        #expect(incomplete.nextIndex > 64)
+    }
+
+    private func parseAnnotation(
+        _ source: String, typeContext: Bool
+    ) throws -> AnnotationParsingSupport.ParsedAnnotation {
+        let (tokens, interner, diagnostics) = lex(source)
+        #expect(!diagnostics.hasError)
+        return try #require(AnnotationParsingSupport.parseAnnotation(
+            from: tokens, start: 0, interner: interner, allowUseSiteTarget: false, typeContext: typeContext
+        ))
+    }
+}
 
 @Suite
 struct AnnotationStringMetadataTests {
@@ -219,3 +394,83 @@ struct AnnotationStringMetadataTests {
         }
     }
 }
+
+#if canImport(Testing)
+@Suite
+struct AnnotationHeadLeanTests {
+    @Test(arguments: SoftKeyword.useSiteTargets.map(\.rawValue) + ["`field`"])
+    func preservesUseSiteTargetAndConstructionRange(_ spelling: String) throws {
+        let source = "prefix @\(spelling):pkg.`Nested`.private<Int>(1) suffix"
+        let (tokens, interner, _) = lex(source)
+        let start = 1
+        let expectedTarget = spelling == "`field`" ? "field" : spelling
+        let allowed = try #require(AnnotationParsingSupport.parseAnnotation(
+            from: tokens, start: start, interner: interner, allowUseSiteTarget: true
+        ))
+        let rejected = try #require(AnnotationParsingSupport.parseAnnotation(
+            from: tokens, start: start, interner: interner, allowUseSiteTarget: false
+        ))
+
+        #expect(allowed.annotation.name == "pkg.Nested.private")
+        #expect(allowed.annotation.arguments == ["1"])
+        #expect(allowed.annotation.useSiteTarget == expectedTarget)
+        #expect(allowed.invalidUseSiteTargetRange == nil)
+        #expect(allowed.nextIndex == tokens.count - 2)
+        #expect(allowed.annotation.constructionTokens == Array(tokens[(start + 3)..<allowed.nextIndex]))
+        #expect(rejected.annotation.name == allowed.annotation.name)
+        #expect(rejected.annotation.arguments == allowed.annotation.arguments)
+        #expect(rejected.annotation.useSiteTarget == nil)
+        #expect(rejected.invalidUseSiteTargetRange == tokens[start + 1].range)
+        #expect(rejected.nextIndex == allowed.nextIndex)
+        #expect(rejected.annotation.constructionTokens == allowed.annotation.constructionTokens)
+    }
+
+    @Test(arguments: [
+        ("@context:Ignored", "context", 2),
+        ("@unknown:Ignored", "unknown", 2),
+        ("@field.Name.", "field.Name", 4),
+        ("@pkg.(1)", "pkg", 2),
+        ("@pkg.`contains.dot`.get", "pkg.contains.dot.get", 6),
+    ] as [(String, String, Int)])
+    func stopsBeforeUnrecognizedQualification(_ source: String, _ name: String, _ end: Int) throws {
+        let (tokens, interner, _) = lex(source)
+        let parsed = try #require(AnnotationParsingSupport.parseAnnotation(
+            from: tokens, start: 0, interner: interner, allowUseSiteTarget: false
+        ))
+
+        #expect(parsed.annotation.name == name)
+        #expect(parsed.nextIndex == end)
+        #expect(parsed.annotation.constructionTokens == Array(tokens[1..<end]))
+        #expect(parsed.annotation.useSiteTarget == nil)
+        #expect(parsed.invalidUseSiteTargetRange == nil)
+    }
+
+    @Test(arguments: ["", "@get:.", "@42"])
+    func rejectsMissingAnnotationName(_ source: String) {
+        let (tokens, interner, _) = lex(source)
+        #expect(AnnotationParsingSupport.parseAnnotation(
+            from: tokens, start: 0, interner: interner, allowUseSiteTarget: false
+        ) == nil)
+    }
+
+    @Test
+    func typeUseSiteDiagnosticHighlightsTheTargetToken() throws {
+        let lexed = lex("@First @receiver:pkg.Second Int")
+        let arena = ASTArena()
+        let result = try #require(TypeRefParserCore.parseTypeRefPrefix(
+            lexed.tokens.dropLast(), interner: lexed.interner, astArena: arena,
+            options: .declaration, diagnostics: lexed.diagnostics
+        ))
+        let diagnostic = try #require(lexed.diagnostics.diagnostics.first)
+        #expect(lexed.diagnostics.diagnostics.count == 1)
+        #expect(diagnostic.code == "KSWIFTK-PARSE-TYPE-ANNOTATION")
+        #expect(diagnostic.primaryRange == lexed.tokens[3].range)
+        #expect(result.consumed == lexed.tokens.count - 1)
+        guard case let .annotated(_, annotations) = arena.typeRef(result.ref) else {
+            Issue.record("Expected an annotated type")
+            return
+        }
+        #expect(annotations.map(\.name) == ["First", "pkg.Second"])
+    }
+}
+#endif
