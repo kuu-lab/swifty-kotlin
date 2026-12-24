@@ -120,10 +120,17 @@ enum JVMBuiltins {
             if conversions.contains(name) { functions += conversions.map { root.function("to" + $0, root.type("kotlin/" + $0), flags: 6) } }
             let parents = conversions.contains(name) ? [root.type("kotlin/Number"), root.type("kotlin/Comparable", [own])] : [any, root.type("kotlin/Comparable", [own])]
             root.declaration("kotlin/" + name, supertypes: parents, functions: functions)
-            root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: [
+            var arrayFunctions = [
                 root.function("get", own, [("index", int)], flags: 262),
                 root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", own)], flags: 262),
-            ], properties: [root.property("size", int)], constructor: [("size", int)])
+            ]
+            // Only these specialized iterator classes and physical array
+            // iterator targets are present in the bundled JVM implementation.
+            if ["Char", "Int", "Long"].contains(name) {
+                arrayFunctions.append(root.function("iterator", root.type("kotlin/collections/" + name + "Iterator"), flags: 262))
+            }
+            root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: arrayFunctions,
+                             properties: [root.property("size", int)], constructor: [("size", int)])
         }
         root.declaration("kotlin/CharSequence", flags: 102, supertypes: [any], functions: [root.function("get", root.type("kotlin/Char"), [("index", int)], flags: 294)], properties: [root.property("length", int)])
         root.declaration("kotlin/String", supertypes: [root.type("kotlin/CharSequence"), root.type("kotlin/Comparable", [root.type("kotlin/String")])], functions: [root.function("plus", root.type("kotlin/String"), [("other", root.type("kotlin/Any", nullable: true))], flags: 262)])
