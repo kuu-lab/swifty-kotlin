@@ -92,6 +92,10 @@ extension BundledPredeclareRow {
         // interface before ordinary bundled headers are collected.
         .init(packageFQName: ["kotlinx", "cinterop"], kind: .interfaceOnly,
               names: ["NativePlacement"], bundledStdlibOnly: true),
+        // Pinned's existing native bridge signatures must refer to the source
+        // nominal when available, not to a competing synthetic class.
+        .init(packageFQName: ["kotlinx", "cinterop"], kind: .classOnly,
+              names: ["Pinned"], bundledStdlibOnly: true),
         .init(packageFQName: ["kotlin", "native", "runtime"], names: ["MemoryUsage"]),
         .init(packageFQName: ["kotlin", "native"], names: ["CpuArchitecture"]),
         .init(

@@ -5,7 +5,6 @@ extension CallLowerer {
         "kk_sequence_firstNotNullOf", "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_elementAt",
         "kk_sequence_min", "kk_sequence_max",
-        "kk_sequence_any", "__kk_iterable_any",
         "kk_sequence_none",
         "kk_sequence_indexOfFirst", "kk_sequence_indexOfLast",
         "kk_sequence_mapNotNull", "kk_sequence_mapIndexedNotNull",
@@ -67,8 +66,6 @@ extension CallLowerer {
             case "filterIndexed": runtimeCallee = "kk_sequence_filterIndexed"
             case "min": runtimeCallee = "kk_sequence_min"
             case "max": runtimeCallee = "kk_sequence_max"
-            case "any":
-                runtimeCallee = useIterableRuntimeForCollectionFallback ? "__kk_iterable_any" : "kk_sequence_any"
             case "none": runtimeCallee = "kk_sequence_none"
             case "mapNotNull": runtimeCallee = "kk_sequence_mapNotNull"
             case "mapIndexedNotNull": runtimeCallee = "kk_sequence_mapIndexedNotNull"
@@ -155,8 +152,6 @@ extension CallLowerer {
             let firstOrNullID = interner.intern("firstOrNull")
             let lastOrNullID = interner.intern("lastOrNull")
             let countID = interner.intern("count")
-            let sumID = interner.intern("sum")
-            let averageID = interner.intern("average")
             let toMutableListID = interner.intern("toMutableList")
             let toSortedSetID = interner.intern("toSortedSet")
             let unzipID = interner.intern("unzip")
@@ -186,10 +181,6 @@ extension CallLowerer {
                 seqLastOrNullCallee
             case countID:
                 seqCountCallee
-            case sumID:
-                interner.intern("kk_sequence_sum")
-            case averageID:
-                interner.intern("kk_sequence_average")
             case toMutableListID:
                 toMutableListRuntimeCalleeForSequenceOrIterableFallback(
                     useIterableFallback: useIterableRuntimeForTerminalFallback,
