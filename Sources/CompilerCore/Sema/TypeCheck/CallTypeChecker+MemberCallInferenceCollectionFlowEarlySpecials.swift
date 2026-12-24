@@ -1,125 +1,6 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    func inferIterableDropFamilySpecial(locals: inout LocalBindings) -> TypeID? {
-        if isIterableDropFamily {
-            let collectionElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
-            guard args.count == 1 else {
-                didReturnNil = true
-                return nil
-            }
-
-            let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner)
-            let resultType = if let listSymbol {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(collectionElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                sema.types.anyType
-            }
-            let didBindSource: Bool
-            if calleeName == knownNames.drop {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-                didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                    || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            } else {
-                let predicateType = sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: sema.types.booleanType
-                )))
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-                }
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: predicateType)
-                didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                    || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-                if didBindSource,
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
-                {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-            guard didBindSource else {
-                didReturnNil = true
-                return nil
-            }
-            sema.bindings.markCollectionExpr(id)
-
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-        return nil
-    }
-
-    func inferIterableElementFamilySpecial(locals: inout LocalBindings) -> TypeID? {
-        let plan = requireLeanResult(LeanParser.iterableElementPlan(
-            calleeName: calleeStr,
-            isSequenceReceiver: isSequenceReceiver,
-            isCollectionReceiver: isCollectionReceiver,
-            isIterableReceiver: isIterableReceiver,
-            argumentCount: args.count,
-            safeCall: safeCall
-        ))
-        guard plan.applies else {
-            return nil
-        }
-        let collectionElementType = resolvedCollectionElementType(
-            receiverID: receiverID,
-            receiverType: receiverType,
-            sema: sema,
-            interner: interner,
-            ctx: ctx)
-        guard plan.arityAccepted, args.count == plan.expectedArgumentCount else {
-            didReturnNil = true
-            return nil
-        }
-        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-        if plan.defaultLambdaShape == .intToElement {
-            let defaultValueType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType],
-                returnType: collectionElementType
-            )))
-            _ = driver.inferExpr(
-                args[1].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: defaultValueType
-            )
-        }
-        let didBindSource: Bool
-        switch plan.sourceBindPolicy {
-        case .listThenIterable:
-            didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-        case .none:
-            didBindSource = false
-        }
-        guard didBindSource else {
-            didReturnNil = true
-            return nil
-        }
-        if plan.unmarkHOFArgumentsAfterBind {
-            for argument in args
-            where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
-            }
-        }
-        sema.bindings.markCollectionExpr(id)
-        let finalType = plan.wrapResultForSafeCall
-            ? sema.types.makeNullable(collectionElementType)
-            : collectionElementType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
-    }
-
     func inferMutableListMemberSpecial(locals: inout LocalBindings) -> TypeID? {
         // KSP-1021: MutableList source extensions share names with retained
         // synthetic member fallbacks. Bind the exact source overload before the
@@ -367,6 +248,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
     func inferToCollectionSpecial(locals: inout LocalBindings) -> TypeID? {
         if calleeName == knownNames.toCollection,
+           !checker.hasBundledToCollectionDeclaration(isSequenceReceiver: isSequenceReceiver, ctx: ctx),
            args.count == 1,
            !isMapReceiver,
            isCollectionReceiver || isSequenceReceiver

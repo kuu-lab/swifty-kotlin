@@ -170,6 +170,24 @@ public func kk_set_size(_ setRaw: Int) -> Int {
         ?? 0
 }
 
+// A Set-typed receiver may be source-defined. Dispatch its ordinary Iterable
+// iterator contract before using a native set backing implementation.
+@_cdecl("__kk_set_iterator_checked")
+public func kk_set_iterator_checked(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        var thrown = 0
+        let iterator = runtimeSourceIterableIterator(setRaw, outThrown: &thrown)
+        if thrown != 0 {
+            throw RuntimeThrownHandle(thrown)
+        }
+        if let iterator { return iterator }
+        guard runtimeSetBox(from: setRaw) != nil else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: "Set.iterator is unavailable"))
+        }
+        return kk_list_iterator(setRaw)
+    }
+}
+
 @_cdecl("__kk_set_contains")
 public func kk_set_contains(_ setRaw: Int, _ element: Int) -> Int {
     guard let set = runtimeSetBox(from: setRaw) else {
@@ -944,6 +962,24 @@ public func kk_map_entries(_ mapRaw: Int) -> Int {
         return runtimeSourceMapEntries(mapRaw)
             ?? registerRuntimeObject(RuntimeSetBox(elements: []))
     }
+    return runtimeMapEntriesView(mapRaw)
+}
+
+@_cdecl("__kk_map_entries_checked")
+public func kk_map_entries_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map may also own a native backing box. The source getter
+    // still owns the property read and its exception result.
+    if let sourceEntries = runtimeSourceMapEntries(mapRaw, outThrown: outThrown) {
+        return sourceEntries
+    }
+    guard runtimeMapBox(from: mapRaw) != nil else {
+        return registerRuntimeObject(RuntimeSetBox(elements: []))
+    }
+    return runtimeMapEntriesView(mapRaw)
+}
+
+private func runtimeMapEntriesView(_ mapRaw: Int) -> Int {
     // MutableMap.entries is a mutable view. Keep this set handle connected to
     // the map so MutableIterable.removeAll/retainAll can remove through its
     // iterator rather than mutating a detached entry snapshot.

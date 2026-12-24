@@ -213,8 +213,7 @@ extension CallLowerer {
         // KClass handles are runtime boxes with no source itable, so member
         // calls reached through `?.` must use the same runtime registry
         // bridges as the non-safe-call path in `lowerMemberCallExpr`.
-        if CallLowerer.kclassMembers.contains(calleeStr),
-           calleeStr != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner),
+        if shouldLowerKClassReflectionMember(exprID, memberName: calleeStr, sema: sema, interner: interner),
            isKClassReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
             let callLabel = driver.ctx.makeLoopLabel()
@@ -992,6 +991,22 @@ extension CallLowerer {
         }
 
         if args.isEmpty,
+           let bridge = checkedCollectionSizeGetter(
+               sema.bindings.identifierSymbol(for: exprID)
+                   ?? sema.bindings.callBindings[exprID]?.chosenCallee,
+               receiverType: sema.bindings.exprTypes[receiverExpr],
+               sema: sema, interner: interner
+           )
+        {
+            emitThrowingCall(callee: bridge, arg: loweredReceiverID, result: memberResult, into: &instructions.instructions)
+            if memberResult != result {
+                instructions.append(.copy(from: memberResult, to: result))
+            }
+            instructions.append(.label(endLabel))
+            return result
+        }
+
+        if args.isEmpty,
            let propSym = sema.bindings.identifierSymbol(for: exprID),
            let extLink = sema.symbols.externalLinkName(for: propSym),
            !extLink.isEmpty,
@@ -1007,7 +1022,9 @@ extension CallLowerer {
                 callee: interner.intern(extLink),
                 arguments: [loweredReceiverID],
                 result: memberResult,
-                canThrow: false
+                canThrow: declaredExternalPropertyGetterCanThrow(
+                    property: propSym, linkName: extLink, argumentCount: 1, sema: sema
+                )
             ))
             if memberResult != result {
                 instructions.append(.copy(from: memberResult, to: result))
@@ -1439,8 +1456,9 @@ extension CallLowerer {
                     // declare the outThrown channel in their ABI; the virtual
                     // call must append it so the looked-up implementation's
                     // exception path stays intact.
-                    canThrow: (usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
-                        && needsThrownChannel(calleeName: virtualCalleeName, interner: interner),
+                    canThrow: isThrowingBootstrapCallableMember(chosen, sema: sema)
+                        || ((usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
+                            && needsThrownChannel(calleeName: virtualCalleeName, interner: interner)),
                     dispatch: dispatchKind
                 )
                 if let probeEndLabel = emitFloatingPointRangeMemberProbe(

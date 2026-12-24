@@ -4,6 +4,8 @@ import CompilerCore
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
 
+    static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
+
     static let wasiMonotonicClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
         "__kk_time_mark_now_reading_nanos": 0,
@@ -23,6 +25,8 @@ enum WasmRuntimeHelpers {
         "kk_array_of",
         "kk_empty_array",
         "kk_array_of_nulls",
+        "__kk_array_copyOf",
+        "kk_vararg_spread_concat",
         "kk_array_get_inbounds",
         "kk_array_get",
         "kk_array_set",
@@ -30,6 +34,7 @@ enum WasmRuntimeHelpers {
         "kk_array_size",
         "kk_array_is_empty",
         "__kk_array_size",
+        "__kk_kotlin_version_current",
         "__kk_intArray_size",
         "__kk_longArray_size",
         "__kk_shortArray_size",
@@ -83,6 +88,7 @@ enum WasmRuntimeHelpers {
         // slot3 = element count, slot4 = flags (bit0 = read-only).
         "__kk_list_of",
         "__kk_array_list_of",
+        "__kk_array_list_is_read_only", "__kk_builder_list_freeze",
         "__kk_emptyList",
         "__kk_list_size",
         "__kk_list_check_modification",
@@ -110,6 +116,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_prim_array_to_mutable_list",
         "__kk_wasm_prim_array_copy",
         "kk_list_iterator",
+        "__kk_set_iterator_checked",
         "kk_list_iterator_hasNext",
         "kk_list_iterator_next",
         "__kk_wasm_elem_eq",
@@ -153,13 +160,14 @@ enum WasmRuntimeHelpers {
         "__kk_linked_hash_map_of_pairs",
         "__kk_emptyMap",
         "__kk_map_size",
+        "__kk_map_size_checked",
         "__kk_map_is_empty",
         "__kk_map_get",
         "__kk_map_contains_key",
         "__kk_map_contains_value",
         "__kk_map_keys",
         "__kk_map_values",
-        "__kk_map_entries",
+        "__kk_map_entries", "__kk_map_entries_checked",
         "__kk_mutable_map_put", "__kk_wasm_mutable_map_put_storage",
         "__kk_mutable_map_remove",
         "__kk_mutable_map_clear",
@@ -195,12 +203,16 @@ enum WasmRuntimeHelpers {
         "__kk_kparameter_set_array_component",
         "__kk_kproperty_stub_create",
         "__kk_kfunction_create",
+        "kk_callable_ref_tag_kfunction",
         "__kk_kconstructor_create",
         "__kk_kconstructor_set_jvm_visibility",
         "__kk_kconstructor_set_parameter_type",
         "__kk_kclass_register_metadata",
         "__kk_kclass_register_type_parameter",
         "__kk_kclass_register_display_name",
+        "__kk_kclass_register_cast_name",
+        "$__kk_wasm_registered_cast_name",
+        "$__kk_wasm_cast_qualified_name",
         "__kk_kclass_register_enclosing_metadata",
         "__kk_kclass_register_single_annotation",
         "__kk_kclass_register_object",
@@ -256,6 +268,15 @@ enum WasmRuntimeHelpers {
         "__kk_op_rangeTo",
         "__kk_long_rangeTo",
         "__kk_char_rangeTo",
+        "__kk_double_rangeTo", "__kk_double_rangeUntil",
+        "__kk_float_rangeTo", "__kk_float_rangeUntil",
+        "__kk_double_range_start", "__kk_double_range_endInclusive",
+        "__kk_float_range_start", "__kk_float_range_endInclusive",
+        "__kk_double_range_contains", "__kk_float_range_contains",
+        "__kk_double_range_isEmpty", "__kk_float_range_isEmpty",
+        "__kk_double_range_lessThanOrEquals", "__kk_float_range_lessThanOrEquals",
+        "__kk_floating_range_endpoint_or_null", "__kk_floating_range_contains_or_null",
+        "__kk_floating_range_isEmpty_or_null", "__kk_floating_range_lessThanOrEquals_or_null",
         "__kk_uint_rangeTo",
         "__kk_ulong_rangeTo",
         "__kk_op_rangeUntil",
@@ -317,7 +338,7 @@ enum WasmRuntimeHelpers {
         "kk_function_value_tag_arity",
         "__kk_function_set_description", "__kk_function_copy_description",
         "__kk_function_set_enclosing_class",
-        "kk_iterable_iterator", "__kk_collection_size",
+        "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
         "kk_char_code",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
@@ -337,6 +358,9 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_math_fma_float",
+        "__kk_math_hypot",
+        "__kk_math_scalb", "__kk_math_scalb_float",
         "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate",
         "__kk_double_ulp", "__kk_float_ulp",
         "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
@@ -379,6 +403,7 @@ enum WasmRuntimeHelpers {
         "__kk_char_uppercase_code", "__kk_char_lowercase_code",
         "__kk_char_titlecase_code",
         "kk_char_code", "__kk_char_digit_value",
+        "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase",
         "__kk_wasm_compare_values",
         "__kk_wasm_string_compare",
         "__kk_wasm_invoke_comparator",
@@ -456,7 +481,7 @@ enum WasmRuntimeHelpers {
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         functionCalleeNames.contains(name) || wasiMonotonicClockBridgeArities[name] != nil
-            || throwableHelperKind(for: name) != nil
+            || name == wasiRandomSeedBridge || throwableHelperKind(for: name) != nil
     }
 
     static func emittedBody(
@@ -477,7 +502,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 1
             emitVtableAccessorBody(&code, ctx: ctx)
         case "$__kk_wasm_is_assignable":
-            extraLocals = 3
+            extraLocals = 4
             emitIsAssignableBody(&code, ctx: ctx)
         case "__kk_wasm_itable_lookup":
             extraLocals = 6
@@ -605,6 +630,12 @@ enum WasmRuntimeHelpers {
             code.end()
             code.end()
             code.localGet(1)
+        case "__kk_array_copyOf":
+            extraLocals = 2
+            emitArrayCopyBody(&code, ctx: ctx)
+        case "kk_vararg_spread_concat":
+            extraLocals = 6
+            emitVarargSpreadConcatBody(&code, ctx: ctx)
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
@@ -623,6 +654,10 @@ enum WasmRuntimeHelpers {
              "__kk_uLongArray_size":
             extraLocals = 0
             emitLoadMetaBody(&code)
+        case "__kk_kotlin_version_current":
+            extraLocals = 0
+            let version = CodegenPhase.targetKotlinLanguageVersion
+            code.i64Const(Int64((version.major << 16) | (version.minor << 8) | version.patch))
         case "kk_array_is_empty":
             extraLocals = 0
             emitLoadMetaBody(&code)
@@ -690,7 +725,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 3
             emitOpIsBody(&code, ctx: ctx)
         case "kk_op_cast":
-            extraLocals = 0
+            extraLocals = 3
             emitOpCastBody(&code, ctx: ctx)
         case "kk_op_safe_cast":
             extraLocals = 0
@@ -770,6 +805,9 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: nil, objectLocal: 1
             )
             code.localGet(1)
+        case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
+            extraLocals = 0
+            emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
         case "__kk_list_size":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
@@ -868,6 +906,9 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_prim_array_copy":
             extraLocals = 4
             emitPrimArrayCopyBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_set_iterator_checked":
+            extraLocals = 1
+            emitCheckedSetIteratorBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "kk_list_iterator":
             // Iterator box: slot2 = list, slot3 = index, slot4 = expected
             // modCount (concurrent-modification sentinel). Five slots —
@@ -1033,6 +1074,12 @@ enum WasmRuntimeHelpers {
         case "__kk_map_size":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
+        case "__kk_map_size_checked":
+            extraLocals = 1
+            emitCheckedMapPropertyBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                methodSlot: 6, propertyName: "size", fallbackHelper: "__kk_map_size"
+            )
         case "__kk_map_is_empty":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
@@ -1061,6 +1108,12 @@ enum WasmRuntimeHelpers {
         case "__kk_map_entries":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .entries, argumentCount: argumentCount)
+        case "__kk_map_entries_checked":
+            extraLocals = 1
+            emitCheckedMapPropertyBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                methodSlot: 4, propertyName: "entries", fallbackHelper: "__kk_map_entries"
+            )
         case "__kk_mutable_map_put":
             extraLocals = 1
             emitMutableContainerDispatch(
@@ -1104,6 +1157,25 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_reglist_add":
             extraLocals = 1
             emitReglistAddBody(&code, ctx: ctx)
+        case wasiRandomSeedBridge:
+            guard let randomGetImport = ctx.randomGetImport, argumentCount == 0 else { return nil }
+            extraLocals = 1
+            // Preview 1 accepts an unaligned byte buffer and fills exactly eight bytes.
+            let address = Int32(truncatingIfNeeded: ctx.dataOffset(for: Array(repeating: 0, count: 8)))
+            code.i32Const(address)
+            code.i32Const(8)
+            code.call(randomGetImport)
+            code.openIf()
+            // This nonthrowing ABI must never substitute a predictable seed on host error.
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            code.i32Const(address)
+            code.i64Load(offset: 0)
+            code.localSet(0)
+            code.i32Const(address)
+            code.i64Const(0)
+            code.i64Store(offset: 0)
+            code.localGet(0)
         case let name where wasiMonotonicClockBridgeArities[name] != nil:
             guard ctx.monotonicClockImport != nil,
                   wasiMonotonicClockBridgeArities[name] == argumentCount
@@ -1184,6 +1256,12 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "kk_callable_ref_tag_kfunction":
+            extraLocals = 0
+            // Preserve the existing invocable value. KIR emits the separate
+            // KCallable metadata registrations after tagging; this does not
+            // implement the remaining KFunction reflection surface on Wasm.
+            code.localGet(0)
         case "__kk_kfunction_create":
             extraLocals = 1
             emitSmallBoxBody(
@@ -1219,6 +1297,16 @@ enum WasmRuntimeHelpers {
         case "__kk_kclass_register_display_name":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 6, argumentCount: argumentCount)
+        case "__kk_kclass_register_cast_name":
+            guard argumentCount == 2 else { return nil }
+            extraLocals = 1
+            emitKClassCastNameRegistrationBody(&code, ctx: ctx)
+        case "$__kk_wasm_registered_cast_name":
+            extraLocals = 1
+            emitRegisteredKClassCastNameBody(&code, ctx: ctx)
+        case "$__kk_wasm_cast_qualified_name":
+            extraLocals = 1
+            emitWasmCastQualifiedNameBody(&code, ctx: ctx)
         case "__kk_kclass_register_enclosing_metadata":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 7, argumentCount: argumentCount)
@@ -1517,6 +1605,22 @@ enum WasmRuntimeHelpers {
         case "kk_iterator_next":
             extraLocals = 1
             emitGenericIteratorDispatch(&code, ctx: ctx, methodSlot: 1)
+        case "__kk_double_rangeTo", "__kk_double_rangeUntil",
+             "__kk_float_rangeTo", "__kk_float_rangeUntil":
+            extraLocals = 1
+            emitFloatingRangeConstructor(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                wide: name.contains("double"), exclusive: name.hasSuffix("Until")
+            )
+        case "__kk_double_range_start", "__kk_double_range_endInclusive",
+             "__kk_float_range_start", "__kk_float_range_endInclusive",
+             "__kk_double_range_contains", "__kk_float_range_contains",
+             "__kk_double_range_isEmpty", "__kk_float_range_isEmpty",
+             "__kk_double_range_lessThanOrEquals", "__kk_float_range_lessThanOrEquals",
+             "__kk_floating_range_endpoint_or_null", "__kk_floating_range_contains_or_null",
+             "__kk_floating_range_isEmpty_or_null", "__kk_floating_range_lessThanOrEquals_or_null":
+            extraLocals = 2
+            emitFloatingRangeQuery(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "__kk_op_rangeTo", "__kk_long_rangeTo", "__kk_char_rangeTo",
              "__kk_uint_rangeTo", "__kk_ulong_rangeTo":
             extraLocals = 1
@@ -1745,7 +1849,7 @@ enum WasmRuntimeHelpers {
         case "kk_iterable_iterator":
             extraLocals = 1
             emitIterableIteratorBody(&code, ctx: ctx)
-        case "__kk_collection_size":
+        case "__kk_collection_size", "__kk_collection_size_checked":
             extraLocals = 2
             emitCollectionSizeBody(&code, ctx: ctx)
         case "kk_char_code":
@@ -1899,6 +2003,9 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.f32ReinterpretI32)
             code.op(WasmOpcode.f64PromoteF32)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "__kk_math_fma_float":
+            extraLocals = 5
+            emitFloatFmaBody(&code, localBase: argumentCount)
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
@@ -1914,6 +2021,12 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.f64ReinterpretI64)
             code.op(opcode)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "__kk_math_hypot":
+            extraLocals = 13
+            emitHypotBody(&code, firstLocal: argumentCount)
+        case "__kk_math_scalb", "__kk_math_scalb_float":
+            extraLocals = 7
+            emitScalbBody(&code, localBase: argumentCount, fractionBits: name == "__kk_math_scalb_float" ? 23 : 52)
         case "__kk_double_ulp", "__kk_float_ulp":
             extraLocals = 1
             emitUlpBody(&code, exponentLocal: argumentCount, fractionBits: name == "__kk_double_ulp" ? 52 : 23)
@@ -2058,6 +2171,9 @@ enum WasmRuntimeHelpers {
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
+        case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
+            extraLocals = 0
+            emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
         case "__kk_wasm_char_upper", "__kk_wasm_char_lower",
              "__kk_char_uppercase_code", "__kk_char_lowercase_code",
              "__kk_char_titlecase_code":
@@ -2752,6 +2868,463 @@ enum WasmRuntimeHelpers {
 }
 
 extension WasmRuntimeHelpers {
+    /// Scale so the dominant square remains representable. A compensated
+    /// sum of squares keeps near-rounding-boundary accuracy; a negligible
+    /// smaller square may round to zero without losing result precision.
+    static func emitHypotBody(_ code: inout WasmCode, firstLocal: Int) {
+        let a = firstLocal
+        let b = firstLocal + 1
+        let backscale = firstLocal + 2
+        let p = firstLocal + 3
+        let q = firstLocal + 4
+        let ep = firstLocal + 5
+        let eq = firstLocal + 6
+        let sum = firstLocal + 7
+        let root = firstLocal + 8
+        let rootSquare = firstLocal + 9
+        let rootError = firstLocal + 10
+        let hi = firstLocal + 11
+        let lo = firstLocal + 12
+        let infinity: Int64 = 0x7FF0_0000_0000_0000
+
+        func powerOfTwo(_ exponent: Int) -> Int64 {
+            Int64(1023 + exponent) << 52
+        }
+        func value(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func constant(_ code: inout WasmCode, _ exponent: Int) {
+            code.i64Const(powerOfTwo(exponent))
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func store(_ code: inout WasmCode, _ local: Int) {
+            code.op(WasmOpcode.i64ReinterpretF64)
+            code.localSet(local)
+        }
+        func scale(_ code: inout WasmCode, _ exponent: Int) {
+            for local in [a, b] {
+                value(&code, local)
+                constant(&code, exponent)
+                code.op(WasmOpcode.f64Mul)
+                store(&code, local)
+            }
+            code.i64Const(powerOfTwo(-exponent))
+            code.localSet(backscale)
+        }
+        // Split the significand into disjoint high and low parts. The
+        // products of the parts recover the error in rounded x*x.
+        func square(_ code: inout WasmCode, _ x: Int, _ result: Int, _ error: Int) {
+            value(&code, x)
+            value(&code, x)
+            code.op(WasmOpcode.f64Mul)
+            store(&code, result)
+            code.localGet(x)
+            code.i64Const(-0x0800_0000)
+            code.op(WasmOpcode.i64And)
+            code.localSet(hi)
+            value(&code, x)
+            value(&code, hi)
+            code.op(WasmOpcode.f64Sub)
+            store(&code, lo)
+            value(&code, hi)
+            value(&code, hi)
+            code.op(WasmOpcode.f64Mul)
+            value(&code, result)
+            code.op(WasmOpcode.f64Sub)
+            value(&code, hi)
+            value(&code, lo)
+            code.op(WasmOpcode.f64Mul)
+            constant(&code, 1)
+            code.op(WasmOpcode.f64Mul)
+            code.op(WasmOpcode.f64Add)
+            value(&code, lo)
+            value(&code, lo)
+            code.op(WasmOpcode.f64Mul)
+            code.op(WasmOpcode.f64Add)
+            store(&code, error)
+        }
+        for (argument, local) in [(0, a), (1, b)] {
+            code.localGet(argument)
+            code.i64Const(Int64.max)
+            code.op(WasmOpcode.i64And)
+            code.localSet(local)
+        }
+        // Infinity takes precedence over NaN.
+        for local in [a, b] {
+            code.localGet(local)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64Eq)
+        }
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(infinity)
+        code.op(WasmOpcode.return)
+        code.end()
+        for local in [a, b] {
+            code.localGet(local)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64GtU)
+        }
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(0x7FF8_0000_0000_0000)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(a)
+        code.localGet(b)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.localGet(a)
+        code.localSet(hi)
+        code.localGet(b)
+        code.localSet(a)
+        code.localGet(hi)
+        code.localSet(b)
+        code.end()
+        code.localGet(b)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.localGet(a)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.i64Const(powerOfTwo(0))
+        code.localSet(backscale)
+        code.localGet(a)
+        code.i64Const(powerOfTwo(500))
+        code.op(WasmOpcode.i64GeU)
+        code.openIf()
+        scale(&code, -600)
+        code.elseBranch()
+        code.localGet(a)
+        code.i64Const(powerOfTwo(-500))
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        scale(&code, 600)
+        code.end()
+        code.end()
+
+        square(&code, a, p, ep)
+        square(&code, b, q, eq)
+        value(&code, p)
+        value(&code, q)
+        code.op(WasmOpcode.f64Add)
+        store(&code, sum)
+        value(&code, sum)
+        code.op(WasmOpcode.f64Sqrt)
+        store(&code, root)
+        square(&code, root, rootSquare, rootError)
+
+        // Apply one residual correction to the square root, including the
+        // rounding errors of the two input squares, sum, and output square.
+        value(&code, root)
+        value(&code, sum)
+        value(&code, rootSquare)
+        code.op(WasmOpcode.f64Sub)
+        value(&code, rootError)
+        code.op(WasmOpcode.f64Sub)
+        value(&code, q)
+        value(&code, sum)
+        value(&code, p)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Add)
+        value(&code, ep)
+        code.op(WasmOpcode.f64Add)
+        value(&code, eq)
+        code.op(WasmOpcode.f64Add)
+        value(&code, root)
+        constant(&code, 1)
+        code.op(WasmOpcode.f64Mul)
+        code.op(WasmOpcode.f64Div)
+        code.op(WasmOpcode.f64Add)
+        value(&code, backscale)
+        code.op(WasmOpcode.f64Mul)
+        code.op(WasmOpcode.i64ReinterpretF64)
+    }
+
+    /// Math.scalb uses one correctly rounded power-of-two scaling. Normalize
+    /// finite significands, adjust the exponent in i64, then round once when
+    /// the result is subnormal. No host floating-point or memory dependency.
+    static func emitScalbBody(_ code: inout WasmCode, localBase: Int, fractionBits: Int) {
+        let isFloat = fractionBits == 23
+        let largestExponent: Int64 = isFloat ? 255 : 2047
+        let signBit: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        let implicitBit = Int64(1) << fractionBits
+        let fractionMask = implicitBit - 1
+        let sign = localBase
+        let exponent = localBase + 1
+        let significand = localBase + 2
+        let shift = localBase + 3
+        let quotient = localBase + 4
+        let half = localBase + 5
+        let remainder = localBase + 6
+
+        code.localGet(0)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.localSet(sign)
+        code.localGet(0)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64ShrU)
+        code.i64Const(largestExponent)
+        code.op(WasmOpcode.i64And)
+        code.localSet(exponent)
+        code.localGet(0)
+        code.i64Const(fractionMask)
+        code.op(WasmOpcode.i64And)
+        code.localSet(significand)
+
+        // Preserve signed zeros, infinities and NaNs.
+        code.localGet(exponent)
+        code.i64Const(largestExponent)
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(exponent)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(significand)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32And)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.localGet(0)
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // Normalize a nonzero subnormal (at most fractionBits shifts).
+        code.localGet(exponent)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(1)
+        code.localSet(exponent)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(significand)
+        code.i64Const(implicitBit)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(significand)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Shl)
+        code.localSet(significand)
+        code.localGet(exponent)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(exponent)
+        code.br(0)
+        code.end()
+        code.end()
+        code.elseBranch()
+        code.localGet(significand)
+        code.i64Const(implicitBit)
+        code.op(WasmOpcode.i64Or)
+        code.localSet(significand)
+        code.end()
+
+        code.localGet(exponent)
+        code.localGet(1)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(exponent)
+
+        code.localGet(exponent)
+        code.i64Const(largestExponent)
+        code.op(WasmOpcode.i64GeS)
+        code.openIf()
+        code.localGet(sign)
+        code.i64Const(largestExponent << fractionBits)
+        code.op(WasmOpcode.i64Or)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // A normal result is exact. A rounded subnormal can become the
+        // least normal encoding, so keep the carry from the rounded fraction.
+        code.localGet(exponent)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64GeS)
+        code.openIf()
+        code.localGet(sign)
+        code.localGet(exponent)
+        code.i64Const(Int64(fractionBits))
+        code.op(WasmOpcode.i64Shl)
+        code.op(WasmOpcode.i64Or)
+        code.localGet(significand)
+        code.i64Const(fractionMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Or)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.i64Const(1)
+        code.localGet(exponent)
+        code.op(WasmOpcode.i64Sub)
+        code.localTee(shift)
+        code.i64Const(Int64(fractionBits + 1))
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.localGet(sign)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(significand)
+        code.localGet(shift)
+        code.op(WasmOpcode.i64ShrU)
+        code.localSet(quotient)
+        code.localGet(significand)
+        code.localGet(quotient)
+        code.localGet(shift)
+        code.op(WasmOpcode.i64Shl)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(remainder)
+        code.i64Const(1)
+        code.localGet(shift)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64Shl)
+        code.localSet(half)
+        // Round nearest, ties to even, using exact discarded integer bits.
+        code.localGet(remainder)
+        code.localGet(half)
+        code.op(WasmOpcode.i64GtU)
+        code.localGet(remainder)
+        code.localGet(half)
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(quotient)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32And)
+        code.op(WasmOpcode.i32Or)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localGet(quotient)
+        code.op(WasmOpcode.i64Add)
+        code.localGet(sign)
+        code.op(WasmOpcode.i64Or)
+    }
+
+    /// Float FMA needs a single rounding; merely promoting, multiplying,
+    /// adding in f64 and demoting can double-round a midpoint incorrectly.
+    /// A finite f32 product is exact in f64 (at most 48 significand bits).
+    /// All its possible sums with a finite f32 addend and residuals fit the
+    /// normal f64 range, so use error-free TwoSum for the addition. Rounding
+    /// that exact sum to odd in f64 before demotion avoids double rounding.
+    /// See Boldo and Melquiond, "Emulation of FMA and correctly-rounded sums:
+    /// proved algorithms using rounding to odd", IEEE TC 57(4), 2008.
+    static func emitFloatFmaBody(_ code: inout WasmCode, localBase: Int) {
+        let product = localBase
+        let addend = localBase + 1
+        let sum = localBase + 2
+        let z = localBase + 3
+        let residual = localBase + 4
+
+        func promote(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f64PromoteF32)
+        }
+        func loadDouble(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func storeDouble(_ code: inout WasmCode, _ local: Int) {
+            code.op(WasmOpcode.i64ReinterpretF64)
+            code.localSet(local)
+        }
+        func demote(_ code: inout WasmCode) {
+            code.op(WasmOpcode.f32DemoteF64)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
+        }
+
+        promote(&code, 0)
+        promote(&code, 1)
+        code.op(WasmOpcode.f64Mul)
+        storeDouble(&code, product)
+        promote(&code, 2)
+        storeDouble(&code, addend)
+        loadDouble(&code, product)
+        loadDouble(&code, addend)
+        code.op(WasmOpcode.f64Add)
+        storeDouble(&code, sum)
+
+        // Non-finite arithmetic already gives the specified NaN/infinity.
+        // An odd finite rounded sum is already the round-to-odd value,
+        // whether exact or inexact; neither path requires a residual.
+        code.localGet(sum)
+        code.i64Const(Int64.max)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(0x7FF0_0000_0000_0000)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        loadDouble(&code, sum)
+        demote(&code)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // TwoSum: z = sum - product;
+        // residual = (product - (sum - z)) + (addend - z).
+        loadDouble(&code, sum)
+        loadDouble(&code, product)
+        code.op(WasmOpcode.f64Sub)
+        storeDouble(&code, z)
+        loadDouble(&code, product)
+        loadDouble(&code, sum)
+        loadDouble(&code, z)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Sub)
+        loadDouble(&code, addend)
+        loadDouble(&code, z)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Add)
+        storeDouble(&code, residual)
+
+        code.localGet(residual)
+        code.i64Const(Int64.max)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        // Exact, including signed zero: no intermediate rounding adjustment.
+        loadDouble(&code, sum)
+        demote(&code)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // An inexact even sum moves to the adjacent odd f64 in the exact
+        // result's direction. Nearest-even demotion now rounds only once.
+        code.localGet(residual)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.localGet(sum)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.elseBranch()
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.end()
+        code.op(WasmOpcode.f64ReinterpretI64)
+        demote(&code)
+    }
+
     /// Compute positive spacing from the unbiased magnitude, keeping the raw-bit ABI.
     static func emitUlpBody(_ code: inout WasmCode, exponentLocal: Int, fractionBits: Int) {
         let maxExponent: Int64 = fractionBits == 52 ? 2047 : 255

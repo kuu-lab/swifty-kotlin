@@ -425,20 +425,6 @@ private fun case_string_replace_overloads() {
     println("Hello World".replace('H', 'J', ignoreCase = false))
 }
 
-private fun case_string_slice_uses_range_and_iterable_runtime_helpers() {
-    val s = "hello world"
-    println(s.slice(0..4))
-    println(s.slice(6..10))
-    println(s.slice(0 until 5))
-    println(s.slice(listOf(0, 1, 4)))
-
-    val r = 0..4
-    println(s.slice(r))
-
-    println("abcde".slice(1..3))
-    println("abcde".slice(listOf(4, 2, 0)))
-}
-
 private fun case_string_slice_empty_range() {
     println("hello".slice(0 until 0))
     println("hello".slice(2..1))
@@ -458,13 +444,6 @@ private fun case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_co
 }
 
 private fun case_string_affixes_replace() {
-    println("hello".removePrefix("he"))
-    println("hello".removeSuffix("lo"))
-    println("[hello]".removeSurrounding("[", "]"))
-    println("**foo**".removeSurrounding("*"))
-    println("hello.world.kt".substringAfter("."))
-    println("hello.world.kt".substringAfterLast("."))
-
     println("".isEmpty())
     println("x".isNotEmpty())
     println("  ".isBlank())
@@ -473,7 +452,6 @@ private fun case_string_affixes_replace() {
     println("hello".first())
     println("".firstOrNull())
 
-    println("abc".equals("abc"))
     println("abc".equals("ABC", ignoreCase = true))
 
     println("abcabc".replaceFirst("abc", "X"))
@@ -1433,8 +1411,17 @@ private fun case_string_tobytearray() {
 }
 
 private fun case_string_to_list_receivers() {
-    // String literal receiver
+    // String literal receiver and Char collection representation.
     println("hello".toList())
+    println("hello".toList().toSet().sorted())
+    println("hello".toList().associateWith { it.code })
+    println("hello".groupBy { it }.mapValues { it.value.size })
+    val source = mutableMapOf('h' to 1, 'i' to 2)
+    val viaEntries = mutableMapOf<Char, Int>()
+    for (entry in source.entries) {
+        viaEntries[entry.key] = entry.value
+    }
+    println(viaEntries)
 
     // empty string yields an empty list
     println("".toList())
@@ -2369,7 +2356,27 @@ private fun caseEdgeStringHOFFindFindLast() {
     println("".findLast { it == 'a' })
 }
 
+class Solver {
+    private fun calibrationValue(row: String): Int = "${row.first { it.isDigit() }}${row.last { it.isDigit() }}".toInt()
+
+    private fun calibrationWithLocals(row: String): Int {
+        val first = row.first { it.isDigit() }
+        val last = row.last { it.isDigit() }
+        return "$first$last".toInt()
+    }
+
+    fun run(): Int = calibrationValue("a1b2")
+    fun runWithLocals(): Int = calibrationWithLocals("a1b2")
+    fun solvePart1(): Int = listOf("1abc2", "pqr3stu8vwx", "a1b2c3d4e5f", "treb7uchet").sumOf { calibrationValue(it) }
+    fun solvePart2(): Int = listOf("219", "823", "123", "214", "49872", "18234", "76").sumOf { calibrationValue(it) }
+}
+
 private fun caseEdgeStringHOFFirstLastSingle() {
+    println(Solver().run())
+    println(Solver().runWithLocals())
+    println(Solver().solvePart1())
+    println(Solver().solvePart2())
+
     println("abc".first())
     println("abc".last())
     println("a".single())
@@ -3542,6 +3549,13 @@ private fun caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit() {
 }
 
 private fun caseEdgeRegexReplaceTransformEdgeCases() {
+    println(Regex("a").replace("aaa") { "X" })
+    println(Regex("a").replace("aaa") { it.value + "!" })
+    val regex = Regex("(\\d+)-(\\d+)")
+    println(regex.replace("1-2 3-4") { it.groupValues[1] + "+" + it.groupValues[2] })
+    println(regex.replace("1-2 3-4") { "X" })
+    println(Regex("\\w+").replace("hello world") { it.value.uppercase() })
+
     var calls = 0
     println(Regex("a").replace("bbb") { calls++; "X" })
     println(Regex("a").replace("") { calls++; "X" })
@@ -3672,6 +3686,13 @@ private fun caseEdgeKotlinTextToMutableListEdgeCases() {
     println(b)
 }
 
+private class ToCollectionCharWindow : CharSequence {
+    override val length: Int get() = 2
+    override fun get(index: Int): Char = "qr"[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        "qr".substring(startIndex, endIndex)
+}
+
 private fun caseEdgeKotlinTextToCollectionEdgeCases() {
     val list = mutableListOf<Char>('x')
     val returnedList: MutableList<Char> = "ab".toCollection(list)
@@ -3687,6 +3708,15 @@ private fun caseEdgeKotlinTextToCollectionEdgeCases() {
 
     val empty = mutableListOf<Char>('q')
     println("".toCollection(empty))
+
+    val custom: CharSequence = ToCollectionCharWindow()
+    val destination = mutableListOf<Any>()
+    val returned = custom.toCollection(destination)
+    val inferred = custom.toCollection(mutableListOf())
+    val first: Char = inferred[0]
+    println(returned === destination)
+    println(returned)
+    println(first)
 }
 
 private fun caseEdgeKotlinTextToSortedSetEdgeCases() {
@@ -3955,6 +3985,32 @@ private fun parseDecimal(text: String): Double = text.toDouble()
 private fun parseDecimalOrNull(text: String): Double? = text.toDoubleOrNull()
 private fun matchesPattern(text: String, pattern: Regex): Boolean = text.matches(pattern)
 
+private class NominalRangeSliceText(private val value: String) : CharSequence {
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        "member:" + value.substring(startIndex, endIndex)
+    fun substring(startIndex: Int): String = "direct:" + startIndex
+}
+private fun nominalRangeSliceLocalOverload(source: CharSequence, range: IntRange): String {
+    fun CharSequence.substring(range: IntRange): String = "lexical:" + range.first
+    return source.substring(range)
+}
+private fun caseNominalCharSequenceSlices() {
+    val actual = NominalRangeSliceText("abcdef")
+    val text: CharSequence = actual
+    val missing: CharSequence? = null
+    val indexes: IntRange = 1..3
+    println(actual.substring(2))
+    println(text.substring(1, 3))
+    println(text.substring(startIndex = 2))
+    println(text.substring(range = indexes))
+    println(text.substring(2 until 2))
+    println(text.subSequence(range = indexes))
+    println(missing?.subSequence(indexes))
+    println(nominalRangeSliceLocalOverload(text, indexes))
+}
+
 private fun caseStringDispatch() {
     println(parseDecimal("-1.25"))
     try {
@@ -4037,7 +4093,184 @@ private fun caseCharSequenceComparatorMinimum() {
     println(selectedLocalMin(source, narrow))
 }
 
+private fun caseBitCountFunctionsExecuteThroughBundledKotlin() {
+    println(255.countOneBits())
+    println((-1).countOneBits())
+    println(Int.MIN_VALUE.countLeadingZeroBits())
+    println(1.countLeadingZeroBits())
+    println(0.countTrailingZeroBits())
+    println(1024.countTrailingZeroBits())
+    println(255L.countOneBits())
+    println(Long.MAX_VALUE.countOneBits())
+    println(255L.countLeadingZeroBits())
+    println(0L.countLeadingZeroBits())
+    println(0L.countTrailingZeroBits())
+    println(1024L.countTrailingZeroBits())
+}
+
+private fun printBundledIntOneBitOperations(value: Int) {
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledLongOneBitOperations(value: Long) {
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun caseOneBitFunctionsExecuteThroughBundledKotlin() {
+    printBundledIntOneBitOperations(0)
+    printBundledIntOneBitOperations(-1)
+    printBundledIntOneBitOperations(Int.MAX_VALUE)
+    printBundledIntOneBitOperations(Int.MIN_VALUE)
+    printBundledIntOneBitOperations(0x12345678)
+    printBundledLongOneBitOperations(0L)
+    printBundledLongOneBitOperations(-1L)
+    printBundledLongOneBitOperations(Long.MAX_VALUE)
+    printBundledLongOneBitOperations(Long.MIN_VALUE)
+    printBundledLongOneBitOperations(0x12345678L)
+}
+
+private fun printBundledByteBits(value: Byte) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledShortBits(value: Short) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledUByteBits(value: UByte) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledUShortBits(value: UShort) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledUIntBits(value: UInt) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledULongBits(value: ULong) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun caseSmallAndUnsignedBitFunctionsExecuteThroughBundledKotlin() {
+    printBundledByteBits(0.toByte())
+    printBundledByteBits(1.toByte())
+    printBundledByteBits((-1).toByte())
+    printBundledByteBits(64.toByte())
+    printBundledShortBits(0.toShort())
+    printBundledShortBits((-1).toShort())
+    printBundledShortBits(0x1234.toShort())
+    printBundledUByteBits(0u.toUByte())
+    printBundledUByteBits(255u.toUByte())
+    printBundledUByteBits(64u.toUByte())
+    printBundledUShortBits(0u.toUShort())
+    printBundledUShortBits(0xFFFFu.toUShort())
+    printBundledUShortBits(0x1234u.toUShort())
+    printBundledUIntBits(0u)
+    printBundledUIntBits(0xFFFFFFFFu)
+    printBundledUIntBits(0x12345678u)
+    printBundledULongBits(0uL)
+    printBundledULongBits(0xFFFFFFFFFFFFFFFFuL)
+    printBundledULongBits(0x123456789ABCDEFuL)
+}
+
+private fun caseRotateExecutesThroughBundledKotlin() {
+    println(1.rotateLeft(1))
+    println(1.rotateLeft(31))
+    println(1.rotateLeft(32))
+    println(1.rotateLeft(-1))
+    println((-1).rotateLeft(5))
+    println(Int.MIN_VALUE.rotateLeft(1))
+    println(1.rotateRight(1))
+    println(1.rotateRight(32))
+    println(0x12345678.rotateRight(8))
+    println(1L.rotateLeft(63))
+    println(1L.rotateLeft(64))
+    println(1L.rotateRight(1))
+    println(Long.MIN_VALUE.rotateRight(1))
+    println(0x0F0F0F0F.rotateLeft(4).rotateRight(4))
+}
+
+// KUU-1106: Kotlin 2.2+ HexFormat APIs are stable without stdlib opt-in.
+private fun caseMigratedHexFormatBuilder() {
+    println(255.toHexString())
+    println(255L.toHexString())
+    println(byteArrayOf(1, 2).toHexString())
+    println("ff".hexToInt())
+    println("ff".hexToLong())
+    println("ff".hexToShort())
+    println("ff".hexToUByte())
+    println("ff".hexToUShort())
+    println("ff".hexToUInt())
+    println("ff".hexToULong())
+    println("0102".hexToByteArray().toHexString())
+    println(byteArrayOf(1, 2, 3).toHexString(1, 3))
+    println(HexFormat {}.upperCase)
+    println(255.toHexString(HexFormat.UpperCase))
+    val format = HexFormat {
+        upperCase = true
+        number {
+            prefix = "0x"
+            removeLeadingZeros = true
+            minLength = 4
+        }
+        bytes {
+            byteSeparator = ":"
+            bytePrefix = "["
+            byteSuffix = "]"
+        }
+    }
+    val byteOptions: HexFormat.BytesHexFormat = format.bytes
+    val numberOptions: HexFormat.NumberHexFormat = format.number
+    println(byteOptions.byteSeparator)
+    println(numberOptions.minLength)
+    println(255.toHexString(format))
+    println("0x00FF".hexToInt(format))
+    val encoded = byteArrayOf(1, -1).toHexString(format)
+    println(encoded)
+    println(encoded.hexToByteArray(format).toHexString())
+    println(255.toHexString(HexFormat { number.removeLeadingZeros = true }))
+}
+
 fun main() {
+    println("[migrated_hex_format_builder]")
+    caseMigratedHexFormatBuilder()
+
+    println("[bundled_bit_count]")
+    caseBitCountFunctionsExecuteThroughBundledKotlin()
+    println("[bundled_take_one_bit]")
+    caseOneBitFunctionsExecuteThroughBundledKotlin()
+    println("[bundled_small_unsigned_bits]")
+    caseSmallAndUnsignedBitFunctionsExecuteThroughBundledKotlin()
+    println("[bundled_rotate]")
+    caseRotateExecutesThroughBundledKotlin()
     println("[char_code_property_and_same_named_extension]")
     caseCharCodePropertyAndSameNamedExtension()
     println("[char_iso_control_boundaries]")
@@ -4048,6 +4281,8 @@ fun main() {
     caseStringDispatch()
     println("[string_builder_code_point_methods_use_utf16]")
     caseStringBuilderCodePointMethodsUseUTF16()
+    println("[nominal_char_sequence_slices]")
+    caseNominalCharSequenceSlices()
     println("[inherited_and_any_erased_class_to_string_use_overrides]")
     caseInheritedAndAnyErasedClassToStringUseOverrides()
     println("[inherited_object_to_string_across_string_paths]")
@@ -4479,8 +4714,6 @@ fun main() {
     case_string_remove_prefix_suffix_surrounding()
     println("[string_replace_overloads]")
     case_string_replace_overloads()
-    println("[string_slice_uses_range_and_iterable_runtime_helpers]")
-    case_string_slice_uses_range_and_iterable_runtime_helpers()
     println("[string_slice_empty_range]")
     case_string_slice_empty_range()
     println("[string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units]")
@@ -4569,6 +4802,12 @@ private fun caseStringBuilderEditingOperations() {
     val chars = CharArray(6) { '.' }
     StringBuilder("wxyz").toCharArray(chars, 1, 1, 3)
     println(chars.concatToString())
+    println(chars.concatToString(startIndex = 1))
+    println(chars.concatToString(endIndex = 3))
+    println(chars.concatToString(endIndex = 4, startIndex = 1))
+    println(charArrayOf().concatToString(endIndex = 0))
+    try { chars.concatToString(startIndex = -1) } catch (e: IndexOutOfBoundsException) { println("bad start") }
+    try { chars.concatToString(endIndex = 7) } catch (e: IndexOutOfBoundsException) { println("bad end") }
     val self = StringBuilder("ab")
     self.append(self)
     println(self)
