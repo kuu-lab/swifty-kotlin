@@ -4,7 +4,6 @@ extension CallTypeChecker {
         receiverID: ExprID,
         calleeName: InternedString,
         args: [CallArgument],
-        explicitTypeArgs: [TypeID],
         range: SourceRange,
         ctx: TypeInferenceContext,
         expectedType: TypeID?,
@@ -27,16 +26,6 @@ extension CallTypeChecker {
         }
 
         guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, knownNames: knownNames) else {
-            if calleeName == knownNames.findAssociatedObjectName {
-                return bindKClassFindAssociatedObjectCall(
-                    id,
-                    args: args,
-                    explicitTypeArgs: explicitTypeArgs,
-                    range: range,
-                    ctx: ctx,
-                    locals: &locals
-                )
-            }
             return nil
         }
         guard let plan = KClassMemberCallPolicy.plan(
@@ -65,6 +54,10 @@ extension CallTypeChecker {
                 sema: sema,
                 interner: interner
             )
+        case .constructors where ast.arena.isExplicitCall(id):
+            // An ordinary same-named function may be visible. A property
+            // read must not stand in for an explicitly invoked function.
+            return nil
         case .objectInstance, .sealedSubclasses, .constructors:
             return bindKClassNativeProperty(
                 id, action: plan.action, name: calleeName, argument: classRefTargetType, sema: sema, interner: interner
@@ -74,8 +67,8 @@ extension CallTypeChecker {
         // Tests/SharedFixtures/Kotlin/kclass_interface_handles.kt relies on freely shadowing
         // it with a real user-declared extension for kotlinc portability.
         case .properties:
-            if !ast.arena.isExplicitCall(id),
-               let extensionType = resolveExtensionPropertyGetter(
+            guard !ast.arena.isExplicitCall(id) else { return nil }
+            if let extensionType = resolveExtensionPropertyGetter(
                    id: id,
                    calleeName: calleeName,
                    range: range,
@@ -105,7 +98,6 @@ extension CallTypeChecker {
         receiverType: TypeID,
         calleeName: InternedString,
         args: [CallArgument],
-        explicitTypeArgs: [TypeID],
         range: SourceRange,
         ctx: TypeInferenceContext,
         expectedType: TypeID?,
@@ -120,16 +112,6 @@ extension CallTypeChecker {
         }
 
         guard let member = KClassMemberCallPolicy.Member.resolve(calleeName, knownNames: knownNames) else {
-            if calleeName == knownNames.findAssociatedObjectName {
-                return bindKClassFindAssociatedObjectCall(
-                    id,
-                    args: args,
-                    explicitTypeArgs: explicitTypeArgs,
-                    range: range,
-                    ctx: ctx,
-                    locals: &locals
-                )
-            }
             return nil
         }
         guard let plan = KClassMemberCallPolicy.plan(
@@ -143,25 +125,8 @@ extension CallTypeChecker {
         ) else { return nil }
 
         switch plan.action {
-        case .isInstance:
-            guard let kClassSymbol = sema.types.kClassInterfaceSymbol,
-                  let owner = sema.symbols.symbol(kClassSymbol),
-                  let functionSymbol = sema.symbols.lookup(fqName: owner.fqName + [calleeName])
-            else { return nil }
-            for argument in args {
-                _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-            }
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: functionSymbol,
-                    substitutedTypeArguments: [],
-                    parameterMapping: [0: 0]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(functionSymbol))
-            sema.bindings.bindExprType(id, type: sema.types.booleanType)
-            return sema.types.booleanType
+        case .constructors where ctx.ast.arena.isExplicitCall(id):
+            return nil
         case .objectInstance, .sealedSubclasses, .constructors:
             let argumentType = plan.argumentType == .any ? sema.types.anyType : kClassArgumentType
             return bindKClassNativeProperty(
@@ -178,8 +143,8 @@ extension CallTypeChecker {
                 interner: interner
             )
         case .properties:
-            if !ctx.ast.arena.isExplicitCall(id),
-               let extensionType = resolveExtensionPropertyGetter(
+            guard !ctx.ast.arena.isExplicitCall(id) else { return nil }
+            if let extensionType = resolveExtensionPropertyGetter(
                    id: id,
                    calleeName: calleeName,
                    range: range,
@@ -198,18 +163,8 @@ extension CallTypeChecker {
             sema.bindings.markCollectionExpr(id)
             sema.bindings.bindExprType(id, type: listType)
             return listType
-        case .ordinary, .js:
+        case .ordinary, .js, .isInstance:
             break
-        }
-        if calleeName == knownNames.findAssociatedObjectName {
-            return bindKClassFindAssociatedObjectCall(
-                id,
-                args: args,
-                explicitTypeArgs: explicitTypeArgs,
-                range: range,
-                ctx: ctx,
-                locals: &locals
-            )
         }
         return nil
     }

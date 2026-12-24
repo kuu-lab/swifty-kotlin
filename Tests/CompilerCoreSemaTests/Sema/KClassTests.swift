@@ -353,6 +353,28 @@ struct KClassInvariantReceiverTests {
 
 @Suite
 struct KClassIsInstanceTests {
+    @Test func classHandlesAndUserExtensionsUseTheirDeclaredArgumentMappings() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        fun KClass<*>.isInstance(marker: String, count: Int): String = marker
+        fun literal(): Boolean = Int::class.isInstance(value = 42)
+        fun typed(k: KClass<*>): Boolean = k.isInstance(value = null)
+        fun safe(k: KClass<*>?): Boolean? = k?.isInstance(value = 42)
+        fun extensionCall(): String = Int::class.isInstance(count = 2, marker = "user")
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let member = ["kotlin", "reflect", "KClass", "isInstance"].map(ctx.interner.intern)
+        let user = ["sample", "isInstance"].map(ctx.interner.intern)
+        let bindings = sema.bindings.callBindings.values
+        let memberCalls = bindings.filter { sema.symbols.symbol($0.chosenCallee)?.fqName == member }
+        #expect(memberCalls.count == 3)
+        #expect(memberCalls.allSatisfy { $0.parameterMapping == [0: 0] })
+        let extensionCall = try #require(bindings.first { sema.symbols.symbol($0.chosenCallee)?.fqName == user })
+        #expect(extensionCall.parameterMapping == [0: 1, 1: 0])
+    }
+
     @Test func starReceiverIssue1988() throws {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KClass
@@ -641,7 +663,89 @@ struct KClassCaptureInferenceTests {
 }
 
 @Suite
+struct KClassConstructorBootstrapTests {
+    @Test func bootstrapPropertyUsesOrdinaryGenericMemberLookup() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KCallable
+        import kotlin.reflect.KFunction
+        fun same(fn: KFunction<String>): KCallable<String> = fn
+        fun widen(fn: KFunction<String>): KCallable<Any> = fn
+        fun readName(fn: KFunction<String>): String = fn.name
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let classFQName = ["kotlin", "reflect", "KClass"].map(interner.intern)
+        let kClass = try #require(sema.symbols.lookupNominal(fqName: classFQName))
+        let kFunction = try #require(sema.symbols.lookupNominal(
+            fqName: ["kotlin", "reflect", "KFunction"].map(interner.intern)
+        ))
+        let kCallable = try #require(sema.symbols.lookupNominal(
+            fqName: ["kotlin", "reflect", "KCallable"].map(interner.intern)
+        ))
+        #expect(sema.types.nominalTypeParameterSymbols(for: kCallable).count == 1)
+        #expect(sema.types.nominalTypeParameterVariances(for: kCallable) == [.out])
+        let name = interner.intern("constructors")
+        let property = try #require(sema.symbols.lookup(fqName: classFQName + [name]))
+        #expect(sema.symbols.symbol(property)?.kind == .property)
+        #expect(sema.symbols.symbol(property)?.flags.contains(.synthetic) == true)
+        #expect(sema.types.nominalTypeParameterVariances(for: kClass) == [.invariant])
+        #expect(sema.types.nominalTypeParameterVariances(for: kFunction) == [.out])
+        let receiver = sema.types.make(.classType(ClassType(
+            classSymbol: kClass, args: [.invariant(sema.types.stringType)]
+        )))
+        let found = try #require(TypeCheckHelpers().lookupMemberProperty(
+            named: name, receiverType: receiver, sema: sema
+        ))
+        #expect(found.symbol == property)
+        guard case let .classType(collection) = sema.types.kind(of: found.type),
+              case let .invariant(element)? = collection.args.first,
+              case let .classType(function) = sema.types.kind(of: element)
+        else { Issue.record("Expected Collection<KFunction<String>>"); return }
+        #expect(function.classSymbol == kFunction)
+        #expect(function.args == [.invariant(sema.types.stringType)])
+        let callable = sema.types.make(.classType(ClassType(
+            classSymbol: kCallable, args: [.invariant(sema.types.stringType)]
+        )))
+        let widerFunction = sema.types.make(.classType(ClassType(
+            classSymbol: kFunction, args: [.invariant(sema.types.anyType)]
+        )))
+        #expect(sema.types.isSubtype(element, callable))
+        #expect(!sema.types.isSubtype(widerFunction, callable))
+        #expect(!sema.types.isSubtype(receiver, callable))
+    }
+
+    @Test func bundledPropertyIsNotDuplicatedByTheBootstrapRegistration() throws {
+        let ctx = try semaContext(from: "fun sample() {}", includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "reflect", "KClass", "constructors"].map(ctx.interner.intern)
+        let properties = sema.symbols.lookupAll(fqName: fqName).filter {
+            sema.symbols.symbol($0)?.kind == .property
+        }
+        let property = try #require(properties.first)
+        #expect(properties.count == 1)
+        #expect(sema.symbols.isSourceBackedSymbol(property))
+    }
+}
+
+@Suite
 struct KClassSingletonPropertyTests {
+    @Test func legacyPropertiesCannotBeInvokedWithoutAnExtension() throws {
+        let ctx = try semaContext(from: """
+        class Model
+        fun invalid(): Any? = Model::class.properties()
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
+    @Test func constructorMetadataPropertyIsNotAFunction() throws {
+        let ctx = try semaContext(from: """
+        class Box
+        fun invalid(): Any? = Box::class.constructors()
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
     @Test func typedSingletonAndSealedSubclassProperties() throws {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KClass
@@ -666,6 +770,29 @@ struct KClassSingletonPropertyTests {
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
+    }
+
+    @Test func typeOfBootstrapUsesNormalTypeArgumentChecking() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KType
+        import kotlin.reflect.typeOf
+        import kotlin.reflect.typeOf as reflected
+        inline fun <reified T : CharSequence> bounded(): KType = reflected<T>()
+        fun direct(): KType = typeOf<String?>()
+        fun qualified(): KType = kotlin.reflect.typeOf<String>()
+        fun missing() = typeOf()
+        fun excess() = typeOf<String, Int>()
+        """, expecting: [
+            .anySeverity("KSWIFTK-SEMA-INFER", atLeast: true),
+            .anySeverity("KSWIFTK-SEMA-0002", atLeast: true),
+        ], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 2)
+        let sema = try #require(ctx.sema)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.wellKnownSymbols.reflectIntrinsic(for: $0.chosenCallee) == .typeOf
+        }
+        #expect(calls.count == 3)
+        #expect(calls.allSatisfy { $0.substitutedTypeArguments.count == 1 })
     }
 
     @Test func userTypeOfStillShadowsTheStdlibIntrinsic() throws {
