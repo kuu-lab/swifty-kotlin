@@ -32,6 +32,7 @@
     "kotlin/collections/MapFirstNotNull/Maps.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
+    "kotlin/collections/ArrayFolds.kt",
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/io/encoding/Base64.kt",
@@ -1559,6 +1560,14 @@
       "path": "declarations/JavaArrayList.kt",
       "virtualPath": "<kswiftk-jvm>/javaArrayList.kt",
       "excludeFromStdlibBuild": false
+    },
+    {
+      "path": "kotlin/collections/ArrayFolds.kt",
+      "virtualPath": "<kswiftk-jvm>/array-folds-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/CollectionsOperators.kt",
