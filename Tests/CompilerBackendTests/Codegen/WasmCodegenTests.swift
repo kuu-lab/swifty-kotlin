@@ -1580,6 +1580,88 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func signedRangeUntilMinimumIsCanonicalEmpty() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let params = (0..<2).map {KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+        for (idx,name) in ["__kk_op_rangeUntil","__kk_long_rangeUntil","__kk_char_rangeUntil"].enumerated() {
+            let args=params.map {arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map {.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            let result=call(name,args,&body)
+            body.append(.returnValue(result));function(Int32(idx+1),"until"+String(idx),params,body)
+        }
+        for (idx,name) in ["__kk_range_first","__kk_range_last","__kk_range_step","__kk_range_isEmpty"].enumerated() {
+            let p=params[0], arg=arena.appendExpr(.symbolRef(p.symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(p.symbol))]
+            let result=call(name,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+4),"query"+String(idx),[p],body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        // Official Kotlin 2.4.20 until and rangeUntil: first, last, step, isEmpty.
+        const cases = [
+            [0, "-2147483648", "-2147483648", "1", "0", "1", 1],
+            [0, "-2147483647", "-2147483648", "1", "0", "1", 1],
+            [0, "2147483647", "-2147483648", "1", "0", "1", 1],
+            [0, "-2147483648", "-2147483647", "-2147483648", "-2147483648", "1", 0],
+            [0, "-2147483647", "-2147483647", "-2147483647", "-2147483648", "1", 1],
+            [0, "-2147483648", "-2147483646", "-2147483648", "-2147483647", "1", 0],
+            [0, "5", "10", "5", "9", "1", 0],
+            [0, "10", "5", "10", "4", "1", 1],
+            [0, "2147483647", "2147483647", "2147483647", "2147483646", "1", 1],
+            [0, "2147483646", "2147483647", "2147483646", "2147483646", "1", 0],
+            [1, "-9223372036854775808", "-9223372036854775808", "1", "0", "1", 1],
+            [1, "-9223372036854775807", "-9223372036854775808", "1", "0", "1", 1],
+            [1, "9223372036854775807", "-9223372036854775808", "1", "0", "1", 1],
+            [1, "-9223372036854775808", "-9223372036854775807", "-9223372036854775808", "-9223372036854775808", "1", 0],
+            [1, "-9223372036854775807", "-9223372036854775807", "-9223372036854775807", "-9223372036854775808", "1", 1],
+            [1, "-9223372036854775808", "-9223372036854775806", "-9223372036854775808", "-9223372036854775807", "1", 0],
+            [1, "5", "10", "5", "9", "1", 0],
+            [1, "10", "5", "10", "4", "1", 1],
+            [1, "9223372036854775807", "9223372036854775807", "9223372036854775807", "9223372036854775806", "1", 1],
+            [1, "9223372036854775806", "9223372036854775807", "9223372036854775806", "9223372036854775806", "1", 0],
+            [2, "0", "0", "1", "0", "1", 1],
+            [2, "1", "0", "1", "0", "1", 1],
+            [2, "65535", "0", "1", "0", "1", 1],
+            [2, "0", "1", "0", "0", "1", 0],
+            [2, "1", "1", "1", "0", "1", 1],
+            [2, "0", "2", "0", "1", "1", 0],
+            [2, "5", "10", "5", "9", "1", 0],
+            [2, "10", "5", "10", "4", "1", 1],
+            [2, "65535", "65535", "65535", "65534", "1", 1],
+            [2, "65534", "65535", "65534", "65534", "1", 0]
+        ];
+        for (const [kind,f,l,...expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const obj=e["until"+kind](BigInt(f),BigInt(l));
+            const actual=expected.map((_,i)=>String(e["query"+i](obj)));
+            assert.deepEqual(actual,expected.map(String));
+        }
+        console.log(cases.length+" signed rangeUntil cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "30 signed rangeUntil cases\n")
+    }
+
+    @Test
     func runsListIntrinsicsUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
