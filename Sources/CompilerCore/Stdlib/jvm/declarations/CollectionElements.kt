@@ -9,7 +9,6 @@ inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     return null
 }
 fun <T> List<T>.getOrNull(index: Int): T? = null!!
-fun Collection<Byte>.toByteArray(): ByteArray = null!!
 inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
     var last: T? = null
     for (element in this) if (predicate(element)) last = element

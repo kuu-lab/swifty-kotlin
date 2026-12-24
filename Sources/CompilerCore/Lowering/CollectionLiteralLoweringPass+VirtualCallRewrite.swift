@@ -104,16 +104,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state
         )
 
-        if rewriteSequenceVirtualCall(
-            symbol: symbol,
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module, lookup: lookup,
-            context: context,
-            state: &state,
-            loweredBody: &loweredBody
-        ) { return true }
-
         if rewriteListHOFVirtualCall(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, origCanThrow: origCanThrow,
@@ -193,7 +183,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state, loweredBody: &loweredBody
         ) { return true }
 
-        if rewriteZipUnzipAndIndexedHOF(
+        if rewriteZipAndIndexedHOF(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, origCanThrow: origCanThrow,
             origThrownResult: origThrownResult, module: module, lookup: lookup,
@@ -457,7 +447,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
         return true
     }
 
-    private func rewriteZipUnzipAndIndexedHOF(
+    private func rewriteZipAndIndexedHOF(
         callee: InternedString,
         receiver: KIRExprID,
         arguments: [KIRExprID],
@@ -569,16 +559,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
 
-        if callee == lookup.unzipName, arguments.isEmpty {
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: lookup.kkListUnzipName, arguments: [receiver], result: hofResult, canThrow: false))
-            if let result {
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-
         return false
     }
 
@@ -646,9 +626,8 @@ extension CollectionVirtualCallRewriteLoweringPass {
         case .sequence:
             // RF-LOWER-STATE-009: the static type alone does not confirm a
             // RuntimeSequenceBox — see Classification.sequence's doc. Do not
-            // insert into `sequenceExprIDs`, which +VirtualCallRewrite+Sequence.swift
-            // reads as "confirmed runtime box" to decide whether to rewrite
-            // to a `kk_sequence_*` bridge.
+            // insert into `sequenceExprIDs`: direct-call lowering treats that
+            // set as evidence of a runtime box, not just a Sequence type.
             state.sequenceTypeExprIDs.insert(raw)
         case .string:
             break
