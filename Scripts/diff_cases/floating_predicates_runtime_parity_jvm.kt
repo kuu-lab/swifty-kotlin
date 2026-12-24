@@ -207,6 +207,20 @@ private fun caseFloatingPredicateGenericBounds() {
     checkResult(floatValue(Float.MIN_VALUE), true)
 }
 
+private fun clampFloatBounds(value: Float, low: Float, high: Float): Float =
+    value.coerceIn(minimumValue = low, maximumValue = high)
+private fun Float.coerceIn(label: String): String = "$label:$this"
+private fun caseFloatCoercion() {
+    println(clampFloatBounds(-3f, -2f, 2f))
+    println(clampFloatBounds(3f, -2f, 2f))
+    println(clampFloatBounds(Float.NaN, -2f, 2f).isNaN())
+    println(clampFloatBounds(-0.0f, 0.0f, 3f).toRawBits())
+    println(clampFloatBounds(1.0f, Float.NaN, 3f))
+    println(clampFloatBounds(2f, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY))
+    try { println(clampFloatBounds(1f, 3f, 2f)) } catch (_: IllegalArgumentException) { println("primitive inverted") }
+    println(3f.coerceIn(label = "lexical"))
+}
+
 fun main() {
     println("[contextual_integer_overflow]")
     caseContextualIntegerOverflow()
@@ -248,4 +262,6 @@ fun main() {
     ).joinToString("\n", postfix = "\n"))
     println("[floating_predicate_generic_bounds]")
     caseFloatingPredicateGenericBounds()
+    println("[float_bounds_coercion]")
+    caseFloatCoercion()
 }
