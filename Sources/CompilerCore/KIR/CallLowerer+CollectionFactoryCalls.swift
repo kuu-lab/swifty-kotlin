@@ -1,6 +1,6 @@
 extension CallLowerer {
     func tryLowerCollectionFactoryCall(
-        args: [CallArgument],
+        args providedArgs: [CallArgument],
         loweredArgIDs: [KIRExprID],
         chosenCallee: SymbolID?,
         boundType: TypeID?,
@@ -11,6 +11,26 @@ extension CallLowerer {
     ) -> KIRExprID? {
         guard let factory = sema.wellKnownSymbols.collectionFactory(for: chosenCallee) else {
             return nil
+        }
+
+        // These declared factory signatures have at most one value slot.
+        // A named vararg supplies that slot's whole array even without an
+        // explicit '*'. The selected singleton overload still treats a
+        // named array element as one element. Share this normalization
+        // across list, set and pair-map factory emission.
+        let args = if providedArgs.contains(where: { $0.label != nil }),
+                      chosenCallee.flatMap({ sema.symbols.functionSignature(for: $0) })?
+                          .valueParameterIsVararg == [true] {
+            providedArgs.map { argument in
+                CallArgument(
+                    label: argument.label,
+                    isSpread: argument.isSpread || argument.label != nil,
+                    isTrailingLambda: argument.isTrailingLambda,
+                    expr: argument.expr
+                )
+            }
+        } else {
+            providedArgs
         }
 
         // KUU-4037: `listOf<T>`/`setOf<T>` declare the stored element type in
@@ -46,21 +66,8 @@ extension CallLowerer {
                 emitNoArgCall("__kk_emptyList", result: result, interner: interner, instructions: &instructions)
                 return result
             }
-            // A named vararg holds the whole array. Only the selected vararg
-            // overload expands it; listOf(element = array) remains one element.
-            let hasVarargParameter = chosenCallee.flatMap {
-                sema.symbols.functionSignature(for: $0)
-            }?.valueParameterIsVararg == [true]
-            let packedArgs = args.map { argument in
-                CallArgument(
-                    label: argument.label,
-                    isSpread: argument.isSpread || (hasVarargParameter && argument.label != nil),
-                    isTrailingLambda: argument.isTrailingLambda,
-                    expr: argument.expr
-                )
-            }
             let packed = emitPackedCollectionFactoryArguments(
-                args: packedArgs,
+                args: args,
                 loweredArgIDs: loweredArgIDs,
                 sema: sema,
                 arena: arena,
