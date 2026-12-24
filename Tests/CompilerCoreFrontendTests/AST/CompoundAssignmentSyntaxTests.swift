@@ -144,3 +144,82 @@ struct CallResultCompoundAssignmentTests {
         #expect(legacy.callResultCompoundAssignmentBlocks.isEmpty)
     }
 }
+
+@Suite
+struct CompoundAssignmentTests {
+
+    @Test
+    func indexedAssignmentPreservesLHSAndRHSBoundaries() throws {
+        let source = "fun probe(a: IntArray, i: Int) { a[if (i < 0) 0 else i] %= 3; }"
+        let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
+        #expect(context.errorDiagnostics.isEmpty)
+        let function = try #require(topLevelFunction(named: "probe", in: ast, interner: context.interner))
+        guard case let .block(body, _) = function.body,
+              let statement = body.first,
+              case let .indexedCompoundAssign(.modAssign, receiver, indices, value, range) = ast.arena.expr(statement),
+              case .nameRef = ast.arena.expr(receiver),
+              case .intLiteral(3, _) = ast.arena.expr(value)
+        else {
+            Issue.record("Expected indexed compound assignment with the receiver, index and value")
+            return
+        }
+        #expect(indices.count == 1)
+        #expect(range.start.offset == source.utf8.count - "a[if (i < 0) 0 else i] %= 3; }".utf8.count)
+        #expect(range.end.offset == source.utf8.count - "; }".utf8.count)
+    }
+
+    @Test(arguments: ["1 += 2", "x += y = 3"])
+    func rejectedAssignmentsReportTheUnexpectedOperator(statement: String) throws {
+        let prefix = "fun probe() { "
+        let (_, context) = try buildASTModule(from: prefix + statement + " }", includeStdlib: false)
+        let errors = context.errorDiagnostics
+        let diagnostic = try #require(errors.first)
+        #expect(errors.count == 1)
+        #expect(diagnostic.code == "KSWIFTK-PARSE-0018")
+        let unexpectedOperatorOffset = statement == "1 += 2" ? 2 : 7
+        #expect(diagnostic.primaryRange?.start.offset == prefix.utf8.count + unexpectedOperatorOffset)
+    }
+}
+
+#if canImport(Testing)
+@Suite
+struct SafeMemberCompoundAssignmentTests {
+    @Test
+    func safeMemberCompoundAssignmentRunsInsideNonNullBranch() throws {
+        let source = """
+        class Box(var value: Int)
+        fun probe(box: Box?) { box?.value += 5 }
+        """
+        let context = try semaContext(from: source, includeStdlib: false)
+
+        #expect(!context.diagnostics.hasError, "Diagnostics: \(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let file = try #require(ast.files.first { context.sourceManager.origin(of: $0.fileID) == .user })
+        let declaration = try #require(file.topLevelDecls.first { declID in
+            guard case let .funDecl(function) = ast.arena.decl(declID) else { return false }
+            return function.name == context.interner.intern("probe")
+        })
+        guard case let .funDecl(function) = ast.arena.decl(declaration),
+              case let .block(body, _) = function.body,
+              let statement = body.first,
+              case let .blockExpr(statements, nil, _) = ast.arena.expr(statement),
+              statements.count == 2,
+              case let .localDecl(receiverName, false, nil, receiverExpr?, false, false, _) = ast.arena.expr(statements[0]),
+              case let .nameRef(sourceName, _) = ast.arena.expr(receiverExpr),
+              case let .ifExpr(condition, thenExpr, nil, _) = ast.arena.expr(statements[1]),
+              case let .binary(.notEqual, conditionReceiver, _, _) = ast.arena.expr(condition),
+              case let .nameRef(conditionName, _) = ast.arena.expr(conditionReceiver),
+              case let .memberCompoundAssign(.plusAssign, assignmentReceiver, callee, _, _) = ast.arena.expr(thenExpr),
+              case let .nameRef(assignmentName, _) = ast.arena.expr(assignmentReceiver)
+        else {
+            Issue.record("Safe member compound assignment must be guarded by a non-null check")
+            return
+        }
+
+        #expect(sourceName == context.interner.intern("box"))
+        #expect(conditionName == receiverName)
+        #expect(assignmentName == receiverName)
+        #expect(callee == context.interner.intern("value"))
+    }
+}
+#endif
