@@ -215,12 +215,12 @@ final class RuntimeMapBox {
         self.invertCompare = !parent.invertCompare
     }
 
-    init(rangeViewOf parent: RuntimeMapBox, range: RuntimeSortedRange) {
+    init(rangeViewOf parent: RuntimeMapBox, range: RuntimeSortedRange, validatedBounds: RuntimeSortedBounds? = nil) {
         self.keyStorage = []
         self.valueStorage = []
         self.backingMap = parent
         self.rangeView = range
-        self.rangeBounds = parent.rangeBounds?.intersecting(range, using: parent.sortedCompare)
+        self.rangeBounds = validatedBounds ?? parent.rangeBounds?.intersecting(range, using: parent.sortedCompare)
             ?? RuntimeSortedBounds(range)
         self.isDescendingView = false
         self.usesReferenceEquality = parent.usesReferenceEquality
@@ -651,6 +651,13 @@ final class RuntimeMapBox {
     func acceptsInsertion(rawKey: Int) -> Bool {
         (rangeView?.contains(rawKey, using: sortedCompare) ?? true)
             && (backingMap?.acceptsInsertion(rawKey: rawKey) ?? true)
+    }
+
+    func checkedRangeView(_ range: RuntimeSortedRange) throws -> RuntimeMapBox? {
+        guard let bounds = try RuntimeSortedBounds.validating(
+            range, within: rangeBounds, using: sortedCompareChecked
+        ) else { return nil }
+        return RuntimeMapBox(rangeViewOf: self, range: range, validatedBounds: bounds)
     }
 
     func acceptsRangeView(_ range: RuntimeSortedRange) -> Bool {

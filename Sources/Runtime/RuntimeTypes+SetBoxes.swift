@@ -275,14 +275,14 @@ final class RuntimeSetBox {
         self.invertCompare = !parent.invertCompare
     }
 
-    init(rangeViewOf parent: RuntimeSetBox, range: RuntimeSortedRange) {
+    init(rangeViewOf parent: RuntimeSetBox, range: RuntimeSortedRange, validatedBounds: RuntimeSortedBounds? = nil) {
         self.storage = []
         self.index = [:]
         self.backingMapRaw = nil
         self.backingMapViewKind = .entries
         self.viewParent = parent
         self.rangeView = range
-        self.rangeBounds = parent.rangeBounds?.intersecting(range, using: parent.sortedCompare)
+        self.rangeBounds = validatedBounds ?? parent.rangeBounds?.intersecting(range, using: parent.sortedCompare)
             ?? RuntimeSortedBounds(range)
         self.isDescendingView = false
         self.sorted = true
@@ -662,6 +662,13 @@ final class RuntimeSetBox {
 
     func acceptsInsertion(rawValue: Int) -> Bool {
         isWithinView(rawValue) && (viewParent?.acceptsInsertion(rawValue: rawValue) ?? true)
+    }
+
+    func checkedRangeView(_ range: RuntimeSortedRange) throws -> RuntimeSetBox? {
+        guard let bounds = try RuntimeSortedBounds.validating(
+            range, within: rangeBounds, using: sortedCompareChecked
+        ) else { return nil }
+        return RuntimeSetBox(rangeViewOf: self, range: range, validatedBounds: bounds)
     }
 
     func acceptsRangeView(_ range: RuntimeSortedRange) -> Bool {
