@@ -7,6 +7,7 @@ enum WasmRuntimeHelpers {
     static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
     static let wasiCloseBridge = "__kk_io_fs_close"
     static let wasiReadBridge = "__kk_io_fs_read"
+    static let wasiWriteBridge = "__kk_io_fs_write"
 
     static let wasiClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
@@ -117,10 +118,12 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_list_modcount",
         "__kk_wasm_view_check",
         "__kk_list_get",
+        "__kk_enum_entries_get",
         "__kk_mutable_list_add", "__kk_wasm_mutable_list_add_storage",
         "__kk_mutable_list_add_at", "__kk_wasm_mutable_list_add_at_storage",
         "__kk_mutable_list_set", "__kk_wasm_mutable_list_set_storage",
         "__kk_mutable_list_addAll_checked", "__kk_wasm_mutable_list_add_all_storage",
+        "__kk_mutable_list_addAll_at", "__kk_wasm_mutable_list_add_all_at_storage",
         "__kk_mutable_list_removeAt", "__kk_wasm_mutable_list_remove_at_storage",
         "__kk_mutable_list_clear_checked", "__kk_wasm_mutable_list_clear_storage",
         "__kk_list_to_list",
@@ -514,7 +517,7 @@ enum WasmRuntimeHelpers {
     static func isEmittedHelperName(_ name: String) -> Bool {
         fixedArityHelpers[name] != nil
             || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
-            || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge
+            || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
             || instantAccessorOffsets[name] != nil
             || throwableHelperKind(for: name) != nil
     }
@@ -892,6 +895,11 @@ enum WasmRuntimeHelpers {
             extraLocals = 2
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_enum_entries_get":
+            extraLocals = 2
+            // EnumEntries shares the read-only list representation, and this
+            // entry point returns its existing boxed value without conversion.
+            emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount, throwsIndexError: true)
         case "__kk_mutable_list_set":
             extraLocals = 1
             emitMutableContainerDispatch(
@@ -935,9 +943,21 @@ enum WasmRuntimeHelpers {
                 storageHelper: "__kk_wasm_mutable_list_add_all_storage", missingResult: 0,
                 unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
             )
-        case "__kk_wasm_mutable_list_add_all_storage":
+        case "__kk_mutable_list_addAll_at":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 5,
+                storageHelper: "__kk_wasm_mutable_list_add_all_at_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+                missingThrowable: "__kk_throwable_new"
+            )
+        case "__kk_wasm_mutable_list_add_all_storage", "__kk_wasm_mutable_list_add_all_at_storage":
             extraLocals = 8
-            emitMutableListAddAllBody(&code, ctx: ctx, argumentCount: argumentCount)
+            emitMutableListAddAllBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                indexed: name == "__kk_wasm_mutable_list_add_all_at_storage"
+            )
         case "__kk_mutable_list_removeAt":
             extraLocals = 1
             emitMutableContainerDispatch(
@@ -1363,6 +1383,10 @@ enum WasmRuntimeHelpers {
             guard let fdReadImport = ctx.fdReadImport, argumentCount == 4 else { return nil }
             extraLocals = 4
             emitWASIFileReadBody(&code, ctx: ctx, fdReadImport: fdReadImport)
+        case wasiWriteBridge:
+            guard ctx.isWASI, ctx.fdWriteImport >= 0, argumentCount == 4 else { return nil }
+            extraLocals = 5
+            emitWASIFileWriteBody(&code, ctx: ctx, fdWriteImport: ctx.fdWriteImport)
         case wasiRandomSeedBridge:
             guard let randomGetImport = ctx.randomGetImport, argumentCount == 0 else { return nil }
             extraLocals = 1
@@ -3106,12 +3130,25 @@ enum WasmRuntimeHelpers {
         }
     }
 
-    private static func emitWASIFileReadBody(
-        _ code: inout WasmCode, ctx: WasmModuleContext, fdReadImport: Int
+    private static let wasiFileTransferChunkSize: Int64 = 8_192
+
+    // Buffer tails are one segment. WASI iovec and byte count both require
+    // four-byte alignment; the packed ByteArray payload follows them.
+    private static func wasiFileTransferScratch(ctx: WasmModuleContext) -> (Int32, Int32, Int32) {
+        let storage = ctx.dataOffset(for: Array(repeating: 0, count: Int(wasiFileTransferChunkSize) + 15))
+        let iovec = Int32(truncatingIfNeeded: (storage + 3) & ~3)
+        let count = iovec &+ 8
+        return (iovec, count, count &+ 4)
+    }
+
+    private static func emitWASIFileTransferValidation(
+        _ code: inout WasmCode, ctx: WasmModuleContext, isWrite: Bool
     ) {
-        let descriptor = 0, destination = 1, offset = 2, byteCount = 3
-        let requested = 4, errno = 5, bytesRead = 6, index = 7
+        let descriptor = 0, array = 1, offset = 2, byteCount = 3
+        let requested = 4, index = 7
         let ioException = "$__kk_wasm_io_exception_new_message"
+        let operation = isWrite ? "Write" : "Read"
+        let rangeName = isWrite ? "Source" : "Destination"
 
         code.localGet(descriptor)
         code.i64Const(0)
@@ -3126,7 +3163,7 @@ enum WasmRuntimeHelpers {
         code.i64Const(Int64(Int32.max))
         code.op(WasmOpcode.i64GtU)
         code.openIf()
-        emitLiteralString(&code, ctx: ctx, "Read failed: Bad file descriptor")
+        emitLiteralString(&code, ctx: ctx, "\(operation) failed: Bad file descriptor")
         emitThrow(&code, ctx: ctx, ctorName: ioException)
         code.end()
         code.localGet(byteCount)
@@ -3166,16 +3203,16 @@ enum WasmRuntimeHelpers {
         code.localGet(requested)
         code.end()
         code.localSet(requested) // effective heap end until host length is known
-        code.localGet(destination)
+        code.localGet(array)
         code.globalGet(ctx.dataEndGlobal)
         code.i64Const(16)
         code.op(WasmOpcode.i64Add)
         code.op(WasmOpcode.i64LtU)
-        code.localGet(destination)
+        code.localGet(array)
         code.localGet(requested)
         code.op(WasmOpcode.i64GtU)
         code.op(WasmOpcode.i32Or)
-        code.localGet(destination)
+        code.localGet(array)
         code.i64Const(7)
         code.op(WasmOpcode.i64And)
         code.i64Truthy()
@@ -3183,7 +3220,7 @@ enum WasmRuntimeHelpers {
         code.openIf(result: .i32)
         code.i32Const(1)
         code.elseBranch()
-        emitLoadAt(&code, baseLocal: destination, byteOffset: L.typeIDOffset)
+        emitLoadAt(&code, baseLocal: array, byteOffset: L.typeIDOffset)
         code.localTee(index)
         code.i64Const(L.arrayTypeID)
         code.op(WasmOpcode.i64Ne)
@@ -3194,10 +3231,10 @@ enum WasmRuntimeHelpers {
         code.openIf(result: .i32)
         code.i32Const(1)
         code.elseBranch()
-        emitLoadAt(&code, baseLocal: destination, byteOffset: L.metaOffset)
+        emitLoadAt(&code, baseLocal: array, byteOffset: L.metaOffset)
         code.localTee(index)
         code.localGet(requested)
-        code.localGet(destination)
+        code.localGet(array)
         code.op(WasmOpcode.i64Sub)
         code.i64Const(3)
         code.op(WasmOpcode.i64ShrU)
@@ -3219,7 +3256,7 @@ enum WasmRuntimeHelpers {
         code.end()
         code.end()
         code.openIf()
-        emitLiteralString(&code, ctx: ctx, "Destination range [")
+        emitLiteralString(&code, ctx: ctx, "\(rangeName) range [")
         code.localGet(offset)
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
@@ -3236,20 +3273,46 @@ enum WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
         code.end()
+    }
 
-        // The Kotlin FileSource requests at most one Buffer tail segment.
-        // A larger low-level request can legally return a short read.
-        // Preview 1 iovec (8 bytes) and nread (4) both require 4-byte alignment.
-        let chunkSize: Int64 = 8_192
-        let storage = ctx.dataOffset(for: Array(repeating: 0, count: Int(chunkSize) + 15))
-        let iovec = Int32(truncatingIfNeeded: (storage + 3) & ~3)
-        let nread = iovec &+ 8
-        let buffer = nread &+ 4
+    private static func emitWASIFileTransferHostError(
+        _ code: inout WasmCode, ctx: WasmModuleContext, errno: Int, isWrite: Bool
+    ) {
+        let ioException = "$__kk_wasm_io_exception_new_message"
+        let operation = isWrite ? "Write" : "Read"
+        code.localGet(errno)
+        code.i64Truthy()
+        code.openIf()
+        code.localGet(errno)
+        code.i64Const(8) // WASI errno::badf
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLiteralString(&code, ctx: ctx, "\(operation) failed: Bad file descriptor")
+        code.elseBranch()
+        emitLiteralString(&code, ctx: ctx, "\(operation) failed: WASI errno ")
+        code.localGet(errno)
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.end()
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+    }
+
+    private static func emitWASIFileReadBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, fdReadImport: Int
+    ) {
+        let descriptor = 0, destination = 1, offset = 2, byteCount = 3
+        let requested = 4, errno = 5, bytesRead = 6, index = 7
+
+        let ioException = "$__kk_wasm_io_exception_new_message"
+        emitWASIFileTransferValidation(&code, ctx: ctx, isWrite: false)
+        let (iovec, nread, buffer) = wasiFileTransferScratch(ctx: ctx)
         code.localGet(byteCount)
-        code.i64Const(chunkSize)
+        code.i64Const(wasiFileTransferChunkSize)
         code.op(WasmOpcode.i64GtS)
         code.openIf(result: .i64)
-        code.i64Const(chunkSize)
+        code.i64Const(wasiFileTransferChunkSize)
         code.elseBranch()
         code.localGet(byteCount)
         code.end()
@@ -3278,23 +3341,7 @@ enum WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Eq)
         code.brIf(0)
         code.end()
-        code.localGet(errno)
-        code.i64Truthy()
-        code.openIf()
-        code.localGet(errno)
-        code.i64Const(8) // WASI errno::badf
-        code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
-        emitLiteralString(&code, ctx: ctx, "Read failed: Bad file descriptor")
-        code.elseBranch()
-        emitLiteralString(&code, ctx: ctx, "Read failed: WASI errno ")
-        code.localGet(errno)
-        code.i64Const(1)
-        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-        code.end()
-        emitThrow(&code, ctx: ctx, ctorName: ioException)
-        code.end()
+        emitWASIFileTransferHostError(&code, ctx: ctx, errno: errno, isWrite: false)
 
         code.i32Const(nread)
         code.i32Load(offset: 0, align: 2)
@@ -3336,6 +3383,142 @@ enum WasmRuntimeHelpers {
         code.end()
         code.end()
         code.localGet(bytesRead)
+    }
+
+    private static func emitWASIFileWriteBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, fdWriteImport: Int
+    ) {
+        let descriptor = 0, source = 1, offset = 2, byteCount = 3
+        let written = 4, chunk = 5, copied = 6, sent = 7, result = 8
+        let ioException = "$__kk_wasm_io_exception_new_message"
+        emitWASIFileTransferValidation(&code, ctx: ctx, isWrite: true)
+
+        let (iovec, nwritten, buffer) = wasiFileTransferScratch(ctx: ctx)
+        code.i64Const(0)
+        code.localSet(written)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(written)
+        code.localGet(byteCount)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(byteCount)
+        code.localGet(written)
+        code.op(WasmOpcode.i64Sub)
+        code.localTee(chunk)
+        code.i64Const(wasiFileTransferChunkSize)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.i64Const(wasiFileTransferChunkSize)
+        code.localSet(chunk)
+        code.end()
+
+        // Pack one chunk from the language's i64 ByteArray slots.
+        code.i64Const(0)
+        code.localSet(copied)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(copied)
+        code.localGet(chunk)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.i32Const(buffer)
+        code.localGet(copied)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(source)
+        code.localGet(offset)
+        code.localGet(written)
+        code.op(WasmOpcode.i64Add)
+        code.localGet(copied)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Load(offset: 0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Store8()
+        code.localGet(copied)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(copied)
+        code.br(0)
+        code.end()
+        code.end()
+
+        // A short successful write advances only within this packed chunk.
+        // EINTR retries the same vector without duplicating written data.
+        code.i64Const(0)
+        code.localSet(sent)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(sent)
+        code.localGet(chunk)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.i32Const(iovec)
+        code.i32Const(buffer)
+        code.localGet(sent)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i32Add)
+        code.i32Store(offset: 0, align: 2)
+        code.i32Const(iovec)
+        code.localGet(chunk)
+        code.localGet(sent)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Store(offset: 4, align: 2)
+        code.i32Const(nwritten)
+        code.i32Const(0)
+        code.i32Store(offset: 0, align: 2)
+        code.localGet(descriptor)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(iovec)
+        code.i32Const(1)
+        code.i32Const(nwritten)
+        code.call(fdWriteImport)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localTee(result)
+        code.i64Const(27) // WASI errno::intr
+        code.op(WasmOpcode.i64Eq)
+        code.brIf(0)
+        emitWASIFileTransferHostError(&code, ctx: ctx, errno: result, isWrite: true)
+
+        code.i32Const(nwritten)
+        code.i32Load(offset: 0, align: 2)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localTee(result)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Write failed: Input/output error")
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+        code.localGet(result)
+        code.localGet(chunk)
+        code.localGet(sent)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Write failed: invalid WASI byte count")
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+        code.localGet(sent)
+        code.localGet(result)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(sent)
+        code.br(0)
+        code.end()
+        code.end()
+
+        code.localGet(written)
+        code.localGet(chunk)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(written)
+        code.br(0)
+        code.end()
+        code.end()
+        code.i64Const(0) // Existing Kotlin bridge returns Unit.
     }
 
     static func emitAddress(
