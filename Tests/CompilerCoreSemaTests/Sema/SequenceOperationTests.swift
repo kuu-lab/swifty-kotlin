@@ -3,6 +3,50 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct SequenceQuantifierSourceTests {
+    @Test func aliasesBindAllFiveSequenceOverloads() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.sequences.any as seqAny
+        import kotlin.sequences.all as seqAll
+        import kotlin.sequences.none as seqNone
+        import kotlin.sequences.constrainOnce as seqConstrainOnce
+
+        fun <T> check(values: Sequence<T>, predicate: (T) -> Boolean) {
+            val nonempty: Boolean = values.seqAny()
+            val present: Boolean = values.seqAny(predicate = predicate)
+            val allMatch: Boolean = values.seqAll(predicate = predicate)
+            val empty: Boolean = values.seqNone()
+            val noMatches: Boolean = values.seqNone(predicate = predicate)
+            val constrained: Sequence<T> = values.seqConstrainOnce()
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let userFile = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.origin(of: $0) == .user })
+        var arities: [String: Set<Int>] = [:]
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile,
+                  ["seqAny", "seqAll", "seqNone", "seqConstrainOnce"].contains(ctx.interner.resolve(name))
+            else { continue }
+            let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            #expect(symbol.visibility == .public)
+            #expect(Array(symbol.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "sequences"])
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            let expectedLink = ctx.interner.resolve(name) == "seqConstrainOnce" ? "kk_sequence_constrainOnce" : nil
+            #expect(sema.symbols.externalLinkName(for: callee) == expectedLink)
+            arities[ctx.interner.resolve(symbol.name), default: []].insert(signature.parameterTypes.count)
+        }
+        #expect(arities == ["any": [0, 1], "all": [1], "none": [0, 1], "constrainOnce": [0]])
+    }
+}
+
+@Suite
 struct SequenceAssociationSourceMigrationTests {
     @Test
     func canonicalAliasesBindAllEightSourceOverloads() throws {
@@ -81,6 +125,56 @@ struct SequenceAssociationSourceMigrationTests {
 
 @Suite
 struct SequenceExtensionReceiverInferenceTests {
+    @Test(arguments: ["predicate", "{ element -> predicate(element) }"])
+    func sequenceFilterNotRequiresAnActualDeclaration(_ argument: String) throws {
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) {
+                values.filterNot(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "filterNot")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceFilterNotStillResolvesNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.filterNot(predicate: (Int) -> Boolean): Int =
+            if (predicate(7)) 1 else 2
+
+        fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean): Int =
+            values.filterNot(predicate)
+        """, includeStdlib: false)
+    }
+
+    @Test(arguments: ["action", "{ element -> action(element) }"])
+    func sequenceOnEachRequiresAnActualDeclaration(_ argument: String) throws {
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, action: (Int) -> Unit) {
+                values.onEach(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "onEach")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceOnEachStillResolvesNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.onEach(action: (Int) -> Unit): Int {
+            action(7)
+            return 8
+        }
+
+        fun probe(values: Sequence<Int>, action: (Int) -> Unit): Int =
+            values.onEach(action)
+        """, includeStdlib: false)
+    }
+
     private let declarations = """
     import kotlin.sequences.SequenceScope
     class Path(val n: Int)

@@ -6,6 +6,55 @@ import Testing
 @Suite
 struct CoroutineAPIShapeTests {
     @Test
+    func coroutineContextCompositionClassifierPreservesPackageAndNameBoundaries() {
+        let interner = StringInterner()
+        let names = KnownCompilerNames(interner: interner)
+        let acceptedNames = [
+            "CoroutineContext", "CoroutineDispatcher", "CoroutineName",
+            "CoroutineExceptionHandler", "Job",
+        ]
+        let packageRows: [([String], Bool)] = [
+            (["kotlin", "coroutines"], true),
+            (["kotlinx", "coroutines"], true),
+            (["kotlinx", "coroutines", "nested"], true),
+            (["kotlinx", "coroutinesExtra"], false),
+            (["kotlinx"], false),
+            (["custom"], false),
+        ]
+        for (package, acceptedPackage) in packageRows {
+            for name in acceptedNames + ["Deferred", "CoroutineScope", "job", "CoroutineContextExtra"] {
+                let symbol = SemanticSymbol(
+                    id: SymbolID(rawValue: 0), kind: .class, name: interner.intern(name),
+                    fqName: (package + [name]).map(interner.intern),
+                    declSite: nil, visibility: .public, flags: []
+                )
+                #expect(names.isCoroutineContextLikeSymbol(symbol) == (acceptedPackage && acceptedNames.contains(name)))
+            }
+        }
+    }
+
+    @Test
+    func unrelatedJobNameUsesItsDeclaredOperator() throws {
+        let ctx = try semaContext(from: """
+        package custom
+        class Job {
+            operator fun plus(other: Job): Int = 42
+        }
+        fun test(left: Job, right: Job): Int = left + right
+        """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let addition = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            if case .binary(.add, _, _, _) = expr { return true }
+            return false
+        })
+        #expect(sema.bindings.exprType(for: addition) == sema.types.intType)
+        let binding = try #require(sema.bindings.callBinding(for: addition))
+        let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(chosen.fqName == ["custom", "Job", "plus"].map(ctx.interner.intern))
+    }
+
+    @Test
     func internalCoroutineDispatchAndStackTraceHelpersResolve() throws {
         let ctx = try semaContext(from: """
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
