@@ -1523,6 +1523,12 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
+      "path": "kotlin/collections/IterableNumericAggregates.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-numeric-aggregates.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/CollectionAggregates.kt",
       "virtualPath": "<kswiftk-jvm>/collection-aggregates.kt",
       "excludeFromStdlibBuild": true,
