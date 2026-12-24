@@ -1,5 +1,4 @@
-import ParserProofs.WasmReceiverShim
-import ParserProofs.WasmStringShim
+import ParserProofs.WasmRuntimeShimPlanning
 
 namespace ParserProofs.Tests.WasmShimCases
 
