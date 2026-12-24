@@ -2,6 +2,12 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import kotlin.sequences.*
+import kotlin.sequences.sequence
+import kotlin.sequences.iterator
+import kotlin.sequences.sequence as seq
+import kotlin.sequences.iterator as iter
+
 private val officialSequenceResults = mutableListOf<String>()
 
 private fun <T> observeSequenceOfficial(actual: T) {
@@ -194,6 +200,47 @@ private fun caseSequencePlusOverloadsCallKotlinRuntime() {
     observeFreshSequencePlusOverloadsCallKotlinRuntime((first + 6).toList())
 }
 
+suspend fun <T> SequenceScope<T>.twice(value: T) { yield(value); this.yield(value) }
+inline fun action(block: () -> Unit) { block() }
+class Owner(val n: Int) {
+    suspend fun SequenceScope<Int>.member() { twice(n); yield(n + 1) }
+    fun values(): Sequence<Int> = sequence { member(); this.yield(this@Owner.n + 2) }
+}
+inline fun <reified T> selected(values: List<Any>): Sequence<T> = sequence { for (item in values) { if (item is T) yield(item) } }
+private fun caseM21CaptureGenericHelpersAndReceiverFunctions() {
+    observeSequenceOfficial(Owner(3).values().toList())
+    val f: suspend SequenceScope<Int>.() -> Unit = { yield(7) }
+    observeSequenceOfficial(sequence(block = f).toList()); observeSequenceOfficial(iterator(block = f).asSequence().toList())
+    observeSequenceOfficial(sequence<Int> { f(); f(this); this.f() }.toList())
+    var total = 10
+    val shared = sequence { var local = 0; action { yield(total) }; listOf(1, 2).forEach { local += it; total++; yield(local + total) } }
+    observeSequenceOfficial(shared.toList()); observeSequenceOfficial(shared.toList()); observeSequenceOfficial(total)
+    val left = shared.iterator(); val right = shared.iterator(); observeSequenceOfficial(left.next()); observeSequenceOfficial(right.next()); observeSequenceOfficial(left.next()); observeSequenceOfficial(right.next())
+    observeSequenceOfficial(selected<String>(listOf<Any>(1, "x", 2, "y")).toList())
+    observeSequenceOfficial(sequence<Long> { yield(4294967296L); yieldAll(listOf(9L)) }.toList())
+    observeSequenceOfficial(sequence<UInt> { yield(UInt.MAX_VALUE); yield(0u) }.toList())
+    observeSequenceOfficial(sequence<Char> { yield('界'); yieldAll("ab".asSequence()) }.joinToString())
+}
+
+suspend fun <S: SequenceScope<Int>> S.genericYield() { yield(10) }
+suspend fun forward(f: suspend SequenceScope<Int>.() -> Unit, scope: SequenceScope<Int>) { f(scope) }
+suspend fun SequenceScope<Int>?.nullableSmart() { if (this != null) yield(2) }
+@JvmInline value class Id(val value: Int)
+private fun caseM21RestrictedReceiverTypesAndFunctionValues() {
+    val f: suspend SequenceScope<Int>.() -> Unit = { yield(7) }
+    val delegated: suspend SequenceScope<Int>.() -> Unit = { val alias = this; f(alias); this.f() }
+    observeSequenceOfficial(sequence(block = delegated).toList())
+    observeSequenceOfficial(sequence<Int> { nullableSmart(); genericYield() }.toList())
+    val values = sequence { yieldAll(listOf(1, 2)); yieldAll(sequenceOf(3)) }; observeSequenceOfficial(values.toList())
+    observeSequenceOfficial(iterator { yieldAll(listOf("x", "y")) }.asSequence().toList())
+    observeSequenceOfficial(seq { yieldAll(listOf(5, 6)) }.toList()); observeSequenceOfficial(iter { yieldAll(listOf(7, 8)) }.asSequence().toList())
+    observeSequenceOfficial(kotlin.sequences.sequence { yieldAll(listOf(9)) }.toList()); observeSequenceOfficial(kotlin.sequences.iterator { yieldAll(listOf(10)) }.asSequence().toList())
+    observeSequenceOfficial(sequence<Int> { buildString { yield(11); append("x") }; yield(12) }.toList())
+    observeSequenceOfficial(iter<Int> { yield(13); return@iter }.asSequence().toList())
+    observeSequenceOfficial(sequence<Id> { yield(Id(1)); yieldAll(listOf(Id(2))) }.map { it.value }.toList())
+    observeSequenceOfficial(sequence { yield(intArrayOf(3)); yieldAll(listOf(intArrayOf(4))) }.map { it[0] }.toList())
+}
+
 fun main() {
     println("[m19MutableSequencesAndHigherOrderVariants]")
     officialSequenceResults.clear()
@@ -264,4 +311,16 @@ fun main() {
     freshSequencePlusOverloadsCallKotlinRuntimeRows.clear()
     caseSequencePlusOverloadsCallKotlinRuntime()
     check(freshSequencePlusOverloadsCallKotlinRuntimeRows == listOf("[1, 2, 3]", "[1, 2, 3]", "[1, 2, 4]", "[1, 2, 5]", "[1, 2, 6]"))
+    println("[m21CaptureGenericHelpersAndReceiverFunctions]")
+    officialSequenceResults.clear()
+    caseM21CaptureGenericHelpersAndReceiverFunctions()
+    check(officialSequenceResults == listOf(
+        "[3, 3, 4, 5]", "[7]", "[7]", "[7, 7, 7]", "[10, 12, 15]", "[12, 14, 17]", "14", "14", "14", "16", "17", "[x, y]", "[4294967296, 9]", "[4294967295, 0]", "界, a, b"
+    ))
+    println("[m21RestrictedReceiverTypesAndFunctionValues]")
+    officialSequenceResults.clear()
+    caseM21RestrictedReceiverTypesAndFunctionValues()
+    check(officialSequenceResults == listOf(
+        "[7, 7]", "[2, 10]", "[1, 2, 3]", "[x, y]", "[5, 6]", "[7, 8]", "[9]", "[10]", "[11, 12]", "[13]", "[1, 2]", "[3, 4]"
+    ))
 }
