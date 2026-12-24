@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.TypeAliasNullReifiedRuntime
 import ParserProofs.TypeArgumentBindingPlans
 import ParserProofs.TypeAliasToDisplay
 import ParserProofs.TypeAliasNullReified
@@ -16,6 +17,20 @@ example :
 example :
     plan 0 #[true, true] #[10] #[10]
       = #[⟨0, .owner 0⟩, ⟨0, .specialized 0⟩] := by native_decide
+
+end
+
+section
+
+open ParserProofs.Runtime.TypeAliasConstructorPlanFFI
+
+-- An untrusted parameter count must not allocate an expanded index range.
+#guard (run ⟨#[0, 0xffffffffffffffff, 0, 0]⟩).valid
+#guard (run ⟨#[0, 0xffffffffffffffff, 0, 0]⟩).constructorCount == 0xffffffffffffffff
+#guard (run ⟨#[0, 0xffffffffffffffff, 0, 0]⟩).words.isEmpty
+#guard !(run ⟨#[0, 1, 0xffffffffffffffff, 0]⟩).valid
+#guard !(run ⟨#[2, 1, 0, 0]⟩).valid
+#guard !(run ⟨#[1, 1, 1, 0, 0xffffffffffffffff]⟩).valid
 
 end
 

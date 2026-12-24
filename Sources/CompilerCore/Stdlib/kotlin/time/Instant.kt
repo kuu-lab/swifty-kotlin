@@ -6,8 +6,9 @@ import kotlin.internal.KsSymbolName
 //   kk_instant_is_distant_past, kk_instant_is_distant_future,
 //   kk_instant_plus_duration, kk_instant_minus_duration
 //
-// The remaining synthetic bridge stubs are registered in
-// HeaderHelpers+SyntheticInstantStubs.swift.
+// Only the compare/until bare compiler fixtures retain synthetic bridges in
+// HeaderHelpers+SyntheticInstantStubs.swift. All bundled operations below own
+// their runtime bindings through private source extensions.
 
 // KSP-1472: the runtime stores Instant values in an opaque native box. The
 // source declaration supplies the public nominal type and Companion while the
@@ -35,6 +36,18 @@ public val Instant.epochSeconds: Long
 
 public val Instant.nanosecondsOfSecond: Int
     get() = this.__kk_instant_nano_of_second()
+
+@KsSymbolName("kk_instant_is_distant_past")
+private external fun Instant.__kk_instant_is_distant_past(): Boolean
+
+@KsSymbolName("kk_instant_is_distant_future")
+private external fun Instant.__kk_instant_is_distant_future(): Boolean
+
+@KsSymbolName("kk_instant_plus_duration")
+private external fun Instant.__kk_instant_plus_duration(duration: Duration): Instant
+
+@KsSymbolName("kk_instant_minus_duration")
+private external fun Instant.__kk_instant_minus_duration(duration: Duration): Instant
 
 public val Instant.isDistantPast: Boolean
     get() = this.__kk_instant_is_distant_past()

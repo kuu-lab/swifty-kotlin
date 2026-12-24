@@ -152,32 +152,45 @@ extension JVMClasspathIndex {
             let name = String(remaining.prefix { $0 != "<" && $0 != ";" })
             guard !name.isEmpty, carrier == nil || carrier?.referenceName == name else { return nil }
             remaining = remaining.dropFirst(name.count)
-            // Java classfiles can declare Function0 without Kotlin metadata.
-            // Its sole type argument is covariant; a raw/star argument
-            // guarantees only an Any? result. Keep the physical Function0
-            // descriptor and recover its logical Kotlin type. Lower bounds
-            // and nested function projections still need separate modeling.
-            if name == "kotlin/jvm/functions/Function0", depth == 0, carrier != nil,
-               !owner.hasKotlinMetadata {
+            // Java generic signatures can retain function parameter and result
+            // types even without Kotlin metadata. Only model exact arguments
+            // and projections aligned with the function declaration variance.
+            // A raw/star Function0 result is Any?, but an unknown input type
+            // or a reversed projection needs a separate captured-type model.
+            let functionPrefix = "kotlin/jvm/functions/Function"
+            if name.hasPrefix(functionPrefix), depth == 0, carrier != nil,
+               !owner.hasKotlinMetadata,
+               let arity = Int(name.dropFirst(functionPrefix.count)), (0...22).contains(arity),
+               name == functionPrefix + String(arity) {
+                var inputs: [String] = []
                 var result = "kotlin.Any?"
                 if remaining.first == "<" {
                     remaining.removeFirst()
-                    if remaining.first == "*" {
-                        remaining.removeFirst()
-                    } else {
-                        let projection = remaining.first
-                        guard projection != "-" else { return nil }
-                        if projection == "+" { remaining.removeFirst() }
-                        guard let argument = parseType(depth: depth + 1) else { return nil }
-                        result = argument
+                    for index in 0...arity {
+                        let isResult = index == arity
+                        if remaining.first == "*" {
+                            guard isResult else { return nil }
+                            remaining.removeFirst()
+                        } else {
+                            let projection = remaining.first
+                            guard isResult ? projection != "-" : projection != "+" else { return nil }
+                            if projection == "+" || projection == "-" { remaining.removeFirst() }
+                            // The current JVM function-type lowering does not
+                            // support Unit in the input position.
+                            guard isResult || !remaining.hasPrefix("Lkotlin/Unit;"),
+                                  let argument = parseType(depth: depth + 1) else { return nil }
+                            if isResult { result = argument } else { inputs.append(argument) }
+                        }
                     }
                     guard remaining.first == ">" else { return nil }
                     remaining.removeFirst()
+                } else if arity != 0 {
+                    return nil
                 }
                 guard remaining.first == ";" else { return nil }
                 remaining.removeFirst()
                 hasGenericType = true
-                return "() -> " + result
+                return "(" + inputs.joined(separator: ", ") + ") -> " + result
             }
             let type = JVMValueType.reference(name, nullable: false)
             guard exposeSuspendType(type) else { return nil }

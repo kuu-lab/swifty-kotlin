@@ -1,5 +1,5 @@
 import ParserProofs.LambdaParameters
-import ParserProofs.Lambda
+import ParserProofs.LambdaAndDestructuring
 
 section
 

@@ -348,12 +348,31 @@ def computeWindow (context count fileSize : USize) (coordinate character : Int) 
   if byLine then windowAtLine start count.toNat fileSize.toNat coordinate character
   else prefixAtOffset start count.toNat fileSize.toNat coordinate
 
-@[export kswiftk_lean_source_compute_column]
-def computeColumn (text : String) (character : Int) (toUTF8 : Bool) : Nat :=
-  if toUTF8 then utf8ColumnFrom text 0 character.toNat
-  else utf16Column text.toList
-
 end ParserProofs.Runtime.SourcePositionsFFI
+
+namespace ParserProofs.Runtime.SourceColumnFFI
+
+open ParserProofs.SourcePositions
+
+structure Input where
+  bytes : ByteArray
+  character : UInt64
+  toUTF8 : Bool
+
+structure Result where
+  valid : Bool
+  column : UInt64
+
+-- @describe word ParserProofs.Runtime.SourceColumnFFI.run
+def run (input : Input) : Result :=
+  match String.fromUTF8? input.bytes with
+  | none => ⟨false, 0⟩
+  | some text =>
+    let column := if input.toUTF8 then utf8ColumnFrom text 0 input.character.toInt64.toInt.toNat
+      else utf16Column text.toList
+    ⟨true, column.toUInt64⟩
+
+end ParserProofs.Runtime.SourceColumnFFI
 
 
 set_option warningAsError true
