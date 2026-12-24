@@ -2287,8 +2287,6 @@ package struct KnownCompilerNames {
 
     func isCollectionLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
         isConcreteListLikeSymbol(symbol)
-            || symbol.name == collection
-            || symbol.name == mutableCollection
             || isSetLikeSymbol(symbol)
             || symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName)
             || symbolMatches(symbol, fqName: kotlinCollectionsMutableCollectionFQName)
@@ -2314,7 +2312,7 @@ package struct KnownCompilerNames {
         if isConcreteListLikeSymbol(symbol) {
             return .list
         }
-        if symbol.name == collection || symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName) {
+        if symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName) {
             return .collection
         }
         if isSequenceSymbol(symbol) {
