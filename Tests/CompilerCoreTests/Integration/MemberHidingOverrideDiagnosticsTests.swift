@@ -28,7 +28,7 @@ import TestStdlibCache
 /// reuse top-level names (`A`, `B`, `I`, `E`), which would collide as
 /// redeclarations if they shared one module.
 @Suite
-struct KUU4170MemberHidingOverrideTests {
+struct MemberHidingOverrideTests {
 
     /// Which stdlib a case compiles against. `.library` reuses the shared
     /// precompiled `.kklib` artifact so imported-symbol paths stay fast;
