@@ -1,3 +1,4 @@
+import ConstructorMark as constructor
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
 
@@ -2739,7 +2740,200 @@ private fun caseArtifactMemberExtensionApplyReceiver() {
     println(ArtifactApplyReceiverC().setAndRead(ArtifactApplyReceiverA()))
 }
 
+@Target(AnnotationTarget.CONSTRUCTOR)
+annotation class ConstructorMark(val constructor: String)
+@Target(AnnotationTarget.CONSTRUCTOR)
+annotation class ComparisonMark(val enabled: Boolean)
+
+open class ConstructorBase(val number: Int)
+class AnnotatedSecondary private constructor(val value: Int) {
+    @constructor(constructor = "this")
+    constructor(): this(7)
+
+    @Deprecated("Use the empty constructor", ReplaceWith("AnnotatedSecondary()"))
+    constructor(value: String): this(value.length)
+}
+class AnnotatedDerived: ConstructorBase {
+    @constructor(constructor = "super")
+    constructor(): super(9)
+}
+class AnnotatedComparison {
+    @ComparisonMark(1 < 2)
+    constructor(number: Int) { check(number == 11) }
+}
+class AnnotatedAlias {
+    @constructor(constructor = "alias")
+    constructor(number: Int) { check(number == 13) }
+}
+
+@Suppress("DEPRECATION")
+private fun caseLLVMAnnotatedSecondaryConstructors() {
+    println(AnnotatedSecondary().value)
+    println(AnnotatedSecondary("ab").value)
+    println(AnnotatedDerived().number)
+    AnnotatedComparison(11)
+    AnnotatedAlias(13)
+}
+
+enum class LLVMEnumCtorStatus(val code: Int) {
+    OK(200),
+    NOT_FOUND(404)
+}
+
+private fun caseLLVMEnumConstructorDelegation() {
+    println(LLVMEnumCtorStatus.OK.code)
+    println(LLVMEnumCtorStatus.NOT_FOUND.code)
+}
+
+class LLVMNestedSingleOuter {
+    class Inner {
+        fun value(): Int = 7
+    }
+}
+
+private fun caseLLVMNestedConstructorSingle() {
+    println(LLVMNestedSingleOuter.Inner().value())
+}
+
+open class LLVMNestedRuntimeP {
+    class Q : LLVMNestedRuntimeP()
+    object O : LLVMNestedRuntimeP()
+}
+
+class LLVMNestedRuntimeWrapper {
+    class Item(val v: Int) {
+        fun twice() = v * 2
+    }
+}
+
+sealed class LLVMNestedRuntimeS {
+    data class A(val n: Int) : LLVMNestedRuntimeS()
+    object B : LLVMNestedRuntimeS()
+}
+
+private fun caseLLVMNestedClassRuntimeSemantics() {
+    val q = LLVMNestedRuntimeP.Q()
+    println(q is LLVMNestedRuntimeP.Q)
+    println(q is LLVMNestedRuntimeP)
+
+    val p: LLVMNestedRuntimeP = q
+    println(p == LLVMNestedRuntimeP.O)
+
+    val erased: Any = LLVMNestedRuntimeP.Q()
+    println(erased is LLVMNestedRuntimeP.Q)
+
+    val s: LLVMNestedRuntimeS = LLVMNestedRuntimeS.A(5)
+    println(s is LLVMNestedRuntimeS.A)
+    println(when (s) {
+        is LLVMNestedRuntimeS.A -> "A${s.n}"
+        LLVMNestedRuntimeS.B -> "B"
+    })
+
+    println(LLVMNestedRuntimeWrapper.Item(5).twice())
+    println(LLVMNestedRuntimeS.A(5))
+}
+
+class LLVMNestedPropertiesOuter {
+    class Nested(val v: Int)
+}
+
+class LLVMNestedPropertiesOuter3 {
+    class Nested(var v: Int)
+}
+
+class LLVMNestedPropertiesOuter2 {
+    class Nested {
+        val v: Int = 6
+    }
+}
+
+class LLVMNestedPropertiesHasInner(val x: Int) {
+    inner class Inner(val y: Int) {
+        fun sum(): Int = x + y
+    }
+}
+
+sealed class LLVMNestedPropertiesShape {
+    class Cir(val r: Int) : LLVMNestedPropertiesShape()
+    class Rect(var w: Int, val h: Int) : LLVMNestedPropertiesShape()
+}
+
+fun llvmNestedPropertiesDescribe(shape: LLVMNestedPropertiesShape): String = when (shape) {
+    is LLVMNestedPropertiesShape.Cir -> "circle=${shape.r}"
+    is LLVMNestedPropertiesShape.Rect -> "rect=${shape.w * shape.h}"
+}
+
+private fun caseLLVMNestedConstructorProperties() {
+    println("a")
+    val n = LLVMNestedPropertiesOuter.Nested(1)
+    println("b ${n.v}")
+
+    val mutable = LLVMNestedPropertiesOuter3.Nested(2)
+    println(mutable.v)
+    mutable.v = 3
+    println(mutable.v)
+    val other = LLVMNestedPropertiesOuter3.Nested(9)
+    println(other.v)
+    println(mutable.v)
+
+    println(LLVMNestedPropertiesOuter2.Nested().v)
+    println(LLVMNestedPropertiesHasInner(4).Inner(5).sum())
+    println(llvmNestedPropertiesDescribe(LLVMNestedPropertiesShape.Cir(5)))
+    val rect = LLVMNestedPropertiesShape.Rect(2, 7)
+    rect.w = 3
+    println(llvmNestedPropertiesDescribe(rect))
+}
+
+abstract class LLVMVirtualGetterBase {
+    abstract val size: Int
+    abstract fun get(index: Int): Int
+}
+
+class LLVMVirtualGetterImpl : LLVMVirtualGetterBase() {
+    override val size: Int = 3
+    override fun get(index: Int): Int = index * 10
+}
+
+fun llvmVirtualGetterProbe(b: LLVMVirtualGetterBase): Int {
+    var sum = 0
+    for (i in 0 until b.size) {
+        sum += b.get(i)
+    }
+    return sum
+}
+
+private fun caseLLVMVirtualPropertyGetterArity() {
+    println(llvmVirtualGetterProbe(LLVMVirtualGetterImpl()))
+}
+
+class LLVMCompanionGetterClass {
+    companion object {
+        val answer: Int get() = 42
+    }
+
+    fun readAnswer() = answer
+}
+
+private fun caseLLVMCompanionGetterReceiver() {
+    println(LLVMCompanionGetterClass().readAnswer())
+}
+
 fun main() {
+    println("[llvm_annotated_secondary_constructors]")
+    caseLLVMAnnotatedSecondaryConstructors()
+    println("[llvm_enum_constructor_delegation]")
+    caseLLVMEnumConstructorDelegation()
+    println("[llvm_nested_constructor_single]")
+    caseLLVMNestedConstructorSingle()
+    println("[llvm_nested_class_runtime_semantics]")
+    caseLLVMNestedClassRuntimeSemantics()
+    println("[llvm_nested_constructor_properties]")
+    caseLLVMNestedConstructorProperties()
+    println("[llvm_virtual_property_getter_arity]")
+    caseLLVMVirtualPropertyGetterArity()
+    println("[llvm_companion_getter_receiver]")
+    caseLLVMCompanionGetterReceiver()
+
     println("[artifact_member_extension_apply_receiver]")
     caseArtifactMemberExtensionApplyReceiver()
 
@@ -3058,6 +3252,12 @@ fun main() {
     caseGenericDelegatePreservesReturnDispatch()
     println("[context_member_extension_interface_dispatch]")
     caseContextMemberExtensionKeepsReceivers()
+    println("[fixture_inherited_nested_fallback]")
+    caseFixtureInheritedNestedFallback()
+    println("[fixture_static_class_initializer]")
+    caseFixtureStaticClassInitializer()
+    println("[fixture_inline_qualified_super]")
+    caseFixtureInlineQualifiedSuper()
 }
 
 data class LoweredDouble(val value: Double)
@@ -3228,4 +3428,57 @@ private fun caseObjectLiteralApplyOuterCapture() {
     val x = ApplyCaptureOwner(42)
     println(x.map)
     println(x.discarded)
+}
+
+
+open class FixtureFallbackBase { class FixtureFallbackEntry(val number: Int) }
+class FixtureFallbackEntry(val text: String)
+class FixtureFallbackChild : FixtureFallbackBase() { fun value() = FixtureFallbackEntry("outer") }
+private fun caseFixtureInheritedNestedFallback() { println(FixtureFallbackChild().value().text) }
+
+var fixtureStaticGlobal = "A"
+
+class FixtureStaticInitializerClass {
+    init {
+        fixtureStaticGlobal += "D"
+    }
+
+    companion object {
+        init {
+            fixtureStaticGlobal += "B"
+        }
+
+        init {
+            fixtureStaticGlobal += "C"
+        }
+    }
+}
+
+private fun caseFixtureStaticClassInitializer() {
+    if (fixtureStaticGlobal != "A") {
+        println("fail1: global = $fixtureStaticGlobal")
+        return
+    }
+
+    FixtureStaticInitializerClass()
+    if (fixtureStaticGlobal == "ABCD") println("OK") else println("fail2: global = $fixtureStaticGlobal")
+}
+
+inline fun fixtureQualifiedSuperRun(block: () -> String): String = block()
+
+interface FixtureQualifiedLeft { fun value(): String = "left" }
+interface FixtureQualifiedRight { fun value(): String = "right" }
+
+class FixtureQualifiedBoth : FixtureQualifiedLeft, FixtureQualifiedRight {
+    private inline fun inlineLeft(): String = super<FixtureQualifiedLeft>.value()
+    override fun value(): String = super<FixtureQualifiedRight>.value()
+    fun throughInline(): String = inlineLeft()
+    fun throughLambda(): String = fixtureQualifiedSuperRun { super<FixtureQualifiedLeft>.value() }
+}
+
+private fun caseFixtureInlineQualifiedSuper() {
+    val both = FixtureQualifiedBoth()
+    println(both.throughInline())
+    println(both.throughLambda())
+    println(both.value())
 }

@@ -49,6 +49,10 @@ extension JVMBackendTests {
                 println(nonLocalElse(Result.success(1)))
                 println(Result.success(1).map { it + 1 }.getOrNull())
                 println(failure.map { it + 1 }.isFailure)
+                println(Result.success(7).mapCatching<String, Int>(transform = { "mapped:" + it }).getOrThrow())
+                val mappingCause = IllegalStateException("mapping")
+                val mapping: Result<String> = Result.success(7).mapCatching { throw mappingCause }
+                println(mapping.exceptionOrNull() === mappingCause)
                 println(Result.success(1).fold({ it + 1 }, { -3 }))
                 println(failure.fold({ it + 1 }, { -3 }))
                 println("hello".runCatching { length + 1 }.getOrThrow())
@@ -64,7 +68,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
 
-            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n7\ntrue\ntrue\nrecovered\n-2\ncaught:named\nunlabelled\n17\n31\n2\ntrue\n2\n-3\n6\ntrue\n"
+            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n7\ntrue\ntrue\nrecovered\n-2\ncaught:named\nunlabelled\n17\n31\n2\ntrue\nmapped:7\ntrue\n2\n-3\n6\ntrue\n"
             let execution = try java(["-cp", app.0.path + ":" + runtime, "ResultApiKt"])
             #expect(execution.exitCode == 0, "stderr: \(execution.stderr)")
             #expect(execution.stdout == expected)

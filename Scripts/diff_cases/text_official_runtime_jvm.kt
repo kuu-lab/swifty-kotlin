@@ -7,6 +7,8 @@ import kotlin.text.lastIndex
 import kotlin.text.lastIndex as textLastIndex
 import kotlin.text.compareTo
 import kotlin.text.compareTo as compareText
+import kotlin.text.lowercase
+import kotlin.text.lowercase as rootLowercase
 
 private fun caseStringComparisonThroughAlias() {
     println("É".compareText("é", ignoreCase = true))
@@ -15,8 +17,6 @@ private fun caseStringComparisonThroughAlias() {
     println("a".compareTo("b"))
     println("a" < "b")
 }
-import kotlin.text.lowercase
-import kotlin.text.lowercase as rootLowercase
 
 private var m18TextOfficialOutput = ""
 private fun observeM18TextOfficial(value: Any?) {
@@ -408,6 +408,16 @@ private fun caseJvmCharSurrogatesAndCaseMapping() {
     println('İ'.lowercase())
 }
 
+private fun caseIndexedTextSlices() {
+    val text = "A🌙界!"
+    val sequence: CharSequence = StringBuilder("abcδ")
+    println(text.slice(indices = 1..3))
+    println(text.substring(range = 1..2))
+    println(text.slice(indices = 12..11).length)
+    println(sequence.slice(indices = listOf(3, 0, 3, 2)))
+    println(sequence.slice(indices = emptyList()).length)
+}
+
 private fun caseKuu2911StringSliceAndCodePointAt() {
     checkTextOfficial("kotlin".slice(0..2), "kot")
     checkTextOfficial("kotlin".slice(listOf(0, 2)), "kt")
@@ -664,6 +674,8 @@ fun main() {
     caseKuu2911StringSliceAndCodePointAt()
     println("[jvm_char_surrogates_and_case_mapping]")
     caseJvmCharSurrogatesAndCaseMapping()
+    println("[indexedTextSlices]")
+    caseIndexedTextSlices()
     println("[stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments]")
     caseStringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments()
     println("[stringCompanionFormatDoesNotCaptureUserFormatFunctions]")

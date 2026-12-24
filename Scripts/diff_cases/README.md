@@ -7,6 +7,12 @@ print `[case_name]` before their output. `kotlinc` is the reference: the runner
 compares compilation, process exit code, and stdout. Catch expected exceptions
 in Kotlin and print the exception class as part of the case result.
 
+Runtime cases must exit zero on both implementations as well as match stdout.
+For a test whose purpose is to exit deliberately, use `// DIFF_EXPECT_EXIT: N`
+in the first eight lines; both implementations must exit with that exact
+status (1–123). Do not use it with `compile_fail/`, `XFAIL`, or strict JVM runtime
+parity. A matching crash or timeout is not a passing success case.
+
 `compile_fail/` contains one invalid program per file. A case passes only when
 both `kotlinc` and `kswiftc` return their compilation-error status (1). Timeouts,
 signal terminations, tool-launch failures and other exit codes are failures,
@@ -132,6 +138,9 @@ inputs into executable suites.
   compiled without an explicit candidate classpath and launched with official
   Kotlin jars. Neither a regular main nor the owned or embedded-reference
   runtime profile preserves this launcher contract.
+- `data_objects_package_jvm.kt` uses the original package demo and adjacent
+  M22 oracle, because the data-object hash output depends on its fully
+  qualified class name. A default-package domain would change the contract.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
 - `coroutines_flow_builder_inference.kt` is the exact shared source for Sema

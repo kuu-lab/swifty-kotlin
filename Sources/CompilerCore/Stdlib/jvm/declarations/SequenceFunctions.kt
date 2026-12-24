@@ -10,10 +10,6 @@ fun <T> sequenceOf(vararg elements: T): Sequence<T> = null!!
 fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = null!!
 fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequence<T> = null!!
 fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = null!!
-operator fun <T> Sequence<T>.plus(element: T): Sequence<T> = null!!
-operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> = null!!
-operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> = null!!
-operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> = null!!
 fun <T, R> Sequence<T>.map(transform: (T) -> R): Sequence<R> = null!!
 fun <T, R> Sequence<T>.mapIndexed(transform: (Int, T) -> R): Sequence<R> = null!!
 fun <T, R: Any> Sequence<T>.mapNotNull(transform: (T) -> R?): Sequence<R> = null!!
@@ -33,8 +29,6 @@ fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> = null!!
 fun <T> Sequence<Sequence<T>>.flatten(): Sequence<T> = null!!
 fun <T> Sequence<T>.onEach(action: (T) -> Unit): Sequence<T> = null!!
 fun <T> Sequence<T>.onEachIndexed(action: (Int, T) -> Unit): Sequence<T> = null!!
-fun <T: Comparable<T>> Sequence<T>.sorted(): Sequence<T> = null!!
-fun <T: Comparable<T>> Sequence<T>.sortedDescending(): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedBy(crossinline selector: (T) -> R?): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedByDescending(crossinline selector: (T) -> R?): Sequence<T> = null!!
 fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
@@ -54,4 +48,3 @@ fun Sequence<Double>.min(): Double = null!!
 fun Sequence<Float>.min(): Float = null!!
 fun <T: Comparable<T>> Sequence<T>.min(): T = null!!
 fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> = null!!
-fun <T> Sequence<T>.joinToString(separator: CharSequence = ", ", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "...", transform: ((T) -> CharSequence)? = null): String = null!!

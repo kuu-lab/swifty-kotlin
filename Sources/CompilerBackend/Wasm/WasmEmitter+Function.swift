@@ -795,6 +795,106 @@ final class WasmFunctionEmission {
         return true
     }
 
+    /// Inline only compiler-generated comparisons of concrete non-null
+    /// scalar values whose KIR type agrees with the constant ABI kind.
+    /// The general primitive runtime entry also has boxed callers; leave
+    /// their existing resolution untouched instead of treating them as raw.
+    private func emitStaticallyTypedPrimitiveCompare(_ arguments: [KIRExprID]) -> Bool {
+        guard arguments.count == 3, let types = ctx.types,
+              let lhsType = arena.exprType(arguments[0]),
+              let rhsType = arena.exprType(arguments[1]),
+              let kindType = arena.exprType(arguments[2]),
+              case .primitive(.int, .nonNull) = types.kind(of: kindType),
+              case let .primitive(lhs, .nonNull) = types.kind(of: lhsType),
+              case let .primitive(rhs, .nonNull) = types.kind(of: rhsType),
+              lhs == rhs,
+              case let .intLiteral(kind) = arena.expr(arguments[2])
+        else { return false }
+
+        // The ABI kind is emitted by primitiveCompareABIKind in CallLowerer.
+        switch (lhs, kind) {
+        case (.byte, 0), (.short, 0), (.ubyte, 0), (.ushort, 0),
+             (.int, 0), (.long, 1), (.uint, 2), (.ulong, 3),
+             (.boolean, 4), (.float, 6), (.double, 7):
+            break
+        default:
+            return false
+        }
+
+        func emitKey(_ expression: KIRExprID) {
+            resolveValue(expression)
+            switch lhs {
+            case .byte, .short:
+                // Restore the signed storage width before comparing as i64.
+                let shift: Int64 = lhs == .byte ? 56 : 48
+                code.i64Const(shift)
+                code.op(WasmOpcode.i64Shl)
+                code.i64Const(shift)
+                code.op(WasmOpcode.i64ShrS)
+            case .ubyte, .ushort:
+                code.i64Const(lhs == .ubyte ? 0xFF : 0xFFFF)
+                code.op(WasmOpcode.i64And)
+            case .int:
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.i64ExtendI32S)
+            case .uint:
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.i64ExtendI32U)
+            case .float, .double:
+                emitFloatingCompareKey(isFloat: lhs == .float)
+            default:
+                break
+            }
+        }
+        let signed = lhs == .byte || lhs == .short || lhs == .int || lhs == .long
+        emitKey(arguments[0])
+        emitKey(arguments[1])
+        code.op(signed ? WasmOpcode.i64LtS : WasmOpcode.i64LtU)
+        code.openIf(result: .i64)
+        code.i64Const(-1)
+        code.elseBranch()
+        emitKey(arguments[0])
+        emitKey(arguments[1])
+        code.op(signed ? WasmOpcode.i64GtS : WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.end()
+        return true
+    }
+
+    /// Map canonical IEEE floating encodings to an unsigned total-order
+    /// key: negatives reversed, -0 before +0, and all NaNs after infinity.
+    private func emitFloatingCompareKey(isFloat: Bool) {
+        let sign: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        let magnitude: Int64 = isFloat ? 0x7FFF_FFFF : Int64.max
+        let mask: Int64 = isFloat ? 0xFFFF_FFFF : -1
+        let infinity: Int64 = isFloat ? 0x7F80_0000 : 0x7FF0_0000_0000_0000
+        let canonicalNaN: Int64 = isFloat ? 0x7FC0_0000 : 0x7FF8_0000_0000_0000
+        code.i64Const(mask)
+        code.op(WasmOpcode.i64And)
+        code.localTee(scratchLocal)
+        code.i64Const(magnitude)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(infinity)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.i64Const(canonicalNaN)
+        code.localSet(scratchLocal)
+        code.end()
+        code.localGet(scratchLocal)
+        code.i64Const(sign)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.localGet(scratchLocal)
+        code.i64Const(sign)
+        code.op(WasmOpcode.i64Or)
+        code.elseBranch()
+        code.localGet(scratchLocal)
+        code.i64Const(mask)
+        code.op(WasmOpcode.i64Xor)
+        code.end()
+    }
+
     private func emitCall(
         symbol: SymbolID?,
         callee: InternedString,
@@ -809,6 +909,23 @@ final class WasmFunctionEmission {
            emitStaticallyTypedCharCompare(symbol: symbol, arguments: arguments, result: result)
         {
             emitCallResult(result: result, canThrow: false, thrownResult: nil)
+            return
+        }
+
+        if name == "kk_primitive_compareTo", symbol == nil, !canThrow, thrownResult == nil,
+           emitStaticallyTypedPrimitiveCompare(arguments)
+        {
+            emitCallResult(result: result, canThrow: false, thrownResult: nil)
+            return
+        }
+
+        // Like Native, keep the unspecialized reified template valid and
+        // non-executable. Concrete consumers expand the marker in KIR.
+        // The retained enumValues symbol names the Kotlin declaration, not
+        // a Wasm callable with the hidden-token-only marker signature.
+        if name == "$reifiedEnumValues", let symbol,
+           ctx.symbols?.symbol(symbol)?.fqName == KnownCompilerNames(interner: ctx.interner).kotlinEnumValuesFQName {
+            code.op(WasmOpcode.unreachable)
             return
         }
 

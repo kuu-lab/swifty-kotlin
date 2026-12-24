@@ -1,37 +1,6 @@
 // swiftlint:disable file_length
 
 extension CallTypeChecker {
-    /// An actual scoped seed + callback signature, rather than the receiver
-    /// and short name alone, owns applicability and argument inference.
-    func hasScopedSeededAggregate(
-        named name: InternedString,
-        receiverType: TypeID,
-        ctx: TypeInferenceContext
-    ) -> Bool {
-        let names = KnownCompilerNames(interner: ctx.interner)
-        guard name == names.scan || name == names.runningFold else { return false }
-        let sema = ctx.sema
-        let types = sema.types
-        let lookupReceiver = types.makeNonNullable(receiverType)
-        return ctx.filterByVisibility(ctx.scope.lookupMergingChain(name)).visible.contains { candidate in
-            guard sema.symbols.isSourceBackedSymbol(candidate),
-                  !sema.symbols.isSyntheticStubSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  let receiver = signature.receiverType,
-                  signature.parameterTypes.count == 2,
-                  case let .typeParam(seed) = types.kind(of: signature.parameterTypes[0]),
-                  signature.typeParameterSymbols.contains(seed.symbol),
-                  case let .functionType(operation) = types.kind(of: signature.parameterTypes[1]),
-                  operation.params.count == 2,
-                  operation.params[0] == signature.parameterTypes[0],
-                  operation.returnType == signature.parameterTypes[0]
-            else { return false }
-            return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: lookupReceiver, declaredReceiver: receiver, sema: sema
-            )
-        }
-    }
-
     func tryCollectionMemberFallback(
         _ id: ExprID,
         calleeName: InternedString,
@@ -71,9 +40,6 @@ extension CallTypeChecker {
         }
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
-        if hasScopedSeededAggregate(named: calleeName, receiverType: receiverType, ctx: ctx) {
-            return nil
-        }
         // A nominal member with a value parameter is not a callback target.
         // When the callable argument has an ordinary extension candidate, let
         // overload resolution handle its scope, labels and expected type before
@@ -774,22 +740,36 @@ extension CallTypeChecker {
             guard ctx.builderInference == nil else { return false }
             let thisName = KnownCompilerNames(interner: ctx.interner).thisName
             for arg in args {
-                guard !arg.isSpread, !arg.isTrailingLambda,
-                      case let .nameRef(argumentName, _) = ctx.ast.arena.expr(arg.expr),
-                      argumentName != thisName,
-                      let local = locals[argumentName], local.isInitialized, !local.isMutable,
-                      !locals.delegatedLocalSymbols.contains(local.symbol),
-                      let symbol = ctx.cachedSymbol(local.symbol),
-                      symbol.kind == .local || symbol.kind == .valueParameter,
-                      !typeContainsErrorType(local.type, sema: sema),
-                      !ctx.resolver.containsTypeVariable(
-                          local.type, typeVarBySymbol: [:], typeSystem: sema.types
-                      )
-                else { return false }
-                if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type)) {
+                guard !arg.isSpread, !arg.isTrailingLambda else { return false }
+                let argumentType: TypeID
+                switch ctx.ast.arena.expr(arg.expr) {
+                case .stringLiteral:
+                    argumentType = sema.types.stringType
+                case .boolLiteral:
+                    argumentType = sema.types.booleanType
+                case .charLiteral:
+                    argumentType = sema.types.charType
+                case let .nameRef(argumentName, _):
+                    guard argumentName != thisName,
+                          let local = locals[argumentName], local.isInitialized, !local.isMutable,
+                          !locals.delegatedLocalSymbols.contains(local.symbol),
+                          let symbol = ctx.cachedSymbol(local.symbol),
+                          symbol.kind == .local || symbol.kind == .valueParameter,
+                          !typeContainsErrorType(local.type, sema: sema),
+                          !ctx.resolver.containsTypeVariable(
+                              local.type, typeVarBySymbol: [:], typeSystem: sema.types
+                          )
+                    else { return false }
+                    if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type)) {
+                        return false
+                    }
+                    argumentType = local.type
+                default:
+                    // Interpolations, integer literal adaptation and contextual
+                    // argument inference still belong to the original path.
                     return false
                 }
-                inputs.append(CallArg.source(arg, type: local.type, callRange: range, ast: ctx.ast))
+                inputs.append(CallArg.source(arg, type: argumentType, callRange: range, ast: ctx.ast))
             }
         }
         let candidates = ctx.filterByVisibility(ctx.scope.lookupMergingChain(name)).visible.filter { candidate in
