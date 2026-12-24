@@ -1247,6 +1247,11 @@ extension CallLowerer {
                     arguments: &finalArguments
                 )
             }
+            let usesReductionRuntime = adaptReduceRightOrNullRuntimeArguments(
+                callee: resolvedCalleeName, sourceArgExprs: args.map(\.expr),
+                arguments: &finalArguments, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions.instructions
+            )
             let receiverTypeForDispatch = sema.bindings.exprTypes[receiverExpr]
                 ?? arena.exprType(loweredReceiverID)
             let isRuntimeRangeReceiver = receiverTypeForDispatch.map { receiverType in
@@ -1346,7 +1351,7 @@ extension CallLowerer {
                     callee: resolvedCalleeName,
                     arguments: finalArguments,
                     result: memberResult,
-                    canThrow: false,
+                    canThrow: usesReductionRuntime,
                     isSuperCall: isSuperCall
                 ))
             }
