@@ -4,6 +4,7 @@
     "kotlin/collections/ArrayFlatten/Arrays.kt",
     "kotlin/collections/IterableToCollection.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
+    "kotlin/collections/IterableFlatDestinations.kt",
     "kotlin/collections/ArrayGetOrNull/Arrays.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArrayUnzip.kt",
@@ -641,6 +642,14 @@
       "path": "declarations/AbstractSet.kt",
       "virtualPath": "<kswiftk-jvm>/abstractSet.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/IterableFlatDestinations.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-flat-destinations.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/collections/IterableComparatorExtrema/Collections.kt",
