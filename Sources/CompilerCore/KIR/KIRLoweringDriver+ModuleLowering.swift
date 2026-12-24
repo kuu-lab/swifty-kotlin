@@ -7,34 +7,37 @@ extension KIRLoweringDriver {
         sema: SemaModule,
         compilationCtx: CompilationContext
     ) -> KIRModule {
-        ctx.resetModuleState()
-        for file in ast.sortedFiles {
-            let path = compilationCtx.sourceManager.path(of: file.fileID)
-            guard !path.isEmpty, !path.hasPrefix("__bundled_") else { continue }
-            let fileStem = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-            guard let firstCharacter = fileStem.first else { continue }
-            let facadeName = firstCharacter.uppercased() + String(fileStem.dropFirst()) + "Kt"
-            let packageName = file.packageFQName.map(compilationCtx.interner.resolve).joined(separator: ".")
-            ctx.lambdaEnclosingClassNamesByFileID[file.fileID] = packageName.isEmpty
-                ? facadeName
-                : "\(packageName).\(facadeName)"
+        withSubPhaseTiming("moduleSetup", timer: compilationCtx.phaseTimer) {
+            ctx.resetModuleState()
+            for file in ast.sortedFiles {
+                let path = compilationCtx.sourceManager.path(of: file.fileID)
+                guard !path.isEmpty, !path.hasPrefix("__bundled_") else { continue }
+                let fileStem = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+                guard let firstCharacter = fileStem.first else { continue }
+                let facadeName = firstCharacter.uppercased() + String(fileStem.dropFirst()) + "Kt"
+                let packageName = file.packageFQName.map(compilationCtx.interner.resolve).joined(separator: ".")
+                ctx.lambdaEnclosingClassNamesByFileID[file.fileID] = packageName.isEmpty
+                    ? facadeName
+                    : "\(packageName).\(facadeName)"
+            }
+            ctx.lazyThreadSafetyMode = compilationCtx.options.lazyThreadSafetyMode
+            ctx.assertionsMode = compilationCtx.options.assertionsMode
+            ctx.initializeSyntheticLambdaSymbolAllocator(
+                sema: sema,
+                stdlibOnly: compilationCtx.options.stdlibOnly
+            )
         }
-        ctx.lazyThreadSafetyMode = compilationCtx.options.lazyThreadSafetyMode
-        ctx.assertionsMode = compilationCtx.options.assertionsMode
-        ctx.initializeSyntheticLambdaSymbolAllocator(
-            sema: sema,
-            stdlibOnly: compilationCtx.options.stdlibOnly
-        )
-
         let arena = KIRArena()
         var files: [KIRFile] = []
-        let sourceByFileID = buildSourceByFileID(ast: ast, compilationCtx: compilationCtx)
-        let propertyConstantInitializers = constantCollector.collectPropertyConstantInitializers(
-            ast: ast,
-            sema: sema,
-            interner: compilationCtx.interner,
-            sourceByFileID: sourceByFileID
-        )
+        let propertyConstantInitializers = withSubPhaseTiming("propertyConstantInitializers", timer: compilationCtx.phaseTimer) {
+            let sourceByFileID = buildSourceByFileID(ast: ast, compilationCtx: compilationCtx)
+            return constantCollector.collectPropertyConstantInitializers(
+                ast: ast,
+                sema: sema,
+                interner: compilationCtx.interner,
+                sourceByFileID: sourceByFileID
+            )
+        }
         let shared = KIRLoweringSharedContext(
             ast: ast,
             sema: sema,
@@ -42,150 +45,167 @@ extension KIRLoweringDriver {
             interner: compilationCtx.interner,
             propertyConstantInitializers: propertyConstantInitializers
         )
-        ctx.setFunctionDefaultArguments(callSupportLowerer.collectFunctionDefaultArgumentExpressions(
-            ast: ast,
-            sema: sema
-        ))
-
+        withSubPhaseTiming("functionDefaultArguments", timer: compilationCtx.phaseTimer) {
+            ctx.setFunctionDefaultArguments(callSupportLowerer.collectFunctionDefaultArgumentExpressions(
+                ast: ast,
+                sema: sema
+            ))
+        }
         var allTopLevelInitInstructions: KIRLoweringEmitContext = []
 
         var delegateStorageSymbolByPropertySymbol: [SymbolID: SymbolID] = [:]
 
-        var skippedBundledFiles: [ASTFile] = []
-        for file in ast.sortedFiles where shouldSkipBundledFileForOutput(file, compilationCtx: compilationCtx) {
-            skippedBundledFiles.append(file)
+        let skippedBundledFiles = withSubPhaseTiming("skippedBundledFiles", timer: compilationCtx.phaseTimer) {
+            var skipped: [ASTFile] = []
+            for file in ast.sortedFiles where shouldSkipBundledFileForOutput(file, compilationCtx: compilationCtx) {
+                skipped.append(file)
+            }
+            markSkippedBundledObjectLazyInitsOmitted(skippedFiles: skipped, shared: shared)
+            return skipped
         }
-        markSkippedBundledObjectLazyInitsOmitted(skippedFiles: skippedBundledFiles, shared: shared)
         let skippedBundledFileIDs = Set(skippedBundledFiles.map { $0.fileID.rawValue })
-        for file in ast.sortedFiles {
-            guard !skippedBundledFileIDs.contains(file.fileID.rawValue) else { continue }
-            let declIDs = lowerTopLevelDecls(
-                file: file,
+        // One record for all files, rather than an instrumented hot loop.
+        withSubPhaseTiming("lowerSourceFiles", timer: compilationCtx.phaseTimer) {
+            for file in ast.sortedFiles {
+                guard !skippedBundledFileIDs.contains(file.fileID.rawValue) else { continue }
+                let declIDs = lowerTopLevelDecls(
+                    file: file,
+                    shared: shared,
+                    compilationCtx: compilationCtx,
+                    allTopLevelInitInstructions: &allTopLevelInitInstructions,
+                    delegateStorageSymbolByPropertySymbol: &delegateStorageSymbolByPropertySymbol
+                )
+                files.append(KIRFile(fileID: file.fileID, decls: declIDs))
+            }
+        }
+
+        withSubPhaseTiming("synthesizeCompanionsAndEnumHelpers", timer: compilationCtx.phaseTimer) {
+            let syntheticCompanionDecls = synthesizeReferencedSyntheticCompanions(shared: shared)
+            if !syntheticCompanionDecls.isEmpty, let firstFile = files.first {
+                files[0] = KIRFile(fileID: firstFile.fileID, decls: firstFile.decls + syntheticCompanionDecls)
+            }
+
+            // Bundled stdlib files skipped from output can still be referenced by
+            // enum constructor-property reads (e.g. `CpuArchitecture.ARM64.bitness`),
+            // which are emitted as `$enumConstructorProperty$` placeholder calls.
+            // The matching helper is only synthesized while lowering the enum's
+            // ClassDecl, so skipped files leave the placeholder dangling all the
+            // way to an unresolved-symbol link error. Synthesize helpers for the
+            // skipped enums whose placeholders are actually called.
+            synthesizeSkippedBundledEnumConstructorPropertyHelpers(
+                skippedFiles: skippedBundledFiles,
+                files: &files,
                 shared: shared,
-                compilationCtx: compilationCtx,
-                allTopLevelInitInstructions: &allTopLevelInitInstructions,
-                delegateStorageSymbolByPropertySymbol: &delegateStorageSymbolByPropertySymbol
+                compilationCtx: compilationCtx
             )
-            files.append(KIRFile(fileID: file.fileID, decls: declIDs))
+
+            let uninitializedCompanionDeclIDs = synthesizeUninitializedCompanionHandles(
+                shared: shared
+            )
+            if !uninitializedCompanionDeclIDs.isEmpty {
+                files.append(KIRFile(fileID: .invalid, decls: uninitializedCompanionDeclIDs))
+            }
         }
-
-        let syntheticCompanionDecls = synthesizeReferencedSyntheticCompanions(shared: shared)
-        if !syntheticCompanionDecls.isEmpty, let firstFile = files.first {
-            files[0] = KIRFile(fileID: firstFile.fileID, decls: firstFile.decls + syntheticCompanionDecls)
-        }
-
-        // Bundled stdlib files skipped from output can still be referenced by
-        // enum constructor-property reads (e.g. `CpuArchitecture.ARM64.bitness`),
-        // which are emitted as `$enumConstructorProperty$` placeholder calls.
-        // The matching helper is only synthesized while lowering the enum's
-        // ClassDecl, so skipped files leave the placeholder dangling all the
-        // way to an unresolved-symbol link error. Synthesize helpers for the
-        // skipped enums whose placeholders are actually called.
-        synthesizeSkippedBundledEnumConstructorPropertyHelpers(
-            skippedFiles: skippedBundledFiles,
-            files: &files,
-            shared: shared,
-            compilationCtx: compilationCtx
-        )
-
-        let uninitializedCompanionDeclIDs = synthesizeUninitializedCompanionHandles(
-            shared: shared
-        )
-        if !uninitializedCompanionDeclIDs.isEmpty {
-            files.append(KIRFile(fileID: .invalid, decls: uninitializedCompanionDeclIDs))
-        }
-
         // Object and companion handles must exist before any top-level
         // initializer can trigger their lazy bodies. Keep these allocation-only
         // calls ahead of user-visible property initialization.
         var orderedTopLevelInitInstructions: KIRLoweringEmitContext = []
-        appendCompanionInitializerCalls(
-            arena: arena, sema: sema,
-            allTopLevelInitInstructions: &orderedTopLevelInitInstructions
-        )
+        withSubPhaseTiming("prepareInitializerCalls", timer: compilationCtx.phaseTimer) {
+            appendCompanionInitializerCalls(
+                arena: arena, sema: sema,
+                allTopLevelInitInstructions: &orderedTopLevelInitInstructions
+            )
 
-        appendImportedLibraryInitializerCalls(
-            arena: arena,
-            sema: sema,
-            interner: compilationCtx.interner,
-            allTopLevelInitInstructions: &orderedTopLevelInitInstructions
-        )
+            appendImportedLibraryInitializerCalls(
+                arena: arena,
+                sema: sema,
+                interner: compilationCtx.interner,
+                allTopLevelInitInstructions: &orderedTopLevelInitInstructions
+            )
+        }
 
         // Serialized `.klib` bodies: materialize imported functions, ctors,
         // accessors, member fields and singleton init into this arena so the
         // calls lowered above resolve to real definitions. A klib is a
         // dependency — its top-level initializers run before the consumer's
         // own, but after `.kklib` stubs and object pre-allocations.
-        for loadedKlib in sema.klibModules {
-            let lowerer = KlibBodyLowerer(
-                loaded: loadedKlib,
-                driver: self,
-                sema: sema,
-                arena: arena,
-                interner: compilationCtx.interner,
-                diagnostics: compilationCtx.diagnostics
-            )
-            let klibResult = lowerer.lowerModule()
-            if let klibFile = klibResult.file {
-                files.append(klibFile)
+        withSubPhaseTiming("lowerImportedKlibs", timer: compilationCtx.phaseTimer) {
+            for loadedKlib in sema.klibModules {
+                let lowerer = KlibBodyLowerer(
+                    loaded: loadedKlib,
+                    driver: self,
+                    sema: sema,
+                    arena: arena,
+                    interner: compilationCtx.interner,
+                    diagnostics: compilationCtx.diagnostics
+                )
+                let klibResult = lowerer.lowerModule()
+                if let klibFile = klibResult.file {
+                    files.append(klibFile)
+                }
+                orderedTopLevelInitInstructions.appendRelocatingLabels(
+                    contentsOf: klibResult.topLevelInitInstructions
+                )
             }
+        }
+        withSubPhaseTiming("synthesizeLibraryInitializer", timer: compilationCtx.phaseTimer) {
             orderedTopLevelInitInstructions.appendRelocatingLabels(
-                contentsOf: klibResult.topLevelInitInstructions
+                contentsOf: allTopLevelInitInstructions
             )
-        }
 
-        orderedTopLevelInitInstructions.appendRelocatingLabels(
-            contentsOf: allTopLevelInitInstructions
-        )
-
-        if case .library = compilationCtx.options.emit,
-           !allTopLevelInitInstructions.isEmpty || !ctx.allReflectionInitializers().isEmpty {
-            let symbol = ctx.allocateSyntheticGeneratedSymbol()
-            let name = compilationCtx.interner.intern(
-                "__kk_library_top_level_init_\(compilationCtx.options.moduleName)"
-            )
-            var body: KIRLoweringEmitContext = [.beginBlock]
-            for initializer in ctx.allReflectionInitializers() {
-                let result = arena.appendTemporary(type: sema.types.unitType)
-                body.append(.call(
-                    symbol: initializer.symbol, callee: initializer.name,
-                    arguments: [], result: result, canThrow: false
-                ))
+            if case .library = compilationCtx.options.emit,
+               !allTopLevelInitInstructions.isEmpty || !ctx.allReflectionInitializers().isEmpty {
+                let symbol = ctx.allocateSyntheticGeneratedSymbol()
+                let name = compilationCtx.interner.intern(
+                    "__kk_library_top_level_init_\(compilationCtx.options.moduleName)"
+                )
+                var body: KIRLoweringEmitContext = [.beginBlock]
+                for initializer in ctx.allReflectionInitializers() {
+                    let result = arena.appendTemporary(type: sema.types.unitType)
+                    body.append(.call(
+                        symbol: initializer.symbol, callee: initializer.name,
+                        arguments: [], result: result, canThrow: false
+                    ))
+                }
+                body.appendRelocatingLabels(contentsOf: allTopLevelInitInstructions)
+                body.append(.returnUnit)
+                body.append(.endBlock)
+                _ = arena.appendDecl(.function(KIRFunction(
+                    symbol: symbol,
+                    name: name,
+                    params: [],
+                    returnType: sema.types.unitType,
+                    body: body.instructions,
+                    isSuspend: false,
+                    isInline: false,
+                    instructionLocations: body.instructionLocations
+                )))
             }
-            body.appendRelocatingLabels(contentsOf: allTopLevelInitInstructions)
-            body.append(.returnUnit)
-            body.append(.endBlock)
-            _ = arena.appendDecl(.function(KIRFunction(
-                symbol: symbol,
-                name: name,
-                params: [],
-                returnType: sema.types.unitType,
-                body: body.instructions,
-                isSuspend: false,
-                isInline: false,
-                instructionLocations: body.instructionLocations
-            )))
         }
 
-        emitSyntheticTopLevelExternalPropertyInitializers(
-            arena: arena,
-            sema: sema,
-            interner: compilationCtx.interner,
-            allTopLevelInitInstructions: &orderedTopLevelInitInstructions
-        )
+        withSubPhaseTiming("finalizeTopLevelInitializers", timer: compilationCtx.phaseTimer) {
+            emitSyntheticTopLevelExternalPropertyInitializers(
+                arena: arena,
+                sema: sema,
+                interner: compilationCtx.interner,
+                allTopLevelInitInstructions: &orderedTopLevelInitInstructions
+            )
 
-        postProcessTopLevelInitializersAndDelegates(
-            ast: ast,
-            sema: sema,
-            compilationCtx: compilationCtx,
-            arena: arena,
-            allTopLevelInitInstructions: orderedTopLevelInitInstructions,
-            delegateStorageSymbolByPropertySymbol: delegateStorageSymbolByPropertySymbol
-        )
-        emitAnnotationFactories(shared: shared, compilationCtx: compilationCtx)
-        resolveDeferredObjectLazyInitGuards(arena: arena)
-        registerImportedEnumEnsureInitializers(sema: sema, interner: compilationCtx.interner)
-        insertEnumLazyInitTriggers(arena: arena, sema: sema, interner: compilationCtx.interner)
+            postProcessTopLevelInitializersAndDelegates(
+                ast: ast,
+                sema: sema,
+                compilationCtx: compilationCtx,
+                arena: arena,
+                allTopLevelInitInstructions: orderedTopLevelInitInstructions,
+                delegateStorageSymbolByPropertySymbol: delegateStorageSymbolByPropertySymbol
+            )
+        }
+        withSubPhaseTiming("finalizeGeneratedDeclarations", timer: compilationCtx.phaseTimer) {
+            emitAnnotationFactories(shared: shared, compilationCtx: compilationCtx)
+            resolveDeferredObjectLazyInitGuards(arena: arena)
+            registerImportedEnumEnsureInitializers(sema: sema, interner: compilationCtx.interner)
+            insertEnumLazyInitTriggers(arena: arena, sema: sema, interner: compilationCtx.interner)
+        }
         let module = KIRModule(files: files, arena: arena)
         module.arena.callableValueInfoByExprID = ctx.callableValueInfoByExprID
         module.arena.receiverFirstLauncherLambdaSymbols = ctx.receiverFirstLauncherLambdaSymbols
