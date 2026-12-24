@@ -253,6 +253,11 @@ private fun case_migrated_generic_companion_extension_lambda() {
     println(genericLambdaUseStringCompanion())
 }
 
+private fun casePairStringFirstProperty() {
+    val pair = Pair("left", "right")
+    println(pair.first)
+}
+
 private fun caseGenericFunctionValuePairFieldString() {
     val block: (String) -> Unit = { p -> print("val=$p;") }
     val pair = Pair(block, "hello")
@@ -1839,6 +1844,8 @@ fun main() {
     case_migrated_generic_higher_order_function_values()
     println("[migrated_generic_companion_extension_lambda]")
     case_migrated_generic_companion_extension_lambda()
+    println("[pair_string_first_property]")
+    casePairStringFirstProperty()
     println("[generic_function_value_pair_field_string]")
     caseGenericFunctionValuePairFieldString()
     println("[generic_function_value_pair_field_int]")
