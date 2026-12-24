@@ -125,6 +125,34 @@ struct SequenceAssociationSourceMigrationTests {
 
 @Suite
 struct SequenceExtensionReceiverInferenceTests {
+    @Test(arguments: ["mapIndexedNotNull", "filterIndexed"], [false, true])
+    func indexedSequenceTransformRequiresAnActualDeclaration(_ member: String, literal: Bool) throws {
+        let result = member == "filterIndexed" ? "Boolean" : "Int?"
+        let argument = literal ? "{ index, element -> callback(index, element) }" : "callback"
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, callback: (Int, Int) -> \(result)) {
+                values.\(member)(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localIndexedSequenceTransformsResolveNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.mapIndexedNotNull(transform: (Int, Int) -> Int?): Int =
+            transform(0, 1) ?: 2
+        fun Sequence<Int>.filterIndexed(predicate: (Int, Int) -> Boolean): Int =
+            if (predicate(0, 1)) 3 else 4
+
+        fun mapped(values: Sequence<Int>): Int = values.mapIndexedNotNull { index, item -> index + item }
+        fun filtered(values: Sequence<Int>): Int = values.filterIndexed { index, item -> index == item }
+        """, includeStdlib: false)
+    }
+
     @Test(arguments: ["predicate", "{ element -> predicate(element) }"])
     func sequenceFilterNotRequiresAnActualDeclaration(_ argument: String) throws {
         _ = try semaContext(
@@ -172,6 +200,32 @@ struct SequenceExtensionReceiverInferenceTests {
 
         fun probe(values: Sequence<Int>, action: (Int) -> Unit): Int =
             values.onEach(action)
+        """, includeStdlib: false)
+    }
+
+    @Test(arguments: ["action", "{ index, element -> action(index, element) }"])
+    func sequenceOnEachIndexedRequiresAnActualDeclaration(_ argument: String) throws {
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, action: (Int, Int) -> Unit) {
+                values.onEachIndexed(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "onEachIndexed")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceOnEachIndexedStillResolvesNormallyWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.onEachIndexed(action: (Int, Int) -> Unit): Int {
+            action(0, 7)
+            return 8
+        }
+
+        fun probe(values: Sequence<Int>, action: (Int, Int) -> Unit): Int =
+            values.onEachIndexed(action)
         """, includeStdlib: false)
     }
 

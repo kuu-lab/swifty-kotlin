@@ -6,35 +6,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.mapMember,
              knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
-             knownNames.requireNoNulls,
-             knownNames.sum, knownNames.average, knownNames.reversed:
-            if calleeName == knownNames.requireNoNulls, !args.isEmpty {
-                // The early requireNoNulls route only implements the receiver-only operation.
-                // Let ordinary resolution handle other shapes, including lexical extensions.
-                didReturnNil = true
-                return nil
-            }
+             knownNames.sum, knownNames.average:
             if args.isEmpty {
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
-                case knownNames.requireNoNulls:
-                    let nonNullElementType = sema.types.makeNonNullable(collectionElementType)
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: nonNullElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(nonNullElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 case knownNames.sum:
                     // A type-parameter receiver still needs an applicable library overload.
                     if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
@@ -52,17 +27,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         return nil
                     }
                     resultType = sema.types.doubleType
-                case knownNames.reversed:
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: collectionElementType
-                        )
-                    } else {
-                        resultType = receiverType
-                    }
                 default: resultType = sema.types.anyType
                 }
                 if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver {
@@ -119,29 +83,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             : sema.types.errorType
                         sema.bindings.bindExprType(id, type: failedType)
                         return failedType
-                    }
-                }
-                if calleeName == knownNames.reversed, !isSequenceReceiver {
-                    if bindBundledIterableSourceFunction(
-                        typeArguments: [collectionElementType]),
-                       let binding = sema.bindings.callBinding(for: id),
-                       let signature = sema.symbols.functionSignature(for: binding.chosenCallee)
-                    {
-                        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-                        var substitution: [TypeVarID: TypeID] = [:]
-                        for (index, symbol) in signature.typeParameterSymbols.enumerated() {
-                            guard index < binding.substitutedTypeArguments.count,
-                                  let typeVariable = typeVarBySymbol[symbol]
-                            else {
-                                continue
-                            }
-                            substitution[typeVariable] = binding.substitutedTypeArguments[index]
-                        }
-                        resultType = sema.types.substituteTypeParameters(
-                            in: signature.returnType,
-                            substitution: substitution,
-                            typeVarBySymbol: typeVarBySymbol
-                        )
                     }
                 }
             } else {

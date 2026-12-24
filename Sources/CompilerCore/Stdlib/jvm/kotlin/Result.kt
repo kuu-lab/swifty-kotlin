@@ -23,10 +23,12 @@ value class Result<out T>(val value: Any?) {
         val exception = exceptionOrNull()
         return if (exception == null) onSuccess(getOrThrow()) else onFailure(exception)
     }
+    @Deprecated("Binary compatibility bridge; use kotlin.onSuccess", level = DeprecationLevel.HIDDEN)
     inline fun onSuccess(action: (T) -> Unit): Result<T> {
         if (isSuccess) action(getOrThrow())
         return this
     }
+    @Deprecated("Binary compatibility bridge; use kotlin.onFailure", level = DeprecationLevel.HIDDEN)
     inline fun onFailure(action: (Throwable) -> Unit): Result<T> {
         val exception = exceptionOrNull()
         if (exception != null) action(exception)
