@@ -298,6 +298,46 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
+    func replaceFirstCharImportedBuilderAddressesUseDeclaredABI(optimization: Int) throws {
+        let source = """
+        fun main() {
+            println("hello".replaceFirstChar { it.uppercase() })
+            println("aBc".replaceFirstChar { it.lowercase() })
+            println("hello".replaceFirstChar { it.uppercaseChar() })
+            println("aBc".replaceFirstChar { it.lowercaseChar() })
+            println("ßeta".replaceFirstChar { it.uppercase() })
+            println("hello".replaceFirstChar(Char::titlecase))
+            val titlecase: (Char) -> String = Char::titlecase
+            println("ßeta".replaceFirstChar(titlecase))
+            println("x".replaceFirstChar { "YY" })
+            val replacement: CharSequence = "ZZ"
+            println("hello".replaceFirstChar { replacement })
+            val stringReplacement = "SS"
+            println("hello".replaceFirstChar { stringReplacement })
+            println("hello".replaceFirstChar { "" })
+            var calls = 0
+            println("".replaceFirstChar { calls++; it.uppercase() })
+            println("".replaceFirstChar { calls++; it.uppercaseChar() })
+            println(calls)
+            try {
+                "hello".replaceFirstChar {
+                    if (it == 'h') throw IllegalArgumentException("transform")
+                    it.uppercase()
+                }
+            } catch (e: IllegalArgumentException) {
+                println(e.message)
+            }
+        }
+        """
+        try assertOutput(
+            source,
+            moduleName: "LLVMOptimizationReplaceFirstChar",
+            expected: "Hello\naBc\nHello\naBc\nSSeta\nHello\nSseta\nYY\nZZello\nSSello\nello\n\n\n0\ntransform\n",
+            optimization: try #require(OptimizationLevel(rawValue: optimization))
+        )
+    }
+
+    @Test(arguments: [0, 2])
     func sourceInjectedStdlibRuntimeBridges(optimization: Int) throws {
         let source = """
         enum class Entry { FIRST, SECOND }
@@ -383,6 +423,35 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
+    func stringVarargConstructorUsesPackedListABIAtEachOptimizationLevel(optimization: Int) throws {
+        let source = """
+        class TextBundle(vararg values: String) {
+            val count: Int = values.size
+        }
+
+        fun main() {
+            println(TextBundle("a", "b", "c").count)
+        }
+        """
+        try assertOutput(
+            source,
+            moduleName: "LLVMOptimizationStringVarargConstructor",
+            expected: "3\n",
+            optimization: try #require(OptimizationLevel(rawValue: optimization))
+        )
+    }
+
+    @Test(arguments: [0, 2])
+    func reflectedStringVarargsRetainArrayABI(optimization: Int) throws {
+        try assertOutput(
+            try diffCaseSource("annotation_vararg_reflection.kt"),
+            moduleName: "ReflectedStringVarargABI",
+            expected: "label\n2\nb\n3\n5\n",
+            optimization: try #require(OptimizationLevel(rawValue: optimization))
+        )
+    }
+
+    @Test(arguments: [0, 2])
     func branchingSuspendStateMachineRemainsValidAtEachOptimizationLevel(optimization: Int) throws {
         let source = """
         import kotlin.coroutines.*
@@ -411,6 +480,31 @@ struct LLVMOptimizationRegressionTests {
             moduleName: "LLVMOptimizationBranchingSuspend",
             expected: "1\n2\n",
             optimization: try #require(OptimizationLevel(rawValue: optimization))
+        )
+    }
+
+    @Test
+    func jvmOverloadsWrappersRouteThroughDefaultStubAtO2() throws {
+        let source = """
+        class Greeter {
+            @JvmName("helloForJava")
+            @JvmOverloads
+            fun greet(prefix: String = "Hello", suffix: String = "!"): String {
+                return prefix + suffix
+            }
+        }
+
+        fun main() {
+            val greeter = Greeter()
+            println(greeter.greet())
+            println(greeter.greet("Hi"))
+        }
+        """
+        try assertOutput(
+            source,
+            moduleName: "LLVMOptimizationJvmOverloads",
+            expected: "Hello!\nHi!\n",
+            optimization: .O2
         )
     }
 
