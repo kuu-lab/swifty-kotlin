@@ -579,8 +579,8 @@ public extension RuntimeABISpec {
     static let stringFunctions: [RuntimeABIFunctionSpec] = [
         stringABI.nt("__kk_string_literal_from_utf8", "pointer:constUInt8Pointer count"),
         stringFromUtf8Spec,
-        stringABI.th("kk_string_from_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringABI.th("kk_string_to_flat", "raw outLength:nullableIntptrPointer outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer", ret: .nullableUInt8Pointer),
+        stringABI.nt("kk_string_from_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
+        stringABI.nt("kk_string_to_flat", "raw outLength:nullableIntptrPointer outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer", ret: .nullableUInt8Pointer),
         bridgeStringConcatFlatSpec,
         stringABI.th(
             "kk_string_lowercase_flat",
