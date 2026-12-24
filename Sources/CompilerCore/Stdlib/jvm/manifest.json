@@ -396,6 +396,12 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "kotlin/jvm/JvmClassMapping.kt",
+      "virtualPath": "<kswiftk-jvm>/java-class-source.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/jvm/JvmClassMappingKt"
+    },
+    {
       "path": "declarations/Unit.kt",
       "virtualPath": "<kswiftk-jvm>/unit.kt",
       "excludeFromStdlibBuild": true

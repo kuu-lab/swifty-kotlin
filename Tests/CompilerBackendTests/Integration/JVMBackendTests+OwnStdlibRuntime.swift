@@ -275,6 +275,32 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesSourceBackedJavaClassProperty() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            fun main() {
+             println(1.javaClass.name)
+             val boxed: Any = 1
+             println(boxed.javaClass.name)
+             println("hi".javaClass.name)
+             println(arrayOf("a").javaClass.name)
+             println(IntArray(0).javaClass.name)
+             fun <T:Any> generic(value:T):Class<T> = value.javaClass
+             println(generic(1).name)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func classpathExtensionShadowsStdlibBitReinterpret() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
