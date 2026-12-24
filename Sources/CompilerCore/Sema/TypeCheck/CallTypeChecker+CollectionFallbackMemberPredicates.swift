@@ -296,8 +296,6 @@ extension CallTypeChecker {
             return (isMutableListReceiver || isMutableSetReceiver) && argCount == 0
         case knownNames.putAll:
             return isMutableMapReceiver && argCount == 1
-        case knownNames.plus:
-            return isMapReceiver && argCount == 1
         case knownNames.minus:
             return (isListReceiver || isSetReceiver) && argCount == 1
         case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed:
@@ -396,7 +394,7 @@ extension CallTypeChecker {
 
     /// KUU-4330: Map members admitted by the synthetic fallback
     /// (`contains`/`containsKey`/`containsValue`/`getValue`/`getOrDefault`/
-    /// `getOrElse`/`getOrPut`/`putAll`/`plus`) are not in
+    /// `getOrElse`/`getOrPut`/`putAll`) are not in
     /// `sourceBackedCollectionMemberNames`, so they bind here before regular
     /// overload resolution without consulting their real `K`/`V` parameter
     /// signatures — `map.containsValue(2..4)` compiled even though kotlinc
@@ -418,7 +416,7 @@ extension CallTypeChecker {
         guard [
             knownNames.containsKey, knownNames.containsValue, knownNames.getValue,
             knownNames.getOrDefault, knownNames.getOrElse, knownNames.getOrPut,
-            knownNames.putAll, knownNames.plus,
+            knownNames.putAll,
         ].contains(memberName) else {
             return true
         }
@@ -455,41 +453,12 @@ extension CallTypeChecker {
             knownNames.kotlinCollectionsMapFQName,
             arguments: [.out(keyType), .out(valueType)]
         )
-        let pairArgumentType: TypeID? = {
-            guard let pairSymbol = sema.symbols.lookup(
-                fqName: [interner.intern("kotlin"), knownNames.pair]
-            ) ?? sema.symbols.lookupByShortName(knownNames.pair).first else {
-                return nil
-            }
-            return sema.types.make(.classType(ClassType(
-                classSymbol: pairSymbol,
-                args: [.out(keyType), .out(valueType)],
-                nullability: .nonNull
-            )))
-        }()
         let defaultValueFunctionType = sema.types.make(.functionType(FunctionType(
             params: [],
             returnType: valueType,
             isSuspend: false,
             nullability: .nonNull
         )))
-
-        var plusPairCollectionShapes: [TypeID] = []
-        if let pairArgumentType {
-            for fqName in [
-                knownNames.kotlinCollectionsIterableFQName,
-                knownNames.kotlinSequenceFQName,
-                knownNames.kotlinArrayFQName,
-            ] {
-                if let shape = nominalArgumentType(fqName, arguments: [.out(pairArgumentType)]) {
-                    plusPairCollectionShapes.append(shape)
-                }
-            }
-        }
-        var plusUnlabeledShapes: [TypeID] = []
-        if let pairArgumentType { plusUnlabeledShapes.append(pairArgumentType) }
-        if let mapArgumentType { plusUnlabeledShapes.append(mapArgumentType) }
-        plusUnlabeledShapes.append(contentsOf: plusPairCollectionShapes)
 
         func expectationShapes(for argument: CallArgument, position: Int) -> [TypeID] {
             if let label = argument.label {
@@ -504,11 +473,6 @@ extension CallTypeChecker {
                     }
                 case knownNames.fromLabel where memberName == knownNames.putAll:
                     return mapArgumentType.map { [$0] } ?? []
-                case knownNames.pairLabel where memberName == knownNames.plus:
-                    return pairArgumentType.map { [$0] } ?? []
-                case knownNames.mapMember where memberName == knownNames.plus:
-                    return mapArgumentType.map { [$0] } ?? []
-                case knownNames.pairsLabel where memberName == knownNames.plus: return plusPairCollectionShapes
                 default: return []
                 }
             }
@@ -527,8 +491,6 @@ extension CallTypeChecker {
                 return [defaultValueFunctionType]
             case (knownNames.putAll, 0):
                 return mapArgumentType.map { [$0] } ?? []
-            case (knownNames.plus, 0):
-                return plusUnlabeledShapes
             default:
                 return []
             }

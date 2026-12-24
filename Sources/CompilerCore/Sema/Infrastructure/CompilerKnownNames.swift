@@ -1555,7 +1555,6 @@ package struct KnownCompilerNames {
             "containsKey",
             "getValue",
             "getOrDefault",
-            "plus",
         ].map { interner.intern($0) })
         // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
         // by the legacy collection-member fallback. This is `collectionMembers`
