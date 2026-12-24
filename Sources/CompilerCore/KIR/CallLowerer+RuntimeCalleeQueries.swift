@@ -93,6 +93,7 @@ extension CallLowerer {
         "__kk_writer_buffered",
         "__kk_bytearrayinputstream_new",
         "__kk_any_to_string_throwing",
+        "__kk_array_contentDeepToString",
         "__kk_io_stream_to_string",
         "__kk_sequence_input_stream_read",
         "__kk_sequence_input_stream_available_throwing",
