@@ -483,8 +483,7 @@ extension CallLowerer {
            let classRefTargetType = sema.bindings.classRefTargetType(for: receiverExpr)
         {
             let callee = interner.resolve(calleeName)
-            if CallLowerer.kclassMembers.contains(callee),
-               callee != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner)
+            if shouldLowerKClassReflectionMember(exprID, memberName: callee, sema: sema, interner: interner)
             {
                 return lowerKClassReflectMemberCall(
                     exprID,
@@ -505,8 +504,7 @@ extension CallLowerer {
            isKClassReceiverType(receiverType, sema: sema, interner: interner)
         {
             let callee = interner.resolve(calleeName)
-            if CallLowerer.kclassMembers.contains(callee),
-               callee != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner)
+            if shouldLowerKClassReflectionMember(exprID, memberName: callee, sema: sema, interner: interner)
             {
                 return lowerKClassVarReflectMemberCall(
                     exprID,

@@ -53,6 +53,10 @@ unfiltered SwiftPM target paths and exclusions and emits the selection as JSON.
 With `KSWIFTK_CI_TEST_SOURCES_JSON` set to that output, the post-build FFI check
 verifies every filter against the discovered test IDs before executing it.
 Leave the variable unset for ordinary local builds and nightly's full suite.
+Nightly sets `LEAN_CHECK_VERIFY_DISCOVERY=1` with `--skip-build` to check
+each selected manifest filter against the full, already-built test bundle
+before running grouped checks. Without this check, a combined filter can
+succeed even when one of its constituent filters matches no test.
 
 ## swift_test.sh
 
@@ -291,7 +295,21 @@ For a small instrumentation check without building the stdlib, use the same
 explicit-jobs arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
 enables the stdlib-build prohibition. To compare against the existing packaged
 producer, leave `--codegen-parallel` off; add it for the explicitly parallel
-Native backend. The frontend worker count is explicit; `--sema-serial` disables
+Native backend. For a controlled compiler invocation with an independent
+Native function-body worker cap, pass `-Xfrontend jobs=8 -Xfrontend codegen-parallel
+-Xfrontend codegen-jobs=2`. The effective cap is the smaller of the frontend
+worker count and the first valid positive cap; a cap alone does not enable
+parallel emission, and a cap of 1 selects serial emission. Partitioned object
+emission still schedules its separate primary-globals task, and the instruction
+budget can produce more object partitions than the worker count. The cap does
+not change Lex/Parse/BuildAST or Sema worker counts. In the benchmark recorder,
+use `--jobs 8 --codegen-parallel --codegen-jobs 2` with a compiler that supports
+`codegen-jobs=N`. The recorder requires explicit jobs and parallel opt-in for
+a cap, preserves the exact argv, and records `codegen_jobs_requested` and
+`codegen_jobs_effective` (the configured limit, not measured worker concurrency).
+Omitting the cap preserves the existing serial or uncapped parallel command;
+`--cli-default` continues to preserve the packaged producer flags.
+The frontend worker count is explicit; `--sema-serial` disables
 eligible Sema workers, but Lex/Parse are not controlled by that flag. Use
 `--no-phase-timing` for an otherwise identical untimed comparison. The phase
 summary is saved verbatim in stderr; nested/accumulated subphases overlap and

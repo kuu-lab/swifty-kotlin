@@ -44,7 +44,7 @@ jobs:
       KSWIFTK_CI_REBUILD_TEST_INDEX_UNITS: "1"
       SWIFT_BUILD_SYSTEM: native
       SWIFT_ENABLE_COMPILE_CACHE: "1"
-      SWIFT_ENABLE_CACHE_REMARKS: "1"
+      SWIFT_ENABLE_CACHE_REMARKS: "0"
       SWIFT_CAS_PATH: ${{ github.workspace }}/.build/out/CompilationCache.noindex
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
     steps:
@@ -155,7 +155,7 @@ jobs:
           bash Scripts/test_all.sh
           export KSWIFTK_CI_FAST_BUILD=1
           export KSWIFTK_CI_REBUILD_TEST_INDEX_UNITS=1 SWIFT_BUILD_SYSTEM=native
-          export SWIFT_ENABLE_COMPILE_CACHE=1 SWIFT_ENABLE_CACHE_REMARKS=1
+          export SWIFT_ENABLE_COMPILE_CACHE=1 SWIFT_ENABLE_CACHE_REMARKS=0
           export SWIFT_CAS_PATH="$PWD/.build/out/CompilationCache.noindex"
           export SWIFT_TEST_BUILD_JOBS="$(nproc)" SWIFT_TEST_WORKERS="$(nproc)"
           sources="$(python3 Scripts/resolve_ci_test_sources.py)" || exit 1

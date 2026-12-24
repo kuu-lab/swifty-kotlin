@@ -1,73 +1,11 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    func inferIterableElementFamilySpecial(locals: inout LocalBindings) -> TypeID? {
-        let plan = requireLeanResult(LeanParser.iterableElementPlan(
-            calleeName: calleeStr,
-            isSequenceReceiver: isSequenceReceiver,
-            isCollectionReceiver: isCollectionReceiver,
-            isIterableReceiver: isIterableReceiver,
-            argumentCount: args.count,
-            safeCall: safeCall
-        ))
-        guard plan.applies else {
-            return nil
-        }
-        let collectionElementType = resolvedCollectionElementType(
-            receiverID: receiverID,
-            receiverType: receiverType,
-            sema: sema,
-            interner: interner,
-            ctx: ctx)
-        guard plan.arityAccepted, args.count == plan.expectedArgumentCount else {
-            didReturnNil = true
-            return nil
-        }
-        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-        if plan.defaultLambdaShape == .intToElement {
-            let defaultValueType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType],
-                returnType: collectionElementType
-            )))
-            _ = driver.inferExpr(
-                args[1].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: defaultValueType
-            )
-        }
-        let didBindSource: Bool
-        switch plan.sourceBindPolicy {
-        case .listThenIterable:
-            didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-        case .none:
-            didBindSource = false
-        }
-        guard didBindSource else {
-            didReturnNil = true
-            return nil
-        }
-        if plan.unmarkHOFArgumentsAfterBind {
-            for argument in args
-            where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
-            }
-        }
-        sema.bindings.markCollectionExpr(id)
-        let finalType = plan.wrapResultForSafeCall
-            ? sema.types.makeNullable(collectionElementType)
-            : collectionElementType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
-    }
-
     func inferMutableListMemberSpecial(locals: inout LocalBindings) -> TypeID? {
         // KSP-1021: MutableList source extensions share names with retained
         // synthetic member fallbacks. Bind the exact source overload before the
         // generic collection/member resolver can select the fallback by name and
-        // arity alone. The mutable receiver check also keeps List.asReversed()
-        // read-only when the static receiver is only List<T>.
+        // arity alone.
         let isMutableListPredicateName = calleeName == knownNames.removeAll || calleeName == knownNames.retainAll
         let hasMutableListPredicateArgument = args.count == 1
             && (ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef ?? false)
@@ -78,7 +16,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isJVMSequencedCollectionMember,
            (!isMutableListPredicateName || hasMutableListPredicateArgument),
            [
-               knownNames.asReversed, knownNames.remove, knownNames.removeFirst, knownNames.removeFirstOrNull,
+               knownNames.remove, knownNames.removeFirst, knownNames.removeFirstOrNull,
                knownNames.removeLast, knownNames.removeLastOrNull, knownNames.removeAll, knownNames.retainAll,
                knownNames.reverse,
            ].contains(calleeName)
@@ -94,12 +32,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let resultType: TypeID
 
             switch calleeName {
-            case knownNames.asReversed where args.isEmpty:
-                bound = bindBundledListSourceFunction(
-                    typeArguments: mutableSourceArguments,
-                    requireMutableListReceiver: true
-                )
-                resultType = receiverType
             case knownNames.remove where args.count == 1 && args[0].label == knownNames.indexLabel:
                 _ = driver.inferExpr(
                     args[0].expr,
@@ -314,6 +246,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isMapReceiver,
            isCollectionReceiver || isSequenceReceiver
         {
+            if hasDeclaredBundledExtensionForRecovery(locals: locals)
+                || checker.hasApplicableScopedCollectionExtension(
+                    callID: id, named: calleeName, args: args, receiverType: receiverType,
+                    safeCall: safeCall, ctx: ctx, locals: locals
+                )
+            {
+                didReturnNil = true
+                return nil
+            }
             let destinationExpectedType = mutableCollectionDestinationExpectedType(
                 argumentExpr: args[0].expr,
                 elementType: resolvedCollectionElementType(
@@ -493,3 +434,32 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 }
 
 // swiftlint:enable cyclomatic_complexity file_length function_body_length
+
+extension CallTypeChecker.MemberCallCollectionFlowContext {
+    /// Recovery is only needed where the bundled surface is absent. Use
+    /// ordinary scoped candidate discovery for the actual receiver; the
+    /// general resolver remains responsible for arguments and diagnostics.
+    private func hasDeclaredBundledExtensionForRecovery(locals: LocalBindings) -> Bool {
+        guard ctx.builderInference == nil else { return false }
+        if case .superRef = ast.arena.expr(receiverID) { return false }
+        let lookupType = safeCall ? sema.types.makeNonNullable(receiverType) : receiverType
+        func isBundledDeclaration(_ candidate: SymbolID) -> Bool {
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate)
+            else { return false }
+            if sema.symbols.isImportedStdlibSymbol(candidate) { return true }
+            guard let file = ctx.cachedSymbol(candidate)?.declSite?.start.file else { return false }
+            return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true
+        }
+        let candidates = checker.collectExtensionCallCandidates(
+            named: calleeName, memberLookupType: lookupType, isSuperCall: false,
+            supertypeSymbols: [], ctx: ctx, locals: locals, sema: sema, interner: interner,
+            callShapeMatches: isBundledDeclaration,
+            requiresInfix: ast.arena.isInfixCall(id)
+        )
+        return ctx.filterByVisibility(candidates).visible.contains {
+            isBundledDeclaration($0) && !ctx.isCandidateBlockedByDslMarker($0)
+                && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: sema.symbols)
+        }
+    }
+}

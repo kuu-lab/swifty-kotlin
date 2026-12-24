@@ -49,11 +49,15 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 skipStats: context.skipStats
             )
         },
+        SyntheticDelegateStubRegistryEntry(name: "KClassBootstrapProperties") { phase, symbols, types, interner, context in
+            phase.registerBootstrapKClassConstructors(
+                symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex
+            )
+        },
         SyntheticDelegateStubRegistryEntry(name: "KFunctionParametersPatch") { phase, symbols, types, interner, _ in
             phase.patchKFunctionParametersType(symbols: symbols, types: types, interner: interner)
         },
         SyntheticDelegateStubRegistryEntry(name: "KTypeParameterUpperBoundsPatch") { phase, symbols, types, interner, _ in
-            phase.patchKTypeParameterUpperBoundsType(symbols: symbols, types: types, interner: interner)
         },
         SyntheticDelegateStubRegistryEntry(name: "Comparable") { phase, symbols, types, interner, _ in
             if types.comparableInterfaceSymbol == nil {

@@ -29,9 +29,13 @@ extension JVMBackendTests {
     }
     @Test
     func arrayConstructorsInlineAndPreserveReifiedComponents() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("arrayConstructorInlineAndReifiedContracts.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("arrayConstructorInlineAndReifiedContracts.out"), encoding: .utf8)
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Scripts/diff_cases")
+        let markedSource = try String(contentsOf: fixtures.appendingPathComponent("array_constructor_reified_contracts_jvm.kt"), encoding: .utf8)
+        // Keep the exact original input for the official-runtime compiler contract.
+        try #require(markedSource.hasPrefix("// DIFF_JVM\n"))
+        let headerEnd = try #require(markedSource.range(of: "\n\n"))
+        let source = String(markedSource[headerEnd.upperBound...])
+        let expected = try String(contentsOf: fixtures.appendingPathComponent("array_constructor_reified_contracts_jvm.out"), encoding: .utf8)
         try withWorkspace { root in
             try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }

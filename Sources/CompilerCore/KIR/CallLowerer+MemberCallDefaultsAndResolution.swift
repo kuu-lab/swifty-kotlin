@@ -326,23 +326,6 @@ extension CallLowerer {
         return sema.symbols.functionSignature(for: symbol)?.canThrow == true
     }
 
-    private func usesRangeStepOperatorBridge(
-        chosenCallee: SymbolID?,
-        sema: SemaModule,
-        knownNames: KnownCompilerNames
-    ) -> Bool {
-        guard let chosenCallee,
-              sema.symbols.isSourceBackedSymbol(chosenCallee),
-              !sema.symbols.isSyntheticStubSymbol(chosenCallee)
-        else { return true }
-
-        guard sema.symbols.symbol(chosenCallee)?.fqName == knownNames.kotlinRangesPackageFQName + [knownNames.step],
-              let signature = sema.symbols.functionSignature(for: chosenCallee),
-              signature.parameterTypes.count == 1
-        else { return false }
-        return signature.parameterTypes[0] == sema.types.intType || signature.parameterTypes[0] == sema.types.longType
-    }
-
     // The raw runtime bridge only applies when Sema has no selected
     // declaration and the actual nominal receiver is kotlin.CharArray.
     func unresolvedCharArrayConcatCallee(
@@ -396,7 +379,7 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = receiverTypeOverride ?? sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if chosenCallee == nil,
-           let compatibilityCallee = sequenceReceiverOnlyCompatibilityCallee(
+           let compatibilityCallee = sequenceMemberCompatibilityCallee(
                memberName: fallback, receiverExpr: receiverExpr, receiverType: receiverType,
                sourceArgumentCount: callArgumentCount, sema: sema, interner: interner
            )
@@ -426,9 +409,11 @@ extension CallLowerer {
         }
 
         if let rangeDispatchKey,
-           fallbackName == "step",
+           fallback == knownNames.step,
            callArgumentCount == 1,
-           usesRangeStepOperatorBridge(chosenCallee: chosenCallee, sema: sema, knownNames: knownNames),
+           chosenCallee.map({
+               !sema.symbols.isSourceBackedSymbol($0) || sema.symbols.isSyntheticStubSymbol($0)
+           }) ?? true,
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
@@ -482,10 +467,6 @@ extension CallLowerer {
                     return interner.intern("kk_worker_execute")
                 case "executeAfter":
                     return interner.intern("kk_worker_execute_after")
-                case "park":
-                    return interner.intern("kk_worker_park")
-                case "platformThreadId":
-                    return interner.intern("kk_worker_platform_thread_id")
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:
@@ -534,6 +515,19 @@ extension CallLowerer {
                 {
                     return fallback
                 }
+                // An ordinary declaration on the exact receiver owns its ABI.
+                // The compatibility remap below is only for inherited or
+                // synthetic iterator links, not a selected declared member.
+                if fallbackName == "iterator",
+                   sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+                   let owner = sema.symbols.parentSymbol(for: chosenCallee),
+                   let (_, receiverSymbol) = resolveClassTypeSymbol(
+                       sema.types.makeNonNullable(receiverType), sema: sema
+                   ), owner == receiverSymbol.id
+                {
+                    return interner.intern(externalLinkName)
+                }
                 if fallbackName == "iterator",
                    let collectionIterator = unresolvedCollectionMemberCallee(
                        memberName: fallback,
@@ -570,7 +564,17 @@ extension CallLowerer {
                    ) {
                     return interner.intern(externalLinkName)
                 }
-                if let collectionProperty = unresolvedCollectionMemberCallee(
+                // A compiled Kotlin array method has a link from library
+                // metadata, not an unresolved runtime-backed member name.
+                let hasCompiledArrayMethod = callArgumentCount == 0
+                    && sema.symbols.symbol(chosenCallee)?.kind == .function
+                    && sema.symbols.isSourceBackedSymbol(chosenCallee)
+                    && Self.isSourceBackedLinkName(externalLinkName)
+                    && isConcreteArrayLikeType(
+                        sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+                    )
+                if !hasCompiledArrayMethod,
+                   let collectionProperty = unresolvedCollectionMemberCallee(
                     memberName: fallback,
                     receiverType: receiverType,
                     sema: sema,

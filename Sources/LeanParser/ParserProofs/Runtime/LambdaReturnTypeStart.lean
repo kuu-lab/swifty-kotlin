@@ -1,4 +1,4 @@
-import ParserProofs.OverloadInferencePlans
+import ParserProofs.OverloadResolutionPlans
 
 namespace ParserProofs.Runtime.LambdaReturnTypeStart
 

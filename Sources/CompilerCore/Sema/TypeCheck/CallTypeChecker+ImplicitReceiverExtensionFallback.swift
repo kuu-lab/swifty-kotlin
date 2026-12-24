@@ -660,40 +660,93 @@ extension CallTypeChecker {
         let argTypes = args.map { argument in
             driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
         }
-        let resolvedArgs = zip(args, argTypes).map { argument, type in
-            let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-            return CallArg.source(
-                argument, type: type, callRange: range, ast: ctx.ast,
-                signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
+        let importedReceivers = importedObjectDispatchReceiverOwners(
+            named: calleeName, candidates: candidates, ctx: ctx
+        )
+        let resolutionExpectedType = overloadResolutionExpectedType(from: expectedType, sema: sema)
+        var ordinaryCall: CallExpr?
+        if !importedReceivers.isEmpty,
+           !argTypes.contains(where: { typeContainsErrorType($0, sema: sema) }),
+           !args.contains(where: { argument in
+               argument.isSpread || argument.isTrailingLambda
+                   || isLambdaOrCallableRefArg(argument.expr, ast: ctx.ast)
+                   || ctx.ast.arena.isAnonymousFunction(argument.expr)
+                   || isInferableNestedCallExpr(argument.expr, ast: ctx.ast)
+           })
+        {
+            let visible = candidates.filter { !ctx.isCandidateBlockedByDslMarker($0) }
+            let prepared = preparedResolverCall(
+                candidates: visible, args: args, argTypes: argTypes, range: range,
+                calleeName: calleeName, explicitTypeArgs: explicitTypeArgs, ctx: ctx
             )
+            // The imported object supplies dispatch, not the extension receiver.
+            // Rank scopes before applying result expectations without inferring
+            // or committing argument bindings again.
+            let viable = Set(ctx.resolver.probeCall(
+                candidates: visible, call: prepared, expectedType: nil,
+                implicitReceiverType: receiverType, ctx: sema
+            ).viableCandidates.map(\.symbol))
+            let nearest = ctx.valueScopeLookup(calleeName, matching: viable.contains).matches
+            if !nearest.isEmpty {
+                candidates = nearest
+                ordinaryCall = prepared
+            }
         }
-        // Preserve the existing lambda inference in this recovery path. Literal
-        // values let the resolver narrow each viable numeric overload, without
-        // re-contextualizing star-projected receiver lambdas as non-null Any.
-        // The receiver constraint must run against the call site's real
-        // nullability — re-resolving with the stripped receiver would let a
-        // nullable implicit receiver bind a non-null extension receiver
-        // without `?.` (KUU-4501).
+        let nestedEvidence: CandidateSpecificNestedCallArgumentTypes?
+        if args.indices.contains(where: { index in
+            isInferableNestedCallExpr(args[index].expr, ast: ctx.ast)
+                && (argTypes[index] == sema.types.errorType
+                    || typeContainsErrorType(argTypes[index], sema: sema))
+        }) {
+            // The member tier's failed argument hints do not apply after
+            // falling through to an extension's distinct parameter types.
+            // Probe the extension's own context before accepting an error
+            // argument during recovery.
+            nestedEvidence = candidateSpecificNestedCallArgumentTypes(
+                candidates: candidates, args: args, originalArgumentTypes: argTypes,
+                originalExpectedTypeOverrides: [:], explicitTypeArgs: explicitTypeArgs,
+                implicitReceiverType: receiverType, callRange: range,
+                lambdaLiteralIndices: Set(args.indices.filter {
+                    isLambdaOrCallableRefArg(args[$0].expr, ast: ctx.ast)
+                }),
+                ctx: ctx, locals: locals
+            )
+        } else {
+            nestedEvidence = nil
+        }
+        // A failed contextual attempt must not drop any of the original
+        // failure diagnostics or replace the fallback's ordinary recovery.
+        let usableEvidence = nestedEvidence.flatMap { evidence in
+            evidence.argumentTypesByCandidate.values.contains { !$0.isEmpty } ? evidence : nil
+        }
+        let resolutionCandidates = usableEvidence.map { evidence in
+            candidates.filter { !evidence.inapplicableCandidates.contains($0) }
+        } ?? candidates
+        // Keep compatibility inference when no ordinary lexical tier applies,
+        // particularly for contextual arguments.
+        let call = ordinaryCall ?? CallExpr(
+            range: range, calleeName: calleeName,
+            args: zip(args, argTypes).map { argument, type in
+                let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                return CallArg.source(
+                    argument, type: type, callRange: range, ast: ctx.ast,
+                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
+                )
+            },
+            explicitTypeArgs: explicitTypeArgs,
+            dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+        )
         let resolved = ctx.resolver.resolveCall(
-            candidates: candidates,
-            call: CallExpr(
-                range: range, calleeName: calleeName, args: resolvedArgs,
-                explicitTypeArgs: explicitTypeArgs,
-                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-            ),
-            expectedType: overloadResolutionExpectedType(from: expectedType, sema: sema),
+            candidates: resolutionCandidates, call: call, expectedType: resolutionExpectedType,
             implicitReceiverType: receiverType,
-            ctx: ctx.sema
+            candidateArgumentTypes: usableEvidence?.argumentTypesByCandidate ?? [:],
+            preserveMemberExtensionAmbiguity: ordinaryCall != nil, ctx: sema
         )
         if let diagnostic = resolved.diagnostic {
             if sema.types.nullability(of: receiverType) == .nullable {
                 let probe = ctx.resolver.resolveCall(
                     candidates: candidates,
-                    call: CallExpr(
-                        range: range, calleeName: calleeName, args: resolvedArgs,
-                        explicitTypeArgs: explicitTypeArgs,
-                        dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-                    ),
+                    call: call,
                     expectedType: nil,
                     implicitReceiverType: nonNullReceiver,
                     ctx: ctx.sema
@@ -714,6 +767,22 @@ extension CallTypeChecker {
         }
         guard let chosen = resolved.chosenCallee else { return nil }
 
+        if let expectedTypes = usableEvidence?.expectedTypesByCandidate[chosen],
+           let argumentTypes = usableEvidence?.argumentTypesByCandidate[chosen] {
+            for (index, expected) in expectedTypes.sorted(by: { $0.key < $1.key })
+            where argumentTypes[index] != nil {
+                recheckSelectedNestedArgumentDiagnostics(
+                    in: ctx.ast.arena.exprRange(args[index].expr), sema: sema
+                ) {
+                    var argumentContext = ctx
+                    argumentContext.callArgumentExprBeingInferred = args[index].expr
+                    return driver.inferExpr(
+                        args[index].expr, ctx: argumentContext, locals: &locals, expectedType: expected
+                    )
+                }
+            }
+        }
+
         contextualizeResolvedIntegerArguments(args: args, resolved: resolved, ctx: ctx, locals: &locals)
         driver.helpers.checkDeprecation(
             for: chosen, sema: sema, interner: ctx.interner,
@@ -722,7 +791,10 @@ extension CallTypeChecker {
         driver.helpers.checkOptIn(
             for: chosen, ctx: ctx, range: range, diagnostics: ctx.sema.diagnostics
         )
-        let resultType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
+        let resultType = bindCallAndResolveReturnType(
+            id, chosen: chosen, resolved: resolved, sema: sema,
+            dispatchReceiverSymbol: ordinaryCall == nil ? nil : importedReceivers[chosen]
+        )
         sema.bindings.markImplicitReceiverMember(id, name: calleeName)
         markCoroutineScopeImplicitReceiverCallIfNeeded(
             id,

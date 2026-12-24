@@ -16,10 +16,16 @@ enum CodegenRuntimeSupport {
 }
 
 enum InlineMetadataDependencies {
-    static func collect(module: KIRModule, sema: SemaModule) -> Set<SymbolID> {
+    static func collect(
+        module: KIRModule,
+        sema: SemaModule,
+        additionalBodySymbols: Set<SymbolID> = []
+    ) -> Set<SymbolID> {
         var roots: [SymbolID] = []
         for declaration in module.arena.declarations {
-            guard case let .function(function) = declaration, function.isInline else { continue }
+            guard case let .function(function) = declaration,
+                  function.isInline || additionalBodySymbols.contains(function.symbol)
+            else { continue }
             let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
                 ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
                 ?? function.body
