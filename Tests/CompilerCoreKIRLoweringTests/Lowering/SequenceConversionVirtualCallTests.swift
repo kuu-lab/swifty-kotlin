@@ -6,8 +6,23 @@ struct SequenceConversionVirtualCallTests {
     enum CallShape: String, CaseIterable {
         case toList, toSet, toMap, max, maxOrNull, minOrNull
         case constrainOnce, flatten, shuffled, shuffledWithRandom
+        case map, filter, flatMap, flatMapIndexed
+        case requireNoNulls, requireNoNullsWithoutTracking
 
-        var name: String { self == .shuffledWithRandom ? "shuffled" : rawValue }
+        var name: String {
+            switch self {
+            case .shuffledWithRandom: "shuffled"
+            case .requireNoNullsWithoutTracking: "requireNoNulls"
+            default: rawValue
+            }
+        }
+
+        var takesArgument: Bool {
+            switch self {
+            case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed: true
+            default: false
+            }
+        }
     }
 
     @Test(arguments: CallShape.allCases)
@@ -26,8 +41,10 @@ struct SequenceConversionVirtualCallTests {
         let result = arena.appendTemporary(type: nil)
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-        state.sequenceExprIDs.insert(receiver.rawValue)
-        let arguments = shape == .shuffledWithRandom ? [arena.appendTemporary(type: nil)] : []
+        if shape != .requireNoNullsWithoutTracking {
+            state.sequenceExprIDs.insert(receiver.rawValue)
+        }
+        let arguments = shape.takesArgument ? [arena.appendTemporary(type: nil)] : []
         var emitted = KIRLoweringEmitContext()
 
         #expect(!pass.rewriteVirtualCallInstruction(

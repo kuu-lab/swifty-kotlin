@@ -71,6 +71,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.fold
+import kotlinx.coroutines.flow.reduce
 
 private interface CallbackSuspendProbeCallbacks<T> {
     fun visit(action: (T) -> Unit)
@@ -1624,6 +1628,20 @@ private fun caseCoroutineContextOverrideDispatch() {
     println(mutable === throwing)
 }
 
+private fun caseFlowAsFlowOverloads() = runBlocking {
+    println(intArrayOf(1, 2).asFlow().toList())
+    println(intArrayOf(1, 2).asFlow().map { it * 10 }.toList())
+    println(longArrayOf(3L, 4L).asFlow().toList())
+    println(arrayOf(5, 6).asFlow().toList())
+    println(listOf(7, 8).iterator().asFlow().toList())
+    println(sequenceOf(9).asFlow().toList())
+    println(listOf(10, 11).asFlow().toList())
+    val makeInt: () -> Int = { 12 }
+    println(makeInt.asFlow().toList())
+    val fetchInt: suspend () -> Int = { 13 }
+    println(fetchInt.asFlow().toList())
+}
+
 @Suppress("CANNOT_CHECK_FOR_ERASED")
 private fun caseSuspendFunctionTypeChecks() {
     val suspendedZero: suspend () -> Int = { 5 }
@@ -1914,7 +1932,21 @@ private fun caseMigratedSuspendDelegation() {
     }
 }
 
+private fun caseFixtureCoroutinesFlowKsp499() = runBlocking {
+    val source = flow {
+        emit(1)
+        emit(2)
+        emit(3)
+    }
+    println(source.map { it * 2 }.toList())
+    println(source.filter { it % 2 == 1 }.first())
+    println(source.fold(0) { acc, value -> acc + value })
+    println(source.reduce { acc, value -> acc + value })
+}
+
 fun main() {
+    println("[coroutines_flow_ksp499]")
+    caseFixtureCoroutinesFlowKsp499()
     println("[migrated_bound_suspend_inline_reference]")
     caseMigratedBoundSuspendInlineReference()
     println("[migrated_suspend_delegation]")
@@ -1929,6 +1961,8 @@ fun main() {
     caseKSuspendFunctionClassifierChecks()
     println("[suspend_function_casts_and_invoke]")
     caseKSuspendFunctionCastsAndInvoke()
+    println("[flow_as_flow_overloads]")
+    caseFlowAsFlowOverloads()
     println("[virtual_yield_continuation]")
     caseVirtualYieldContinuation()
     println("[async_iterator_stored_continuation]")
