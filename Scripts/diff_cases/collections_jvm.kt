@@ -311,6 +311,27 @@ private fun primitiveIndexedFilterUnsignedReturn(values: ULongArray): String {
     return "miss"
 }
 
+private fun firstPositiveArrayMappedIndex(values: Array<Int>): Int {
+    values.mapIndexedNotNull<Int, Int> { index, value -> if (value > 0) return index; null }
+    return -1
+}
+
+private fun caseArrayMapIndexedNotNull() {
+    val values: Array<out String?> = arrayOf("ab", null, "c", "d")
+    val trace = mutableListOf<String>()
+    println(values.mapIndexedNotNull(transform = { index, value -> trace.add("$index:$value"); value?.length?.plus(index) }))
+    println(trace)
+    println(emptyArray<String>().mapIndexedNotNull<String, Int> { _, _ -> error("unexpected") })
+    println(values.mapIndexedNotNull<String?, Int> { _, _ -> null })
+    val mutable = arrayOf(1, 2, 3)
+    println(mutable.mapIndexedNotNull { index, value -> if (index == 0) mutable[1] = 9; value })
+    trace.clear()
+    try {
+        values.mapIndexedNotNull { index, value -> trace.add("$index:$value"); if (index == 1) error("stop"); value }
+    } catch (e: IllegalStateException) { println("$trace:${e.message}") }
+    println(firstPositiveArrayMappedIndex(arrayOf(-1, 4, 8)))
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 private fun casePrimitiveArrayIndexedFilters() {
     val bytes = byteArrayOf(-128, 1, 127)
@@ -2689,6 +2710,8 @@ fun main() {
     case_primitive_array_last_index()
     println("[list_average_overflow]")
     case_list_average_overflow()
+    println("[array_map_indexed_not_null]")
+    caseArrayMapIndexedNotNull()
     println("[primitive_array_indexed_filters]")
     casePrimitiveArrayIndexedFilters()
     println("[list_chunked_invalid_size]")
