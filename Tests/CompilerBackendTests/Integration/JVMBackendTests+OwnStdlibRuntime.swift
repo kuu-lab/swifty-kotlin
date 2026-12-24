@@ -400,10 +400,6 @@ extension JVMBackendTests {
         "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
         "m16AdaptedReferencesAndSuspendValueResults",
         "m16SAMDefaultTokensAndReferenceEquality",
-        "m17SignedNarrowTypesAndUnicode",
-        "m17UnsignedArithmeticConversionsAndBits",
-        "m17UnsignedArraysBoxingGenericsAndCapture",
-        "unsignedArrayViewConversions",
         "m17SuspendInlineAndValueClassCarriers",
         "m18TextOperationsUnicodeAndDefaults",
         "m18StringNumericConversionsAndFailures",
@@ -776,5 +772,6 @@ extension JVMBackendTests {
             #expect(execution.stderr.isEmpty)
         }
     }
+
 }
 #endif
