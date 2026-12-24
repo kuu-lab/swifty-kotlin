@@ -2571,6 +2571,48 @@ private fun caseIterableFilterDestinations() {
     println("escape=$escaped:$escape")
 }
 
+private fun escapeIterableObservation(values: Iterable<Int>): Int {
+    values.onEach { if (it > 0) return it }
+    return -1
+}
+
+private fun escapeMapObservation(values: Map<String, Int>): Int {
+    values.onEachIndexed { index, entry -> if (entry.value > 0) return index }
+    return -1
+}
+
+private fun caseCollectionMapObservation() {
+    val values = arrayListOf(-1, 2, 4)
+    var trace = ""
+    val observed: java.util.ArrayList<Int> = values.onEach { value -> trace += "$value;" }
+    println("iterable=$trace:${observed === values}")
+    trace = ""
+    val indexed: java.util.ArrayList<Int> = values.onEachIndexed { index, value -> trace += "$index:$value;" }
+    println("indexed=$trace:${indexed === values}")
+
+    val map = linkedMapOf("n" to -1, "p" to 2, "q" to 4)
+    trace = ""
+    val seen = map.onEach { entry -> trace += "${entry.key}:${entry.value};" }
+    println("map=$trace:${seen === map}")
+    trace = ""
+    val seenIndexed = map.onEachIndexed { index, entry -> trace += "$index:${entry.key}:${entry.value};" }
+    println("mapIndexed=$trace:${seenIndexed === map}")
+
+    trace = ""
+    try {
+        values.onEach { value ->
+            trace += "$value;"
+            if (value > 0) throw IllegalStateException("stop")
+        }
+    } catch (e: IllegalStateException) {
+        println("stop=$trace:${e.message}")
+    }
+    trace = ""
+    val empty = arrayListOf<Int>()
+    println("empty=${empty.onEachIndexed { _, _ -> trace += "unexpected" } === empty}:${trace.length}")
+    println("escape=${escapeIterableObservation(values)}:${escapeMapObservation(map)}")
+}
+
 private fun caseCollectionCardinality() {
     val single: List<String?> = listOf("one")
     val singleNull: List<String?> = listOf(null)
@@ -2855,6 +2897,8 @@ fun main() {
     caseIterableElementAccess()
     println("[iterable_filter_destinations]")
     caseIterableFilterDestinations()
+    println("[collection_map_observation]")
+    caseCollectionMapObservation()
     println("[collection_cardinality]")
     caseCollectionCardinality()
     println("[array_map_filter_destinations]")
