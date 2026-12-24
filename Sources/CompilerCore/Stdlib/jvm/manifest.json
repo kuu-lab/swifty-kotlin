@@ -10,6 +10,7 @@
     "kotlin/collections/IterableUnzip.kt",
     "kotlin/collections/IterableFilterDestinations.kt",
     "kotlin/sequences/SequenceUnzip.kt",
+    "kotlin/collections/ArraySortedNatural.kt",
     "kotlin/sequences/SequenceFilterDestinations.kt",
     "kotlin/Function.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
@@ -951,6 +952,13 @@
       "virtualPath": "<kswiftk-jvm>/sequence-scalar-terminals.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/ArraySortedNatural.kt",
+      "virtualPath": "<kswiftk-jvm>/array-sorted-natural-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/SequenceFunctions.kt",
