@@ -16,17 +16,6 @@ public fun <T, R> Array<out T>.fold(initial: R, operation: (R, T) -> R): R {
     return acc
 }
 
-public fun <T, R> Array<out T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R {
-    var acc = initial
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
 public inline fun <S, T : S> Array<out T>.reduce(operation: (S, T) -> S): S {
     if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
     var acc: S = this[0]
