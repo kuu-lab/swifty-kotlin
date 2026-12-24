@@ -76,23 +76,6 @@ public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.toMutableList(): MutableList<T> {
-    val result = mutableListOf<T>()
-    for (element in this) result.add(element)
-    return result
-}
-public fun <T> Sequence<T>.toList(): List<T> = this.toMutableList().toList()
-public fun <T> Sequence<T>.toMutableSet(): MutableSet<T> {
-    val result = mutableSetOf<T>()
-    for (element in this) result.add(element)
-    return result
-}
-public fun <T> Sequence<T>.toSet(): Set<T> {
-    val result = this.toMutableSet()
-    if (result.size == 0) return emptySet<T>()
-    if (result.size == 1) return setOf(result.iterator().next())
-    return result
-}
 public fun <T> Sequence<T>.count(): Int {
     var count = 0
     for (element in this) {
@@ -160,10 +143,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: 
     return lastIndex
 }
 
-public operator fun <T> Sequence<T>.contains(element: T): Boolean {
-    for (candidate in this) if (candidate == element) return true
-    return false
-}
 public fun <T> Sequence<T>.joinToString(separator: CharSequence = ", ", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "...", transform: ((T) -> CharSequence)? = null): String = this.asIterable().joinToString(separator, prefix, postfix, limit, truncated, transform)
 public fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? {
     val iterator = this.iterator()

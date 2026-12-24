@@ -109,6 +109,7 @@ final class WasmModuleContext {
     var stubbedCallees: [String] = []
     var notes: [String] = []
     var monotonicClockImport: Int?
+    var typeEdgeEpochGlobal = -1
 
     init(kir: KIRModule, interner: StringInterner, symbols: SymbolTable?, types: TypeSystem?, isWASI: Bool) {
         self.kir = kir
@@ -171,12 +172,14 @@ final class WasmModuleContext {
         static let enumEntryTypeID: Int64 = -9_018
         /// Token-keyed metadata registry record produced by
         /// `$__kk_wasm_token_record`: `{token@16, s0@24, s1@32, s2@40, s3@48,
-        /// pad@56..72, regHead@80}`. The s* slots are domain-local: for a
+        /// enumEntries@56, castName@64, pad@72, regHead@80}`. The s* slots are domain-local: for a
         /// typeToken record s0 caches the KClass/KTypeParameter box, s1 the
         /// value-class toString fn, s2 the enum values array; for an
         /// object-handle record s0/s1/s2 hold the toString/equals/hashCode
         /// overrides registered via `kk_object_register_*`.
         static let metaRecordTypeID: Int64 = -9_019
+        static let metaRecordEnumEntriesOffset: Int64 = 56
+        static let metaRecordCastNameOffset: Int64 = 64
         /// Registration node in a record's regHead list:
         /// `{kind@16, argc@24, a0@32..a7@88, next@96}`.
         static let regEntryTypeID: Int64 = -9_020
@@ -1171,6 +1174,9 @@ final class WasmModuleContext {
         guard WasmRuntimeHelpers.isEmittedHelperName(name) else {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
+        if name == "__kk_kclass_register_cast_name", argumentCount != 2 {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
         // Pre-register the function index so helpers that call each other
         // transitively (e.g. `kk_any_to_string` → collection renderers →
         // `kk_any_to_string`) resolve the cycle instead of recursing.
@@ -1302,6 +1308,7 @@ public struct WasmEmitter {
         ctx.thrownGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_thrown")
         ctx.heapGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_heap")
         ctx.edgeHeadGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edges")
+        ctx.typeEdgeEpochGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edge_epoch")
         // Filled in after all bodies are emitted: the data segments grow as
         // string literals are discovered, so the heap base is only known then.
         ctx.dataEndGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_data_end")

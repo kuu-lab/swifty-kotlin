@@ -16,6 +16,11 @@ extension JVMBackendTests {
             fun widened(value: Result<Int>): Any = value.getOrDefault("fallback")
             fun successNull(value: Result<Int?>): Int? = value.getOrDefault(-2)
             fun nullable(value: Result<Int>?): Int? = value?.getOrDefault(-4)
+            fun namedFallback(error: Throwable): String = "caught:" + error.message
+            fun nonLocalElse(value: Result<Int>): Int {
+                value.getOrElse { return 17 }
+                return 31
+            }
             fun main() {
                 val failure = runCatching { 1 / 0 }
                 println(failure.isFailure)
@@ -27,6 +32,12 @@ extension JVMBackendTests {
                 println(successNull(Result.success<Int?>(null)))
                 println(nullable(null))
                 println(Result.failure<Int>(IllegalStateException("failed")).getOrElse { -2 })
+                val failed = Result.failure<Int>(IllegalStateException("named"))
+                println(failed.getOrElse(onFailure = ::namedFallback))
+                val inferredFallback: Any = failed.getOrElse { "unlabelled" }
+                println(inferredFallback)
+                println(nonLocalElse(failed))
+                println(nonLocalElse(Result.success(1)))
                 println(Result.success(1).map { it + 1 }.getOrNull())
                 println(failure.map { it + 1 }.isFailure)
                 println(Result.success(1).fold({ it + 1 }, { -3 }))
@@ -44,7 +55,7 @@ extension JVMBackendTests {
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")
 
-            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n-2\n2\ntrue\n2\n-3\n6\ntrue\n"
+            let expected = "true\ntrue\n1\n1\n7\nfallback\nnull\nnull\n-2\ncaught:named\nunlabelled\n17\n31\n2\ntrue\n2\n-3\n6\ntrue\n"
             let execution = try java(["-cp", app.0.path + ":" + runtime, "ResultApiKt"])
             #expect(execution.exitCode == 0, "stderr: \(execution.stderr)")
             #expect(execution.stdout == expected)

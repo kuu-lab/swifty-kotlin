@@ -188,6 +188,18 @@ private fun case_sequence_forEach_flatMap() {
     println(result)
 }
 
+private fun case_sequence_contains() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf("a","b","c").onEach { trace.add(it) }
+    println("b" in input)
+    println(trace)
+    trace.clear()
+    println(input.contains(element = "absent"))
+    println(trace)
+    println(null in sequenceOf<String?>("present", null))
+    println("no" in emptySequence<String>())
+}
+
 private fun case_sequence_generator_unbounded() {
     for (size in listOf(99999, 100000, 100001, 150000)) {
         println(generateSequence(0) { it + 1 }.take(size).last())
@@ -340,6 +352,21 @@ private fun case_sequence_lazy_eval() {
 // 外側のラムダ本体が inline 展開された後に初めて現れるため、inline lowering を
 // 1 回しか回さないと `undefined reference to 'map'` でリンクに失敗していた。
 // 併せて遅延評価（消費した分しか transform が走らない）も固定する。
+private fun case_sequence_filter_not_null() {
+    val reads = mutableListOf<String?>()
+    val filtered = sequenceOf<String?>(null, "a", null, "b").onEach { reads.add(it) }.filterNotNull()
+    println(reads)
+    val iter = filtered.iterator()
+    println(iter.hasNext())
+    println(iter.hasNext())
+    println(reads)
+    println(iter.next())
+    println(reads)
+    println(iter.next())
+    println(iter.hasNext())
+    println(emptySequence<String?>().filterNotNull().toList())
+}
+
 private fun case_sequence_nested_transform_lazy() {
     val base = sequenceOf(1, 2)
     println(base.map { x -> sequenceOf(x).map { y -> y + 1 }.toList() }.toList())
@@ -674,6 +701,20 @@ private fun case_sequence_views_laziness_and_once() {
     println(rejectSecond(shortOnce))
 }
 
+private fun case_sequence_materialization() {
+    val source: Sequence<String?> = sequenceOf("b", null, "a", "b")
+    val list = source.toMutableList()
+    val set = source.toMutableSet()
+    list.add("z")
+    set.add("x")
+    println(list)
+    println(set)
+    println(source.toList())
+    println(source.toSet())
+    println(emptySequence<String>().toList())
+    println(sequenceOf(null).toSet())
+}
+
 private fun <T> Sequence<T>.identityThroughReceiver(): Sequence<T> = asSequence()
 private fun case_sequence_identity_view() {
     val source = sequenceOf<Int?>(1, null, 3)
@@ -695,6 +736,8 @@ private fun case_sequence_identity_view() {
 fun main() {
     println("[sequence_identity_view]")
     case_sequence_identity_view()
+    println("[sequence_materialization]")
+    case_sequence_materialization()
     println("[sequence_views_laziness_and_once]")
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
@@ -717,12 +760,16 @@ fun main() {
     case_sequence_factories_source_backed()
     println("[sequence_forEach_flatMap]")
     case_sequence_forEach_flatMap()
+    println("[sequence_contains]")
+    case_sequence_contains()
     println("[sequence_generator_unbounded]")
     case_sequence_generator_unbounded()
     println("[sequence_join_to_string]")
     case_sequence_join_to_string()
     println("[sequence_lazy_eval]")
     case_sequence_lazy_eval()
+    println("[sequence_filter_not_null]")
+    case_sequence_filter_not_null()
     println("[sequence_nested_transform_lazy]")
     case_sequence_nested_transform_lazy()
     println("[sequence_of_generate]")

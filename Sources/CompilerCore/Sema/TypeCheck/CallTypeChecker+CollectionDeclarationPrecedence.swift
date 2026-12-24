@@ -66,7 +66,7 @@ extension CallTypeChecker {
             && ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType)
         let isUniqueIteratorSource = memberNameText == "iterator" && candidates.count == 1
         let isListSourceBackedMember: Bool = {
-            guard includesNominalListMembers, ["get", "indexOf", "lastIndexOf", "subList"].contains(memberNameText),
+            guard includesNominalListMembers, ["get", "indexOf", "lastIndexOf"].contains(memberNameText),
                   let listOwner = request.sema.symbols.lookupNominal(fqName: request.knownNames.kotlinCollectionsListFQName)
             else { return false }
             return driver.helpers.allNominalSymbols(of: memberLookupType, types: request.sema.types, symbols: request.sema.symbols).contains {
