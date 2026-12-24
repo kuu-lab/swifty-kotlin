@@ -300,8 +300,6 @@ extension CollectionLiteralLoweringSupport {
         operation = .zip
     } else if callee == lookup.zipWithNextName {
         operation = .zipWithNext
-    } else if callee == lookup.unzipName {
-        operation = .unzip
     } else {
         operation = nil
     }
@@ -321,7 +319,7 @@ extension CollectionLiteralLoweringSupport {
         canThrow: canThrow,
         hasThrownResult: thrownResult != nil
     )
-    guard rewritePlan.rewrite != .none else {
+    guard rewritePlan.rewrite != .none, rewritePlan.rewrite != .unzip else {
         return false
     }
 
@@ -352,10 +350,9 @@ extension CollectionLiteralLoweringSupport {
     switch rewritePlan.rewrite {
     case .zip: bridge = lookup.kkListZipBridgeName
     case .zipTransform: bridge = lookup.kkListZipTransformBridgeName
-    case .unzip: bridge = lookup.kkListUnzipName
     case .zipWithNext: bridge = lookup.kkListZipWithNextBridgeName
     case .zipWithNextTransform: bridge = lookup.kkListZipWithNextTransformBridgeName
-    case .none: return false
+    case .none, .unzip: return false
     }
     let hofResult = module.arena.appendTemporary(type: nil)
     loweredBody.append(.call(
