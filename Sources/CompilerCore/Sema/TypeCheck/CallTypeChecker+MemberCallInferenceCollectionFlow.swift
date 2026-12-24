@@ -312,8 +312,7 @@ extension CallTypeChecker {
             && (isCollectionReceiver
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
-                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
-                || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
+                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference))
             && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
             && !(calleeStr == "binarySearch"

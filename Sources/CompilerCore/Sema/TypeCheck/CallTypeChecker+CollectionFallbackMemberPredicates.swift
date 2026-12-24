@@ -252,7 +252,7 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.get,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
-             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed,
+             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull,
              knownNames.sortedByDescending, knownNames.sortedWith,
              knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,

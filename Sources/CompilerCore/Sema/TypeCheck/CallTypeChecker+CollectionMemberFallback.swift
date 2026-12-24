@@ -465,17 +465,6 @@ extension CallTypeChecker {
             return sema.types.makeNullable(receiverElementType)
         }
 
-        if memberName == knownNames.runningReduce
-            || memberName == knownNames.runningReduceIndexed,
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: listSymbol,
-                args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-
         let listPreservingMembers = knownNames.listPreservingMembers
         if memberName == knownNames.shuffled, isSequenceReceiver {
             return makeSyntheticSequenceType(
@@ -1077,15 +1066,12 @@ extension CallTypeChecker {
             return (argumentIndex: 0, expectedType: expectedType)
         }
 
-        if memberName == knownNames.runningReduce
-            || memberName == knownNames.runningReduceIndexed
-            || memberName == knownNames.reduceRightIndexed
+        if memberName == knownNames.reduceRightIndexed
             || memberName == knownNames.reduceRightIndexedOrNull
             || memberName == knownNames.reduceRightOrNull
             || memberName == knownNames.reduceIndexedOrNull, argCount == 1
         {
-            let params: [TypeID] = if memberName == knownNames.runningReduceIndexed
-                || memberName == knownNames.reduceIndexedOrNull
+            let params: [TypeID] = if memberName == knownNames.reduceIndexedOrNull
                 || memberName == knownNames.reduceRightIndexed
                 || memberName == knownNames.reduceRightIndexedOrNull
             {
