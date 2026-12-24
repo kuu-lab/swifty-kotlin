@@ -48,6 +48,7 @@
     "kotlin/collections/ArrayDistinctBy.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/sequences/SequenceGroupingBy.kt",
+    "kotlin/sequences/SequenceAllEqual.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
     "kotlin/collections/IterableAllEqual.kt",
     "kotlin/collections/MapPutAll/Maps.kt"
@@ -910,6 +911,14 @@
       "path": "declarations/SequenceBuilder.kt",
       "virtualPath": "<kswiftk-jvm>/m21-sequence-builder.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceAllEqual.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-all-equal-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/sequences/SequenceViews.kt",
