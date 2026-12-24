@@ -204,6 +204,14 @@ extension CallLowerer {
             guard sema.types.isSubtype(nonNullReceiverType, sema.types.stringType) else {
                 return false
             }
+            // The runtime String name/arity table describes stdlib APIs,
+            // not a selected user extension with the same short name.
+            // The extension can have a different result type or behavior.
+            if !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+               sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+               symbol.fqName.first != interner.intern("kotlin") {
+                return true
+            }
             // KUU-1766: a range call with one omitted index must retain its
             // selected Kotlin overload/default stub. The name/arity table
             // otherwise treats that Int argument as a Charset tag.
