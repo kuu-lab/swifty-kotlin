@@ -190,6 +190,32 @@ private fun <T> primitiveMutableCopyMatches(xs: MutableList<T>, expected: T, app
     return ok && xs.size == 2 && xs[1] == appended
 }
 private fun <T> Array<out T>.safeElement(index: Int): T? = elementAtOrNull(index)
+private class ArrayChoiceTraceRandom(private val mutate: (() -> Unit)? = null) : kotlin.random.Random() {
+    val bounds = mutableListOf<Int>()
+    override fun nextBits(bitCount: Int): Int = error("unexpected bits")
+    override fun nextInt(until: Int): Int {
+        bounds.add(until)
+        mutate?.invoke()
+        return until / 2
+    }
+}
+
+private fun caseArrayExplicitRandom() {
+    val random = ArrayChoiceTraceRandom()
+    println("${arrayOf("a", null, "b", "c").random(random = random)}:${random.bounds}")
+    random.bounds.clear()
+    println("${arrayOf("a", null, "c").randomOrNull(random)}:${random.bounds}")
+    random.bounds.clear()
+    println("${arrayOf("one").random(random)}:${random.bounds}")
+    random.bounds.clear()
+    println("${emptyArray<String>().randomOrNull(random)}:${random.bounds}")
+    try { emptyArray<String>().random(random) }
+    catch (e: NoSuchElementException) { println("${e.message}:${random.bounds}") }
+    val mutable = arrayOf("a", "b", "c")
+    val mutation = ArrayChoiceTraceRandom { mutable[1] = "changed" }
+    println("${mutable.random(mutation)}:${mutation.bounds}")
+}
+
 private fun caseArrayElementAtOrNullInline() {
     val values = arrayOf<String?>("a", null, "c")
     println(listOf(values.elementAtOrNull(index = -1), values.elementAtOrNull(index = 1), values.elementAtOrNull(index = 2), values.elementAtOrNull(index = 3)))
@@ -2935,6 +2961,8 @@ fun main() {
     casePrimitiveArrayScalarEndpoints()
     println("[primitive_array_to_mutable_list]")
     casePrimitiveArrayToMutableList()
+    println("[array_explicit_random]")
+    caseArrayExplicitRandom()
     println("[array_element_at_or_null_inline]")
     caseArrayElementAtOrNullInline()
     println("[map_collection_destinations]")
