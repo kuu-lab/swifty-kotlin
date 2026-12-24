@@ -40,19 +40,17 @@ extension LeanParser {
         let extraBitCount: Int
     }
 
-    private typealias ReadDeflateBackReferenceTables =
-        @convention(c) (UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
     static let deflateBackReferenceTables: (lengths: [DeflateBackReferenceCode?], distances: [DeflateBackReferenceCode?])? = {
-        guard let readTables = featureSymbol(
-            "kswiftk_lean_parser_deflate_back_reference_tables", as: ReadDeflateBackReferenceTables.self
-        ) else { return nil }
-
         let lengthSymbolCount = 288
         let distanceSymbolCount = 32
-        var words = [UInt64](repeating: 0, count: 2 * (lengthSymbolCount + distanceSymbolCount))
-        let count = words.withUnsafeMutableBufferPointer { readTables($0.baseAddress!, $0.count) }
-        guard count == UInt64(words.count) else { return nil }
+        guard let lengths = runScan(
+            DeflateBackReferenceFFIInput(distance: false), capacityBoost: 2 * lengthSymbolCount
+        )?.words, lengths.count == 2 * lengthSymbolCount,
+            let distances = runScan(
+                DeflateBackReferenceFFIInput(distance: true), capacityBoost: 2 * distanceSymbolCount
+            )?.words, distances.count == 2 * distanceSymbolCount
+        else { return nil }
+        let words = lengths + distances
 
         let entries: [DeflateBackReferenceCode?] = stride(from: 0, to: words.count, by: 2).map { index in
             guard words[index] > 0 else { return nil }
@@ -647,35 +645,20 @@ extension LeanParser {
 
 
 extension LeanParser {
-    private static let klibManifestVersionEntry = featureSymbol(
-        "kswiftk_lean_parser_klib_manifest_version", as: WordPlan.self
-    )
-
     static func klibManifestVersion(
         _ string: String,
         allowsSuffix: Bool
     ) -> (major: Int, minor: Int, patch: Int)? {
-        guard let plan = klibManifestVersionEntry else {
-            preconditionFailure("Lean Klib manifest version parsing is unavailable")
-        }
-
         // Digits, separators and signs only count as standalone extended grapheme clusters.
-        var input: [UInt64] = [allowsSuffix ? 1 : 0]
-        for character in string {
-            input.append(UInt64(character.asciiValue ?? 0))
+        let units = string.map { UInt64($0.asciiValue ?? 0) }
+        guard let result = runScan(KlibManifestVersionInput(units: units, allowsSuffix: allowsSuffix)),
+              result.valid else {
+            preconditionFailure("Lean Klib manifest version parsing returned an invalid result")
         }
-        var output = [UInt64](repeating: 0, count: 3)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                plan(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        if written == 0 { return nil }
-        guard written == 3,
-              let major = Int(exactly: output[0]),
-              let minor = Int(exactly: output[1]),
-              let patch = Int(exactly: output[2])
-        else {
+        if !result.parsed { return nil }
+        guard let major = Int(exactly: result.major),
+              let minor = Int(exactly: result.minor),
+              let patch = Int(exactly: result.patch) else {
             preconditionFailure("Lean Klib manifest version parsing returned an invalid result")
         }
         return (major, minor, patch)

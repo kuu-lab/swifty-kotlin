@@ -56,7 +56,7 @@ public extension RuntimeABISpec {
     static let sequenceFilterNotSpec: RuntimeABIFunctionSpec = sequenceABI.nt("kk_sequence_filterNot", "seqRaw fnPtr closureRaw")
 
     static let numericRuntimeBridgeFunctions: [RuntimeABIFunctionSpec] = [
-        charABI.th("kk_char_category", "value"),
+        charABI.nt("kk_char_category", "value"),
         charABI.th("kk_char_code", "value"),
         charABI.th("kk_char_directionality", "value"),
         charABI.th("kk_char_toDouble", "value"),
@@ -111,8 +111,8 @@ public extension RuntimeABISpec {
         operatorABI.nt("kk_op_fne", "lhs rhs"),
         operatorABI.nt("kk_op_fsub", "lhs rhs"),
         operatorABI.nt("kk_structural_ne", "lhs rhs"),
-        operatorABI.th("kk_op_dfloor_mod", "lhs rhs"),
-        operatorABI.th("kk_op_ffloor_mod", "lhs rhs"),
+        operatorABI.nt("kk_op_dfloor_mod", "lhs rhs"),
+        operatorABI.nt("kk_op_ffloor_mod", "lhs rhs"),
         operatorABI.th("kk_op_notnull", "value outThrown"),
         operatorABI.th("kk_op_notnull_msg", "value messageRaw outThrown"),
         operatorABI.nt("kk_nullable_primitive_eq", "nullableRaw peerRaw peerIsNullable"),

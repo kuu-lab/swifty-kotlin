@@ -568,12 +568,6 @@ struct JVMClassReader {
             }
             let isDefaultArgumentMethod = accessBit(0)
             let isSyntheticConstructor = accessBit(1)
-            let isValueAdapter = accessBit(2)
-            let isReifiedGlanceAction = accessBit(3)
-            let isReifiedWorkBuilder = accessBit(4)
-            let isReifiedContextService = accessBit(5)
-            let isReifiedActivityViewModel = accessBit(6)
-            let isReifiedHiltViewModel = accessBit(7)
             let isKotlinMetadataSynthetic = accessBit(8)
             let methodInfo = try methodAttributes(
                 layout, parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
@@ -581,7 +575,6 @@ struct JVMClassReader {
             )
             let hasProvidesAnnotation = methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides }
             let isMetroAccessor = accessBit(hasProvidesAnnotation ? 10 : 9)
-            let isPackageConstructor = accessBit(11)
             let isPackagePrivate = accessBit(12)
             if accessBit(hasProvidesAnnotation ? 14 : 13), methodName != "<clinit>",
                let signature = try? (descriptorCache?.parse(descriptor) ?? JVMDescriptor.parse(descriptor)),
