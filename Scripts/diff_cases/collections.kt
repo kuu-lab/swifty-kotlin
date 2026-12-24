@@ -3531,6 +3531,8 @@ private fun case_list_zipwithnext_orempty() {
     val nonNullMap: Map<String, Int>? = mapOf("a" to 1)
     println(nonNullMap.orEmpty())
     println(nonNullMap.orEmpty().size)
+    println(nullMap.orEmpty() === emptyMap<String, Int>())
+    println(nonNullMap.orEmpty() === nonNullMap)
 
     // --- String?.orEmpty() ---
     val nullStr: String? = null
