@@ -486,18 +486,18 @@ extension CallLowerer {
             return lowered
         }
 
-        if let lowered = lowerLegacyIntLongToStringCall(
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            args: args,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
+        // Use the same primitive rendering path as interpolation. In
+        // particular, an Int must not be interpreted as an erased heap
+        // handle, and a non-null Long.MIN_VALUE must remain distinct from null.
+        if args.isEmpty, calleeName == interner.intern("toString"),
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           case let .primitive(primitive, _) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
+           primitive == .int || primitive == .long
+        {
+            return emitAnyToStringWithNullGuard(
+                valueID: loweredReceiverID, valueType: receiverType,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
 
         if let lowered = lowerLegacyPrimitiveConversionCall(
