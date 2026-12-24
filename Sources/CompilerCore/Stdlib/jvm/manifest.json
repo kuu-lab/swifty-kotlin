@@ -9,6 +9,7 @@
     "kotlin/collections/IterableUnzip.kt",
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/Function.kt",
+    "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
@@ -897,6 +898,13 @@
       "virtualPath": "<kswiftk-jvm>/unsigned-array-inline-endpoints.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/signed-array-predicate-endpoints.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
       "commonSource": true
     },
     {
