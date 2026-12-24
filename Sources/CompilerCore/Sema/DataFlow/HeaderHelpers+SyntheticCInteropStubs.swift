@@ -413,69 +413,6 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(nativePlacementType, for: nativePlacementSymbol)
 
 
-        let nativePlacementAllocName = interner.intern("alloc")
-        let nativePlacementAllocFQName = cinteropPkg + [nativePlacementAllocName]
-        let nativePlacementAllocTypeParameterName = interner.intern("T")
-        let nativePlacementAllocTypeParameterFQName = nativePlacementAllocFQName + [nativePlacementAllocTypeParameterName]
-        let nativePlacementAllocTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(
-            fqName: nativePlacementAllocTypeParameterFQName
-        ) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: nativePlacementAllocTypeParameterName,
-                fqName: nativePlacementAllocTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic, .reifiedTypeParameter]
-            )
-        }
-        symbols.insertFlags([.synthetic, .reifiedTypeParameter], for: nativePlacementAllocTypeParameterSymbol)
-        symbols.setTypeParameterUpperBounds([cVariableType], for: nativePlacementAllocTypeParameterSymbol)
-        _ = types.make(.typeParam(TypeParamType(
-            symbol: nativePlacementAllocTypeParameterSymbol,
-            nullability: .nonNull
-        )))
-
-
-
-        let nativePlacementPlaceName = interner.intern("place")
-        let nativePlacementPlaceFQName = cinteropPkg + [nativePlacementPlaceName]
-        let nativePlacementPlaceTypeParameterName = interner.intern("T")
-        let nativePlacementPlaceTypeParameterFQName = nativePlacementPlaceFQName + [nativePlacementPlaceTypeParameterName]
-        let nativePlacementPlaceTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(
-            fqName: nativePlacementPlaceTypeParameterFQName
-        ) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: nativePlacementPlaceTypeParameterName,
-                fqName: nativePlacementPlaceTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-        }
-        symbols.insertFlags([.synthetic], for: nativePlacementPlaceTypeParameterSymbol)
-        symbols.setTypeParameterUpperBounds([cVariableType], for: nativePlacementPlaceTypeParameterSymbol)
-        let nativePlacementPlaceTypeParameterType = types.make(.typeParam(TypeParamType(
-            symbol: nativePlacementPlaceTypeParameterSymbol,
-            nullability: .nonNull
-        )))
-        _ = types.make(.classType(ClassType(
-            classSymbol: cValuesSymbol,
-            args: [.invariant(nativePlacementPlaceTypeParameterType)],
-            nullability: .nonNull
-        )))
-        _ = types.make(.classType(ClassType(
-            classSymbol: cPointerSymbol,
-            args: [.invariant(nativePlacementPlaceTypeParameterType)],
-            nullability: .nonNull
-        )))
-
-
         let nativeFreeablePlacementType = types.make(.classType(ClassType(
             classSymbol: nativeFreeablePlacementSymbol,
             args: [],
@@ -494,12 +431,6 @@ extension DataFlowSemaPhase {
         )))
         symbols.setPropertyType(deferScopeType, for: deferScopeSymbol)
         symbols.insertFlags([.openType], for: deferScopeSymbol)
-
-        _ = types.make(.functionType(FunctionType(
-            params: [],
-            returnType: types.unitType
-        )))
-
 
         let autofreeScopeType = types.make(.classType(ClassType(
             classSymbol: autofreeScopeSymbol,
