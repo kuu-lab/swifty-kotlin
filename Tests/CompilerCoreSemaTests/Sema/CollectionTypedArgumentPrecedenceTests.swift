@@ -76,24 +76,29 @@ struct CollectionTypedArgumentPrecedenceTests {
         "listOf(1,2).sumOf()", "listOf(1,2).sumOf(1,2)",
         "listOf(1,2).sumBy(1)", "listOf(1,2).sumBy()",
         "listOf(1,2).sumByDouble(1)", "listOf(1,2).sumByDouble(1,2)",
+        "setOf(1,2).sumOf()", "setOf(1,2).sumOf(1,2)",
+        "setOf(1,2).sumBy(1)", "setOf(1,2).sumBy()",
+        "setOf(1,2).sumByDouble(1)", "setOf(1,2).sumByDouble(1,2)",
     ])
-    func listSelectorAggregateRequiresApplicableDeclaration(call: String) throws {
+    func collectionSelectorAggregateRequiresApplicableDeclaration(call: String) throws {
         _ = try semaContext(from: "fun invalid() = \(call)",
             expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
-    @Test func listSelectorAggregatePreservesLexicalAndCallableValueSelections() throws {
+    @Test(arguments: ["List", "Set"])
+    func collectionSelectorAggregatePreservesLexicalAndCallableValueSelections(receiver: String) throws {
+        let factory = receiver == "List" ? "listOf" : "setOf"
         let ctx = try semaContext(from: """
         package probe
-        fun List<Int>.sumOf(a: Int, b: Int): String = "own:" + (a+b)
-        fun List<Int>.sumBy(a: Int): String = "by:" + a
-        fun List<Int>.sumByDouble(a: Int): String = "double:" + a
-        fun ownSumOf(): String = listOf(1,2).sumOf(1,2)
-        fun ownSumBy(): String = listOf(1,2).sumBy(3)
-        fun ownDouble(): String = listOf(1,2).sumByDouble(4)
-        fun sumOfValue(p: (Int)->Int): Int = listOf(1,2).sumOf(p)
-        fun sumByValue(p: (Int)->Int): Int = listOf(1,2).sumBy(p)
-        fun sumByDoubleValue(q: (Int)->Double): Double = listOf(1,2).sumByDouble(q)
+        fun \(receiver)<Int>.sumOf(a: Int, b: Int): String = "own:" + (a+b)
+        fun \(receiver)<Int>.sumBy(a: Int): String = "by:" + a
+        fun \(receiver)<Int>.sumByDouble(a: Int): String = "double:" + a
+        fun ownSumOf(): String = \(factory)(1,2).sumOf(1,2)
+        fun ownSumBy(): String = \(factory)(1,2).sumBy(3)
+        fun ownDouble(): String = \(factory)(1,2).sumByDouble(4)
+        fun sumOfValue(p: (Int)->Int): Int = \(factory)(1,2).sumOf(p)
+        fun sumByValue(p: (Int)->Int): Int = \(factory)(1,2).sumBy(p)
+        fun sumByDoubleValue(q: (Int)->Double): Double = \(factory)(1,2).sumByDouble(q)
         """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
