@@ -2220,9 +2220,10 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitStringIsEmptyOrBlankBody(
-        _ code: inout WasmCode, blank: Bool, negate: Bool, argumentCount: Int
+        _ code: inout WasmCode, ctx: WasmModuleContext, blank: Bool, negate: Bool, argumentCount: Int
     ) {
         let data = argumentCount, len = argumentCount + 1, i = argumentCount + 2
+        let record = argumentCount + 3, scalar = argumentCount + 4
         if !blank {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
             code.op(WasmOpcode.i64Eqz)
@@ -2243,15 +2244,67 @@ extension WasmRuntimeHelpers {
             code.i64Const(1)
             code.br(2)
             code.end()
-            emitByteAt(&code, dataLocal: data, indexLocal: i)
+            // WTF-8 preserves unpaired Kotlin Char surrogates. A valid
+            // supplementary scalar consists of two non-whitespace Char units.
+            code.localGet(data)
+            code.localGet(len)
+            code.localGet(i)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_read_wtf8_scalar", 3)
+            code.localTee(record)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.i64Const(0)
+            code.br(2)
+            code.end()
+            code.localGet(record)
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+            code.localSet(scalar)
+            code.localGet(scalar)
+            code.i64Const(0x7F)
+            code.op(WasmOpcode.i64LeU)
+            code.openIf(result: .i32)
+            // The ASCII part of Char.isWhitespace: space, 09..0D, 1C..1F.
+            code.localGet(scalar)
             code.i64Const(0x20)
-            code.op(WasmOpcode.i64GtU)
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(scalar)
+            code.i64Const(0x09)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(4)
+            code.op(WasmOpcode.i64LeU)
+            code.op(WasmOpcode.i32Or)
+            code.localGet(scalar)
+            code.i64Const(0x1C)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(3)
+            code.op(WasmOpcode.i64LeU)
+            code.op(WasmOpcode.i32Or)
+            code.elseBranch()
+            code.localGet(scalar)
+            code.i64Const(0xFFFF)
+            code.op(WasmOpcode.i64LeU)
+            code.openIf(result: .i32)
+            // The same shared Unicode general-category table as Char.isWhitespace.
+            code.localGet(scalar)
+            emitHelperCall(&code, ctx: ctx, "__kk_char_unicode_category", 1)
+            code.i64Const(12) // SPACE_SEPARATOR
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(2) // through PARAGRAPH_SEPARATOR
+            code.op(WasmOpcode.i64LeU)
+            code.elseBranch()
+            code.i32Const(0)
+            code.end()
+            code.end()
+            code.op(WasmOpcode.i32Eqz)
             code.openIf()
             code.i64Const(0)
             code.br(2)
             code.end()
             code.localGet(i)
-            code.i64Const(1)
+            code.localGet(record)
+            code.i64Const(32)
+            code.op(WasmOpcode.i64ShrU)
             code.op(WasmOpcode.i64Add)
             code.localSet(i)
             code.br(0)

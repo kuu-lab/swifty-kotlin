@@ -83,4 +83,75 @@ extension WasmCodegenTests {
 
         """)
     }
+
+    @Test
+    func stringBlankMatchesKotlinWhitespaceForEveryChar() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        func classify(_ value: KIRExprID, _ body: inout [KIRInstruction]) {
+            let blank = call("__kk_wasm_string_is_blank", [value], &body)
+            let notBlank = call("__kk_wasm_string_is_not_blank", [value], &body)
+            let empty = call("__kk_wasm_string_is_empty", [value], &body)
+            let notEmpty = call("__kk_wasm_string_is_not_empty", [value], &body)
+            let b = call("kk_op_mul", [notBlank, int(2)], &body)
+            let c = call("kk_op_mul", [empty, int(4)], &body)
+            let d = call("kk_op_mul", [notEmpty, int(8)], &body)
+            let x = call("kk_op_add", [blank, b], &body)
+            let y = call("kk_op_add", [c, d], &body)
+            let result = call("kk_op_add", [x, y], &body)
+            body.append(.returnValue(result))
+        }
+        let parameter = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        let code = arena.appendExpr(.symbolRef(parameter.symbol))
+        var charBody: [KIRInstruction] = [.constValue(result: code, value: .symbolRef(parameter.symbol))]
+        let string = call("__kk_wasm_char_to_string", [code], &charBody)
+        classify(string, &charBody)
+        function(1, "classifyChar", [parameter], charBody)
+        let texts = [
+            "", " \t\u{00A0}\u{2003}\u{2028}\u{3000}", "\u{0000} ", " ",
+            "\u{0085}", "😀", "é", "\u{200B}", "\u{2029}\u{202F}", "abc", "\u{001C}\u{001F}",
+        ]
+        for (index, text) in texts.enumerated() {
+            let literal = KIRExprKind.stringLiteral(interner.intern(text))
+            let value = arena.appendExpr(literal)
+            var body: [KIRInstruction] = [.constValue(result: value, value: literal)]
+            classify(value, &body)
+            function(Int32(index + 2), "literal\(index)", [], body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const e = (await WebAssembly.instantiate(module)).exports;
+        // Exhaustive official Kotlin 2.4.20 Char.isWhitespace observations.
+        const whitespace = new Set([9,10,11,12,13,28,29,30,31,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288]);
+        for (let c = 0; c < 65536; ++c)
+            assert.equal(e.classifyChar(BigInt(c)), whitespace.has(c) ? 9n : 10n, "Char " + c);
+        const expected = [5n,9n,10n,9n,10n,10n,10n,10n,9n,10n,9n];
+        for (let i = 0; i < expected.length; ++i)
+            assert.equal(e["literal" + i](), expected[i], "literal " + i);
+        console.log("65547 blank cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "65547 blank cases\n")
+    }
 }
