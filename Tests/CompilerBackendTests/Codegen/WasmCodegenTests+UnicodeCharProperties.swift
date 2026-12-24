@@ -129,6 +129,40 @@ extension WasmCodegenTests {
             classify(value, &body)
             function(Int32(index + 2), "literal\(index)", [], body)
         }
+        // Reuse the same module and input construction for all trim modes.
+        var charInput: [KIRInstruction] = [.constValue(result: code, value: .symbolRef(parameter.symbol))]
+        let charString = call("__kk_wasm_char_to_string", [code], &charInput)
+        charInput.append(.returnValue(charString))
+        function(30, "fromChar", [parameter], charInput)
+        let second = KIRParameter(symbol: SymbolID(rawValue: 101), type: type)
+        let lhs = arena.appendExpr(.symbolRef(parameter.symbol))
+        let rhs = arena.appendExpr(.symbolRef(second.symbol))
+        var appendBody: [KIRInstruction] = [
+            .constValue(result: lhs, value: .symbolRef(parameter.symbol)),
+            .constValue(result: rhs, value: .symbolRef(second.symbol)),
+        ]
+        let combined = call("__kk_string_concat_flat", [lhs, rhs], &appendBody)
+        appendBody.append(.returnValue(combined))
+        function(31, "concat", [parameter, second], appendBody)
+        let methods = ["__kk_wasm_string_trim", "__kk_wasm_string_trim_start", "__kk_wasm_string_trim_end", "kk_string_length"]
+        for (index, method) in methods.enumerated() {
+            let input = arena.appendExpr(.symbolRef(parameter.symbol))
+            var body: [KIRInstruction] = [.constValue(result: input, value: .symbolRef(parameter.symbol))]
+            let result = call(method, [input], &body)
+            body.append(.returnValue(result))
+            function(Int32(index + 32), "trim" + String(index), [parameter], body)
+        }
+        let trimTexts = texts + [
+            "\u{00A0}😀\u{202F}", "\u{0000}\u{2003}A\u{3000}\u{0000}",
+            "\u{00A0}a\u{0085} ", "", "", "abc  ", "  abc", " \u{0000} ",
+        ]
+        for (index, text) in trimTexts.enumerated() {
+            let literal = KIRExprKind.stringLiteral(interner.intern(text))
+            let value = arena.appendExpr(literal)
+            function(Int32(index + 40), "trimInput" + String(index), [], [
+                .constValue(result: value, value: literal), .returnValue(value),
+            ])
+        }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -148,10 +182,62 @@ extension WasmCodegenTests {
         const expected = [5n,9n,10n,9n,10n,10n,10n,10n,9n,10n,9n];
         for (let i = 0; i < expected.length; ++i)
             assert.equal(e["literal" + i](), expected[i], "literal " + i);
-        console.log("65547 blank cases");
+        function read(e, ptr) {
+            const v = new DataView(e.memory.buffer), p = Number(ptr);
+            const data = Number(v.getBigInt64(p, true)), len = Number(v.getBigInt64(p + 16, true));
+            const b = new Uint8Array(e.memory.buffer, data, len), units = [], offsets = [];
+            for (let i = 0; i < len;) {
+                let cp = b[i], width = 1;
+                if (cp >= 0xF0) { width = 4; cp &= 7; }
+                else if (cp >= 0xE0) { width = 3; cp &= 15; }
+                else if (cp >= 0xC0) { width = 2; cp &= 31; }
+                for (let j = 1; j < width; j++) cp = (cp << 6) | (b[i+j] & 63);
+                offsets.push(i);
+                if (cp > 0xFFFF) {
+                    cp -= 0x10000;
+                    units.push(0xD800 + (cp >> 10), 0xDC00 + (cp & 1023));
+                    offsets.push(i);
+                } else units.push(cp);
+                i += width;
+            }
+            offsets.push(len);
+            return {data, len, units, offsets};
+        }
+        // Exhaustive all Char values: either trim removes whitespace or it
+        // returns the original nonempty String. Include lone surrogates.
+        for (let c = 0; c < 65536; ++c) {
+            const input = e.fromChar(BigInt(c));
+            for (let mode = 0; mode < 3; ++mode) {
+                const result = e["trim" + mode](input);
+                const got = read(e,result);
+                if (whitespace.has(c)) {
+                    assert.equal(got.len, 0);
+                    assert.notEqual(result,input);
+                    const before = read(e,input);
+                    assert.equal(got.data, before.data + (mode === 2 ? 0 : before.len));
+                } else {
+                    assert.deepEqual(got.units,[c]);
+                    assert.equal(result,input);
+                }
+            }
+        }
+        const trimExpected = [[0,0,[],true],[0,1,[],false],[0,2,[],false],[1,0,[],false],[1,1,[],false],[1,2,[],false],[2,0,[0],false],[2,1,[0,32],true],[2,2,[0],false],[3,0,[],false],[3,1,[],false],[3,2,[],false],[4,0,[133],true],[4,1,[133],true],[4,2,[133],true],[5,0,[55357,56832],true],[5,1,[55357,56832],true],[5,2,[55357,56832],true],[6,0,[233],true],[6,1,[233],true],[6,2,[233],true],[7,0,[8203],true],[7,1,[8203],true],[7,2,[8203],true],[8,0,[],false],[8,1,[],false],[8,2,[],false],[9,0,[97,98,99],true],[9,1,[97,98,99],true],[9,2,[97,98,99],true],[10,0,[],false],[10,1,[],false],[10,2,[],false],[11,0,[55357,56832],false],[11,1,[55357,56832,8239],false],[11,2,[160,55357,56832],false],[12,0,[0,8195,65,12288,0],true],[12,1,[0,8195,65,12288,0],true],[12,2,[0,8195,65,12288,0],true],[13,0,[97,133],false],[13,1,[97,133,32],false],[13,2,[160,97,133],false],[14,0,[55296],false],[14,1,[55296,8195],true],[14,2,[55296],false],[15,0,[57343],false],[15,1,[57343],false],[15,2,[8195,57343],true],[16,0,[97,98,99],false],[16,1,[97,98,99,32,32],true],[16,2,[97,98,99],false],[17,0,[97,98,99],false],[17,1,[97,98,99],false],[17,2,[32,32,97,98,99],true],[18,0,[0],false],[18,1,[0,32],false],[18,2,[32,0],false]];
+        for (const [i,mode,units,identity] of trimExpected) {
+            const input = i === 14 ? e.concat(e.fromChar(0xD800n),e.fromChar(0x2003n)) :
+                i === 15 ? e.concat(e.fromChar(0x2003n),e.fromChar(0xDFFFn)) : e["trimInput"+i]();
+            const original = read(e,input), result = e["trim"+mode](input), trimmed = read(e,result);
+            assert.deepEqual(trimmed.units,units,"trim "+i+" "+mode);
+            assert.equal(e.trim3(result),BigInt(units.length));
+            assert.equal(result===input,identity,"trim identity "+i+" "+mode);
+            let start = 0;
+            if (mode !== 2) while (start < original.units.length && whitespace.has(original.units[start])) ++start;
+            assert.equal(trimmed.data,original.data+original.offsets[start],"zero-copy slice "+i+" "+mode);
+        }
+        console.log("262212 blank and trim cases");
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "65547 blank cases\n")
+        #expect(output.stdout == "262212 blank and trim cases\n")
     }
+
 }

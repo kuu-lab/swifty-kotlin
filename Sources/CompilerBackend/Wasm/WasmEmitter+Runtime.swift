@@ -2425,10 +2425,10 @@ enum WasmRuntimeHelpers {
             extraLocals = 7
             emitStringRepeatBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_trim":
-            extraLocals = 4
+            extraLocals = 7
             emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_trim_start", "__kk_wasm_string_trim_end":
-            extraLocals = 4
+            extraLocals = 7
             emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount,
                                trimStart: name.hasSuffix("_start"),
                                trimEnd: name.hasSuffix("_end"))
