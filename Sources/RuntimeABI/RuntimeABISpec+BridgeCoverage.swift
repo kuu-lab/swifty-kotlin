@@ -110,7 +110,7 @@ public extension RuntimeABISpec {
         systemABI.nt("kk_instant_now"),
         systemABI.nt("kk_instant_plus_duration", "instantRaw durationRaw"),
         systemABI.nt("kk_instant_until", "fromRaw toRaw"),
-        systemABI.th("kk_instant_from_epoch_seconds", "epochSeconds nanoOfSecond"),
+        systemABI.nt("kk_instant_from_epoch_seconds", "epochSeconds nanoOfSecond"),
         systemABI.nt("kk_platform_memoryModel", "platformRaw"),
         nativeABI.nt("kk_native_identityHashCode", "objectRaw"),
         nativeABI.nt("__kk_immutable_blob_of", "elements count"),
