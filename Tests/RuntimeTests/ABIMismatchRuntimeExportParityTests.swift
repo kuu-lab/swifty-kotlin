@@ -882,6 +882,24 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testFutureStorageABIOperationsDoNotPropagateExceptions() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["kk_future_new", "kk_future_complete", "kk_future_result", "kk_future_consume", "kk_future_getState"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        let invocation = try #require(RuntimeABISpec.byName["kk_future_invoke"])
+        #expect(invocation.isThrowing)
+        let hasThrownResult = invocation.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+        #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(invocation.name))
+    }
+
+    @Test
     func testRuntimeWorkerAndDispatcherHandleOperationsHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in [
