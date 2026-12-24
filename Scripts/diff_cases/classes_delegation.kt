@@ -261,6 +261,19 @@ enum class MigrationEnumSquare(override val side: Int) : MigrationEnumShape {
 }
 fun migrationEnumShapeTotal(vararg shapes: MigrationEnumShape): Int = shapes.sumOf { it.area(1) }
 
+private enum class DiffEnumPropertyColor { RED, GREEN, BLUE }
+
+private fun case_concrete_enum_name_and_ordinal() {
+    println(DiffEnumPropertyColor.RED.name)
+    println(DiffEnumPropertyColor.RED.ordinal)
+    println(DiffEnumPropertyColor.GREEN.name)
+    println(DiffEnumPropertyColor.GREEN.ordinal)
+}
+
+private interface DiffBuiltinEnumOrdinal { val ordinal: Int }
+private enum class DiffBuiltinEnumOrdinalEntry : DiffBuiltinEnumOrdinal { X }
+private fun case_builtin_enum_ordinal_through_interface() { println((DiffBuiltinEnumOrdinalEntry.X as DiffBuiltinEnumOrdinal).ordinal) }
+
 private fun case_enum_interface_dispatch_collections_vararg() {
     val shapes: List<MigrationEnumShape> = listOf(MigrationEnumSquare.SMALL, MigrationEnumSquare.BIG)
     println(shapes.map { it.area(2) })
@@ -2361,6 +2374,18 @@ private fun caseGenericCovariantAbstractBridge(): Any {
     return value.foo()
 }
 
+@Suppress("RESERVED_MEMBER_INSIDE_VALUE_CLASS")
+@JvmInline
+private value class MigratedDiamondValueProbeZ(val data: Int) {
+    override fun equals(other: Any?): Boolean =
+        other is MigratedDiamondValueProbeZ && data % 256 == other.data % 256
+}
+
+private fun caseCustomEqualsWorksWithEqualityOperators() {
+    println(MigratedDiamondValueProbeZ(0) != MigratedDiamondValueProbeZ(256))
+    println(MigratedDiamondValueProbeZ(0) == MigratedDiamondValueProbeZ(0))
+}
+
 open class GenericDelegatedContent { override fun toString() = "OK" }
 interface GenericDelegatedBox<E> { fun get(): E }
 interface GenericDelegatedContentBox<T : GenericDelegatedContent> : GenericDelegatedBox<T>
@@ -2386,7 +2411,79 @@ private fun caseContextMemberExtensionKeepsReceivers() {
     println(contextExtensionThroughInterface(ContextExtensionObject))
 }
 
+interface DiamondSpecificityBK { fun foo(): String = "10" }
+interface DiamondSpecificityKTrait: DiamondSpecificityBK { override fun foo() = "30" }
+class DiamondSpecificityA : DiamondSpecificityBK, DiamondSpecificityKTrait
+class DiamondSpecificityReverse : DiamondSpecificityKTrait, DiamondSpecificityBK
+interface DiamondSpecificityVia : DiamondSpecificityKTrait
+class DiamondSpecificityViaDiamond : DiamondSpecificityBK, DiamondSpecificityVia
+interface DiamondSpecificityRoot { fun bar(): String = "root" }
+interface DiamondSpecificityLeft : DiamondSpecificityRoot { override fun bar() = "left" }
+interface DiamondSpecificityRight : DiamondSpecificityRoot
+class DiamondSpecificityCommon : DiamondSpecificityRight, DiamondSpecificityLeft
+interface DiamondSpecificityShared { fun same() = "shared" }
+interface DiamondSpecificitySharedL : DiamondSpecificityShared
+interface DiamondSpecificitySharedR : DiamondSpecificityShared
+class DiamondSpecificitySharedDiamond : DiamondSpecificitySharedL, DiamondSpecificitySharedR
+interface DiamondSpecificityPropertyParent { val flag: Int get() = 1 }
+interface DiamondSpecificityPropertyChild : DiamondSpecificityPropertyParent { override val flag: Int get() = 4 }
+class DiamondSpecificityPropertyDiamond : DiamondSpecificityPropertyParent, DiamondSpecificityPropertyChild
+var DiamondSpecificityassigned: Int = 0
+interface DiamondSpecificityMutableParent {
+    var flag: Int
+        get() = 1
+        set(value) { DiamondSpecificityassigned = value + 1 }
+}
+interface DiamondSpecificityMutableChild : DiamondSpecificityMutableParent {
+    override var flag: Int
+        get() = 4
+        set(value) { DiamondSpecificityassigned = value + 4 }
+}
+class DiamondSpecificityMutableDiamond : DiamondSpecificityMutableParent, DiamondSpecificityMutableChild
+fun DiamondSpecificitybaseView(value: DiamondSpecificityBK): String = value.foo()
+fun DiamondSpecificityrootView(value: DiamondSpecificityRoot): String = value.bar()
+fun DiamondSpecificitypropertyView(value: DiamondSpecificityPropertyParent): Int = value.flag
+fun DiamondSpecificitymutate(value: DiamondSpecificityMutableParent) {
+    println(value.flag)
+    value.flag = 3
+    println(DiamondSpecificityassigned)
+}
+private fun caseDiamondOverrideSpecificity() {
+    println(DiamondSpecificityA().foo())
+    println(DiamondSpecificityReverse().foo())
+    println(DiamondSpecificityViaDiamond().foo())
+    println(DiamondSpecificityCommon().bar())
+    println(DiamondSpecificitySharedDiamond().same())
+    println(DiamondSpecificityPropertyDiamond().flag)
+    println(DiamondSpecificitybaseView(DiamondSpecificityA()))
+    println(DiamondSpecificitybaseView(DiamondSpecificityViaDiamond()))
+    println(DiamondSpecificityrootView(DiamondSpecificityCommon()))
+    println(DiamondSpecificitypropertyView(DiamondSpecificityPropertyDiamond()))
+    DiamondSpecificitymutate(DiamondSpecificityMutableDiamond())
+}
+
+interface ArtifactExtensionPropertyBase { var Int.foo: String }
+class ArtifactExtensionPropertyImpl : ArtifactExtensionPropertyBase {
+    var value: String = "OK"
+    override var Int.foo: String
+        get() = value
+        set(v) { value = v }
+}
+class ArtifactExtensionPropertyDelegate : ArtifactExtensionPropertyBase by ArtifactExtensionPropertyImpl() {
+    fun read(x: Int) = x.foo
+    fun write(x: Int, value: String) { x.foo = value }
+}
+private fun caseArtifactDelegatedExtensionPropertyReadWrite() {
+    val d = ArtifactExtensionPropertyDelegate()
+    println(d.read(1))
+    d.write(1, "updated")
+    println(d.read(1))
+}
+
 fun main() {
+    println("[artifact_delegated_extension_property_read_write]")
+    caseArtifactDelegatedExtensionPropertyReadWrite()
+
     println("[callable_references_in_conditional_lazy_delegates]")
     caseCallableReferencesInConditionalLazyDelegates()
     println("[local_custom_delegate_returns_string]")
@@ -2395,8 +2492,12 @@ fun main() {
     caseLocalCustomDelegateReturnsUnboxedInt()
     println("[trailing_lambda_delegates_across_property_scopes]")
     caseTrailingLambdaDelegatesAcrossPropertyScopes()
+    println("[diamond_override_specificity]")
+    caseDiamondOverrideSpecificity()
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
+    println("[value_class_custom_equals_operator]")
+    caseCustomEqualsWorksWithEqualityOperators()
     println("[object_literal_lambda_super_ctor_capture]")
     caseObjectLiteralLambdaSuperCtorCapture()
     println("[empty_object_literal_no_ctor_args]")
@@ -2671,6 +2772,10 @@ fun main() {
     caseGenericEnumBaseProperties()
     println("[enum_companion_and_synthetic_members]")
     case_enum_companion_and_synthetic_members()
+    println("[concrete_enum_name_and_ordinal]")
+    case_concrete_enum_name_and_ordinal()
+    println("[builtin_enum_ordinal_through_interface]")
+    case_builtin_enum_ordinal_through_interface()
     println("[enum_interface_dispatch_collections_vararg]")
     case_enum_interface_dispatch_collections_vararg()
     println("[generic_delegate_return_dispatch]")

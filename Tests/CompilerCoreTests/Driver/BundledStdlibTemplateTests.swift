@@ -180,6 +180,27 @@ struct BundledStdlibTemplateTests {
         #expect(unsignedWide.contains("ULongArray.elementAt(") && unsignedWide.contains("ULongArray.indexOf("))
     }
 
+    @Test
+    func testPrimitiveArrayFindSharesNativeAndConsumerDeclarationsOnly() throws {
+        let path = "kotlin/collections/PrimitiveArrayFind.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(!manifest.commonSources.contains(path))
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let sharedSource = try #require(native.first { $0.path == "__bundled_kotlin/collections/PrimitiveArrayFind.kt" })
+        #expect(source == sharedSource.contents)
+        let text = String(decoding: source, as: UTF8.self)
+        for type in ["Byte", "Short", "Int", "Long", "Float", "Double", "Boolean", "Char",
+                     "UByte", "UShort", "UInt", "ULong"] {
+            for name in ["find", "findLast"] {
+                #expect(text.components(separatedBy: "@kotlin.internal.InlineOnly\npublic inline fun \(type)Array.\(name)(").count == 2)
+            }
+        }
+    }
+
     /// `PrimitiveArrayCollectionOps.kt.tmpl` replaced one hand-written file of
     /// eight identical per-type blocks. The cross-type toSortedSet trailer rides on
     /// the last (Double) body verbatim, directly after its closing brace.
