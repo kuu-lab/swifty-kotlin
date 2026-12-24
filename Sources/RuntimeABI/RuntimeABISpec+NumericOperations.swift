@@ -560,7 +560,7 @@ public extension RuntimeABISpec {
         // `val`, so every read has to observe the same comparator instance
         // (BUG-036/BUG-154), which the runtime singleton guarantees.
         comparatorABI.th("kk_string_case_insensitive_order_trampoline", "closureRaw a b outThrown"),
-        comparatorABI.th("__kk_string_case_insensitive_order"),
+        comparatorABI.nt("__kk_string_case_insensitive_order"),
         comparatorABI.nt("kk_primitive_compareTo", "lhsRaw rhsRaw kindRaw:int32"),
     ]
 }
