@@ -325,13 +325,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
             }
             let actualTransformType = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: effectiveLambdaExpectedType)
-            // An eager flatMapTo needs a flattenable transform, not a scalar
-            // value or a named function returning a primitive. Sequence-return
-            // function values must select the actual Sequence-transform
-            // overload instead of the Iterable-transform shortcut. A lexical
-            // overload may accept these values; ordinary applicability decides.
-            // Preserve deferred destination inference and contextual callbacks.
-            if calleeName == knownNames.flatMapTo || calleeName == knownNames.flatMapIndexedTo,
+            // An eager destination HOF needs a callable transform/predicate,
+            // not a scalar value. Flat-map additionally needs a flattenable
+            // return, and Sequence-return values must select the actual
+            // Sequence-transform declaration. A lexical overload may accept
+            // other shapes; ordinary applicability decides. Preserve deferred
+            // destination inference and contextual callbacks.
+            let isFlatMapDestination = calleeName == knownNames.flatMapTo || calleeName == knownNames.flatMapIndexedTo
+            if isFlatMapDestination || calleeName == knownNames.mapTo
+                || calleeName == knownNames.filterTo || calleeName == knownNames.mapNotNullTo,
                !destinationNeedsDeferredInference,
                let (_, destinationSymbol) = resolveClassTypeSymbol(nonNullableDestinationType, sema: sema),
                destinationSymbol.fqName == knownNames.kotlinCollectionsMutableListFQName,
@@ -342,7 +344,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 let requiresOrdinaryShape: Bool = switch sema.types.kind(of: sema.types.makeNonNullable(actualTransformType)) {
                 case .primitive:
                     true
-                case let .functionType(transform):
+                case let .functionType(transform) where isFlatMapDestination:
                     if case .nameRef = ast.arena.expr(args[1].expr) {
                         if case .primitive = sema.types.kind(of: sema.types.makeNonNullable(transform.returnType)) {
                             true
