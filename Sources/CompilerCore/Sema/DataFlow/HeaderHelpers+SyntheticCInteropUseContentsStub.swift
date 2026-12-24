@@ -80,7 +80,7 @@ extension DataFlowSemaPhase {
             fqName: useContentsFQName,
             declSite: nil,
             visibility: .public,
-            flags: [.synthetic, .inlineFunction]
+            flags: [.synthetic, .inlineFunction, .requiresLexicalExtensionScope]
         )
         if let cinteropPkgSymbol {
             symbols.setParentSymbol(cinteropPkgSymbol, for: useContentsSymbol)

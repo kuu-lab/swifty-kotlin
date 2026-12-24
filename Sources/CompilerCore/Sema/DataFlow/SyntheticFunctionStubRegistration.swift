@@ -15,8 +15,6 @@ func registerSyntheticFunctionStub(
     classTypeParameterCount: Int = 0,
     matchReturnType: Bool = false,
     updateExistingSignature: Bool = false,
-    requireSyntheticOrNoDeclSiteForExisting: Bool = false,
-    existingFlagsToInsert: SymbolFlags = [],
     bundledIndex: BundledDeclarationIndex = .empty,
     skipStats: SyntheticStubSkipStatsCollector? = nil,
     types: TypeSystem? = nil,
@@ -43,8 +41,6 @@ func registerSyntheticFunctionStub(
             classTypeParameterCount: classTypeParameterCount,
             matchReturnType: matchReturnType,
             updateExistingSignature: updateExistingSignature,
-            requireSyntheticOrNoDeclSiteForExisting: requireSyntheticOrNoDeclSiteForExisting,
-            existingFlagsToInsert: existingFlagsToInsert,
             bundledIndex: bundledIndex,
             skipStats: skipStats,
             types: types,
@@ -99,17 +95,7 @@ func registerSyntheticFunctionStub(
             && existingSignature.parameterTypes == parameterTypes
             && (!matchReturnType || existingSignature.returnType == returnType)
     }) {
-        if requireSyntheticOrNoDeclSiteForExisting,
-           let existingInfo = symbols.symbol(existing),
-           !existingInfo.flags.contains(.synthetic),
-           existingInfo.declSite != nil
-        {
-            return existing
-        }
         symbols.setExternalLinkName(externalLinkName, for: existing)
-        if !existingFlagsToInsert.isEmpty {
-            symbols.insertFlags(existingFlagsToInsert, for: existing)
-        }
         if !annotations.isEmpty {
             symbols.setAnnotations(annotations, for: existing)
         }
