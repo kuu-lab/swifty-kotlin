@@ -223,6 +223,82 @@ struct RuntimeSortedCollectionTests {
     }
 
     @Test
+    func checkedSetPollingRetainsRootIndicesThroughLiveKeyViews() throws {
+        let comparator = makeCheckedBoundComparator()
+        let set = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let descRoot = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let desc = kk_sorted_set_descending(descRoot)
+        let viewRoot = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let map = makeTreeMap([(1, 10), (2, 20), (3, 30), (4, 40), (5, 50)], comparatorRaw: comparator)
+        let keys = kk_sorted_map_descending_key_set(map)
+        let mapRange = makeTreeMap([(1, 10), (2, 20), (3, 30), (4, 40), (5, 50)], comparatorRaw: comparator)
+        let keyView = kk_sorted_map_descending_key_set(mapRange)
+        let frozen = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let frozenBox = try #require(runtimeSetBox(from: frozen))
+        frozenBox.freeze()
+        var thrown = 0
+        let view = kk_sorted_set_sub_set(viewRoot, 2, 5, &thrown)
+        #expect(thrown == 0)
+        let keyRange = kk_sorted_set_sub_set(keyView, 4, 1, &thrown)
+        #expect(thrown == 0)
+        let viewBox = try #require(runtimeSetBox(from: viewRoot))
+        let mapRangeBox = try #require(runtimeMapBox(from: mapRange))
+        let setBefore = viewBox.modCount
+        let mapBefore = mapRangeBox.modCount
+        let exception = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, exception, nil)
+        for (raw, root, first, last) in [(set, set, 1, 5), (desc, descRoot, 5, 1)] {
+            let box = try #require(runtimeSetBox(from: root))
+            let before = box.modCount
+            #expect(kk_sorted_set_poll_first(raw, &thrown) == first)
+            #expect(thrown == 0)
+            #expect(kk_sorted_set_poll_last(raw, &thrown) == last)
+            #expect(thrown == 0)
+            #expect(box.elements == [2, 3, 4])
+            #expect(box.modCount == before + 2)
+        }
+        let mapBox = try #require(runtimeMapBox(from: map))
+        let before = mapBox.modCount
+        #expect(kk_sorted_set_poll_first(keys, &thrown) == 5)
+        #expect(thrown == 0)
+        #expect(kk_sorted_set_poll_last(keys, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(mapBox.keys == [2, 3, 4])
+        #expect(mapBox.modCount == before + 2)
+        for raw in [view, keyRange] {
+            for call in [kk_sorted_set_poll_first, kk_sorted_set_poll_last] {
+                #expect(call(raw, &thrown) == runtimeNullSentinelInt)
+                #expect(thrown == exception)
+            }
+        }
+        #expect(viewBox.elements == [1, 2, 3, 4, 5])
+        #expect(viewBox.modCount == setBefore)
+        #expect(mapRangeBox.keys == [1, 2, 3, 4, 5])
+        #expect(mapRangeBox.modCount == mapBefore)
+        #expect(kk_sorted_set_poll_first(frozen, &thrown) == runtimeNullSentinelInt)
+        #expect(UnsafeMutableRawPointer(bitPattern: thrown).flatMap { tryCast($0, to: RuntimeUnsupportedOperationExceptionBox.self) } != nil)
+        #expect(frozenBox.elements == [1, 2, 3, 4, 5])
+        _ = kk_array_set(comparator, 0, 0, nil)
+        #expect(kk_sorted_set_poll_first(view, &thrown) == 2)
+        #expect(thrown == 0)
+        #expect(kk_sorted_set_poll_last(view, &thrown) == 4)
+        #expect(thrown == 0)
+        #expect(viewBox.elements == [1, 3, 5])
+        #expect(viewBox.modCount == setBefore + 2)
+        #expect(kk_sorted_set_poll_first(keyRange, &thrown) == 4)
+        #expect(thrown == 0)
+        #expect(kk_sorted_set_poll_last(keyRange, &thrown) == 2)
+        #expect(thrown == 0)
+        #expect(mapRangeBox.keys == [1, 3, 5])
+        #expect(mapRangeBox.modCount == mapBefore + 2)
+        let empty = kk_tree_set_new(comparator)
+        #expect(kk_sorted_set_poll_first(empty, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+        #expect(kk_sorted_set_poll_last(empty, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+    }
+
+    @Test
     func treeSetPollRemovesExtremes() {
         let set = makeTreeSet([1, 3, 5])
         #expect(kk_sorted_set_poll_first(set) == 1)
