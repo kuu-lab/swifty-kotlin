@@ -140,6 +140,59 @@ private fun casePutIfAbsentReflection() {
     )
 }
 
+class PutIfAbsentDelegatingMap(private val backing: MutableMap<String, String>) : MutableMap<String, String> by backing {
+    override fun get(key: String): String? {
+        println("get override")
+        return backing.get(key)
+    }
+    override fun put(key: String, value: String): String? {
+        println("put override")
+        return backing.put(key, value)
+    }
+}
+open class PutIfAbsentBaseMap : MutableMap<String, String> by mutableMapOf()
+class PutIfAbsentChildMap : PutIfAbsentBaseMap() {
+    fun addMissing() = super.putIfAbsent("super", "inserted")
+}
+open class PutIfAbsentQualifiedBaseMap(private val backing: MutableMap<String, String>) : MutableMap<String, String> by backing {
+    override fun putIfAbsent(key: String, value: String): String? {
+        println("qualified base putIfAbsent")
+        return backing.putIfAbsent(key, value)
+    }
+}
+class PutIfAbsentQualifiedChildMap : PutIfAbsentQualifiedBaseMap(mutableMapOf()), MutableMap<String, String> by mutableMapOf() {
+    fun addMissing() = super<MutableMap>.putIfAbsent("qualified", "inserted")
+}
+
+private fun caseMutableMapPutIfAbsent() {
+    val values = linkedMapOf<String, String?>("null" to null, "present" to "old")
+    println(values.putIfAbsent("new", "first"))
+    println(values.putIfAbsent("present", "replacement"))
+    println(values.putIfAbsent("null", "filled"))
+    println(values.entries.joinToString(",") { "${it.key}=${it.value}" })
+
+    val typed: MutableMap<String, String?> = linkedMapOf("present" to "old")
+    println(typed.putIfAbsent("present", "replacement"))
+    println(typed.putIfAbsent("new", "first"))
+
+    val delegated = PutIfAbsentDelegatingMap(mutableMapOf())
+    println(delegated.putIfAbsent("key", "first"))
+    println(delegated.putIfAbsent("key", "replacement"))
+
+    println(PutIfAbsentChildMap().addMissing())
+    val qualifiedChild = PutIfAbsentQualifiedChildMap()
+    println(qualifiedChild.addMissing())
+    println(qualifiedChild.get("qualified"))
+
+    val referenceMap: MutableMap<String, String> = linkedMapOf()
+    val reference: (String, String) -> String? = referenceMap::putIfAbsent
+    println(reference("reference", "first"))
+    println(reference("reference", "replacement"))
+    val unitReference: (String, String) -> Unit = referenceMap::putIfAbsent
+    unitReference("unit", "inserted")
+    println(referenceMap.get("unit"))
+}
+
 class Checked { constructor(value: Int) { check(value == 11) } }
 fun checked(value: String?): Int { check(value != null); return value.length }
 fun checkedType(value: Any?): Int { check(value is String) { "type" }; return value.length }
@@ -299,6 +352,159 @@ private fun caseOwnCollectionNumericAggregates() {
 
 private fun caseOwnRepeat() { repeat(3) { print(it) }; println() }
 
+private fun caseNullableScalarObjectMethods() {
+    val x: Int? = null
+    println(x.hashCode())
+    println(x.toString())
+    println(x == 5)
+    println(x == null)
+    val y: Int? = 5
+    println(y.hashCode())
+    println(y.toString())
+    println(y == 5)
+    val z: Long? = null
+    println(z.hashCode())
+    val c: Char? = null
+    println(c.hashCode())
+}
+
+fun typed(range: IntRange, value: Int): Boolean = range.contains(value)
+
+private fun caseInferredIntRangeReceiver() {
+    val range = 0..10
+    println(range.contains(5))
+    println(5 in range)
+    println(range.start)
+    println(range.endInclusive)
+    println(range is IntRange)
+    println(typed(range, 7))
+    var total = 0
+    for (value in range) { total += value }
+    println(total)
+    println(range.toString())
+}
+
+private fun caseNullCastExceptionMessage() {
+    val text: String? = null
+    try {
+        println(text as String)
+    } catch (error: NullPointerException) {
+        println(error.message)
+    }
+    val count: Int? = null
+    try {
+        println(count as Int)
+    } catch (error: NullPointerException) {
+        println(error.message)
+    }
+    val safe: String? = null
+    println(safe as? String)
+}
+
+fun top(): Int = 7
+fun sum(x: Int, y: String?): Int = x + (y?.length ?: 0)
+
+class Counter(val base: Int) {
+    fun add(value: Int): Int = base + value
+}
+
+fun String.measure(): Int = length
+fun lengths(values: List<Int>): Int = values.size
+
+private fun caseCallableReferenceToString() {
+    println(::top)
+    println((::sum).toString())
+    val counter = Counter(10)
+    println((counter::add).toString())
+    println((Counter::add).toString())
+    println((String::measure).toString())
+    println(("abc"::measure).toString())
+    println((::lengths).toString())
+}
+
+private fun caseStringFormattingAndCaseHelpers() {
+    println("%d-%s".format(5, "x"))
+    println("%,.1f".format(java.util.Locale.US, 1234.5))
+    println("hello".capitalize())
+    println("hello".replaceFirstChar { it.uppercaseChar() })
+    println("hello".replaceFirstChar { "H" })
+    var calls = 0
+    println("".replaceFirstChar { calls++; it.uppercaseChar() }.isEmpty())
+    println(calls)
+}
+
+private fun caseArrayListFactoryABI() {
+    val values = arrayListOf("a", "b")
+    values.add("c")
+    println(values)
+    println(values.removeAt(1))
+    println(values[1])
+    values[0] = "z"
+    println(values[0])
+    println(arrayListOf<String>().size)
+    println(arrayListOf<String?>(null))
+    val source = arrayOf("x", "y")
+    val copy = arrayListOf(*source)
+    source[0] = "changed"
+    println(copy)
+    println(mutableListOf(1, 2))
+}
+
+private fun caseIntArrayToList() {
+    val source = intArrayOf(-2147483648, 0, 2147483647)
+    val copy = source.toList()
+    source[0] = 7
+    println(copy)
+    println(intArrayOf().toList())
+    println(intArrayOf(1).toList())
+    println(arrayOf("control").toList())
+}
+
+fun last(values: IntArray): Int = values.lastIndex
+private fun caseIntArrayLastIndex() {
+    println(intArrayOf().lastIndex)
+    println(intArrayOf(7).lastIndex)
+    println(last(intArrayOf(1, 2, 3)))
+    val values = intArrayOf(8, 9)
+    println(values[values.lastIndex])
+    println(values.size)
+}
+
+private fun caseReferenceAndIntArrayIndices() {
+    val strings = arrayOf("a", "b")
+    for (index in strings.indices) println(strings[index])
+    val ints = intArrayOf(7, 8)
+    for (index in ints.indices) println(ints[index])
+    val empty = emptyArray<String>().indices
+    println(empty.first)
+    println(empty.last)
+    println(empty.isEmpty())
+    for (index in emptyArray<String>().indices) println("unexpected")
+    for (index in intArrayOf().indices) println("unexpected")
+    println(strings.size)
+    println(ints[1])
+}
+
+fun empty(values: Array<out Any?>): Boolean = values.isEmpty()
+private fun caseReferenceArrayIsEmpty() {
+    println(emptyArray<String>().isEmpty())
+    println(arrayOf<String?>(null).isEmpty())
+    println(empty(arrayOf("x")))
+    println(empty(emptyArray<Any?>()))
+    println(listOf(1).isEmpty())
+}
+
+private fun caseReferenceArrayToList() {
+    val source = arrayOf<String?>("a", null, "b")
+    val copy = source.toList()
+    source[0] = "changed"
+    println(copy)
+    println(arrayOf("one").toList())
+    println(emptyArray<String>().toList())
+    println(arrayOf(arrayOf("nested")).toList()[0][0])
+    println(listOf(1, 2).toList())
+}
+
 data class OwnBooleanRow(val visible: Boolean)
 class OwnBooleanCustom { fun not(): String = "custom" }
 fun ownBooleanNegate(value: Boolean?): Boolean? = value?.not()
@@ -310,7 +516,41 @@ private fun caseOwnBooleanNotMemberMatchesUnaryNot() {
     println(OwnBooleanCustom().not())
 }
 
+private fun longDownToFirst(): Long { print("first "); return 9L }
+private fun longDownToLast(): Long { println("last"); return 1L }
+private class DownToBox(val number: Int)
+private infix fun DownToBox.downTo(other: Int): String = "custom:" + (number - other)
+
+private fun caseLongDownTo() {
+    val selected: LongProgression = longDownToFirst() downTo longDownToLast()
+    println(selected.toList())
+    println(selected.first)
+    println(selected.last)
+    println(selected.step)
+    println((7 downTo 4L step 2L).toList())
+    println((7L downTo 4 step 2L).toList())
+    println((Long.MAX_VALUE downTo Long.MAX_VALUE - 2L).toList())
+    println((Long.MIN_VALUE + 2L downTo Long.MIN_VALUE).toList())
+    println((1L downTo 3L).toList())
+    println((5 downTo 2).toList())
+    println(DownToBox(9) downTo 2)
+    println(DownToBox(9).downTo(other = 2))
+}
+
+private fun caseOwnCharSurrogatePredicates() {
+    println('\uD7FF'.isHighSurrogate())
+    println('\uD800'.isHighSurrogate())
+    println('\uDBFF'.isHighSurrogate())
+    println('\uDC00'.isHighSurrogate())
+    println('\uDBFF'.isLowSurrogate())
+    println('\uDC00'.isLowSurrogate())
+    println('\uDFFF'.isLowSurrogate())
+    println('\uE000'.isLowSurrogate())
+}
+
 fun main() {
+    println("[own_char_surrogate_predicates]")
+    caseOwnCharSurrogatePredicates()
     println("[own_boolean_not_member_matches_unary_not]")
     caseOwnBooleanNotMemberMatchesUnaryNot()
     println("[own_math_surface]")
@@ -331,6 +571,8 @@ fun main() {
     caseOwnEnumArrayFirstOrNullAndLastIndex()
     println("[put_if_absent_reflection]")
     casePutIfAbsentReflection()
+    println("[mutable_map_put_if_absent]")
+    caseMutableMapPutIfAbsent()
     println("[own_collection_destructuring]")
     caseOwnCollectionDestructuring()
     println("[own_iterable_map_to_identity]")
@@ -341,6 +583,30 @@ fun main() {
     casePreconditionControlFlow()
     println("[long_progression_step]")
     caseLongProgressionStep()
+    println("[long_down_to]")
+    caseLongDownTo()
+    println("[nullable_scalar_object_methods]")
+    caseNullableScalarObjectMethods()
+    println("[inferred_int_range_receiver]")
+    caseInferredIntRangeReceiver()
+    println("[null_cast_exception_message]")
+    caseNullCastExceptionMessage()
+    println("[callable_reference_to_string]")
+    caseCallableReferenceToString()
+    println("[string_formatting_and_case_helpers]")
+    caseStringFormattingAndCaseHelpers()
+    println("[array_list_factory_a_b_i]")
+    caseArrayListFactoryABI()
+    println("[int_array_to_list]")
+    caseIntArrayToList()
+    println("[int_array_last_index]")
+    caseIntArrayLastIndex()
+    println("[reference_and_int_array_indices]")
+    caseReferenceAndIntArrayIndices()
+    println("[reference_array_is_empty]")
+    caseReferenceArrayIsEmpty()
+    println("[reference_array_to_list]")
+    caseReferenceArrayToList()
     println("[own_numeric_radix_conversions]")
     caseOwnNumericRadixConversions()
     println("[own_collection_numeric_aggregates]")
