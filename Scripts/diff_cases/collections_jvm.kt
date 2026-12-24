@@ -1484,7 +1484,6 @@ private fun casePrimitiveArrayScalarQuantifiers() {
     println(charArrayOf('x', 'y').any(predicate = { it == 'y' }))
 }
 
-@OptIn(ExperimentalUnsignedTypes::class)
 private fun firstPositiveArrayRunningReduce(values: Array<Int>): Int {
     values.runningReduce { acc, value -> if (value > 0) return value; acc }
     return -1
@@ -1515,6 +1514,7 @@ private fun caseArrayRunningReductions() {
     println(firstPositiveArrayRunningReduce(arrayOf(-1, 4, 8)))
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
 private fun casePrimitiveArrayCount() {
     val bytes = byteArrayOf(-128, 0, 127)
     val shorts = shortArrayOf(-32768, 0, 32767)
