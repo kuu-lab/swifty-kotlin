@@ -6,7 +6,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.mapMember, knownNames.mapNotNull,
              knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
-             knownNames.takeLastWhile, knownNames.onEach,
+             knownNames.onEach,
              knownNames.requireNoNulls, knownNames.asSequence,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
             if calleeName == knownNames.requireNoNulls, !args.isEmpty {
@@ -160,7 +160,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeName {
-                case knownNames.filter, knownNames.takeLastWhile: sema.types.booleanType
+                case knownNames.filter: sema.types.booleanType
                 case knownNames.forEach, knownNames.onEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
                 case knownNames.mapMember,
@@ -246,21 +246,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         didBindIterableSource = false
                     }
                     if didBindListSource || didBindIterableSource {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
-                case knownNames.takeLastWhile:
-                    if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(collectionElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = receiverType
-                    }
-                    if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
                         if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                             sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                         }
