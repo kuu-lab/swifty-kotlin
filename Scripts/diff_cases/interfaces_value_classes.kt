@@ -191,6 +191,137 @@ fun caseValueClassGenericDispatch(): String {
     return "${values.single().raw}|${values.map { it.raw }.single()}"
 }
 
+// KUU-2092: preserve the invariant and contravariant reproducer from Kotlin's
+// compiler/testData/codegen/ErasedGenericArgumentbox/bridges/test23.kt (Kotlin 2.3.10).
+open class ErasedGenericArgumentFoo(val x: Int)
+
+abstract class ErasedGenericArgumentBase<T> {
+    abstract fun bar(x: T)
+}
+
+class ErasedGenericArgumentDerived<T : ErasedGenericArgumentFoo> : ErasedGenericArgumentBase<T>() {
+    override fun bar(x: T) { }
+}
+
+abstract class ErasedGenericArgumentBase2<in T> {
+    abstract fun bar(x: T)
+}
+
+class ErasedGenericArgumentDerived2<in T : ErasedGenericArgumentFoo> : ErasedGenericArgumentBase2<T>() {
+    override fun bar(x: T) { }
+}
+
+fun ErasedGenericArgumentbox(): String {
+    val d = ErasedGenericArgumentDerived<ErasedGenericArgumentFoo>()
+    try {
+        val x = (d as ErasedGenericArgumentBase<Any>).bar(Any())
+        return "FAIL 1: $x"
+    } catch (e: ClassCastException) {}
+    val d2 = ErasedGenericArgumentDerived2<ErasedGenericArgumentFoo>()
+    try {
+        val x = (d2 as ErasedGenericArgumentBase2<Any>).bar(Any())
+        return "FAIL 2: $x"
+    } catch (e: ClassCastException) {}
+    return "OK"
+}
+
+fun caseErasedGenericArgument() {
+    println(ErasedGenericArgumentbox())
+}
+
+// KUU-3598: an unchecked Comparable<Any> cast must still dispatch through the
+// ErasedComparableArgumentFoo.compareTo bridge, which checks the erased argument against ErasedComparableArgumentFoo.
+class ErasedComparableArgumentFoo(val s: String) : Comparable<ErasedComparableArgumentFoo> {
+    override fun compareTo(other: ErasedComparableArgumentFoo) = s.compareTo(other.s)
+}
+
+fun caseErasedComparableArgument() {
+    val x = ErasedComparableArgumentFoo("1") as Comparable<Any>
+    try {
+        println("FAIL: ${x.compareTo(2)}")
+    } catch (e: ClassCastException) {
+        println("OK")
+    }
+    println(x.compareTo(ErasedComparableArgumentFoo("2")))
+}
+
+// KUU-2092: erased argument checks must precede the body and preserve valid calls.
+open class ErasedReferenceArgumentToken(val n: Int)
+class ErasedReferenceArgumentSubToken(n: Int) : ErasedReferenceArgumentToken(n)
+abstract class ErasedReferenceArgumentParent<T> { abstract fun accept(x: T) }
+class ErasedReferenceArgumentBounded<T : ErasedReferenceArgumentToken> : ErasedReferenceArgumentParent<T>() {
+    var calls = 0
+    override fun accept(x: T) { calls++ }
+}
+class ErasedReferenceArgumentChained<U : ErasedReferenceArgumentToken, T : U> : ErasedReferenceArgumentParent<T>() {
+    var calls = 0
+    override fun accept(x: T) { calls++ }
+}
+class ErasedReferenceArgumentUnbounded<T> : ErasedReferenceArgumentParent<T>() {
+    var calls = 0
+    override fun accept(x: T) { calls++ }
+}
+interface ErasedReferenceArgumentSink<T> { fun accept(first: T, second: T) }
+class ErasedReferenceArgumentNullableSink : ErasedReferenceArgumentSink<ErasedReferenceArgumentToken?> {
+    var calls = 0
+    override fun accept(first: ErasedReferenceArgumentToken?, second: ErasedReferenceArgumentToken?) { calls++ }
+}
+class ErasedReferenceArgumentStringSink : ErasedReferenceArgumentSink<String> {
+    var text = ""
+    override fun accept(first: String, second: String) { text = first + second }
+}
+
+fun caseErasedReferenceArgument() {
+    val bounded = ErasedReferenceArgumentBounded<ErasedReferenceArgumentSubToken>()
+    bounded.accept(ErasedReferenceArgumentSubToken(1))
+    val erased = bounded as ErasedReferenceArgumentParent<Any>
+    // Check the erased ErasedReferenceArgumentToken bound, not the receiver's ErasedReferenceArgumentSubToken argument.
+    erased.accept(ErasedReferenceArgumentToken(2))
+    erased.accept(ErasedReferenceArgumentSubToken(3))
+    try {
+        erased.accept(Any())
+        println("FAIL bounded")
+    } catch (e: ClassCastException) { println("bounded CCE") }
+    println(bounded.calls)
+
+    val chained = ErasedReferenceArgumentChained<ErasedReferenceArgumentToken, ErasedReferenceArgumentSubToken>()
+    val erasedChained = chained as ErasedReferenceArgumentParent<Any>
+    erasedChained.accept(ErasedReferenceArgumentToken(4))
+    try {
+        erasedChained.accept(Any())
+        println("FAIL chained")
+    } catch (e: ClassCastException) { println("chained CCE") }
+    println(chained.calls)
+
+    val unbounded = ErasedReferenceArgumentUnbounded<ErasedReferenceArgumentToken>()
+    (unbounded as ErasedReferenceArgumentParent<Any?>).accept(Any())
+    (unbounded as ErasedReferenceArgumentParent<Any?>).accept(null)
+    println(unbounded.calls)
+
+    val nullable = ErasedReferenceArgumentNullableSink()
+    val erasedNullable = nullable as ErasedReferenceArgumentSink<Any?>
+    erasedNullable.accept(null, ErasedReferenceArgumentToken(5))
+    erasedNullable.accept(ErasedReferenceArgumentSubToken(6), null)
+    try {
+        erasedNullable.accept(Any(), null)
+        println("FAIL first")
+    } catch (e: ClassCastException) { println("first CCE") }
+    try {
+        erasedNullable.accept(null, Any())
+        println("FAIL second")
+    } catch (e: ClassCastException) { println("second CCE") }
+    println(nullable.calls)
+
+    val strings = ErasedReferenceArgumentStringSink()
+    val erasedStrings = strings as ErasedReferenceArgumentSink<Any>
+    erasedStrings.accept("O", "K")
+    try {
+        erasedStrings.accept("bad", Any())
+        println("FAIL string")
+    } catch (e: ClassCastException) { println("string CCE") }
+    println(strings.text)
+}
+
 fun caseErasedComparableDispatch(): String {
     val bronze: Ranked = BronzeRank()
     val gold: Ranked = GoldRank()
@@ -800,6 +931,12 @@ fun main() {
     println("[boxed_ulong_value_class_identity]")
     caseBoxedULongValueClassIdentity()
     println("[erased_comparable_dispatch] ${caseErasedComparableDispatch()}")
+    println("[erased_generic_argument_checks]")
+    caseErasedGenericArgument()
+    println("[erased_comparable_argument_checks]")
+    caseErasedComparableArgument()
+    println("[erased_reference_argument_controls]")
+    caseErasedReferenceArgument()
     caseStringSetterAbstractIntersectionAndEnum()
     caseNestedAbstractGenericStringDispatch()
     println("[anonymous_abstract_collection_inherited_members]")
