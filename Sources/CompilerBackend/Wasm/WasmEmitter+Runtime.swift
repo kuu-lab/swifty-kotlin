@@ -515,6 +515,7 @@ enum WasmRuntimeHelpers {
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
+        "__kk_kclass_object_instance": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
@@ -1560,6 +1561,10 @@ enum WasmRuntimeHelpers {
         case "__kk_kclass_register_metadata":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 1, argumentCount: argumentCount)
+        case "__kk_kclass_object_instance":
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 2
+            emitKClassObjectInstanceBody(&code, ctx: ctx)
         case "__kk_kclass_register_object":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 2, argumentCount: argumentCount)
