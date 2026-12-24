@@ -1,6 +1,5 @@
 
 enum EnumStdlibSpecialCallResult {
-    case enumValueOf(enumType: TypeID, stubSymbol: SymbolID)
     case enumEntries(enumType: TypeID, entriesType: TypeID, stubSymbol: SymbolID)
 }
 
@@ -16,9 +15,7 @@ extension CallTypeChecker {
         sema: SemaModule,
         range: SourceRange
     ) -> EnumStdlibSpecialCallResult? {
-        guard calleeName == knownNames.enumValueOf
-            || calleeName == knownNames.enumEntries
-            || calleeName == knownNames.enumEntriesIntrinsic
+        guard calleeName == knownNames.enumEntriesIntrinsic
             || isEnumIntrinsicImportAlias(calleeName, ctx: ctx, knownNames: knownNames)
         else {
             return nil
@@ -50,7 +47,7 @@ extension CallTypeChecker {
         }) else {
             return nil
         }
-        guard intrinsic != .enumValues else { return nil }
+        guard intrinsic == .enumEntriesIntrinsic else { return nil }
         let hasNonSyntheticUserCandidate = visibleCandidates.contains { candidate in
             guard let symbol = ctx.cachedSymbol(candidate) else {
                 return false
@@ -95,10 +92,7 @@ extension CallTypeChecker {
             return nil
 
         case .enumValueOf:
-            guard args.count == 1 else {
-                return nil
-            }
-            return .enumValueOf(enumType: enumType, stubSymbol: stubSymbol)
+            return nil
 
         case .enumEntries, .enumEntriesIntrinsic:
             guard args.isEmpty else {

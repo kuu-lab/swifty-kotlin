@@ -36,10 +36,6 @@ public inline fun <K, V> Map<K, V>.forEach(action: (K, V) -> Unit) {
     }
 }
 
-public fun <K, V> Map<out K, V>.any(): Boolean {
-    return !__kkMapIsEmpty(this)
-}
-
 public inline fun <K, V> Map<K, V>.any(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
     for (entry in this.entries) {
         if (predicate(entry)) return true
@@ -52,10 +48,6 @@ public inline fun <K, V> Map<K, V>.all(predicate: (Map.Entry<K, V>) -> Boolean):
         if (!predicate(entry)) return false
     }
     return true
-}
-
-public fun <K, V> Map<out K, V>.none(): Boolean {
-    return __kkMapIsEmpty(this)
 }
 
 public inline fun <K, V> Map<K, V>.none(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
@@ -219,27 +211,6 @@ public inline fun <K, V, R> Map<K, V>.mapValues(transform: (Map.Entry<K, V>) -> 
         result[entry.key] = transform(entry)
     }
     return result as Map<K, R>
-}
-
-public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.mapTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> R
-): C {
-    for (entry in this.entries) {
-        destination.add(transform(entry))
-    }
-    return destination
-}
-
-public inline fun <K, V, R : Any, C : MutableCollection<in R>> Map<out K, V>.mapNotNullTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> R?
-): C {
-    for (entry in this.entries) {
-        val value = transform(entry)
-        if (value != null) destination.add(value)
-    }
-    return destination
 }
 
 /**
