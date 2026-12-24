@@ -13,7 +13,8 @@ package kotlin.reflect
 public interface KTypeParameter : KClassifier {
     public val name: String
 
-    public val upperBounds: List<KType>
+    // Keep the projection encoded by compiler-produced reflection metadata.
+    public val upperBounds: List<out KType>
 
     public val variance: KVariance
 

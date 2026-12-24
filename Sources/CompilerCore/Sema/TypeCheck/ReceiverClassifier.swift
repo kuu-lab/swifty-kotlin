@@ -28,6 +28,7 @@ struct ReceiverClassifier {
         let isListFactoryReceiver = ast.map {
             isListCollectionFactoryReceiver(receiverID: receiverID, ast: $0)
         } ?? false
+        let isArrayReceiver = isArrayLikeType(receiverType)
         let isCollectionType = isCollectionLikeType(receiverType)
         let isMapReceiver = isMapLikeCollectionType(receiverType)
         // KSP-435: a receiver whose *static* type is `Iterable<T>` (e.g. a
@@ -42,15 +43,18 @@ struct ReceiverClassifier {
         // plain `Iterable` members (`requireNoNulls`, `last`, ...) to the
         // Sequence bridges instead of the bundled Kotlin `kotlin.collections`
         // source.
+        // Reference varargs carry a collection marker, but their static Array
+        // type rules out both Collection and Sequence dispatch.
         let isSyntheticSequenceReceiver = isCollectionExpr
+            && !isArrayReceiver
             && !isCollectionType
             && !isMapReceiver
             && !isListFactoryReceiver
             && !isIterableLikeType(receiverType)
         return ReceiverClassification(
-            isArrayReceiver: isArrayLikeType(receiverType),
+            isArrayReceiver: isArrayReceiver,
             isIterableReceiver: isIterableLikeType(receiverType) && !isCollectionType,
-            isCollectionReceiver: isCollectionExpr || isCollectionType,
+            isCollectionReceiver: !isArrayReceiver && (isCollectionExpr || isCollectionType),
             isSequenceReceiver: isSequenceLikeType(receiverType) || isSyntheticSequenceReceiver,
             isMapReceiver: isMapReceiver,
             isSetReceiver: isSetLikeCollectionType(receiverType),
