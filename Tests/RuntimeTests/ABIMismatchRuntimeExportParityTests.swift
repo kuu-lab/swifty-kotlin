@@ -292,6 +292,7 @@ struct ABIMismatchRuntimeExportParityTests {
             "kk_op_dfloor_mod", "kk_op_ffloor_mod",
             "kk_char_toInt", "kk_char_toDouble", "kk_char_directionality",
             "__kk_char_digit_value", "__kk_char_numeric_value", "kk_char_toIntOrNull",
+            "kk_char_toDoubleOrNull",
         ]
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in names {
@@ -699,6 +700,23 @@ struct ABIMismatchRuntimeExportParityTests {
         }
     }
 
+    @Test
+    func testKClassMemberRegistrationHasNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_kclass_register_member", "__kk_kclass_register_member_extension"] {
+            let registration = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!registration.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(registration.parameterTypeStrings == export.parameterTypes)
+            #expect(registration.returnTypeString == export.returnType)
+        }
+        let cast = try #require(RuntimeABISpec.byName["__kk_kclass_cast"])
+        #expect(cast.isThrowing)
+        let hasThrownResult = cast.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
     private func normalizedSwiftType(_ type: String) -> String {
         let withoutDefault = type.split(separator: "=", maxSplits: 1).first.map(String.init) ?? type
         return withoutDefault
@@ -794,6 +812,25 @@ struct ABIMismatchRuntimeExportParityTests {
             let checkedHasThrownResult = checked.parameters.contains(where: \.isThrownResult)
             #expect(checkedHasThrownResult)
             #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(checkedName))
+        }
+    }
+
+    @Test
+    func testStreamMarkAndSequenceConstructionHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_input_stream_mark", "__kk_input_stream_mark_supported", "__kk_sequence_input_stream_new"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        for name in ["__kk_input_stream_reset", "__kk_sequence_input_stream_read"] {
+            let checked = try #require(RuntimeABISpec.byName[name])
+            #expect(checked.isThrowing)
+            let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
         }
     }
 

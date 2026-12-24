@@ -478,6 +478,30 @@ struct ABIMismatchTests {
     }
 
     @Test
+    func flatStringRepresentationBridgesHaveNoThrownResultChannel() throws {
+        let fromFlat = try #require(RuntimeABISpec.byName["kk_string_from_flat"])
+        let toFlat = try #require(RuntimeABISpec.byName["kk_string_to_flat"])
+        #expect(fromFlat.parameters.map(\.type) == [.nullableConstUInt8Pointer, .intptr, .intptr, .intptr])
+        #expect(fromFlat.returnType == .intptr)
+        #expect(toFlat.parameters.map(\.type) == [.intptr, .nullableIntptrPointer, .nullableIntptrPointer, .nullableIntptrPointer])
+        #expect(toFlat.parameters.map(\.name) == ["raw", "outLength", "outByteCount", "outHash"])
+        #expect(toFlat.returnType == .nullableUInt8Pointer)
+        for bridge in [fromFlat, toFlat] {
+            #expect(!bridge.isThrowing)
+            let hasThrownResult = bridge.parameters.contains(where: \.isThrownResult)
+            #expect(!hasThrownResult)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(bridge.name))
+        }
+
+        // Flat representation conversion is not numeric parsing. Invalid
+        // text passed to toInt must still deliver NumberFormatException.
+        let parse = try #require(RuntimeABISpec.byName["__kk_string_toInt_flat"])
+        #expect(parse.isThrowing)
+        let hasThrownResult = parse.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
+    @Test
     func kkStringConcatFlatSignature() throws {
         let spec = try requireSpec(RuntimeABISpec.bridgeStringConcatFlatSpec)
         #expect(spec.returnType == .nullableUInt8Pointer)
