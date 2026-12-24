@@ -1,5 +1,7 @@
 package kotlin.sequences
 
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 private object EmptySequence: Sequence<Any?> {
     override fun iterator(): Iterator<Any?> = object: Iterator<Any?> {
         override fun hasNext(): Boolean = false
@@ -47,22 +49,34 @@ public fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequenc
 public fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence(seedFunction, nextFunction)
 public fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = GeneratorSequence(nextFunction, { nextFunction() }).constrainOnce()
 
-public fun <T> Sequence<T>.elementAt(index: Int): T {
-    if (index < 0) throw IndexOutOfBoundsException("Sequence doesn't contain element at index $index.")
-    var position = 0
-    for (element in this) {
-        if (position == index) return element
-        position++
+public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    if (index < 0) return defaultValue(index)
+    val iterator = iterator()
+    var count = 0
+    while (iterator.hasNext()) {
+        val element = iterator.next()
+        if (index == count++) return element
     }
-    throw IndexOutOfBoundsException("Sequence doesn't contain element at index $index.")
+    return defaultValue(index)
 }
-public fun <T> Sequence<T>.elementAtOrNull(index: Int): T? {
-    if (index < 0) return null
-    var position = 0
-    for (element in this) { if (position == index) return element; position++ }
-    return null
+public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int {
+    var index = 0
+    for (item in this) {
+        if (index < 0) throw ArithmeticException("Index overflow has happened.")
+        if (element == item) return index
+        index++
+    }
+    return -1
 }
-public operator fun <T> Sequence<T>.contains(element: T): Boolean {
-    for (candidate in this) if (candidate == element) return true
-    return false
+
+public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
+    var lastIndex = -1
+    var index = 0
+    for (item in this) {
+        if (index < 0) throw ArithmeticException("Index overflow has happened.")
+        if (element == item) lastIndex = index
+        index++
+    }
+    return lastIndex
 }
