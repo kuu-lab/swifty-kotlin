@@ -119,23 +119,8 @@ private let syntheticCharMemberSpecs: [SyntheticCharMemberSpec] = [
         returnKind: .nullableDouble
     ),
     SyntheticCharMemberSpec(
-        name: "isISOControl",
-        externalLinkName: "kk_char_isISOControl",
-        returnKind: .boolean
-    ),
-    SyntheticCharMemberSpec(
         name: "isTitleCase",
         externalLinkName: "kk_char_isTitleCase",
-        returnKind: .boolean
-    ),
-    SyntheticCharMemberSpec(
-        name: "isJavaIdentifierPart",
-        externalLinkName: "kk_char_isJavaIdentifierPart",
-        returnKind: .boolean
-    ),
-    SyntheticCharMemberSpec(
-        name: "isJavaIdentifierStart",
-        externalLinkName: "kk_char_isJavaIdentifierStart",
         returnKind: .boolean
     ),
     SyntheticCharMemberSpec(
