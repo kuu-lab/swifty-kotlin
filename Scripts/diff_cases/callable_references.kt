@@ -1046,6 +1046,17 @@ private fun caseAnnotationClass() {
     println(AnnotationIdentityTagged::class.annotations[0].annotationClass)
 }
 
+private fun caseKClassFunctionPropertyCollision() {
+    fun kotlin.reflect.KClass<*>.simpleName(): String = "custom-simple"
+    fun kotlin.reflect.KClass<*>.qualifiedName(): String = "custom-qualified"
+    val klass: kotlin.reflect.KClass<*> = String::class
+    println(klass.simpleName())
+    println(klass.qualifiedName())
+    println(Int::class.simpleName())
+    println(klass.simpleName)
+    println(klass.qualifiedName)
+}
+
 private class CompanionRefProbeSample {
     companion object {
         const val maxValue = 1
@@ -1313,6 +1324,8 @@ fun main() {
     caseAnnotationReflectionHidesCompilerMetadata()
     println("[annotation_instance_class_identity]")
     caseAnnotationClass()
+    println("[kclass_function_property_collision]")
+    caseKClassFunctionPropertyCollision()
     println("[companion_property_callable_reference]")
     caseCompanionPropertyCallableReference()
     println("[kuu_4092_boolean_bitwise_reference]")
