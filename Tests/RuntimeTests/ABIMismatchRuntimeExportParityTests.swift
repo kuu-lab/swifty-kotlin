@@ -556,6 +556,43 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testKClassMetadataQueriesDoNotInvokeThrowingCallables() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_kclass_constructors",
+            "__kk_kclass_declared_member_extension_functions",
+            "__kk_kclass_declared_member_extension_properties",
+            "__kk_kclass_declared_member_functions",
+            "__kk_kclass_declared_member_properties",
+            "__kk_kclass_functions",
+            "__kk_kclass_isInstance",
+            "__kk_kclass_member_extension_functions",
+            "__kk_kclass_member_extension_properties",
+            "__kk_kclass_member_functions",
+            "__kk_kclass_member_properties",
+            "__kk_kclass_members",
+            "__kk_kclass_nested_classes",
+            "__kk_kclass_primary_constructor",
+            "__kk_kclass_properties",
+            "__kk_kclass_qualified_name",
+            "__kk_kclass_simple_name",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        for name in ["__kk_kclass_cast", "__kk_kclass_object_instance", "__kk_kcallable_call"] {
+            let checked = try #require(RuntimeABISpec.byName[name])
+            #expect(checked.isThrowing)
+            let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+        }
+    }
+
+    @Test
     func testEmptyFactoriesHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["__kk_emptyList", "__kk_emptySet", "__kk_emptyMap", "kk_empty_array"] {
