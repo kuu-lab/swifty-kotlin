@@ -78,8 +78,13 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
-    func testFloatingPointBitCastsHaveNoThrownResultChannel() throws {
-        let names = ["kk_float_to_bits", "kk_bits_to_float", "kk_double_to_bits", "kk_bits_to_double"]
+    func testRawNumericConversionsHaveNoThrownResultChannel() throws {
+        let names = [
+            "kk_float_to_bits", "kk_bits_to_float", "kk_double_to_bits", "kk_bits_to_double",
+            "kk_uint_to_float", "kk_uint_to_double", "kk_ulong_to_float", "kk_ulong_to_double",
+            "kk_ubyte_to_float", "kk_ubyte_to_double", "kk_ushort_to_float", "kk_ushort_to_double",
+            "kk_ubyte_to_ushort", "kk_ushort_to_ubyte",
+        ]
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in names {
             let spec = try #require(RuntimeABISpec.byName[name])
@@ -180,9 +185,7 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.listMaxWithOrNullSpec,
             RuntimeABISpec.listMinWithSpec,
             RuntimeABISpec.listMinWithOrNullSpec,
-            RuntimeABISpec.listSortedWithSpec,
             RuntimeABISpec.listSortedBySpec,
-            RuntimeABISpec.listZipTransformSpec,
             // KSP-445: Sequence reduce-indexed compatibility specs.
             RuntimeABISpec.sequenceReduceIndexedSpec,
             RuntimeABISpec.sequenceReduceIndexedOrNullSpec,
@@ -363,6 +366,19 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABICType.nullableRawPointerPointer.rawValue
         default:
             throw RuntimeExportParseError.unknownSwiftType(swiftType, source: source)
+        }
+    }
+
+    @Test
+    func testCharCategoryReadersAreNonthrowingWithUnchangedExportSignatures() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_char_unicode_category", "kk_char_category"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
         }
     }
 
