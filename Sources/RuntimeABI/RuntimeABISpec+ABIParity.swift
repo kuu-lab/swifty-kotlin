@@ -21,8 +21,6 @@ public extension RuntimeABISpec {
         abiParity.nt("__kk_function_set_enclosing_class", "value enclosingClassNameRaw", ret: .void),
         abiParity.nt("kk_future_getState", "futureRaw"),
         abiParity.th("kk_future_invoke", "fnPtr closureRaw valueRaw outThrown"),
-        abiParity.th("component1", "pairRaw"),
-        abiParity.th("component2", "pairRaw"),
         abiParity.th("kk_atomic_ref_array_compareAndExchangeAt", "receiver index expect update"),
         abiParity.th("kk_atomic_ref_array_loadAt", "receiver index"),
         abiParity.th("kk_atomic_ref_array_new", "size"),
