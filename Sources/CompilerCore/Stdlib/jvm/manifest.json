@@ -37,6 +37,8 @@
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
+    "kotlin/collections/IterableFilterIsInstanceTo.kt",
+    "kotlin/sequences/SequenceFilterIsInstanceTo.kt",
     "kotlin/collections/IterableShuffled.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
@@ -1755,6 +1757,20 @@
       "virtualPath": "<kswiftk-jvm>/list-components.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableFilterIsInstanceTo.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-filter-is-instance-to-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceFilterIsInstanceTo.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-filter-is-instance-to-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceGroupingBy.kt",

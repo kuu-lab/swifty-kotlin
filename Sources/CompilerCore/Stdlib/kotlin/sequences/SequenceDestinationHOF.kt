@@ -126,17 +126,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapIndexed
     return destination
 }
 
-public inline fun <reified R, C : MutableCollection<in R>> Sequence<*>.filterIsInstanceTo(
-    destination: C
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (element is R) destination.add(element)
-    }
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <reified R> Sequence<*>.filterIsInstance(): Sequence<R> {
     return filter { it is R } as Sequence<R>

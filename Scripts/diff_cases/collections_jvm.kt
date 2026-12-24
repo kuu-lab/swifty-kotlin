@@ -2611,7 +2611,45 @@ class ObservedEmptinessCollection(private val empty: Boolean) : Collection<Int> 
     override fun iterator(): Iterator<Int> = throw IllegalStateException("iterator must not run")
 }
 
+private class RejectingTypedDestination : MutableCollection<Any?> {
+    val values = mutableListOf<Any?>()
+    override val size: Int get() = values.size
+    override fun isEmpty(): Boolean = values.isEmpty()
+    override fun contains(element: Any?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<Any?>): Boolean = throw UnsupportedOperationException()
+    override fun iterator(): MutableIterator<Any?> = throw UnsupportedOperationException()
+    override fun add(element: Any?): Boolean {
+        if (element == "stop") throw IllegalStateException("destination stop")
+        return values.add(element)
+    }
+    override fun addAll(elements: Collection<Any?>): Boolean = values.addAll(elements)
+    override fun clear() { values.clear() }
+    override fun remove(element: Any?): Boolean = values.remove(element)
+    override fun removeAll(elements: Collection<Any?>): Boolean = values.removeAll(elements)
+    override fun retainAll(elements: Collection<Any?>): Boolean = values.retainAll(elements)
+}
+private fun caseSharedReifiedFilterDestinations() {
+    val values: List<Any?> = listOf("a", 1, null, "b", 2L, true)
+    val iterableDest = mutableListOf<Any?>("prefix")
+    println(values.filterIsInstanceTo<String?, MutableList<Any?>>(iterableDest) === iterableDest)
+    println(iterableDest)
+    val sequenceDest = mutableListOf<Any?>("prefix")
+    println(values.asSequence().filterIsInstanceTo<Number, MutableList<Any?>>(sequenceDest) === sequenceDest)
+    println(sequenceDest)
+    println(emptyList<Any?>().filterIsInstanceTo<String, MutableList<Any?>>(mutableListOf("only")))
+    println(emptySequence<Any?>().filterIsInstanceTo<String, MutableList<Any?>>(mutableListOf("only")))
+    val input = listOf<Any?>("a", 5, "stop", "after")
+    val dest1 = RejectingTypedDestination()
+    try { input.filterIsInstanceTo<String, RejectingTypedDestination>(dest1) } catch (e: IllegalStateException) { println(e.message) }
+    println(dest1.values)
+    val dest2 = RejectingTypedDestination()
+    try { input.asSequence().filterIsInstanceTo<String, RejectingTypedDestination>(dest2) } catch (e: IllegalStateException) { println(e.message) }
+    println(dest2.values)
+}
+
 fun main() {
+    println("[shared_reified_filter_destinations]")
+    caseSharedReifiedFilterDestinations()
     println("[iterable_search]")
     caseIterableSearch()
     println("[collection_nullable_ends]")
