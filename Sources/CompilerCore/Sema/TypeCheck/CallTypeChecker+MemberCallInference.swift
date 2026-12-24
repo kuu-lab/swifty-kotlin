@@ -27,22 +27,6 @@ extension CallTypeChecker {
 
         markDeferredCollectionHOFLambdaIfNeeded(request)
 
-        defer {
-            if request.calleeStr == "firstNotNullOfOrNull", let transform = request.args.first,
-               let chosen = request.bindings.callBindings[request.id]?.chosenCallee,
-               request.symbols.isSourceBackedSymbol(chosen),
-               !request.symbols.isSyntheticStubSymbol(chosen),
-               let declaredReceiver = request.symbols.functionSignature(for: chosen)?.receiverType,
-               let receiverSymbol = driver.helpers.nominalSymbol(
-                   of: request.types.makeNonNullable(declaredReceiver), types: request.types
-               ),
-               request.symbols.symbol(receiverSymbol)?.fqName == [
-                   request.knownNames.kotlin, request.interner.intern("Array"),
-               ] {
-                request.bindings.unmarkCollectionHOFLambdaExpr(transform.expr)
-            }
-        }
-
         if let result = tryInferMemberCallWithoutReceiverSpecials(request, locals: &locals) {
             return enforceFunctionInvocationSyntax(request, result: result)
         }

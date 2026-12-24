@@ -7,6 +7,14 @@ struct JVMTextLibraryMethod {
     var adaptation: String? = nil
 }
 
+enum JVMRangeGetterABI {
+    static func portableResult(owner: String, property: String) -> JVMValueType? {
+        guard owner == "kotlin/ranges/IntRange",
+              ["start", "endInclusive", "endExclusive"].contains(property) else { return nil }
+        return .reference("java/lang/Integer", nullable: false)
+    }
+}
+
 extension JVMProgramBuilder {
     func prepareTextLibrary() throws {
         func externalJvmName(for symbol: SymbolID) -> String? {
@@ -127,7 +135,7 @@ extension JVMProgramBuilder {
                     continue
                 }
                 let jvmName = owner.hasPrefix("java/util/") && ["size", "keys", "values"].contains(name) ? ["size": "size", "keys": "keySet", "values": "values"][name] ?? "get" + name.prefix(1).uppercased() + name.dropFirst() : ["java/lang/StringBuilder", "kotlin/text/MatchGroupCollection", "java/util/Collection"].contains(owner) && ["length", "size"].contains(name) ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
-                let result: JVMValueType = owner == "kotlin/ranges/IntRange" && ["start", "endInclusive"].contains(name) ? .reference("java/lang/Integer", nullable: false) : type
+                let result: JVMValueType = JVMRangeGetterABI.portableResult(owner: owner, property: name) ?? type
                 textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: jvmName, descriptor: "()" + result.descriptor, parameters: [], result: result, isStatic: false, isInterface: interface, isAbstract: false)
             }
         }

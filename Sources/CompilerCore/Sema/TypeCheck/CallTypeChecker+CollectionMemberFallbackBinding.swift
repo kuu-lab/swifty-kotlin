@@ -167,6 +167,27 @@ extension CallTypeChecker {
                 if visible.contains(where: acceptsNominalArgument) { return nil }
             }
         }
+        // The ordinary shuffled declarations describe both the nominal
+        // Random parameter and extension scope. Only keep the erased fallback
+        // when no receiver-matching, visible declaration can model the call.
+        if calleeName == knownNames.shuffled, !sema.bindings.isSuperCallExpr(id) {
+            let candidates = collectExtensionCallCandidates(
+                named: calleeName,
+                memberLookupType: receiverType,
+                isSuperCall: false,
+                supertypeSymbols: [],
+                ctx: ctx,
+                locals: locals,
+                sema: sema,
+                interner: interner
+            )
+            if ctx.filterByVisibility(candidates).visible.contains(where: {
+                sema.symbols.isSourceBackedSymbol($0)
+                    && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: sema.symbols)
+            }) {
+                return nil
+            }
+        }
         // List.reduce must keep normal overload applicability and the distinct
         // S/T callback types; this fallback only models an erased accumulator.
         if calleeName == knownNames.reduce,
@@ -225,28 +246,6 @@ extension CallTypeChecker {
             }
             return lastArgExprNode.isLambdaOrCallableRef
         }()
-        let isIterableFirstNotNullOfCall: Bool = {
-            guard memberName == "firstNotNullOf",
-                  args.count == 1,
-                  receiverClassification.isIterableReceiver || isArrayReceiver,
-                  let firstArgExpr = args.first?.expr,
-                  let firstArgNode = ctx.ast.arena.expr(firstArgExpr)
-            else {
-                return false
-            }
-            return firstArgNode.isLambdaOrCallableRef
-        }()
-        let isIterableFirstNotNullOfOrNullCall: Bool = {
-            guard memberName == "firstNotNullOfOrNull",
-                  args.count == 1,
-                  receiverClassification.isIterableReceiver || isArrayReceiver,
-                  let firstArgExpr = args.first?.expr,
-                  let firstArgNode = ctx.ast.arena.expr(firstArgExpr)
-            else {
-                return false
-            }
-            return firstArgNode.isLambdaOrCallableRef
-        }()
         let isIterableRequireNoNullsCall =
             memberName == "requireNoNulls"
             && args.isEmpty
@@ -271,8 +270,6 @@ extension CallTypeChecker {
                 || admitIterableReceiver
                 || isIterableWindowedTransformCall
                 || isIterableChunkedTransformCall
-                || isIterableFirstNotNullOfCall
-                || isIterableFirstNotNullOfOrNullCall
                 || isIterableRequireNoNullsCall
         else {
             return nil
@@ -451,23 +448,12 @@ extension CallTypeChecker {
             if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
             }
-            if memberName == "firstNotNullOf" || memberName == "firstNotNullOfOrNull" {
-                inferFirstNotNullTransformArgument(
-                    lambdaArgExpr,
-                    parameterTypes: [receiverElementType],
-                    expectedCallResultType: expectedType,
-                    fallbackReturnType: sema.types.nullableAnyType,
-                    ctx: ctx,
-                    locals: &locals
-                )
-            } else {
-                _ = driver.inferExpr(
-                    lambdaArgExpr,
-                    ctx: ctx,
-                    locals: &locals,
-                    expectedType: expectation.expectedType
-                )
-            }
+            _ = driver.inferExpr(
+                lambdaArgExpr,
+                ctx: ctx,
+                locals: &locals,
+                expectedType: expectation.expectedType
+            )
         }
         if (memberName == "add" || memberName == "remove"), args.count == 1 {
             let argumentType = driver.inferExpr(
