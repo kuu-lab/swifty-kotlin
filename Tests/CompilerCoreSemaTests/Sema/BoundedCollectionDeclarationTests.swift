@@ -76,3 +76,14 @@ struct BoundedCollectionDeclarationTests {
         """, includeStdlib: false)
     }
 }
+
+
+extension BoundedCollectionDeclarationTests {
+    @Test func safeGenericReceiverExtensionRetainsItsCallerType() throws {
+        _ = try semaContext(from: """
+        class Copy<T>(val value: T)
+        fun <T : Sequence<Int>> T.copied(): Copy<T> = Copy(this)
+        fun <T : Sequence<Int>> copy(value: T?): Copy<T>? = value?.copied()
+        """, includeStdlib: false)
+    }
+}
