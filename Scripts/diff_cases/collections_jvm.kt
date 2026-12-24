@@ -1946,6 +1946,27 @@ private fun reduceUntilStop(values: List<String>): String {
     return "completed"
 }
 
+private fun escapeIterableReduce(values: Iterable<Int>): Int {
+    values.reduce { acc, value -> if (value > 0) return value; acc + value }
+    return -1
+}
+
+private fun caseIterableReductions() {
+    val values: Iterable<Int> = listOf(2, 3, 4)
+    var trace = ""
+    val actual: Number = values.reduce<Number, Int> { acc, v -> trace += "$acc:$v;"; acc.toInt() * 10 + v }
+    println("reduce=$actual:$trace")
+    val nullable: Iterable<Int?> = listOf(null, 2, 3)
+    trace = ""
+    val reduced = nullable.reduceOrNull { acc, v -> trace += "$acc:$v;"; (acc ?: 0) + (v ?: 0) }
+    println("nullable=$reduced:$trace")
+    val single: Iterable<Int> = listOf(7)
+    val empty: Iterable<Int> = emptyList()
+    println("single=${single.reduce { _, _ -> error("unexpected") }}:empty=${empty.reduceOrNull { _, _ -> error("unexpected") }}")
+    try { empty.reduce { _, _ -> error("unexpected") } } catch (e: UnsupportedOperationException) { println("error=${e.message}") }
+    println("escape=${escapeIterableReduce(listOf(-1, -2, 3, 4))}")
+}
+
 private fun caseGroupingReduceTo() {
     val grouping = listOf("apple", "apricot", "banana").groupingBy { it.substring(0, 1) }
     val destination = mutableMapOf("a" to "seed", "z" to "stay")
@@ -2880,6 +2901,8 @@ fun main() {
     caseMapPlusPairCollections()
     println("[grouping_aggregate]")
     caseGroupingAggregate()
+    println("[iterable_reductions]")
+    caseIterableReductions()
     println("[grouping_reduce_to]")
     caseGroupingReduceTo()
     println("[map_entry_to_pair]")

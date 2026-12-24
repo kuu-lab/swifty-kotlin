@@ -815,16 +815,6 @@ public inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> 
     return result
 }
 
-public inline fun <S, T : S> Iterable<T>.reduce(operation: (acc: S, T) -> S): S {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty collection can't be reduced.")
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
-    }
-    return accumulator
-}
-
 public inline fun <S, T : S> Iterable<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
     val iterator = iterator()
     if (!iterator.hasNext()) throw UnsupportedOperationException("Empty collection can't be reduced.")
@@ -833,16 +823,6 @@ public inline fun <S, T : S> Iterable<T>.reduceIndexed(operation: (index: Int, a
     while (iterator.hasNext()) {
         accumulator = operation(index, accumulator, iterator.next())
         index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceOrNull(operation: (acc: S, T) -> S): S? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
     }
     return accumulator
 }

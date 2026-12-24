@@ -22,6 +22,7 @@
     "kotlin/sequences/SequenceReductions.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
+    "kotlin/collections/IterableReductions.kt",
     "kotlin/collections/ArrayRightReductions.kt",
     "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
@@ -1142,6 +1143,14 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/collections/IterableReductions.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-reductions-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/collections/SignedArrayReductions.kt.tmpl",
