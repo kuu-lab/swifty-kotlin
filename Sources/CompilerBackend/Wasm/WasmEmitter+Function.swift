@@ -783,7 +783,8 @@ final class WasmFunctionEmission {
 
         // The ABI kind is emitted by primitiveCompareABIKind in CallLowerer.
         switch (lhs, kind) {
-        case (.int, 0), (.long, 1), (.uint, 2), (.ulong, 3),
+        case (.byte, 0), (.short, 0), (.ubyte, 0), (.ushort, 0),
+             (.int, 0), (.long, 1), (.uint, 2), (.ulong, 3),
              (.boolean, 4), (.float, 6), (.double, 7):
             break
         default:
@@ -793,6 +794,16 @@ final class WasmFunctionEmission {
         func emitKey(_ expression: KIRExprID) {
             resolveValue(expression)
             switch lhs {
+            case .byte, .short:
+                // Restore the signed storage width before comparing as i64.
+                let shift: Int64 = lhs == .byte ? 56 : 48
+                code.i64Const(shift)
+                code.op(WasmOpcode.i64Shl)
+                code.i64Const(shift)
+                code.op(WasmOpcode.i64ShrS)
+            case .ubyte, .ushort:
+                code.i64Const(lhs == .ubyte ? 0xFF : 0xFFFF)
+                code.op(WasmOpcode.i64And)
             case .int:
                 code.op(WasmOpcode.i32WrapI64)
                 code.op(WasmOpcode.i64ExtendI32S)
@@ -805,7 +816,7 @@ final class WasmFunctionEmission {
                 break
             }
         }
-        let signed = lhs == .int || lhs == .long
+        let signed = lhs == .byte || lhs == .short || lhs == .int || lhs == .long
         emitKey(arguments[0])
         emitKey(arguments[1])
         code.op(signed ? WasmOpcode.i64LtS : WasmOpcode.i64LtU)
@@ -875,6 +886,16 @@ final class WasmFunctionEmission {
            emitStaticallyTypedPrimitiveCompare(arguments)
         {
             emitCallResult(result: result, canThrow: false, thrownResult: nil)
+            return
+        }
+
+        // Like Native, keep the unspecialized reified template valid and
+        // non-executable. Concrete consumers expand the marker in KIR.
+        // The retained enumValues symbol names the Kotlin declaration, not
+        // a Wasm callable with the hidden-token-only marker signature.
+        if name == "$reifiedEnumValues", let symbol,
+           ctx.symbols?.symbol(symbol)?.fqName == KnownCompilerNames(interner: ctx.interner).kotlinEnumValuesFQName {
+            code.op(WasmOpcode.unreachable)
             return
         }
 

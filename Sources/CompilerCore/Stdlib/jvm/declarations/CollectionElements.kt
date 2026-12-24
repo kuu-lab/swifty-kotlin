@@ -21,9 +21,6 @@ fun Collection<Byte>.toByteArray(): ByteArray = null!!
 fun Collection<Int>.toIntArray(): IntArray = null!!
 fun <T> Iterable<T>.lastOrNull(): T? = null!!
 fun <T> List<T>.lastOrNull(): T? = null!!
-infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> = null!!
-infix fun <T> Iterable<T>.union(other: Iterable<T>): Set<T> = null!!
-infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> = null!!
 inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
     var last: T? = null
     for (element in this) if (predicate(element)) last = element
