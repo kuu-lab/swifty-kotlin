@@ -1,4 +1,4 @@
-import ParserProofs.LocalKClassCastName
+import ParserProofs.ReflectionTypePlanning
 
 namespace ParserProofs.Tests.LocalKClassCastName
 
