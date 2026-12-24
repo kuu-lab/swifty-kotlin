@@ -1098,9 +1098,27 @@ extension CallLowerer {
         return (fnPtr, closureRaw)
     }
 
+    // KIR arguments are in parameter order, while source expressions retain
+    // evaluation order (including reversed named arguments).
+    func workerExecuteAfterOperationExpr(
+        sourceArgExprs: [ExprID],
+        callBinding: CallBinding?
+    ) -> ExprID? {
+        if let callBinding {
+            guard let index = callBinding.parameterMapping.first(where: { $0.value == 1 })?.key,
+                  sourceArgExprs.indices.contains(index)
+            else {
+                return nil
+            }
+            return sourceArgExprs[index]
+        }
+        return sourceArgExprs.last
+    }
+
     func appendClosureArgumentsIfNeeded(
         _ loweredArguments: [KIRExprID],
         originalArgs: [CallArgument],
+        callBinding: CallBinding? = nil,
         chosenCallee: SymbolID,
         sema: SemaModule,
         arena: KIRArena,
@@ -1166,11 +1184,13 @@ extension CallLowerer {
         if externalLinkName == "kk_worker_execute_after",
            loweredArguments.count == 3,
            originalArgs.count == 2 || originalArgs.count == 3,
-           let operation = originalArgs.last
+           let operation = workerExecuteAfterOperationExpr(
+               sourceArgExprs: originalArgs.map(\.expr), callBinding: callBinding
+           )
         {
             let operationArgs = makeClosureThunkExpandedArguments(
                 loweredArgID: loweredArguments[2],
-                argExprID: operation.expr,
+                argExprID: operation,
                 sema: sema,
                 arena: arena,
                 interner: interner,

@@ -180,14 +180,14 @@ extension BundledStdlibExecutionTests {
             import kotlin.native.concurrent.executeAfter
 
             fun Worker.forward(delay: Long, operation: () -> Unit) {
-                executeAfter(delay, operation)
+                executeAfter(operation = operation, afterMicroseconds = delay)
             }
 
             fun main() {
                 val worker = Worker.start()
                 try {
                     try {
-                        worker.executeAfter(-1L) { println("unexpected explicit operation") }
+                        worker.executeAfter(operation = { println("unexpected explicit operation") }, afterMicroseconds = -1L)
                         println("missing explicit exception")
                     } catch (failure: IllegalArgumentException) {
                         println(failure.message)

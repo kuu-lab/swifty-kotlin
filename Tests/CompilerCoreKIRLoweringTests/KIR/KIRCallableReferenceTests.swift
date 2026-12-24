@@ -494,8 +494,10 @@ struct KIRErasedBridgeChecksTests {
 
 @Suite
 struct WorkerExecuteAfterClosureAdapterTests {
-    @Test(arguments: [false, true])
-    func forwardedOperationUsesRuntimeFunctionAndEnvironment(includeReceiverInSourceArguments: Bool) throws {
+    @Test(arguments: [false, true], [false, true])
+    func forwardedOperationUsesRuntimeFunctionAndEnvironment(
+        includeReceiverInSourceArguments: Bool, reversedNamedArguments: Bool
+    ) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let functionType = fixture.types.make(.functionType(FunctionType(
             params: [], returnType: fixture.types.unitType,
@@ -514,12 +516,22 @@ struct WorkerExecuteAfterClosureAdapterTests {
         let bridge = defineSemanticSymbol(in: fixture, kind: .function,
             fqName: ["kotlin", "native", "concurrent", "__kkWorkerExecuteAfter"])
         fixture.symbols.setExternalLinkName("kk_worker_execute_after", for: bridge)
+        let delayArg = CallArgument(label: reversedNamedArguments ? fixture.interner.intern("afterMicroseconds") : nil,
+            expr: delaySource)
+        let operationArg = CallArgument(label: reversedNamedArguments ? fixture.interner.intern("operation") : nil,
+            expr: operationSource)
         let originalArgs = (includeReceiverInSourceArguments ? [CallArgument(expr: receiverSource)] : [])
-            + [CallArgument(expr: delaySource), CallArgument(expr: operationSource)]
+            + (reversedNamedArguments ? [operationArg, delayArg] : [delayArg, operationArg])
+        let offset = includeReceiverInSourceArguments ? 1 : 0
+        let binding = CallBinding(chosenCallee: bridge, substitutedTypeArguments: [],
+            parameterMapping: reversedNamedArguments ? [offset: 1, offset + 1: 0] : [offset: 0, offset + 1: 1])
+        #expect(fixture.driver.callLowerer.workerExecuteAfterOperationExpr(
+            sourceArgExprs: originalArgs.map(\.expr), callBinding: binding
+        ) == operationSource)
         var instructions: [KIRInstruction] = []
         let expanded = fixture.driver.callLowerer.appendClosureArgumentsIfNeeded(
             [receiver, delay, operation], originalArgs: originalArgs,
-            chosenCallee: bridge, sema: fixture.sema, arena: fixture.kirArena,
+            callBinding: binding, chosenCallee: bridge, sema: fixture.sema, arena: fixture.kirArena,
             interner: fixture.interner, instructions: &instructions
         )
         try #require(expanded.count == 4)
