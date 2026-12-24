@@ -1729,6 +1729,27 @@ private fun caseGroupingReduceTo() {
     println(completed)
 }
 
+private class TraceShuffleRandom : kotlin.random.Random() {
+    var trace = ""
+    override fun nextBits(bitCount: Int): Int = error("unexpected bits")
+    override fun nextInt(until: Int): Int {
+        trace += "$until;"
+        return until / 2
+    }
+}
+
+private fun caseIterableShuffledRandom() {
+    val source: Iterable<String?> = mutableListOf("a", null, "b", "a", "c")
+    val random = TraceShuffleRandom()
+    val shuffled = source.shuffled(random = random)
+    println("shuffled=$shuffled")
+    println("source=$source:${(shuffled as Any) === source}:bounds=${random.trace}")
+    val emptyRandom = TraceShuffleRandom()
+    val empty: Iterable<String?> = emptyList()
+    val single: Iterable<String?> = listOf(null)
+    println("empty=${empty.shuffled(emptyRandom)}:single=${single.shuffled(emptyRandom)}:bounds=${emptyRandom.trace}")
+}
+
 private fun caseMutableCollectionRetainPredicates() {
     val list = mutableListOf<Int?>(1, null, 2, 2, 3)
     val visited = mutableListOf<Int?>()
@@ -2146,6 +2167,32 @@ private fun caseIterableElementAccess() {
     }
 }
 
+private fun escapeIterableFilterDestination(values: Iterable<Int>, destination: MutableList<Int>): Int {
+    values.filterTo(destination) { if (it > 0) return it; true }
+    return -1
+}
+
+private fun caseIterableFilterDestinations() {
+    val values: Iterable<Int?> = listOf(3, null, 2, 3)
+    val destination = mutableListOf<Any?>(0)
+    var trace = ""
+    val filtered = values.filterTo(destination) { trace += "$it;"; it != null }
+    println("filter=$destination:${filtered === destination}:$trace")
+    val unique = linkedSetOf<Any?>(0)
+    trace = ""
+    val inverse = values.filterNotTo(unique) { trace += "$it;"; it == null }
+    println("inverse=$unique:${inverse === unique}:$trace")
+    val indexed = mutableListOf<Any?>()
+    trace = ""
+    val result = values.filterIndexedTo(indexed) { i, value -> trace += "$i:$value;"; i % 2 == 0 }
+    println("indexed=$indexed:${result === indexed}:$trace")
+    val empty = emptyList<Int>()
+    println("empty=${empty.filterIndexedTo(indexed) { _, _ -> error("unexpected") } === indexed}:$indexed")
+    val escape = mutableListOf<Int>()
+    val escaped = escapeIterableFilterDestination(listOf(-1, 2, 4), escape)
+    println("escape=$escaped:$escape")
+}
+
 @OptIn(ExperimentalStdlibApi::class)
 private fun firstPositiveIterableEquality(values: Iterable<Int>): Int {
     values.allEqualBy { if (it > 0) return it; it }
@@ -2419,6 +2466,8 @@ fun main() {
     caseCollectionRequiredEnds()
     println("[iterable_element_access]")
     caseIterableElementAccess()
+    println("[iterable_filter_destinations]")
+    caseIterableFilterDestinations()
     println("[iterable_all_equal]")
     caseIterableAllEqual()
     println("[collection_cardinality]")
@@ -2516,6 +2565,8 @@ fun main() {
     case_map_entry_traversal()
     println("[map_scalar_quantifiers]")
     case_map_scalar_quantifiers()
+    println("[iterable_shuffled_random]")
+    caseIterableShuffledRandom()
     println("[mutable_collection_retain_predicates]")
     caseMutableCollectionRetainPredicates()
     println("[list_get_add_index_messages]")

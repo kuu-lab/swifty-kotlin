@@ -2648,6 +2648,93 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func repeatPreservesSignedCountErrorsAndEmptySource() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 30)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
+                  thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        let parameter = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        for (index, text) in ["", "ab", "é😀"].enumerated() {
+            let count = arena.appendExpr(.symbolRef(parameter.symbol))
+            let input = arena.appendExpr(.stringLiteral(interner.intern(text)))
+            var body: [KIRInstruction] = [
+                .constValue(result: count, value: .symbolRef(parameter.symbol)),
+                .constValue(result: input, value: .stringLiteral(interner.intern(text))),
+                .storeGlobal(value: int(0), symbol: lastError),
+            ]
+            let thrown = arena.appendExpr(.unit)
+            let result = call("__kk_wasm_string_repeat", [input, count], &body, thrown: thrown)
+            body.append(.storeGlobal(value: thrown, symbol: lastError))
+            body.append(.returnValue(result))
+            function(Int32(index + 1), "probe\(index)", [parameter], body)
+        }
+        let error = arena.appendExpr(.unit)
+        function(5, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
+        let err = arena.appendExpr(.symbolRef(parameter.symbol))
+        var body: [KIRInstruction] = [.constValue(result: err, value: .symbolRef(parameter.symbol))]
+        let message = call("__kk_throwable_message", [err], &body)
+        body.append(.returnValue(message))
+        function(6, "message", [parameter], body)
+        function(7, "argumentErrorType", [], [
+            .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.IllegalArgumentException"))),
+        ])
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function text(e, p) {
+            const v = new DataView(e.memory.buffer), ptr = Number(p);
+            const data = Number(v.getBigInt64(ptr, true)), length = Number(v.getBigInt64(ptr + 16, true));
+            return new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length));
+        }
+        let tested = 0;
+        for (const i of [0,1,2]) for (const count of [-1n,-17n,-2147483648n]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e["probe" + i](count), 0n);
+            assert.notEqual(e.lastError(), 0n);
+            const view = new DataView(e.memory.buffer);
+            assert.equal(view.getBigInt64(Number(e.lastError()) - 16, true), e.argumentErrorType());
+            assert.equal(text(e,e.message(e.lastError())), "Count 'n' must be non-negative, but was " + count + ".");
+            ++tested;
+        }
+        for (const [i,count,expected] of [
+            [0,0n,""],[0,1n,""],[0,2147483647n,""],
+            [1,0n,""],[1,1n,"ab"],[1,3n,"ababab"],
+            [2,0n,""],[2,1n,"é😀"],[2,2n,"é😀é😀"],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e["probe" + i](count);
+            assert.equal(e.lastError(), 0n);
+            assert.equal(text(e,result), expected);
+            ++tested;
+        }
+        console.log(tested + " repeat cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "18 repeat cases\n")
+    }
+
+    @Test
     func runsStringHelpersUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()

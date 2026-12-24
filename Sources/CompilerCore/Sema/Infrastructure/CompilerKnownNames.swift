@@ -710,6 +710,7 @@ package struct KnownCompilerNames {
     let kotlinCollectionsListIteratorFQName: [InternedString]
     let kotlinCollectionsFillFQName: [InternedString]
     package let kotlinCoroutinesContinuationInterceptorFQName: [InternedString]
+    let kotlinCancellationExceptionFQName: [InternedString]
     let kotlinCoroutinesContinuationInterceptorKeyFQName: [InternedString]
     let kotlinCoroutinesCoroutineContextElementFQName: [InternedString]
     let kotlinCoroutinesEmptyCoroutineContextFQName: [InternedString]
@@ -1390,6 +1391,7 @@ package struct KnownCompilerNames {
         kotlinCollectionsListIteratorFQName = [kotlin, kotlinCollections, interner.intern("ListIterator")]
         kotlinCollectionsFillFQName = [kotlin, kotlinCollections, interner.intern("fill")]
         kotlinCoroutinesContinuationInterceptorFQName = ["kotlin", "coroutines", "ContinuationInterceptor"].map(interner.intern)
+        kotlinCancellationExceptionFQName = ["kotlin", "coroutines", "cancellation", "CancellationException"].map(interner.intern)
         kotlinCoroutinesContinuationInterceptorKeyFQName = ["kotlin", "coroutines", "ContinuationInterceptor", "Key"].map(interner.intern)
         kotlinCoroutinesCoroutineContextElementFQName = ["kotlin", "coroutines", "CoroutineContext", "Element"].map(interner.intern)
         kotlinCoroutinesEmptyCoroutineContextFQName = ["kotlin", "coroutines", "EmptyCoroutineContext"].map(interner.intern)
@@ -2195,11 +2197,16 @@ package struct KnownCompilerNames {
     /// let `Error` subclasses (`NotImplementedError`, `AssertionError`, user
     /// `Error()` subclasses) propagate, so it needs the runtime type check.
     func isThrowableCatchAllSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == throwable
+        symbolMatches(symbol, fqName: kotlinThrowableFQName)
     }
 
     func isCancellationExceptionSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == cancellationException
+        // The runtime cancellation predicate owns the Kotlin declaration, not
+        // arbitrary user-defined exception classes with the same short name.
+        // Preserve the synthetic root-package compatibility class used
+        // when the source-backed declaration is not yet available.
+        symbolMatches(symbol, fqName: kotlinCancellationExceptionFQName)
+            || (symbol.flags.contains(.synthetic) && symbol.fqName == [cancellationException])
     }
 
     func isRangeLikeClassName(_ name: InternedString) -> Bool {

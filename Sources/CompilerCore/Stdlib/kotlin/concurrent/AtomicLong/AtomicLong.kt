@@ -25,6 +25,24 @@ private external fun AtomicLong.__kkAtomicLongStore(value: Long): Unit
 
 @SinceKotlin("1.9")
 public class AtomicLong private constructor() {
+    @KsSymbolName("__kk_atomic_long_load")
+    public external fun load(): Long
+
+    public fun store(value: Long) {
+        __kkAtomicLongStore(value)
+    }
+
+    @KsSymbolName("__kk_atomic_long_exchange")
+    public external fun exchange(new: Long): Long
+
+    public fun get(): Long = load()
+
+    public fun set(value: Long) {
+        store(value)
+    }
+
+    public fun getAndSet(newValue: Long): Long = exchange(newValue)
+
     public fun compareAndExchange(expectedValue: Long, newValue: Long): Long =
         __kkAtomicLongCompareAndExchange(expectedValue, newValue)
 
