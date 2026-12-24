@@ -250,7 +250,6 @@ extension CallTypeChecker {
         let admitIterableReceiver = admitNominalIterableReceiver
             && receiverClassification.isIterableReceiver
         guard !isClassNameReceiver,
-              !(isArrayReceiver && isSupportedArrayMember(calleeName, knownNames: knownNames)),
               isCollectionReceiver
                 || isSequenceReceiver
                 // Array factories intentionally stay out of the generic
