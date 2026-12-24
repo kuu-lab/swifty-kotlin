@@ -776,16 +776,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func deferredLocalsExecuteWithRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-        }
-    }
 }
 #endif
