@@ -1,4 +1,4 @@
-import ParserProofs.ManagedCachePrune
+import ParserProofs.ArtifactCacheLifecyclePlans
 
 namespace ParserProofs.Tests.ManagedCachePrune
 

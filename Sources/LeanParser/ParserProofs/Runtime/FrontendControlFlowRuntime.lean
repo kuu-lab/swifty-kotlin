@@ -1202,23 +1202,7 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.WhenCoverage
 
--- Original module: ParserProofs.Runtime.WhenCoverageInputSelectionFFI
-
-set_option warningAsError true
-
-namespace WhenCoverageInputSelection.FFI
-
-@[export kswiftk_lean_when_coverage_input_selection_from_scalars]
-def fromScalars
-    (conditionKind conditionValue conditionTypeIsBoolean checksSubject hasTargetType isNegated isGuarded : UInt8) : IO UInt64 := do
-  let actions := WhenCoverageInputSelection.selectInput
-    conditionKind.toNat conditionValue.toNat conditionTypeIsBoolean.toNat checksSubject.toNat
-    hasTargetType.toNat isNegated.toNat isGuarded.toNat
-  return UInt64.ofNat actions
-
-end WhenCoverageInputSelection.FFI
-
-namespace ParserProofs.Runtime.WhenCoverageInputActions
+namespace ParserProofs.Runtime.WhenCoverageInputPlan
 
 structure Input where
   conditionKind : UInt8
@@ -1232,10 +1216,18 @@ structure Input where
 structure Result where
   actions : UInt8
 
--- @describe scalar ParserProofs.Runtime.WhenCoverageInputActions.run
+-- @describe scalar ParserProofs.Runtime.WhenCoverageInputPlan.run
 def run (input : Input) : Result :=
-  ⟨UInt8.ofNat (WhenCoverageInputSelection.selectInput
+  ⟨UInt8.ofNat <| WhenCoverageInputSelection.selectInput
     input.conditionKind.toNat input.conditionValue.toNat input.conditionTypeIsBoolean.toNat
-    input.checksSubject.toNat input.hasTargetType.toNat input.isNegated.toNat input.isGuarded.toNat)⟩
+    input.checksSubject.toNat input.hasTargetType.toNat input.isNegated.toNat input.isGuarded.toNat⟩
 
-end ParserProofs.Runtime.WhenCoverageInputActions
+theorem runActionsExact (input : Input) :
+    (run input).actions.toNat =
+      WhenCoverageInputSelection.selectInput
+        input.conditionKind.toNat input.conditionValue.toNat input.conditionTypeIsBoolean.toNat
+        input.checksSubject.toNat input.hasTargetType.toNat input.isNegated.toNat input.isGuarded.toNat := by
+  unfold run
+  exact UInt8.toNat_ofNat_of_lt' (WhenCoverageInputSelection.selectInputFitsByte ..)
+
+end ParserProofs.Runtime.WhenCoverageInputPlan

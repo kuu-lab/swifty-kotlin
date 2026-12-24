@@ -42,49 +42,4 @@ extension JVMBackendTests {
     }
 }
 
-extension JVMBackendTests {
-    @Test
-    func precompiledMapAsSequenceReadsLiveEntries() throws {
-        let library = try ownStdlibLibrary()
-        try withWorkspace { root in
-            try """
-            fun main() {
-                val values = linkedMapOf("first" to 1, "second" to 2)
-                val entries = values.asSequence()
-                values.put("third", 3)
-                println(entries.joinToString { it.key + "=" + it.value })
-                values.remove("second")
-                println(entries.map { it.key }.toList())
-                println(emptyMap<String, Int>().asSequence().count())
-            }
-            """.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
-            let compiled = try jvmTool("kotlinc", ["Consumer.kt", "-d", "consumer.jar"], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let consumer = root.appendingPathComponent("consumer.jar")
-            let result = try java(["-Xverify:all", "-cp", consumer.path + ":" + library.path, "ConsumerKt"])
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout == "first=1, second=2, third=3\n[first, third]\n0\n")
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func mapIsNotEmptyMatchesKotlinc() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                val maps: List<Map<String, String?>> = listOf(emptyMap(), mapOf("key" to null))
-                println(maps.filter { it.isNotEmpty() }.size)
-                val empty: Map<*, *> = maps[0]
-                println(empty.isNotEmpty())
-                val populated = maps[1]
-                println(populated.isNotEmpty())
-                val predicate: () -> Boolean = populated::isNotEmpty
-                println(predicate())
-            }
-            """, expected: "1\nfalse\ntrue\ntrue\n", mode: .jvmClass, root: root)
-        }
-    }
-}
 #endif

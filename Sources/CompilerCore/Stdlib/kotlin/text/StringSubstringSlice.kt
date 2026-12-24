@@ -42,6 +42,9 @@ public fun String.substring(startIndex: Int, endIndex: Int): String {
 public inline fun CharSequence.substring(startIndex: Int, endIndex: Int = length): String =
     this.subSequence(startIndex, endIndex).toString()
 
+public fun String.substring(range: IntRange): String =
+    this.substring(range.start, range.endInclusive + 1)
+
 public fun CharSequence.substring(range: IntRange): String =
     this.subSequence(range.start, range.endInclusive + 1).toString()
 
