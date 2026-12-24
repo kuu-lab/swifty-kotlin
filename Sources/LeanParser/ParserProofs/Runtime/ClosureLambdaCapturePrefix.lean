@@ -1,7 +1,7 @@
 /-
 Word-ABI scan wrapper for ordinary lambda closure-capture eligibility.
 -/
-import ParserProofs.ClosureLambdaCapturePrefix
+import ParserProofs.LambdaCapturePlans
 
 namespace ParserProofs.Runtime.ClosureLambdaCapturePrefix
 
