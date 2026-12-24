@@ -761,6 +761,18 @@ private fun caseOwnedM21RestrictedReceiverTypesAndFunctionValues() {
     println(sequence { yield(intArrayOf(3)); yieldAll(listOf(intArrayOf(4))) }.map { it[0] }.toList())
 }
 
+private fun stopFilterNotEarly(values: Iterable<String?>): String {
+    values.filterNot { if (it == null) return "early" else false }
+    return "finished"
+}
+private fun caseIterableFilterNotOwnedStdlib() {
+    val values: Iterable<String?> = listOf("first", null, "second", "first")
+    println(values.filterNot { it == "first" })
+    println(values.filterNot { true })
+    println(emptyList<String>().filterNot { error("must not run") })
+    println(stopFilterNotEarly(values))
+}
+
 fun main() {
     println("[PrecompiledMapSequenceJoin]")
     casePrecompiledMapSequenceJoin()
@@ -848,4 +860,6 @@ fun main() {
     caseOwnedM21CaptureGenericHelpersAndReceiverFunctions()
     println("[owned_m21_restricted_receiver_types_and_function_values]")
     caseOwnedM21RestrictedReceiverTypesAndFunctionValues()
+    println("[iterable_filter_not_owned_stdlib]")
+    caseIterableFilterNotOwnedStdlib()
 }

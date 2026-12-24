@@ -53,21 +53,10 @@ final class JVMClasspathIndex {
     /// Covered names for the `inject(into:)` run in progress; supertypes that
     /// resolve to bundled/synthetic Kotlin declarations rather than stubs.
     private var activeCoveredNames: Set<String> = []
-    private(set) var hasComposeRuntime = false
+    private(set) var runtimeCapabilities: Set<JVMClasspathRuntimeCapability> = []
+    var hasComposeRuntime: Bool { runtimeCapabilities.contains(.compose) }
     private(set) var metroDeclarationsFile: FileID?
-    private var hasMetroRuntime: Bool {
-        classes[JVMMetro.facade] != nil
-            && classes[JVMMetro.package + "DependencyGraph"]?.isAnnotation == true
-            && classes[JVMMetro.package + "DependencyGraph$Factory"]?.isAnnotation == true
-    }
-
-    private func detectsComposeRuntime() -> Bool {
-        guard let composer = classes[JVMCompose.composer], composer.isInterface,
-              classes[ComposePlugin.composableFQName.replacingOccurrences(of: ".", with: "/")]?.isAnnotation == true
-        else { return false }
-        return composer.methods.contains { $0.name == JVMCompose.begin && $0.descriptor == "(I)V" && !$0.isStatic }
-            && composer.methods.contains { $0.name == JVMCompose.end && $0.descriptor == "()V" && !$0.isStatic }
-    }
+    private var hasMetroRuntime: Bool { runtimeCapabilities.contains(.metro) }
 
     private static let defaultAutomaticLazyClasspathMemberLimit = 20_000
 
@@ -151,13 +140,12 @@ final class JVMClasspathIndex {
             }
             result.classes[info.name] = info
         }
-        result.hasComposeRuntime = result.detectsComposeRuntime()
-        if result.hasComposeRuntime {
-            result.lazyClassNames.formUnion(result.classes.keys.filter { $0.hasPrefix("androidx/compose/") })
-        }
-        if result.hasMetroRuntime {
-            result.lazyClassNames.formUnion(result.classes.keys.filter { $0.hasPrefix(JVMMetro.package) })
-        }
+        let runtimeProbes = JVMClasspathRuntimeProbe.builtins.filter { $0.matches(in: result.classes) }
+        result.runtimeCapabilities = Set(runtimeProbes.map(\.capability))
+        let lazyRuntimePrefixes = runtimeProbes.map(\.lazyPackagePrefix)
+        result.lazyClassNames.formUnion(result.classes.keys.filter { name in
+            lazyRuntimePrefixes.contains { name.hasPrefix($0) }
+        })
         let eagerClasspathMemberCount = result.classes.values.reduce(0) { count, info in
             result.lazyClassNames.contains(info.name) ? count : count + 1 + info.methods.count + info.fields.count
         }
@@ -1789,7 +1777,7 @@ final class JVMClasspathIndex {
             }
             let metadata = kotlinMetadata(info)
             let typeAliases = metadata?.typeAliases ?? []
-            let isFileFacade = info.isKotlinFileFacade ?? (short.hasSuffix("Kt") && !info.isAnnotation)
+            let isFileFacade = info.isKotlinFileFacade == true
             if info.flags & 0x4000 != 0 {
                 source += enumDeclaration(info, name: short)
             } else if isComposer {
@@ -1831,16 +1819,7 @@ final class JVMClasspathIndex {
                         || info.isKotlinFileFacade == true && defaultArgumentMethod(for: method, in: info) != nil
                     let annotation = composeABI == nil ? "" : "@androidx.compose.runtime.Composable "
                     source += annotation + "external " + functionDeclaration(method, acceptsDefaults: defaults) + "\n"
-                    // Preserve extension syntax for Java-authored facade
-                    // shims, where there is no Kotlin receiver metadata.
-                    if info.isKotlinFileFacade == nil, method.kotlinFunction == nil,
-                       kotlinFunction(method) == nil, let receiver = method.parameters.first,
-                       case .reference = receiver, receiver.referenceName?.hasPrefix("[") != true {
-                        let rest = method.parameters.dropFirst().enumerated().map {
-                            "p\($0.offset): " + kotlinType($0.element)
-                        }.joined(separator: ", ")
-                        source += "external fun \(kotlinType(receiver)).`\(method.name)`(\(rest)): \(kotlinType(method.result))\n"
-                    }
+
                 }
                 for field in info.fields {
                     if let name = info.kotlinTopLevelConstants[field.name],
@@ -2762,7 +2741,7 @@ final class JVMClasspathIndex {
             let short = parts.last!
             if !name.contains("$") {
                 lazyTopLevelByPackage[package, default: []].append((short, name))
-                if let info = classes[name], info.isKotlinFileFacade ?? (short.hasSuffix("Kt") && !info.isAnnotation) {
+                if let info = classes[name], info.isKotlinFileFacade == true {
                     for method in info.methods where method.isStatic && isExposed(method) {
                         lazyTopLevelFunctionsByPackage[package, default: []].append((method.sourceName, name))
                     }
