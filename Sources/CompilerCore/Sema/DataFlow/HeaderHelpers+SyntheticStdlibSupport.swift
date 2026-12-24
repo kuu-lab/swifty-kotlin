@@ -489,11 +489,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        _ = ensureSyntheticDurationUnitEnumClass(
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
         let durationSymbol = ensureClassSymbol(
             named: "Duration",
             in: kotlinTimePkg,
@@ -505,37 +500,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-    }
-
-    private func ensureSyntheticDurationUnitEnumClass(
-        in packageFQName: [InternedString],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> SymbolID {
-        let enumName = interner.intern("DurationUnit")
-        let enumFQName = packageFQName + [enumName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: enumFQName) {
-            enumSymbol = existing
-            if let packageSymbol = symbols.lookup(fqName: packageFQName), packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: existing)
-            }
-        } else {
-            let symbol = symbols.define(
-                kind: .enumClass,
-                name: enumName,
-                fqName: enumFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let packageSymbol = symbols.lookup(fqName: packageFQName), packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: symbol)
-            }
-            enumSymbol = symbol
-        }
-
-        return enumSymbol
     }
 
     private func ensureDurationPackageHierarchy(

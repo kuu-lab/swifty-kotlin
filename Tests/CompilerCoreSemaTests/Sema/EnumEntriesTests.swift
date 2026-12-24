@@ -34,6 +34,10 @@ struct EnumEntriesSourceMigrationTests {
             let enumType = sema.types.make(.classType(ClassType(
                 classSymbol: enumSymbol, args: [], nullability: .nonNull
             )))
+            if name == ["kotlin", "time", "DurationUnit"] {
+                #expect(sema.symbols.isSourceBackedSymbol(enumSymbol))
+                #expect(!sema.symbols.isSyntheticStubSymbol(enumSymbol))
+            }
             let propertyName = package.map(interner.intern) + [interner.intern("entries")]
             let property = try #require(sema.symbols.lookupAll(fqName: propertyName).first { symbol in
                 sema.symbols.symbol(symbol)?.kind == .property
@@ -51,6 +55,44 @@ struct EnumEntriesSourceMigrationTests {
             #expect(sema.symbols.isSourceBackedSymbol(getter))
             #expect(sema.symbols.externalLinkName(for: getter) == nil)
         }
+    }
+}
+
+@Suite
+struct DurationUnitSourceNominalTests {
+    @Test(arguments: [false, true])
+    func onlyTheDeclaredDurationUnitResolvesThroughImport(bundled: Bool) throws {
+        let ctx = makeContextFromSource("""
+        import kotlin.time.DurationUnit
+        fun selected(): DurationUnit = DurationUnit.SECONDS
+        """)
+        let sourcePath = "__bundled_kotlin/time/DurationUnit.kt"
+        if bundled {
+            let source = try #require(BundledStdlib.collectBundledStdlibSources().first { $0.path == sourcePath })
+            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        }
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError == !bundled)
+        let sema = try #require(ctx.sema)
+        let pkg = ["kotlin", "time"].map(ctx.interner.intern)
+        let unitName = pkg + [ctx.interner.intern("DurationUnit")]
+        if bundled {
+            let declarations = sema.symbols.lookupAll(fqName: unitName)
+            try #require(declarations.count == 1)
+            let nominal = declarations[0]
+            let info = try #require(sema.symbols.symbol(nominal))
+            #expect(info.kind == .enumClass)
+            #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+            #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == sourcePath)
+        } else {
+            #expect(sema.symbols.lookupNominal(fqName: unitName) == nil)
+        }
+        // Other actual compiler bootstrap contracts are intentionally unchanged.
+        for name in ["Duration", "Instant"] {
+            #expect(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]) != nil)
+        }
+        let duration = try #require(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern("Duration")]))
+        #expect(sema.symbols.companionObjectSymbol(for: duration) != nil)
     }
 }
 
