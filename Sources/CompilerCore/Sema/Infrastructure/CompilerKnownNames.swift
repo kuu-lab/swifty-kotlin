@@ -1705,7 +1705,6 @@ package struct KnownCompilerNames {
             "mapKeysTo",
             "mapValuesTo",
             "onEachIndexed",
-            "requireNoNulls",
             "sumOf",
             "sumBy",
             "sumByDouble",
