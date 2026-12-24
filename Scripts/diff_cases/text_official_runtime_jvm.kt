@@ -420,6 +420,37 @@ private fun caseKotlinStringInternUsesJDKMethod() {
     checkTextOfficial("already".intern() === "already", "true")
 }
 
+private var templateTrace = ""
+private class TemplateRender {
+    override fun toString(): String {
+        templateTrace += "render;"
+        return "head"
+    }
+}
+private fun templatePart(): String {
+    templateTrace += "part;"
+    return "tail"
+}
+private fun renderTemplateTry(shouldThrow: Boolean): String {
+    return "prefix:${TemplateRender()}:${try {
+        templateTrace += "try;"
+        if (shouldThrow) throw IllegalStateException("ordinary")
+        "normal"
+    } catch (problem: IllegalStateException) {
+        templateTrace += "catch;"
+        "caught"
+    } finally {
+        templateTrace += "finally;"
+    }}:${templatePart()}"
+}
+private fun caseTemplateTryPreservesPrefixAndEvaluationOrder() {
+    println(renderTemplateTry(true))
+    println(templateTrace)
+    templateTrace = ""
+    println(renderTemplateTry(false))
+    println(templateTrace)
+}
+
 private fun caseDeclaredCharSequenceLastIndex() {
     val sequence: CharSequence = StringBuilder("a😀")
     println("[char_sequence_last_index] " + sequence.lastIndex + ":" + "".lastIndex)
@@ -500,12 +531,35 @@ private fun caseM11CharSequenceTransitiveSourceImplementationDispatch() {
     observeCharSequenceOfficial(word.length(2))
 }
 
+private fun selectedLocalMin(source: CharSequence, order: Comparator<Char>): Char {
+    fun CharSequence.minWith(comparator: Comparator<Char>): Char = 'z'
+    return source.minWith(order)
+}
+
+private fun caseCharSequenceComparatorMinimum() {
+    val narrow = Comparator<Char> { a, b -> b.compareTo(a) }
+    val wide = Comparator<Any> { a, b -> (a as Char).code.compareTo((b as Char).code) }
+    val source: CharSequence = "cab"
+    val empty: CharSequence = ""
+    val absent: CharSequence? = null
+    println(source.minWith(narrow))
+    println(source.minWithOrNull(wide))
+    println("cab".minWith(wide))
+    println(empty.minWithOrNull(narrow))
+    println(absent?.minWith(wide))
+    println(selectedLocalMin(source, narrow))
+}
+
 fun main() {
     caseDeclaredCharSequenceLastIndex()
     println("[char_sequence_range_slices]")
     caseCharSequenceRangeSlices()
+    println("[templateTryPreservesPrefixAndEvaluationOrder]")
+    caseTemplateTryPreservesPrefixAndEvaluationOrder()
     println("[stringComparisonThroughAlias]")
     caseStringComparisonThroughAlias()
+    println("[char_sequence_comparator_minimum]")
+    caseCharSequenceComparatorMinimum()
     println("[m19BuilderAndInlineText]")
     m19TextOutput.clear()
     caseM19BuilderAndInlineText()

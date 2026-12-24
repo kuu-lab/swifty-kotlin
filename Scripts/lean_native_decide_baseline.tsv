@@ -4,4 +4,3 @@
 # entry is a policy exception and must be reviewed separately; the check does not
 # infer reviewer approval or compare against Git history.
 JVMMetadataContract.lean	2
-StringLiteralToTemplate.lean	3
