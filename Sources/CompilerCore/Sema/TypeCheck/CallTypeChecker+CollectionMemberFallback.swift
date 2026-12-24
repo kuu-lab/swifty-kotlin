@@ -379,7 +379,6 @@ extension CallTypeChecker {
         }
 
         if memberName == knownNames.getValue
-            || memberName == knownNames.getOrDefault
             || memberName == knownNames.getOrPut
             || (memberName == knownNames.getOrElse && isMapReceiver)
         {
