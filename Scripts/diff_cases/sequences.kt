@@ -3262,6 +3262,13 @@ private fun caseSequencePredicateIndexTraversal() {
 }
 
 private fun caseEdgeSequenceTerminalOps() {
+    println("[sequence_signed_aggregate_boundaries]")
+    println(sequenceOf(1, 2, 3, 4).sum())
+    println(emptySequence<Int>().sum())
+    println(sequenceOf(Int.MAX_VALUE, 1).sum())
+    println(sequenceOf(Int.MAX_VALUE, Int.MAX_VALUE).average())
+    println(emptySequence<Int>().average().isNaN())
+
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
     println(seq.count())

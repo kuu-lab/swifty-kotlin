@@ -471,8 +471,6 @@ public extension RuntimeABISpec {
         sequenceElementAtOrNullSpec,
         sequenceABI.th("kk_sequence_elementAt", "seqRaw index outThrown"),
         sequenceABI.th("kk_sequence_elementAtOrElse", "seqRaw index fnPtr closureRaw outThrown"),
-        sequenceABI.th("kk_sequence_sum", "seqRaw"),
-        sequenceABI.th("kk_sequence_average", "seqRaw"),
         sequenceABI.th("kk_sequence_toMutableList", "seqRaw"),
         sequenceABI.nt("kk_sequence_toMutableSet", "seqRaw"),
         sequenceABI.nt("kk_sequence_toHashSet", "seqRaw"),
