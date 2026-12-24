@@ -110,6 +110,7 @@ final class WasmModuleContext {
     var notes: [String] = []
     var clockTimeGetImport: Int?
     var randomGetImport: Int?
+    var fdCloseImport: Int?
     var typeEdgeEpochGlobal = -1
 
     init(kir: KIRModule, interner: StringInterner, symbols: SymbolTable?, types: TypeSystem?, isWASI: Bool) {
@@ -1142,7 +1143,8 @@ final class WasmModuleContext {
         }
         let clockNames = Set(WasmRuntimeHelpers.wasiClockBridgeArities.keys)
         let randomName = WasmRuntimeHelpers.wasiRandomSeedBridge
-        let used = usedRuntimeBridges(in: clockNames.union([randomName]))
+        let closeName = WasmRuntimeHelpers.wasiCloseBridge
+        let used = usedRuntimeBridges(in: clockNames.union([randomName, closeName]))
         if !used.isDisjoint(with: clockNames) {
             clockTimeGetImport = module.addImportFunction(
                 module: "wasi_snapshot_preview1",
@@ -1155,6 +1157,13 @@ final class WasmModuleContext {
                 module: "wasi_snapshot_preview1",
                 name: "random_get",
                 type: WasmFuncType(params: [.i32, .i32], results: [.i32])
+            )
+        }
+        if used.contains(closeName) {
+            fdCloseImport = module.addImportFunction(
+                module: "wasi_snapshot_preview1",
+                name: "fd_close",
+                type: WasmFuncType(params: [.i32], results: [.i32])
             )
         }
     }
@@ -1201,6 +1210,11 @@ final class WasmModuleContext {
         }
         if name == WasmRuntimeHelpers.wasiRandomSeedBridge,
            randomGetImport == nil || argumentCount != 0
+        {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
+        if name == WasmRuntimeHelpers.wasiCloseBridge,
+           fdCloseImport == nil || argumentCount != 1
         {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
