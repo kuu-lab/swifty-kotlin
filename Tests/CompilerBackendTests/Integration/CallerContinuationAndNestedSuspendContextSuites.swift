@@ -73,7 +73,3 @@ struct NestedInitLambdaCaptureTests {
         )
     }
 }
-
-@Suite(.serialized)
-struct KUU3286SuspendExtensionMultipleContextTests {
-}

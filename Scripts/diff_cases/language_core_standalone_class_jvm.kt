@@ -2029,7 +2029,16 @@ private fun caseCharPropertyNamesPreserveUserExtensionInvocations() {
 @StandaloneScopeExampleExperimental fun standaloneScopeChecked(): Int = 42
 private fun caseFileOptInEnablesExperimentalCalls() { println(standaloneScopeChecked()) }
 
+class Optional<T>
+
+fun standaloneJdkFirst(stream: java.util.stream.Stream<String>): java.util.Optional<String> = stream.findFirst()
+private fun caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional() {
+    println("ok")
+}
+
 fun main() {
+    println("[stream_find_first_uses_java_optional_when_user_declares_optional]")
+    caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional()
     println("[char_property_names_preserve_user_extension_invocations]")
     caseCharPropertyNamesPreserveUserExtensionInvocations()
     println("[file_opt_in_enables_experimental_calls]")

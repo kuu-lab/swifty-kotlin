@@ -42,11 +42,6 @@ public inline fun <T> Array<out T>.firstOrNull(predicate: (T) -> Boolean): T? {
 
 public fun <T> Array<out T>.lastOrNull(): T? = getOrNull(size - 1)
 
-public inline fun CharArray.any(predicate: (Char) -> Boolean): Boolean {
-    for (element in this) if (predicate(element)) return true
-    return false
-}
-
 @JvmName("minOrThrow")
 public fun FloatArray.min(): Float {
     var result = firstOrNull() ?: throw NoSuchElementException()

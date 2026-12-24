@@ -10,6 +10,30 @@ import Testing
 /// naturalOrder() / reverseOrder(), nullsFirst() / nullsLast() wrapping.
 @Suite
 struct ComparatorOverloadResolutionTests {
+    @Test func userComparatorLookalikeNamesUseOrdinaryResolution() throws {
+        let ctx = try semaContext(from: """
+        package custom
+        fun compareBy(selector: (Int) -> Int): Int = selector(1)
+        fun compareByDescending(selector: (Int) -> Int): Int = selector(2)
+        fun test(): Int = compareBy { it } + compareByDescending { it }
+        """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        for name in [names.compareBy, names.compareByDescending] {
+            let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+                guard case let .call(callee, _, _, _) = expr,
+                      case let .nameRef(calleeName, _) = ast.arena.expr(callee)
+                else { return false }
+                return calleeName == name
+            })
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName == [ctx.interner.intern("custom"), name])
+            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        }
+    }
+
 
     // MARK: - Helpers
 
@@ -721,6 +745,49 @@ struct ComparatorOverloadResolutionTests {
             }
             #expect(type.classSymbol == rowType)
         }
+    }
+
+    @Test func arraySortedWithUsesTheDeclaredComparatorAndUserOverload() throws {
+        let source = """
+        class ArraySortedWithRow(val rank: Int)
+
+        fun Array<ArraySortedWithRow>.sortedWith(label: String): String = label
+
+        fun sample(rows: Array<ArraySortedWithRow>, ascending: Boolean): List<ArraySortedWithRow> {
+            val label: String = rows.sortedWith("user")
+            return rows.sortedWith(
+                if (ascending) compareBy { it.rank } else compareByDescending { it.rank }
+            )
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let name = ctx.interner.intern("sortedWith")
+        let conditionalCall = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .memberCall(_, callee, _, args, _) = expr,
+                  callee == name, let argument = args.first
+            else { return false }
+            if case .ifExpr = ast.arena.expr(argument.expr) { return true }
+            return false
+        })
+        let bundledCallee = try #require(sema.bindings.callBindings[conditionalCall]?.chosenCallee)
+        let collections = [ctx.interner.intern("kotlin"), ctx.interner.intern("collections"), name]
+        #expect(sema.symbols.symbol(bundledCallee)?.fqName == collections)
+        #expect(sema.symbols.isSourceBackedSymbol(bundledCallee))
+
+        let stringCall = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .memberCall(_, callee, _, args, _) = expr,
+                  callee == name, let argument = args.first
+            else { return false }
+            if case .stringLiteral = ast.arena.expr(argument.expr) { return true }
+            return false
+        })
+        let userCallee = try #require(sema.bindings.callBindings[stringCall]?.chosenCallee)
+        #expect(sema.symbols.symbol(userCallee)?.fqName == [name])
+        #expect(sema.bindings.exprType(for: stringCall) == sema.types.stringType)
     }
 
     @Test func compareValuesByTrailingSelectorInfersInputFromComparedValues() throws {

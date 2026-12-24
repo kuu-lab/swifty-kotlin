@@ -300,8 +300,6 @@ extension CollectionLiteralLoweringSupport {
         operation = .zip
     } else if callee == lookup.zipWithNextName {
         operation = .zipWithNext
-    } else if callee == lookup.unzipName {
-        operation = .unzip
     } else {
         operation = nil
     }
@@ -352,7 +350,6 @@ extension CollectionLiteralLoweringSupport {
     switch rewritePlan.rewrite {
     case .zip: bridge = lookup.kkListZipBridgeName
     case .zipTransform: bridge = lookup.kkListZipTransformBridgeName
-    case .unzip: bridge = lookup.kkListUnzipName
     case .zipWithNext: bridge = lookup.kkListZipWithNextBridgeName
     case .zipWithNextTransform: bridge = lookup.kkListZipWithNextTransformBridgeName
     case .none: return false
