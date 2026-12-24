@@ -12,12 +12,21 @@
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
 | `diff_kotlinc.sh` | ✓ | Compare `kswiftc` E2E behavior with the real `kotlinc` oracle over compact domain suites |
-| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically |
+| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically; optional bounded workers via `KSWIFTK_SCRIPT_TEST_JOBS` |
 | `merge_lean_domains.py` | – | Plan Lean module consolidation by domain; manual maintenance only |
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
 | `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, compiler-cache flags, Testing plugin paths |
 | `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
+
+## Script regression concurrency
+
+`bash Scripts/test_all.sh` runs scripts serially by default, streaming their
+output. To use bounded parallel batches for independently isolated regression
+scripts, run `KSWIFTK_SCRIPT_TEST_JOBS=4 bash Scripts/test_all.sh`. Parallel
+output is buffered per script and printed in discovery order, and every failure
+still contributes to the final summary and nonzero exit status. CI keeps the
+serial default until measured runner capacity justifies changing it.
 
 ## Manual Lean domain consolidation
 

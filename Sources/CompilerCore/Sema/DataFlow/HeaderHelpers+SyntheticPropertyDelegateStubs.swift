@@ -68,12 +68,6 @@ extension DataFlowSemaPhase {
         let kotlinReflectPkg = ensurePackage(
             path: ["kotlin", "reflect"], symbols: symbols, interner: interner
         )
-        registerAssociatedObjectKeyAnnotation(
-            kotlinReflectPkg: kotlinReflectPkg,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
         if !bundledIndex.contains(
             ownerFQName: kotlinReflectPkg + [interner.intern("KClass")],
             name: interner.intern("findAssociatedObject"),
@@ -1389,71 +1383,6 @@ extension DataFlowSemaPhase {
         symbols.setExternalLinkName(externalLinkName, for: propertySymbol)
     }
 
-
-    private func registerAssociatedObjectKeyAnnotation(
-        kotlinReflectPkg: [InternedString],
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let symbol = ensureAnnotationClassSymbol(
-            named: "AssociatedObjectKey", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-        let annotationType = types.make(.classType(ClassType(
-            classSymbol: symbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let constructorName = interner.intern("<init>")
-        let annotationFQName = symbols.symbol(symbol)?.fqName
-            ?? (kotlinReflectPkg + [interner.intern("AssociatedObjectKey")])
-        let constructorFQName = annotationFQName + [constructorName]
-        if symbols.lookupAll(fqName: constructorFQName).isEmpty,
-           !symbols.isSourceBackedSymbol(symbol) {
-            let constructor = symbols.define(
-                kind: .constructor,
-                name: constructorName,
-                fqName: constructorFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(symbol, for: constructor)
-            symbols.setFunctionSignature(FunctionSignature(
-                parameterTypes: [],
-                returnType: annotationType
-            ), for: constructor)
-        }
-        let targetRecord = MetadataAnnotationRecord(
-            annotationFQName: "kotlin.annotation.Target",
-            arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
-        )
-        let experimentalRecord = MetadataAnnotationRecord(
-            annotationFQName: "kotlin.reflect.ExperimentalAssociatedObjects"
-        )
-        let retentionRecord = MetadataAnnotationRecord(
-            annotationFQName: "kotlin.annotation.Retention",
-            arguments: ["AnnotationRetention.BINARY"]
-        )
-        if symbols.deferUntilAfterImportedShellMaterializes(symbol, work: { [self] in
-            registerAssociatedObjectKeyAnnotation(
-                kotlinReflectPkg: kotlinReflectPkg,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        }) {
-            return
-        }
-        var annotations = symbols.annotations(for: symbol)
-        for record in [experimentalRecord, retentionRecord, targetRecord] {
-            // swiftlint:disable:next for_where
-            if !annotations.contains(record) {
-                annotations.append(record)
-            }
-        }
-        symbols.setAnnotations(annotations, for: symbol)
-    }
 
     private func registerFindAssociatedObjectFunction(
         kotlinReflectPkg: [InternedString],
