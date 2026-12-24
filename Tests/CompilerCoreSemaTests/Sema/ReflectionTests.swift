@@ -121,9 +121,8 @@ struct ReflectFindAnnotationTests {
 /// source declaration (`Stdlib/kotlin/reflect/AssociatedObjects.kt`); the
 /// compiler expands supported call sites to `__kk_kclass_find_associated_object`
 /// via CallLowerer+KClassReflectMemberCalls.swift, so the decl carries no
-/// external link name (mirroring the enumValues intrinsic). The synthetic stub
-/// registered by `registerSyntheticPropertyInterfaceStubs` remains only as a
-/// fallback for compilations without the stdlib.
+/// external link name (mirroring the enumValues intrinsic). Bare compilation
+/// retains KClass but no longer invents the Native associated-object API.
 @Suite
 struct ReflectFindAssociatedObjectTests {
     @Test func userExtensionHasPriorityOverTheAssociatedObjectIntrinsic() throws {
@@ -183,6 +182,9 @@ struct ReflectFindAssociatedObjectTests {
 
             @OptIn(ExperimentalAssociatedObjects::class)
             fun find(kclass: KClass<*>): Any? = kclass.findAssociatedObject<Binding>()
+
+            @OptIn(ExperimentalAssociatedObjects::class)
+            fun direct(): Any? = Int::class.findAssociatedObject<Binding>()
             """,
         ]
 
@@ -220,7 +222,8 @@ struct ReflectFindAssociatedObjectTests {
         }
         if case .classType(let classType) = sema.types.kind(of: receiverType),
            sema.symbols.symbol(classType.classSymbol)?.fqName == ["kotlin", "reflect", "KClass"].map({ ctx.interner.intern($0) }) {
-            // Expected receiver shape.
+            #expect(classType.args == [.star])
+            #expect(sema.types.isSubtype(sema.types.makeKClassType(argument: sema.types.intType), receiverType))
         } else {
             Issue.record(Comment(rawValue: "Expected KClass receiver, got \(sema.types.renderType(receiverType))"))
         }
@@ -244,32 +247,19 @@ struct ReflectFindAssociatedObjectTests {
         #expect(sample2OptInDiagnostics.isEmpty, Comment(rawValue: "Expected @OptIn to satisfy findAssociatedObject usage, got: \(ctx.diagnostics.diagnostics)"))
     }
 
-    @Test func testFindAssociatedObjectSyntheticFallbackWithoutStdlib() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-        let path = tempDir.appendingPathComponent("input0.kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(
-            path: path,
-            contents: Data("""
-            package sample0
-
-            annotation class Smoke
-            """.utf8)
-        )
-        do {
-            try runSema(ctx)
-        } catch {
-            // Error diagnostics are asserted by each test.
-        }
-
+    @Test func bareModeKeepsKClassWithoutInventingAssociatedObjectLookup() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KClass
+        import kotlin.reflect.findAssociatedObject
+        annotation class Binding
+        fun keep(k: KClass<Int>): KClass<Int> = k
+        fun lookup(k: KClass<*>): Any? = k.findAssociatedObject<Binding>()
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let fqName = ["kotlin", "reflect", "findAssociatedObject"].map { ctx.interner.intern($0) }
-        let symbolID = try #require(sema.symbols.lookupAll(fqName: fqName).first)
-        let symbol = try #require(sema.symbols.symbol(symbolID))
-
-        #expect(symbol.kind == .function)
-        #expect(symbol.flags.contains(.synthetic))
+        #expect(ctx.symbol("kotlin.reflect.KClass") != nil)
+        let fqName = ["kotlin", "reflect", "findAssociatedObject"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+        #expect(ctx.errorDiagnostics.contains { $0.message.contains("findAssociatedObject") })
     }
 }
 
