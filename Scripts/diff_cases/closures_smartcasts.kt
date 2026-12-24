@@ -1616,7 +1616,79 @@ private fun caseMigratedGenericBoundaryReifiedNothing() { println(null.migratedG
 
 
 
+var events = ""
+var getters = 0
+class MigratedDirectExtensionHolder(var seed: Int)
+val MigratedDirectExtensionHolder.callback: () -> Int
+    get() { getters++; return { seed } }
+val MigratedDirectExtensionHolder.add: (Int) -> Int
+    get() { events += "getter;"; return { value -> seed + value } }
+val MigratedDirectExtensionHolder.action: String.() -> Int
+    get() = { seed + length }
+val MigratedDirectExtensionHolder.runCallback: ((Int) -> Int) -> Int
+    get() = { transform -> transform(seed) }
+class MigratedDirectExtensionBox<T>(val value: T) {
+    val String.read: () -> T get() = { value }
+    fun readValue(): T = "".read()
+}
+class Member {
+    val callback: () -> Int = { 20 }
+}
+val Member.callback: () -> Int get() = { 9 }
+class Method {
+    fun callback(): Int = 99
+}
+val Method.callback: () -> Int get() = { 7 }
+class Overloaded { fun callback(value: Int): Int = value }
+val Overloaded.callback: () -> Int get() = { 7 }
+open class Base {
+    open val Int.callback: () -> Int get() = { this + 10 }
+    fun use(): Int = 2.callback()
+}
+class Derived : Base() {
+    override val Int.callback: () -> Int get() = { this + 20 }
+}
+interface MigratedDirectExtensionProvider {
+    val Int.callback: () -> Int
+    fun use(): Int = 2.callback()
+}
+class Concrete : MigratedDirectExtensionProvider {
+    override val Int.callback: () -> Int get() = { this + 20 }
+}
+fun doubled(value: Int): Int = value * 2
+fun receiver(): MigratedDirectExtensionHolder { events += "receiver;"; return MigratedDirectExtensionHolder(4) }
+fun argument(): Int { events += "arg;"; return 5 }
+private fun caseMigratedDirectExtensionCallback() {
+    val holder = MigratedDirectExtensionHolder(7)
+    println(holder.callback())
+    holder.seed = 8
+    println(holder.callback())
+    println("getters:$getters")
+    println(receiver().add(argument()))
+    println(events)
+    println(holder.action("abc"))
+    println(holder.runCallback { it * 2 })
+    println(holder.runCallback(::doubled))
+    println(MigratedDirectExtensionBox("typed").readValue())
+    println(MigratedDirectExtensionBox(42).readValue())
+    println(Member().callback())
+    println(Method().callback())
+    println(Overloaded().callback())
+    println(Derived().use())
+    println(Concrete().use())
+    val absent: MigratedDirectExtensionHolder? = null
+    events = ""
+    println(absent?.add(argument()))
+    println("absent:$events")
+    val present: MigratedDirectExtensionHolder? = holder
+    println(present?.action("xy"))
+    println(present?.callback())
+}
+
+
 fun main() {
+    println("[migrated_direct_extension_callback]")
+    caseMigratedDirectExtensionCallback()
     println("[genericBoundary_nullable]")
     caseMigratedGenericBoundaryNullable()
     println("[genericBoundary_owner]")

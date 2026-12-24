@@ -1291,8 +1291,7 @@ extension CallLowerer {
             )
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
-            // is a narrow Sema-set flag (only a handful of HOF names opt in via
-            // markDeferredCollectionHOFLambdaIfNeeded), not a general "is this
+            // is a narrow Sema-set flag for collection HOFs, not a general "is this
             // syntactically a lambda" check. loweredMemberCalleeName's dispatch
             // key must be computed the same way here as in the regular
             // (non-safe) path, or it can resolve to a mismatched runtime entry

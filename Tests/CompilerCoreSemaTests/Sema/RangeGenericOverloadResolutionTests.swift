@@ -29,4 +29,37 @@ struct RangeGenericOverloadResolutionTests {
         #expect(binding.parameterMapping == [0: 0])
         #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
     }
+
+    @Test
+    func infersNamedAccumulatorBeforeContextualizingTheCallback() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange
+            fun <R> IntRange.fold(initial: R, operation: (R, Int) -> R): R = initial
+            """,
+            """
+            private fun add(acc: Int, next: Int): Int = acc + next
+            fun reordered(range: IntRange): Int =
+                range.fold(operation = { acc, next -> acc + next }, initial = 1)
+            fun withReference(range: IntRange): Int =
+                range.fold(operation = ::add, initial = 1)
+            """,
+        ])
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let name = ctx.interner.intern("fold")
+        let calls = ast.arena.exprs.indices.filter {
+            if case let .memberCall(_, callee, _, _, _) = ast.arena.exprs[$0] { return callee == name }
+            return false
+        }
+        #expect(calls.count == 2)
+        for index in calls {
+            let call = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 1, 1: 0])
+            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        }
+    }
 }

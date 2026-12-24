@@ -25,7 +25,6 @@ extension CallTypeChecker {
             safeCall: safeCall
         )
 
-        markDeferredCollectionHOFLambdaIfNeeded(request)
 
         if let result = tryInferMemberCallWithoutReceiverSpecials(request, locals: &locals) {
             return enforceFunctionInvocationSyntax(request, result: result)
@@ -567,7 +566,19 @@ extension CallTypeChecker {
             return result
         }
 
-        return inferRegularMemberCall(request, receiverType: receiverType, locals: &locals)
+        // Safe access can make a nullable type parameter's bounds usable as
+        // receivers. Match the bounds used by the ordinary scoped probe.
+        var declaredReceiver = receiverType
+        if request.safeCall, request.args.isEmpty,
+           case .typeParam = request.sema.types.kind(of: receiverType),
+           hasApplicableScopedCollectionExtension(
+               callID: request.id, named: request.calleeName, args: request.args, receiverType: receiverType,
+               safeCall: true, ctx: request.ctx, locals: locals,
+               requiresUpperBoundReceiver: true
+           ) {
+            declaredReceiver = nonNullReceiverBoundsForCall(receiverType, sema: request.sema)
+        }
+        return inferRegularMemberCall(request, receiverType: declaredReceiver, locals: &locals)
     }
 
     private func realMemberOwners(

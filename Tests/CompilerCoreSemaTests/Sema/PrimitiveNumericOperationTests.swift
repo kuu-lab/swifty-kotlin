@@ -150,6 +150,18 @@ struct PrimitiveBitFunctionTypeTests {
         #expect(compilerMember.intersection([.importedCompiledKotlinBody, .importedWithoutKotlinBody, .requiresLexicalExtensionScope]).isEmpty)
     }
 
+    @Test(arguments: ["Int", "Long", "UInt", "ULong", "UByte", "UShort"])
+    func implicitIntegralInverseBindsThePrimitiveMember(primitive: String) throws {
+        let context = try semaContext(from: """
+        fun \(primitive).probe(): \(primitive) = inv()
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "inv", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, "inv"])
+    }
+
     @Test
     func testUnsignedRotationsPreserveReceiverType() throws {
         let source = """

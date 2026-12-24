@@ -36,27 +36,6 @@ public inline fun <K, V> Map<K, V>.forEach(action: (K, V) -> Unit) {
     }
 }
 
-public inline fun <K, V> Map<K, V>.any(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
-    for (entry in this.entries) {
-        if (predicate(entry)) return true
-    }
-    return false
-}
-
-public inline fun <K, V> Map<K, V>.all(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
-    for (entry in this.entries) {
-        if (!predicate(entry)) return false
-    }
-    return true
-}
-
-public inline fun <K, V> Map<K, V>.none(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
-    for (entry in this.entries) {
-        if (predicate(entry)) return false
-    }
-    return true
-}
-
 public inline fun <K, V, R> Map<out K, V>.map(transform: (Map.Entry<K, V>) -> R): List<R> {
     val result = mutableListOf<R>()
     for (entry in this.entries) {
