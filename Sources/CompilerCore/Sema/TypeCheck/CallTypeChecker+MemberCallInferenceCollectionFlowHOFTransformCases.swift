@@ -7,7 +7,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
              knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.onEach,
-             knownNames.requireNoNulls, knownNames.asSequence,
+             knownNames.requireNoNulls,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
             if calleeName == knownNames.requireNoNulls, !args.isEmpty {
                 // The early requireNoNulls route only implements the receiver-only operation.
@@ -36,14 +36,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = sema.types.anyType
                     }
-                case knownNames.asSequence:
-                    resultType = makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: collectionElementType
-                    )
-                    _ = bindBundledAsSequenceSourceIfAvailable(typeArguments: [collectionElementType], locals: &locals)
                 case knownNames.sum:
                     // A type-parameter receiver still needs an applicable library overload.
                     if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
