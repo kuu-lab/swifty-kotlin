@@ -118,10 +118,12 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_list_modcount",
         "__kk_wasm_view_check",
         "__kk_list_get",
+        "__kk_enum_entries_get",
         "__kk_mutable_list_add", "__kk_wasm_mutable_list_add_storage",
         "__kk_mutable_list_add_at", "__kk_wasm_mutable_list_add_at_storage",
         "__kk_mutable_list_set", "__kk_wasm_mutable_list_set_storage",
         "__kk_mutable_list_addAll_checked", "__kk_wasm_mutable_list_add_all_storage",
+        "__kk_mutable_list_addAll_at", "__kk_wasm_mutable_list_add_all_at_storage",
         "__kk_mutable_list_removeAt", "__kk_wasm_mutable_list_remove_at_storage",
         "__kk_mutable_list_clear_checked", "__kk_wasm_mutable_list_clear_storage",
         "__kk_list_to_list",
@@ -880,6 +882,11 @@ enum WasmRuntimeHelpers {
             extraLocals = 2
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_enum_entries_get":
+            extraLocals = 2
+            // EnumEntries shares the read-only list representation, and this
+            // entry point returns its existing boxed value without conversion.
+            emitListGetBody(&code, ctx: ctx, argumentCount: argumentCount, throwsIndexError: true)
         case "__kk_mutable_list_set":
             extraLocals = 1
             emitMutableContainerDispatch(
@@ -923,9 +930,21 @@ enum WasmRuntimeHelpers {
                 storageHelper: "__kk_wasm_mutable_list_add_all_storage", missingResult: 0,
                 unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
             )
-        case "__kk_wasm_mutable_list_add_all_storage":
+        case "__kk_mutable_list_addAll_at":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 5,
+                storageHelper: "__kk_wasm_mutable_list_add_all_at_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+                missingThrowable: "__kk_throwable_new"
+            )
+        case "__kk_wasm_mutable_list_add_all_storage", "__kk_wasm_mutable_list_add_all_at_storage":
             extraLocals = 8
-            emitMutableListAddAllBody(&code, ctx: ctx, argumentCount: argumentCount)
+            emitMutableListAddAllBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                indexed: name == "__kk_wasm_mutable_list_add_all_at_storage"
+            )
         case "__kk_mutable_list_removeAt":
             extraLocals = 1
             emitMutableContainerDispatch(
