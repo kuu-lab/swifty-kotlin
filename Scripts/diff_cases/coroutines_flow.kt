@@ -71,6 +71,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.fold
+import kotlinx.coroutines.flow.reduce
 
 private interface CallbackSuspendProbeCallbacks<T> {
     fun visit(action: (T) -> Unit)
@@ -1914,7 +1918,21 @@ private fun caseMigratedSuspendDelegation() {
     }
 }
 
+private fun caseFixtureCoroutinesFlowKsp499() = runBlocking {
+    val source = flow {
+        emit(1)
+        emit(2)
+        emit(3)
+    }
+    println(source.map { it * 2 }.toList())
+    println(source.filter { it % 2 == 1 }.first())
+    println(source.fold(0) { acc, value -> acc + value })
+    println(source.reduce { acc, value -> acc + value })
+}
+
 fun main() {
+    println("[coroutines_flow_ksp499]")
+    caseFixtureCoroutinesFlowKsp499()
     println("[migrated_bound_suspend_inline_reference]")
     caseMigratedBoundSuspendInlineReference()
     println("[migrated_suspend_delegation]")
