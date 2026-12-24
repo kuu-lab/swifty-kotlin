@@ -165,6 +165,7 @@ struct ABIMismatchRuntimeExportParityTests {
             "__kk_math_truncate", "__kk_math_acosh", "__kk_math_asinh", "__kk_math_atanh",
             "kk_op_dfloor_mod", "kk_op_ffloor_mod",
             "kk_char_toInt", "kk_char_toDouble", "kk_char_directionality",
+            "__kk_char_digit_value", "__kk_char_numeric_value", "kk_char_toIntOrNull",
         ]
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in names {
@@ -220,6 +221,30 @@ struct ABIMismatchRuntimeExportParityTests {
         }
         let advance = try RuntimeABISpec.testSchedulerAdvanceTimeBySpec.requireRegistration()
         #expect(advance.parameters.map(\.type) == [.intptr, .intptr])
+    }
+
+    @Test
+    func testCharCodeAndCaseReadersHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["kk_char_code", "__kk_char_is_uppercase", "__kk_char_is_lowercase"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+
+        // Checked indexing and invalid Char progression steps must still throw.
+        for name in ["kk_char_sequence_get", "__kk_char_progression_fromClosedRange"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            let specHasThrownResult = spec.parameters.contains(where: \.isThrownResult)
+            #expect(specHasThrownResult)
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        }
     }
 
     @Test
@@ -312,15 +337,6 @@ struct ABIMismatchRuntimeExportParityTests {
             RuntimeABISpec.charSequenceLengthSpec,
             // KSP-426: source-backed in ListSortingHOF.kt / ListExtremaHOF.kt;
             // retained only in RuntimeABISpec and test-only compatibility shims.
-            RuntimeABISpec.listMaxOfOrNullSpec,
-            RuntimeABISpec.listMaxOfWithSpec,
-            RuntimeABISpec.listMaxOfWithOrNullSpec,
-            RuntimeABISpec.listMinOfWithSpec,
-            RuntimeABISpec.listMinOfWithOrNullSpec,
-            RuntimeABISpec.listMaxWithSpec,
-            RuntimeABISpec.listMaxWithOrNullSpec,
-            RuntimeABISpec.listMinWithSpec,
-            RuntimeABISpec.listMinWithOrNullSpec,
             RuntimeABISpec.listSortedBySpec,
             // KSP-445: Sequence reduce-indexed compatibility specs.
             RuntimeABISpec.sequenceReduceIndexedSpec,

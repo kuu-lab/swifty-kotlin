@@ -145,6 +145,30 @@ extension CallTypeChecker {
                 )))
             }
         }
+        // This receiver-only fallback must narrow the element before generic
+        // catalog result inference, which otherwise retains the nullable argument.
+        if memberName == knownNames.requireNoNulls, args.isEmpty {
+            let elementType = sema.types.makeNonNullable(receiverElementType)
+            if isSequenceReceiver {
+                return makeSyntheticSequenceType(
+                    symbols: sema.symbols,
+                    types: sema.types,
+                    interner: interner,
+                    elementType: elementType
+                )
+            }
+            let owner = isListReceiver
+                ? knownNames.kotlinCollectionsListFQName
+                : knownNames.kotlinCollectionsIterableFQName
+            if let ownerSymbol = sema.symbols.lookupNominal(fqName: owner) {
+                return sema.types.make(.classType(ClassType(
+                    classSymbol: ownerSymbol,
+                    args: [isListReceiver ? .invariant(elementType) : .out(elementType)],
+                    nullability: .nonNull
+                )))
+            }
+        }
+
         if let surfaceSpec = stdlibSurfaceSpecForCollectionFallback(
             memberName: memberName,
             argCount: args.count,
@@ -234,25 +258,6 @@ extension CallTypeChecker {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.out(windowType)],
-                    nullability: .nonNull
-                )))
-            }
-        }
-
-        if memberName == knownNames.requireNoNulls {
-            let elementType = sema.types.makeNonNullable(receiverElementType)
-            if isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: elementType
-                )
-            }
-            if let iterableSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsIterableFQName) {
-                return sema.types.make(.classType(ClassType(
-                    classSymbol: iterableSymbol,
-                    args: [.out(elementType)],
                     nullability: .nonNull
                 )))
             }
@@ -374,7 +379,6 @@ extension CallTypeChecker {
         }
 
         if memberName == knownNames.getValue
-            || memberName == knownNames.getOrDefault
             || memberName == knownNames.getOrPut
             || (memberName == knownNames.getOrElse && isMapReceiver)
         {
@@ -463,36 +467,6 @@ extension CallTypeChecker {
             || memberName == knownNames.reduceIndexedOrNull
         {
             return sema.types.makeNullable(receiverElementType)
-        }
-
-        if memberName == knownNames.runningReduce
-            || memberName == knownNames.runningReduceIndexed,
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: listSymbol,
-                args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
-
-        if memberName == knownNames.scan
-            || memberName == knownNames.scanIndexed
-            || memberName == knownNames.runningFold
-            || memberName == knownNames.runningFoldIndexed,
-           let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first
-        {
-            let accumulatorType: TypeID
-            if args.count >= 1, let inferredInitType = sema.bindings.exprTypes[args[0].expr] {
-                accumulatorType = inferredInitType
-            } else {
-                accumulatorType = sema.types.anyType
-            }
-            return sema.types.make(.classType(ClassType(
-                classSymbol: listSymbol,
-                args: [.invariant(accumulatorType)],
-                nullability: .nonNull
-            )))
         }
 
         let listPreservingMembers = knownNames.listPreservingMembers
@@ -1096,36 +1070,12 @@ extension CallTypeChecker {
             return (argumentIndex: 0, expectedType: expectedType)
         }
 
-        if memberName == knownNames.scan
-            || memberName == knownNames.scanIndexed
-            || memberName == knownNames.runningFold
-            || memberName == knownNames.runningFoldIndexed, argCount == 2
-        {
-            let params: [TypeID] = if memberName == knownNames.scanIndexed
-                || memberName == knownNames.runningFoldIndexed
-            {
-                [sema.types.intType, sema.types.anyType, receiverElementType]
-            } else {
-                [sema.types.anyType, receiverElementType]
-            }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: params,
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.runningReduce
-            || memberName == knownNames.runningReduceIndexed
-            || memberName == knownNames.reduceRightIndexed
+        if memberName == knownNames.reduceRightIndexed
             || memberName == knownNames.reduceRightIndexedOrNull
             || memberName == knownNames.reduceRightOrNull
             || memberName == knownNames.reduceIndexedOrNull, argCount == 1
         {
-            let params: [TypeID] = if memberName == knownNames.runningReduceIndexed
-                || memberName == knownNames.reduceIndexedOrNull
+            let params: [TypeID] = if memberName == knownNames.reduceIndexedOrNull
                 || memberName == knownNames.reduceRightIndexed
                 || memberName == knownNames.reduceRightIndexedOrNull
             {

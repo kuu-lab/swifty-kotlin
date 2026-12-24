@@ -958,6 +958,31 @@ private fun caseEdgeSequenceRunningReduceIndexed() {
     println(empty)
 }
 
+private fun caseSequenceRunningReduceLaziness() {
+    var read = 0
+    var calls = 0
+    val source = sequenceOf(1, 2, 3).map { read++; it }
+    val reduced: Sequence<Number> = source.runningReduce(operation = { acc: Number, item: Int ->
+        calls++
+        acc.toDouble() + item
+    })
+    val first = reduced.iterator()
+    println("$read:$calls")
+    println(first.hasNext())
+    println(first.hasNext())
+    println("$read:$calls")
+    println(first.next())
+    println(first.next())
+    println("$read:$calls")
+    println(reduced.iterator().next())
+    println("$read:$calls")
+
+    val nullable: Sequence<Int?> = sequenceOf<Int?>(null, 2, 3).runningReduceIndexed(
+        operation = { index, acc, item -> (acc ?: 0) + (item ?: 0) + index }
+    )
+    println(nullable.toList())
+}
+
 private fun caseEdgeSequenceToCollectionEdgeCases() {
     val seq = sequenceOf(1, 2, 2, 3)
 
@@ -1606,6 +1631,27 @@ private fun caseEdgeSequenceRequireNoNullsEdgeCases() {
 private fun caseEdgeSequenceReversedEdgeCases() {
     println(sequenceOf(1, 2, 3, 4).toList().reversed())
     println(emptySequence<Int>().toList().reversed())
+}
+
+private fun caseSeededSequenceRunningFoldsAreLazy() {
+    var read = 0
+    var calls = 0
+    val source = sequenceOf(1, 2, 3).map { read++; it }
+    val scan = source.scan(operation = { acc: Int, item: Int -> calls++; acc + item }, initial = 10)
+    val iterator = scan.iterator()
+    println("$read:$calls")
+    println(iterator.hasNext())
+    println(iterator.next())
+    println("$read:$calls")
+    println(iterator.hasNext())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println("$read:$calls")
+    println(scan.iterator().next())
+    println("$read:$calls")
+    println(source.runningFoldIndexed(initial = 7) { i, acc, item -> i + acc + item }.take(3).toList())
+    println(emptySequence<Int>().scanIndexed(initial = 9) { i, acc, item -> i + acc + item }.toList())
+    println(sequenceOf(2, 3).runningFold(initial = null as Int?) { acc, item -> (acc ?: 0) + item }.toList())
 }
 
 private fun caseEdgeSequenceRunningFoldEdgeCases() {
@@ -2851,6 +2897,7 @@ fun main() {
     caseEdgeSourceSeqTerminalHof()
     println("[edge_sequence_running_reduce_indexed]")
     caseEdgeSequenceRunningReduceIndexed()
+    caseSequenceRunningReduceLaziness()
     println("[edge_sequence_to_collection_edge_cases]")
     caseEdgeSequenceToCollectionEdgeCases()
     println("[edge_sequence_flat_map_indexed_edge_cases]")
@@ -2933,6 +2980,7 @@ fun main() {
     caseEdgeSequenceReversedEdgeCases()
     println("[edge_sequence_running_fold_edge_cases]")
     caseEdgeSequenceRunningFoldEdgeCases()
+    caseSeededSequenceRunningFoldsAreLazy()
     println("[edge_sequence_first_not_null_of_or_null_edge_cases]")
     caseEdgeSequenceFirstNotNullOfOrNullEdgeCases()
     println("[edge_sequence_first_not_null_of]")

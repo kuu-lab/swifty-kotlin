@@ -199,7 +199,6 @@ private let collectionHOFABI = RuntimeABISectionBuilder("Collection")
 public extension RuntimeABISpec {
     static let listSortedBySpec = collectionHOFABI.th("kk_list_sortedBy", "listRaw fnPtr closureRaw outThrown")
 
-    static let listMaxOfOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxOfOrNull", "listRaw fnPtr closureRaw outThrown")
 
     static let collectionHOFFunctions: [RuntimeABIFunctionSpec] = [
         collectionHOFABI.th("kk_list_forEach", "listRaw fnPtr closureRaw outThrown"),
@@ -221,7 +220,6 @@ public extension RuntimeABISpec {
         collectionHOFABI.nt("__kk_list_as_reversed", "listRaw"),
         collectionHOFABI.nt("__kk_mutable_list_as_reversed", "listRaw"),
         collectionHOFABI.th("kk_list_random", "listRaw outThrown"), collectionHOFABI.nt("kk_list_randomOrNull", "listRaw"),
-        listMaxOfOrNullSpec,
         collectionHOFABI.nt("__kk_arraydeque_new"),
         collectionHOFABI.th("__kk_arraydeque_new_with_capacity", "capacity outThrown"),
         collectionHOFABI.nt("__kk_arraydeque_new_from_collection", "collectionRaw"),
@@ -704,8 +702,8 @@ public extension RuntimeABISpec {
         stringABI.nt("__kk_char_titlecase_code", "code"),
         stringABI.nt("__kk_char_uppercase_locale", "code localeRaw"),
         stringABI.nt("__kk_char_lowercase_locale", "code localeRaw"),
-        stringABI.th("__kk_char_digit_value", "code"),
-        stringABI.th("__kk_char_numeric_value", "code"),
+        stringABI.nt("__kk_char_digit_value", "code"),
+        stringABI.nt("__kk_char_numeric_value", "code"),
         stringABI.th("kk_char_isJavaIdentifierPart", "value"),
         stringABI.th("kk_char_isJavaIdentifierStart", "value"),
         stringABI.nt("kk_chararray_concatToString", "arrRaw"),
