@@ -1,11 +1,11 @@
 extension CallLowerer {
-    private static let closedRangeInterfaceMembers: [String: UInt8] = [
-        "start": 1,
-        "endInclusive": 2,
-        "endExclusive": 3,
-        "contains": 4,
-        "isEmpty": 5,
-        "lessThanOrEquals": 6,
+    private static let closedRangeInterfaceMembers: [String: (operation: UInt8, isProperty: Bool)] = [
+        "start": (1, true),
+        "endInclusive": (2, true),
+        "endExclusive": (3, true),
+        "contains": (4, false),
+        "isEmpty": (5, false),
+        "lessThanOrEquals": (6, false),
     ]
 
     func closedRangeInterfaceRuntimeName(
@@ -66,12 +66,17 @@ extension CallLowerer {
         let property = chosenCallee.flatMap(symbols.accessorOwnerProperty(for:))
             ?? (callee?.kind == .property ? chosenCallee : nil)
             ?? (calleeParent?.kind == .property ? calleeParentID : nil)
+        // A selected callable is not an endpoint property just because it
+        // shares its spelling. Unbound bootstrap property reads still bridge.
+        if member.isProperty, callee != nil, property == nil {
+            return nil
+        }
         let propertyOwner = property.flatMap(symbols.parentSymbol(for:)).flatMap(symbols.symbol)
         let runtimeRange = closedElement != nil && MemberRuntimeDispatch.rangeReceiverKind(
             receiverExpr: receiverExpr, receiverType: receiverType, sema: sema, interner: interner
         ) != nil
         let input = ClosedRangeInterfaceDispatchInput(
-            member: member,
+            member: member.operation,
             expressionRange: bindings.isRangeExpr(receiverExpr),
             symbolRange: receiverSymbol.map(bindings.isRangeSymbol) ?? false,
             openFloatingRange: bindings.isOpenFloatingPointRangeExpr(receiverExpr),

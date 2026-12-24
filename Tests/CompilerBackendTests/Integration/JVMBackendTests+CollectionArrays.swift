@@ -79,5 +79,37 @@ extension JVMBackendTests {
             }
         }
     }
+
+    @Test
+    func primitiveArrayToMutableListUsesPublicFacade() throws {
+        let runtime = try ownStdlibRuntime().path
+        try withWorkspace { root in
+            let source = """
+            fun convert(a: IntArray) = a.toMutableList()
+            fun convert(a: LongArray) = a.toMutableList()
+            fun convert(a: FloatArray) = a.toMutableList()
+            fun convert(a: DoubleArray) = a.toMutableList()
+            fun convert(a: BooleanArray) = a.toMutableList()
+            fun convert(a: CharArray) = a.toMutableList()
+            fun convert(a: ByteArray) = a.toMutableList()
+            fun convert(a: ShortArray) = a.toMutableList()
+            """
+            let (classes, code, diagnostics) = try m22Build(
+                root: root,
+                sources: [("Main.kt", source)],
+                name: "classes",
+                mode: .jvmClass,
+                classpath: [runtime]
+            )
+            try #require(code == 0, "\(diagnostics.map(\.message))")
+            let bytecode = try jvmTool("javap", ["-c", "-cp", classes.path, "MainKt"], root: root)
+            try #require(bytecode.exitCode == 0, "\(bytecode.stderr)")
+            for component in ["I", "J", "F", "D", "Z", "C", "B", "S"] {
+                #expect(bytecode.stdout.contains(
+                    "kotlin/collections/ArraysKt.toMutableList:([\(component))Ljava/util/List;"
+                ))
+            }
+        }
+    }
 }
 #endif
