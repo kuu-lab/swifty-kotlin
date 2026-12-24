@@ -7,7 +7,7 @@ import Testing
 import TestStdlibCache
 
 @Suite(.serialized)
-struct KUU2337AdjacentPrefixNotTests {
+struct AdjacentPrefixNotTests {
     private static let source = #"""
     // Pinned JetBrains Kotlin testData plus the KUU-2337 minimal reproduction.
     fun Long.id() = this
