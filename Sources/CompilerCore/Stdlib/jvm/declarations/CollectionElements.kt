@@ -4,39 +4,7 @@ package kotlin.collections
 public fun <T> Collection<T>.random(): T = null!!
 public fun <T> Collection<T>.random(random: kotlin.random.Random): T = null!!
 
-inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
-    for (element in this) if (predicate(element)) return element
-    return null
-}
 fun <T> List<T>.getOrNull(index: Int): T? = null!!
-inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
-    var last: T? = null
-    for (element in this) if (predicate(element)) last = element
-    return last
-}
-inline fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
-    var index = this.size - 1
-    while (index >= 0) {
-        val element = this[index]
-        if (predicate(element)) return element
-        index--
-    }
-    return null
-}
-inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? {
-    var last: T? = null
-    for (element in this) if (predicate(element)) last = element
-    return last
-}
-inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? {
-    var index = this.size - 1
-    while (index >= 0) {
-        val element = this[index]
-        if (predicate(element)) return element
-        index--
-    }
-    return null
-}
 // Inline predicate extensions need their real bodies for caller-side expansion.
 inline fun <T> Iterable<T>.single(predicate: (T) -> Boolean): T {
     var single: T? = null
