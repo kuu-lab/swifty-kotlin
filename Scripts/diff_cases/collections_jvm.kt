@@ -1829,6 +1829,36 @@ private fun casePrimitiveArrayScalarQuantifiers() {
     println(charArrayOf('x', 'y').any(predicate = { it == 'y' }))
 }
 
+private fun firstPositiveArrayRunningReduce(values: Array<Int>): Int {
+    values.runningReduce { acc, value -> if (value > 0) return value; acc }
+    return -1
+}
+
+private fun caseArrayRunningReductions() {
+    val values: Array<out String?> = arrayOf("a", null, "b")
+    val trace = mutableListOf<String?>()
+    println(values.runningReduce(operation = { acc, value -> trace.add(value); "$acc:$value" }))
+    println(trace)
+    val indexes = mutableListOf<String>()
+    println(values.runningReduceIndexed { index, acc, value -> indexes.add("$index:$value"); "$acc:$index:$value" })
+    println(indexes)
+    val empty = emptyArray<String>()
+    println(empty.runningReduce { _, _ -> error("unexpected") })
+    println(empty.runningReduceIndexed { _, _, _ -> error("unexpected") })
+    println(arrayOf("one").runningReduce { _, _ -> error("unexpected") })
+    println(arrayOf<String?>(null).runningReduceIndexed { _, _, _ -> error("unexpected") })
+    val mutable = arrayOf(1, 2, 3)
+    println(mutable.runningReduceIndexed { index, acc, value -> if (index == 1) mutable[2] = 9; acc + value })
+    println(mutable.toList())
+    val broad: List<Any> = arrayOf(1, 2).runningReduce<Any, Int> { acc, value -> "$acc:$value" }
+    println(broad)
+    trace.clear()
+    try {
+        values.runningReduce { acc, value -> trace.add(value); if (value == null) error("stop"); acc }
+    } catch (e: IllegalStateException) { println("$trace:${e.message}") }
+    println(firstPositiveArrayRunningReduce(arrayOf(-1, 4, 8)))
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 private fun casePrimitiveArrayCount() {
     val bytes = byteArrayOf(-128, 0, 127)
@@ -3248,6 +3278,8 @@ fun main() {
     casePrimitiveArrayScalarQuantifiers()
     println("[sized_array_copies]")
     caseSizedArrayCopies()
+    println("[array_running_reductions]")
+    caseArrayRunningReductions()
     println("[primitive_array_count]")
     casePrimitiveArrayCount()
     println("[array_single]")
