@@ -91,7 +91,8 @@ struct LoweringCodegenRegressionTests {
                 inputs: [path],
                 moduleName: "KxMiniExecutable",
                 emit: .executable,
-                outputPath: outputPath
+                outputPath: outputPath,
+                includeStdlib: true
             )
             try runToLowering(ctx)
             do {
