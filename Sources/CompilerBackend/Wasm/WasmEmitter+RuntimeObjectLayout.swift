@@ -124,6 +124,35 @@ extension WasmRuntimeHelpers {
         code.localGet(2)
     }
 
+    /// Copy storage words unchanged: a slot may hold an erased object or a
+    /// scalar word. The source is a valid array, so its length and element
+    /// byte count are bounded by an allocation already present in memory.
+    static func emitArrayCopyBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let count = 1, copy = 2
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.localTee(count)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.localSet(copy)
+
+        emitAddress(&code, baseLocal: copy, byteOffset: L.typeIDOffset)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Store(offset: 0)
+
+        code.localGet(copy)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(count)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(8)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryCopySubopcode)
+        code.u(0)
+        code.u(0)
+        code.localGet(copy)
+    }
+
     static func emitArrayGetInboundsBody(_ code: inout WasmCode) {
         code.localGet(0)
         code.op(WasmOpcode.i32WrapI64)
@@ -455,68 +484,165 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
+    private enum NominalEdge {
+        static let source: Int64 = 0
+        static let target: Int64 = 8
+        static let next: Int64 = 16
+        static let visitedEpoch: Int64 = 24
+        static let pendingNext: Int64 = 32
+        static let size: Int64 = 40
+    }
+
     static func emitRegisterTypeEdgeBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        code.i64Const(24)
+        code.i64Const(NominalEdge.size)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(2)
-        emitStoreAt(&code, baseLocal: 2, byteOffset: 0, valueLocal: 0)
-        emitStoreAt(&code, baseLocal: 2, byteOffset: 8, valueLocal: 1)
-        emitAddress(&code, baseLocal: 2, byteOffset: 16)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: NominalEdge.source, valueLocal: 0)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: NominalEdge.target, valueLocal: 1)
+        emitAddress(&code, baseLocal: 2, byteOffset: NominalEdge.next)
         code.globalGet(ctx.edgeHeadGlobal)
         code.i64Store(offset: 0)
+        emitStoreAtConst(&code, baseLocal: 2, byteOffset: NominalEdge.visitedEpoch, value: 0)
         code.localGet(2)
         code.globalSet(ctx.edgeHeadGlobal)
         code.i64Const(0)
     }
 
     static func emitIsAssignableBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        // Flat strings carry a storage tag instead of the nominal type ID
+        // used by ordinary objects. Their declared interfaces do not depend
+        // on a constructor adding object type edges.
         code.localGet(0)
-        code.localSet(2)
-        code.openLoop()
-        code.localGet(2)
+        code.i64Const(L.stringTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        for (index, nominalType) in ["kotlin.String", "kotlin.CharSequence", "kotlin.Comparable"].enumerated() {
+            code.localGet(1)
+            code.i64Const(stableNominalTypeID(nominalType))
+            code.op(WasmOpcode.i64Eq)
+            if index != 0 { code.op(WasmOpcode.i32Or) }
+        }
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
+        // Opaque floating range storage has fixed Kotlin interface edges.
+        // The low-level probes, not fabricated itables, handle member calls.
+        for (tags, interfaces) in [
+            ([L.closedDoubleRangeTypeID, L.closedFloatRangeTypeID],
+             ["kotlin.ranges.ClosedFloatingPointRange", "kotlin.ranges.ClosedRange"]),
+            ([L.openDoubleRangeTypeID, L.openFloatRangeTypeID],
+             ["kotlin.ranges.OpenEndRange"]),
+        ] {
+            for (index, tag) in tags.enumerated() {
+                code.localGet(0)
+                code.i64Const(tag)
+                code.op(WasmOpcode.i64Eq)
+                if index != 0 { code.op(WasmOpcode.i32Or) }
+            }
+            code.openIf()
+            for (index, nominalType) in interfaces.enumerated() {
+                code.localGet(1)
+                code.i64Const(stableNominalTypeID(nominalType))
+                code.op(WasmOpcode.i64Eq)
+                if index != 0 { code.op(WasmOpcode.i32Or) }
+            }
+            code.openIf()
+            code.i64Const(1)
+            code.op(WasmOpcode.return)
+            code.end()
+            code.end()
+        }
+        let pending = 2
+        let edge = 3
+        let current = 4
+        let epoch = 5
+        code.localGet(0)
         code.localGet(1)
         code.op(WasmOpcode.i64Eq)
         code.openIf()
         code.i64Const(1)
         code.op(WasmOpcode.return)
         code.end()
-        code.localGet(4)
+
+        // Scanning the whole set of outgoing edges keeps both superclass
+        // and interface branches. A per-query mark and intrusive worklist
+        // visit each edge at most once, even through diamond or cycle paths.
+        // The walk calls no user code, so a single query owns the scratch
+        // links for its duration; no Wasm call-stack or heap growth is needed.
+        code.globalGet(ctx.typeEdgeEpochGlobal)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
-        code.localTee(4)
-        code.i64Const(1024)
-        code.op(WasmOpcode.i64GeS)
+        code.localTee(epoch)
+        code.op(WasmOpcode.i64Eqz)
         code.openIf()
-        code.i64Const(0)
+        // Epoch zero is reserved for never-visited edges.
+        code.globalGet(ctx.edgeHeadGlobal)
+        code.localSet(edge)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(edge)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        emitStoreAtConst(&code, baseLocal: edge, byteOffset: NominalEdge.visitedEpoch, value: 0)
+        emitLoadAt(&code, baseLocal: edge, byteOffset: NominalEdge.next)
+        code.localSet(edge)
+        code.br(0)
+        code.end()
+        code.end()
+        code.i64Const(1)
+        code.localSet(epoch)
+        code.end()
+        code.localGet(epoch)
+        code.globalSet(ctx.typeEdgeEpochGlobal)
+
+        code.localGet(0)
+        code.localSet(current)
+        code.openLoop()
+        code.globalGet(ctx.edgeHeadGlobal)
+        code.localSet(edge)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(edge)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        emitLoadAt(&code, baseLocal: edge, byteOffset: NominalEdge.source)
+        code.localGet(current)
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: edge, byteOffset: NominalEdge.visitedEpoch)
+        code.localGet(epoch)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitStoreAt(&code, baseLocal: edge, byteOffset: NominalEdge.visitedEpoch, valueLocal: epoch)
+        emitLoadAt(&code, baseLocal: edge, byteOffset: NominalEdge.target)
+        code.localGet(1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.i64Const(1)
         code.op(WasmOpcode.return)
         code.end()
-        code.globalGet(ctx.edgeHeadGlobal)
-        code.localSet(3)
-        code.openLoop()
-        code.localGet(3)
+        emitStoreAt(&code, baseLocal: edge, byteOffset: NominalEdge.pendingNext, valueLocal: pending)
+        code.localGet(edge)
+        code.localSet(pending)
+        code.end()
+        emitLoadAt(&code, baseLocal: edge, byteOffset: NominalEdge.next)
+        code.localSet(edge)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(pending)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
         code.i64Const(0)
         code.op(WasmOpcode.return)
         code.end()
-        code.localGet(3)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: 0)
-        code.localGet(2)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(3)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: 8)
-        code.localSet(2)
-        code.br(2)
-        code.end()
-        code.localGet(3)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: 16)
-        code.localSet(3)
+        emitLoadAt(&code, baseLocal: pending, byteOffset: NominalEdge.target)
+        code.localSet(current)
+        emitLoadAt(&code, baseLocal: pending, byteOffset: NominalEdge.pendingNext)
+        code.localSet(pending)
         code.br(0)
-        code.end()
         code.end()
         code.i64Const(0)
     }
@@ -594,7 +720,18 @@ extension WasmRuntimeHelpers {
         code.localGet(4)
         code.i64Truthy()
         code.openIf()
+        // Enum objects use a shared storage tag, while their Kotlin class
+        // ID lives in the boxed entry payload. Only the checked enum object
+        // tag authorizes this load; an arbitrary scalar is not a box.
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localTee(2)
+        code.i64Const(L.enumEntryTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.elseBranch()
+        code.localGet(2)
+        code.end()
         code.localGet(3)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_is_assignable", 2)
         code.op(WasmOpcode.return)
@@ -720,17 +857,102 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitOpCastBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let sourceToken = 2, sourceName = 3, targetName = 4
         code.localGet(0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "kk_op_is", 2)
         code.i64Truthy()
-        code.openIf(result: .i64)
+        code.openIf()
         code.localGet(0)
-        code.elseBranch()
-        code.i64Const(1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
+        code.op(WasmOpcode.return)
         code.end()
+
+        // A thrown value is a Kotlin exception object, not a boolean. Only
+        // the canonical null sentinel is null here; Int zero is not a null
+        // object merely because a failed type check compared equal to zero.
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "null cannot be cast to a non-null type")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_null_pointer_exception_new_message")
+        code.end()
+
+        // Only consult names for actual heap objects with known class metadata.
+        // The fallback below remains available for unrelated (e.g. raw
+        // primitive, array-component, or incomplete external metadata) casts.
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.localGet(0)
+        code.op(WasmOpcode.i64LeU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LtU)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localTee(sourceToken)
+        code.i64Const(L.stringTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.i64Const(2)
+        code.localSet(sourceToken)
+        code.elseBranch()
+        code.localGet(sourceToken)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64GtS)
+        code.openIf()
+        code.localGet(sourceToken)
+        code.i64Const(9)
+        code.op(WasmOpcode.i64Shl)
+        code.i64Const(6) // nominalBase
+        code.op(WasmOpcode.i64Or)
+        code.localSet(sourceToken)
+        code.elseBranch()
+        code.i64Const(0)
+        code.localSet(sourceToken)
+        code.end()
+        code.end()
+        for (token, name) in [(sourceToken, sourceName), (1, targetName)] {
+            code.localGet(token)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_registered_cast_name", 1)
+            code.localSet(name)
+        }
+        code.localGet(sourceName)
+        code.localGet(targetName)
+        code.op(WasmOpcode.i64Or)
+        code.i64Truthy()
+        code.openIf()
+        for (token, name) in [(sourceToken, sourceName), (1, targetName)] {
+            code.localGet(name)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.localGet(token)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_cast_qualified_name", 1)
+            code.localSet(name)
+            code.end()
+        }
+        code.localGet(sourceName)
+        code.i64Truthy()
+        code.localGet(targetName)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "class ")
+        code.localGet(sourceName)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, " cannot be cast to class ")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.localGet(targetName)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_class_cast_exception_new_message")
+        code.end()
+        code.end()
+        code.end()
+
+        emitLiteralString(&code, ctx: ctx, "value cannot be cast to the requested type")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_class_cast_exception_new_message")
     }
 
     static func emitArrayTagTypeBody(_ code: inout WasmCode) {
