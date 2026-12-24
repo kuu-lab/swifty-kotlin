@@ -2,14 +2,12 @@ enum LeanCollectionHOFRewritePlanner {
     enum Operation: UInt8 {
         case zip = 1
         case zipWithNext = 2
-        case unzip = 3
     }
 
     enum Rewrite: UInt8 {
         case none = 0
         case zip = 1
         case zipTransform = 2
-        case unzip = 3
         case zipWithNext = 4
         case zipWithNextTransform = 5
     }
