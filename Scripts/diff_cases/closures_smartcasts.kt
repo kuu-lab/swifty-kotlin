@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import kotlin.ExperimentalContextParameters
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
@@ -1833,6 +1834,8 @@ fun main() {
     caseReceiverScopeFunctionBodyPassesImplicitReceiver()
     println("[generic_higher_order_extension_lambda_result]")
     caseGenericHigherOrderExtensionLambdaResult()
+    println("[overloaded_generic_lambda_expected_result]")
+    caseOverloadedGenericLambdaExpectedResult()
     println("[captured_outer_let_lambda_value]")
     caseCapturedOuterLetLambdaValue()
     println("[mutable_capture] ${caseMutableClosureCapture()}")
@@ -1901,6 +1904,26 @@ fun main() {
 private class ScopeFunctionFixtureBuilder {
     var x: Int = 0
     var y: Int = 0
+}
+
+// KUU-2299: expected result types reach nested lambdas through overloaded expectedResultGeneric calls.
+// The first case reproduces JetBrains Kotlin's lambdaAsLastExpressionInLambda.kt.
+private val expectedResultFoo: ((String) -> String) = run {
+    { it }
+}
+
+private fun expectedResultBox() = expectedResultFoo("OK")
+
+private fun <R> expectedResultGeneric(block: () -> R): R = block()
+private fun <T, R> T.expectedResultGeneric(block: T.() -> R): R = block()
+
+private val expectedResultOverloadedFoo: ((String) -> String) = expectedResultGeneric { { it } }
+
+private fun expectedResultOverloadedBox(): String = expectedResultOverloadedFoo("OK")
+
+private fun caseOverloadedGenericLambdaExpectedResult() {
+    println(expectedResultBox())
+    println(expectedResultOverloadedBox())
 }
 
 private class GenericHigherOrderExtensionBox
