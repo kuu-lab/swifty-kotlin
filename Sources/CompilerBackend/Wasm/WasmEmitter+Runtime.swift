@@ -510,8 +510,10 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
+        "kk_char_toIntOrNull": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
@@ -1913,28 +1915,30 @@ enum WasmRuntimeHelpers {
             )
         case "__kk_op_rangeUntil", "__kk_long_rangeUntil", "__kk_char_rangeUntil":
             extraLocals = 1
+            let minimum: Int64 = name == "__kk_long_rangeUntil" ? Int64.min
+                : name == "__kk_char_rangeUntil" ? 0 : Int64(Int32.min)
+            code.localGet(1)
+            code.i64Const(minimum)
+            code.op(WasmOpcode.i64LeS)
+            code.openIf()
+            // Kotlin returns the canonical signed EMPTY (1..0) at the
+            // minimum exclusive endpoint, irrespective of the start.
+            code.i64Const(1)
+            code.localSet(0)
+            code.i64Const(0)
+            code.localSet(1)
+            code.elseBranch()
+            code.localGet(1)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.localSet(1)
+            code.end()
             emitRangeBoxBody(
                 &code, ctx: ctx,
                 typeID: Self.rangeBoxTypeID(for: name),
                 objectLocal: argumentCount,
                 emitFirst: { $0.localGet(0) },
-                emitLast: { code in
-                    // `until` end is exclusive: last = rhs - 1. Guard the
-                    // Int64.min boundary so the decrement can't wrap into a
-                    // non-empty range.
-                    code.localGet(1)
-                    code.i64Const(Int64.min)
-                    code.op(WasmOpcode.i64Eq)
-                    code.openIf(result: .i64)
-                    code.localGet(0)
-                    code.i64Const(1)
-                    code.op(WasmOpcode.i64Sub)
-                    code.elseBranch()
-                    code.localGet(1)
-                    code.i64Const(1)
-                    code.op(WasmOpcode.i64Sub)
-                    code.end()
-                },
+                emitLast: { $0.localGet(1) },
                 emitStep: { $0.i64Const(1) }
             )
         case "__kk_uint_rangeUntil", "__kk_op_ulong_rangeUntil":
@@ -2029,7 +2033,7 @@ enum WasmRuntimeHelpers {
                 &code, argumentCount: argumentCount, unsignedBounds: name != "__kk_range_for_in_next"
             )
         case "__kk_range_to_list":
-            extraLocals = 6
+            extraLocals = 7
             emitRangeToListBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_range_count":
             extraLocals = 0
@@ -2041,7 +2045,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 3
             emitRangeSumBody(&code)
         case "__kk_range_reversed":
-            extraLocals = 1
+            extraLocals = 2
             emitRangeReversedBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_range_contains":
             extraLocals = 0
@@ -2248,6 +2252,13 @@ enum WasmRuntimeHelpers {
             code.localGet(0)
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f64ConvertI32S)
+            code.op(WasmOpcode.i64ReinterpretF64)
+        case "kk_char_toDouble":
+            // Native bridge converts the raw UTF-16 code unit to Double.
+            // Keep the i64 bit-pattern ABI rather than returning an integer.
+            extraLocals = 0
+            code.localGet(0)
+            code.op(WasmOpcode.f64ConvertI64S)
             code.op(WasmOpcode.i64ReinterpretF64)
         case "kk_long_to_double":
             extraLocals = 0
@@ -2473,6 +2484,20 @@ enum WasmRuntimeHelpers {
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
+        case "kk_char_toIntOrNull":
+            // The radix helper also recognizes Latin letters; the nullable
+            // base-ten conversion accepts only decimal digits 0...9.
+            extraLocals = 1
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_char_digit_value", 1)
+            code.localTee(argumentCount)
+            code.i64Const(10)
+            code.op(WasmOpcode.i64LtU)
+            code.openIf(result: .i64)
+            code.localGet(argumentCount)
+            code.elseBranch()
+            code.i64Const(L.nullSentinel)
+            code.end()
         case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
             extraLocals = 0
             emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
@@ -2741,7 +2766,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 1
             emitEntryToStringBody(&code, ctx: ctx)
         case "__kk_wasm_range_to_string":
-            extraLocals = 2
+            extraLocals = 3
             emitRangeToStringBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_indexed_value_to_string":
             extraLocals = 1

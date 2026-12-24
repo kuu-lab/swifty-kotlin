@@ -392,7 +392,7 @@ import Testing
     ]
 
     private static let _sharedRejectCtx = Result {
-        try semaContext(from: rejectSources, expecting: [.anySeverity("KSWIFTK-SEMA-0306", atLeast: true)], includeStdlib: true)
+        try semaContext(from: rejectSources, expecting: [.anySeverity("KSWIFTK-SEMA-0306", atLeast: true)], includeStdlib: false)
     }
 
     private func sharedRejectCtx() throws -> CompilationContext {
@@ -429,7 +429,7 @@ import Testing
     ]
 
     private static let _sharedAcceptCtx = Result {
-        try semaContext(from: acceptSources, includeStdlib: true)
+        try semaContext(from: acceptSources, includeStdlib: false)
     }
 
     private func sharedAcceptCtx() throws -> CompilationContext {
@@ -449,7 +449,7 @@ import Testing
         let ctx = try semaContext(from: ["""
         class A { fun s() = super }
         fun main() {}
-        """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: true)
+        """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: false)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
@@ -461,7 +461,7 @@ import Testing
         let ctx = try semaContext(from: ["""
         open class Base { open fun f() = 1 }
         class A : Base() { fun s() = super() }
-        """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: true)
+        """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: false)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
@@ -476,7 +476,7 @@ import Testing
         class A : Base<String>() {
             fun indexed() = super["x"]
         }
-        """], includeStdlib: true)
+        """], includeStdlib: false)
     }
 
     @Test func acceptsSuperAsAReceiver() throws {

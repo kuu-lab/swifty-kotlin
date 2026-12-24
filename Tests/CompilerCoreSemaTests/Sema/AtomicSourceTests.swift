@@ -148,6 +148,74 @@ struct AtomicIntSourceMigrationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func legacyScalarArithmeticPrimitivesUseOrdinarySourceWhenAvailable(hasBundledSource: Bool) throws {
+        let path = "legacy-atomic-arithmetic.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            import kotlin.concurrent.AtomicInt
+            import kotlin.concurrent.AtomicLong
+            fun arithmeticInt(a: AtomicInt, delta: Int): Int =
+                a.addAndFetch(delta = delta) + a.incrementAndFetch() + a.decrementAndFetch()
+            fun arithmeticLong(a: AtomicLong, delta: Long): Long =
+                a.addAndFetch(delta = delta) + a.incrementAndFetch() + a.decrementAndFetch()
+            """.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            for name in ["AtomicInt", "AtomicLong"] {
+                let source = try Data(contentsOf: root.appendingPathComponent(
+                    "Sources/CompilerCore/Stdlib/kotlin/concurrent/\(name)/\(name).kt"
+                ))
+                _ = ctx.sourceManager.addFile(path: "\(name)-arithmetic-bundled.kt", contents: source, origin: .bundledStdlib)
+            }
+        }
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let module = try #require(ctx.kir)
+        for (nominal, function, primitive, prefix) in [
+            ("AtomicInt", "arithmeticInt", sema.types.intType, "__kk_atomic_int"),
+            ("AtomicLong", "arithmeticLong", sema.types.longType, "__kk_atomic_long"),
+        ] {
+            let fqName = ["kotlin", "concurrent", nominal].map(ctx.interner.intern)
+            let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            for name in ["addAndFetch", "incrementAndFetch", "decrementAndFetch"] {
+                let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)]).filter {
+                    sema.symbols.symbol($0)?.kind == .function
+                }
+                let member = try #require(members.count == 1 ? members.first : nil, "\(nominal).\(name)")
+                #expect(sema.symbols.parentSymbol(for: member) == owner)
+                #expect(sema.symbols.isSourceBackedSymbol(member) == hasBundledSource)
+                let link = prefix + "_" + name
+                #expect(sema.symbols.externalLinkName(for: member) == link)
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                #expect(signature.returnType == primitive)
+                if name == "addAndFetch" {
+                    #expect(signature.parameterTypes == [primitive])
+                    let parameter = try #require(signature.valueParameterSymbols.first)
+                    #expect(sema.symbols.symbol(parameter)?.name == ctx.interner.intern("delta"))
+                } else {
+                    #expect(signature.parameterTypes.isEmpty)
+                }
+                let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                    .filter { isUserSourceExpr($0, in: ctx) }
+                    .compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+                #expect(calls.contains(member))
+                let wireCalls = body.filter { instruction in
+                    guard case let .call(_, callee, args, _, canThrow, _, _, _) = instruction else { return false }
+                    return ctx.interner.resolve(callee) == link
+                        && args.count == (name == "addAndFetch" ? 2 : 1)
+                        && !canThrow
+                }
+                #expect(wireCalls.count == 1)
+            }
+        }
+    }
+
     @Test
     func testAtomicIntConstructorIsSourceBackedAtCanonicalPackage() throws {
         let source = """
@@ -288,6 +356,92 @@ struct AtomicIntSourceMigrationTests {
 
 @Suite(.serialized)
 struct AtomicLongSourceMigrationTests {
+
+    @Test(arguments: [false, true])
+    func javaLongNativeCompatibilityUsesOrdinaryCoreMembers(hasBundledSource: Bool) throws {
+        let path = "java-atomic-long-native.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            import java.util.concurrent.atomic.AtomicLong
+            fun probe(): Long {
+                val a = AtomicLong(size = 4294967296L)
+                a.load()
+                a.store(value = 1L)
+                a.exchange(new = 2L)
+                a.get()
+                a.set(value = 3L)
+                a.getAndSet(newValue = 4L)
+                a.compareAndSet(expect = 4L, update = 5L)
+                a.compareAndExchange(expect = 5L, update = 6L)
+                a.fetchAndAdd(delta = 1L)
+                a.getAndAdd(delta = 2L)
+                a.addAndFetch(delta = 3L)
+                a.addAndGet(delta = 4L)
+                a.fetchAndIncrement()
+                a.getAndIncrement()
+                a.fetchAndDecrement()
+                a.getAndDecrement()
+                a.incrementAndFetch()
+                a.incrementAndGet()
+                a.decrementAndFetch()
+                a.decrementAndGet()
+                return a.value
+            }
+            """.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            let source = try Data(contentsOf: root.appendingPathComponent(
+                "Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/AtomicLong.kt"
+            ))
+            _ = ctx.sourceManager.addFile(path: "java-atomic-long-native-bundled.kt", contents: source, origin: .bundledStdlib)
+        }
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let fqName = ["java", "util", "concurrent", "atomic", "AtomicLong"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        #expect(sema.symbols.isSourceBackedSymbol(owner) == hasBundledSource)
+        let long = sema.types.longType
+        let unit = sema.types.unitType
+        let expected: [(String, [String], TypeID)] = [
+            ("load", [], long), ("store", ["value"], unit),
+            ("exchange", ["new"], long), ("get", [], long),
+            ("set", ["value"], unit), ("getAndSet", ["newValue"], long),
+            ("compareAndSet", ["expect", "update"], sema.types.booleanType),
+            ("compareAndExchange", ["expect", "update"], long),
+            ("fetchAndAdd", ["delta"], long), ("getAndAdd", ["delta"], long),
+            ("addAndFetch", ["delta"], long), ("addAndGet", ["delta"], long),
+            ("fetchAndIncrement", [], long), ("getAndIncrement", [], long),
+            ("fetchAndDecrement", [], long), ("getAndDecrement", [], long),
+            ("incrementAndFetch", [], long), ("incrementAndGet", [], long),
+            ("decrementAndFetch", [], long), ("decrementAndGet", [], long),
+        ]
+        for (name, labels, resultType) in expected {
+            let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)]).filter {
+                sema.symbols.symbol($0)?.kind == .function
+            }
+            let member = try #require(members.count == 1 ? members.first : nil, "\(name)")
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member) == hasBundledSource)
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.returnType == resultType)
+            #expect(signature.parameterTypes == Array(repeating: long, count: labels.count))
+            #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 1)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+        }
+        let property = try #require(sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern("value")]).first {
+            sema.symbols.symbol($0)?.kind == .property
+        })
+        #expect(sema.symbols.symbol(property)?.flags.contains(.synthetic) == true)
+        #expect(sema.symbols.propertyType(for: property) == long)
+    }
+
     @Test
     func testCanonicalAtomicLongOperationsUseMembersWithExplicitAliases() throws {
         let ctx = try semaContext(from: """

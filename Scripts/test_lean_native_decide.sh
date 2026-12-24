@@ -9,7 +9,9 @@ trap 'rm -rf "$fixture"' EXIT
 proofs="$fixture/Sources/LeanParser/ParserProofs"
 tests="$fixture/Sources/LeanParser/TestSources/ParserProofs/Tests"
 backend="$fixture/Sources/LeanParser/BackendProofs"
-mkdir -p "$fixture/Scripts" "$proofs/Runtime" "$tests" "$backend"
+sema="$fixture/Sources/LeanParser/SemaProofs"
+kir="$fixture/Sources/LeanParser/KIRProofs"
+mkdir -p "$fixture/Scripts" "$proofs/Runtime" "$tests" "$backend" "$sema" "$kir"
 cp "$scripts/check_lean_native_decide.py" "$fixture/Scripts/"
 baseline="$fixture/Scripts/lean_native_decide_baseline.tsv"
 printf 'Existing.lean\t1\n' > "$baseline"
@@ -63,6 +65,11 @@ rm "$proofs/Runtime/New.lean"
 printf 'example : true = true := by native_decide\n' > "$backend/Existing.lean"
 expect_error 'BackendProofs/Existing.lean:1: 1 native decision uses exceed the reviewed limit of 0'
 rm "$backend/Existing.lean"
+for domain in "$sema" "$kir"; do
+  printf 'example : true = true := by native_decide\n' > "$domain/Existing.lean"
+  expect_error "$(basename "$domain")/Existing.lean:1: 1 native decision uses exceed the reviewed limit of 0"
+  rm "$domain/Existing.lean"
+done
 
 cat > "$proofs/Runtime/ExplicitOptions.lean" <<'EOF'
 example : true = true := by decide +native
