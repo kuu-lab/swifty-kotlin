@@ -4,6 +4,57 @@ import Testing
 
 extension WasmCodegenTests {
 
+    @Test
+    func flatStringKeepsItsNominalInterfaces() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let entry = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func integer(_ value: Int64) -> KIRExprID {
+            arena.appendExpr(.intLiteral(value))
+        }
+        func token(_ type: String) -> KIRExprID {
+            integer(Int64(bitPattern: UInt64(WasmRuntimeHelpers.stableNominalTypeID(type)) << 9 | 6))
+        }
+        func call(_ name: String, _ args: [KIRExprID], canThrow: Bool = false) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: canThrow))
+            return result
+        }
+        func printInt(_ value: KIRExprID) {
+            let formatted = call("kk_any_to_string", [value, integer(1)])
+            body.append(println(interner.intern("__kk_println_raw"), formatted))
+        }
+
+        let text = arena.appendExpr(.unit)
+        body.append(.constValue(result: text, value: .stringLiteral(interner.intern("a"))))
+        let comparable = token("kotlin.Comparable")
+        printInt(call("kk_op_is", [text, token("kotlin.String")]))
+        printInt(call("kk_op_is", [text, token("kotlin.CharSequence")]))
+        printInt(call("kk_op_is", [text, comparable]))
+        printInt(call("kk_op_is", [text, token("example.Unrelated")]))
+        printInt(call("kk_op_is", [arena.appendExpr(.null), comparable]))
+
+        let plainObject = call("kk_object_new", [integer(3), integer(100)])
+        printInt(call("kk_op_is", [plainObject, comparable]))
+        let marker = WasmRuntimeHelpers.stableNominalTypeID("example.Marker")
+        _ = call("kk_type_register_iface", [integer(100), integer(marker)])
+        printInt(call("kk_op_is", [plainObject, token("example.Marker")]))
+
+        let cast = call("kk_op_cast", [text, comparable], canThrow: true)
+        body.append(println(interner.intern("__kk_println_raw"), cast))
+        body.append(.returnUnit)
+
+        let main = makeFunction(symbol: entry, name: "main", params: [], body: body)
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [arena.appendDecl(.function(main))])],
+            arena: arena
+        )
+        let run = try #require(runUnderNode(try emit(module, entry: entry)))
+        #expect(run.status == 0, Comment(rawValue: run.stderr))
+        #expect(run.stdout == "1\n1\n1\n0\n0\n0\n1\na\n")
+    }
+
     @Test(arguments: [false, true], [false, true])
     func virtualCallItableUsesReceiverAndArgumentOrTraps(dynamic: Bool, registersMethod: Bool) throws {
         guard nodePath() != nil else { return }

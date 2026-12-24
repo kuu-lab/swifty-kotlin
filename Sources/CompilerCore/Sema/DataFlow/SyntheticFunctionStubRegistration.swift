@@ -15,8 +15,6 @@ func registerSyntheticFunctionStub(
     classTypeParameterCount: Int = 0,
     matchReturnType: Bool = false,
     updateExistingSignature: Bool = false,
-    requireSyntheticOrNoDeclSiteForExisting: Bool = false,
-    existingFlagsToInsert: SymbolFlags = [],
     bundledIndex: BundledDeclarationIndex = .empty,
     skipStats: SyntheticStubSkipStatsCollector? = nil,
     types: TypeSystem? = nil,
@@ -43,8 +41,6 @@ func registerSyntheticFunctionStub(
             classTypeParameterCount: classTypeParameterCount,
             matchReturnType: matchReturnType,
             updateExistingSignature: updateExistingSignature,
-            requireSyntheticOrNoDeclSiteForExisting: requireSyntheticOrNoDeclSiteForExisting,
-            existingFlagsToInsert: existingFlagsToInsert,
             bundledIndex: bundledIndex,
             skipStats: skipStats,
             types: types,
@@ -99,7 +95,10 @@ func registerSyntheticFunctionStub(
             && existingSignature.parameterTypes == parameterTypes
             && (!matchReturnType || existingSignature.returnType == returnType)
     }) {
-        if requireSyntheticOrNoDeclSiteForExisting,
+        // Compiler-owned language members may refresh a synthetic or
+        // archive-only declaration, but must not rewrite an ordinary source
+        // declaration with the same signature.
+        if flags.contains(.compilerDefinedMember),
            let existingInfo = symbols.symbol(existing),
            !existingInfo.flags.contains(.synthetic),
            existingInfo.declSite != nil
@@ -107,8 +106,8 @@ func registerSyntheticFunctionStub(
             return existing
         }
         symbols.setExternalLinkName(externalLinkName, for: existing)
-        if !existingFlagsToInsert.isEmpty {
-            symbols.insertFlags(existingFlagsToInsert, for: existing)
+        if flags.contains(.compilerDefinedMember) {
+            symbols.insertFlags(.compilerDefinedMember, for: existing)
         }
         if !annotations.isEmpty {
             symbols.setAnnotations(annotations, for: existing)

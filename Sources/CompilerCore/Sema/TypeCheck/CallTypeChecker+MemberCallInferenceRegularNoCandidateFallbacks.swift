@@ -375,7 +375,6 @@ extension CallTypeChecker {
         isNullLiteralReceiver: Bool,
         isFlowReceiver: Bool,
         flowElementType: TypeID,
-        hasLeadingLocaleArgument: Bool,
         invisibleCandidates: [SemanticSymbol],
         isSuperCall: Bool,
         locals: inout LocalBindings
@@ -430,87 +429,6 @@ extension CallTypeChecker {
                     range: request.range
                 )
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
-        }
-        if request.args.isEmpty,
-           !request.ast.arena.isExplicitCall(request.id),
-           request.calleeStr == "code"
-        {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if receiverTypeForCheck == request.sema.types.charType {
-                let resultType = request.sema.types.intType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-        if request.args.isEmpty {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if receiverTypeForCheck == request.sema.types.charType {
-                if let member = syntheticCharMemberSpec(named: request.calleeStr),
-                   !request.ast.arena.isExplicitCall(request.id) || !["code", "category", "directionality"].contains(request.calleeStr)
-                {
-                    let resultType = member.returnKind.typeID(
-                        in: request.sema.types,
-                        symbols: request.sema.symbols,
-                        interner: request.interner
-                    )
-                    let kotlinTextFQName = [
-                        request.interner.intern("kotlin"),
-                        request.interner.intern("text"),
-                        request.calleeName,
-                    ]
-                    if let chosen = request.sema.symbols.lookupAll(fqName: kotlinTextFQName).first(where: { symbolID in
-                        guard let signature = request.sema.symbols.functionSignature(for: symbolID) else {
-                            return false
-                        }
-                        return signature.receiverType == request.sema.types.charType
-                            && signature.parameterTypes.isEmpty
-                    }) {
-                        _ = bindCallAndResolveReturnType(
-                            request.id,
-                            chosen: chosen,
-                            resolved: ResolvedCall(
-                                chosenCallee: chosen,
-                                substitutedTypeArguments: [:],
-                                parameterMapping: [:],
-                                diagnostic: nil
-                            ),
-                            sema: request.sema
-                        )
-                    }
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            }
-        }
-        if request.args.count == 1, request.calleeStr == "digitToInt" {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if receiverTypeForCheck == request.sema.types.charType {
-                _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: request.sema.types.intType)
-                let intType = request.sema.types.intType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(intType) : intType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-        if request.args.count == 1, request.calleeStr == "digitToIntOrNull" {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if receiverTypeForCheck == request.sema.types.charType {
-                _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: request.sema.types.intType)
-                let resultType = request.sema.types.makeNullable(request.sema.types.intType)
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
             }
         }
         do {
@@ -574,26 +492,6 @@ extension CallTypeChecker {
                 request.sema.bindings.bindExprType(request.id, type: resultType)
                 return resultType
             }
-            if !isNullLiteralReceiver,
-               request.calleeStr == "isNullOrEmpty" || request.calleeStr == "isNullOrBlank"
-            {
-                let baseType = request.sema.types.makeNonNullable(lookupReceiverType)
-                if request.sema.types.isSubtype(baseType, request.sema.types.stringType) {
-                    let resultType = request.sema.types.booleanType
-                    request.sema.bindings.bindExprType(request.id, type: resultType)
-                    return resultType
-                }
-            }
-            if !isNullLiteralReceiver,
-               request.calleeStr == "toBoolean"
-            {
-                let baseType = request.sema.types.makeNonNullable(lookupReceiverType)
-                if request.sema.types.isSubtype(baseType, request.sema.types.stringType) {
-                    let resultType = request.sema.types.booleanType
-                    request.sema.bindings.bindExprType(request.id, type: resultType)
-                    return resultType
-                }
-            }
         }
         let stringHOFReceiverType = request.safeCall
             ? request.sema.types.makeNonNullable(lookupReceiverType)
@@ -616,48 +514,6 @@ extension CallTypeChecker {
         }
 
         let knownNames = request.knownNames
-        if request.args.count == 2, request.calleeName == knownNames.replace {
-            let receiverTypeForCheck = stringHOFReceiverType
-            let oldType = argTypes[0]
-            let newType = argTypes[1]
-            // This is a compatibility fallback for older stdlib artifacts that
-            // may not expose the bundled replace declarations. Keep it limited
-            // to the two real overload shapes. In particular, an erroneous
-            // argument type is considered a subtype of every type by the type
-            // system; accepting it here can synthesize a call to the nonexistent
-            // replace(Char, String) ABI instead of preserving the overload error.
-            let hasSupportedArgumentShape =
-                (oldType == request.sema.types.stringType && newType == request.sema.types.stringType)
-                    || (oldType == request.sema.types.charType && newType == request.sema.types.charType)
-            if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType),
-               hasSupportedArgumentShape
-            {
-                let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.stringType) : request.sema.types.stringType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-        if request.calleeName == knownNames.format, !hasLeadingLocaleArgument {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType) {
-                if let boundType = tryBindSyntheticStringFormatFallback(
-                    request.id,
-                    calleeName: request.calleeName,
-                    receiverType: receiverTypeForCheck,
-                    args: request.args,
-                    argTypes: argTypes,
-                    range: request.range,
-                    ctx: request.ctx,
-                    expectedType: request.expectedType,
-                    explicitTypeArgs: request.explicitTypeArgs,
-                    safeCall: request.safeCall
-                ) {
-                    return boundType
-                }
-            }
-        }
         if let result = tryInferCallableMemberPropertyInvocation(
             request, memberLookupType: memberLookupType, argTypes: argTypes,
             isClassNameReceiver: isClassNameReceiver, locals: &locals
@@ -740,8 +596,7 @@ extension CallTypeChecker {
                     return resultType
                 }
                 if acceptsArity,
-                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect ||
-                   request.calleeName == knownNames.catchName || request.calleeName == knownNames.retryWhen
+                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect
                 {
                     let expectsLambdaTypeConstraint = switch request.ast.arena.expr(request.args[0].expr) {
                     case .callableRef:
@@ -749,22 +604,15 @@ extension CallTypeChecker {
                     default:
                         true
                     }
-                    let lambdaReturnType: TypeID = if request.calleeName == knownNames.filter || request.calleeName == knownNames.retryWhen {
+                    let lambdaReturnType: TypeID = if request.calleeName == knownNames.filter {
                         request.sema.types.booleanType
-                    } else if request.calleeName == knownNames.collect || request.calleeName == knownNames.catchName {
+                    } else if request.calleeName == knownNames.collect {
                         request.sema.types.unitType
                     } else {
                         request.sema.types.anyType
                     }
-                    let lambdaParameterTypes: [TypeID] = if request.calleeName == knownNames.catchName {
-                        [request.sema.types.anyType]
-                    } else if request.calleeName == knownNames.retryWhen {
-                        [request.sema.types.anyType, request.sema.types.longType]
-                    } else {
-                        [flowElementType]
-                    }
                     let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: lambdaParameterTypes,
+                        params: [flowElementType],
                         returnType: lambdaReturnType,
                         isSuspend: request.calleeName == knownNames.collect,
                         nullability: .nonNull
@@ -777,8 +625,7 @@ extension CallTypeChecker {
                 }
 
                 if acceptsArity {
-                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take ||
-                        request.calleeName == knownNames.catchName || request.calleeName == knownNames.retry || request.calleeName == knownNames.retryWhen
+                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take
                     {
                         request.sema.bindings.markFlowExpr(request.id)
                         let resultElementType: TypeID
@@ -808,71 +655,6 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
-            }
-        }
-
-        let isCoroutineHandleReceiver = ReceiverClassifier(sema: request.sema, interner: request.interner)
-            .isCoroutineHandleReceiverType(lookupReceiverType)
-        if !isClassNameReceiver, request.args.isEmpty, isCoroutineHandleReceiver {
-            if request.calleeName == knownNames.cancel || request.calleeName == knownNames.join {
-                let resultType = request.sema.types.unitType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-            if request.calleeName == knownNames.awaitName {
-                let resultType = deferredAwaitResultType(receiverID: request.receiverID, fallback: request.sema.types.nullableAnyType, ast: request.ast, sema: request.sema)
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-            if knownNames.coroutineHandleBoolProperties.contains(request.calleeName) {
-                let resultType = request.sema.types.booleanType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-        if request.ctx.isBuilderLambdaScope, let activeBuilderKind = request.ctx.builderKind {
-            let name = request.calleeStr
-            let isBuilderMember: Bool = switch activeBuilderKind {
-            case .buildList, .buildSet: name == "add" && request.args.count == 1
-            case .buildMap: name == "put" && request.args.count == 2
-            }
-            if isBuilderMember {
-                _ = request.args.map { argument in
-                    driver.inferExpr(argument.expr, ctx: request.ctx, locals: &locals)
-                }
-                request.sema.bindings.bindExprType(request.id, type: request.sema.types.unitType)
-                return request.sema.types.unitType
-            }
-        }
-
-        if request.calleeStr == "orEmpty", request.args.isEmpty {
-            let receiverType = request.sema.bindings.exprTypes[request.receiverID] ?? request.sema.types.anyType
-            let nonNullReceiverType = request.sema.types.makeNonNullable(receiverType)
-            if request.sema.types.isSubtype(nonNullReceiverType, request.sema.types.stringType) {
-                let resultType = request.sema.types.stringType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
-            }
-            if isListLikeType(nonNullReceiverType, sema: request.sema, interner: request.interner) {
-                let resultType = nonNullReceiverType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
-            }
-            if isSequenceLikeType(nonNullReceiverType, sema: request.sema, interner: request.interner) {
-                let resultType = nonNullReceiverType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
-            }
-            let knownNames = KnownCompilerNames(interner: request.interner)
-            if let (_, symbol) = resolveClassTypeSymbol(nonNullReceiverType, sema: request.sema),
-               knownNames.isMapLikeSymbol(symbol)
-            {
-                let resultType = nonNullReceiverType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
             }
         }
 
