@@ -34,7 +34,7 @@ public extension RuntimeABISpec {
         charABI.nt("kk_char_code", "value"),
         charABI.nt("kk_char_directionality", "value"),
         charABI.nt("kk_char_toDouble", "value"),
-        charABI.th("kk_char_toDoubleOrNull", "value"),
+        charABI.nt("kk_char_toDoubleOrNull", "value"),
         charABI.nt("kk_char_toInt", "value"),
         charABI.nt("kk_char_toIntOrNull", "value"),
         numericConversionABI.nt("__kk_double_toBits", "value"),
