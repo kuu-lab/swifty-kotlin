@@ -233,7 +233,13 @@ public func kk_set_to_string(_ setRaw: Int) -> UnsafeMutableRawPointer {
 }
 
 @_cdecl("__kk_collection_toList")
-public func kk_collection_toList(_ collRaw: Int) -> Int {
+public func kk_collection_toList(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    if let outThrown {
+        guard let values = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        return registerRuntimeObject(RuntimeListBox(values: values))
+    }
     if let list = runtimeListBox(from: collRaw) {
         return registerRuntimeObject(RuntimeListBox(values: list.values))
     }

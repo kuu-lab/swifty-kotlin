@@ -546,13 +546,6 @@ extension CallTypeChecker {
             request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
             return request.sema.types.errorType
         }
-        let hasLeadingLocaleArgument = request.calleeName == request.knownNames.format
-            && argTypes.first.map { isJavaUtilLocaleType($0, sema: request.sema, interner: request.interner) } == true
-        if hasLeadingLocaleArgument {
-            candidates.removeAll { candidate in
-                isSyntheticStringFormatCandidate(candidate, sema: request.sema, interner: request.interner)
-            }
-        }
         guard !candidates.isEmpty else {
             return nil
         }

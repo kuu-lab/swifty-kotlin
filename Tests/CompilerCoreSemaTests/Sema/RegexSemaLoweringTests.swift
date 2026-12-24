@@ -143,30 +143,23 @@ struct RegexSemaLoweringTests {
         """#,
     ]
 
-    private static nonisolated(unsafe) var _sharedSema: (CompilationContext, [String])?
-
-    private func sharedSema() throws -> (CompilationContext, [String]) {
-        if let cached = Self._sharedSema { return cached }
+    private static let _sharedSema = Result<(CompilationContext, [String]), any Error> {
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.sharedSemaSources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
-        let shared = try #require(result)
-        Self._sharedSema = shared
-        return shared
+        return try #require(result)
+    }
+
+    private func sharedSema() throws -> (CompilationContext, [String]) {
+        try Self._sharedSema.get()
     }
 
     // MARK: - Helpers
 
-    private static nonisolated(unsafe) var _sharedRegexKIRCtx: CompilationContext?
-
-    private func sharedRegexKIRCtx() throws -> CompilationContext {
-        if let cached = Self._sharedRegexKIRCtx {
-            return cached
-        }
-
+    private static let _sharedRegexKIRCtx = Result<CompilationContext, any Error> {
         let sources: [String] = [
             """
             package regexcase0
@@ -326,9 +319,11 @@ struct RegexSemaLoweringTests {
             """,
         ]
 
-        let ctx = try kirContext(from: sources, emit: .kirDump, includeStdlib: true)
-        Self._sharedRegexKIRCtx = ctx
-        return ctx
+        return try kirContext(from: sources, emit: .kirDump, includeStdlib: true)
+    }
+
+    private func sharedRegexKIRCtx() throws -> CompilationContext {
+        try Self._sharedRegexKIRCtx.get()
     }
 
     @Test(arguments: [0, 1, 2, 3, 4, 8, 9, 10, 11, 12])
