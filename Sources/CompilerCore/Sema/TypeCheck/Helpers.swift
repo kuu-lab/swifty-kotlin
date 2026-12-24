@@ -4,22 +4,21 @@ func nominalRangeElementType(
     sema: SemaModule,
     interner: StringInterner
 ) -> TypeID? {
-    let nonNullType = sema.types.makeNonNullable(rangeType)
-    guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
+    guard let kind = MemberRuntimeDispatch.rangeReceiverKind(
+        for: rangeType, sema: sema, interner: interner
+    ) else {
         return nil
     }
-
-    let knownNames = KnownCompilerNames(interner: interner)
-    switch symbol.name {
-    case knownNames.intRange, knownNames.intProgression:
+    switch kind {
+    case .intRange, .intProgression:
         return sema.types.intType
-    case knownNames.longRange, knownNames.longProgression:
+    case .longRange, .longProgression:
         return sema.types.longType
-    case knownNames.uintRange, knownNames.uintProgression:
+    case .uintRange, .uintProgression:
         return sema.types.uintType
-    case knownNames.ulongRange, knownNames.ulongProgression:
+    case .ulongRange, .ulongProgression:
         return sema.types.ulongType
-    case knownNames.charRange, knownNames.charProgression:
+    case .charRange, .charProgression:
         return sema.types.charType
     default:
         return nil
@@ -413,23 +412,8 @@ struct TypeCheckHelpers {
         if isRangeExpr, iterableType == sema.types.ulongType {
             return sema.types.ulongType
         }
-        if let (_, symbol) = resolveClassTypeSymbol(iterableType, sema: sema)
-        {
-            let knownNames = KnownCompilerNames(interner: interner)
-            switch symbol.name {
-            case knownNames.intRange, knownNames.intProgression:
-                return sema.types.intType
-            case knownNames.longRange, knownNames.longProgression:
-                return sema.types.longType
-            case knownNames.uintRange, knownNames.uintProgression:
-                return sema.types.uintType
-            case knownNames.ulongRange, knownNames.ulongProgression:
-                return sema.types.ulongType
-            case knownNames.charRange, knownNames.charProgression:
-                return sema.types.charType
-            default:
-                break
-            }
+        if let element = nominalRangeElementType(for: iterableType, sema: sema, interner: interner) {
+            return element
         }
         if let entryType = mapEntryElementType(for: iterableType, sema: sema, interner: interner) {
             return entryType
