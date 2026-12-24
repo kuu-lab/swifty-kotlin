@@ -1,4 +1,4 @@
-import ParserProofs.NoArgSuperConstructor
+import ParserProofs.ConstructorCallPlans
 
 namespace ParserProofs.Runtime.NoArgSuperConstructor
 

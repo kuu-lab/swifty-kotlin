@@ -6,6 +6,16 @@ import Testing
 @Suite
 struct CoroutineScopeSourceMigrationTests {
     @Test
+    func delayRequiresAVisibleDeclaration() throws {
+        _ = try semaContext(
+            from: #"suspend fun unresolved() { delay("text") }"#,
+            expecting: [.error("KSWIFTK-SEMA-0023", containing: "delay")],
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+    }
+
+    @Test
     func unrelatedImportDoesNotHideCoroutineSuspendBuilders() throws {
         TestStdlibCache.shared.prepare()
         let ctx = makeContextFromSource("""
@@ -22,7 +32,7 @@ struct CoroutineScopeSourceMigrationTests {
                 }
             }
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(ctx.options.stdlibLibraryPath != nil)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")

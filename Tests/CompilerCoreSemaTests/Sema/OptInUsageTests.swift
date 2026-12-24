@@ -110,7 +110,7 @@ struct OptInGetterAnnotationTests {
     private func runSemaCollectingDiagnostics(_ source: String) -> CompilationContext {
         TestStdlibCache.shared.prepare()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: true)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         do {
             try runSema(ctx)
@@ -135,7 +135,7 @@ struct OptInGetterAnnotationTests {
 }
 
 @Suite
-struct OptInFirstDiagnosticLeanMigrationTests {
+struct OptInDiagnosticPrecedenceTests {
     @Test
     func duplicateMarkerPathsReportOnlyFirstDiagnostic() throws {
         let source = """
@@ -538,7 +538,7 @@ struct SubclassOptInRequiredApplicabilityTests {
     private func runSemaCollectingDiagnostics(_ source: String) -> CompilationContext {
         TestStdlibCache.shared.prepare()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: true)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         do {
             try runSema(ctx)

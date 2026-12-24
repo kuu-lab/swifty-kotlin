@@ -14,10 +14,8 @@ private let collectionBridgeBase: [RuntimeABIFunctionSpec] = [
 ]
 
 private let listClosureBridgeFunctions = [
-    RuntimeABISpec.listMaxOfSpec,
     RuntimeABISpec.listMaxWithSpec,
     RuntimeABISpec.listMaxWithOrNullSpec,
-    RuntimeABISpec.listMinOfSpec,
     RuntimeABISpec.listMinWithSpec,
     RuntimeABISpec.listMinWithOrNullSpec,
 ]
@@ -27,10 +25,6 @@ private let listComparatorBridgeFunctions = [
     RuntimeABISpec.listMaxOfWithOrNullSpec,
     RuntimeABISpec.listMinOfWithSpec,
     RuntimeABISpec.listMinOfWithOrNullSpec,
-]
-
-private let mapBridgeFunctions = [
-    RuntimeABISpec.mapMaxByOrNullSpec,
 ]
 
 private let sequenceAndSetBridgeFunctions: [RuntimeABIFunctionSpec] = [
@@ -46,22 +40,19 @@ private let sequenceAndSetBridgeFunctions: [RuntimeABIFunctionSpec] = [
 ]
 
 public extension RuntimeABISpec {
-    static let listMaxOfSpec = collectionABI.th("kk_list_maxOf", "listRaw fnPtr closureRaw outThrown")
     static let listMaxWithSpec = collectionABI.th("kk_list_maxWith", "listRaw fnPtr closureRaw outThrown")
     static let listMaxWithOrNullSpec = collectionABI.th("kk_list_maxWithOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinOfSpec = collectionABI.th("kk_list_minOf", "listRaw fnPtr closureRaw outThrown")
     static let listMinWithSpec = collectionABI.th("kk_list_minWith", "listRaw fnPtr closureRaw outThrown")
     static let listMinWithOrNullSpec = collectionABI.th("kk_list_minWithOrNull", "listRaw fnPtr closureRaw outThrown")
     static let listMaxOfWithSpec = collectionABI.th("kk_list_maxOfWith", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
     static let listMaxOfWithOrNullSpec = collectionABI.th("kk_list_maxOfWithOrNull", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
     static let listMinOfWithSpec = collectionABI.th("kk_list_minOfWith", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
     static let listMinOfWithOrNullSpec = collectionABI.th("kk_list_minOfWithOrNull", "listRaw cmpFnPtr cmpClosureRaw selFnPtr selClosureRaw outThrown")
-    static let mapMaxByOrNullSpec = collectionABI.th("kk_map_maxByOrNull", "mapRaw fnPtr closureRaw outThrown")
 
     static let sequenceFilterNotSpec: RuntimeABIFunctionSpec = sequenceABI.nt("kk_sequence_filterNot", "seqRaw fnPtr closureRaw")
 
     static let numericRuntimeBridgeFunctions: [RuntimeABIFunctionSpec] = [
-        charABI.th("kk_char_category", "value"),
+        charABI.nt("kk_char_category", "value"),
         charABI.th("kk_char_code", "value"),
         charABI.th("kk_char_directionality", "value"),
         charABI.th("kk_char_toDouble", "value"),
@@ -116,8 +107,8 @@ public extension RuntimeABISpec {
         operatorABI.nt("kk_op_fne", "lhs rhs"),
         operatorABI.nt("kk_op_fsub", "lhs rhs"),
         operatorABI.nt("kk_structural_ne", "lhs rhs"),
-        operatorABI.th("kk_op_dfloor_mod", "lhs rhs"),
-        operatorABI.th("kk_op_ffloor_mod", "lhs rhs"),
+        operatorABI.nt("kk_op_dfloor_mod", "lhs rhs"),
+        operatorABI.nt("kk_op_ffloor_mod", "lhs rhs"),
         operatorABI.th("kk_op_notnull", "value outThrown"),
         operatorABI.th("kk_op_notnull_msg", "value messageRaw outThrown"),
         operatorABI.nt("kk_nullable_primitive_eq", "nullableRaw peerRaw peerIsNullable"),
@@ -130,7 +121,6 @@ public extension RuntimeABISpec {
         collectionBridgeBase
         + listClosureBridgeFunctions
         + listComparatorBridgeFunctions
-        + mapBridgeFunctions
         + sequenceAndSetBridgeFunctions
 
     static let timeAndPathBridgeFunctions: [RuntimeABIFunctionSpec] = [
@@ -176,7 +166,7 @@ public extension RuntimeABISpec {
         nativeABI.nt("kk_native_byteArray_setFloatAt", "arrayRaw index value"),
         nativeABI.nt("kk_native_byteArray_setDoubleAt", "arrayRaw index value"),
         nativeABI.nt("__kk_immutable_blob_as_cpointer", "blobRaw offset"),
-        systemABI.nt("kk_platform_isDebugBinary", "platformRaw"),
+        systemABI.nt("__kk_platform_isDebugBinary", "platformRaw"),
         coroutineABI.th("kk_with_timeout", "timeoutMillis entryPointRaw continuation outThrown"),
         coroutineABI.nt("kk_with_timeout_or_null", "timeoutMillis entryPointRaw continuation"),
         coroutineABI.th("kk_with_timeout_or_null_throwing", "timeoutMillis entryPointRaw continuation outThrown"),

@@ -197,22 +197,11 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
-        if emitSupertypeDiagnosticPlan(
+        emitSupertypeDiagnosticPlan(
             declarationKind: .enumClass,
             candidates: candidates,
             diagnostics: diagnostics
-        ) {
-            return
-        }
-        for candidate in candidates where candidate.resolvedSymbolKind == .class
-            || candidate.resolvedSymbolKind == .enumClass
-        {
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0405",
-                "enum classes cannot extend classes.",
-                range: candidate.range
-            )
-        }
+        )
     }
 
     private func validateInterfaceSupertypes(
@@ -235,23 +224,11 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
-        if emitSupertypeDiagnosticPlan(
+        emitSupertypeDiagnosticPlan(
             declarationKind: .interface,
             candidates: candidates,
             diagnostics: diagnostics
-        ) {
-            return
-        }
-        for candidate in candidates where candidate.resolvedSymbolKind == .class
-            || candidate.resolvedSymbolKind == .enumClass
-            || candidate.resolvedSymbolKind == .object
-        {
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0438",
-                "an interface cannot extend a class.",
-                range: candidate.range
-            )
-        }
+        )
     }
 
     private func resolvedSupertypeCandidates(
@@ -285,7 +262,6 @@ extension DataFlowSemaPhase {
             }
             return ResolvedSupertypeValidationCandidate(
                 encodedSymbolKind: encodedSupertypeKind(symbolKind),
-                resolvedSymbolKind: symbolKind,
                 range: entry.range ?? fallbackRange
             )
         }
@@ -306,60 +282,53 @@ extension DataFlowSemaPhase {
         declarationKind: SupertypeValidationDeclarationKind,
         candidates: [ResolvedSupertypeValidationCandidate],
         diagnostics: DiagnosticEngine?
-    ) -> Bool {
-        guard let bytes = encodeSupertypeCandidates(candidates),
-              let plan = LeanParser.resolvedSupertypeDiagnostics(
-                  declarationKind: declarationKind.rawValue,
-                  bytes: bytes,
-                  candidateCount: candidates.count
-              )
-        else {
-            return false
-        }
-
-        for event in plan {
-            guard candidates.indices.contains(event.candidateIndex) else { return false }
-            let candidate = candidates[event.candidateIndex]
-            let expectedKind: UInt8 = declarationKind == .enumClass ? 1 : 2
-            guard event.diagnosticKind == expectedKind,
-                  candidate.range.start.file == candidate.range.end.file,
-                  event.rangeStart == candidate.range.start.offset,
-                  event.rangeEnd == candidate.range.end.offset
-            else {
-                return false
-            }
-        }
+    ) {
+        let result = requireLeanResult(LeanParser.runScan(
+            ResolvedSupertypeDiagnosticsInput(
+                bytes: encodeSupertypeCandidates(candidates),
+                declarationKind: UInt64(declarationKind.rawValue),
+                candidateCount: UInt64(candidates.count)
+            ),
+            capacityBoost: candidates.count * 4
+        ))
+        precondition(
+            result.valid && result.words.count == Int(result.diagnosticCount) * 4,
+            "Lean supertype diagnostic plan is malformed"
+        )
 
         let diagnostic: (code: String, message: String) = switch declarationKind {
         case .enumClass: ("KSWIFTK-SEMA-0405", "enum classes cannot extend classes.")
         case .interface: ("KSWIFTK-SEMA-0438", "an interface cannot extend a class.")
         }
-        for event in plan {
-            let candidate = candidates[event.candidateIndex]
-            let range = SourceRange(
-                start: SourceLocation(file: candidate.range.start.file, offset: event.rangeStart),
-                end: SourceLocation(file: candidate.range.end.file, offset: event.rangeEnd)
-            )
-            diagnostics?.error(diagnostic.code, diagnostic.message, range: range)
+        let expectedKind: UInt64 = declarationKind == .enumClass ? 1 : 2
+        var previousIndex: Int?
+        for base in stride(from: 0, to: result.words.count, by: 4) {
+            guard let index = Int(exactly: result.words[base]),
+                  candidates.indices.contains(index),
+                  previousIndex.map({ index > $0 }) ?? true,
+                  result.words[base + 1] == expectedKind,
+                  result.words[base + 2] == UInt64(candidates[index].range.start.offset),
+                  result.words[base + 3] == UInt64(candidates[index].range.end.offset)
+            else {
+                preconditionFailure("Lean supertype diagnostic plan has an invalid entry at \(base / 4)")
+            }
+            diagnostics?.error(diagnostic.code, diagnostic.message, range: candidates[index].range)
+            previousIndex = index
         }
-        return true
     }
 
-    private func encodeSupertypeCandidates(_ candidates: [ResolvedSupertypeValidationCandidate]) -> [UInt8]? {
-        guard candidates.count <= 4_096 else { return nil }
+    private func encodeSupertypeCandidates(_ candidates: [ResolvedSupertypeValidationCandidate]) -> [UInt8] {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(candidates.count * 17)
         for candidate in candidates {
-            guard candidate.range.start.file == candidate.range.end.file,
-                  let start = UInt64(exactly: candidate.range.start.offset),
-                  let end = UInt64(exactly: candidate.range.end.offset),
-                  start <= end
-            else {
-                return nil
-            }
+            let range = candidate.range
+            precondition(
+                range.start.file == range.end.file && range.start.offset >= 0 && range.start.offset <= range.end.offset,
+                "supertype entry range is not a forward range in one file"
+            )
             bytes.append(candidate.encodedSymbolKind)
-            appendSupertypeWord(start, to: &bytes)
-            appendSupertypeWord(end, to: &bytes)
+            appendSupertypeWord(UInt64(range.start.offset), to: &bytes)
+            appendSupertypeWord(UInt64(range.end.offset), to: &bytes)
         }
         return bytes
     }
@@ -578,6 +547,5 @@ private enum SupertypeValidationDeclarationKind: UInt8 {
 
 private struct ResolvedSupertypeValidationCandidate {
     let encodedSymbolKind: UInt8
-    let resolvedSymbolKind: SymbolKind?
     let range: SourceRange
 }

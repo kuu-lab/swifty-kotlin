@@ -26,6 +26,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
             .appendingPathComponent(UUID().uuidString + ".kt").path
         let ctx = makeCompilationContext(
             inputs: [path],
+            includeStdlib: true,
             stdlibLibraryPath: CompilerOptions.defaultStdlibLibraryPath,
             allowDefaultStdlibLibrary: true
         )

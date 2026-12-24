@@ -850,7 +850,7 @@ extension CompilerCoreTests {
         fun use(value: Boolean): Boolean = invert(value)
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(ctx.ast)
@@ -887,7 +887,7 @@ extension CompilerCoreTests {
         val otherReceiver: (Int) -> Boolean = Int::not
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0022", count: 3, atLeast: true)], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0022", count: 3, atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0022" }.count == 3)
         let ast = try #require(ctx.ast)
@@ -912,7 +912,7 @@ extension CompilerCoreTests {
         TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         val invalid: (Int) -> Boolean = Boolean::not
-        """, expecting: [.error(atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0022" })
@@ -931,7 +931,7 @@ extension CompilerCoreTests {
         fun use(a: Boolean, b: Boolean): Boolean = andRef(a, b)
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(ctx.ast)
@@ -974,7 +974,7 @@ extension CompilerCoreTests {
         val xorRef: (Boolean, Boolean) -> Boolean = kotlin.Boolean::xor
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(ctx.ast)
@@ -1021,7 +1021,7 @@ extension CompilerCoreTests {
         val notRef: (Boolean) -> Boolean = kotlin.Boolean::not
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(ctx.ast)
@@ -1056,7 +1056,7 @@ extension CompilerCoreTests {
         val unaryName: (Boolean) -> Boolean = Boolean::inv
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0022", count: 3, atLeast: true)], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0022", count: 3, atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0022" }.count == 3)
         let ast = try #require(ctx.ast)
@@ -1090,7 +1090,7 @@ extension CompilerCoreTests {
         fun use(a: Int, b: Int): Int = andRef(a, b)
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(ctx.ast)
@@ -1134,7 +1134,7 @@ extension CompilerCoreTests {
         TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         val invalid: (Int, Int) -> Int = Boolean::and
-        """, expecting: [.error(atLeast: true)], allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0022" })

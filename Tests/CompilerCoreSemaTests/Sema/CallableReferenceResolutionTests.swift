@@ -278,7 +278,7 @@ struct CallableReferenceLocalClassTests {
             }
         }
         fun main() { println(C().bar()) }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let errors = ctx.errorDiagnostics
         let ast = try #require(ctx.ast)

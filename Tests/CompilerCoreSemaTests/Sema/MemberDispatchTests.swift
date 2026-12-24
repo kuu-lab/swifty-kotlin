@@ -301,8 +301,18 @@ struct MemberRuntimeDispatchTests {
             let spec = MemberRuntimeDispatch.stringRuntimeCall(for: key)
             #expect(spec?.runtimeLinkName == expectedLinkName, "String.\(memberName)/\(arity)")
             #expect(spec?.canThrow == canThrow, "String.\(memberName)/\(arity) canThrow")
-            #expect(spec?.argumentMode == .lowered, "String.\(memberName)/\(arity) argument mode")
-            #expect(spec?.thrownResultMode == MemberRuntimeThrownResultMode.none, "String.\(memberName)/\(arity) thrown result")
+        }
+    }
+
+    @Test func testStringRuntimeDispatchPreservesConversionAndRegexThrowingPolicy() throws {
+        for (member, arity, linkName, canThrow) in [
+            ("toDouble", 0, "__kk_string_toDouble_flat", true),
+            ("toDoubleOrNull", 0, "__kk_string_toDoubleOrNull_flat", false),
+            ("matches", 1, "__kk_string_matches_regex_flat", false),
+        ] {
+            let spec = try #require(LeanParser.stringRuntimeCall(memberName: member, arity: arity))
+            #expect(spec.runtimeLinkName == linkName)
+            #expect(spec.canThrow == canThrow)
         }
     }
 

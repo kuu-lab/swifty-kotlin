@@ -1,5 +1,69 @@
 extension DataFlowSemaPhase {
-    func registerCInteropPointerConversionStubs(
+    /// Preserve pointer indexing and conversion without bundled sources or
+    /// with old native libraries. Run after headers/imports so a source
+    /// declaration suppresses only its matching fallback.
+    func registerMissingCInteropPointerFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
+        guard let pointer = symbols.lookup(fqName: cinteropPkg + [interner.intern("CPointer")]),
+              let pointed = symbols.lookup(fqName: cinteropPkg + [interner.intern("CPointed")])
+        else { return }
+        let pointedType = types.make(.classType(ClassType(classSymbol: pointed, args: [], nullability: .nonNull)))
+        let getFQName = cinteropPkg + [interner.intern("get")]
+        let existing = symbols.lookupAll(fqName: getFQName)
+        for (indexType, suffix) in [(types.intType, []), (types.longType, [interner.intern("$longIndex")])] {
+            if existing.contains(where: { symbol in
+                guard symbols.externalLinkName(for: symbol) == "kk_cpointer_get",
+                      let signature = symbols.functionSignature(for: symbol),
+                      signature.parameterTypes == [indexType],
+                      signature.typeParameterSymbols.count == 1,
+                      let receiver = signature.receiverType,
+                      case let .classType(receiverClass) = types.kind(of: receiver),
+                      receiverClass.classSymbol == pointer,
+                      receiverClass.args == [.invariant(signature.returnType)],
+                      case let .typeParam(result) = types.kind(of: signature.returnType)
+                else { return false }
+                return result.symbol == signature.typeParameterSymbols[0]
+            }) {
+                continue
+            }
+            let name = interner.intern("T")
+            let typeParameterFQName = getFQName + [name] + suffix
+            let typeParameter = symbols.lookup(fqName: typeParameterFQName) ?? symbols.define(
+                kind: .typeParameter,
+                name: name,
+                fqName: typeParameterFQName,
+                declSite: nil,
+                visibility: .private,
+                flags: [.synthetic]
+            )
+            symbols.setTypeParameterUpperBounds([pointedType], for: typeParameter)
+            let elementType = types.make(.typeParam(TypeParamType(symbol: typeParameter, nullability: .nonNull)))
+            let receiver = types.make(.classType(ClassType(
+                classSymbol: pointer, args: [.invariant(elementType)], nullability: .nonNull
+            )))
+            registerSyntheticNativeTopLevelFunction(
+                named: "get",
+                packageFQName: cinteropPkg,
+                receiverType: receiver,
+                parameters: [(name: "index", type: indexType)],
+                returnType: elementType,
+                typeParameterSymbols: [typeParameter],
+                typeParameterUpperBoundsList: [[pointedType]],
+                externalLinkName: "kk_cpointer_get",
+                flags: [.synthetic, .operatorFunction],
+                symbols: symbols,
+                interner: interner
+            )
+        }
+        registerMissingCInteropPointerToLongFallback(
+            cinteropPkg: cinteropPkg, cPointerSymbol: pointer, cPointedType: pointedType,
+            symbols: symbols, types: types, interner: interner
+        )
+    }
+
+    private func registerMissingCInteropPointerToLongFallback(
         cinteropPkg: [InternedString],
         cPointerSymbol: SymbolID,
         cPointedType: TypeID,
@@ -7,6 +71,25 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
+        // Preserve the no-stdlib/older-library contract without registering
+        // a second declaration when the normal CInterop source is present.
+        let toLongFQName = cinteropPkg + [interner.intern("toLong")]
+        if symbols.lookupAll(fqName: toLongFQName).contains(where: { candidate in
+            guard symbols.externalLinkName(for: candidate) == "kk_cpointer_toLong",
+                  let signature = symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.isEmpty, signature.returnType == types.longType,
+                  signature.typeParameterSymbols.count == 1,
+                  let parameter = signature.typeParameterSymbols.first,
+                  let receiver = signature.receiverType,
+                  case let .classType(receiverClass) = types.kind(of: receiver),
+                  receiverClass.classSymbol == cPointerSymbol,
+                  receiverClass.nullability == .nullable,
+                  receiverClass.args.count == 1,
+                  case let .invariant(element) = receiverClass.args[0],
+                  case let .typeParam(receiverParameter) = types.kind(of: element)
+            else { return false }
+            return receiverParameter.symbol == parameter
+        }) { return }
         let pointerToLongFunctionName = interner.intern("toLong")
         let pointerToLongFunctionFQName = cinteropPkg + [pointerToLongFunctionName]
         let pointerToLongTypeParameterName = interner.intern("T")
@@ -49,6 +132,15 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
+    }
+
+    func registerCInteropPointerConversionStubs(
+        cinteropPkg: [InternedString],
+        cPointerSymbol: SymbolID,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
         let unwrapHolderFunctionName = interner.intern("unwrapKotlinObjectHolder")
         let unwrapHolderFunctionFQName = cinteropPkg + [unwrapHolderFunctionName]
         let unwrapHolderTypeParameterName = interner.intern("T")
@@ -133,35 +225,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        // The generic operator is an extension, allowing the more specific
-        // source Byte pointer operator to return its primitive value.
-        let getTypeParameterFQName = cinteropPkg + [interner.intern("get"), interner.intern("T")]
-        let getTypeParameter = symbols.lookup(fqName: getTypeParameterFQName) ?? symbols.define(
-            kind: .typeParameter,
-            name: interner.intern("T"),
-            fqName: getTypeParameterFQName,
-            declSite: nil,
-            visibility: .private,
-            flags: [.synthetic]
-        )
-        symbols.setTypeParameterUpperBounds([cPointedType], for: getTypeParameter)
-        let getElementType = types.make(.typeParam(TypeParamType(symbol: getTypeParameter, nullability: .nonNull)))
-        let getReceiverType = types.make(.classType(ClassType(
-            classSymbol: cPointerSymbol, args: [.invariant(getElementType)], nullability: .nonNull
-        )))
-        registerSyntheticNativeTopLevelFunction(
-            named: "get",
-            packageFQName: cinteropPkg,
-            receiverType: getReceiverType,
-            parameters: [(name: "index", type: types.intType)],
-            returnType: getElementType,
-            typeParameterSymbols: [getTypeParameter],
-            typeParameterUpperBoundsList: [[cPointedType]],
-            externalLinkName: "kk_cpointer_get",
-            flags: [.synthetic, .operatorFunction],
-            symbols: symbols,
-            interner: interner
-        )
         let reinterpretRName = interner.intern("R")
         let reinterpretFunctionFQName = cinteropPkg + [interner.intern("CPointer"), interner.intern("reinterpret")]
         let reinterpretRSymbol: SymbolID = if let existing = symbols.lookup(fqName: reinterpretFunctionFQName + [reinterpretRName]) {
@@ -229,6 +292,34 @@ extension DataFlowSemaPhase {
         return cPointerStarType
     }
 
+    func registerMissingCInteropNativeNullPointerFallback(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
+        let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
+        guard let nativePtr = symbols.lookup(fqName: cinteropPkg + [interner.intern("NativePtr")])
+        else { return }
+        let nativePtrType = types.make(.classType(ClassType(classSymbol: nativePtr, nullability: .nonNull)))
+        let name = interner.intern("nativeNullPtr")
+        let link = "kk_native_null_ptr"
+        guard !symbols.lookupAll(fqName: cinteropPkg + [name]).contains(where: { symbol in
+            guard symbols.externalLinkName(for: symbol) == link,
+                  let signature = symbols.functionSignature(for: symbol)
+            else { return false }
+            return signature.receiverType == nil && signature.parameterTypes.isEmpty
+                && signature.returnType == nativePtrType && signature.typeParameterSymbols.isEmpty
+        }) else { return }
+
+        // Older/no-stdlib clients still have the same zero-argument NativePtr
+        // contract; do not create a second declaration beside a bundled one.
+        registerSyntheticNativeTopLevelFunction(
+            named: "nativeNullPtr", packageFQName: cinteropPkg, receiverType: nil,
+            parameters: [], returnType: nativePtrType, externalLinkName: link,
+            symbols: symbols, interner: interner
+        )
+    }
+
     func registerCInteropPointerUtilityFunctions(
         cinteropPkg: [InternedString],
         nativePtrSymbol: SymbolID,
@@ -251,16 +342,6 @@ extension DataFlowSemaPhase {
             parameters: [],
             returnType: types.longType,
             externalLinkName: "kk_native_ptr_toLong",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticNativeTopLevelFunction(
-            named: "nativeNullPtr",
-            packageFQName: cinteropPkg,
-            receiverType: nil,
-            parameters: [],
-            returnType: nativePtrType,
-            externalLinkName: "kk_native_null_ptr",
             symbols: symbols,
             interner: interner
         )

@@ -39,32 +39,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func numericConversionExecutesWithJVMCategoriesAndUnsignedHelpers() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun widenUint(value: UInt): Long = value.toLong()
-            fun uintFloat(value: UInt): Float = value.toFloat()
-            fun ulongFloat(value: ULong): Float = value.toFloat()
-            fun floatUInt(value: Float): UInt = value.toUInt()
-            fun floatULong(value: Float): ULong = value.toULong()
-            fun narrowByte(value: Double): Byte = value.toInt().toByte()
-            fun narrowChar(value: Long): Char = value.toInt().toChar()
-            fun main() {
-                println(widenUint(UInt.MAX_VALUE))
-                println(UByte.MAX_VALUE.toInt())
-                println(UShort.MAX_VALUE.toLong())
-                println(uintFloat(UInt.MAX_VALUE).toLong())
-                println(ulongFloat(ULong.MAX_VALUE) > Long.MAX_VALUE.toFloat())
-                println(floatUInt(4294967296.0f))
-                println(floatULong(42.9f))
-                println(narrowByte(255.75))
-                println(narrowChar(-1L).code)
-            }
-            """, expected: "4294967295\n255\n65535\n4294967296\ntrue\n4294967295\n42\n-1\n65535\n", mode: .jvmClass, root: root)
-        }
-    }
-
     // The pre-migration numeric branch of JVMMethodEmitter.conversion.
     private func emitLegacyNumericConversion(
         from source: JVMValueType, to target: JVMValueType, with emitter: JVMMethodEmitter

@@ -65,6 +65,11 @@ public final class TestStdlibCache: @unchecked Sendable {
     private var didPrepare = false
 
     public func prepare() {
+        // CI's Lean FFI lane must never enter shared stdlib preparation, even
+        // when this process has already prepared or could reuse an artifact.
+        guard ProcessInfo.processInfo.environment["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] != "1" else {
+            fatalError("[TestStdlibCache] KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 forbids TestStdlibCache.prepare(); select an FFI-only test that does not prepare bundled stdlib.")
+        }
         lock.lock()
         defer { lock.unlock() }
 

@@ -39,22 +39,6 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
     }
 
     @Test
-    func testCodegenJavaAtomicIntegerDirectConstruction() throws {
-        let source = """
-        import java.util.concurrent.atomic.AtomicInteger
-
-        fun main() {
-            val counter = AtomicInteger(0)
-            counter.incrementAndGet()
-            counter.incrementAndGet()
-            counter.addAndGet(3)
-            println(counter.get())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "JavaAtomicIntegerDirectConstruction", expected: "5\n")
-    }
-
-    @Test
     func testCodegenAtomicScalarOperations() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)

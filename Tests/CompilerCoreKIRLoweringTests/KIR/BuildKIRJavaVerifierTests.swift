@@ -133,7 +133,7 @@ extension BuildKIRRegressionTests {
             override fun write(text: String) {}
         }
         fun probe(): Writer = RecordingWriter(StringWriter())
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -228,7 +228,7 @@ extension BuildKIRRegressionTests {
         }
 
         fun main() { println(box()) }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -248,7 +248,7 @@ extension BuildKIRRegressionTests {
             }
             println("done i=" + i)
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         var markerCount = 0
@@ -294,7 +294,7 @@ extension BuildKIRRegressionTests {
             println(cakes.head())
             println(cakes.tail().head())
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for function in findAllKIRFunctions(in: module) {
@@ -323,7 +323,7 @@ extension BuildKIRRegressionTests {
             println(k.callBy(mapOf()).describe())
             println(k.callBy(mapOf(k.parameters[0] to 5)).describe())
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -354,7 +354,7 @@ extension BuildKIRRegressionTests {
             c?.resume("K")
             println(res)
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for function in findAllKIRFunctions(in: module) {

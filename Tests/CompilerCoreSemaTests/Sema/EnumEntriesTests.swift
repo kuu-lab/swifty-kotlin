@@ -496,7 +496,7 @@ struct EnumEntryVarargConstructorTests {
     private func context(for source: String) throws -> CompilationContext {
         TestStdlibCache.shared.prepare()
         _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        return makeContextFromSources([source], allowDefaultStdlibLibrary: true)
+        return makeContextFromSources([source], includeStdlib: true, allowDefaultStdlibLibrary: true)
     }
 
     @Test(arguments: [

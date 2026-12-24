@@ -189,7 +189,7 @@ struct LoopBreakDefiniteAssignmentTests {
 struct ForLoopMemberExtensionResolutionTests {
     private func makeContext(_ source: String) -> CompilationContext {
         TestStdlibCache.shared.prepare()
-        return makeContextFromSource(source, allowDefaultStdlibLibrary: true)
+        return makeContextFromSource(source, includeStdlib: true, allowDefaultStdlibLibrary: true)
     }
 
     @Test
@@ -343,7 +343,7 @@ struct ForLoopTopLevelExtensionResolutionTests {
             fun test(values: Values) {
                 for (value in values) { println(value) }
             }
-            """, allowDefaultStdlibLibrary: true)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }

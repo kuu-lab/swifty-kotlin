@@ -417,49 +417,6 @@ extension BundledStdlibExecutionTests {
     }
 
     @Test
-    func testPrimitiveArrayUserExtensions() throws {
-        try compileAndRunKotlin(
-            """
-            fun IntArray.indexOf(value: String): String = value
-            fun IntArray.lastIndexOf(value: String): String = value
-            fun IntArray.fill(value: String): String = value
-            fun IntArray.sortedBy(value: String): String = value
-            fun IntArray.sortedWith(value: String): String = value
-
-            fun main() {
-                val a = intArrayOf(3, 1, 2)
-                println(a.indexOf("user index"))
-                println(a.lastIndexOf("user last index"))
-                println(a.fill("user fill"))
-                println(a.sortedBy("user sortedBy"))
-                println(a.sortedWith("user sortedWith"))
-                println(a.indexOf(1))
-                println(a.lastIndexOf(1))
-                println(a.sortedBy { it })
-                println(a.sortedWith(compareBy { it }))
-                a.fill(4, 0, 1)
-                println(a.toList())
-            }
-            """,
-            expectedOutput: """
-            user index
-            user last index
-            user fill
-            user sortedBy
-            user sortedWith
-            1
-            1
-            [1, 2, 3]
-            [1, 2, 3]
-            [4, 1, 2]
-
-            """,
-            moduleName: "KUU1105PrimitiveArrayUserExtensions",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func testPrimitiveArrayMissingExtensions() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

@@ -12,19 +12,6 @@ private external fun <T, R> __kk_list_windowed_transform(
     partialWindows: Boolean,
     transform: (List<T>) -> R
 ): List<R>
-private external fun <T, R> __kk_list_zip(
-    receiver: Iterable<T>,
-    other: Iterable<R>
-): List<Pair<T, R>>
-private external fun <T, R, V> __kk_list_zip_transform(
-    receiver: Iterable<T>,
-    other: Iterable<R>,
-    transform: (T, R) -> V
-): List<V>
-private external fun <T, R> __kk_list_zipWithNextTransform(
-    receiver: Iterable<T>,
-    transform: (T, T) -> R
-): List<R>
 
 public fun <T> Iterable<T>.chunked(size: Int): List<List<T>> {
     require(size > 0) { "size $size must be greater than zero." }

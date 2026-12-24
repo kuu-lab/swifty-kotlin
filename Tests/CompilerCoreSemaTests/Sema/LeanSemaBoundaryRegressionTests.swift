@@ -181,8 +181,8 @@ struct CompoundContextualArgumentPlannerTests {
     }
 }
 
-@Suite("Range source member resolution Lean migration")
-struct RangeSourceMemberResolutionLeanMigrationTests {
+@Suite("Range source-backed member resolution")
+struct RangeSourceBackedMemberResolutionTests {
     private typealias Planner = LeanRangeSourceMemberResolutionPlanner
     private typealias PrimitiveType = LeanRangeSourceMemberResolutionPlanner.PrimitiveType
 
@@ -286,7 +286,7 @@ struct RangeSourceMemberResolutionLeanMigrationTests {
 }
 
 @Suite
-struct TypeVariableSearchLeanMigrationTests {
+struct TypeVariableContainmentTests {
     @Test func findsVariablesInProjectedAndEnclosingTypeArguments() {
         let types = TypeSystem()
         let resolver = OverloadResolver()

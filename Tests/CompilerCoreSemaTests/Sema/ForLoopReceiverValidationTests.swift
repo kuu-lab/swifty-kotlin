@@ -13,6 +13,7 @@ struct ForLoopReceiverValidationTests {
         return makeContextFromSource(
             source,
             frontendFlags: complete ? ["name-based-destructuring=complete"] : [],
+            includeStdlib: true,
             allowDefaultStdlibLibrary: true
         )
     }
@@ -40,7 +41,7 @@ struct ForLoopReceiverValidationTests {
             for (doubleValue in 1.0..5.0) {}
             for (floatValue in 1f..5f) {}
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         do { try runSema(ctx) } catch {}
         let errors = ctx.errorDiagnostics
         let missingIteratorErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0172" }
@@ -57,7 +58,7 @@ struct ForLoopReceiverValidationTests {
         fun test() {
             for (value in 1.0..5.0) {}
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -164,7 +165,7 @@ struct ForLoopReceiverValidationTests {
             for (i in 1L..5L) {}
             for (i in 'a'..'e') {}
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -572,7 +573,7 @@ struct ForLoopReceiverValidationTests {
         fun test() {
             for ((val index, value) in listOf(1).withIndex()) {}
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         do { try runSema(ctx) } catch {}
         let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-PARSE-0029" }, "\(errors)")

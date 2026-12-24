@@ -6,6 +6,27 @@ import Testing
 extension LoweringPassRegressionTests {
 
     @Test
+    func dataClassArrayMemberPlanSelectsExactOverloadAndAnnotationRoute() throws {
+        let array = SymbolID(rawValue: 10)
+        let other = SymbolID(rawValue: 20)
+        let cases: [(Bool, Bool, [SymbolID], LeanDataClassArrayMemberPlanner.Route, UInt64)] = [
+            (false, true, [other, array, array], .contentExtension, 1),
+            (false, true, [array, other], .contentExtension, 0),
+            (true, true, [array], .annotationArray, .max),
+            (false, true, [other], .fallback, .max),
+            (false, false, [array], .fallback, .max),
+        ]
+        for (annotation, arrayLike, candidates, route, index) in cases {
+            let result = try #require(LeanDataClassArrayMemberPlanner.decision(
+                isAnnotationClass: annotation, isArrayLike: arrayLike,
+                arrayClassSymbol: array, candidateReceiverClassSymbols: candidates
+            ))
+            #expect(result.route == route)
+            #expect(result.candidateIndex == index)
+        }
+    }
+
+    @Test
     func synthesizedArrayMembersUsePlannedKIRRoutes() throws {
         let source = """
         data class PrimitiveArrays(val values: IntArray, val nullable: IntArray?)

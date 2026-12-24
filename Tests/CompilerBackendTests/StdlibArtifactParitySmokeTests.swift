@@ -136,7 +136,7 @@ struct StdlibArtifactParitySmokeTests {
     func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("chararray_concat_to_string_safe_call.kt", file: #filePath),
-            expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n",
+            expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n🚀界\n\n",
             moduleName: "NullableCharArrayConcat",
             allowDefaultStdlibLibrary: fromArtifact,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
@@ -144,6 +144,8 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
+    // The cached-stdlib output is covered by case_kuu_3491_array_join_to_string
+    // in Scripts/diff_cases/bug_regressions.kt; keep the source-stdlib route here.
     @Test func testCodegenGenericArrayJoinToStringAndJoinToUseArrayView() throws {
         let source = """
         fun main() {
@@ -157,11 +159,6 @@ struct StdlibArtifactParitySmokeTests {
         """
         let expected = "1, 2\na-b\n1, 2\n"
 
-        try assertKotlinOutput(
-            source,
-            moduleName: "GenericArrayJoinToStringAndJoinTo",
-            expected: expected
-        )
         try assertKotlinOutput(
             source,
             moduleName: "GenericArrayJoinToStringAndJoinToSourceStdlib",

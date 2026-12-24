@@ -402,7 +402,7 @@ struct MutableLocalAssignmentFlowRefinementTests {
     private func context(_ source: String) throws -> CompilationContext {
         TestStdlibCache.shared.prepare()
         _ = try #require(CompilerOptions.defaultStdlibLibraryPath, "Expected a fresh shared stdlib artifact")
-        return makeContextFromSource(source, allowDefaultStdlibLibrary: true)
+        return makeContextFromSource(source, includeStdlib: true, allowDefaultStdlibLibrary: true)
     }
 
     @Test func refinesComparableLocalFromArrayElementInsideBranch() throws {

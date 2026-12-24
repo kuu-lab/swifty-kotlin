@@ -393,7 +393,7 @@ struct ImportedStdlibImportScopeTests {
     @Test
     func userElementShadowsImportedNestedMemberUnderPrecompiledStdlib() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: shadowingSource, emit: .executable, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: shadowingSource, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(ctx.options.stdlibLibraryPath != nil)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
@@ -432,7 +432,7 @@ struct ImportedStdlibImportScopeTests {
         import kotlin.coroutines
         fun context(): CoroutineContext = EmptyCoroutineContext
         fun main() { println(context()) }
-        """, emit: .executable, allowDefaultStdlibLibrary: true)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -446,7 +446,7 @@ struct ImportedStdlibImportScopeTests {
         import kotlin.coroutines.*
         fun context(): CoroutineContext = EmptyCoroutineContext
         fun main() { println(context()) }
-        """, emit: .executable, allowDefaultStdlibLibrary: true)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }

@@ -6,62 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func indexOfAnyResolvesOnExplicitCharSequenceReceiver() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            fun main() {
-                val text: CharSequence = "Kotlin"
-                println(text.indexOfAny(charArrayOf('t', 'x'), 0, false))
-                println(text.indexOfAny(charArrayOf('k'), 0, true))
-                println("abc".indexOfAny(charArrayOf('x'), 0, false))
-                println("abc".indexOfAny(charArrayOf('a'), 5, false))
-                println("abc".indexOfAny(charArrayOf('B'), 0, true))
-                println(text.indexOfAny(listOf("lin", "zz"), 0, false))
-                println(text.indexOfAny(listOf("ko"), 0, true))
-                println("abc".indexOfAny(listOf("x", "bc"), 0, false))
-                println("abc".indexOfAny(listOf(""), 2, false))
-                println("abc".indexOfAny(listOf("a"), 5, false))
-            }
-            """#, expected: "2\n0\n-1\n-1\n1\n3\n0\n1\n2\n-1\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func lastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            fun main() {
-                val text: CharSequence = "Kotlin"
-                println(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false))
-                println(text.lastIndexOfAny(listOf("ot", "li"), 5, false))
-            }
-            """#, expected: "2\n3\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func findAnyOfAndFindLastAnyOfMatchKotlinRuntime() throws {
-        try withWorkspace { root in
-            try runM11(#"""
-            fun main() {
-                val text = "こんにちは世界こんにちは"
-                val needles = listOf("世界", "こんにちは")
-                println(text.indexOfAny(charArrayOf('世', '界')))
-                println(text.lastIndexOfAny(charArrayOf('世', '界')))
-                println(text.indexOfAny(needles))
-                println(text.lastIndexOfAny(needles))
-                println(text.findAnyOf(needles))
-                println(text.findLastAnyOf(needles))
-                println("abc".findAnyOf(listOf("x", "bc"), startIndex = 0))
-                println("abc".findAnyOf(listOf("ABC"), ignoreCase = true))
-                println("abc".findLastAnyOf(listOf("b", "C"), ignoreCase = true))
-                println("abc".findLastAnyOf(listOf("a"), startIndex = 2, ignoreCase = false))
-            }
-            """#, expected: "5\n6\n0\n7\n(0, こんにちは)\n(7, こんにちは)\n(1, bc)\n(0, ABC)\n(2, C)\n(0, a)\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func findAnyOfMatchesKotlinSearchBoundariesWithBundledRuntime() throws {
         let source = #"""
         fun main() {

@@ -226,7 +226,7 @@ struct InlineNonLocalReturnTypeTests {
             (1L..3L).forEach \(callback)
             return -1L
         }
-        """, emit: .executable, allowDefaultStdlibLibrary: true)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

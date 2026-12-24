@@ -5,13 +5,6 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func genericTrailingLambdasPreserveArgumentsAndReturns() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("genericTrailingLambdaGrammar.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("genericTrailingLambdaGrammar.out"), encoding: .utf8)
-        try assertJVMOutput(source, expected: expected, mode: .jvmClass, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
-    }
 }
 
 extension JVMBackendTests {

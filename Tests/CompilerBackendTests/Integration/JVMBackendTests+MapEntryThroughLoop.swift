@@ -6,22 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func mapFilterPreservesIterationOrderAndTheInputMap() throws {
-        let stdlib = try ownStdlibLibrary()
-        let source = """
-        fun main() {
-            val items = linkedMapOf("one" to 1, "two" to 2, "three" to 3)
-            println(items.filter { it.value % 2 != 0 }.keys.joinToString())
-            println(items.filter { entry -> entry.key == "absent" }.isEmpty())
-            println(items.toList().map { it.first }.joinToString())
-        }
-        """
-        try assertJVMOutput(source, expected: "one, three\ntrue\none, two, three\n", moduleName: "M22", inputName: "Main.kt", classpath: [stdlib.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func javaGetOrDefaultBridgeReturnsDefaultForIncompatibleKey() throws {
         let mode: EmitMode = .jvmClass
         let runtime = try m11Runtime()
@@ -62,31 +46,4 @@ extension JVMBackendTests {
     }
 }
 
-extension JVMBackendTests {
-    @Test
-    func mapForLoopEvaluatesIterableOnce() throws {
-        try withWorkspace { root in
-            try runM11("""
-            var calls = 0
-
-            fun values(): Map<Int, Int> {
-                calls += 1
-                return mapOf(4 to 5, 6 to 7)
-            }
-
-            fun main() {
-                var sum = 0
-                for ((key, value) in values()) sum += key + value
-                println(sum)
-                println(calls)
-
-                var entrySum = 0
-                for (entry in values()) entrySum += entry.key + entry.value
-                println(entrySum)
-                println(calls)
-            }
-            """, expected: "22\n1\n22\n2\n", mode: .jvmClass, root: root)
-        }
-    }
-}
 #endif

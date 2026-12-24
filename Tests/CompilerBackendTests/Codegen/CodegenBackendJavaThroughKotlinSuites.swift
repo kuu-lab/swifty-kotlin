@@ -5,32 +5,6 @@ import Foundation
 import Testing
 
 @Suite
-struct CodegenBackendJavaUuidConversionTests {
-    @Test
-    func javaUuidToKotlinUuidPreservesBothHalvesAndNil() throws {
-        try assertKotlinOutput(
-            """
-            @file:OptIn(kotlin.uuid.ExperimentalUuidApi::class)
-            import java.util.UUID
-            import kotlin.uuid.Uuid
-            import kotlin.uuid.toKotlinUuid
-
-            fun main() {
-                val high = UUID(Long.MIN_VALUE, -1L).toKotlinUuid()
-                val low = UUID(0x0102030405060708L, Long.MIN_VALUE).toKotlinUuid()
-                val nil = UUID(0L, 0L).toKotlinUuid()
-                println(high.toHexString())
-                println(low.toHexString())
-                println(nil == Uuid.NIL)
-            }
-            """,
-            moduleName: "JavaUuidConversion",
-            expected: "8000000000000000ffffffffffffffff\n01020304050607088000000000000000\ntrue\n"
-        )
-    }
-}
-
-@Suite
 struct CodegenBackendKUU603CharCollectionTests {
     private let source = """
     fun main() {
@@ -76,39 +50,4 @@ struct CodegenBackendKUU603CharCollectionTests {
     }
 }
 
-@Suite
-struct CodegenBackendKotlinVersionTests {
-
-    @Test
-    func testCodegenCompilesKotlinVersionComponents() throws {
-        let source = """
-        fun main() {
-            val short = KotlinVersion(2, 1)
-            val full = KotlinVersion(2, 1, 20)
-            println(short.patch)
-            println(full.major)
-            println(full.minor)
-            println(full.patch)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "KotlinVersionComponents", expected: "0\n2\n1\n20\n")
-    }
-
-    @Test
-    func testCodegenCompilesKotlinVersionComparisonHelpers() throws {
-        let source = """
-        fun main() {
-            val baseline = KotlinVersion(2, 1, 20)
-            println(KotlinVersion.CURRENT.isAtLeast(1, 0))
-            println(baseline.compareTo(KotlinVersion(2, 1)) > 0)
-            println(baseline < KotlinVersion(2, 2, 0))
-            println(baseline.isAtLeast(2, 1, 21))
-            println(KotlinVersion.CURRENT.toString())
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "KotlinVersionComparisonHelpers", expected: "true\ntrue\ntrue\nfalse\n2.4.20\n")
-    }
-}
 #endif

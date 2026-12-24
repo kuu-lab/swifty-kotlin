@@ -36,20 +36,38 @@ def raw := r#"native_decide: "quoted""#
 def rawWithSlash := r"\"
 def quote : Char := '"'
 def native_decide_count := 1
+def syntaxExamples := "decide +native; decide (config := {native := true})"
+-- decide +native
+/- by decide (config := {native := true}) -/
+example : true = true := by decide
+example : true = true := by decide +kernel
+example : true = true := by decide -native
+example : true = true := by decide (config := { native := false, kernel := true })
 example : true = true := by native_decide
 EOF
 printf 'example : true = true := by native_decide\n' > "$tests/TestOnly.lean"
 check
 
 printf 'example : true = true := by native_decide\n' >> "$proofs/Existing.lean"
-expect_error '2 native_decide uses exceed the reviewed limit of 1'
+expect_error '2 native decision uses exceed the reviewed limit of 1'
 sed 's/by native_decide/by decide/' "$proofs/Existing.lean" > "$proofs/Replacement.lean"
 mv "$proofs/Replacement.lean" "$proofs/Existing.lean"
 check
 
 printf 'example : true = true := by\n  native_decide\n' > "$proofs/Runtime/New.lean"
-expect_error 'Runtime/New.lean:2: 1 native_decide uses exceed the reviewed limit of 0'
+expect_error 'Runtime/New.lean:2: 1 native decision uses exceed the reviewed limit of 0'
 rm "$proofs/Runtime/New.lean"
+
+cat > "$proofs/Runtime/ExplicitOptions.lean" <<'EOF'
+example : true = true := by decide +native
+example : true = true := by decide -revert /- preserved comment -/ +native
+example : true = true := by
+  decide (config := { revert := false, native := true })
+example : true = true := by decide (config := { native := (Bool.true) })
+EOF
+expect_error 'Runtime/ExplicitOptions.lean:1: 4 native decision uses exceed the reviewed limit of 0 (lines 1, 2, 4, 5)'
+rm "$proofs/Runtime/ExplicitOptions.lean"
+check
 
 printf '/- unfinished\n' > "$proofs/Malformed.lean"
 expect_error 'unterminated Lean block comment'

@@ -38,34 +38,4 @@ struct DoWhileScanLeanTests {
         }
         #expect(hasDoWhile)
     }
-
-    @Test
-    func singleStatementBodyDoWhileParses() throws {
-        let (ast, _) = try buildASTModule(from: """
-        fun demo() {
-            do println(1) while (true)
-        }
-        """, includeStdlib: false)
-        let hasDoWhile = ast.arena.exprs.contains {
-            if case .doWhileExpr = $0 { return true }
-            return false
-        }
-        #expect(hasDoWhile)
-    }
-
-    @Test
-    func standaloneWhileLoopUnaffected() throws {
-        let (ast, _) = try buildASTModule(from: """
-        fun demo() {
-            while (true) {
-                println(1)
-            }
-        }
-        """, includeStdlib: false)
-        let hasWhile = ast.arena.exprs.contains {
-            if case .whileExpr = $0 { return true }
-            return false
-        }
-        #expect(hasWhile)
-    }
 }

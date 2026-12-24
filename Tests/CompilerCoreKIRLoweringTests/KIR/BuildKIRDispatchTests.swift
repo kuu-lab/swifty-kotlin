@@ -154,7 +154,7 @@ extension BuildKIRRegressionTests {
         let context = try kirContext(from: """
         @JvmInline value class VC(val v: Int)
         fun probe(): Int = VC(5).hashCode()
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(
@@ -174,7 +174,7 @@ extension BuildKIRRegressionTests {
         let context = try kirContext(from: """
         @JvmInline value class VC(val v: Int)
         fun probe(): Boolean = VC(5).equals(VC(5))
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(
@@ -194,7 +194,7 @@ extension BuildKIRRegressionTests {
         let context = try kirContext(from: """
         @JvmInline value class WS(val s: String)
         fun probe(): Int = WS("a").hashCode()
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(

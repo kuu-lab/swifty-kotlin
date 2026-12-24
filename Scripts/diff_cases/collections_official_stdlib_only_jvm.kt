@@ -1,0 +1,36 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: Preserve the original explicit official stdlib-only classpath (no reflect).
+// DIFF_JVM_RUNTIME_PARITY: official-class-with-stdlib
+
+private val aggregateRows = mutableListOf<String>()
+
+private fun <T> observeBundledAggregates(value: T) {
+    val text = value.toString()
+    aggregateRows.add(text)
+    println(text)
+}
+
+private fun caseBundledStdlibCollectionAggregates() {
+    val values: Iterable<Int> = listOf(3, 1, 2)
+    observeBundledAggregates(values.maxOrNull())
+    observeBundledAggregates(values.minOrNull())
+    observeBundledAggregates(values.count { it > 1 })
+    val collection: Collection<Int> = listOf(3, 1, 2)
+    observeBundledAggregates(collection.maxOrNull())
+    observeBundledAggregates(collection.minOrNull())
+    observeBundledAggregates(collection.count { it > 1 })
+    observeBundledAggregates(emptyList<Int>().maxOrNull())
+    observeBundledAggregates(emptyList<Int>().minOrNull())
+    observeBundledAggregates(listOf("pear", "apple").maxOrNull())
+    observeBundledAggregates(listOf("pear", "apple").minOrNull())
+    observeBundledAggregates(listOf(3.5, 1.25).maxOrNull())
+    observeBundledAggregates(listOf(3.5, 1.25).minOrNull())
+    observeBundledAggregates(listOf(3.5f, 1.25f).maxOrNull())
+    observeBundledAggregates(listOf(3.5f, 1.25f).minOrNull())
+    check(aggregateRows == listOf("3", "1", "2", "3", "1", "2", "null", "null", "pear", "apple", "3.5", "1.25", "3.5", "1.25"))
+}
+
+fun main() {
+    println("[bundled_stdlib_collection_aggregates]")
+    caseBundledStdlibCollectionAggregates()
+}

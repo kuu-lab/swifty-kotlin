@@ -54,6 +54,33 @@ extension JVMBackendTests {
     }
 
     @Test
+    func forLoopEvaluatesUserDefinedUntilBeforeIteratingItsRange() throws {
+        let runtime = try m11Runtime()
+        try withWorkspace { root in
+            try assertJVMOutputInWorkspace(
+                """
+                package sample
+
+                fun Int.until(ignored: Int): IntRange {
+                    println("user until")
+                    return 5..6
+                }
+
+                fun main() {
+                    for (i in 1.until(4)) println(i)
+                }
+                """,
+                root: root,
+                expected: "user until\n5\n6\n",
+                mode: .jvmClass,
+                classpath: runtime.components(separatedBy: ":"),
+                mainClass: "sample.HelloKt",
+                useJarLauncher: false
+            )
+        }
+    }
+
+    @Test
     func unsignedRangeUntilIsRejectedByJvmBackend() throws {
         try withWorkspace { root in
             let result = try compile("fun main() { println(1u..<4u) }", root: root, mode: .jvmJar)

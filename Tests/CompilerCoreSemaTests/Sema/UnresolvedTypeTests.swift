@@ -350,7 +350,7 @@ struct UnresolvedAnnotationTests {
             fun f() = 1
 
             fun main() { println(f()) }
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], allowDefaultStdlibLibrary: true)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         let unresolvedAnnotations = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0022" && $0.message == "Unresolved reference 'NonExistent'."
@@ -380,6 +380,31 @@ struct EponymousExtensionResolutionTests {
         let calls = sema.bindings.callBindings.filter { $0.value.chosenCallee == member }
         #expect(calls.count == 3)
         #expect(calls.keys.allSatisfy { sema.bindings.implicitReceiverMemberNames[$0] == ctx.interner.intern("cancel") })
+    }
+
+    @Test
+    func coroutineHandleSpellingDoesNotSupplyUndeclaredMembers() throws {
+        let ctx = try semaContext(
+            from: """
+            class Job
+            class Deferred
+
+            suspend fun rejectMissingMembers(job: Job, deferred: Deferred?) {
+                job.cancel()
+                deferred?.cancel()
+                job.join()
+                deferred?.await()
+                job.isActive
+                job.isCompleted
+                deferred?.isCancelled
+                job.isClosedForSend
+                deferred?.isClosedForReceive
+            }
+            """,
+            expecting: [.error(count: 9)],
+            includeStdlib: false
+        )
+        #expect(ctx.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 9))
     }
 
     @Test

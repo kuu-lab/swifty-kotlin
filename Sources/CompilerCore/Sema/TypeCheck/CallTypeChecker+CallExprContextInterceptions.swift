@@ -25,7 +25,7 @@ extension CallTypeChecker {
            !ctx.cachedScopeLookup(calleeName).contains(where: { candidate in
                shadowsStdlibContextHelper(
                    candidate,
-                   named: "contextOf",
+                   named: knownNames.contextOf,
                    argumentCount: 0,
                    explicitTypeArgumentCount: explicitTypeArgs.count,
                    ctx: ctx,
@@ -96,7 +96,7 @@ extension CallTypeChecker {
            !ctx.cachedScopeLookup(calleeName).contains(where: { candidate in
                shadowsStdlibContextHelper(
                    candidate,
-                   named: "context",
+                   named: contextHelperName,
                    argumentCount: args.count,
                    explicitTypeArgumentCount: explicitTypeArgs.count,
                    ctx: ctx,
@@ -141,7 +141,7 @@ extension CallTypeChecker {
                 return bodyType
             }()
             if let contextSymbol = ctx.cachedScopeLookup(calleeName).first(where: { candidate in
-                guard isStdlibContextHelper(candidate, named: "context", ctx: ctx, interner: interner),
+                guard isStdlibContextHelper(candidate, named: contextHelperName, ctx: ctx, interner: interner),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       signature.parameterTypes.count == args.count
                 else {

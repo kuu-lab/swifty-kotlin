@@ -16,6 +16,7 @@ struct SequenceFlatMapLoweringRoutingTests {
                 inputs: [path],
                 moduleName: moduleName,
                 emit: .kirDump,
+                includeStdlib: true,
                 stdlibLibraryPath: stdlibLibraryPath,
                 allowDefaultStdlibLibrary: true
             )

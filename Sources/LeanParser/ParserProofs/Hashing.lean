@@ -1,4 +1,4 @@
-import Std
+import Std.Data.HashMap.Lemmas
 
 /-!
 # CRC-32 (KUU-4950)

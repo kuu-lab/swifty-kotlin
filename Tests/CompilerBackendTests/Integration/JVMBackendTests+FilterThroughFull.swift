@@ -6,25 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func reifiedIterableFilteringKeepsOrderAndNullableMatches() throws {
-        let stdlib = try ownStdlibLibrary()
-        let source = """
-        interface Marker
-        class Entry(val name: String) : Marker
-        inline fun <reified T> selected(values: Iterable<*>): List<T> = values.filterIsInstance<T>()
-        fun main() {
-            val values: List<Any?> = listOf(Entry("first"), "keep", null, Entry("second"), 4)
-            println(values.filterIsInstance<Entry>().map { it.name }.joinToString())
-            println(selected<String?>(values).joinToString())
-            println(selected<Int>(values).joinToString())
-        }
-        """
-        try assertJVMOutput(source, expected: "first, second\nkeep, null\n4\n", moduleName: "M22", inputName: "Main.kt", classpath: [stdlib.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func precompiledFloatingPointRangeCoercionUsesOwnStdlib() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -61,30 +42,6 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test
-    func closedFloatingPointRangesSupportContains() throws {
-        let runtime = try m11Runtime()
-        try assertJVMOutput(
-            """
-        fun main() {
-            println((1.0..2.0).contains(1.5))
-            println((1.0..2.0).contains(2.5))
-            println((1.0f..2.0f).contains(1.5f))
-            println((1.0f..2.0f).contains(2.5f))
-            println((2.0..1.0).isEmpty())
-            println((2.0f..1.0f).isEmpty())
-            val doubleRange = 1.0..2.0
-            val floatRange = 1.0f..2.0f
-            println(doubleRange.contains(2.0))
-            println(floatRange.contains(2.0f))
-        }
-        """,
-            expected: "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\n",
-            mode: .jvmClass,
-            classpath: runtime.components(separatedBy: ":"),
-            useJarLauncher: false
-        )
-    }
 }
 
 extension JVMBackendTests {

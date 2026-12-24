@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep production Lean native_decide uses at or below the reviewed per-file budget."""
+"""Keep explicit production Lean native decisions within the reviewed per-file budget."""
 
 import os
 from pathlib import Path, PurePosixPath
@@ -13,14 +13,15 @@ BASELINE = Path("Scripts/lean_native_decide_baseline.tsv")
 TOKEN = re.compile(
     r"""(?P<char>'(?:[^'\\
 ]|\\.)')|"""
-    r'--|/-|(?P<raw>r(?P<hashes>#*)")|(?P<string>")|(?P<word>[\w\'!?]+)'
+    r'--|/-|(?P<raw>r(?P<hashes>#*)")|(?P<string>")|(?P<flag>[+-][a-zA-Z][\w]*)(?![!?])'
+    r'|(?P<word>[\w\'!?]+)|(?P<symbol>:=|[^\s])'
 )
 QUOTED = re.compile(r'(?:[^"\\]|\\[\s\S])*"')
 BLOCK_DELIMITER = re.compile(r"/-|-/")
 
 
 def code_tokens(source: str):
-    """Yield bare Lean tokens, skipping strings and nested comments."""
+    """Yield Lean tokens, treating literals as opaque and skipping nested comments."""
     offset, line = 0, 1
     while match := TOKEN.search(source, offset):
         line += source.count("\n", offset, match.start())
@@ -48,17 +49,67 @@ def code_tokens(source: str):
             if close is None:
                 raise ValueError(f"line {line}: unterminated Lean string")
             end = close.end()
-        elif match["word"]:
+        elif match["word"] or match["flag"] or match["symbol"]:
             yield match[0], line
+        if match["char"] or match["raw"] or match["string"]:
+            yield "<literal>", line
         line += source.count("\n", start, end)
         offset = end
 
 
+def literal_true(tokens: list[str], start: int) -> bool:
+    """Match a literal true or Bool.true, optionally parenthesized."""
+    cursor = start
+    while cursor < len(tokens) and tokens[cursor] == "(":
+        cursor += 1
+    if tokens[cursor:cursor + 3] == ["Bool", ".", "true"]:
+        end = cursor + 3
+    elif tokens[cursor:cursor + 1] == ["true"]:
+        end = cursor + 1
+    else:
+        return False
+    return (tokens[end:end + cursor - start] == [")"] * (cursor - start)
+            and tokens[end + cursor - start:end + cursor - start + 1] in ([","], ["}"]))
+
+
+def native_decide_option(tokens: list[str], start: int) -> bool:
+    """Recognize +native and explicit literal true in an inline decide config.
+
+    This lexical guard does not elaborate arbitrary configuration expressions or macros.
+    """
+    cursor = start
+    closing = {"(": ")", "{": "}", "[": "]"}
+    while cursor < len(tokens):
+        if re.fullmatch(r"[+-][a-zA-Z]\w*", tokens[cursor]):
+            if tokens[cursor] == "+native":
+                return True
+            cursor += 1
+            continue
+        if tokens[cursor:cursor + 4] != ["(", "config", ":=", "{"]:
+            return False
+        cursor += 4
+        delimiters = [")", "}"]
+        while cursor < len(tokens) and delimiters:
+            token = tokens[cursor]
+            if (len(delimiters) == 2 and tokens[cursor - 1] in {"{", ","}
+                    and tokens[cursor:cursor + 2] == ["native", ":="]
+                    and literal_true(tokens, cursor + 2)):
+                return True
+            if token in closing:
+                delimiters.append(closing[token])
+            elif token == delimiters[-1]:
+                delimiters.pop()
+            cursor += 1
+    return False
+
+
 def uses(path: Path) -> list[int]:
+    located = list(code_tokens(path.read_text(encoding="utf-8")))
+    tokens = [token for token, _ in located]
     return [
-        line
-        for token, line in code_tokens(path.read_text(encoding="utf-8"))
+        line for index, (token, line) in enumerate(located)
         if token == "native_decide"
+        or (token == "decide" and native_decide_option(tokens, index + 1))
     ]
 
 
@@ -108,7 +159,7 @@ def check(root: Path) -> list[str]:
             allowed = limits.get(relative, 0)
             if len(lines) > allowed:
                 violations.append(
-                    f"{SOURCE / relative}:{lines[0]}: {len(lines)} native_decide uses exceed "
+                    f"{SOURCE / relative}:{lines[0]}: {len(lines)} native decision uses exceed "
                     f"the reviewed limit of {allowed} (lines {', '.join(map(str, lines))}). "
                     "Use kernel-checked decide or a structural proof."
                 )
@@ -123,7 +174,7 @@ def main() -> int:
     if violations:
         print("\n".join(violations), file=sys.stderr)
         return 1
-    print("Production Lean native_decide stays within its reviewed per-file budget.")
+    print("Production Lean native decisions stay within its reviewed per-file budget.")
     return 0
 
 

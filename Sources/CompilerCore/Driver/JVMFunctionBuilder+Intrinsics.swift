@@ -10,6 +10,15 @@ extension JVMProgramBuilder {
             let object: JVMValueType = .reference("java/lang/Object", nullable: true)
             return JVMForeignMethod(owner: "java/lang/System", name: "arraycopy", descriptor: "(Ljava/lang/Object;ILjava/lang/Object;II)V", parameters: [object, .int, object, .int, .int], result: .unit, isStatic: true, isInterface: false, isAbstract: false)
         }
+        // The Kotlin declaration models the concrete containsAll inherited from
+        // AbstractCollection (or java.util.AbstractCollection in our runtime).
+        // Preserve normal virtual dispatch when called on a concrete subclass.
+        if let symbol = sema.symbols.symbol(symbolID), symbol.kind == .function,
+           symbol.fqName.map(context.interner.resolve) == ["kotlin", "collections", "AbstractSet", "containsAll"],
+           symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) == true {
+            let collection: JVMValueType = .reference("java/util/Collection", nullable: false)
+            return JVMForeignMethod(owner: "kotlin/collections/AbstractSet", name: "containsAll", descriptor: "(Ljava/util/Collection;)Z", parameters: [collection], result: .boolean, isStatic: false, isInterface: false, isAbstract: false)
+        }
         // `Any()` maps here rather than in builtinName: supertype planning
         // relies on builtinName leaving kotlin/Any unmapped to skip it.
         guard let symbol = sema.symbols.symbol(symbolID), symbol.kind == .constructor,
@@ -66,7 +75,10 @@ extension JVMFunctionBuilder {
         return object
     }
     func intrinsicCall(_ symbolID: SymbolID, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
-        if let method = program.builtinMethod(symbolID) { return JVMIntrinsicResult(value: try foreign(method, receiver: nil, args: args, id: id)) }
+        if let method = program.builtinMethod(symbolID) {
+            let receiver = try method.isConstructor || method.isStatic ? nil : instance(id)
+            return JVMIntrinsicResult(value: try foreign(method, receiver: receiver, args: args, id: id))
+        }
         guard let symbol = program.sema.symbols.symbol(symbolID), symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) ?? true else { return nil }
         if let result = try resultCompanionCall(symbolID, args: args, id: id) { return result }
         if let result = try stringCompanionFormatCall(symbolID, receiver: nil, args: args, id: id) { return result }
@@ -348,13 +360,6 @@ extension JVMFunctionBuilder {
 
     func intrinsicMember(_ receiverID: ExprID, name: InternedString, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         let member = context.interner.resolve(name)
-        if member == "readBytes", args.isEmpty, let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
-           program.sema.symbols.externalLinkName(for: callee) == "__kk_input_stream_readAllBytes" {
-            return JVMIntrinsicResult(value: try jdkCall(
-                "kotlin/io/ByteStreamsKt", "readBytes", [.reference("java/io/InputStream", nullable: false)],
-                .reference("[B", nullable: false), arguments: [requireValue(receiverID)]
-            ))
-        }
         if let sourceType = try? program.expressionType(receiverID), sourceType.referenceName == "java/lang/Object" {
             // `x.toString()`/`hashCode()` on a nullable Any? resolve to the
             // null-safe kotlin extensions; a virtual call would NPE. Emit the
@@ -378,21 +383,11 @@ extension JVMFunctionBuilder {
                 return JVMIntrinsicResult(value: try jdkCall("java/lang/Object", member, [.reference("java/lang/Object", nullable: true)], .boolean, receiver: requireValue(receiverID), arguments: [requireValue(args[0].expr)]))
             }
         }
-        if let sourceType = try? program.expressionType(receiverID), sourceType.referenceName == "java/nio/file/Path", args.isEmpty {
+        if member == "absolute", args.isEmpty,
+           (try? program.expressionType(receiverID))?.referenceName == "java/nio/file/Path" {
             let pathType: JVMValueType = .reference("java/nio/file/Path", nullable: false)
             let path = try convert(requireValue(receiverID), to: pathType)
-            switch member {
-            case "absolute":
-                return JVMIntrinsicResult(value: try jdkCall("java/nio/file/Path", "toAbsolutePath", [], pathType, receiver: path, interface: true, resolved: program.expressionType(id)))
-            case "notExists", "isRegularFile":
-                let linkOption: JVMValueType = .reference("java/nio/file/LinkOption", nullable: false)
-                let optionsType = JVMValueType.reference("[Ljava/nio/file/LinkOption;", nullable: false)
-                let options = try value(optionsType)
-                instructions.append(.newArray(linkOption, count: try constant(.int(0), .int), result: options))
-                return JVMIntrinsicResult(value: try jdkCall("java/nio/file/Files", member, [pathType, optionsType], .boolean, arguments: [path, options], resolved: program.expressionType(id)))
-            default:
-                break
-            }
+            return JVMIntrinsicResult(value: try jdkCall("java/nio/file/Path", "toAbsolutePath", [], pathType, receiver: path, interface: true, resolved: program.expressionType(id)))
         }
         let textName = program.sema.bindings.callBinding(for: id).flatMap { textStubName($0.chosenCallee) } ?? member
         if let text = try stringMember(receiverID, name: textName, args: args, id: id) { return text }
@@ -529,10 +524,6 @@ extension JVMFunctionBuilder {
         if member == "indices", args.isEmpty, owner == "[I" || owner.hasPrefix("[L") || owner.hasPrefix("[[") {
             let array: JVMValueType = .reference(owner == "[I" ? "[I" : "[Ljava/lang/Object;", nullable: false)
             return JVMIntrinsicResult(value: try jdkCall("kotlin/collections/ArraysKt", "getIndices", [array], .reference("kotlin/ranges/IntRange", nullable: false), arguments: [requireValue(receiverID)]))
-        }
-        if member == "lastIndex", args.isEmpty, owner == "[I" || owner.hasPrefix("[L") || owner.hasPrefix("[[") {
-            let array: JVMValueType = .reference(owner == "[I" ? "[I" : "[Ljava/lang/Object;", nullable: false)
-            return JVMIntrinsicResult(value: try jdkCall("kotlin/collections/ArraysKt", "getLastIndex", [array], .int, arguments: [requireValue(receiverID)]))
         }
         if owner.hasPrefix("["), member == "size", args.isEmpty {
             let source = try requireValue(receiverID), result = try value(.int)

@@ -41,7 +41,7 @@ struct TypedAnnotationMetadataTests {
         @Named(value = "x\\n" + "y", codes = [3, 4]) class Tagged
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let ast = try #require(context.ast)
@@ -84,7 +84,7 @@ struct TypedAnnotationMetadataTests {
         fun nested(): Holder.Nested = Holder.Nested("explicit")
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
@@ -118,7 +118,7 @@ struct TypedAnnotationMetadataTests {
         @Tag([1, 2], ["a", "b"]) class Tagged
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         }
@@ -135,7 +135,7 @@ struct TypedAnnotationMetadataTests {
         @OptIn(Marker::class) @ExperimentalTag fun safeRootUsage() {}
         @OptIn(Marker::class) @Outer(ExperimentalTag()) fun safeNestedUsage() {}
         """
-        let context = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], allowDefaultStdlibLibrary: true)
+        let context = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
         #expect(diagnostics.count == 2, "\(context.diagnostics.diagnostics)")
         #expect(diagnostics.allSatisfy { $0.message.contains("Marker") })
@@ -158,7 +158,7 @@ struct TypedAnnotationMetadataTests {
         fun main() { Tagged::class.findAnnotation<Int>() }
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             #expect(context.diagnostics.diagnostics.contains { $0.message.contains("compile-time constants") })
             let lookupOffset = try #require(source.range(of: "Tagged::class.findAnnotation<Int>()")).lowerBound
@@ -373,7 +373,7 @@ struct AnnotationRetentionMetadataTests {
 }
 
 @Suite
-struct AnnotationMemberTypeLeanMigrationTests {
+struct AnnotationMemberTypeValidationTests {
     private func makeNoStdlibContext(_ source: String) -> CompilationContext {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path

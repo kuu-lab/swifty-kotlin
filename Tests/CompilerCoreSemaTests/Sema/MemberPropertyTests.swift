@@ -377,7 +377,7 @@ struct MemberPropertyUsageAnnotationTests {
         """ + (member ? "\nopen class Api {\n\(properties)\n}\nclass Derived : Api() {\n\(usage)\n}" : "\n\(properties)\n\(usage)")
         TestStdlibCache.shared.prepare()
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             let diagnostics = context.diagnostics.diagnostics
             let optIn = diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
@@ -420,7 +420,7 @@ struct MemberPropertyUsageAnnotationTests {
         """
         TestStdlibCache.shared.prepare()
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: true)
             try runSema(context)
             let diagnostics = context.diagnostics.diagnostics
             let optIn = diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }

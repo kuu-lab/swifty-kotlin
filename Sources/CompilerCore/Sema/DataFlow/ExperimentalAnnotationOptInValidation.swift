@@ -124,10 +124,6 @@ extension DataFlowSemaPhase {
         requiredMarkers: [SymbolID],
         optedInMarkers: Set<SymbolID>
     ) -> [SymbolID] {
-        guard requiredMarkers.count < 4096 else {
-            return legacyDiagnosticMarkerOrder(requiredMarkers: requiredMarkers, optedInMarkers: optedInMarkers)
-        }
-
         var markerKeyBySymbol: [SymbolID: UInt64] = [:]
         var symbolsByKey: [SymbolID] = []
         var requiredKeys: [UInt64] = []
@@ -136,9 +132,6 @@ extension DataFlowSemaPhase {
             if let key = markerKeyBySymbol[marker] {
                 requiredKeys.append(key)
                 continue
-            }
-            guard symbolsByKey.count < 65_536 else {
-                return legacyDiagnosticMarkerOrder(requiredMarkers: requiredMarkers, optedInMarkers: optedInMarkers)
             }
             let key = UInt64(symbolsByKey.count)
             markerKeyBySymbol[marker] = key
@@ -149,12 +142,13 @@ extension DataFlowSemaPhase {
         let optedInKeys = symbolsByKey.enumerated().compactMap { index, marker in
             optedInMarkers.contains(marker) ? UInt64(index) : nil
         }
-        guard let selectedKeys = LeanParser.annotationOptInDiagnosticMarkers(
-            markerKeys: requiredKeys + optedInKeys,
-            requiredMarkerCount: requiredKeys.count
-        ) else {
-            return legacyDiagnosticMarkerOrder(requiredMarkers: requiredMarkers, optedInMarkers: optedInMarkers)
-        }
+        let selectedKeys = requireLeanResult(LeanParser.runScan(
+            AnnotationOptInDiagnosticMarkersInput(
+                markerKeys: requiredKeys + optedInKeys,
+                requiredMarkerCount: UInt64(requiredKeys.count)
+            ),
+            capacityBoost: requiredKeys.count
+        )).markers
 
         var selectedMarkers: [SymbolID] = []
         var lastKey: UInt64?
@@ -164,22 +158,12 @@ extension DataFlowSemaPhase {
                   !optedInMarkers.contains(symbolsByKey[index]),
                   lastKey.map({ key > $0 }) ?? true
             else {
-                return legacyDiagnosticMarkerOrder(requiredMarkers: requiredMarkers, optedInMarkers: optedInMarkers)
+                preconditionFailure("Lean opt-in marker plan returned an invalid key \(key)")
             }
             selectedMarkers.append(symbolsByKey[index])
             lastKey = key
         }
         return selectedMarkers
-    }
-
-    private func legacyDiagnosticMarkerOrder(
-        requiredMarkers: [SymbolID],
-        optedInMarkers: Set<SymbolID>
-    ) -> [SymbolID] {
-        var reportedMarkers: Set<SymbolID> = []
-        return requiredMarkers.filter { marker in
-            !optedInMarkers.contains(marker) && reportedMarkers.insert(marker).inserted
-        }
     }
 
     private func collectExplicitOptInMarkers(

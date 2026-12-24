@@ -342,7 +342,7 @@ struct BundledStdlibSourceShadowingTests {
     @Test
     func sourceProduceShadowsBundledStdlibProduce() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [declarations, consumer], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [declarations, consumer], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
@@ -370,7 +370,7 @@ struct BundledStdlibSourceShadowingTests {
     @Test
     func sourceEnsureActiveShadowsBundledStdlibEnsureActive() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [ensureActiveDeclarations, ensureActiveConsumer], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [ensureActiveDeclarations, ensureActiveConsumer], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
@@ -398,7 +398,7 @@ struct BundledStdlibSourceShadowingTests {
     @Test
     func sourceProduceBindsInValPosition() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [declarations, valPositionConsumer], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [declarations, valPositionConsumer], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 

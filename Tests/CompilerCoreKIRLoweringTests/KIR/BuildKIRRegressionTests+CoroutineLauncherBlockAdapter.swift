@@ -15,6 +15,7 @@ extension BuildKIRRegressionTests {
                 println(withTimeout(1000L, block))
             }
             """,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: true
         )
         try runToKIR(ctx)

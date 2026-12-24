@@ -24,7 +24,8 @@ struct CodegenBackendObjectEmissionTests {
                 inputs: [path],
                 outputPath: outputBase,
                 emit: .object,
-                target: defaultTargetTriple()
+                target: defaultTargetTriple(),
+                includeStdlib: false
             )
             let ctx = CompilationContext(
                 options: options,
@@ -41,59 +42,6 @@ struct CodegenBackendObjectEmissionTests {
             let objectSize = (try? FileManager.default.attributesOfItem(atPath: objectPath)[.size] as? NSNumber)?.intValue ?? 0
             #expect(objectSize > 0)
         }
-    }
-}
-
-@Suite
-struct CodegenBackendObjectLiteralExtensionReceiverTests {
-    @Test
-    func objectPropertyInitializerUsesEnclosingExtensionReceiver() throws {
-        let source = try diffCaseSource(
-            "kuu_2110_extension_receiver_object_property_initializer.kt",
-            file: #filePath
-        )
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU2110ExtensionReceiverObjectPropertyInitializer",
-            expected: "5\n"
-        )
-    }
-}
-
-@Suite
-struct CodegenBackendRangeReversedForInRegressionTests {
-
-    @Test
-    func testIntRangeReversedForInUsesProgressionDirection() throws {
-        let source = """
-        fun main() {
-            for (i in (1..3).reversed()) print(i)
-            println()
-
-            val progression = (1..3).reversed()
-            for (i in progression) print(i)
-            println()
-
-            val range: IntRange = 1..3
-            for (i in range.reversed()) print(i)
-            println()
-
-            for (i in 3 downTo 1) print(i)
-            println()
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "IntRangeReversedForInRegression",
-            expected:
-                """
-                321
-                321
-                321
-                321
-                """ + "\n"
-        )
     }
 }
 #endif

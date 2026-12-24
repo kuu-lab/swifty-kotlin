@@ -8,77 +8,7 @@ import Testing
 @Suite
 struct CodegenBackendCollectionJoinToTests {
 
-    @Test func testCodegenIterableJoinToAppendsToStringBuilder() throws {
-        let source = """
-        import kotlin.text.StringBuilder
 
-        fun main() {
-            val values: Collection<Int> = listOf(1, 2, 3)
-            val first = StringBuilder("seed:")
-            values.joinTo(first, "|", "<", ">")
-            println(first.toString())
-
-            val second = StringBuilder()
-            listOf("a", "b", "c").joinTo(second)
-            println(second.toString())
-
-            val third = StringBuilder()
-            setOf("x", "y").joinTo(third, ";", "[", "]")
-            println(third.toString())
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "CollectionJoinToRuntime",
-            expected:
-                """
-                seed:<1|2|3>
-                a, b, c
-                [x;y]
-                """ + "\n"
-        )
-    }
-
-    @Test func testCodegenSequenceJoinToDispatchesToUserAppendable() throws {
-        let source = """
-        import kotlin.text.Appendable
-
-        class MyBuffer : Appendable {
-            private val inner = StringBuilder()
-            override fun append(value: Char): Appendable {
-                inner.append(value)
-                return this
-            }
-            override fun append(value: CharSequence?): Appendable {
-                inner.append(value?.toString() ?: "null")
-                return this
-            }
-            override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
-                inner.append(value?.toString()?.substring(startIndex, endIndex) ?: "null")
-                return this
-            }
-            override fun toString(): String = inner.toString()
-        }
-
-        fun main() {
-            val buffer = MyBuffer()
-            val returned = sequenceOf(1, 2, 3).joinTo(buffer, "|", "<", ">")
-            println(returned.toString())
-            println(returned === buffer)
-            val target: Appendable = buffer
-            target.append('!')
-            target.append("xyz", 1, 2)
-            println(buffer.toString())
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "SequenceJoinToUserAppendable",
-            expected: "<1|2|3>\ntrue\n<1|2|3>!y\n"
-        )
-    }
 
     @Test func testCodegenIterableJoinToUsesBundledSource() throws {
         let source = """

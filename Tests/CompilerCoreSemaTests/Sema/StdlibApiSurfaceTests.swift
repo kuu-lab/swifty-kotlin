@@ -487,7 +487,7 @@ struct KotlinxSerializationApiSurfaceTests {
         fun contextualLookup(module: SerializersModule): KSerializer<*>? =
             module.getContextual(Url::class)
         """
-        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [source], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

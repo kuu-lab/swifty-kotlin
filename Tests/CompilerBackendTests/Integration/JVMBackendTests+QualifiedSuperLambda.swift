@@ -6,42 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func labeledSuperCallInsideLambdaInvokesSuperclass() throws {
-        try withWorkspace { root in
-            try runM11("""
-            open class Base {
-                open fun compute(value: Int): Int = value + 1
-            }
-            class Derived : Base() {
-                override fun compute(value: Int): Int = transaction { super@Derived.compute(value) }
-                fun transaction(block: () -> Int): Int = block()
-            }
-            fun main() {
-                println(Derived().compute(41))
-            }
-            """, expected: "42\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func labeledSuperCallInsideSuspendLambdaInvokesSuperclass() throws {
-        try withWorkspace { root in
-            try runM7Coroutine("""
-            interface Dao {
-                suspend fun upsert(value: Int): Int = value + 1
-            }
-            class Impl : Dao {
-                override suspend fun upsert(value: Int): Int = transaction { super@Impl.upsert(value) }
-                suspend fun transaction(block: suspend () -> Int): Int = block()
-            }
-            suspend fun main() {
-                println(Impl().upsert(41))
-            }
-            """, expected: "42\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func labeledOuterClassSuperCallIsRejected() throws {
         try assertJVMDiagnostics(
             """

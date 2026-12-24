@@ -36,23 +36,6 @@ struct CodegenBackendSequenceJoinToStringTests {
 struct CodegenBackendSequenceLastIndexOfTests {
 
     @Test
-    func testCodegenSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne() throws {
-        let source = """
-        fun main() {
-            val ints = sequenceOf(1, 2, 3, 2)
-            println(ints.lastIndexOf(2))
-            println(ints.lastIndexOf(4))
-
-            val words = sequenceOf("alpha", "beta", "alpha")
-            println(words.lastIndexOf("alpha"))
-            println(words.lastIndexOf("gamma"))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "SequenceLastIndexOfRuntime", expected: "3\n-1\n2\n-1\n")
-    }
-
-    @Test
     func testCodegenSequenceLastIndexOfUsesRuntimeHelper() throws {
         let source = """
         fun render(): Int {

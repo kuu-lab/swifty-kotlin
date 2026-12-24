@@ -159,7 +159,7 @@ struct TypeParameterUpperBoundArgumentTests {
         fun <E : String?> innerString(x: E): Serializer<E> = Serializer(x)
         fun <E : String?> outerString(x: E): Serializer<E> = innerString<E>(x)
         """
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(ctx.options.stdlibLibraryPath != nil)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -196,6 +196,49 @@ struct TypeParameterUpperBoundArgumentTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func typeParameterArgumentsHonorNonNullUpperBounds() throws {
+        let good = """
+        interface RequiresAny<T : Any>
+        interface Marker
+        interface Second
+        class Box<T>
+        fun <T : Any> explicit(value: RequiresAny<T>) {}
+        fun <T : Marker> nominalBound(value: RequiresAny<T>) {}
+        fun <S : Any, T : S> dependent(value: RequiresAny<T>) {}
+        fun <T> dnn(value: RequiresAny<T & Any>) {}
+        fun <T> boxed(value: RequiresAny<Box<T>>) {}
+        fun <T> intersection(value: RequiresAny<T>) where T : Marker, T : Second {}
+        class Dependent<S : Any, T : S>(val value: RequiresAny<T>)
+        class WhereOwner<T>(val value: RequiresAny<T>) where T : Marker
+        typealias AnyBoundAlias<T> = RequiresAny<T>
+        fun aliasValid(value: AnyBoundAlias<String>) {}
+        fun <T> aliasDnn(value: AnyBoundAlias<T & Any>) {}
+        """
+        _ = try semaContext(from: good, includeStdlib: false)
+
+        let bad = """
+        interface RequiresAny<T : Any>
+        fun <T> unbounded(value: RequiresAny<T>) {}
+        fun <T : Any?> explicitlyNullable(value: RequiresAny<T>) {}
+        fun <T : Any> nullableUse(value: RequiresAny<T?>) {}
+        fun concrete(value: RequiresAny<String?>) {}
+        class NullableDependent<S : Any?, T : S>(val value: RequiresAny<T>)
+        class NullableWhere<T>(val value: RequiresAny<T>) where T : Marker?
+        fun <T> nullableIntersection(value: RequiresAny<T>) where T : Marker?, T : Second? {}
+        typealias AnyBoundAlias<T> = RequiresAny<T>
+        fun <T> aliasInvalid(value: AnyBoundAlias<T>) {}
+        fun concreteAliasInvalid(value: AnyBoundAlias<String?>) {}
+        interface Marker
+        interface Second
+        """
+        let ctx = try semaContext(
+            from: bad,
+            expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-BOUND").count == 9)
     }
 
     @Test func typeAliasUpperBoundArgumentsAreCheckedAfterExpansion() throws {

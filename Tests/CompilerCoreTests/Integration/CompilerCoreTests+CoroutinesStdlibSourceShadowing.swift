@@ -58,7 +58,7 @@ extension CompilerCoreTests {
                 return null
             }
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
@@ -92,7 +92,7 @@ extension CompilerCoreTests {
                 EmptyCoroutineContext.ensureActive("cancelled")
             }
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
@@ -122,7 +122,7 @@ extension CompilerCoreTests {
         }
 
         fun CoroutineContext.cancel(): Unit = cancel(null)
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
     }
@@ -148,7 +148,7 @@ extension CompilerCoreTests {
             yield()
             yield(1)
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")

@@ -20,7 +20,7 @@ extension CompilerCoreTests {
             job.invokeOnCompletion { }
             job.invokeOnCompletion(onCancelling = true) { }
         }
-        """, allowDefaultStdlibLibrary: true)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")

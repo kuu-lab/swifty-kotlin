@@ -1,4 +1,8 @@
+import ParserProofs.Contracts.IncrementalBuildKeyProofs
 import ParserProofs.IncrementalCache
+import ParserProofs.Runtime.IncrementalCachePlanningRuntime
+
+/- Original module: IncrementalCacheCases. -/
 
 section
 
@@ -94,3 +98,54 @@ private def cyclicFiles : Array DGFile :=
 end ParserProofs.Tests.DependencyRecompilation
 
 end
+
+section
+
+/-! ## IncrementalBuildKey -/
+
+namespace ParserProofs.Tests.IncrementalBuildKey
+
+open ParserProofs.Runtime.IncrementalBuildKey
+
+private def ascii (s : String) : List UInt8 := s.toUTF8.data.toList
+
+-- Four NUL-terminated field records from the original ordering guard.
+-- Only records with marker 1 participate, ordered by their byte payload.
+#guard (run ⟨⟨#[1, 122, 0, 2, 97, 0, 1, 98, 0, 1, 97, 0]⟩, 4, 0, false, false, false⟩).words ==
+  #[0, 3, 0, 3, 2, 0]
+
+example :
+    (selectedFlags [ascii "time-phases", ascii "opt-in=A", ascii "jobs=4",
+      ascii "jobs", [], ascii "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
+
+end ParserProofs.Tests.IncrementalBuildKey
+
+end
+
+/- Original module: DeclarationCacheKey. -/
+
+namespace ParserProofs.Tests.DeclarationCacheKey
+
+open ParserProofs.DeclarationCacheKey
+
+private def key (refs : Array Dependency) : ByteArray :=
+  material "dev".toUTF8 "main".toUTF8 "s".toUTF8 "b".toUTF8 refs
+
+#guard key #[] == "7:decl-v13:dev4:main1:s1:b".toUTF8
+#guard key #[⟨"z", some ByteArray.empty⟩, ⟨"abc", none⟩, ⟨"A", some "x".toUTF8⟩] ==
+  "7:decl-v13:dev4:main1:s1:b3:A=x12:abc=external2:z=".toUTF8
+
+-- Preserve host order even though the decomposed spelling begins with ASCII e.
+#guard key #[⟨"z", none⟩, ⟨"e\u0301", some "x".toUTF8⟩] ==
+  "7:decl-v13:dev4:main1:s1:b10:z=external5:e\u0301=x".toUTF8
+
+private def decode (tail : List (List UInt8)) : Option ByteArray :=
+  Runtime.DeclarationCacheKey.decode ⟨(CLIArguments.encodeInput
+    (["dev", "main", "s", "b"].map CLIArguments.asciiBytes ++ tail)).toArray⟩
+
+#guard decode [[97], [0]] == some (key #[⟨"a", none⟩])
+#guard (decode [[97]]).isNone
+#guard (decode [[97], [0, 1]]).isNone
+#guard (decode [[97], [2]]).isNone
+
+end ParserProofs.Tests.DeclarationCacheKey

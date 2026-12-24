@@ -39,6 +39,8 @@ struct StringHOFInferenceLeanTests {
                 s?.zipWithNext<_> { first, second -> first.code + second.code }
 
             fun windows(s: String): List<Int> = s.windowed<Int>(2) { it.length }
+            fun reorderedWindows(s: String): List<Int> =
+                s.windowed(partialWindows = true, step = 2, size = 3) { it.length }
             fun windowSequence(s: CharSequence): Sequence<Int> =
                 s.windowedSequence<_>(size = 2, partialWindows = true) { it.length }
 

@@ -235,7 +235,7 @@ struct DeclaringSingletonSelfReferenceTests {
         fun box(): String = Test.fn()
         fun main() { println(box()) }
         """
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -440,7 +440,7 @@ struct FullyQualifiedTypeAliasConstructorTests {
     @Test func resolvesConstructorCallsThroughQualifiedLibraryTypeAliases() throws {
         TestStdlibCache.shared.prepare()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: true)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
         fun makeFailure() = java.io.IOException("failure")
         """.utf8))
@@ -461,7 +461,7 @@ struct FullyQualifiedTypeAliasConstructorTests {
     @Test func resolvesGenericAndAnyConstructorsThroughQualifiedJavaTypeAliases() throws {
         TestStdlibCache.shared.prepare()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: true)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
         fun main() {
             println(java.util.ArrayList<Int>())

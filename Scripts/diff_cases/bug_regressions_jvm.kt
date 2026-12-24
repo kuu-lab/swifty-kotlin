@@ -1,8 +1,5 @@
 // DIFF_JVM
-
-// DIFF_JVM: KUU-2851 covers List/Iterable single and elementAt extension declarations.
-// DIFF_JVM: KUU-3952 — JVM stdlib IntProgression must align `last` to the
-// DIFF_JVM: KUU-4052 — JVM IntProgression membership (`in`), `isEmpty`, and
+// JVM-origin regressions also run in the native lane to preserve shared behavior coverage.
 
 // KUU-1082: .next() on iterator {} builder results
 // (KIR verifier: expression read but never defined; exhaustion must throw
@@ -304,6 +301,7 @@ private fun case_kuu_2790_lambda_postfix_increment() {
     println(arrayCounter)
 }
 
+// KUU-2851: List/Iterable single and elementAt extension declarations.
 private fun case_kuu_2851_jvm_collection_element_accessors() {
     val values = listOf(1, 2, 3)
     println(values.singleOrNull())
@@ -541,6 +539,7 @@ private fun case_kuu_3819_map_values_maxornull() {
     println(empty.maxOrNull())
 }
 
+// KUU-3952: JVM stdlib IntProgression must align `last` to the
 // step like upstream getProgressionLastElement (e.g. (1..6 step 2).last == 5).
 private fun case_kuu_3952_jvm_int_progression_step_last() {
     // Basic alignment: the closed-range end is pulled back to the final
@@ -635,6 +634,7 @@ private fun case_kuu_4037_function_value_identity_in_collections() {
     println(covList[0] === cov)
 }
 
+// KUU-4052: JVM IntProgression membership (`in`), `isEmpty`, and
 // nested `step` dispatch to kotlin.ranges facade/class methods instead of
 // failing with "Unsupported JVM membership receiver/member".
 private fun case_kuu_4052_jvm_int_progression_membership() {

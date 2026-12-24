@@ -6,27 +6,6 @@ import Foundation
 import Testing
 
 @Suite
-struct CodegenBackendListSumOfTests {
-
-    @Test
-    func testCodegenListSumOfUsesListRuntime() throws {
-        let source = """
-        fun main() {
-            val values = listOf(1, 2, 3)
-            println(values.sumOf { it * 2 })
-            println(emptyList<Int>().sumOf { it * 10 })
-            println(values.sumOf { it.toLong() })
-            println(values.sumOf { it.toDouble() })
-            println(emptyList<Int>().sumOf { it.toLong() })
-            println(emptyList<Int>().sumOf { it.toDouble() })
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "ListSumOfRuntime", expected: "12\n0\n6\n6.0\n0\n0.0\n")
-    }
-}
-
-@Suite
 struct CodegenBackendListViewConformanceTests {
     @Test
     func listViewTypesMatchKotlinJVM() throws {
@@ -83,17 +62,17 @@ struct CodegenBackendListViewConformanceTests {
 
 @Suite
 struct CodegenBackendLocalClassInheritedCaptureTests {
-    @Test(arguments: [true, false])
-    func inheritedCaptureFieldsAreInitialized(allowDefaultStdlibLibrary: Bool) throws {
+    // Cached-stdlib execution is covered by the Native artifact lane in classes_delegation.kt.
+    @Test
+    func inheritedCaptureFieldsAreInitialized() throws {
         let source = try diffCaseSource("local_class_inherited_capture.kt", file: #filePath)
-        if allowDefaultStdlibLibrary { _ = try testStdlibArtifactPath() }
         for optLevel in [OptimizationLevel.O0, .O2] {
             try assertKotlinOutput(
                 source,
                 moduleName: "KUU2272LocalClassInheritedCapture",
                 expected: "OK\nOK\nOK\nOK\nbase|derived\nOK\n",
                 optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: false
             )
         }
     }

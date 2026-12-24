@@ -61,6 +61,14 @@ struct RuntimeBuiltinCalleePlannerTests {
         #expect(loweredCallee("StringBuilder", argumentCount: 0, argumentTypes: [], fixture: fixture) == nil)
         #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [fixture.types.stringType], fixture: fixture) == nil)
         #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [fixture.types.intType], fixture: fixture) == nil)
+        #expect(LeanRuntimeBuiltinCalleePlanner.decision(
+            calleeKind: .other, argumentCount: 1,
+            firstArgumentKind: .charSequence, secondArgumentKind: .unresolved
+        ) == .noRewrite)
+        #expect(LeanRuntimeBuiltinCalleePlanner.decision(
+            calleeKind: .regex, argumentCount: 1,
+            firstArgumentKind: .charSequence, secondArgumentKind: .unresolved
+        ) == .regexPattern)
     }
 
     @Test

@@ -444,9 +444,17 @@ extension CallLowerer {
         else {
             return
         }
-        if calleeText == "concatToString", arguments.isEmpty,
-           isConcreteArrayLikeType(sema.types.makeNonNullable(receiverType), sema: sema, interner: interner)
-        {
+        if unresolvedCharArrayConcatCallee(
+            memberName: calleeName, receiverType: receiverType, argumentCount: arguments.count,
+            sema: sema, interner: interner
+        ) != nil {
+            arguments.insert(loweredReceiverID, at: 0)
+            return
+        }
+        if sequenceNonthrowingCompatibilityCallee(
+            memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
+            sourceArgumentCount: arguments.count, sema: sema, interner: interner
+        ) != nil {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
@@ -1105,15 +1113,6 @@ extension CallLowerer {
                 lastArgumentLabel: sourceArgLabels.last ?? nil
             )
         }
-        finalArguments = adaptComparatorBackedCollectionArguments(
-            loweredCallee: loweredCallee,
-            finalArguments: finalArguments,
-            sourceArgExprs: sourceArgExprs,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
         if normalized.defaultMask != 0,
            loweredCalleeText == "__kk_byteArray_toKString"
         {
@@ -1125,19 +1124,6 @@ extension CallLowerer {
                 instructions: &instructions,
                 arguments: &finalArguments
             )
-        }
-        if loweredCalleeText == "kk_list_zip_transform",
-           finalArguments.count == 3
-        {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                finalArguments[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments[2] = fnPtrExpr
-            finalArguments.append(envPtrExpr)
         }
         let isStringRuntimeHOFCallee = switch loweredCalleeText {
         case "kk_string_indexOfFirst",
@@ -1508,8 +1494,6 @@ extension CallLowerer {
         "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_indexOfFirst",
         "kk_sequence_indexOfLast",
-        "kk_map_mapKeysTo",
-        "kk_map_mapValuesTo",
         "kk_sequence_mapNotNull",
         "kk_sequence_mapIndexedNotNull",
         "kk_sequence_mapIndexed",
@@ -1567,13 +1551,29 @@ extension CallLowerer {
         let receiverType = receiver.type(in: sema) ?? sema.types.anyType
         let linkName: String?
         if let chosenCallee {
-            guard let selectedLink = sema.symbols.externalLinkName(for: chosenCallee),
-                  selectedLink == "kk_any_member_to_string"
-                      || selectedLink == "kk_any_member_hashCode"
-                      || selectedLink == "kk_any_member_equals",
-                  hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
+            guard hasTaggedAnyMemberReceiver(receiverType, sema: sema, interner: interner)
             else { return false }
-            linkName = selectedLink
+            let knownNames = KnownCompilerNames(interner: interner)
+            if let member = sema.symbols.symbol(chosenCallee),
+               member.kind == .function,
+               member.flags.contains(.abstractType),
+               member.fqName == knownNames.kotlinReflectKClassFQName + [knownNames.equals],
+               sema.bundledIndex.contains(ownerFQName: knownNames.kotlinReflectKClassFQName,
+                                          name: knownNames.equals, arity: 1),
+               isKClassReceiverType(receiverType, sema: sema, interner: interner)
+            {
+                // The bundled KClass declaration is abstract; its identity
+                // implementation is the same tagged runtime route as Any.
+                // A direct call to the abstract artifact stub returns false.
+                linkName = "kk_any_member_equals"
+            } else {
+                guard let selectedLink = sema.symbols.externalLinkName(for: chosenCallee),
+                      selectedLink == "kk_any_member_to_string"
+                          || selectedLink == "kk_any_member_hashCode"
+                          || selectedLink == "kk_any_member_equals"
+                else { return false }
+                linkName = selectedLink
+            }
         } else {
             linkName = unresolvedAnyMemberLinkName(
                 memberName: calleeName,
@@ -1698,6 +1698,13 @@ extension CallLowerer {
             return nil
         }
 
+        if calleeName == knownNames.windowed,
+           let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        {
+            return nil
+        }
+
         if calleeName == knownNames.zip, argumentCount == 4 {
             return nil
         }
@@ -1711,7 +1718,10 @@ extension CallLowerer {
             return nil
         }
 
+        // Preserve the selected Kotlin array overload. An unresolved or
+        // synthetic pair call can still use the bridge, which can read arrays.
         if calleeName == knownNames.zip,
+           usesKotlinZipPairOverload(chosenCallee, sema: sema),
            let firstArgument = sourceArgExprs.first,
            let firstArgumentType = sema.bindings.exprTypes[firstArgument],
            isGenericKotlinArrayType(
@@ -1723,38 +1733,37 @@ extension CallLowerer {
             return nil
         }
 
+        if calleeName == knownNames.chunked,
+           let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        {
+            return nil
+        }
+
         let callee: String
         let canThrow: Bool
         switch (calleeName, argumentCount) {
         case (knownNames.chunked, 2):
-            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-               !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                return nil
-            }
             callee = "__kk_list_chunked"
             canThrow = true
         case (knownNames.chunked, 4):
             callee = "__kk_list_chunked_transform"
             canThrow = true
         case (knownNames.windowed, 4):
-            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-               !sema.symbols.isSyntheticStubSymbol(chosenCallee),
-               sema.symbols.functionSignature(for: chosenCallee)?.parameterTypes.count == 3 {
-                return nil
-            }
             callee = "__kk_list_windowed"
             canThrow = true
         case (knownNames.windowed, 6):
             callee = "__kk_list_windowed_transform"
             canThrow = true
         case (knownNames.zip, 2):
+            guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
             callee = "__kk_list_zip"
             canThrow = false
         case (knownNames.zip, 4):
             callee = "__kk_list_zip_transform"
             canThrow = true
         case (knownNames.zipWithNext, 1):
-            guard !usesKotlinZipWithNextPairOverload(chosenCallee, sema: sema) else { return nil }
+            guard !usesKotlinZipPairOverload(chosenCallee, sema: sema) else { return nil }
             callee = "__kk_list_zipWithNext"
             canThrow = false
         case (knownNames.zipWithNext, 3):

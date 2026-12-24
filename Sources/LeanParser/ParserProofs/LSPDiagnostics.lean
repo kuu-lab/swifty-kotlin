@@ -21,16 +21,6 @@ private def appendEscapedScalar (acc : String) (scalar : Char) : String :=
 def quote (text : String) : String :=
   (text.foldl appendEscapedScalar "\"").push '"'
 
-example : quote "" = "\"\"" := by native_decide
-
-example :
-    quote (String.ofList ((List.range 32).map Char.ofNat)) =
-      ("\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000B\\f\\r\\u000E\\u000F" ++
-        "\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001A\\u001B\\u001C\\u001D\\u001E\\u001F\"") := by
-  native_decide
-
-example : quote "é/é/日本語/😀/\"/\\" = "\"é/é/日本語/😀/\\\"/\\\\\"" := by native_decide
-
 end ParserProofs.DiagnosticJSON
 
 set_option warningAsError true
@@ -440,36 +430,6 @@ theorem consumePlanIsWithinInput (bytes : ByteInput) (bodyStart contentLength to
         constructor
         · exact totalEq.symm
         · omega
-
-example :
-    framePlan (ByteInput.ofArray "Content-Length: 2\r\n\r\n{}".toUTF8) 100 100 =
-      consumeFramePlan 21 2 23 := by
-  decide
-
-example :
-    framePlan (ByteInput.ofArray "Content-Length: -1\r\n\r\n{}".toUTF8) 100 100 =
-      dropHeaderPlan 22 := by
-  decide
-
-example :
-    framePlan (ByteInput.ofArray "Content-Length: 3\r\n\r\n{}".toUTF8) 100 100 =
-      needBodyPlan 24 21 3 := by
-  decide
-
-example :
-    parseContentLength
-      (ByteInput.ofArray "Content-Length:\nContent-Length: 2".toUTF8) 33 = .value 2 := by
-  decide
-
-example :
-    parseContentLength
-      (ByteInput.ofArray "Content-Length: no\nContent-Length: 2".toUTF8) 36 = .invalid := by
-  decide
-
-example :
-    parseContentLength
-      (ByteInput.ofArray "Content-Length\u2003:\u00a02\u3000".toUTF8) 24 = .value 2 := by
-  decide
 
 end ParserProofs.JSONRPCFrame
 

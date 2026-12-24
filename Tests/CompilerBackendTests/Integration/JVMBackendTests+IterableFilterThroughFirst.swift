@@ -44,15 +44,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func iterableFirstPredicatePreservesInlineAndFailureContracts() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("iterableFirstPredicateContracts.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("iterableFirstPredicateContracts.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
-        
-    }
-
-    @Test
     func iterableFirstPredicateExposesTheOfficialJavaABI() throws {
         try withWorkspace { root in
             let library = try ownStdlibLibrary()

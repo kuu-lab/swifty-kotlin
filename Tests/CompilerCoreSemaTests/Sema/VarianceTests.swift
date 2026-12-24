@@ -14,7 +14,7 @@ struct VarianceCheckTests {
         }
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [source], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -29,7 +29,7 @@ struct VarianceCheckTests {
         }
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [source], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -47,7 +47,7 @@ struct VarianceCheckTests {
         fun channelFrom(scope: ProducerScope<String>): SendChannel<String> = scope.channel
         """
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [source], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let producerScope = try #require(sema.symbols.allSymbols().first {
@@ -243,7 +243,7 @@ struct VarianceCheckTests {
         """
 
         TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [source], allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [source], includeStdlib: true, allowDefaultStdlibLibrary: true)
         assertNoDiagnostic("KSWIFTK-SEMA-VARIANCE", in: ctx)
     }
 
@@ -259,6 +259,7 @@ struct VarianceCheckTests {
         let ctx = try semaContext(
             from: [source],
             expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)],
+            includeStdlib: true,
             allowDefaultStdlibLibrary: true
         )
 
@@ -365,6 +366,7 @@ struct VarianceCheckTests {
                 .error("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true),
                 .error("KSWIFTK-SEMA-VARIANCE", atLeast: true),
             ],
+            includeStdlib: true,
             allowDefaultStdlibLibrary: true
         )
 
