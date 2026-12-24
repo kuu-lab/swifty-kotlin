@@ -511,6 +511,9 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "__kk_string_codePointCount": 1,
+        "__kk_string_codePointCount_from": 2,
+        "__kk_string_codePointCount_range": 3,
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "__kk_char_numeric_value": 1,
@@ -2453,6 +2456,10 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_console_printable_string":
             extraLocals = 8
             emitConsolePrintableStringBody(&code, ctx: ctx)
+        case "__kk_string_codePointCount", "__kk_string_codePointCount_from",
+             "__kk_string_codePointCount_range":
+            extraLocals = 9
+            emitStringCodePointCountBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "$__kk_wasm_string_utf16_step":
             extraLocals = 4
             emitStringUTF16StepBody(&code, ctx: ctx)
