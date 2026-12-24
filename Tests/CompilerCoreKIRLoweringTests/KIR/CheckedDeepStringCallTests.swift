@@ -1,0 +1,56 @@
+import Foundation
+import RuntimeABI
+import Testing
+@testable import CompilerCore
+@testable import CompilerTestSupport
+
+@Suite
+struct CheckedDeepStringCallTests {
+    @Test
+    func sourceDeclaredRuntimeCallsCarryAndRethrowABIChannel() throws {
+        let path = "checked-runtime-probe.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: path, contents: Data("fun main() {}".utf8))
+        _ = manager.addFile(path: "__bundled_kotlin/CheckedRuntimeProbe.kt", contents: Data("""
+        package kotlin.internal
+        @KsSymbolName("__kk_array_contentDeepToString")
+        external fun checkedBridge(a: Any?): String
+        fun probe(a: Any?) { checkedBridge(a) }
+        """.utf8), origin: .bundledStdlib)
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "CheckedDeepStringCallTests", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runSema(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        try BuildKIRPhase().run(context)
+        let module = try #require(context.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
+        let expected: Set<String> = [
+            "__kk_array_contentDeepToString",
+        ]
+        for name in expected {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(spec.parameters.last?.isThrownResult == true)
+        }
+        var seen: Set<String> = []
+        var slots: Set<KIRExprID> = []
+        for instruction in body {
+            guard case let .call(_, callee, _, _, canThrow, thrownResult, _, _) = instruction else { continue }
+            let name = context.interner.resolve(callee)
+            guard expected.contains(name) else { continue }
+            seen.insert(name)
+            #expect(canThrow)
+            slots.insert(try #require(thrownResult))
+        }
+        #expect(seen == expected)
+        let rethrownSlots = Set(body.compactMap { instruction -> KIRExprID? in
+            guard case let .rethrow(value) = instruction else { return nil }
+            return value
+        })
+        #expect(slots.isSubset(of: rethrownSlots))
+    }
+}

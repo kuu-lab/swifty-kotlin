@@ -228,5 +228,68 @@ extension JVMBackendTests {
             #expect(run.stderr.isEmpty)
         }
     }
+
+    @Test
+    func javaKtNamedNominalClassRetainsItsInstanceContract() throws {
+        try withWorkspace { root in
+            try """
+            package interop;
+            public final class CounterKt {
+                public int value;
+                public CounterKt(int value) { this.value = value; }
+                public int increment() { return ++value; }
+                public static CounterKt create(int value) { return new CounterKt(value); }
+            }
+            """.write(to: root.appendingPathComponent("CounterKt.java"), atomically: true, encoding: .utf8)
+            try """
+            package interop;
+            public class LegacyKt {
+                public static int counter = 7;
+                public static String decorate(String input) { return "["+input+"]"; }
+            }
+            """.write(to: root.appendingPathComponent("LegacyKt.java"), atomically: true, encoding: .utf8)
+            try """
+            package genuine
+            fun metadataFunction(value: Int): String = "metadata:$value"
+            """.write(to: root.appendingPathComponent("Actual.kt"), atomically: true, encoding: .utf8)
+            let dependency = root.appendingPathComponent("deps")
+            let javac = try jvmTool("javac", ["--release", "8", "-d", dependency.path, "CounterKt.java", "LegacyKt.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+            let kotlinc = try jvmTool("kotlinc", ["Actual.kt", "-d", dependency.path], root: root)
+            try #require(kotlinc.exitCode == 0, "\(kotlinc.stderr)")
+            let runtime = try m11Runtime()
+            let source = """
+            import interop.CounterKt
+            import interop.LegacyKt
+            import genuine.metadataFunction
+            fun main() {
+                val counter = CounterKt(10)
+                println(counter.increment())
+                counter.value = 41
+                println(counter.increment())
+                val second = CounterKt.create(7)
+                println(second.increment())
+                val utility = LegacyKt()
+                println(utility != null)
+                println(LegacyKt.counter)
+                LegacyKt.counter = 9
+                println(LegacyKt.counter)
+                println(LegacyKt.decorate("java"))
+                println(metadataFunction(13))
+            }
+            """
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [dependency.path, runtime], expected: "11\n42\n8\ntrue\n7\n9\n[java]\nmetadata:13\n", expectEmptyStderr: true)
+
+            // A Java static method is not a package-level Kotlin extension
+            // merely because its class name ends in Kt.
+            let rejected = """
+            import interop.decorate
+            fun invalid() = "legacy".decorate()
+            """
+            let (_, failure, errors) = try m22Build(root: root, sources: [("Reject.kt", rejected)], name: "reject.jar", classpath: [dependency.path, runtime])
+            #expect(failure != 0)
+            #expect(errors.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
+        }
+    }
 }
 #endif
