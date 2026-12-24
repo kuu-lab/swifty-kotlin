@@ -96,34 +96,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case knownNames.onEachIndexed:
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, collectionElementType],
-                returnType: sema.types.unitType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: collectionElementType
-                )
-            } else {
-                resultType = receiverType
-            }
-            if bindBundledListSourceFunction(typeArguments: [collectionElementType]),
-               let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-            }
-
         case knownNames.sumOf, knownNames.sumBy:
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
@@ -296,6 +268,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.binarySearch:
+            // Leave contextual callbacks on the existing compatibility path until
+            // normal resolution supplies their declared input types. Scalar and
+            // Comparator object overloads need no HOF-specific source picker.
+            guard args.contains(where: { ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }) else {
+                didReturnNil = true
+                return nil
+            }
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             let comparatorExpectedType: TypeID? = if let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) {
                 sema.types.make(.classType(ClassType(
@@ -339,12 +318,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
                 } else {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: collectionElementType)
-                    bindBinarySearchSource(parameterCount: 3, parameterMapping: [0: 0])
+                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
                 }
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    bindBinarySearchSource(parameterCount: 1, parameterMapping: [0: 0])
-                }
+                bindBinarySearchSource(parameterCount: 1, parameterMapping: [0: 0])
                 resultType = sema.types.intType
             } else if (2 ... 4).contains(args.count) {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: collectionElementType)

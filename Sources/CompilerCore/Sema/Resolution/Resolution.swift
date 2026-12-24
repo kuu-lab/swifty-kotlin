@@ -465,6 +465,10 @@ extension OverloadResolver {
               // Bound singleton dispatch can choose a different inherited
               // default owner than the explicit receiver used by the key.
               call.boundObjectDispatchReceiverCandidates.isEmpty,
+              // Nested resolution must contribute its reads to the outer memo
+              // instead of starting an independent recording or skipping reads.
+              !ctx.symbols.isRecordingOverloadReads,
+              ctx.types.symbolTable == nil || ctx.types.symbolTable === ctx.symbols,
               let cache = cacheContext
         else {
             return resolveCallUncached(
@@ -480,6 +484,11 @@ extension OverloadResolver {
             )
         }
         cache.prepareCallResolution(in: ctx)
+        // Start before key construction: obtaining lazy signatures/default
+        // owners can itself allocate captures. Never replay a call that
+        // allocated a fresh identity, even if the final result erased it.
+        let captureCount = ctx.types.captureAllocationCount
+        let materializationCount = ctx.symbols.overloadMaterializationCount
         let defaultArgumentOwners = Dictionary(uniqueKeysWithValues: Set(candidates).compactMap { candidate in
             let inheritedOwner = implicitReceiverType.flatMap {
                 ctx.symbols.inheritedDefaultsOwner(for: candidate, receiver: ctx.types.makeNonNullable($0))
@@ -495,29 +504,40 @@ extension OverloadResolver {
             ctx: ctx,
             defaultArgumentOwners: defaultArgumentOwners
         )
-        if let cached = cache.cachedCallResolution(for: key) {
+        if captureCount == ctx.types.captureAllocationCount,
+           materializationCount == ctx.symbols.overloadMaterializationCount,
+           let cached = cache.cachedCallResolution(for: key, ctx: ctx),
+           captureCount == ctx.types.captureAllocationCount,
+           materializationCount == ctx.symbols.overloadMaterializationCount
+        {
             cache.recordCallResolutionHit()
+            ctx.types.attribution?.increment(.overloadMemoHits)
             return cached
         }
         cache.recordCallResolutionMiss()
-        let result = resolveCallUncached(
-            candidates: candidates,
-            call: call,
-            expectedType: expectedType,
-            implicitReceiverType: implicitReceiverType,
-            candidateArgumentTypes: [:],
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
-            preferInferredArguments: preferInferredArguments,
-            resultIsDiscarded: false,
-            ctx: ctx
-        )
-        if key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
+        ctx.types.attribution?.increment(.overloadMemoMisses)
+        let (result, reads) = ctx.symbols.collectOverloadReads {
+            resolveCallUncached(
+                candidates: candidates,
+                call: call,
+                expectedType: expectedType,
+                implicitReceiverType: implicitReceiverType,
+                candidateArgumentTypes: [:],
+                preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+                preferInferredArguments: preferInferredArguments,
+                resultIsDiscarded: false,
+                ctx: ctx
+            )
+        }
+        if captureCount == ctx.types.captureAllocationCount,
+           materializationCount == ctx.symbols.overloadMaterializationCount,
+           key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
            key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion,
            key.nominalGenericMetadataVersion == ctx.types.nominalGenericMetadataVersion,
            key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion,
            key.bindingDependencyVersions == ctx.symbols.overloadBindingVersions(for: key.bindingDependencySymbols)
         {
-            cache.cacheCallResolution(result, for: key)
+            cache.cacheCallResolution(result, for: key, reads: reads, ctx: ctx)
         }
         return result
     }

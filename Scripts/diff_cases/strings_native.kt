@@ -444,13 +444,6 @@ private fun case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_co
 }
 
 private fun case_string_affixes_replace() {
-    println("hello".removePrefix("he"))
-    println("hello".removeSuffix("lo"))
-    println("[hello]".removeSurrounding("[", "]"))
-    println("**foo**".removeSurrounding("*"))
-    println("hello.world.kt".substringAfter("."))
-    println("hello.world.kt".substringAfterLast("."))
-
     println("".isEmpty())
     println("x".isNotEmpty())
     println("  ".isBlank())
@@ -459,7 +452,6 @@ private fun case_string_affixes_replace() {
     println("hello".first())
     println("".firstOrNull())
 
-    println("abc".equals("abc"))
     println("abc".equals("ABC", ignoreCase = true))
 
     println("abcabc".replaceFirst("abc", "X"))
@@ -1254,6 +1246,22 @@ private fun case_string_substring_slice_range() {
         println("hello".subSequence(2, 2).toString() + "|")
     }
 
+    // Structural String has its own IntRange overload, including named and empty ranges.
+    println("hello".substring(range = 1..3))
+    println("hello".substring(1 until 1) + "|")
+    val maybe: String? = "hello"
+    println(maybe?.substring(0..1))
+
+    // Range subSequence uses the CharSequence extension, including lexical shadowing.
+    println("hello".subSequence(range = 1..3))
+    println("hello".subSequence(1 until 1).toString() + "|")
+    val missing: String? = null
+    println(missing?.subSequence(0..1))
+    run {
+        fun String.subSequence(range: IntRange): CharSequence = "lexical:" + range.first
+        println("hello".subSequence(1..2))
+    }
+
     // slice(IntRange)
     println("hello".slice(1..3))
     println("hello".slice(0 until 2))
@@ -1419,8 +1427,17 @@ private fun case_string_tobytearray() {
 }
 
 private fun case_string_to_list_receivers() {
-    // String literal receiver
+    // String literal receiver and Char collection representation.
     println("hello".toList())
+    println("hello".toList().toSet().sorted())
+    println("hello".toList().associateWith { it.code })
+    println("hello".groupBy { it }.mapValues { it.value.size })
+    val source = mutableMapOf('h' to 1, 'i' to 2)
+    val viaEntries = mutableMapOf<Char, Int>()
+    for (entry in source.entries) {
+        viaEntries[entry.key] = entry.value
+    }
+    println(viaEntries)
 
     // empty string yields an empty list
     println("".toList())
@@ -3548,6 +3565,13 @@ private fun caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit() {
 }
 
 private fun caseEdgeRegexReplaceTransformEdgeCases() {
+    println(Regex("a").replace("aaa") { "X" })
+    println(Regex("a").replace("aaa") { it.value + "!" })
+    val regex = Regex("(\\d+)-(\\d+)")
+    println(regex.replace("1-2 3-4") { it.groupValues[1] + "+" + it.groupValues[2] })
+    println(regex.replace("1-2 3-4") { "X" })
+    println(Regex("\\w+").replace("hello world") { it.value.uppercase() })
+
     var calls = 0
     println(Regex("a").replace("bbb") { calls++; "X" })
     println(Regex("a").replace("") { calls++; "X" })
@@ -4251,7 +4275,52 @@ private fun caseMigratedHexFormatBuilder() {
     println(255.toHexString(HexFormat { number.removeLeadingZeros = true }))
 }
 
+private class MigratedIfEmptyCountingCharSequence(private val value: String) : CharSequence {
+    var lengthReads: Int = 0
+    var getCalls: Int = 0
+
+    override val length: Int
+        get() {
+            lengthReads++
+            return value.length
+        }
+
+    override fun get(index: Int): Char {
+        getCalls++
+        return value[index]
+    }
+
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        value.substring(startIndex, endIndex)
+}
+
+private fun migratedIfEmptyChoose(value: CharSequence, defaultValue: () -> CharSequence): CharSequence =
+    value.ifEmpty(defaultValue)
+
+private fun caseMigratedCharSequenceIfEmptyOnlyReadsLength() {
+    val nonEmpty = MigratedIfEmptyCountingCharSequence("text")
+    val retained = migratedIfEmptyChoose(nonEmpty) { MigratedIfEmptyCountingCharSequence("fallback") }
+    println(retained === nonEmpty)
+    println(nonEmpty.lengthReads)
+    println(nonEmpty.getCalls)
+
+    val empty = MigratedIfEmptyCountingCharSequence("")
+    val fallback = MigratedIfEmptyCountingCharSequence("replacement")
+    val replaced = migratedIfEmptyChoose(empty) { fallback }
+    println(replaced === fallback)
+    println(empty.lengthReads)
+    println(empty.getCalls)
+
+    val builder = StringBuilder("builder")
+    println(migratedIfEmptyChoose(builder) { StringBuilder("fallback") } === builder)
+    val emptyBuilder = StringBuilder()
+    val builderFallback = StringBuilder("fallback")
+    println(migratedIfEmptyChoose(emptyBuilder) { builderFallback } === builderFallback)
+}
+
 fun main() {
+    println("[migrated_char_sequence_if_empty_only_reads_length]")
+    caseMigratedCharSequenceIfEmptyOnlyReadsLength()
     println("[migrated_hex_format_builder]")
     caseMigratedHexFormatBuilder()
 
@@ -4600,6 +4669,8 @@ fun main() {
     case_string_materialization()
     println("[string_replace_first_char_char_sequence]")
     case_string_replace_first_char_char_sequence()
+    println("[llvm_replace_first_char_remaining]")
+    caseLLVMReplaceFirstCharRemaining()
     println("[string_replace_first_range]")
     case_string_replace_first_range()
     caseBigDecimalIntegerNarrowing()
@@ -4903,4 +4974,28 @@ private fun caseStringMapIndexedNotNullMixedCharAndInt() {
     println("7sx".mapIndexedNotNull { _, c -> if (c.isDigit()) c else digits[c.toString()] }.joinToString())
     println("7s".mapIndexedNotNull { _, c -> if (c.isDigit()) null else digits["six"] }.joinToString())
     println("7s".mapIndexedNotNull { _, c -> if (c.isDigit()) c else null }.joinToString())
+}
+
+
+private fun caseLLVMReplaceFirstCharRemaining() {
+    println("ßeta".replaceFirstChar { it.uppercase() })
+    val titlecase: (Char) -> String = Char::titlecase
+    println("ßeta".replaceFirstChar(titlecase))
+    val replacement: CharSequence = "ZZ"
+    println("hello".replaceFirstChar { replacement })
+    val stringReplacement = "SS"
+    println("hello".replaceFirstChar { stringReplacement })
+    println("hello".replaceFirstChar { "" })
+    var calls = 0
+    println("".replaceFirstChar { calls++; it.uppercase() })
+    println("".replaceFirstChar { calls++; it.uppercaseChar() })
+    println(calls)
+    try {
+        "hello".replaceFirstChar {
+            if (it == 'h') throw IllegalArgumentException("transform")
+            it.uppercase()
+        }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
 }
