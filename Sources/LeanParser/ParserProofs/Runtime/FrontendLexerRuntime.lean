@@ -221,6 +221,47 @@ def scanUTF8ScalarFrom (count first second third fourth fifth : UInt8) : UInt64 
 
 end ParserProofs.Runtime.LexerByteScans
 
+namespace ParserProofs.Runtime.LexerUnicodeEscape
+
+structure Input where
+  count : UInt8
+  first : UInt8
+  second : UInt8
+  third : UInt8
+  fourth : UInt8
+  fifth : UInt8
+
+structure Result where
+  encoded : UInt32
+
+-- @describe scalar ParserProofs.Runtime.LexerUnicodeEscape.run
+def run (input : Input) : Result :=
+  ⟨(ParserProofs.Runtime.LexerByteScans.scanUnicodeEscapeFrom
+    input.count input.first input.second input.third input.fourth input.fifth).toUInt32⟩
+
+end ParserProofs.Runtime.LexerUnicodeEscape
+
+namespace ParserProofs.Runtime.LexerUTF8Scalar
+
+structure Input where
+  count : UInt8
+  first : UInt8
+  second : UInt8
+  third : UInt8
+  fourth : UInt8
+  fifth : UInt8
+
+structure Result where
+  encoded : UInt32
+
+-- @describe scalar ParserProofs.Runtime.LexerUTF8Scalar.run
+def run (input : Input) : Result :=
+  ⟨(ParserProofs.Runtime.LexerByteScans.scanUTF8ScalarFrom
+    input.count input.first input.second input.third input.fourth input.fifth).toUInt32⟩
+
+end ParserProofs.Runtime.LexerUTF8Scalar
+
+
 
 namespace LexerTrivia.FFI
 

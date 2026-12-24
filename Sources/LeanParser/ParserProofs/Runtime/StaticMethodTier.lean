@@ -1,4 +1,4 @@
-import ParserProofs.StaticMethodTier
+import ParserProofs.ClassMemberLookupPlans
 
 set_option warningAsError true
 
