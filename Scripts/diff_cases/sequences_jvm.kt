@@ -975,6 +975,25 @@ private fun case_sequence_views_laziness_and_once() {
     println(rejectSecond(shortOnce))
 }
 
+private class GroupingSequenceTrace : Sequence<String> {
+    var trace = ""
+    override fun iterator(): Iterator<String> {
+        trace += "iterator;"
+        return listOf("ab", "c", "de").iterator()
+    }
+}
+
+private fun caseSequenceGroupingBy() {
+    val source = GroupingSequenceTrace()
+    var keys = ""
+    val grouped = source.groupingBy { value -> keys += "$value;"; value.length }
+    println("before=${source.trace}:$keys")
+    println("counts=${grouped.eachCount()}:${source.trace}:$keys")
+    println("again=${grouped.eachCount()}:${source.trace}:$keys")
+    val empty = emptySequence<String>().groupingBy { error("unexpected") }
+    println("empty=${empty.eachCount()}")
+}
+
 private fun case_sequence_materialization() {
     val source: Sequence<String?> = sequenceOf("b", null, "a", "b")
     val list = source.toMutableList()
@@ -1035,6 +1054,8 @@ fun main() {
     case_sequence_identity_view()
     println("[sequence_scalar_terminals]")
     case_sequence_scalar_terminals()
+    println("[sequence_grouping_by]")
+    caseSequenceGroupingBy()
     println("[sequence_materialization]")
     case_sequence_materialization()
     println("[sequence_views_laziness_and_once]")

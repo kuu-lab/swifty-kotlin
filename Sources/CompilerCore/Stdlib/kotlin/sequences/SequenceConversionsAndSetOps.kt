@@ -673,14 +673,6 @@ public fun <T> Sequence<T>.shuffled(random: Random): Sequence<T> = sequence {
 
 public fun <T> Sequence<T>?.orEmpty(): Sequence<T> = this ?: emptySequence()
 
-public inline fun <T, K> Sequence<T>.groupingBy(crossinline keySelector: (T) -> K): Grouping<T, K> {
-    val source = this
-    return object : Grouping<T, K> {
-        override fun sourceIterator(): Iterator<T> = source.iterator()
-        override fun keyOf(element: T): K = keySelector(element)
-    }
-}
-
 // KSP-1359: The sibling Int and Double sumOf overloads already live in
 // SequenceAggregateHOF.kt (kotlin.collections), and Sequence<Int>.sum() lives
 // there too.
