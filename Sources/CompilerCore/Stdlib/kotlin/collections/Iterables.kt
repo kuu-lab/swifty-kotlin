@@ -635,18 +635,6 @@ public inline fun <T, R> Iterable<T>.mapIndexed(transform: (Int, T) -> R): List<
     return result
 }
 
-public inline fun <T, R : Any> Iterable<T>.mapIndexedNotNull(transform: (Int, T) -> R?): List<R> {
-    val result = mutableListOf<R>()
-    var index = 0
-    for (element in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        val transformed = transform(index, element)
-        if (transformed != null) result.add(transformed)
-        index += 1
-    }
-    return result
-}
-
 @IgnorableReturnValue
 public inline fun <T, R : Any, C : MutableCollection<in R>> Iterable<T>.mapIndexedNotNullTo(
     destination: C,
@@ -1438,17 +1426,6 @@ public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? {
 public inline fun <T, R> Iterable<T>.fold(initial: R, operation: (acc: R, T) -> R): R {
     var accumulator = initial
     for (element in this) accumulator = operation(accumulator, element)
-    return accumulator
-}
-
-public inline fun <T, R> Iterable<T>.foldIndexed(initial: R, operation: (index: Int, acc: R, T) -> R): R {
-    var index = 0
-    var accumulator = initial
-    for (element in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        accumulator = operation(index, accumulator, element)
-        index += 1
-    }
     return accumulator
 }
 
