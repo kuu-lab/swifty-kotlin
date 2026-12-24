@@ -425,6 +425,9 @@ private fun caseUnsignedRangeMembershipOperator() {
     println('z' in ('a'..'e'))
 }
 
+private fun ClosedFloatingPointRange<Double>.start(): String = "extension:" + start
+private fun ClosedFloatingPointRange<Float>.endInclusive(): String = "extension:" + endInclusive
+
 private fun caseFloatingPointRangeMembershipAndStringification() {
     // KUU-748 regression: a range literal used directly as the
     // `in` receiver must keep its floating-point element type.
@@ -3843,6 +3846,45 @@ private fun unsignedOnEachReturn(values: ULongArray): ULong {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedSelectorSumNonlocal(values: ULongArray): String {
+    values.sumOf { if (it > 5uL) return "exit:$it"; it }
+    return "finished"
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArraySelectorSum() {
+    val a = ubyteArrayOf(255u, 1u)
+    val b = ushortArrayOf(65535u, 2u)
+    val c = ulongArrayOf(ULong.MAX_VALUE, 2uL)
+    println(a.sumOf(selector = { it.toInt() }))
+    println(a.sumOf { it.toLong() })
+    println(a.sumOf { it.toDouble() }.toRawBits())
+    println(a.sumOf { it.toUInt() })
+    println(a.sumOf { it.toULong() })
+    println(b.sumOf { it.toInt() })
+    println(b.sumOf { it.toLong() })
+    println(b.sumOf { it.toDouble() }.toRawBits())
+    println(b.sumOf { it.toUInt() })
+    println(b.sumOf { it.toULong() })
+    println(c.sumOf { it.toInt() })
+    println(c.sumOf { it.toLong() })
+    println(c.sumOf { it.toDouble() }.toRawBits())
+    println(c.sumOf { it.toUInt() })
+    println(c.sumOf { it })
+    println(ubyteArrayOf(1u, 2u).sumOf { if (it == 1.toUByte()) Int.MAX_VALUE else 1 })
+    println(ubyteArrayOf(1u, 2u).sumOf { if (it == 1.toUByte()) Long.MAX_VALUE else 1L })
+    println(ushortArrayOf(1u, 2u).sumOf { if (it == 1.toUShort()) UInt.MAX_VALUE else 1u })
+    println(ulongArrayOf(1uL, 2uL).sumOf { if (it == 1uL) Double.NaN else 1.0 }.isNaN())
+    var order = ""
+    println(ubyteArrayOf(1u, 2u, 3u).sumOf { order += ":$it"; it.toInt() })
+    println(order)
+    var visited = 0
+    println(ulongArrayOf().sumOf { visited++; it })
+    println(visited)
+    try { b.sumOf { if (it == 2.toUShort()) throw IllegalArgumentException("callback"); it.toInt() } } catch(e: IllegalArgumentException) { println(e.message) }
+    println(unsignedSelectorSumNonlocal(ulongArrayOf(0uL, 6uL, 7uL)))
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
 private fun caseUnsignedArrayReverseRange() {
     println("[unsigned_array_reverse_range]")
     val a = ubyteArrayOf(1u, 255u, 3u, 2u, 0u)
@@ -3867,6 +3909,7 @@ private fun caseUnsignedArrayReverseRange() {
     println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
 private fun unsignedInlineUByteAll(): String {
     ubyteArrayOf(255u, 2u).all { it -> return "UByte:all:$it" }
     return "fell-through"
@@ -5563,9 +5606,42 @@ private fun readonlyVarargArraySearch(vararg values: String) {
     println(values.all { it == "present" })
 }
 
+private fun nativePrimitiveArrayFindExit(input: IntArray): Int {
+    input.find { if (it > 0) return it; false }
+    return -1
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun nativePrimitiveArrayFindLastExit(input: ULongArray): ULong? {
+    input.findLast { if (it > 0uL) return it; false }
+    return null
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayFindInlineReturns() {
+    println(nativePrimitiveArrayFindExit(intArrayOf(-4, 3, 7)))
+    println(nativePrimitiveArrayFindExit(intArrayOf(-4, 0)))
+    println(nativePrimitiveArrayFindLastExit(ulongArrayOf(1uL, ULong.MAX_VALUE, 0uL)))
+    println(nativePrimitiveArrayFindLastExit(ulongArrayOf(0uL)))
+}
+
+private fun caseNullableReferenceArrayEmptiness() {
+    fun summarize(value: Array<out Number>?) {
+        println(value.isNullOrEmpty().toString())
+        if (!value.isNullOrEmpty()) println(value.size.toString())
+    }
+    summarize(null)
+    summarize(emptyArray<Int>())
+    summarize(arrayOf(1, 2))
+}
+
 fun main() {
+    println("[nullable_reference_array_emptiness]")
+    caseNullableReferenceArrayEmptiness()
     println("[readonly_vararg_array_search]")
     readonlyVarargArraySearch("present", "other", "present", "prefix")
+    println("[primitive_array_find_inline_returns]")
+    casePrimitiveArrayFindInlineReturns()
     println("[array_index_of_first_short_circuit]")
     caseArrayIndexOfFirstShortCircuit()
     println("[artifact_range_hof_reduce]")
@@ -5717,6 +5793,8 @@ fun main() {
     println("[edge_unsigned_primitive_array_to_typed_array]")
     caseEdgeUnsignedPrimitiveArrayToTypedArray()
     caseUnsignedArrayReverseRange()
+    println("[unsigned_array_selector_sum]")
+    caseUnsignedArraySelectorSum()
     println("[unsigned_array_on_each]")
     caseUnsignedArrayInlineContracts()
     caseUnsignedArrayOnEach()
@@ -5972,6 +6050,9 @@ fun main() {
     caseUnsignedRangeMembershipOperator()
     println("[floating_point_range_membership_and_stringification]")
     caseFloatingPointRangeMembershipAndStringification()
+    println("[floating_point_range_endpoint_extensions]")
+    println((1.0..3.0).start())
+    println((1f..3f).endInclusive())
     println("[inherited_iterator_erasure]")
     caseInheritedIteratorErasure()
     println("[for_in_range_print_sequence]")

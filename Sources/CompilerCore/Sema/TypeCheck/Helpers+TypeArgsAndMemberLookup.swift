@@ -330,6 +330,19 @@ extension TypeCheckHelpers {
         )
     }
 
+    func isOwnedStructuralStringOperator(
+        _ symbol: SemanticSymbol,
+        receiverType: TypeID,
+        sema: SemaModule
+    ) -> Bool {
+        guard case .stringStruct = sema.types.kind(of: receiverType),
+              let owner = sema.types.stringClassSymbol
+        else { return false }
+        return sema.symbols.parentSymbol(for: symbol.id) == owner
+            && symbol.flags.contains([.synthetic, .operatorFunction])
+            && !symbol.flags.contains(.extensionMemberAlias)
+    }
+
     func collectMemberFunctionCandidates(
         named calleeName: InternedString,
         receiverType: TypeID,
@@ -492,12 +505,13 @@ extension TypeCheckHelpers {
             owner: SymbolID,
             ownerFQName: [InternedString],
             depth: Int,
-            requireReceiverSubtype: Bool
+            requireReceiverSubtype: Bool,
+            acceptsSymbol: (SemanticSymbol) -> Bool = { _ in true }
         ) {
             let memberFQName = ownerFQName + [calleeName]
             for candidate in sema.symbols.lookupAll(fqName: memberFQName) {
                 guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
+                      symbol.kind == .function, acceptsSymbol(symbol),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       let signatureReceiverType = signature.receiverType
                 else {
@@ -610,6 +624,18 @@ extension TypeCheckHelpers {
             }
         }
 
+        // Structural String can have actual compiler-owned members without
+        // inheriting the nominal CharSequence surface as a side effect.
+        if case .stringStruct = receiverKind,
+           let owner = sema.types.stringClassSymbol,
+           let ownerSymbol = sema.symbols.symbol(owner),
+           allowedOwnerSymbols?.contains(owner) ?? true {
+            appendCandidates(owner: owner, ownerFQName: ownerSymbol.fqName,
+                             depth: 0, requireReceiverSubtype: true) { symbol in
+                isOwnedStructuralStringOperator(symbol, receiverType: receiverType, sema: sema)
+            }
+        }
+
         for (owner, depth) in ownersInLookupOrder {
             guard let ownerSymbol = sema.symbols.symbol(owner) else {
                 continue
@@ -646,8 +672,23 @@ extension TypeCheckHelpers {
             {
                 continue
             }
-            let minDepth = grouped.map(\.depth).min() ?? 0
-            let mostSpecificAtDepth = grouped.filter { $0.depth == minDepth }
+            // A descendant interface override can be reached through a
+            // longer path than its overridden ancestor. A shortest-path
+            // comparison only applies after eliminating those ancestors.
+            let maximal = grouped.filter { candidate in
+                guard sema.symbols.symbol(candidate.owner)?.kind == .interface else {
+                    return true
+                }
+                return !grouped.contains { other in
+                    other.owner != candidate.owner
+                        && sema.symbols.symbol(other.owner)?.kind == .interface
+                        && sema.symbols.symbol(other.symbol)?.flags.contains(.overrideMember) == true
+                        && sema.types.isNominalSubtypeSymbol(other.owner, of: candidate.owner)
+                        && !sema.types.isNominalSubtypeSymbol(candidate.owner, of: other.owner)
+                }
+            }
+            let minDepth = maximal.map(\.depth).min() ?? 0
+            let mostSpecificAtDepth = maximal.filter { $0.depth == minDepth }
             let classBacked = mostSpecificAtDepth.filter { candidate in
                 guard let ownerSymbol = sema.symbols.symbol(candidate.owner) else {
                     return false
@@ -911,6 +952,7 @@ extension TypeCheckHelpers {
         let nominalRootSet = Set(nominalRoots)
         var ownerQueue: [SymbolID] = nominalRoots
         var visited: Set<SymbolID> = []
+        var inheritedInterface: (owner: SymbolID, symbol: SymbolID, type: TypeID)?
         while !ownerQueue.isEmpty {
             let owner = ownerQueue.removeFirst()
             guard visited.insert(owner).inserted else { continue }
@@ -938,22 +980,37 @@ extension TypeCheckHelpers {
                 let readType = allowBackingFieldRefinement && owner == nominalRoots.first
                     ? (propertyReadType(for: candidate, declaredType: propType, sema: sema) ?? propType)
                     : propType
-                return (
-                    candidate,
-                    contravariantMemberPropertyReadType(
-                        readType, receiverType: receiverType, owner: owner, sema: sema
-                    ) ?? resolveMemberPropertyType(
-                        readType,
-                        receiverType: receiverType,
-                        receiverDeclaration: receiverDeclaration,
-                        ownerSymbol: owner,
-                        sema: sema
-                    )
+                let resolvedType = contravariantMemberPropertyReadType(
+                    readType, receiverType: receiverType, owner: owner, sema: sema
+                ) ?? resolveMemberPropertyType(
+                    readType,
+                    receiverType: receiverType,
+                    receiverDeclaration: receiverDeclaration,
+                    ownerSymbol: owner,
+                    sema: sema
                 )
+                if let existing = inheritedInterface {
+                    // Preserve class/root and same-owner lookup precedence.
+                    // Only a real descendant interface override can displace
+                    // a property selected on an earlier inherited branch.
+                    if owner != existing.owner,
+                       ownerSymbol.kind == .interface,
+                       sym.flags.contains(.overrideMember),
+                       sema.types.isNominalSubtypeSymbol(owner, of: existing.owner),
+                       !sema.types.isNominalSubtypeSymbol(existing.owner, of: owner)
+                    {
+                        inheritedInterface = (owner, candidate, resolvedType)
+                    }
+                } else if ownerSymbol.kind == .interface && !nominalRootSet.contains(owner) {
+                    inheritedInterface = (owner, candidate, resolvedType)
+                } else {
+                    return (candidate, resolvedType)
+                }
+                break
             }
             ownerQueue.append(contentsOf: memberPropertyLookupSupertypes(of: owner, sema: sema))
         }
-        return nil
+        return inheritedInterface.map { ($0.symbol, $0.type) }
     }
 
     func inaccessiblePrivateNestedClassifier(

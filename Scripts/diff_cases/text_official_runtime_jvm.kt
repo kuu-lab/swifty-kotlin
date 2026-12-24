@@ -15,6 +15,8 @@ private fun caseStringComparisonThroughAlias() {
     println("a".compareTo("b"))
     println("a" < "b")
 }
+import kotlin.text.lowercase
+import kotlin.text.lowercase as rootLowercase
 
 private var m18TextOfficialOutput = ""
 private fun observeM18TextOfficial(value: Any?) {
@@ -393,6 +395,22 @@ private fun caseStringCompanionFormatDoesNotCaptureUserFormatFunctions() {
     checkTextOfficial(String.format("%s", "stdlib"), "stdlib")
 }
 
+private fun String.lowercase(label: String): String = label + this
+private fun caseRootStringCasing() {
+    val upper: (String) -> String = String::uppercase
+    val lower: () -> String = "İΣ"::rootLowercase
+    val missing: String? = null
+    println("straße".uppercase())
+    println("İΣ".lowercase())
+    println(upper("iı"))
+    println(lower())
+    println(missing?.uppercase())
+    println("".lowercase().length)
+    println("x".lowercase("local:"))
+    println(("i" as java.lang.String).toUpperCase(java.util.Locale.ROOT))
+    println(("I" as java.lang.String).toLowerCase(java.util.Locale.ROOT))
+}
+
 private fun caseKotlinStringInternUsesJDKMethod() {
     val builder = StringBuilder()
     builder.append("he")
@@ -400,6 +418,37 @@ private fun caseKotlinStringInternUsesJDKMethod() {
     val a = builder.toString()
     checkTextOfficial(a.intern() === "hello", "true")
     checkTextOfficial("already".intern() === "already", "true")
+}
+
+private var templateTrace = ""
+private class TemplateRender {
+    override fun toString(): String {
+        templateTrace += "render;"
+        return "head"
+    }
+}
+private fun templatePart(): String {
+    templateTrace += "part;"
+    return "tail"
+}
+private fun renderTemplateTry(shouldThrow: Boolean): String {
+    return "prefix:${TemplateRender()}:${try {
+        templateTrace += "try;"
+        if (shouldThrow) throw IllegalStateException("ordinary")
+        "normal"
+    } catch (problem: IllegalStateException) {
+        templateTrace += "catch;"
+        "caught"
+    } finally {
+        templateTrace += "finally;"
+    }}:${templatePart()}"
+}
+private fun caseTemplateTryPreservesPrefixAndEvaluationOrder() {
+    println(renderTemplateTry(true))
+    println(templateTrace)
+    templateTrace = ""
+    println(renderTemplateTry(false))
+    println(templateTrace)
 }
 
 private fun caseDeclaredCharSequenceLastIndex() {
@@ -434,6 +483,8 @@ fun main() {
     caseDeclaredCharSequenceLastIndex()
     println("[char_sequence_range_slices]")
     caseCharSequenceRangeSlices()
+    println("[templateTryPreservesPrefixAndEvaluationOrder]")
+    caseTemplateTryPreservesPrefixAndEvaluationOrder()
     println("[stringComparisonThroughAlias]")
     caseStringComparisonThroughAlias()
     println("[m19BuilderAndInlineText]")
@@ -529,6 +580,8 @@ fun main() {
     caseStringCompanionFormatDoesNotCaptureUserFormatFunctions()
     println("[kotlinStringInternUsesJDKMethod]")
     caseKotlinStringInternUsesJDKMethod()
+    println("[rootStringCasing]")
+    caseRootStringCasing()
 
     println("[m18_concat_templates_and_order]")
     caseM18ConcatenationTemplatesAndEvaluationOrder()
