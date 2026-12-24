@@ -1687,7 +1687,6 @@ package struct KnownCompilerNames {
             "sumOf",
             "sumBy",
             "sumByDouble",
-            "binarySearch",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -1983,7 +1982,6 @@ package struct KnownCompilerNames {
             "single",
             "flatMapConcat",
             "flatMapMerge",
-            "flatMapLatest",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",
