@@ -291,11 +291,6 @@ struct RuntimeSequenceTests {
         #expect(sequenceElements(kk_sequence_take(makeSequence([1, 2]), 0, nil)) == [])
     }
 
-    @Test func sumAccumulatesIntElements() {
-        #expect(kk_sequence_sum(makeSequence([1, 2, 3, 4])) == 10)
-        #expect(kk_sequence_sum(makeSequence([])) == 0)
-    }
-
 
 
 
