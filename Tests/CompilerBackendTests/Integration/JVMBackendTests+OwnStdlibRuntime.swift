@@ -385,20 +385,17 @@ extension JVMBackendTests {
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
         "inheritedOnlyGenericDefaultReferenceAdapters",
-        "intRangeIteratorABI",
         "boundedNestedGenericOverloads",
         "callableReferenceCallByExtensionContracts",
         "reifiedCapturedCollectionChecks",
         "arrayConstructorInlineAndReifiedContracts",
         "collectionMutableTypeChecksAndRegexGroups",
-        "collectionFactoryJavaClass",
         "reflectionOverloadedDefaultsAndInheritedContracts",
         "sequenceIndependentIterators",
         "sequenceDropWhileConsumption",
         "sequenceRuntimeBoundaries",
         "reflectionMappedTypes",
         "reflectionInvocationFailures",
-        "unsignedFloatingPointBoundaries",
         "m10ClassDelegationAndOverrides",
         "m10DelegatedPropertiesAndProvideDelegate",
         "m10LazyInitializationAndRetry",
@@ -465,7 +462,6 @@ extension JVMBackendTests {
         "classesConstructorsPropertiesAndDynamicDispatch",
         "initializationOrderCustomAccessorsAndConstructorChains",
         "abstractClassesCovariantBridgesAndInterfaceSuper",
-        "nullLiteralComparisonDoesNotCallUserEquals",
         "genericClassesAndFunctionsExecute",
         "primitiveAndReferenceArraysExecute",
         "deferredLocalInitialization",
@@ -563,6 +559,46 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibMapQuantifiersUseJavaIsEmpty() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.Collections;
+            import java.util.Map;
+            import java.util.LinkedHashMap;
+            import kotlin.collections.MapsKt;
+
+            public final class Quantifiers {
+                static final class CountingMap extends LinkedHashMap<Integer,String> {
+                    int queries;
+                    @Override public boolean isEmpty() {
+                        queries++;
+                        return super.isEmpty();
+                    }
+                }
+
+                public static void main(String[] args) {
+                    Map<Integer,String> empty = Collections.emptyMap();
+                    System.out.println(MapsKt.<Number,CharSequence>any(empty) + ":" + MapsKt.<Number,CharSequence>none(empty));
+                    CountingMap populated = new CountingMap();
+                    populated.put(7, null);
+                    System.out.println(MapsKt.<Number,CharSequence>any(populated) + ":" + MapsKt.<Number,CharSequence>none(populated));
+                    System.out.println(populated.queries);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("Quantifiers.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "Quantifiers"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "false:true\ntrue:false\n2\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibRepeatableContainerMarker() throws {
         let library = try JVMOwnStdlibCache.shared.library()
         try withWorkspace { root in
@@ -612,6 +648,76 @@ extension JVMBackendTests {
             let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, package + "HelloKt"])
             #expect(result.stdout == expected)
             #expect(result.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibMapCollectionDestinationsPreserveJavaABI() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.ArrayList;
+            import java.util.LinkedHashMap;
+            import java.util.LinkedHashSet;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapDestinations {
+                public static void main(String[] args) {
+                    Map<Integer,String> values = new LinkedHashMap<>();
+                    values.put(2, null); values.put(7, "seven"); values.put(8, "e");
+                    ArrayList<Object> all = new ArrayList<>();
+                    LinkedHashSet<Number> present = new LinkedHashSet<>();
+                    all.add("start"); present.add(10);
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Integer> transform =
+                        entry -> entry.getValue() == null ? null : entry.getValue().length();
+                    System.out.println(MapsKt.<Number,CharSequence,Integer,ArrayList<Object>>mapTo(values, all, transform) == all);
+                    System.out.println(MapsKt.<Number,CharSequence,Integer,LinkedHashSet<Number>>mapNotNullTo(values, present, transform) == present);
+                    System.out.println(all);
+                    System.out.println(present);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapDestinations.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapDestinations"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\ntrue\n[start, null, 5, 1]\n[10, 5, 1]\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibMapOrEmptyRetainsLegacyJavaCompatibility() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            public final class MapOrEmptyABI {
+                public static void main(String[] args) {
+                    Map<Integer, CharSequence> absent = MapsKt.<Integer, CharSequence>orEmpty(null);
+                    Map<Integer, String> provided = new LinkedHashMap<>();
+                    provided.put(7, null);
+                    Map<Integer, CharSequence> retained = MapsKt.<Integer, CharSequence>orEmpty(provided);
+                    System.out.println(absent == MapsKt.<Integer, CharSequence>emptyMap());
+                    System.out.println((Object) retained == provided);
+                    System.out.println(retained);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapOrEmptyABI.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapOrEmptyABI"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\ntrue\n{7=null}\n")
+            #expect(execution.stderr.isEmpty)
         }
     }
 
