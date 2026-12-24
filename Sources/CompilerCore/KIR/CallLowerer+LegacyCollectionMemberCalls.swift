@@ -54,58 +54,6 @@ extension CallLowerer {
         return nil
     }
 
-    func lowerLegacySingleArgArrayMemberCall(
-        receiverExpr: ExprID,
-        calleeNameStr: String,
-        args: [CallArgument],
-        chosenCallee: SymbolID?,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        loweredReceiverID: KIRExprID,
-        normalizedArgIDs: [KIRExprID],
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        guard args.count == 1 else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        guard isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) else { return nil }
-        let runtimeCallee: String
-        switch calleeNameStr {
-        case "firstNotNullOf":
-            runtimeCallee = "__kk_iterable_firstNotNullOf"
-        case "firstNotNullOfOrNull":
-            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-               !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
-                return nil
-            }
-            runtimeCallee = "__kk_iterable_firstNotNullOfOrNull"
-        default:
-            return nil
-        }
-
-        // Both ABI entries carry an outThrown channel, including the nullable variant's callback errors.
-        let thrownResult = arena.appendExpr(
-            .temporary(Int32(arena.expressions.count)),
-            type: sema.types.nullableAnyType
-        )
-        var hofArgIDs = normalizedArgIDs
-        if hofArgIDs.count < 2 {
-            let closureRawExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            instructions.append(.constValue(result: closureRawExpr, value: .intLiteral(0)))
-            hofArgIDs.append(closureRawExpr)
-        }
-        instructions.append(.call(
-            callee: interner.intern(runtimeCallee),
-            arguments: [loweredReceiverID] + hofArgIDs,
-            result: result,
-            canThrow: true,
-            thrownResult: thrownResult
-        ))
-        return result
-    }
-
     func lowerLegacySingleArgListMemberCall(
         receiverExpr: ExprID,
         calleeNameStr: String,
