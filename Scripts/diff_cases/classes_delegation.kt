@@ -3001,7 +3001,55 @@ private fun caseSimpleAnonymousObjectDelegation() {
     println(o.greet())
 }
 
+open class Base {
+    final override fun toString(): String = "OK"
+    final override fun hashCode(): Int = 42
+    final override fun equals(other: Any?): Boolean = false
+}
+data class DataClass(val field: String) : Base()
+
+abstract class Root {
+    final override fun toString(): String = "ROOT"
+}
+abstract class Mid : Root()
+data class DeepChild(val field: String) : Mid()
+
+open class OpenBase {
+    override fun toString(): String = "open-base"
+}
+data class OpenChild(val field: String) : OpenBase()
+
+class Plain : Base()
+
+private fun caseInheritedToStringVirtualCall() {
+    val d = DataClass("x")
+    println(d.toString())
+    println(d.hashCode())
+    println(d.equals(d))
+    println(DeepChild("x").toString())
+    println(OpenChild("x").toString())
+    println(Plain().toString())
+}
+
+object K : Code("K")
+open class Code(val x: String) { override fun toString() = x }
+class O { companion object: Code("O") }
+class Sub(val y: String) : Code(y)
+fun inheritedVtableBox() = O.toString() + K.toString()
+private fun caseInheritedToStringVtableSlot() {
+    println(inheritedVtableBox())
+    println(K.toString())
+    println(Sub("S").toString())
+    println(Code("C").toString())
+    val c: Code = Sub("P")
+    println(c.toString())
+}
+
 fun main() {
+    println("[inherited_to_string_virtual_call]")
+    caseInheritedToStringVirtualCall()
+    println("[inherited_to_string_vtable_slot]")
+    caseInheritedToStringVtableSlot()
     println("[simple_anonymous_object_delegation]")
     caseSimpleAnonymousObjectDelegation()
     println("[value_class_generic_interface_default_arg]")
