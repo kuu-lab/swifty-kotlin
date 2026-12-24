@@ -875,16 +875,12 @@ extension LeanParser {
         let compatibility: (Int, Int) -> KlibConstructorCompatibility
     }
 
-    private typealias KlibConstructorStorageEntry = @convention(c) (UInt8, UInt8) -> UInt8
     private typealias KlibConstructorArity = @convention(c) (UnsafeRawPointer, UInt64) -> UInt64
     private typealias KlibConstructorMatch = @convention(c) (UnsafeRawPointer, UInt64, UInt64) -> UInt8
     private typealias KlibConstructorSelectionEntry = @convention(c) (
         UInt64, UInt64, UnsafeRawPointer, KlibConstructorArity, KlibConstructorMatch
     ) -> UInt64
 
-    private static let klibConstructorStorageEntry = featureSymbol(
-        "kswiftk_lean_parser_klib_external_constructor_argument_storage", as: KlibConstructorStorageEntry.self
-    )
     private static let klibConstructorSelectionEntry = featureSymbol(
         "kswiftk_lean_parser_klib_external_constructor_select", as: KlibConstructorSelectionEntry.self
     )
@@ -892,8 +888,10 @@ extension LeanParser {
     static func klibConstructorArgumentStorage(
         hasCurrent: Bool, hasPre240: Bool
     ) -> KlibConstructorArgumentStorage {
-        guard let entry = klibConstructorStorageEntry,
-              let storage = KlibConstructorArgumentStorage(rawValue: entry(hasCurrent ? 1 : 0, hasPre240 ? 1 : 0))
+        guard let result = bindings?.scalars.klibConstructorArgumentStorage.call(
+            KlibConstructorArgumentStorageInput(hasCurrent: hasCurrent, hasPre240: hasPre240)
+        ),
+              let storage = KlibConstructorArgumentStorage(rawValue: result.storage)
         else { preconditionFailure("Lean KLIB constructor argument selection is unavailable") }
         return storage
     }
