@@ -1017,6 +1017,347 @@ struct SemaCacheContextTests {
         #expect(cache.callResolutionHits == 1)
     }
 
+    @Test func callResolutionCacheTracksFreshCaptureAllocation() throws {
+        let setup = makeSemaModule()
+        let ctx = setup.ctx, symbols = setup.symbols, types = setup.types
+        types.symbolTable = symbols
+        func symbol(_ name: String, kind: SymbolKind) -> SymbolID {
+            let interned = setup.interner.intern(name)
+            return symbols.define(kind: kind, name: interned, fqName: [interned],
+                                  declSite: nil, visibility: .public, flags: [])
+        }
+        let kClass = symbol("KClass", kind: .interface)
+        types.kClassInterfaceSymbol = kClass
+        let t = symbol("T", kind: .typeParameter)
+        let fn = symbol("f", kind: .function)
+        let tt = types.make(.typeParam(TypeParamType(symbol: t)))
+        let parameter = types.make(.kClassType(KClassType(argument: tt)))
+        let projected = types.make(.classType(ClassType(classSymbol: kClass, args: [.out(types.stringType)])))
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [parameter], returnType: tt, typeParameterSymbols: [t]
+        ), for: fn)
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        var observedIdentities: Set<Int> = []
+        var referenceIdentities: Set<Int> = []
+        for index in 0..<3 {
+            let call = CallExpr(range: makeRange(start: index * 10, end: index * 10 + 1),
+                                calleeName: setup.interner.intern("f"), args: [CallArg(type: projected)])
+            let actual = resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
+            let reference = OverloadResolver().resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
+            #expect(actual.chosenCallee == fn)
+            #expect(actual.chosenCallee == reference.chosenCallee)
+            #expect(actual.parameterMapping == reference.parameterMapping)
+            let inferred = try #require(actual.substitutedTypeArguments.values.first)
+            let uncached = try #require(reference.substitutedTypeArguments.values.first)
+            guard case let .typeParam(a) = types.kind(of: inferred),
+                  case let .typeParam(b) = types.kind(of: uncached)
+            else { Issue.record("Expected fresh capture substitutions"); return }
+            let capture = try #require(a.capture), expected = try #require(b.capture)
+            #expect(capture.lower == expected.lower)
+            #expect(capture.upper == expected.upper)
+            #expect(capture.writeForbidden == expected.writeForbidden)
+            #expect(observedIdentities.insert(capture.identity).inserted)
+            #expect(referenceIdentities.insert(expected.identity).inserted)
+        }
+        #expect(observedIdentities.isDisjoint(with: referenceIdentities))
+        #expect(cache.callResolutionHits == 0)
+        #expect(cache.callResolutionMisses == 3)
+
+        // A fresh capture while reading a deferred signature belongs to
+        // key construction, not the uncached resolution body. Do not store
+        // that first result; an allocation-free retry can then be memoized.
+        let stable = symbol("stable", kind: .function)
+        let stableSignature = FunctionSignature(parameterTypes: [types.intType], returnType: types.intType)
+        symbols.setFunctionSignature(stableSignature, for: stable)
+        symbols.deferFunctionSignatures([stable]) { _ in
+            _ = types.makeCapturedType(parameter: t, lower: types.nothingType, upper: types.stringType)
+            symbols.setFunctionSignature(stableSignature, for: stable)
+        }
+        let stableCall = CallExpr(range: makeRange(), calleeName: setup.interner.intern("stable"),
+                                  args: [CallArg(type: types.intType)])
+        let stableResolver = OverloadResolver()
+        let stableCache = SemaCacheContext()
+        stableResolver.cacheContext = stableCache
+        for _ in 0..<3 {
+            #expect(stableResolver.resolveCall(candidates: [stable], call: stableCall, expectedType: nil, ctx: ctx).chosenCallee == stable)
+        }
+        #expect(stableCache.callResolutionMisses == 2)
+        #expect(stableCache.callResolutionHits == 1)
+
+        // A capture already owned by the input is not a new allocation
+        // during resolution. Reusing that identity is legitimate.
+        let existing = types.makeCapturedType(parameter: t, lower: types.nothingType,
+                                              upper: types.stringType, writeForbidden: true)
+        let existingArg = types.make(.kClassType(KClassType(argument: existing)))
+        let existingCall = CallExpr(range: makeRange(), calleeName: setup.interner.intern("f"),
+                                    args: [CallArg(type: existingArg)])
+        let existingResolver = OverloadResolver()
+        let existingCache = SemaCacheContext()
+        existingResolver.cacheContext = existingCache
+        for _ in 0..<3 {
+            let observed = existingResolver.resolveCall(candidates: [fn], call: existingCall, expectedType: nil, ctx: ctx)
+            let expected = OverloadResolver().resolveCall(candidates: [fn], call: existingCall, expectedType: nil, ctx: ctx)
+            #expect(observed.chosenCallee == fn)
+            #expect(observed.substitutedTypeArguments == expected.substitutedTypeArguments)
+            #expect(observed.substitutedTypeArguments.values.first == existing)
+        }
+        #expect(existingCache.callResolutionHits == 2)
+        #expect(existingCache.callResolutionMisses == 1)
+
+        // The allocation count is a per-resolution guard, not a global
+        // cache-key generation. Unrelated captures cannot invalidate hits.
+        #expect(stableResolver.resolveCall(candidates: [stable], call: stableCall, expectedType: nil, ctx: ctx).chosenCallee == stable)
+        #expect(stableCache.callResolutionMisses == 2)
+        #expect(stableCache.callResolutionHits == 2)
+    }
+
+    @Test func callResolutionCacheTracksBundledMemberFacts() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols, types = setup.types
+        let ctx = SemaModule(symbols: symbols, types: types, bindings: BindingTable(),
+                             diagnostics: DiagnosticEngine(), interner: setup.interner)
+        types.symbolTable = symbols
+        func symbol(_ path: [String], kind: SymbolKind) -> SymbolID {
+            let names = path.map(setup.interner.intern)
+            return symbols.define(kind: kind, name: names.last!, fqName: names,
+                                  declSite: nil, visibility: .public, flags: [])
+        }
+        let list = symbol(["kotlin", "collections", "List"], kind: .interface)
+        let mutable = symbol(["kotlin", "collections", "MutableList"], kind: .interface)
+        types.setNominalTypeParameterVariances([.out], for: list)
+        types.setNominalTypeParameterVariances([.invariant], for: mutable)
+        let lt = types.make(.classType(ClassType(classSymbol: list, args: [.invariant(types.intType)])))
+        let mt = types.make(.classType(ClassType(classSymbol: mutable, args: [.invariant(types.intType)])))
+        let fn = symbol(["java", "util", "Collections", "checkedList"], kind: .function)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [mt, types.intType], returnType: mt), for: fn)
+        let key = BundledMemberKey(ownerFQName: ["java", "util", "Collections"].map(setup.interner.intern),
+                                  name: setup.interner.intern("checkedList"), arity: 2)
+        let unrelated = BundledMemberKey(ownerFQName: key.ownerFQName, name: key.name, arity: 3)
+        let call = CallExpr(range: makeRange(), calleeName: key.name, args: [CallArg(type: lt), CallArg(type: types.intType)])
+
+        ctx.bundledIndex.insert(key)
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        #expect(resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx).chosenCallee == fn)
+        #expect(resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx).chosenCallee == fn)
+        ctx.bundledIndex.insert(unrelated)
+        #expect(resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx).chosenCallee == fn)
+        #expect(cache.callResolutionHits == 2)
+        ctx.bundledIndex = .empty
+        let expected = OverloadResolver().resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
+        let observed = resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
+        #expect(expected.chosenCallee == nil)
+        #expect(observed.chosenCallee == expected.chosenCallee)
+        #expect(observed.diagnostic == expected.diagnostic)
+        #expect(cache.callResolutionHits == 2)
+        #expect(cache.callResolutionMisses == 2)
+
+        // A missing registration is also a dependency: adding it can cause
+        // the previously rejected checkedList overload to beat a fallback.
+        let fallback = symbol(["user", "checkedList"], kind: .function)
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [types.anyType, types.intType], returnType: types.intType
+        ), for: fallback)
+        let candidates = [fn, fallback]
+        let negativeResolver = OverloadResolver()
+        let negativeCache = SemaCacheContext()
+        negativeResolver.cacheContext = negativeCache
+        #expect(negativeResolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx).chosenCallee == fallback)
+        #expect(negativeResolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx).chosenCallee == fallback)
+        ctx.bundledIndex.insert(unrelated)
+        #expect(negativeResolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx).chosenCallee == fallback)
+        #expect(negativeCache.callResolutionHits == 2)
+        ctx.bundledIndex.insert(key)
+        let newExpected = OverloadResolver().resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx)
+        let newObserved = negativeResolver.resolveCall(candidates: candidates, call: call, expectedType: nil, ctx: ctx)
+        #expect(newExpected.chosenCallee == fn)
+        #expect(newObserved.chosenCallee == newExpected.chosenCallee)
+        #expect(newObserved.parameterMapping == newExpected.parameterMapping)
+        #expect(newObserved.substitutedTypeArguments == newExpected.substitutedTypeArguments)
+        #expect(newObserved.diagnostic == newExpected.diagnostic)
+        #expect(negativeCache.callResolutionHits == 2)
+        #expect(negativeCache.callResolutionMisses == 2)
+    }
+
+    @Test(arguments: [false, true])
+    func callResolutionCacheTracksLazyDefaultOwnerMaterialization(imported: Bool) {
+        let setup = makeSemaModule()
+        let ctx = setup.ctx, symbols = setup.symbols, types = setup.types
+        types.symbolTable = symbols
+        func symbol(_ name: String) -> SymbolID {
+            let interned = setup.interner.intern(name)
+            return symbols.define(kind: .function, name: interned, fqName: [interned],
+                                  declSite: nil, visibility: .public, flags: [])
+        }
+        let actual = symbol("actual"), old = symbol("old"), new = symbol("new")
+        let unrelated = symbol("unrelated")
+        let noDefault = FunctionSignature(parameterTypes: [types.intType], returnType: types.intType)
+        let yesDefault = FunctionSignature(parameterTypes: [types.intType], returnType: types.intType,
+                                           valueParameterHasDefaultValues: [true])
+        symbols.setFunctionSignature(noDefault, for: actual)
+        symbols.setFunctionSignature(noDefault, for: old)
+        symbols.setFunctionSignature(yesDefault, for: new)
+        symbols.setFunctionSignature(noDefault, for: unrelated)
+        let receiver = types.intType
+        symbols.setInheritedDefaultsOwner(old, for: actual, receiver: receiver)
+        let loader: (SymbolID) -> Void = { id in
+            if id == actual {
+                symbols.setInheritedDefaultsOwner(new, for: actual, receiver: receiver)
+            }
+        }
+        if imported {
+            symbols.setLazyImportedMetadataLoader(alreadyLoaded: [old, new], loader)
+        } else {
+            symbols.deferFunctionSignatures([actual, unrelated], loader: loader)
+        }
+
+        let call = CallExpr(range: makeRange(), calleeName: setup.interner.intern("actual"), args: [])
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        func resolve(_ resolver: OverloadResolver) -> ResolvedCall {
+            resolver.resolveCall(candidates: [actual], call: call, expectedType: nil,
+                                 implicitReceiverType: receiver, ctx: ctx)
+        }
+        // The key initially reads old, then materializing the candidate's
+        // signature changes the owner to new. Resolve against current facts,
+        // but do not store that success against the old owner's key.
+        let first = resolve(resolver)
+        #expect(first.chosenCallee == actual)
+        #expect(first.defaultArgumentOwner == new)
+        #expect(cache.callResolutionMisses == 1)
+        #expect(cache.callResolutionHits == 0)
+        symbols.setInheritedDefaultsOwner(old, for: actual, receiver: receiver)
+        let expected = resolve(OverloadResolver())
+        let observed = resolve(resolver)
+        #expect(expected.chosenCallee == nil)
+        #expect(observed.chosenCallee == expected.chosenCallee)
+        #expect(observed.diagnostic == expected.diagnostic)
+        #expect(cache.callResolutionMisses == 2)
+        #expect(cache.callResolutionHits == 0)
+
+        symbols.setInheritedDefaultsOwner(new, for: actual, receiver: receiver)
+        #expect(resolve(resolver).defaultArgumentOwner == new)
+        #expect(resolve(resolver).defaultArgumentOwner == new)
+        #expect(cache.callResolutionMisses == 3)
+        #expect(cache.callResolutionHits == 1)
+
+        // Materialization elsewhere is not a global memo generation.
+        _ = symbols.functionSignature(for: unrelated)
+        #expect(resolve(resolver).defaultArgumentOwner == new)
+        #expect(cache.callResolutionMisses == 3)
+        #expect(cache.callResolutionHits == 2)
+    }
+
+    @Test func callResolutionCacheTracksExactDefaultOwnerReads() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols, types = setup.types
+        func symbol(_ name: String) -> SymbolID {
+            let interned = setup.interner.intern(name)
+            return symbols.define(kind: .function, name: interned, fqName: [interned],
+                                  declSite: nil, visibility: .public, flags: [])
+        }
+        let actual = symbol("actual"), owner = symbol("owner")
+        let receiver = types.intType
+        let (_, missingRead) = symbols.collectOverloadReads {
+            #expect(symbols.inheritedDefaultsOwner(for: actual, receiver: receiver) == nil)
+        }
+        symbols.setInheritedDefaultsOwner(owner, for: actual, receiver: types.longType)
+        #expect(symbols.overloadReadsMatch(missingRead))
+        symbols.setInheritedDefaultsOwner(owner, for: actual, receiver: receiver)
+        #expect(!symbols.overloadReadsMatch(missingRead))
+        let (_, presentRead) = symbols.collectOverloadReads {
+            #expect(symbols.inheritedDefaultsOwner(for: actual, receiver: receiver) == owner)
+        }
+        symbols.setInheritedDefaultsOwner(owner, for: actual, receiver: receiver)
+        #expect(symbols.overloadReadsMatch(presentRead))
+        symbols.setInheritedDefaultsOwner(nil, for: actual, receiver: receiver)
+        #expect(!symbols.overloadReadsMatch(presentRead))
+    }
+
+    @Test func callResolutionCacheTracksJVMJavaMethodFacts() {
+        let setup = makeSemaModule()
+        let ctx = setup.ctx, types = setup.types, symbols = setup.symbols
+        types.symbolTable = symbols
+        func symbol(_ name: String, kind: SymbolKind, owner: String? = nil, flags: SymbolFlags = []) -> SymbolID {
+            let interned = setup.interner.intern(name)
+            return symbols.define(
+                kind: kind, name: interned, fqName: owner.map { [setup.interner.intern($0), interned] } ?? [interned],
+                declSite: nil, visibility: .public, flags: flags
+            )
+        }
+        let sam = symbol("JavaSAM", kind: .interface, flags: [.funInterface])
+        let method = symbol("run", kind: .function, owner: "JavaSAM", flags: [.abstractType])
+        symbols.setParentSymbol(sam, for: method)
+        let platform = types.withNullability(.platformType, for: types.stringType)
+        let nullable = types.withNullability(.nullable, for: types.stringType)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: platform), for: method)
+        let samType = types.make(.classType(ClassType(classSymbol: sam)))
+        let functionType = types.make(.functionType(FunctionType(params: [], returnType: nullable)))
+        let adapted = symbol("adapted", kind: .function)
+        let fallback = symbol("fallback", kind: .function)
+        let unrelated = symbol("unrelated", kind: .function)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [samType], returnType: types.intType), for: adapted)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.anyType], returnType: types.intType), for: fallback)
+        let call = CallExpr(range: makeRange(), calleeName: setup.interner.intern("choose"),
+                            args: [CallArg(type: functionType, isLambdaLiteral: true)])
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        func resolve(_ resolver: OverloadResolver) -> ResolvedCall {
+            resolver.resolveCall(candidates: [adapted, fallback], call: call, expectedType: nil, ctx: ctx)
+        }
+
+        // The initially rejected SAM becomes viable when its abstract method
+        // is known to originate in Java, changing platform nullability.
+        #expect(resolve(resolver).chosenCallee == fallback)
+        #expect(resolve(resolver).chosenCallee == fallback)
+        #expect(cache.callResolutionHits == 1)
+        symbols.markJVMJavaMethod(unrelated)
+        #expect(resolve(resolver).chosenCallee == fallback)
+        #expect(cache.callResolutionHits == 2)
+        symbols.markJVMJavaMethod(method)
+        let expected = resolve(OverloadResolver())
+        let observed = resolve(resolver)
+        #expect(expected.chosenCallee == adapted)
+        #expect(observed.chosenCallee == expected.chosenCallee)
+        #expect(observed.parameterMapping == expected.parameterMapping)
+        #expect(observed.substitutedTypeArguments == expected.substitutedTypeArguments)
+        #expect(observed.diagnostic == expected.diagnostic)
+        #expect(cache.callResolutionMisses == 2)
+        #expect(cache.callResolutionHits == 2)
+        #expect(resolve(resolver).chosenCallee == adapted)
+        #expect(cache.callResolutionHits == 3)
+
+        // Selection queries Java provenance on the candidates themselves,
+        // distinct from effective SAM-method adaptation. Capture both facts
+        // through real overload resolution with two viable candidates.
+        symbols.markJVMJavaMethod(adapted)
+        let (_, selectionReads) = symbols.collectOverloadReads {
+            #expect(resolve(OverloadResolver()).chosenCallee == adapted)
+        }
+        #expect(selectionReads.jvmJavaMethodFacts[method] == true)
+        #expect(selectionReads.jvmJavaMethodFacts[adapted] == true)
+        #expect(selectionReads.jvmJavaMethodFacts[fallback] == false)
+        #expect(symbols.overloadReadsMatch(selectionReads))
+        symbols.markJVMJavaMethod(adapted) // Idempotent positive membership.
+        #expect(symbols.overloadReadsMatch(selectionReads))
+        symbols.markJVMJavaMethod(fallback)
+        #expect(!symbols.overloadReadsMatch(selectionReads))
+
+        let pending = symbol("pending", kind: .function)
+        let (_, changingReads) = symbols.collectOverloadReads {
+            #expect(!symbols.isJVMJavaMethod(pending))
+            symbols.markJVMJavaMethod(pending)
+            #expect(symbols.isJVMJavaMethod(pending))
+        }
+        #expect(changingReads.changedDuringRead)
+        #expect(!symbols.overloadReadsMatch(changingReads))
+    }
+
     @Test func testCallResolutionCacheKeyDistinguishesDifferentCandidates() {
         let setup = makeSemaModule()
         let interner = setup.interner

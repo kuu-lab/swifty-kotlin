@@ -435,19 +435,6 @@ extension CallTypeChecker {
             let receiverTypeForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
-            if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.booleanType) {
-                if request.calleeStr == "not", request.args.isEmpty {
-                    let resultType = request.sema.types.booleanType
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            }
-        }
-        do {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
             let isSupportedHexReceiver =
                 (request.calleeStr == "toHexString" && (receiverTypeForCheck == request.sema.types.intType || receiverTypeForCheck == request.sema.types.longType))
                     || (request.calleeStr == "hexToInt" && receiverTypeForCheck == request.sema.types.stringType)
@@ -609,8 +596,7 @@ extension CallTypeChecker {
                     return resultType
                 }
                 if acceptsArity,
-                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect ||
-                   request.calleeName == knownNames.catchName || request.calleeName == knownNames.retryWhen
+                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect
                 {
                     let expectsLambdaTypeConstraint = switch request.ast.arena.expr(request.args[0].expr) {
                     case .callableRef:
@@ -618,22 +604,15 @@ extension CallTypeChecker {
                     default:
                         true
                     }
-                    let lambdaReturnType: TypeID = if request.calleeName == knownNames.filter || request.calleeName == knownNames.retryWhen {
+                    let lambdaReturnType: TypeID = if request.calleeName == knownNames.filter {
                         request.sema.types.booleanType
-                    } else if request.calleeName == knownNames.collect || request.calleeName == knownNames.catchName {
+                    } else if request.calleeName == knownNames.collect {
                         request.sema.types.unitType
                     } else {
                         request.sema.types.anyType
                     }
-                    let lambdaParameterTypes: [TypeID] = if request.calleeName == knownNames.catchName {
-                        [request.sema.types.anyType]
-                    } else if request.calleeName == knownNames.retryWhen {
-                        [request.sema.types.anyType, request.sema.types.longType]
-                    } else {
-                        [flowElementType]
-                    }
                     let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: lambdaParameterTypes,
+                        params: [flowElementType],
                         returnType: lambdaReturnType,
                         isSuspend: request.calleeName == knownNames.collect,
                         nullability: .nonNull
@@ -646,8 +625,7 @@ extension CallTypeChecker {
                 }
 
                 if acceptsArity {
-                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take ||
-                        request.calleeName == knownNames.catchName || request.calleeName == knownNames.retry || request.calleeName == knownNames.retryWhen
+                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take
                     {
                         request.sema.bindings.markFlowExpr(request.id)
                         let resultElementType: TypeID

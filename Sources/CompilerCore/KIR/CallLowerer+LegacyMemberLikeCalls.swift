@@ -638,7 +638,6 @@ extension CallLowerer {
                 calleeName: calleeName,
                 args: args,
                 sema: sema,
-                arena: arena,
                 interner: interner,
                 isSourceBackedTerminalCall: isSourceBackedTerminalCall,
                 loweredReceiverID: loweredReceiverID,
@@ -656,7 +655,7 @@ extension CallLowerer {
             && !isSourceBackedMemberCall
             && !isSourceBackedIterableCollectionCall
             && !isSourceBackedArrayIterableCall
-            && sequenceNonthrowingCompatibilityCallee(
+            && sequenceMemberCompatibilityCallee(
                 memberName: calleeName,
                 receiverExpr: receiverExpr,
                 receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
@@ -702,6 +701,7 @@ extension CallLowerer {
             calleeName: calleeName,
             chosenCallee: chosen,
             prependReceiverForUnresolvedCollectionCall: prependReceiverForUnresolvedCollectionCall,
+            sourceArgumentCount: args.count,
             sema: sema,
             interner: interner,
             arguments: &finalArguments
