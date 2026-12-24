@@ -129,30 +129,27 @@ extension LeanParser {
         case other = 0, float, double
     }
 
-    private typealias SelectJVMBitIntrinsic = @convention(c) (
-        UnsafePointer<UInt8>?, Int, Int, UInt8, UInt8, UnsafePointer<UInt8>?, Int, Int, Int, UInt8
-    ) -> UInt8
-
-    private static let jvmBitIntrinsicEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_bit_intrinsic", as: SelectJVMBitIntrinsic.self
-    )
-
     static func jvmBitIntrinsic(
         callee: [String], origin: JVMBitIntrinsicOrigin, receiver: JVMBitIntrinsicReceiver,
         companion: [String], argumentCount: Int, spread: Bool
     ) throws -> JVMBitIntrinsic? {
         let unavailable = JVMFrontendError(message: "The Lean JVM bit intrinsic planner is unavailable.")
-        guard let entry = jvmBitIntrinsicEntry else { throw unavailable }
-        var calleeName = callee.joined(separator: ".")
-        var companionName = companion.joined(separator: ".")
-        let tag = calleeName.withUTF8 { name in
-            companionName.withUTF8 { companionName in
-                entry(
-                    name.baseAddress, name.count, callee.count, origin.rawValue, receiver.rawValue,
-                    companionName.baseAddress, companionName.count, companion.count, argumentCount, spread ? 1 : 0
-                )
-            }
-        }
+        let calleeName = callee.joined(separator: ".")
+        let companionName = companion.joined(separator: ".")
+        var bytes = Array(calleeName.utf8)
+        let calleeByteCount = UInt64(bytes.count)
+        bytes.append(contentsOf: companionName.utf8)
+        guard let result = runScan(JVMBitIntrinsicsInput(
+            bytes: bytes,
+            calleeByteCount: calleeByteCount,
+            calleeParts: UInt64(callee.count),
+            origin: origin.rawValue,
+            receiver: receiver.rawValue,
+            companionParts: UInt64(companion.count),
+            argumentCount: UInt64(truncatingIfNeeded: argumentCount),
+            spread: spread
+        )) else { throw unavailable }
+        let tag = result.tag
         if tag == 0 { return nil }
         guard let intrinsic = JVMBitIntrinsic(rawValue: tag) else { throw unavailable }
         return intrinsic
