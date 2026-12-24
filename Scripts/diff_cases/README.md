@@ -188,3 +188,9 @@ inputs into executable suites.
   value-class carrier and constructor cases with observed generated simple
   names (Box, Text, V, Wide). Keep the official-only declaration route and
   separate observed names rather than silently changing expected output.
+
+### Java numeric interop
+
+`java_numeric.kt` groups Native Java primitive wrapper methods, Math static imports/bridges,
+and Java seeded random-number interoperability. Keep these together rather than
+introducing one file per numeric regression.
