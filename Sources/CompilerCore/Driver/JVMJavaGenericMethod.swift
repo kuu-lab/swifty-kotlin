@@ -93,8 +93,11 @@ extension JVMClasspathIndex {
     /// classfile descriptor remains the source of truth for invocation.
     func javaGenericTypes(_ method: JVMForeignMethod, forceJavaSignature: Bool = false) -> (parameters: [String], result: String, typeParameters: [String], bounds: [(name: String, type: String)], referencedClasses: Set<String>)? {
         guard let owner = classes[method.owner], forceJavaSignature || owner.isKotlinFileFacade == nil,
-              let signature = method.genericSignature
+              method.genericSignature != nil
+                || method.parameters.contains(where: { $0.referenceName == "kotlin/jvm/functions/Function0" })
+                || method.result.referenceName == "kotlin/jvm/functions/Function0"
         else { return nil }
+        let signature = method.genericSignature ?? method.descriptor
 
         let isJavaOptionalFactory = method.owner == "java/util/Optional"
             && ["empty", "of", "ofNullable"].contains(method.name)
@@ -146,6 +149,33 @@ extension JVMClasspathIndex {
             let name = String(remaining.prefix { $0 != "<" && $0 != ";" })
             guard !name.isEmpty, carrier == nil || carrier?.referenceName == name else { return nil }
             remaining = remaining.dropFirst(name.count)
+            // Java classfiles can declare Function0 without Kotlin metadata.
+            // Its sole type argument is covariant; a raw/star argument
+            // guarantees only an Any? result. Keep the physical Function0
+            // descriptor and recover its logical Kotlin type. Lower bounds
+            // and nested function projections still need separate modeling.
+            if name == "kotlin/jvm/functions/Function0", depth == 0, carrier != nil,
+               !owner.hasKotlinMetadata {
+                var result = "kotlin.Any?"
+                if remaining.first == "<" {
+                    remaining.removeFirst()
+                    if remaining.first == "*" {
+                        remaining.removeFirst()
+                    } else {
+                        let projection = remaining.first
+                        guard projection != "-" else { return nil }
+                        if projection == "+" { remaining.removeFirst() }
+                        guard let argument = parseType(depth: depth + 1) else { return nil }
+                        result = argument
+                    }
+                    guard remaining.first == ">" else { return nil }
+                    remaining.removeFirst()
+                }
+                guard remaining.first == ";" else { return nil }
+                remaining.removeFirst()
+                hasGenericType = true
+                return "() -> " + result
+            }
             let type = JVMValueType.reference(name, nullable: false)
             guard exposeSuspendType(type) else { return nil }
             referencedClasses.insert(name)
