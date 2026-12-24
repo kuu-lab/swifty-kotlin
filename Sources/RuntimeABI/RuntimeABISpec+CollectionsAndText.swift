@@ -199,16 +199,7 @@ private let collectionHOFABI = RuntimeABISectionBuilder("Collection")
 public extension RuntimeABISpec {
     static let listSortedBySpec = collectionHOFABI.th("kk_list_sortedBy", "listRaw fnPtr closureRaw outThrown")
 
-    static let listZipTransformSpec = collectionHOFABI.th("kk_list_zip_transform", "listRaw otherRaw fnPtr closureRaw outThrown")
-
-    static let listSortedWithSpec = collectionHOFABI.th("kk_list_sortedWith", "listRaw fnPtr closureRaw outThrown")
-
-    static let listMaxBySpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxBy", "listRaw fnPtr closureRaw outThrown")
-    static let listMaxByOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxByOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinByOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_minByOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinBySpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_minBy", "listRaw fnPtr closureRaw outThrown")
     static let listMaxOfOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_maxOfOrNull", "listRaw fnPtr closureRaw outThrown")
-    static let listMinOfOrNullSpec: RuntimeABIFunctionSpec = collectionHOFABI.th("kk_list_minOfOrNull", "listRaw fnPtr closureRaw outThrown")
 
     static let collectionHOFFunctions: [RuntimeABIFunctionSpec] = [
         collectionHOFABI.th("kk_list_forEach", "listRaw fnPtr closureRaw outThrown"),
@@ -219,7 +210,6 @@ public extension RuntimeABISpec {
         collectionHOFABI.th("__kk_iterable_any", "iterableRaw fnPtr closureRaw outThrown"),
         collectionHOFABI.th("__kk_iterable_last", "iterableRaw outThrown"),
         listSortedBySpec,
-        listZipTransformSpec,
         collectionHOFABI.th("__kk_list_chunked", "listRaw size outThrown"),
         collectionHOFABI.th("__kk_list_chunked_transform", "listRaw size fnPtr closureRaw outThrown"),
         collectionHOFABI.th("__kk_list_windowed", "listRaw size step partialWindows outThrown"),
@@ -231,13 +221,7 @@ public extension RuntimeABISpec {
         collectionHOFABI.nt("__kk_list_as_reversed", "listRaw"),
         collectionHOFABI.nt("__kk_mutable_list_as_reversed", "listRaw"),
         collectionHOFABI.th("kk_list_random", "listRaw outThrown"), collectionHOFABI.nt("kk_list_randomOrNull", "listRaw"),
-        listSortedWithSpec,
-        listMaxBySpec,
-        listMaxByOrNullSpec,
-        listMinByOrNullSpec,
-        listMinBySpec,
         listMaxOfOrNullSpec,
-        listMinOfOrNullSpec,
         collectionHOFABI.nt("__kk_arraydeque_new"),
         collectionHOFABI.th("__kk_arraydeque_new_with_capacity", "capacity outThrown"),
         collectionHOFABI.nt("__kk_arraydeque_new_from_collection", "collectionRaw"),
@@ -270,7 +254,9 @@ public extension RuntimeABISpec {
         collectionMapABI.nt("__kk_identity_hash_map_init", "mapRaw"),
         collectionMapABI.nt("__kk_hash_map_storage", "mapRaw"),
         collectionMapABI.nt("__kk_map_size", "mapRaw"),
+        collectionMapABI.th("__kk_map_size_checked", "mapRaw outThrown"),
         collectionMapABI.nt("__kk_map_get", "mapRaw key"),
+        collectionMapABI.th("__kk_map_get_checked", "mapRaw key outThrown"),
         collectionMapABI.nt("__kk_map_contains_key", "mapRaw key", raw: true),
         collectionMapABI.nt("__kk_map_contains_value", "mapRaw value", raw: true),
         collectionMapABI.nt("__kk_map_is_empty", "mapRaw", raw: true),
@@ -278,6 +264,7 @@ public extension RuntimeABISpec {
         collectionMapABI.th("__kk_map_implicit_default", "mapRaw key outThrown"),
         collectionMapABI.nt("__kk_map_has_default", "mapRaw"),
         collectionMapABI.nt("__kk_map_entries", "mapRaw"),
+        collectionMapABI.th("__kk_map_entries_checked", "mapRaw outThrown"),
         collectionMapABI.nt("__kk_map_keys", "mapRaw"),
         collectionMapABI.nt("__kk_map_values", "mapRaw"),
         collectionMapABI.nt("__kk_map_iterator", "mapRaw"),
@@ -318,6 +305,7 @@ public extension RuntimeABISpec {
         collectionSetABI.nt("__kk_iterable_toHashSet", "iterableRaw"),
         collectionSetABI.nt("__kk_collection_toCollection", "collRaw destRaw"),
         collectionSetABI.nt("__kk_collection_size", "collRaw"),
+        collectionSetABI.th("__kk_collection_size_checked", "collRaw outThrown"),
         collectionSetABI.nt("__kk_collection_isEmpty", "collRaw"),
         collectionSetABI.nt("__kk_collection_containsAll", "collRaw elementsRaw"),
     ]
@@ -513,9 +501,9 @@ public extension RuntimeABISpec {
         sequenceABI.th("kk_sequence_any", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.th("kk_sequence_all", "seqRaw fnPtr closureRaw outThrown"),
         sequenceABI.th("kk_sequence_none", "seqRaw fnPtr closureRaw outThrown"),
-        sequenceABI.nt("kk_sequence_box_iterator", "seqRaw outThrown"),
-        sequenceABI.nt("kk_sequence_iterator_hasNext", "iterRaw outThrown"),
-        sequenceABI.nt("kk_sequence_iterator_next", "iterRaw outThrown"),
+        sequenceABI.th("kk_sequence_box_iterator", "seqRaw outThrown"),
+        sequenceABI.th("kk_sequence_iterator_hasNext", "iterRaw outThrown"),
+        sequenceABI.th("kk_sequence_iterator_next", "iterRaw outThrown"),
     ]
 }
 
@@ -665,7 +653,7 @@ public extension RuntimeABISpec {
         stringABI.th("__kk_string_toFloat", "strRaw outThrown"),
         stringABI.th("__kk_string_toFloatOrNull", "strRaw"),
         stringABI.th("__kk_string_toInt_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        stringABI.nt("__kk_string_toInt_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
+        stringABI.th("__kk_string_toInt_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
         stringABI.nt("__kk_string_toIntOrNull_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
         stringABI.th("__kk_string_toIntOrNull_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
         stringABI.th("__kk_string_toUByteOrNull_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
@@ -710,9 +698,9 @@ public extension RuntimeABISpec {
         stringABI.th("kk_char_isIdentifierIgnorable", "value"),
         stringABI.th("__kk_char_uppercase_string", "code"),
         stringABI.th("__kk_char_lowercase_string", "code"),
-        stringABI.th("__kk_char_uppercase_code", "code"),
-        stringABI.th("__kk_char_lowercase_code", "code"),
-        stringABI.th("__kk_char_titlecase_code", "code"),
+        stringABI.nt("__kk_char_uppercase_code", "code"),
+        stringABI.nt("__kk_char_lowercase_code", "code"),
+        stringABI.nt("__kk_char_titlecase_code", "code"),
         stringABI.nt("__kk_char_uppercase_locale", "code localeRaw"),
         stringABI.nt("__kk_char_lowercase_locale", "code localeRaw"),
         stringABI.th("__kk_char_digit_value", "code"),
@@ -726,7 +714,7 @@ public extension RuntimeABISpec {
 
         stringIfBlankFlatSpec,
         stringIfEmptyFlatSpec,
-        stringABI.nt("__kk_string_toBigDecimal_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
+        stringABI.th("__kk_string_toBigDecimal_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
         stringABI.nt("__kk_bignum_toString", "numRaw"),
         stringABI.nt("__kk_bignum_compareTo", "lhsRaw rhsRaw"),
         stringABI.th("__kk_bignum_add", "lhsRaw rhsRaw outThrown"),
