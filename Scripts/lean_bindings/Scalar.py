@@ -28,6 +28,18 @@ SENTINEL = {
 # Preserve the prototype and failure value of migrated external C entry points.
 # These widths are distinct from the generated packed carrier (which reserves .max).
 LEGACY_SCALAR_EXPORTS = {
+    "ParserProofs.Runtime.KlibConstructorArgumentStorage.run": (
+        "kswiftk_lean_parser_klib_external_constructor_argument_storage",
+        (("hasCurrent", "Bool"), ("hasPre240", "Bool")),
+        ("storage", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.CollectionLiteralOfInvalidSite.run": (
+        "kswiftk_lean_parser_collection_literal_of_invalid_site",
+        (("isCompanionMember", "Bool"),),
+        ("invalid", "Bool"),
+        "uint8_t", "UINT8_MAX",
+    ),
     "ParserProofs.Runtime.JVMImplicitReceiverPlan.run": (
         "kswiftk_lean_jvm_implicit_receiver_plan",
         (("memberExtension", "Bool"),),
@@ -71,12 +83,6 @@ LEGACY_SCALAR_EXPORTS = {
         ("dispatch", "UInt8"),
         "int32_t", "-1",
     ),
-    "ParserProofs.Runtime.ParserTypeRefArgumentStep.run": (
-        "kswiftk_lean_parser_type_ref_argument_step",
-        (("phase", "UInt8"), ("kind", "UInt8")),
-        ("action", "UInt8"),
-        "int32_t", "-1",
-    ),
     "ParserProofs.Runtime.LSPReferenceSymbol.run": (
         "kswiftk_lean_lsp_reference_symbol",
         (("identifier", "UInt8"), ("call", "UInt8"), ("callableTarget", "UInt8"), ("callableValue", "UInt8")),
@@ -90,6 +96,22 @@ LEGACY_SCALAR_RETURN_TYPES = {
     "uint8_t": (8, "UINT8_MAX"),
     "uint32_t": (32, "UINT32_MAX"),
     "int32_t": (31, "INT32_MAX"),
+}
+
+
+# Some already-typed operations retain a different historical result encoding.
+# Forward the legacy transport to its existing Lean encoder, not the typed packer.
+LEGACY_SCALAR_FORWARD_EXPORTS = {
+    "ParserProofs.Runtime.PropertyReferenceGetDelegatePlanFFI.run": (
+        "kswiftk_lean_property_reference_get_delegate_plan",
+        "kswiftk_lean_property_reference_get_delegate_plan_compute",
+        (
+            ("receiverArity", "UInt8"), ("hasParameterReceiver", "Bool"), ("hasCapturedReceiver", "Bool"),
+            ("hasDelegateStorage", "Bool"), ("ownerKind", "UInt8"),
+            ("hasMemberStorageOffset", "Bool"), ("hasStorageName", "Bool"),
+        ),
+        "uint8_t", "UINT8_MAX",
+    ),
 }
 
 
@@ -393,6 +415,19 @@ def generate_scalars(operations, out):
                 f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
                 f"    {ctype} result = {symbol}_compute({names});",
                 f"    return {condition} ? ({legacy_ctype})result : {legacy_failure};",
+                "}",
+            ]
+
+        forward = LEGACY_SCALAR_FORWARD_EXPORTS.get(function)
+        if forward is not None:
+            legacy_symbol, legacy_compute, legacy_inputs, legacy_ctype, legacy_failure = forward
+            if legacy is not None or tuple(map(tuple, inputs)) != legacy_inputs:
+                raise ValueError(f"legacy scalar forwarding ABI shape changed for {function}")
+            c += [
+                f"extern {legacy_ctype} {legacy_compute}({args});",
+                f"{legacy_ctype} {legacy_symbol}({args}) {{",
+                f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
+                f"    return {legacy_compute}({names});",
                 "}",
             ]
 

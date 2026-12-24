@@ -39,7 +39,12 @@ operations = [
             ["kind", "UInt8"], ["inBlock", "UInt8"], ["newline", "UInt8"],
         ], ["stops", "Bool"]),
         ("ParserControlFlowBody", [["kind", "UInt8"]], ["dispatch", "UInt8"]),
-        ("ParserTypeRefArgumentStep", [["phase", "UInt8"], ["kind", "UInt8"]], ["action", "UInt8"]),
+        ("KlibConstructorArgumentStorage", [["hasCurrent", "Bool"], ["hasPre240", "Bool"]], ["storage", "UInt8"]),
+        ("PropertyReferenceGetDelegatePlanFFI", [
+            ["receiverArity", "UInt8"], ["hasParameterReceiver", "Bool"], ["hasCapturedReceiver", "Bool"],
+            ["hasDelegateStorage", "Bool"], ["ownerKind", "UInt8"], ["hasMemberStorageOffset", "Bool"],
+            ["hasStorageName", "Bool"],
+        ], ["encodedTestOnly", "Bool"]),
         ("LSPReferenceSymbol", [
             ["identifier", "UInt8"], ["call", "UInt8"], ["callableTarget", "UInt8"], ["callableValue", "UInt8"],
         ], ["source", "UInt8"]),
@@ -50,7 +55,7 @@ text = (out / "TypedScalar.c").read_text()
 wide = re.findall(r"^extern uint64_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 narrow = re.findall(r"^extern uint16_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 small = re.findall(r"^extern uint8_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
-assert (len(wide), len(narrow), len(small)) == (1, 4, 3)
+assert (len(wide), len(narrow), len(small)) == (1, 4, 4)
 
 # The historical ABI is a pinned contract, not an alias of the wider generated ABI.
 broken = copy.deepcopy(operations)
@@ -63,6 +68,16 @@ except ValueError as error:
     assert "legacy scalar ABI shape changed" in str(error)
 else:
     raise AssertionError("legacy scalar ABI silently changed")
+
+forward = next(op for op in operations if op["signature"]["function"].endswith("PropertyReferenceGetDelegatePlanFFI.run"))
+broken_forward = copy.deepcopy(forward)
+broken_forward["signature"]["input"]["fields"][0][0] = "renamedArity"
+try:
+    generate_scalars([broken_forward], out)
+except ValueError as error:
+    assert "legacy scalar forwarding ABI shape changed" in str(error)
+else:
+    raise AssertionError("legacy scalar forwarding ABI silently changed")
 
 (out / "BridgeSupport.h").write_text(
     "#include <stdint.h>\n#include <stdbool.h>\nbool kswiftk_lean_bridge_prepare_thread(void);\n"
@@ -78,7 +93,8 @@ int32_t kswiftk_lean_parser_classify_before_newline(uint8_t);
 int32_t kswiftk_lean_parser_classify_split_on_newline(uint8_t);
 int32_t kswiftk_lean_parser_classify_statement_stop(uint8_t, uint8_t, uint8_t);
 int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t);
-int32_t kswiftk_lean_parser_type_ref_argument_step(uint8_t, uint8_t);
+uint8_t kswiftk_lean_parser_klib_external_constructor_argument_storage(uint8_t, uint8_t);
+uint8_t kswiftk_lean_property_reference_get_delegate_plan(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 uint8_t kswiftk_lean_lsp_reference_symbol(uint8_t, uint8_t, uint8_t, uint8_t);
 #include "TypedScalar.c"
 
@@ -88,6 +104,9 @@ static uint64_t receiverResult;
 static uint16_t contextResult;
 static uint8_t boundaryResult;
 static uint16_t bodyResult;
+static uint16_t storageResult;
+
+static uint16_t referenceResult;
 
 bool kswiftk_lean_bridge_prepare_thread(void) {{ return prepared; }}
 
@@ -127,16 +146,33 @@ uint16_t {narrow[1]}(uint8_t kind) {{
     return bodyResult;
 }}
 
-uint16_t {narrow[2]}(uint8_t phase, uint8_t kind) {{
-    assert(phase == 2 && kind == UINT8_MAX);
+uint16_t {narrow[2]}(uint8_t hasCurrent, uint8_t hasPre240) {{
+    assert(hasCurrent == 2 && hasPre240 == UINT8_MAX);
     ++calls;
-    return bodyResult;
+    return storageResult;
+}}
+
+uint8_t kswiftk_lean_property_reference_get_delegate_plan_compute(
+    uint8_t arity, uint8_t parameter, uint8_t capture, uint8_t storage,
+    uint8_t owner, uint8_t offset, uint8_t name
+) {{
+    assert(arity == 1 && parameter == 255 && capture == 2 && storage == 3 &&
+           owner == 1 && offset == 4 && name == 5);
+    ++calls;
+    return 5;
+}}
+
+/* The typed codec must not be used to implement the legacy forwarder. */
+uint8_t {small[3]}(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t e, uint8_t f, uint8_t g) {{
+    (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; (void)g;
+    assert(0);
+    return 0;
 }}
 
 uint16_t {narrow[3]}(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {{
     assert(a == 0 && b == 2 && c == UINT8_MAX && d == 1);
     ++calls;
-    return bodyResult;
+    return referenceResult;
 }}
 
 static void checkParser(int32_t predicate, int32_t dispatch) {{
@@ -144,21 +180,20 @@ static void checkParser(int32_t predicate, int32_t dispatch) {{
     assert(kswiftk_lean_parser_classify_split_on_newline(UINT8_MAX) == predicate);
     assert(kswiftk_lean_parser_classify_statement_stop(UINT8_MAX, 2, UINT8_MAX) == predicate);
     assert(kswiftk_lean_parser_dispatch_control_flow_body(UINT8_MAX) == dispatch);
-    assert(kswiftk_lean_parser_type_ref_argument_step(2, UINT8_MAX) == dispatch);
 }}
 
 int main(void) {{
     assert(kswiftk_lean_jvm_implicit_receiver_plan(1) == 0);
     assert(kswiftk_lean_parser_jvm_imported_context_arguments(1, 2, 3, 4, 1, 0) == UINT8_MAX);
     checkParser(-1, -1);
+    assert(kswiftk_lean_parser_klib_external_constructor_argument_storage(2, UINT8_MAX) == UINT8_MAX);
+    assert(kswiftk_lean_property_reference_get_delegate_plan(1, 255, 2, 3, 1, 4, 5) == UINT8_MAX);
     assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == UINT8_MAX);
     assert(calls == 0);
     prepared = true;
     boundaryResult = 1;
     bodyResult = 5;
     checkParser(1, 5);
-    bodyResult = 2;
-    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == 2);
     receiverResult = UINT32_MAX;
     contextResult = 2;
     assert(kswiftk_lean_jvm_implicit_receiver_plan(1) == UINT32_MAX);
@@ -170,8 +205,19 @@ int main(void) {{
     boundaryResult = UINT8_MAX;
     bodyResult = UINT16_MAX;
     checkParser(-1, -1);
+    assert(calls == 12);
+    storageResult = 2;
+    assert(kswiftk_lean_parser_klib_external_constructor_argument_storage(2, UINT8_MAX) == 2);
+    storageResult = UINT16_MAX;
+    assert(kswiftk_lean_parser_klib_external_constructor_argument_storage(2, UINT8_MAX) == UINT8_MAX);
+    assert(calls == 14);
+    assert(kswiftk_lean_property_reference_get_delegate_plan(1, 255, 2, 3, 1, 4, 5) == 5);
+    assert(calls == 15);
+    referenceResult = 2;
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == 2);
+    referenceResult = UINT16_MAX;
     assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == UINT8_MAX);
-    assert(calls == 16);
+    assert(calls == 17);
 }}
 """)
 PY
