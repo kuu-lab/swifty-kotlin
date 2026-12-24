@@ -12,18 +12,22 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  ranges : Array UInt64
+
 /- One source length followed by nine words per declaration: signed declaration and body
    endpoints, then has-body, expression-body, script-entry, inline and explicit-return-type flags.
    Outputs four pairs of byte offsets and the append-body flag for each declaration. -/
-@[export kswiftk_lean_declaration_hash_ranges_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let total := inputCount.toNat
-  if total == 0 || (total - 1) % 9 != 0 then
-    throw (IO.userError "Invalid declaration hash range input length")
-  let length := (readInput context 0).toNat
+private def planRanges (total : Nat) (wordAt : Nat → UInt64) : Option (Array Plan) := do
+  guard (total != 0 && (total - 1) % 9 == 0)
+  let length := (wordAt 0).toNat
   let mut declarations := #[]
   for row in [:(total - 1) / 9] do
-    let read (field : Nat) := readInput context (UInt64.ofNat (1 + 9 * row + field))
+    let read (field : Nat) := wordAt (1 + 9 * row + field)
     let body : Option Body :=
       if read 4 == 0 then none
       else some ⟨(read 2).toInt64.toInt, (read 3).toInt64.toInt, read 5 != 0⟩
@@ -35,14 +39,30 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
       isInline := read 7 != 0
       hasReturnType := read 8 != 0
     }
+  return plans length declarations
+
+private def encodePlan (p : Plan) : Array UInt64 :=
+  #[p.whole.start.toUInt64, p.whole.stop.toUInt64,
+    p.body.start.toUInt64, p.body.stop.toUInt64,
+    p.signaturePrefix.start.toUInt64, p.signaturePrefix.stop.toUInt64,
+    p.signatureSuffix.start.toUInt64, p.signatureSuffix.stop.toUInt64,
+    if p.appendBodyToSignature then 1 else 0]
+
+-- @describe word ParserProofs.Runtime.DeclarationHashRangesFFI.run
+def run (input : Input) : Result :=
+  match planRanges input.words.size (fun index => input.words.getD index 0) with
+  | none => ⟨false, #[]⟩
+  | some result => ⟨true, result.flatMap encodePlan⟩
+
+@[export kswiftk_lean_declaration_hash_ranges_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let some result := planRanges inputCount.toNat (fun index => readInput context index.toUInt64)
+    | throw (IO.userError "Invalid declaration hash range input length")
   let mut written : UInt64 := 0
-  for p in plans length declarations do
-    for s in #[p.whole, p.body, p.signaturePrefix, p.signatureSuffix] do
-      writeOutput context written (UInt64.ofNat s.start)
-      writeOutput context (written + 1) (UInt64.ofNat s.stop)
-      written := written + 2
-    writeOutput context written (if p.appendBodyToSignature then 1 else 0)
-    written := written + 1
+  for p in result do
+    for word in encodePlan p do
+      writeOutput context written word
+      written := written + 1
   return written
 
 end ParserProofs.Runtime.DeclarationHashRangesFFI

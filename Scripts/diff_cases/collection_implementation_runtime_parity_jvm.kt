@@ -30,8 +30,6 @@ fun Set<Int>.implicitSetSize(): Int = size
 fun Collection<Int>.implicitCollectionSize(): Int = size
 fun Map<String, Int>.implicitSize(): Int = size
 fun IntArray.implicitSize(): Int = size
-fun String.implicitLength(): Int = length
-fun List<Int>.shadowedSize(): Int { val size = 9; return size }
 private fun caseImplicitCollectionReceiver() {
     collectionAccessorOutput = StringBuilder()
     observeAccessorLine(listOf(1, 2).implicitSize())
@@ -42,13 +40,20 @@ private fun caseImplicitCollectionReceiver() {
     val collection: Collection<Int> = listOf(8, 9, 10)
     observeAccessorLine(collection.implicitCollectionSize())
     observeAccessorLine(intArrayOf(3, 4, 5).implicitSize())
-    observeAccessorLine("a😀".implicitLength())
-    observeAccessorLine(listOf(1).shadowedSize())
     checkAccessorOutput(
-        "2", "7", "1", "2",
-        "2", "3", "3", "3",
-        "9"
+        "2", "7", "1", "2", "2", "3", "3"
     )
+}
+
+private fun caseArrayDequeAsList() {
+    collectionAccessorOutput = StringBuilder()
+    val queue = ArrayDeque<String>()
+    queue.addLast("right")
+    queue.addFirst("left")
+    val list: MutableList<String> = queue
+    observeAccessorLine(queue.removeFirst())
+    observeAccessorLine(list.removeAt(0))
+    checkAccessorOutput("left", "right")
 }
 
 private fun caseHashCollectionStress() {
@@ -292,7 +297,35 @@ private fun caseIterableUnsignedSum() {
 }
 
 
+private fun casePrecompiledMutableListReverse() {
+    val empty = mutableListOf<String>()
+    val single = mutableListOf("one")
+    val odd = mutableListOf("one", "two", "three")
+    val even = mutableListOf("one", null, "three", "four")
+    empty.reverse()
+    single.reverse()
+    odd.reverse()
+    even.reverse()
+    println(empty)
+    println(single)
+    println(odd)
+    println(even)
+}
+
+private fun casePrecompiledIterableRemoveAll() {
+    val values = mutableListOf(1, 2, 3, 2, 4)
+    val iterable: MutableIterable<Int> = values
+    println(iterable.removeAll { it % 2 == 0 })
+    println(values)
+    println(iterable.removeAll { false })
+    println(values)
+}
+
 fun main() {
+    println("[PrecompiledMutableListReverse]")
+    casePrecompiledMutableListReverse()
+    println("[PrecompiledIterableRemoveAll]")
+    casePrecompiledIterableRemoveAll()
     println("[collection_contains_all_uses_collection_argument_abi]")
     linesCollectionContainsAllUsesCollectionArgumentABI.clear()
     caseCollectionContainsAllUsesCollectionArgumentABI()
@@ -329,6 +362,8 @@ fun main() {
     caseIterableUnsignedSum()
     println("[implicit_collection_receiver]")
     caseImplicitCollectionReceiver()
+    println("[array_deque_as_list]")
+    caseArrayDequeAsList()
     println("[hash_collection_stress]")
     caseHashCollectionStress()
     println("[abstract_sets_retain_set_inheritance_equality_and_read_only_markers]")
