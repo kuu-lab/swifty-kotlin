@@ -41,6 +41,9 @@ public class AtomicReference<T> {
     public fun compareAndExchange(expectedValue: T, newValue: T): T =
         __kkAtomicRefCompareAndExchange(expectedValue, newValue)
 
+    public fun compareAndSet(expectedValue: T, newValue: T): Boolean =
+        compareAndExchange(expectedValue, newValue) === expectedValue
+
     public fun getAndSet(newValue: T): T =
         exchange(newValue)
 

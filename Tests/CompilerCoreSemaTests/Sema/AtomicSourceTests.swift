@@ -1133,8 +1133,18 @@ struct AtomicReferenceSourceMigrationTests {
     func legacyReferenceCoreUsesClassGenericMembers(hasBundledSource: Bool) throws {
         let path = "legacy-atomic-reference.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let sourceOnly = hasBundledSource ? """
+            import kotlin.concurrent.compareAndSet as aliasSet
+            fun <T> cas(ref: AtomicReference<T>, expected: T, replacement: T): Boolean =
+                ref.compareAndSet(expectedValue = expected, newValue = replacement)
+            fun nullableCAS(ref: AtomicReference<Int?>): Boolean =
+                ref.compareAndSet(expectedValue = null, newValue = 7)
+            fun <T> alias(ref: AtomicReference<T>, value: T): Boolean =
+                ref.aliasSet(expectedValue = value, newValue = value)
+            """ : ""
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
             import kotlin.concurrent.AtomicReference
+            \(sourceOnly)
 
             fun <T> probe(ref: AtomicReference<T>, value: T): T {
                 ref.store(value = value)
@@ -1153,10 +1163,10 @@ struct AtomicReferenceSourceMigrationTests {
             let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
                 path.deletingLastPathComponent()
             }
-            let source = try Data(contentsOf: root.appendingPathComponent(
-                "Sources/CompilerCore/Stdlib/kotlin/concurrent/AtomicReference/AtomicReference.kt"
-            ))
-            _ = ctx.sourceManager.addFile(path: "legacy-atomic-reference-bundled.kt", contents: source, origin: .bundledStdlib)
+            for relative in ["AtomicReference/AtomicReference.kt", "AtomicMigration.kt"] {
+                let file = root.appendingPathComponent("Sources/CompilerCore/Stdlib/kotlin/concurrent/" + relative)
+                _ = ctx.sourceManager.addFile(path: "bundled/" + relative, contents: try Data(contentsOf: file), origin: .bundledStdlib)
+            }
         }
         try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -1201,6 +1211,42 @@ struct AtomicReferenceSourceMigrationTests {
             #expect(!calls.isEmpty)
             #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
         }
+        let name = ctx.interner.intern("compareAndSet")
+        let members = sema.symbols.lookupAll(fqName: fqName + [name])
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        if hasBundledSource {
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(!sema.symbols.isSyntheticStubSymbol(member))
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [typeParameter])
+            #expect(signature.parameterTypes.count == 2)
+            #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == ["expectedValue", "newValue"])
+            for parameter in signature.parameterTypes {
+                guard case let .typeParam(type) = sema.types.kind(of: parameter) else {
+                    Issue.record("CAS must accept the class type parameter")
+                    continue
+                }
+                #expect(type.symbol == typeParameter)
+            }
+            #expect(signature.returnType == sema.types.booleanType)
+            let calls = memberCallExprIDs(named: "compareAndSet", in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+            let aliases = memberCallExprIDs(named: "aliasSet", in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let aliasCall = try #require(aliases.count == 1 ? aliases.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+            #expect(chosen != member)
+            #expect(sema.symbols.symbol(chosen)?.fqName == Array(fqName.dropLast()) + [name])
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+        } else {
+            #expect(members.isEmpty)
+        }
+
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
