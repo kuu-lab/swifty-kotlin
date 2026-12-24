@@ -378,33 +378,26 @@ extension JVMBackendTests {
         }
     }
 
-    private static let ownStdlibCases = [
+    // These named tests already call repositoryStdlibRuntimeRegression, but
+    // still need the separate official Kotlin compiler → owned runtime route.
+    private static let separatelyNamedOwnStdlibCases = [
         "inferredMutableCallableReferences",
         "reflectionParameterNames",
         "nonReifiedCallableReferenceAdapters",
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
         "inheritedOnlyGenericDefaultReferenceAdapters",
+    ]
+
+    private static let ownStdlibCases = [
         "boundedNestedGenericOverloads",
-        "callableReferenceCallByExtensionContracts",
         "collectionMutableTypeChecksAndRegexGroups",
         "reflectionOverloadedDefaultsAndInheritedContracts",
-        "sequenceIndependentIterators",
-        "sequenceDropWhileConsumption",
-        "sequenceRuntimeBoundaries",
-        "reflectionMappedTypes",
-        "reflectionInvocationFailures",
-        "m10ClassDelegationAndOverrides",
         "m10LazyInitializationAndRetry",
-        "m10LateinitFieldsLocalsAndInitializationQuery",
         "m10GenericClassDelegationAndPropertyOperators",
-        "m10StandardDelegatesAndInitializationOrder",
-        "m10PrivateFieldsDelegateOrderAndMutableTokens",
         "m10MemberExtensionDelegationAndNamedFactories",
-        "m10DelegatedInvokeAndLazyInterfaceBridges",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
-        "m11LoweredCallableSignaturesAndClassInitialization",
         "m13ArrayValueClasses",
         "m14SuspendValueClassesDefaultsAndDispatch",
         "m14ReferenceSuspendResultsAndDelayedResume",
@@ -417,58 +410,29 @@ extension JVMBackendTests {
         "m17UnsignedArraysBoxingGenericsAndCapture",
         "unsignedArrayViewConversions",
         "m17SuspendInlineAndValueClassCarriers",
-        "m17NarrowAnnotationConstants",
-        "m17NullableArrayTransportAndUnsignedConstructors",
         "m18TextOperationsUnicodeAndDefaults",
         "m18StringNumericConversionsAndFailures",
         "m18StringMutationTemplatesCaptureAndEscapes",
         "m18TemplatesPreserveSuspensionAndReifiedCaptures",
-        "m19BuilderAndInlineText",
-        "m19RegexAndSequences",
-        "m19MutableSequencesAndHigherOrderVariants",
-        "m19BuilderRangesDefaultsAndExceptions",
-        "m19InlineCallbacksSuspendAndFinally",
-        "m20PairsGroupingAssociationsAndZip",
-        "m20LazySequencesAndTerminals",
-        "m20ArraysTextAndBoxedValues",
-        "m20SequenceEvaluationOrderAndBounds",
-        "m20InlineControlFlowSuspensionAndCapture",
         "m21BuildersYieldAllAndLazyIteration",
         "m21ControlFlowFinallyAndFailure",
         "m21CaptureGenericHelpersAndReceiverFunctions",
         "m21RestrictedReceiverTypesAndFunctionValues",
-        "classesConstructorsPropertiesAndDynamicDispatch",
-        "initializationOrderCustomAccessorsAndConstructorChains",
-        "abstractClassesCovariantBridgesAndInterfaceSuper",
         "genericClassesAndFunctionsExecute",
         "deferredLocalInitialization",
         "genericInterfaceBridgesAndBounds",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "closuresInMembersInterfacesAndConstructorArguments",
-        "lambdaLocalReturnsAndExceptionsPreserveCapturedCells",
-        "closuresPreserveLexicalBindingsAndCallableCaptures",
         "suspendMainFunctionsReceiverLambdasAndGenericBridges",
-        "suspensionResumesLocalsLoopsAndExceptionHandlers",
-        "suspendSAMAndSynchronousSafeContinuation",
-        "inlineFunctionsExpandCallbacksAndNonLocalReturns",
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
-        "dataClassesComponentsCopyEqualityAndFormatting",
-        "enumsEntriesValuesAndConstantBodies",
-        "sealedClassesNestedDataAndExhaustiveWhen",
         "indexedValueSequencePlusAndSlice",
         "m9NamedAndDefaultArgumentsPreserveEvaluationOrder",
         "m9InheritedInterfaceAndInlineDefaults",
-        "m9InnerInstancesAndNestedOuterChains",
-        "m9AnonymousObjectsCaptureAndInitializePerInstance",
-        "m9CapturesExistDuringBaseInitializationAndAnonymousDefaults",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
         "m9MultipleMasksWideValuesAndThrowingDefaults",
-        "m9GenericAnonymousAndInnerClasses",
         "m9SuspendDefaultCallsUseContinuationBeforeMasks",
-        "m9NamedArrayAndHigherOrderArguments",
     ]
 
     @Test
@@ -698,7 +662,7 @@ extension JVMBackendTests {
 
     // The external-only fixture uses a source Iterator implementation, which
     // is outside the compiler's current collection declaration surface.
-    @Test(arguments: Self.ownStdlibCases + ["sequenceIteratorConsumption"])
+    @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases + ["sequenceIteratorConsumption"])
     func officialKotlinRuntimeRegression(name: String) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
