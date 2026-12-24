@@ -474,6 +474,25 @@ private fun case_list_group_by_length_and_value_transform() {
     println(values.groupBy({ it.length }, { it.uppercase() }))
 }
 
+private fun caseListGroupingCapturedSelectorsDuplicatesAndEmptyInputs() {
+    val values = listOf(1, 2, 3, 4, 5)
+    val modulus = 2
+    val offset = 100
+    println(values.groupBy { it % 2 })
+    println(values.groupBy({ it % 2 }, { it * 10 }))
+    println(values.groupBy { it % modulus })
+    println(values.groupBy({ it % modulus }, { it + offset }))
+    println(values.associateBy { it % 2 })
+    println(values.associateBy({ it % 2 }, { it * 10 }))
+    println(values.associateBy { it % modulus })
+    println(values.associateBy({ it % modulus }, { it + offset }))
+    val empty = emptyList<Int>()
+    println(empty.groupBy { it % 2 })
+    println(empty.groupBy({ it % modulus }, { it + offset }))
+    println(empty.associateBy { it % 2 })
+    println(empty.associateBy({ it % modulus }, { it + offset }))
+}
+
 private fun case_list_partition_and_with_index_traversal() {
     val values = listOf(1, 2, 3, 4)
     println(values.partition { it % 2 == 0 })
@@ -838,6 +857,12 @@ private fun case_list_binary_search() {
     println(list.binarySearch(3))
     println(list.binarySearch(1))
     println(list.binarySearch(5))
+    println(list.binarySearch { it - 4 })
+    fun comparison(value: Int): Int = value - 2
+    println(list.binarySearch(comparison = ::comparison))
+    println(list.binarySearch(toIndex = 2, element = 5, fromIndex = 0))
+    val comparator = Comparator<Int> { left, right -> left - right }
+    println(list.binarySearch(comparator = comparator, element = 5, toIndex = 2))
 }
 
 // KUU-1306: source-backed selectors use the erased function-value ABI.
@@ -1361,6 +1386,11 @@ private fun case_list_flat_map_indexed() {
     val values = listOf(10, 20, 30)
     val result = values.flatMapIndexed { index, value -> listOf(index, value) }
     println(result)
+    println(values.flatMapIndexed(transform = { index, value -> sequenceOf(index, value) }))
+    val absent: List<Int>? = null
+    println(absent?.flatMapIndexed { index, value -> sequenceOf(index, value) })
+    val sequenceTransform: (Int, Int) -> Sequence<Int> = { index, value -> sequenceOf(index, value) }
+    println(values.flatMapIndexed(sequenceTransform))
 }
 
 private fun case_list_flat_map_non_list_transforms() {
@@ -2018,6 +2048,16 @@ private fun caseIterableRunningReduceGenericOverloads() {
 
     println(listOf(1, 2, 3).runningReduce { acc, value -> acc + value })
     println(listOf(1, 2, 3).asSequence().runningReduce { acc, value -> acc + value }.toList())
+}
+
+private fun caseIterableRunningReductionsUseDeclaredOverloads() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+    val nullableValues: Iterable<Int?> = listOf(null, 2, 3)
+    println(values.runningReduce(operation = { acc: Number, item: Int -> acc.toDouble() + item }))
+    println(values.runningReduce<Number, Int>(operation = { acc, item -> acc.toDouble() + item }))
+    println(nullableValues.runningReduceIndexed<Int?, Int?>(operation = { i, acc, item ->
+        i + (acc ?: 0) + (item ?: 0)
+    }))
 }
 
 private fun printScans(values: List<Int>) {
@@ -3512,6 +3552,8 @@ private fun case_list_zipwithnext_orempty() {
     val nonNullMap: Map<String, Int>? = mapOf("a" to 1)
     println(nonNullMap.orEmpty())
     println(nonNullMap.orEmpty().size)
+    println(nullMap.orEmpty() === emptyMap<String, Int>())
+    println(nonNullMap.orEmpty() === nonNullMap)
 
     // --- String?.orEmpty() ---
     val nullStr: String? = null
@@ -4236,6 +4278,20 @@ private fun caseMapMapNotNullFiltersNulls() {
     println(result)
 }
 
+private fun case_projected_map_nullable_mapping() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight", 9 to "n")
+    val order = mutableListOf<Number>()
+    val mapped: List<Int> = source.mapNotNull(transform = { order.add(it.key); it.value?.length })
+    println(mapped)
+    println(order)
+    println(exit_map_nullable_mapping(source))
+}
+
+private fun exit_map_nullable_mapping(source: Map<out Number, String?>): String {
+    source.mapNotNull { if (it.value == null) return "nonlocal:${it.key}"; it.value?.length }
+    return "ordinary"
+}
+
 private fun caseMapMapNotNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.mapNotNull { "${it.key}:${it.value}" }
@@ -4282,6 +4338,146 @@ private fun caseDeclaredMapMinus() {
     println(absent?.minus(key = 7))
     println(lexicalMapMinusControl(raw))
     println(listOf(2, 7, 11).minus(7))
+}
+
+private fun lexicalMapPlusControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.plus(marker: String): String = marker + size
+    return source.plus("local")
+}
+
+private fun caseDeclaredMapPlus() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven")
+    val projected: Map<out Number, String?> = raw
+    val result: Map<Number, String?> = projected.plus(pair = 7 to "updated")
+    println(result.entries.map { "${it.key}:${it.value}" })
+    println((projected + (9 to "nine")).keys.toList())
+    println(projected.plus(map = mapOf<Number, String?>(7 to null, 9 to "nine")).values.toList())
+    println(projected.plus(pairs = listOf(11 to "eleven")).keys.toList())
+    println(projected.plus(pairs = arrayOf<Pair<Number, String?>>(11 to "eleven")).keys.toList())
+    println(projected.plus(pairs = sequenceOf(11 to "eleven")).keys.toList())
+    println(raw.values.toList())
+    val absent: Map<out Number, String?>? = null
+    println(absent?.plus(pair = 7 to null))
+    println(lexicalMapPlusControl(raw))
+    println(listOf(2, 7) + 11)
+}
+
+private fun lexicalMapToListControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.toList(marker: String): String = marker + size
+    return source.toList("local")
+}
+
+private fun caseDeclaredMapToList() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    val projected: Map<out Number, String?> = input
+    val snapshot: List<Pair<Number, String?>> = projected.toList()
+    input[11] = "eleven"
+    println(snapshot)
+    println(projected.toList())
+    val optional: Map<out Number, String?>? = null
+    println(optional?.toList())
+    println(emptyMap<Int, String>().toList())
+    println(lexicalMapToListControl(input))
+    println(listOf(2, 7).toList())
+}
+
+private fun lexicalMapGetValueControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getValue(marker: Pair<Int, String>): String = marker.second + size
+    return source.getValue(7 to "local")
+}
+
+private fun caseDeclaredMapGetValue() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    val result: String? = input.getValue(key = 7)
+    println(result)
+    println(input.getValue(key = 2))
+    val optional: Map<Int, String?>? = null
+    println(optional?.getValue(key = 7))
+    try {
+        input.getValue(key = 9)
+    } catch (failure: NoSuchElementException) {
+        println(failure.message)
+    }
+    val defaulted: Map<Int, String?> = input.withDefault { key -> "default:" + key }
+    println(defaulted.getValue(key = 9))
+    println(defaulted.getValue(key = 2))
+    println(lexicalMapGetValueControl(input))
+}
+
+private fun lexicalMapGetOrDefaultControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getOrDefault(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrDefault(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrDefault() {
+    val input: Map<Int, String?> = linkedMapOf(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrDefault(7, fallback()))
+    println(input.getOrDefault(2, fallback()))
+    println(input.getOrDefault(9, fallback()))
+    val optional: Map<Int, String?>? = null
+    println(optional?.getOrDefault(7, fallback()))
+    println(evaluations)
+    println(lexicalMapGetOrDefaultControl(input))
+    println(Result.success("original").getOrDefault("fallback"))
+}
+
+private fun lexicalMapContainsKeyControl(source: Map<Int, String?>): Boolean {
+    fun Map<Int, String?>.containsKey(marker: Pair<String, Int>): Boolean = marker.second == size
+    return source.containsKey("local" to 2)
+}
+
+private fun caseDeclaredMapContainsKey() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven")
+    val projected: Map<out Number, String?> = raw
+    println(projected.containsKey(key = 2))
+    println(projected.containsKey(key = 9))
+    val nullable: Map<Number?, String?> = mapOf(null to null, 3 to "three")
+    println(nullable.containsKey(key = null))
+    val missing: Map<Int, String?>? = null
+    println(missing?.containsKey(key = 3))
+    println(lexicalMapContainsKeyControl(raw))
+    println(raw.containsValue("seven"))
+}
+
+private fun lexicalMapGetOrElseControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getOrElse(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrElse(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrElse() {
+    val input: Map<Int, String?> = linkedMapOf(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrElse(key = 7, defaultValue = ::fallback))
+    println(input.getOrElse(defaultValue = { fallback() }, key = 2))
+    println(input.getOrElse(9) { fallback() })
+    val optional: Map<Int, String?>? = null
+    println(optional?.getOrElse(7) { fallback() })
+    println(evaluations)
+    println(lexicalMapGetOrElseControl(input))
+    println(listOf(2, 7).getOrElse(5) { it + 1 })
+}
+
+private fun lexicalMutableMapGetOrPutControl(source: MutableMap<Int, String?>): String {
+    fun MutableMap<Int, String?>.getOrPut(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrPut(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrPut() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrPut(key = 7, defaultValue = ::fallback))
+    println(input.getOrPut(defaultValue = { fallback() }, key = 2))
+    println(input.getOrPut(9) { fallback() })
+    println(input.getOrPut(9) { "unused" })
+    val optional: MutableMap<Int, String?>? = null
+    println(optional?.getOrPut(7) { fallback() })
+    println(evaluations)
+    println(input.values.toList())
+    println(lexicalMutableMapGetOrPutControl(input))
 }
 
 private fun caseMapMaxByOrNullEmptyMap() {
@@ -6561,6 +6757,31 @@ private fun caseMigratedDeferredStdlibInline() {
     println(run { 7 })
 }
 
+private class DeclaredIteratorSet(private val backing: Set<Int>, private val fail: Boolean = false) : Set<Int> by backing {
+    override fun iterator(): Iterator<Int> {
+        if (fail) throw IllegalStateException("custom iterator")
+        return listOf(9, 7).iterator()
+    }
+}
+
+private fun declaredSetIteratorValues(set: Set<Int>): List<Int> {
+    val cursor = set.iterator()
+    val result = mutableListOf<Int>()
+    while (cursor.hasNext()) result.add(cursor.next())
+    return result
+}
+
+private fun caseDeclaredSetIterator() {
+    println(declaredSetIteratorValues(setOf(1, 2, 3)))
+    println(declaredSetIteratorValues(emptySet<Int>()))
+    println(declaredSetIteratorValues(DeclaredIteratorSet(setOf(1, 2))))
+    try {
+        declaredSetIteratorValues(DeclaredIteratorSet(setOf(1), true))
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
 fun main() {
     println("[migrated_deferred_stdlib_inline]")
     caseMigratedDeferredStdlibInline()
@@ -6579,6 +6800,8 @@ fun main() {
     caseExplicitCollectionArguments()
     println("[explicit_iterator_arguments]")
     caseExplicitIteratorArguments()
+    println("[declared_set_iterator]")
+    caseDeclaredSetIterator()
     println("[declared_map_entries_getter]")
     caseDeclaredMapEntriesGetter()
     println("[declared_map_size_getter]")
@@ -6589,6 +6812,27 @@ fun main() {
     caseListSortedOutput()
     println("[stdlib_list_int_join_transform_output]")
     caseListIntJoinTransformOutput()
+    println("[fixture_collections_iterable_reduce_family]")
+    caseFixtureCollectionsIterableReduceFamily()
+    println("[fixture_collections_iterator_reassignment]")
+    caseFixtureCollectionsIteratorReassignment()
+    println("[fixture_collections_ksp701_iterable_registry]")
+    caseFixtureCollectionsKsp701IterableRegistry()
+    println("[fixture_collections_list_index_of_first]")
+    caseFixtureCollectionsListIndexOfFirst()
+    println("[fixture_collections_list_is_not_empty]")
+    caseFixtureCollectionsListIsNotEmpty()
+    println("[fixture_collections_list_subtract]")
+    caseFixtureCollectionsListSubtract()
+    println("[fixture_collections_list_sum]")
+    caseFixtureCollectionsListSum()
+    println("[fixture_collections_map_hof]")
+    caseFixtureCollectionsMapHof()
+    println("[fixture_collections_set_hof]")
+    caseFixtureCollectionsSetHof()
+    println("[fixture_stdlib_ksp781_lazy]")
+    caseFixtureStdlibKsp781Lazy()
+
     println("[collection_zip]")
     caseCollectionZip()
     println("[zip_custom_iterator_stops_at_shorter_input]")
@@ -6683,12 +6927,20 @@ fun main() {
     case_list_associate_by_integer_overloads()
     println("[list_group_by_length_and_value_transform]")
     case_list_group_by_length_and_value_transform()
+    println("[list_grouping_captured_selectors_duplicates_and_empty_inputs]")
+    caseListGroupingCapturedSelectorsDuplicatesAndEmptyInputs()
     println("[list_partition_and_with_index_traversal]")
     case_list_partition_and_with_index_traversal()
     println("[list_associate_group_hofs]")
     case_list_associate_group_hofs()
     println("[map_keys_collapses_duplicate_transformed_keys_keeping_the_last_write]")
     caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite()
+    println("[declared_map_transforms_on_projected_receiver]")
+    caseDeclaredMapTransformsOnProjectedReceiver()
+    println("[declared_map_filters_on_projected_receiver]")
+    caseDeclaredMapFiltersOnProjectedReceiver()
+    println("[declared_map_entry_transform_on_projected_receiver]")
+    caseDeclaredMapEntryTransformOnProjectedReceiver()
     println("[filter_and_transform_preserve_insertion_order]")
     caseFilterAndTransformPreserveInsertionOrder()
     println("[declared_map_filter_destinations]")
@@ -6895,6 +7147,8 @@ fun main() {
     caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameterReceiver()
     println("[iterable_running_reduce_generic_overloads]")
     caseIterableRunningReduceGenericOverloads()
+    println("[iterable_running_reductions_use_declared_overloads]")
+    caseIterableRunningReductionsUseDeclaredOverloads()
     println("[codegen_collection_scan_uses_list_runtime_for_parameter_receiver]")
     caseCodegenCollectionScanUsesListRuntimeForParameterReceiver()
     println("[codegen_collection_scan_indexed_uses_list_runtime]")
@@ -7145,12 +7399,28 @@ fun main() {
     caseDeclaredMapAsIterable()
     println("[MapMapNotNullFiltersNulls]")
     caseMapMapNotNullFiltersNulls()
+    println("[projected_map_nullable_mapping]")
+    case_projected_map_nullable_mapping()
     println("[MapMapNotNullEmptyMap]")
     caseMapMapNotNullEmptyMap()
     println("[declared_map_contains]")
     caseDeclaredMapContains()
     println("[declared_map_minus]")
     caseDeclaredMapMinus()
+    println("[declared_map_plus]")
+    caseDeclaredMapPlus()
+    println("[declared_map_to_list]")
+    caseDeclaredMapToList()
+    println("[declared_map_get_value]")
+    caseDeclaredMapGetValue()
+    println("[declared_map_get_or_default]")
+    caseDeclaredMapGetOrDefault()
+    println("[declared_map_contains_key]")
+    caseDeclaredMapContainsKey()
+    println("[declared_map_get_or_else]")
+    caseDeclaredMapGetOrElse()
+    println("[declared_map_get_or_put]")
+    caseDeclaredMapGetOrPut()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
@@ -7358,6 +7628,14 @@ fun main() {
     case_stdlib_kotlin_collections_n_linked()
     println("[stdlib_kotlin_collections_n_on]")
     case_stdlib_kotlin_collections_n_on()
+    println("[llvm_array_list_member_throwing]")
+    caseLLVMArrayListMemberThrowing()
+    println("[llvm_inherited_map_to_string]")
+    caseLLVMInheritedMapToString()
+    println("[llvm_first_not_null_control_flow]")
+    caseLLVMFirstNotNullControlFlow()
+    println("[llvm_char_sequence_associate_address]")
+    caseLLVMCharSequenceAssociateAddress()
 }
 
 private fun caseDeclaredMapFilterDestinations() {
@@ -7379,6 +7657,23 @@ private fun caseMapKeysCollapsesDuplicateTransformedKeysKeepingTheLastWrite() {
     val collapsed = m.mapKeys { it.key % 10 }
     println(collapsed.size)
     println(collapsed[1])
+}
+
+private fun caseDeclaredMapTransformsOnProjectedReceiver() {
+    val values: Map<out Int, String> = mapOf(1 to "one", -2 to "two", 11 to "eleven")
+    println(values.mapKeys(transform = { entry -> entry.key % 10 }))
+    println(values.mapValues(transform = { entry -> if (entry.key < 0) null else entry.value.length }))
+}
+
+private fun caseDeclaredMapFiltersOnProjectedReceiver() {
+    val values: Map<out Int, String?> = mapOf(1 to "one", -2 to null, 11 to "eleven")
+    println(values.filterKeys(predicate = { key -> key > 0 }))
+    println(values.filterValues(predicate = { value -> value == null || value.length == 3 }))
+}
+
+private fun caseDeclaredMapEntryTransformOnProjectedReceiver() {
+    val values: Map<out Int, String?> = mapOf(1 to "one", -2 to null, 11 to "eleven")
+    println(values.map(transform = { entry -> if (entry.key > 0) entry.value?.length else null }))
 }
 
 private fun caseFilterAndTransformPreserveInsertionOrder() {
@@ -7436,6 +7731,237 @@ private fun caseLambdaExceptionsPropagateOutOfMapValuesAndFilter() {
     } catch (e: RuntimeException) {
         println("filter-caught: ${e.message}")
     }
+}
+
+
+open class FixtureReduceBase(val value: Int) {
+    override fun toString(): String = value.toString()
+}
+
+class FixtureReduceChild(value: Int) : FixtureReduceBase(value)
+
+class FixtureReduceChildIterator(private val values: List<FixtureReduceChild>) : Iterator<FixtureReduceChild> {
+    private var index = 0
+
+    override fun hasNext(): Boolean = index < values.size
+
+    override fun next(): FixtureReduceChild = values[index++]
+}
+
+class FixtureReduceChildIterable(private val values: List<FixtureReduceChild>) : Iterable<FixtureReduceChild> {
+    override fun iterator(): Iterator<FixtureReduceChild> = FixtureReduceChildIterator(values)
+}
+
+class FixtureProbeIterator(private val values: List<Int>) : Iterator<Int> {
+    private var index = 0
+    var nextCalls = 0
+
+    override fun hasNext(): Boolean = index < values.size
+
+    override fun next(): Int {
+        nextCalls += 1
+        return values[index++]
+    }
+}
+
+class FixtureProbeIterable(private val values: List<Int>) : Iterable<Int> {
+    val iteratorValue = FixtureProbeIterator(values)
+    var iteratorCalls = 0
+
+    override fun iterator(): Iterator<Int> {
+        iteratorCalls += 1
+        return iteratorValue
+    }
+}
+
+private fun caseFixtureCollectionsIterableReduceFamily() {
+    val values: Iterable<Int> = listOf(1, 2, 3, 4)
+    println(values.reduce { acc, value -> acc + value })
+    println(values.reduceIndexed { index, acc, value -> acc + index * value })
+
+    val empty: Iterable<Int> = emptyList()
+    println(empty.reduceOrNull { acc, value -> acc + value })
+    println(empty.reduceIndexedOrNull { index, acc, value -> acc + index + value })
+    try {
+        empty.reduce { acc, value -> acc + value }
+        println("missing empty reduce exception")
+    } catch (e: UnsupportedOperationException) {
+        println("empty reduce")
+    }
+    try {
+        empty.reduceIndexed { index, acc, value -> acc + index + value }
+        println("missing empty reduceIndexed exception")
+    } catch (e: UnsupportedOperationException) {
+        println("empty reduceIndexed")
+    }
+
+    val singleton: Iterable<Int> = listOf(42)
+    println(singleton.reduce { acc, value -> acc + value })
+    println(singleton.reduceIndexed { index, acc, value -> acc + index + value })
+    var operationCalls = 0
+    println(singleton.reduceOrNull { acc, value -> operationCalls += 1; acc + value })
+    println(operationCalls)
+    println(singleton.reduceIndexedOrNull { index, acc, value -> operationCalls += index; acc + value })
+    println(operationCalls)
+
+    val nullable: Iterable<String?> = listOf(null, "x", null)
+    println(nullable.reduceOrNull { acc, value -> acc ?: value })
+
+    val polymorphic: Iterable<FixtureReduceChild> = FixtureReduceChildIterable(
+        listOf(FixtureReduceChild(1), FixtureReduceChild(2), FixtureReduceChild(3), FixtureReduceChild(4))
+    )
+    val widenOperation: (FixtureReduceBase, FixtureReduceChild) -> FixtureReduceBase = { acc, value ->
+        FixtureReduceBase(acc.value + value.value)
+    }
+    val widened: FixtureReduceBase = polymorphic.reduce(widenOperation)
+    val widenIndexedOperation: (Int, FixtureReduceBase, FixtureReduceChild) -> FixtureReduceBase = { index, acc, value ->
+        FixtureReduceBase(acc.value + index + value.value)
+    }
+    val widenedIndexed: FixtureReduceBase? = polymorphic.reduceIndexedOrNull(widenIndexedOperation)
+    println(widened)
+    println(widenedIndexed)
+
+    val probe = FixtureProbeIterable(listOf(1, 2, 3, 4))
+    try {
+        probe.reduce { acc: Int, value: Int ->
+            if (value == 3) throw IllegalStateException("stop")
+            acc + value
+        }
+        println("missing exception")
+    } catch (e: IllegalStateException) {
+        println("stopped")
+    }
+    println(probe.iteratorCalls)
+    println(probe.iteratorValue.nextCalls)
+}
+
+class FixtureThrowingIterator : Iterator<Int> {
+    override fun hasNext(): Boolean = true
+    override fun next(): Int = throw IllegalStateException("changed iterator")
+}
+
+private fun caseFixtureCollectionsIteratorReassignment() {
+    var iterator: Iterator<Int> = listOf(1, 2).iterator()
+    println(iterator.next())
+    val original = iterator
+    iterator = FixtureThrowingIterator()
+    try {
+        iterator.next()
+    } catch (e: IllegalStateException) {
+        println("caught")
+    }
+    println(original.next())
+    iterator = listOf(3).iterator()
+    println(iterator.next())
+}
+
+private fun caseFixtureCollectionsKsp701IterableRegistry() {
+    val listValues: Iterable<Int> = listOf(1, 2, 3, 4)
+    println(listValues.filter { it % 2 == 0 })
+    println(listValues.reduce { acc, value -> acc + value })
+    println(listValues.reduceIndexed { index, acc, value -> acc + index + value })
+
+    val setValues: Iterable<Int> = setOf(1, 2, 3)
+    println(setValues.filter { it > 1 }.size)
+    println(setValues.reduce { acc, value -> acc + value })
+
+    val rangeValues: Iterable<Int> = 1..3
+    println(rangeValues.reduceIndexed { index, acc, value -> acc * 10 + value + index })
+}
+
+private fun caseFixtureCollectionsListIndexOfFirst() {
+    println(listOf(1, 3, 4, 6).indexOfFirst { it % 2 == 0 })
+    println(listOf(1, 3, 5).indexOfFirst { it % 2 == 0 })
+}
+
+private fun caseFixtureCollectionsListIsNotEmpty() {
+    println(listOf(1).isNotEmpty())
+    println(emptyList<Int>().isNotEmpty())
+}
+
+private fun caseFixtureCollectionsListSubtract() {
+    println(listOf(1, 2, 2, 3, 4).subtract(listOf(2, 4, 2)))
+}
+
+private fun caseFixtureCollectionsListSum() {
+    println(listOf(1, 2, 3, 4).sum())
+    println(emptyList<Int>().sum())
+}
+
+private fun caseFixtureCollectionsMapHof() {
+    val m = mapOf(1 to "one", 2 to "two", 3 to "three")
+    println(m.map { it.value.uppercase() })
+    println(m.filter { it.key > 1 })
+    println(m.filterKeys { it > 1 })
+    println(m.filterValues { it.startsWith("t") })
+    println(m.any { it.key == 2 })
+    println(m.all { it.key > 0 })
+    println(m.none { it.key == 5 })
+    println(m.count { it.key > 1 })
+    m.forEach { println(it.key) }
+    println(m + (4 to "four"))
+    println(m - 2)
+    println(m.mapValues { it.value + "!" })
+    println(m.mapKeys { it.key * 10 })
+    println(m.flatMap { listOf(it.key, it.value.length) })
+    println(m.maxByOrNull { it.value.length })
+    println(m.minByOrNull { it.key })
+    println(m.mapNotNull { if (it.key > 1) it.value else null })
+}
+
+private fun caseFixtureCollectionsSetHof() {
+    val ints = setOf(3, 1, 4, 1, 5)
+    val other = setOf(4, 5, 6)
+    println(ints.map { it * 2 })
+    println(ints.filter { it > 2 })
+    println(ints.filterNot { it > 2 })
+    println(ints.mapNotNull { if (it > 2) it else null })
+    println(ints.flatMap { listOf(it, it * 10) })
+    var first = true
+    ints.forEach { if (!first) print(" "); first = false; print(it) }
+    println()
+    println(ints.count { it > 2 })
+    println("${ints.any { it > 4 }} ${ints.all { it > 0 }} ${ints.none { it > 9 }}")
+    println("${ints.first()} ${ints.firstOrNull()} ${ints.last()} ${ints.lastOrNull()}")
+    println("${ints.singleOrNull()} ${setOf(9).singleOrNull()}")
+    println("${ints.containsAll(listOf(1, 3))} ${ints.containsAll(listOf(1, 9))} ${ints.isEmpty()}")
+    println(ints.intersect(other))
+    println(ints.union(other))
+    println(ints.subtract(other))
+    println(ints.sorted())
+    println(ints.sortedDescending())
+    println("${ints.maxOrNull()} ${ints.minOrNull()}")
+    println(ints.toList())
+    println(ints.toMutableList())
+    println(ints.toSet())
+    println(ints.toMutableSet())
+
+    val words = setOf("beta", "alpha", "beta", "gamma")
+    println(words.intersect(setOf("gamma", "beta")))
+    println(words.union(listOf("delta", "alpha")))
+    println(words.subtract(listOf("beta")))
+    println(words.sorted())
+    println(words.sortedDescending())
+    println("${words.maxOrNull()} ${words.minOrNull()}")
+    println("${words.size} ${words.contains("alpha")} $words")
+}
+
+private fun caseFixtureStdlibKsp781Lazy() {
+    val initialized = lazyOf(42)
+    println(initialized.isInitialized())
+    println(initialized.value)
+
+    val deferred = lazy { 7 }
+    println(deferred.isInitialized())
+    println(deferred.value)
+    println(deferred.value)
+    println(deferred.isInitialized())
+
+    val locked = lazy(null) { "locked" }
+    println(locked.value)
+
+    val mode = lazy(LazyThreadSafetyMode.NONE) { "none" }
+    println(mode.value)
 }
 
 private class ObservedSizeMap(private val content: Map<String, Int>, private val fail: Boolean) : Map<String, Int> {
@@ -7571,4 +8097,82 @@ private fun caseDeclaredMapEntriesGetter() {
     try { readBoundEntries(throwing); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
     try { readMutableEntries(throwingMutable); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
     try { throwingMutable.readImplicitMutableEntries(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+}
+
+
+private fun caseLLVMArrayListMemberThrowing() {
+    val list = ArrayList<Int>()
+    list.add(1)
+    println(list)
+    println(list.toString())
+    println(list.isEmpty())
+
+    try {
+        list.clear()
+        println(list.isEmpty())
+        println(list.toString())
+    } catch (e: Exception) {
+        println("unexpected exception")
+    }
+
+    try {
+        println(list[0])
+        println("missing exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("out of bounds")
+    }
+
+    list.add(2)
+    println(list[0])
+    println(list)
+    list.clear()
+    println(list.isEmpty())
+}
+
+class LLVMMapEntry(override val key: String, override val value: Int) : Map.Entry<String, Int>
+
+class LLVMMapInput : AbstractMap<String, Int>() {
+    override val entries: Set<Map.Entry<String, Int>> get() = setOf(LLVMMapEntry("source", 9))
+}
+
+class LLVMMapTarget : AbstractMutableMap<String, Int>() {
+    private val backing = mutableMapOf("initial" to 1)
+    override val entries: MutableSet<MutableMap.MutableEntry<String, Int>> get() = backing.entries
+    override fun put(key: String, value: Int): Int? = backing.put(key, value)
+}
+
+fun llvmExerciseMap(target: MutableMap<String, Int>) {
+    target.put("new", 4)
+    val input: Map<String, Int> = LLVMMapInput()
+    target.putAll(input)
+    println(target["source"])
+}
+
+private fun caseLLVMInheritedMapToString() {
+    val target = LLVMMapTarget()
+    llvmExerciseMap(target)
+    println(target.toString())
+    val erased: Any = target
+    println(erased)
+    println(LLVMMapInput().toString())
+}
+
+private fun caseLLVMFirstNotNullControlFlow() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+
+    println(values.firstNotNullOf { value ->
+        if (value == 2) "two" else null
+    })
+    try {
+        println(values.firstNotNullOf { value ->
+            if (value == 9) "nine" else null
+        })
+    } catch (e: NoSuchElementException) {
+        println("missing")
+    }
+}
+
+private fun caseLLVMCharSequenceAssociateAddress() {
+    val associated = ("abca" as CharSequence).associate { ch -> ch to 1 }
+    println(associated.size)
 }
