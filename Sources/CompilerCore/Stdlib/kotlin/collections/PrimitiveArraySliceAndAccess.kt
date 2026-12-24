@@ -25,9 +25,6 @@ public inline fun IntArray.getOrElse(index: Int, defaultValue: (Int) -> Int): In
 
 public fun IntArray.elementAt(index: Int): Int = this[index]
 
-public fun IntArray.getOrNull(index: Int): Int? =
-    if (index >= 0 && index < size) this[index] else null
-
 public inline fun IntArray.elementAtOrElse(index: Int, defaultValue: (Int) -> Int): Int =
     getOrElse(index, defaultValue)
 
@@ -88,9 +85,6 @@ public inline fun LongArray.getOrElse(index: Int, defaultValue: (Int) -> Long): 
     if (index >= 0 && index < size) this[index] else defaultValue(index)
 
 public fun LongArray.elementAt(index: Int): Long = this[index]
-
-public fun LongArray.getOrNull(index: Int): Long? =
-    if (index >= 0 && index < size) this[index] else null
 
 public inline fun LongArray.elementAtOrElse(index: Int, defaultValue: (Int) -> Long): Long =
     getOrElse(index, defaultValue)
@@ -153,9 +147,6 @@ public inline fun ByteArray.getOrElse(index: Int, defaultValue: (Int) -> Byte): 
 
 public fun ByteArray.elementAt(index: Int): Byte = this[index]
 
-public fun ByteArray.getOrNull(index: Int): Byte? =
-    if (index >= 0 && index < size) this[index] else null
-
 public inline fun ByteArray.elementAtOrElse(index: Int, defaultValue: (Int) -> Byte): Byte =
     getOrElse(index, defaultValue)
 
@@ -216,9 +207,6 @@ public inline fun ShortArray.getOrElse(index: Int, defaultValue: (Int) -> Short)
     if (index >= 0 && index < size) this[index] else defaultValue(index)
 
 public fun ShortArray.elementAt(index: Int): Short = this[index]
-
-public fun ShortArray.getOrNull(index: Int): Short? =
-    if (index >= 0 && index < size) this[index] else null
 
 public inline fun ShortArray.elementAtOrElse(index: Int, defaultValue: (Int) -> Short): Short =
     getOrElse(index, defaultValue)
@@ -281,9 +269,6 @@ public inline fun CharArray.getOrElse(index: Int, defaultValue: (Int) -> Char): 
 
 public fun CharArray.elementAt(index: Int): Char = this[index]
 
-public fun CharArray.getOrNull(index: Int): Char? =
-    if (index >= 0 && index < size) this[index] else null
-
 public inline fun CharArray.elementAtOrElse(index: Int, defaultValue: (Int) -> Char): Char =
     getOrElse(index, defaultValue)
 
@@ -345,9 +330,6 @@ public inline fun BooleanArray.getOrElse(index: Int, defaultValue: (Int) -> Bool
 
 public fun BooleanArray.elementAt(index: Int): Boolean = this[index]
 
-public fun BooleanArray.getOrNull(index: Int): Boolean? =
-    if (index >= 0 && index < size) this[index] else null
-
 public inline fun BooleanArray.elementAtOrElse(index: Int, defaultValue: (Int) -> Boolean): Boolean =
     getOrElse(index, defaultValue)
 
@@ -408,9 +390,6 @@ public inline fun FloatArray.getOrElse(index: Int, defaultValue: (Int) -> Float)
     if (index >= 0 && index < size) this[index] else defaultValue(index)
 
 public fun FloatArray.elementAt(index: Int): Float = this[index]
-
-public fun FloatArray.getOrNull(index: Int): Float? =
-    if (index >= 0 && index < size) this[index] else null
 
 public inline fun FloatArray.elementAtOrElse(index: Int, defaultValue: (Int) -> Float): Float =
     getOrElse(index, defaultValue)
@@ -477,9 +456,6 @@ public inline fun DoubleArray.getOrElse(index: Int, defaultValue: (Int) -> Doubl
     if (index >= 0 && index < size) this[index] else defaultValue(index)
 
 public fun DoubleArray.elementAt(index: Int): Double = this[index]
-
-public fun DoubleArray.getOrNull(index: Int): Double? =
-    if (index >= 0 && index < size) this[index] else null
 
 public inline fun DoubleArray.elementAtOrElse(index: Int, defaultValue: (Int) -> Double): Double =
     getOrElse(index, defaultValue)
