@@ -1875,7 +1875,6 @@ package struct KnownCompilerNames {
             "all",
             "none",
             "count",
-            "contentEquals",
             "indices",
             "lastIndex",
             "iterator",
