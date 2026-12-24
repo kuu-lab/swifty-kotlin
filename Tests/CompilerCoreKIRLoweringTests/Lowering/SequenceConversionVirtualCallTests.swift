@@ -3,8 +3,8 @@ import Testing
 
 @Suite
 struct SequenceConversionVirtualCallTests {
-    @Test(arguments: ["toList", "toSet"])
-    func conversionNameDoesNotRewriteVirtualDispatch(name: String) {
+    @Test(arguments: ["toList", "toSet", "toMap", "max", "maxOrNull", "minOrNull"])
+    func terminalNameDoesNotRewriteVirtualDispatch(name: String) {
         let interner = StringInterner()
         let arena = KIRArena()
         let module = KIRModule(files: [], arena: arena)
@@ -30,5 +30,6 @@ struct SequenceConversionVirtualCallTests {
         #expect(emitted.isEmpty)
         #expect(!state.listExprIDs.contains(result.rawValue))
         #expect(!state.setExprIDs.contains(result.rawValue))
+        #expect(!state.mapExprIDs.contains(result.rawValue))
     }
 }
