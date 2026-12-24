@@ -459,6 +459,81 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func producerFacadeUsesOneManifestOwnerAndRejectsConflicts() throws {
+        let source = """
+        {"schemaVersion":1,"commonSources":["Shared.kt"],"declarations":[
+          {"path":"Shared.kt","virtualPath":"a","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/SharedKt"},
+          {"path":"Shared.kt","virtualPath":"b","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/SharedKt"},
+          {"path":"ConsumerOnly.kt","virtualPath":"c","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/OtherKt"},
+          {"path":"Shared.kt","virtualPath":"d","excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/PlatformKt"}
+        ]}
+        """
+        let manifest = try JSONDecoder().decode(JVMStdlibCatalog.Manifest.self, from: Data(source.utf8))
+        #expect(try manifest.producerCommonSourceFacades() == ["Shared.kt": "kotlin/SharedKt"])
+        let conflict = source.replacingOccurrences(of: #"{"path":"Shared.kt","virtualPath":"b","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/SharedKt"}"#, with: #"{"path":"Shared.kt","virtualPath":"b","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/ConflictingKt"}"#)
+        let invalid = try JSONDecoder().decode(JVMStdlibCatalog.Manifest.self, from: Data(conflict.utf8))
+        #expect(throws: JVMFrontendError.self) { try invalid.producerCommonSourceFacades() }
+    }
+
+    @Test
+    func producerInjectionRetainsCommonManifestFacades() throws {
+        let options = CompilerOptions(moduleName: "Catalog", inputs: [], outputPath: "probe.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: true)
+        let context = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        let manifest = try JVMStdlibCatalog.manifest()
+        let expected = try manifest.producerCommonSourceFacades()
+        let root = try JVMStdlibCatalog.resourceRoot()
+        try JVMPreparationPhase().injectJVMStdlibSources(context)
+        var expectedPaths: [String: String] = [:]
+        for (path, facade) in expected {
+            if path.hasSuffix(BundledStdlibTemplate.fileSuffix) {
+                let contents = try JVMStdlibCatalog.read(path, commonSource: true)
+                for expansion in try BundledStdlibTemplate.expand(contents, at: path) {
+                    expectedPaths[root.appendingPathComponent(expansion.relativePath + ".kt").path] = facade
+                }
+            } else {
+                expectedPaths[root.appendingPathComponent(path).path] = facade
+            }
+        }
+        let actual = Dictionary(uniqueKeysWithValues: context.jvmStdlibProducerFacades.map {
+            (context.sourceManager.path(of: $0.key), $0.value)
+        })
+        #expect(!actual.isEmpty)
+        #expect(actual == expectedPaths)
+    }
+
+    @Test
+    func producerFileIdentityUsesManifestFacadeWithoutChangingSourceName() throws {
+        let path = "DistinctSource.kt"
+        let sources = SourceManager()
+        let sourceFile = sources.addFile(path: path, contents: Data(), origin: .user)
+        let otherFile = sources.addFile(path: "OrdinarySource.kt", contents: Data(), origin: .user)
+        let options = CompilerOptions(moduleName: "Catalog", inputs: [], outputPath: "probe.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: true)
+        let context = CompilationContext(options: options, sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner())
+        context.jvmStdlibProducerFacades[sourceFile] = "kotlin/collections/ArraysKt"
+        func ast(_ file: FileID, annotations: [AnnotationNode] = []) -> ASTFile {
+            ASTFile(fileID: file, packageFQName: ["kotlin", "collections"].map(context.interner.intern),
+                    imports: [], topLevelDecls: [], scriptBody: [], annotations: annotations)
+        }
+        let identity = try JVMProgramBuilder.fileIdentity(for: ast(sourceFile), context: context)
+        #expect(identity.0 == "kotlin/collections/ArraysKt")
+        #expect(identity.1 == path)
+        #expect(!identity.2)
+        #expect(try JVMProgramBuilder.fileIdentity(for: ast(otherFile), context: context).0 == "kotlin/collections/OrdinarySourceKt")
+        let matching = AnnotationNode(name: "kotlin.jvm.JvmName", arguments: ["\"ArraysKt\""], useSiteTarget: "file")
+        #expect(try JVMProgramBuilder.fileIdentity(for: ast(sourceFile, annotations: [matching]), context: context).0 == identity.0)
+        let wrong = AnnotationNode(name: "kotlin.jvm.JvmName", arguments: ["\"WrongKt\""], useSiteTarget: "file")
+        #expect(throws: JVMFrontendError.self) {
+            try JVMProgramBuilder.fileIdentity(for: ast(sourceFile, annotations: [wrong]), context: context)
+        }
+        context.jvmStdlibProducerFacades[sourceFile] = "kotlin/collections/unsigned/UArraysKt"
+        #expect(throws: JVMFrontendError.self) {
+            try JVMProgramBuilder.fileIdentity(for: ast(sourceFile), context: context)
+        }
+        let packageOverride = AnnotationNode(name: "kotlin.jvm.JvmPackageName", arguments: ["\"kotlin.collections.unsigned\""], useSiteTarget: "file")
+        #expect(try JVMProgramBuilder.fileIdentity(for: ast(sourceFile, annotations: [packageOverride]), context: context).0 == "kotlin/collections/unsigned/UArraysKt")
+    }
+
+    @Test
     func strictBooleanParsersUseTheirPackagedStringsFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/strict-boolean-parsing.kt" })
