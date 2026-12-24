@@ -37,6 +37,15 @@ public class AtomicInt private constructor() {
     public fun getAndIncrement(): Int =
         getAndAdd(1)
 
+    @KsSymbolName("__kk_atomic_int_addAndFetch")
+    public external fun addAndFetch(delta: Int): Int
+
+    @KsSymbolName("__kk_atomic_int_incrementAndFetch")
+    public external fun incrementAndFetch(): Int
+
+    @KsSymbolName("__kk_atomic_int_decrementAndFetch")
+    public external fun decrementAndFetch(): Int
+
     public override fun toString(): String =
         __kkAtomicIntLoad().toString()
 

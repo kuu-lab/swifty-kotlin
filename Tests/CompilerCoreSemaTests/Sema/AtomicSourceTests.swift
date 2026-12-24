@@ -148,6 +148,74 @@ struct AtomicIntSourceMigrationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func legacyScalarArithmeticPrimitivesUseOrdinarySourceWhenAvailable(hasBundledSource: Bool) throws {
+        let path = "legacy-atomic-arithmetic.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            import kotlin.concurrent.AtomicInt
+            import kotlin.concurrent.AtomicLong
+            fun arithmeticInt(a: AtomicInt, delta: Int): Int =
+                a.addAndFetch(delta = delta) + a.incrementAndFetch() + a.decrementAndFetch()
+            fun arithmeticLong(a: AtomicLong, delta: Long): Long =
+                a.addAndFetch(delta = delta) + a.incrementAndFetch() + a.decrementAndFetch()
+            """.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            for name in ["AtomicInt", "AtomicLong"] {
+                let source = try Data(contentsOf: root.appendingPathComponent(
+                    "Sources/CompilerCore/Stdlib/kotlin/concurrent/\(name)/\(name).kt"
+                ))
+                _ = ctx.sourceManager.addFile(path: "\(name)-arithmetic-bundled.kt", contents: source, origin: .bundledStdlib)
+            }
+        }
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let module = try #require(ctx.kir)
+        for (nominal, function, primitive, prefix) in [
+            ("AtomicInt", "arithmeticInt", sema.types.intType, "__kk_atomic_int"),
+            ("AtomicLong", "arithmeticLong", sema.types.longType, "__kk_atomic_long"),
+        ] {
+            let fqName = ["kotlin", "concurrent", nominal].map(ctx.interner.intern)
+            let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            for name in ["addAndFetch", "incrementAndFetch", "decrementAndFetch"] {
+                let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)]).filter {
+                    sema.symbols.symbol($0)?.kind == .function
+                }
+                let member = try #require(members.count == 1 ? members.first : nil, "\(nominal).\(name)")
+                #expect(sema.symbols.parentSymbol(for: member) == owner)
+                #expect(sema.symbols.isSourceBackedSymbol(member) == hasBundledSource)
+                let link = prefix + "_" + name
+                #expect(sema.symbols.externalLinkName(for: member) == link)
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                #expect(signature.returnType == primitive)
+                if name == "addAndFetch" {
+                    #expect(signature.parameterTypes == [primitive])
+                    let parameter = try #require(signature.valueParameterSymbols.first)
+                    #expect(sema.symbols.symbol(parameter)?.name == ctx.interner.intern("delta"))
+                } else {
+                    #expect(signature.parameterTypes.isEmpty)
+                }
+                let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                    .filter { isUserSourceExpr($0, in: ctx) }
+                    .compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+                #expect(calls.contains(member))
+                let wireCalls = body.filter { instruction in
+                    guard case let .call(_, callee, args, _, canThrow, _, _, _) = instruction else { return false }
+                    return ctx.interner.resolve(callee) == link
+                        && args.count == (name == "addAndFetch" ? 2 : 1)
+                        && !canThrow
+                }
+                #expect(wireCalls.count == 1)
+            }
+        }
+    }
+
     @Test
     func testAtomicIntConstructorIsSourceBackedAtCanonicalPackage() throws {
         let source = """
