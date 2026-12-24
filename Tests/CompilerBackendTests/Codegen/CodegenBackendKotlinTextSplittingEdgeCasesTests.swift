@@ -127,10 +127,10 @@ struct CodegenBackendKotlinTextSplittingEdgeCasesTests {
                 0
                 ab
                 1
-                size must be positive, but was 0
-                step must be positive, but was 0
-                size must be positive, but was 0
-                step must be positive, but was 0
+                size 0 must be greater than zero.
+                Both size 2 and step 0 must be greater than zero.
+                Both size 0 and step 1 must be greater than zero.
+                Both size 2 and step 0 must be greater than zero.
                 """
                 + "\n"
         )
@@ -185,9 +185,9 @@ struct CodegenBackendKotlinTextSplittingEdgeCasesTests {
                 [2, 2, 2, 2]
                 [3, 3]
                 size 0 must be greater than zero.
-                size must be positive, but was 0
-                step must be positive, but was 0
-                size must be positive, but was 0
+                Both size 0 and step 1 must be greater than zero.
+                Both size 2 and step 0 must be greater than zero.
+                Both size 0 and step 1 must be greater than zero.
                 """
                 + "\n"
         )
