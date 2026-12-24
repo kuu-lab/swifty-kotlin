@@ -401,7 +401,18 @@ extension CollectionLiteralConstructionLoweringPass {
             state: &state
         )
         let argument: LeanSequencePlusMinusRewritePlanner.Argument
-        if state.sequenceExprIDs.contains(argumentID.rawValue)
+        // A resolved `Sequence<T>.plus(element: T)` appends one value,
+        // even when T itself is a collection. Its declared (unsubstituted)
+        // parameter shape takes precedence over runtime argument tracking.
+        if case .plus = operation,
+           let symbol, let sema = ctx.sema,
+           sema.symbols.isSourceBackedSymbol(symbol),
+           sema.symbols.symbol(symbol)?.fqName == [ctx.interner.intern("kotlin"), ctx.interner.intern("sequences"), lookup.plusMemberName],
+           let signature = sema.symbols.functionSignature(for: symbol),
+           signature.parameterTypes.count == 1,
+           case .typeParam = sema.types.kind(of: signature.parameterTypes[0]) {
+            argument = .element
+        } else if state.sequenceExprIDs.contains(argumentID.rawValue)
             || state.sequenceTypeExprIDs.contains(argumentID.rawValue) {
             argument = .sequence
         } else if state.listExprIDs.contains(argumentID.rawValue) {
