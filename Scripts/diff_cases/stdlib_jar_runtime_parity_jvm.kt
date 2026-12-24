@@ -3,6 +3,7 @@
 // DIFF_JVM_RUNTIME_PARITY: jar
 
 import kotlin.coroutines.*
+import java.io.File
 
 class FirstLetterGrouping(val values: List<String>) : Grouping<String, String> {
     override fun sourceIterator(): Iterator<String> = values.iterator()
@@ -384,6 +385,21 @@ private fun caseCreateCoroutineDefersInvocationAndCanOnlyResumeOnce() {
     plain.createCoroutine(completion).resume(Unit)
 }
 
+private fun expectResult(value: String, expected: String) {
+    check(value == expected)
+    println(value)
+}
+
+private fun caseFileResolve() {
+    println("[file_resolve]")
+    expectResult(File("parent").resolve("child").getPath(), "parent/child")
+    expectResult(File("parent/").resolve("child").getPath(), "parent/child")
+    expectResult(File("/tmp/parent").resolve("/abs").getPath(), "/abs")
+    expectResult(File("parent").resolve("").getPath(), "parent")
+    expectResult(File("parent").resolve("../child").getPath(), "parent/../child")
+    expectResult(File("parent").resolve(File("child")).getPath(), "parent/child")
+}
+
 fun main() {
     println("[longCoerceInLinksPrecompiledKotlin]")
     caseLongCoerceInLinksPrecompiledKotlin()
@@ -429,4 +445,5 @@ fun main() {
     caseCharPredicates()
     println("[create_coroutine_deferred_one_shot]")
     caseCreateCoroutineDefersInvocationAndCanOnlyResumeOnce()
+    caseFileResolve()
 }
