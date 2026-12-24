@@ -141,13 +141,6 @@ public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
     }
     return result.toString()
 }
-public fun CharSequence.repeat(n: Int): String {
-    if (n < 0) throw IllegalArgumentException("Count 'n' must be non-negative, but was $n.")
-    val result = StringBuilder()
-    var index = 0
-    while (index < n) { result.append(this); index++ }
-    return result.toString()
-}
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
 public fun String.toLowerCase(): String = __jvmLowercase(this, java.util.Locale.getDefault())
 
@@ -203,9 +196,7 @@ private fun regionMatches(value: CharSequence, offset: Int, other: CharSequence,
 public fun String.startsWith(prefix: String, ignoreCase: Boolean = false): Boolean = regionMatches(this, 0, prefix, ignoreCase)
 public fun String.startsWith(prefix: String, startIndex: Int, ignoreCase: Boolean = false): Boolean = regionMatches(this, startIndex, prefix, ignoreCase)
 public fun String.endsWith(suffix: String, ignoreCase: Boolean = false): Boolean = regionMatches(this, this.length - suffix.length, suffix, ignoreCase)
-public fun CharSequence.startsWith(char: Char, ignoreCase: Boolean = false): Boolean = this.length > 0 && charsEqual(this[0], char, ignoreCase)
 public fun CharSequence.endsWith(suffix: CharSequence, ignoreCase: Boolean = false): Boolean = regionMatches(this, length - suffix.length, suffix, ignoreCase)
-public fun CharSequence.endsWith(char: Char, ignoreCase: Boolean = false): Boolean = this.length > 0 && charsEqual(this[this.length - 1], char, ignoreCase)
 
 public infix fun CharSequence?.contentEquals(other: CharSequence?): Boolean = this.contentEquals(other, false)
 public fun CharSequence?.contentEquals(other: CharSequence?, ignoreCase: Boolean): Boolean {
@@ -373,27 +364,6 @@ public fun CharSequence.trimEnd(): CharSequence {
     var end = this.length
     while (end > 0 && this[end - 1].isWhitespace()) end--
     return this.subSequence(0, end)
-}
-private fun containsChar(chars: CharArray, char: Char): Boolean {
-    for (candidate in chars) if (candidate == char) return true
-    return false
-}
-public fun String.trim(vararg chars: Char): String {
-    var start = 0
-    var end = this.length
-    while (start < end && containsChar(chars, this[start])) start++
-    while (end > start && containsChar(chars, this[end - 1])) end--
-    return __jvmSubstring(this, start, end)
-}
-public fun String.trimStart(vararg chars: Char): String {
-    var start = 0
-    while (start < this.length && containsChar(chars, this[start])) start++
-    return __jvmSubstring(this, start, this.length)
-}
-public fun String.trimEnd(vararg chars: Char): String {
-    var end = this.length
-    while (end > 0 && containsChar(chars, this[end - 1])) end--
-    return __jvmSubstring(this, 0, end)
 }
 
 public fun String.replace(oldValue: String, newValue: String, ignoreCase: Boolean = false): String {

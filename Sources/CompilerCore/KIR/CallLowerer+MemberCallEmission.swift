@@ -451,7 +451,7 @@ extension CallLowerer {
             arguments.insert(loweredReceiverID, at: 0)
             return
         }
-        if sequenceReceiverOnlyCompatibilityCallee(
+        if sequenceNonthrowingCompatibilityCallee(
             memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
             sourceArgumentCount: arguments.count, sema: sema, interner: interner
         ) != nil {
@@ -1113,15 +1113,6 @@ extension CallLowerer {
                 lastArgumentLabel: sourceArgLabels.last ?? nil
             )
         }
-        finalArguments = adaptComparatorBackedCollectionArguments(
-            loweredCallee: loweredCallee,
-            finalArguments: finalArguments,
-            sourceArgExprs: sourceArgExprs,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
         if normalized.defaultMask != 0,
            loweredCalleeText == "__kk_byteArray_toKString"
         {

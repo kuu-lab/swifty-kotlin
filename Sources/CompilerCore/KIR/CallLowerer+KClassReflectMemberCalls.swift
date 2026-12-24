@@ -71,6 +71,25 @@ extension CallLowerer {
         return nil
     }
 
+    func shouldLowerKClassReflectionMember(
+        _ exprID: ExprID, memberName: String, sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        guard Self.kclassMembers.contains(memberName) else { return false }
+        if memberName == "isInstance" {
+            return isSelectedKClassIsInstance(exprID, sema: sema, interner: interner)
+        }
+        // Reified associated-object lookup has an ordinary extension
+        // declaration. Only that selected declaration uses the runtime bridge.
+        if memberName == "findAssociatedObject" {
+            guard let chosen = sema.bindings.callBindings[exprID]?.chosenCallee,
+                  let declaration = sema.symbols.symbol(chosen),
+                  declaration.kind == .function
+            else { return false }
+            return declaration.fqName == ["kotlin", "reflect", "findAssociatedObject"].map(interner.intern)
+        }
+        return true
+    }
+
     func lowerKClassReflectMemberCall(
         _ exprID: ExprID,
         classRefTargetType: TypeID,
