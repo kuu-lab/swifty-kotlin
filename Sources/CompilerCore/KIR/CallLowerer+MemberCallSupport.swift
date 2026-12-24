@@ -54,7 +54,7 @@ func integralMemberOperatorCallee(
 
 /// Selects the runtime conversion shared by direct and safe primitive member calls.
 /// Callers still own identity conversions, operand materialization and null handling.
-func primitiveMemberConversionCallee(
+private func primitiveMemberConversionCallee(
     _ name: String,
     receiverType: TypeID,
     resultType: TypeID,
@@ -149,6 +149,52 @@ func primitiveMemberConversionCallee(
     case ("toUShort", ubyteType, ushortType): interner.intern("kk_ubyte_to_ushort")
     default: nil
     }
+}
+
+enum PrimitiveMemberConversionPlan: Equatable {
+    case runtime(InternedString)
+    case identity
+    case representationPreserving
+}
+
+/// Shared primitive conversion selection for ordinary and safe member calls.
+/// The caller still owns nullable storage and boxing; no call is emitted
+/// merely because a receiver happens to be a primitive.
+func primitiveMemberConversionPlan(
+    _ name: String,
+    receiverType: TypeID,
+    resultType: TypeID,
+    types: TypeSystem,
+    interner: StringInterner
+) -> PrimitiveMemberConversionPlan? {
+    if let callee = primitiveMemberConversionCallee(
+        name, receiverType: receiverType, resultType: resultType,
+        types: types, interner: interner
+    ) {
+        return .runtime(callee)
+    }
+    guard case let .primitive(receiver, .nonNull) = types.kind(of: receiverType),
+          case let .primitive(result, .nonNull) = types.kind(of: resultType),
+          receiver != .boolean
+    else { return nil }
+
+    switch (name, receiver, result) {
+    case ("toLong", .ulong, .long),
+         ("toULong", .long, .ulong),
+         ("toInt", .char, .int),
+         ("toInt", .byte, .int), ("toInt", .short, .int),
+         ("toLong", .byte, .long), ("toLong", .short, .long),
+         ("toShort", .byte, .short):
+        return .representationPreserving
+    default:
+        break
+    }
+    // An identity conversion must also name its actual result type. Do
+    // not hijack a different same-named operation with a mismatched result.
+    if receiver == result, name == "to" + receiver.kotlinName {
+        return .identity
+    }
+    return nil
 }
 
 /// Tag scheme shared by every `kk_any_to_string`/`kk_any_hashCode`/`kk_any_equals`

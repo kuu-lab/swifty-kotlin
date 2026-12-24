@@ -26,12 +26,3 @@ int32_t kswiftk_lean_source_window(const size_t *starts, size_t count, size_t fi
     lean_dec_ref(window);
     return 1;
 }
-
-size_t kswiftk_lean_source_column(const uint8_t *bytes, size_t count, intptr_t character, uint8_t to_utf8) {
-    if (!kswiftk_lean_bridge_prepare_thread()) return SIZE_MAX;
-    const char *utf8 = count == 0 ? "" : (const char *)bytes;
-    lean_object *text = lean_mk_string_from_bytes_unchecked(utf8, count);
-    lean_object *column = lean_int64_to_int(character);
-    lean_object *result = kswiftk_lean_source_compute_column(text, column, to_utf8);
-    return lean_usize_of_nat_mk(result);
-}

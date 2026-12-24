@@ -2036,6 +2036,17 @@ private fun caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional() {
     println("ok")
 }
 
+fun describeComparatorSam(c: Comparator<Int>, a: Int, b: Int) = c.compare(a, b)
+private fun caseBundledComparatorSam() {
+    val c = Comparator<Int> { a, b -> b - a }
+    println(describeComparatorSam(c, 1, 2))
+    println(describeComparatorSam(c, 2, 1))
+    println(describeComparatorSam(c, 5, 5))
+    val byLength: Comparator<String> = Comparator { a, b -> a.length - b.length }
+    println(byLength.compare("ab", "abc"))
+    println(byLength.compare("abc", "a"))
+}
+
 fun main() {
     println("[stream_find_first_uses_java_optional_when_user_declares_optional]")
     caseStreamFindFirstUsesJavaOptionalWhenUserDeclaresOptional()
@@ -2383,6 +2394,8 @@ fun main() {
     standaloneOutput = ""
     caseCapturesExistDuringBaseInitializationAndAnonymousDefaults()
     if (!standaloneOutput.equals("42\n42\n20\n21\n")) throw IllegalStateException("Unexpected captures_exist_during_base_initialization_and_anonymous_defaults output")
+    println("[bundledComparatorSam]")
+    caseBundledComparatorSam()
 }
 
 private fun caseNullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing() {
