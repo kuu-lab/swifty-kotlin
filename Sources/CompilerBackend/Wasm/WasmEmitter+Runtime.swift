@@ -510,6 +510,11 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "__kk_thread_local_new": 0,
+        "__kk_thread_local_has_value": 1,
+        "__kk_thread_local_value": 1,
+        "__kk_thread_local_store": 2,
+        "__kk_thread_local_remove": 1,
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
