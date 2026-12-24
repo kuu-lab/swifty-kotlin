@@ -14,8 +14,10 @@ extension StdlibArtifactRegressionTests {
         import kotlinx.coroutines.runBlocking
         import kotlinx.coroutines.flow.MutableSharedFlow
         import kotlinx.coroutines.flow.SharedFlow
+        import kotlinx.coroutines.flow.collect
         import kotlinx.coroutines.flow.flowOf
         import kotlinx.coroutines.flow.shareIn
+        import kotlinx.coroutines.flow.take
 
         fun main() = runBlocking {
             val shared = MutableSharedFlow<Int>(2)

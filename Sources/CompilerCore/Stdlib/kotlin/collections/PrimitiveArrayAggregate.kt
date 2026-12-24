@@ -31,6 +31,17 @@ public inline fun IntArray.reduceRight(operation: (Int, Int) -> Int): Int {
     return accumulator
 }
 
+public inline fun IntArray.reduceRightIndexed(operation: (Int, Int, Int) -> Int): Int {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
 public fun LongArray.average(): Double = asList().average()
 
 public fun LongArray.min(): Long = asList().min()
@@ -57,6 +68,17 @@ public inline fun LongArray.reduceRight(operation: (Long, Long) -> Long): Long {
     var index = size - 2
     while (index >= 0) {
         accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+public inline fun LongArray.reduceRightIndexed(operation: (Int, Long, Long) -> Long): Long {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
         index--
     }
     return accumulator
@@ -93,6 +115,17 @@ public inline fun ByteArray.reduceRight(operation: (Byte, Byte) -> Byte): Byte {
     return accumulator
 }
 
+public inline fun ByteArray.reduceRightIndexed(operation: (Int, Byte, Byte) -> Byte): Byte {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
 public fun ShortArray.average(): Double = asList().average()
 
 public fun ShortArray.min(): Short = asList().min()
@@ -119,6 +152,17 @@ public inline fun ShortArray.reduceRight(operation: (Short, Short) -> Short): Sh
     var index = size - 2
     while (index >= 0) {
         accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+public inline fun ShortArray.reduceRightIndexed(operation: (Int, Short, Short) -> Short): Short {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
         index--
     }
     return accumulator
@@ -153,6 +197,17 @@ public inline fun CharArray.reduceRight(operation: (Char, Char) -> Char): Char {
     return accumulator
 }
 
+public inline fun CharArray.reduceRightIndexed(operation: (Int, Char, Char) -> Char): Char {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
 public inline fun <R> BooleanArray.foldRight(initial: R, operation: (Boolean, R) -> R): R {
     var accumulator = initial
     var index = size - 1
@@ -169,6 +224,17 @@ public inline fun BooleanArray.reduceRight(operation: (Boolean, Boolean) -> Bool
     var index = size - 2
     while (index >= 0) {
         accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+public inline fun BooleanArray.reduceRightIndexed(operation: (Int, Boolean, Boolean) -> Boolean): Boolean {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
         index--
     }
     return accumulator
@@ -223,6 +289,17 @@ public inline fun FloatArray.reduceRight(operation: (Float, Float) -> Float): Fl
     return accumulator
 }
 
+public inline fun FloatArray.reduceRightIndexed(operation: (Int, Float, Float) -> Float): Float {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
 public fun DoubleArray.average(): Double = asList().average()
 
 public fun DoubleArray.min(): Double = minOrNull() ?: throw NoSuchElementException()
@@ -267,6 +344,17 @@ public inline fun DoubleArray.reduceRight(operation: (Double, Double) -> Double)
     var index = size - 2
     while (index >= 0) {
         accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+public inline fun DoubleArray.reduceRightIndexed(operation: (Int, Double, Double) -> Double): Double {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
         index--
     }
     return accumulator

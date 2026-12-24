@@ -49,7 +49,7 @@ final class DataFlowSemaPhase: CompilerPhase {
 
         // Build the bundled declaration index from AST before synthetic registration,
         // but keep bundled SymbolTable header collection after synthetic type foundations.
-        var bundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
+        let sourceBundledIndex = withSubPhaseTiming("buildBundledIndex", timer: ctx.phaseTimer) {
             BundledDeclarationIndex.build(
                 ast: ast,
                 symbols: symbols,
@@ -59,6 +59,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 includeUserSources: ctx.options.emit.isJVM && ctx.options.stdlibOnly
             )
         }
+        var bundledIndex = sourceBundledIndex
         let sema = SemaModule(
             symbols: symbols, types: types,
             bindings: bindings, diagnostics: ctx.diagnostics,
@@ -166,7 +167,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
 
         if ctx.options.emit.isJVM && ctx.options.stdlibOnly {
@@ -207,11 +209,27 @@ final class DataFlowSemaPhase: CompilerPhase {
                     types: types,
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
+                    importedStdlibTopLevelFunctionExtension: importDeferredWork.containsStdlibTopLevelFunctionExtension,
+                    nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
                 )
+                if !ctx.options.emit.isJVM, !ctx.options.includeStdlib, ctx.options.stdlibLibraryPath == nil,
+                   !ctx.sourceManager.fileIDs().contains(where: {
+                       ctx.sourceManager.origin(of: $0) == .bundledStdlib
+                   }) {
+                    registerBootstrapStringComparison(
+                        symbols: symbols, types: types, interner: ctx.interner
+                    )
+                }
             }
         }
+        // Genuine primitive operators are compiler-owned even when a previously
+        // generated stdlib artifact supplies the rest of the synthetic surface.
+        let kotlinPkg = [ctx.interner.intern("kotlin")]
+        registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticIntegralBitwiseOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticIntegralShifts(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         // Apply imported class/interface layouts after synthetic bootstrap
         // registration and before bundled source headers are collected, so
         // imported vtable/itable slots can resolve against final symbols.
@@ -239,7 +257,8 @@ final class DataFlowSemaPhase: CompilerPhase {
                 initializeSourceBackedCloseableTypes(
                     symbols: symbols,
                     types: types,
-                    interner: ctx.interner
+                    interner: ctx.interner,
+                    jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
                 )
             }
         }
@@ -255,7 +274,16 @@ final class DataFlowSemaPhase: CompilerPhase {
         let snapshot = ctx.stdlibSemaSnapshot.flatMap { $0.canRestoreSema(in: ast) ? $0 : nil }
         let reuseBundledHeaders = snapshot?.canRestoreHeaders(in: ast) == true
         let (sema, fileScopes, predeclaredEarlyHeaders) = if let snapshot {
-            snapshot.restoreSema(phase: self, ctx: ctx, ast: ast, reuseBundledHeaders: reuseBundledHeaders)
+            withSubPhaseTiming(
+                reuseBundledHeaders ? "snapshot.restoreHeaders" : "snapshot.restorePredeclared",
+                timer: ctx.phaseTimer
+            ) {
+                snapshot.restoreSema(phase: self, ctx: ctx, ast: ast, reuseBundledHeaders: reuseBundledHeaders)
+            }
+        } else if ctx.stdlibSemaSnapshot != nil {
+            withSubPhaseTiming("snapshot.rejectedNamespace", timer: ctx.phaseTimer) {
+                prepareModule(ctx: ctx, ast: ast)
+            }
         } else {
             prepareModule(ctx: ctx, ast: ast)
         }
@@ -283,7 +311,9 @@ final class DataFlowSemaPhase: CompilerPhase {
                 files: filesToCollect, bundledIndex: bundledIndex
             )
         }
-        registerMissingCInteropPointerGetFallbacks(
+        registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
+        registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
+        registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
         // Validate before normalization erases projections in function aliases.
@@ -297,29 +327,19 @@ final class DataFlowSemaPhase: CompilerPhase {
                 .validate(type: underlying)
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
+        registerMissingCInteropNativeNullPointerFallback(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,
             bundledIndex: bundledIndex
         )
-        // KSP-1332: the source declaration spells this as List<KTypeProjection>,
-        // while the compiler's residual List model represents covariant uses
-        // with an explicit out projection. Reapply that existing KType contract
-        // after source collection has claimed the old synthetic anchor.
-        patchKTypeArgumentsType(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner
-        )
-        patchKTypeParameterUpperBoundsType(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner
-        )
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]
@@ -363,6 +383,37 @@ final class DataFlowSemaPhase: CompilerPhase {
             runBodyAnalysis(ast: ast, symbols: symbols, types: types, bindings: bindings, ctx: ctx)
         }
         ctx.storeSema(sema)
+    }
+
+    private func registerBuiltinArraySizeProperties(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let names = KnownCompilerNames(interner: interner)
+        let arrays = [
+            names.kotlinArrayFQName,
+            names.kotlinBooleanArrayFQName, names.kotlinByteArrayFQName, names.kotlinCharArrayFQName,
+            names.kotlinDoubleArrayFQName, names.kotlinFloatArrayFQName, names.kotlinIntArrayFQName,
+            names.kotlinLongArrayFQName, names.kotlinShortArrayFQName, names.kotlinUByteArrayFQName,
+            names.kotlinUShortArrayFQName, names.kotlinUIntArrayFQName, names.kotlinULongArrayFQName,
+        ]
+        for fqName in arrays {
+            guard let owner = symbols.lookupNominal(fqName: fqName) else { continue }
+            let propertyFQName = fqName + [names.size]
+            guard !symbols.lookupAll(fqName: propertyFQName).contains(where: { symbol in
+                symbols.parentSymbol(for: symbol) == owner && symbols.symbol(symbol)?.kind == .property
+            }) else { continue }
+
+            // Array length is a built-in read-only property, even without a
+            // stdlib artifact. A same-named extension function is not its getter.
+            let property = symbols.define(
+                kind: .property, name: names.size, fqName: propertyFQName,
+                declSite: nil, visibility: .public, flags: [.synthetic]
+            )
+            guard symbols.symbol(property)?.kind == .property else { continue }
+            symbols.setParentSymbol(owner, for: property)
+            symbols.setExternalLinkName("__kk_array_size", for: property)
+            symbols.setPropertyType(types.intType, for: property)
+        }
     }
 
     private func registerJvmSerializableSupertypes(

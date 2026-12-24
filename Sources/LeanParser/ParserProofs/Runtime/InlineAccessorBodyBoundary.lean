@@ -1,4 +1,4 @@
-import ParserProofs.InlineAccessorBodyBoundary
+import ParserProofs.ObjectAccessorScan
 
 namespace ParserProofs.Runtime.InlineAccessorBodyBoundary
 

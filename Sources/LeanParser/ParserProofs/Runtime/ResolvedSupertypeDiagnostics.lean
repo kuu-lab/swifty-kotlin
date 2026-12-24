@@ -1,4 +1,4 @@
-import ParserProofs.ResolvedSupertypeDiagnostics
+import ParserProofs.SupertypePlans
 
 namespace ParserProofs.Runtime.ResolvedSupertypeDiagnostics
 

@@ -5,6 +5,16 @@ import Testing
 
 @Suite
 struct RangeMemberFallbackEligibilityTests {
+    @Test func integralRangeEndpointsDoNotSupplyFunctionFallbacks() throws {
+        let ctx = try semaContext(from: """
+        fun invalidStart() = (1..3).start()
+        fun invalidInclusiveEnd() = (1L..3L).endInclusive()
+        fun invalidExclusiveEnd() = (1..<3).endExclusive()
+        fun invalidEndAlias() = (1u..3u).end()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 4)
+    }
+
     @Test func resolvesRangeAndProgressionCalls() throws {
         _ = try semaContext(from: """
         fun intRange(r: IntRange): List<List<Int>> = r.windowed(size = 2, partialWindows = true)

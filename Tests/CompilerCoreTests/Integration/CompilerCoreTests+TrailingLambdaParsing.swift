@@ -290,7 +290,7 @@ extension CompilerCoreTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runFrontend(ctx)
 
             for path in paths {

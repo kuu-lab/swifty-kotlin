@@ -437,6 +437,48 @@ struct ImportedMetadataVisibilityTests {
     }
 
     @Test
+    func importedNestedConstructorHonorsDeclarationLocalInvisibleSuppression() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
+        let ctx = try semaContext(from: """
+        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+        fun accepted() {
+            val directBuilder = HexFormat.Builder()
+            println(directBuilder.number.minLength)
+            println(directBuilder.bytes.byteSeparator)
+        }
+        fun rejected() { HexFormat.Builder() }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)],
+            includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.options.includeStdlib)
+        #expect(ctx.options.stdlibLibraryPath == artifact)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let ctor = try #require(sema.symbols.lookupAll(
+            fqName: ["kotlin", "text", "HexFormat", "Builder", "<init>"].map(ctx.interner.intern)
+        ).first { sema.symbols.symbol($0)?.kind == .constructor })
+        let signature = try #require(sema.symbols.functionSignature(for: ctor))
+        #expect(sema.symbols.symbol(ctor)?.visibility == .internal)
+        let bound = sema.bindings.callBindings.filter { expression, binding in
+            guard binding.chosenCallee == ctor,
+                  let range = ast.arena.exprRange(expression)
+            else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user
+        }
+        #expect(bound.count == 1)
+        let accepted = try #require(bound.first)
+        let acceptedRange = try #require(ast.arena.exprRange(accepted.key))
+        #expect(ctx.sourceManager.lineColumn(of: acceptedRange.start).line == 3)
+        #expect(sema.bindings.exprTypes[accepted.key] == signature.returnType)
+        let error = try #require(ctx.errorDiagnostics.first)
+        #expect(ctx.errorDiagnostics.count == 1)
+        #expect(error.code == "KSWIFTK-SEMA-0044")
+        let rejectedRange = try #require(error.primaryRange)
+        #expect(ctx.sourceManager.lineColumn(of: rejectedRange.start).line == 7)
+    }
+
+    @Test
     func importedStdlibTypesCannotBeNamedOrInheritedByClient() throws {
         TestStdlibCache.shared.prepare()
         let sources = [

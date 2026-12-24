@@ -92,38 +92,43 @@ extension DataFlowSemaPhase {
             "interceptContinuation", "kk_continuation_interceptor_intercept_continuation", [(name: "continuation", type: continuationType)],
             ret: continuationType, typeParameterSymbols: [continuationTypeParameterSymbol]
         )
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "async",
-            packageFQName: coroutinesPkg,
-            parameterName: "block",
-            parameterType: types.make(.functionType(FunctionType(
-                receiver: coroutineScopeType,
-                params: [],
-                returnType: types.nullableAnyType,
-                isSuspend: true,
-                nullability: .nonNull
-            ))),
-            returnType: deferredType,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "async",
-            packageFQName: coroutinesPkg,
-            parameters: [
-                (name: "start", type: coroutineStartType),
-                (name: "block", type: types.make(.functionType(FunctionType(
+        // The canonical source extension accepts both the defaulted and
+        // explicit start forms. Keep receiverless compatibility stubs only
+        // when that three-parameter CoroutineScope extension is unavailable.
+        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("CoroutineScope")], name: interner.intern("async"), arity: 3) {
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "async",
+                packageFQName: coroutinesPkg,
+                parameterName: "block",
+                parameterType: types.make(.functionType(FunctionType(
                     receiver: coroutineScopeType,
                     params: [],
                     returnType: types.nullableAnyType,
                     isSuspend: true,
                     nullability: .nonNull
-                )))),
-            ],
-            returnType: deferredType,
-            symbols: symbols,
-            interner: interner
-        )
+                ))),
+                returnType: deferredType,
+                symbols: symbols,
+                interner: interner
+            )
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "async",
+                packageFQName: coroutinesPkg,
+                parameters: [
+                    (name: "start", type: coroutineStartType),
+                    (name: "block", type: types.make(.functionType(FunctionType(
+                        receiver: coroutineScopeType,
+                        params: [],
+                        returnType: types.nullableAnyType,
+                        isSuspend: true,
+                        nullability: .nonNull
+                    )))),
+                ],
+                returnType: deferredType,
+                symbols: symbols,
+                interner: interner
+            )
+        }
         // The `produce` block runs with a `Channel<T>` receiver so channel sends
         // resolve correctly.
         // KSP-1573: the bundled `CoroutineScope.produce` extension
@@ -214,25 +219,18 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "awaitCancellation",
-            packageFQName: coroutinesPkg,
-            parameters: [],
-            returnType: types.nothingType,
-            externalLinkName: "kk_await_cancellation",
-            isSuspend: true,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "ensureActive",
-            packageFQName: coroutinesPkg,
-            parameters: [],
-            returnType: types.unitType,
-            externalLinkName: "kk_ensure_active",
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("awaitCancellation"), arity: 0) {
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "awaitCancellation",
+                packageFQName: coroutinesPkg,
+                parameters: [],
+                returnType: types.nothingType,
+                externalLinkName: "kk_await_cancellation",
+                isSuspend: true,
+                symbols: symbols,
+                interner: interner
+            )
+        }
         guard !context.bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("withContext"), arity: 2)
         else { return }
         let withContextContextSymbol = ensureInterfaceSymbol(

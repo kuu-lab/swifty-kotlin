@@ -5,12 +5,44 @@ namespace ParserProofs.InterpreterCallee
 inductive Callee where
   | unsupported
   | user
-  | builtin
+  | builtinIdentity
   | stdlibInit
   | print
   | printString
   | println
   | printlnString
+  | builtinSignedNarrow
+  | builtinUnsignedNarrow
+  | builtinAdd
+  | builtinSubtract
+  | builtinMultiply
+  | builtinDivide
+  | builtinRemainder
+  | builtinEqual
+  | builtinNotEqual
+  | builtinBoxedDoubleEqual
+  | builtinBoxedFloatEqual
+  | builtinNullableBoxedDoubleEqual
+  | builtinNullableBoxedFloatEqual
+  | builtinNullablePrimitiveEqual
+  | builtinNullablePrimitiveNotEqual
+  | builtinLess
+  | builtinLessEqual
+  | builtinGreater
+  | builtinGreaterEqual
+  | builtinAnd
+  | builtinOr
+  | builtinNot
+  | builtinBitwiseAnd
+  | builtinBitwiseOr
+  | builtinBitwiseXor
+  | builtinShiftLeft
+  | builtinShiftRight
+  | builtinStringConcat
+  | builtinAnyToString
+  | builtinPrint
+  | builtinPrintln
+  | builtinZero
   deriving DecidableEq
 
 structure Signature where
@@ -34,25 +66,46 @@ def consoleCallee (name : String) (namePartCount : UInt64) (signature : Option S
     else if name == "kotlin.io.println" then some (if hasArgument then .printlnString else .println)
     else none
 
-private def supportedBuiltins : List String :=
-  [ "kk_unbox_int_static", "kk_unbox_bool_static", "kk_unbox_long_static",
-    "kk_box_int", "kk_box_bool", "kk_box_long", "kk_box_long_nonnull",
-    "kk_box_int_static", "kk_box_bool_static", "kk_box_long_static",
-    "kk_box_long_nonnull_static", "kk_box_byte_static", "kk_box_short_static",
-    "kk_unbox_int", "kk_unbox_bool", "kk_unbox_long",
-    "kk_int_narrow", "kk_uint_narrow",
-    "kk_op_add", "kk_op_sub", "kk_op_mul", "kk_op_div", "kk_op_mod", "kk_op_rem",
-    "kk_op_eq", "kk_op_ne", "kk_op_lt", "kk_op_le", "kk_op_gt", "kk_op_ge",
-    "kk_double_equals", "kk_float_equals",
-    "kk_nullable_double_equals", "kk_nullable_float_equals",
-    "kk_nullable_primitive_eq", "kk_nullable_primitive_ne",
-    "kk_op_and", "kk_op_or", "kk_op_not",
-    "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor",
-    "kk_op_ishl", "kk_op_ishr",
-    "__kk_int_range_induction_le", "__kk_int_range_induction_add",
-    "__kk_string_concat_flat", "kk_any_to_string",
-    "__kk_print_raw", "__kk_println_raw",
-    "kk_coroutine_current_context", "kk_native_heap_get", "kk_coroutine_current_is_active" ]
+-- One authoritative link-name classification for both analysis and execution.
+-- The generated word binding carries the selected operation to Swift.
+private def builtinCallee : String → Option Callee
+  | "kk_unbox_int_static" | "kk_unbox_bool_static" | "kk_unbox_long_static" | "kk_box_int"
+  | "kk_box_bool" | "kk_box_long" | "kk_box_long_nonnull" | "kk_box_int_static"
+  | "kk_box_bool_static" | "kk_box_long_static" | "kk_box_long_nonnull_static" | "kk_box_byte_static"
+  | "kk_box_short_static" | "kk_unbox_int" | "kk_unbox_bool" | "kk_unbox_long" => some .builtinIdentity
+  | "kk_int_narrow" => some .builtinSignedNarrow
+  | "kk_uint_narrow" => some .builtinUnsignedNarrow
+  | "kk_op_add" | "__kk_int_range_induction_add" => some .builtinAdd
+  | "kk_op_sub" => some .builtinSubtract
+  | "kk_op_mul" => some .builtinMultiply
+  | "kk_op_div" => some .builtinDivide
+  | "kk_op_mod" | "kk_op_rem" => some .builtinRemainder
+  | "kk_op_eq" => some .builtinEqual
+  | "kk_op_ne" => some .builtinNotEqual
+  | "kk_double_equals" => some .builtinBoxedDoubleEqual
+  | "kk_float_equals" => some .builtinBoxedFloatEqual
+  | "kk_nullable_double_equals" => some .builtinNullableBoxedDoubleEqual
+  | "kk_nullable_float_equals" => some .builtinNullableBoxedFloatEqual
+  | "kk_nullable_primitive_eq" => some .builtinNullablePrimitiveEqual
+  | "kk_nullable_primitive_ne" => some .builtinNullablePrimitiveNotEqual
+  | "kk_op_lt" => some .builtinLess
+  | "kk_op_le" | "__kk_int_range_induction_le" => some .builtinLessEqual
+  | "kk_op_gt" => some .builtinGreater
+  | "kk_op_ge" => some .builtinGreaterEqual
+  | "kk_op_and" => some .builtinAnd
+  | "kk_op_or" => some .builtinOr
+  | "kk_op_not" => some .builtinNot
+  | "kk_bitwise_and" => some .builtinBitwiseAnd
+  | "kk_bitwise_or" => some .builtinBitwiseOr
+  | "kk_bitwise_xor" => some .builtinBitwiseXor
+  | "kk_op_ishl" => some .builtinShiftLeft
+  | "kk_op_ishr" => some .builtinShiftRight
+  | "__kk_string_concat_flat" => some .builtinStringConcat
+  | "kk_any_to_string" => some .builtinAnyToString
+  | "__kk_print_raw" => some .builtinPrint
+  | "__kk_println_raw" => some .builtinPrintln
+  | "kk_coroutine_current_context" | "kk_native_heap_get" | "kk_coroutine_current_is_active" => some .builtinZero
+  | _ => none
 
 def isStdlibInit (name : String) : Bool :=
   "kk_fn_".isPrefixOf name &&
@@ -65,9 +118,9 @@ def resolveCallee (hasBody : Bool) (linkName symbolName : String) (namePartCount
   else match consoleCallee symbolName namePartCount signature stringType with
   | some callee => callee
   | none =>
-    if supportedBuiltins.contains linkName then .builtin
-    else if isStdlibInit linkName then .stdlibInit
-    else .unsupported
+    match builtinCallee linkName with
+    | some callee => callee
+    | none => if isStdlibInit linkName then .stdlibInit else .unsupported
 
 theorem bodyWins (linkName symbolName : String) (namePartCount : UInt64)
     (signature : Option Signature) (stringType : UInt64) :

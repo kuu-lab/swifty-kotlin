@@ -57,6 +57,8 @@ extension JVMFunctionBuilder {
         if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: nil, id: id) {
             return result.value
         }
+        if unsignedArrayCollectionOverride(receiver, id: id),
+           let result = try intrinsicMember(receiver, name: name, args: args, id: id) { return result.value }
         if let value = try nominalCall(id, receiver: receiver, name: context.interner.resolve(name), args: args) { return value.value }
         let member = context.interner.resolve(name)
         if !arena.isExplicitCall(id), args.isEmpty,
@@ -202,6 +204,11 @@ extension JVMFunctionBuilder {
            let semantic = program.sema.bindings.exprType(for: receiver),
            case let .primitive(primitive, _) = program.sema.types.kind(of: program.specialized(semantic)) {
             nonNullType = .primitive(primitive)
+        } else if let semanticType = try? program.expressionType(receiver),
+                  case let .unsignedArray(primitive, _) = semanticType {
+            // Retain the unsigned value-class carrier through safe access so an
+            // inline extension can box it for its declared Collection receiver.
+            nonNullType = .unsignedArray(primitive, nullable: false)
         } else if let name = source.type.referenceName { nonNullType = .reference(name, nullable: false) }
         else { nonNullType = source.type }
         evaluatedOperands[receiver] = try convert(source, to: nonNullType)

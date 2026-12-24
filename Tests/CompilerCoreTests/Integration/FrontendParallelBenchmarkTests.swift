@@ -41,7 +41,8 @@ struct FrontendParallelBenchmarkTests {
     /// Run frontend with the given sources and jobs count, returning elapsed time.
     private func runFrontendTimed(
         sources: [String],
-        jobs: Int
+        jobs: Int,
+        includeStdlib: Bool = false
     ) throws -> (ctx: CompilationContext, elapsed: Double) {
         var paths: [String] = []
         let tempDir = FileManager.default.temporaryDirectory
@@ -58,7 +59,7 @@ struct FrontendParallelBenchmarkTests {
         }
 
         let flags = ["jobs=\(jobs)"]
-        let ctx = makeCompilationContext(inputs: paths, frontendFlags: flags, includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: paths, frontendFlags: flags, includeStdlib: includeStdlib)
 
         let start = Date()
         try LoadSourcesPhase().run(ctx)
@@ -66,15 +67,73 @@ struct FrontendParallelBenchmarkTests {
         try ParsePhase().run(ctx)
         try BuildASTPhase().run(ctx)
         let elapsed = Date().timeIntervalSince(start)
+        if !includeStdlib {
+            #expect(ctx.tokensByFile.count == paths.count)
+            #expect(ctx.syntaxTrees.count == paths.count)
+            #expect(ctx.ast?.sortedFiles.count == paths.count)
+        }
 
         return (ctx, elapsed)
     }
 
     // MARK: - Correctness: per-file frontend results
 
+    private final class WorkerObservation: @unchecked Sendable {
+        private let lock = NSLock()
+        private var active = 0
+        private var peak = 0
+        private var started: [FileID] = []
+
+        func enter(_ fileID: FileID) {
+            lock.lock()
+            active += 1
+            peak = max(peak, active)
+            started.append(fileID)
+            lock.unlock()
+        }
+
+        func leave() {
+            lock.lock()
+            active -= 1
+            lock.unlock()
+        }
+
+        func snapshot() -> (peak: Int, started: [FileID]) {
+            lock.lock()
+            defer { lock.unlock() }
+            return (peak, started)
+        }
+    }
+
+    @Test(arguments: [1, 2, 4])
+    func perFileCollectorHonorsJobsAndPreservesResultOrder(jobs: Int) {
+        let files = (0 ..< 16).reversed().map { FileID(rawValue: Int32($0)) }
+        let observations = WorkerObservation()
+        let caller = ObjectIdentifier(Thread.current)
+        let results = collectPerFileResultsInParallel(fileIDs: files, jobs: jobs) { file in
+            observations.enter(file)
+            defer { observations.leave() }
+            // Encourage overlapping work without relying on a minimum
+            // concurrency level or wall-clock timing for correctness.
+            Thread.sleep(forTimeInterval: 0.001)
+            return (file.rawValue, ObjectIdentifier(Thread.current) == caller)
+        }
+        let snapshot = observations.snapshot()
+        #expect(snapshot.peak <= jobs)
+        #expect(snapshot.started.count == files.count)
+        #expect(Set(snapshot.started) == Set(files))
+        #expect(results.map { $0.0.rawValue } == Array(0 ..< 16).map(Int32.init))
+        #expect(results.map { $0.1.0 } == Array(0 ..< 16).map(Int32.init))
+        if jobs == 1 {
+            #expect(snapshot.peak == 1)
+            #expect(snapshot.started == files)
+            #expect(results.allSatisfy { $0.1.1 })
+        }
+    }
+
     @Test func testPerFileFrontendResultsPopulatedForAllFiles() throws {
         let sources = generateSources(count: 5)
-        let (ctx, _) = try runFrontendTimed(sources: sources, jobs: 1)
+        let (ctx, _) = try runFrontendTimed(sources: sources, jobs: 1, includeStdlib: true)
 
         // 5 user files + auto-loaded .kt files + residual bundled stdlib files
         let totalFileCount = ctx.tokensByFile.count
@@ -90,7 +149,7 @@ struct FrontendParallelBenchmarkTests {
 
     @Test func testPerFileFrontendResultsPopulatedInParallelMode() throws {
         let sources = generateSources(count: 5)
-        let (ctx, _) = try runFrontendTimed(sources: sources, jobs: 4)
+        let (ctx, _) = try runFrontendTimed(sources: sources, jobs: 4, includeStdlib: true)
 
         // 5 user files + auto-loaded .kt files + residual bundled stdlib files
         let totalFileCount = ctx.tokensByFile.count
@@ -221,9 +280,37 @@ struct FrontendParallelBenchmarkTests {
         for (flags, expected, note) in cases {
             let options = CompilerOptions(
                 moduleName: "M", inputs: [], outputPath: "/tmp/out", emit: .kirDump,
-                target: defaultTargetTriple(), frontendFlags: flags
+                target: defaultTargetTriple(), frontendFlags: flags, includeStdlib: false
             )
             #expect(options.frontendJobs == expected, "\(note): flags=\(flags)")
+        }
+    }
+
+    @Test func codegenWorkerCapIsIndependentOfFrontendJobs() {
+        let defaults = CompilerOptions.defaultFrontendJobs
+        let cases: [(flags: [String], frontend: Int, codegen: Int, sema: Bool)] = [
+            ([], defaults, 1, defaults > 1),
+            (["jobs=8", "codegen-jobs=2"], 8, 1, true),
+            (["jobs=8", "codegen-parallel"], 8, 8, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=2"], 8, 2, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=1"], 8, 1, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=999"], 8, 8, true),
+            (["jobs=1", "codegen-parallel", "codegen-jobs=2"], 1, 1, false),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=0"], 8, 8, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=-2"], 8, 8, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=999999999999999999999"], 8, 8, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=invalid", "codegen-jobs=2"], 8, 2, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=2", "codegen-jobs=4"], 8, 2, true),
+            (["jobs=8", "sema-serial", "codegen-parallel", "codegen-jobs=2"], 8, 2, false),
+        ]
+        for (flags, frontend, codegen, sema) in cases {
+            let options = CompilerOptions(
+                moduleName: "M", inputs: [], outputPath: "/tmp/out", emit: .kirDump,
+                target: defaultTargetTriple(), frontendFlags: flags, includeStdlib: false
+            )
+            #expect(options.frontendJobs == frontend, "flags=\(flags)")
+            #expect(options.codegenWorkers == codegen, "flags=\(flags)")
+            #expect(options.semaParallelEnabled == sema, "flags=\(flags)")
         }
     }
 

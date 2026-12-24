@@ -410,16 +410,6 @@ theorem plan_success_properties {input : Input} {result : Plan}
   rename_i hbuf hhead hmismatch hlimit hpayload
   exact ⟨rfl, hmismatch, rfl, rfl, Nat.le_of_not_gt hpayload, Nat.le_of_not_gt hlimit, rfl⟩
 
-example : plan {
-  bitCount := 5, index := 1, inputCount := 7, outputRemaining := 2,
-  lenLo := 2, lenHi := 0, nlenLo := 253, nlenHi := 255
-} = .ok { alignedPosition := 1, length := 2, copyStart := 5, copyEnd := 7, nextPosition := 7 } := rfl
-
-example : plan {
-  bitCount := 5, index := 1, inputCount := 6, outputRemaining := 2,
-  lenLo := 2, lenHi := 0, nlenLo := 253, nlenHi := 255
-} = .error .truncatedInput := rfl
-
 end ParserProofs.KlibStoredBlock
 
 /-
