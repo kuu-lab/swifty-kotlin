@@ -102,16 +102,22 @@ extension DataFlowSemaPhase {
                 nullability: .nonNull
             )))
             for (indexName, indexType) in [("Int", types.intType), ("Long", types.longType)] {
-                registerSyntheticNativeTopLevelFunction(
-                    named: "plus",
-                    packageFQName: cinteropPkg,
-                    receiverType: nullableReceiverType,
-                    parameters: [(name: "index", type: indexType)],
-                    returnType: nullableReceiverType,
-                    externalLinkName: "kk_cpointer_plus",
-                    flags: [.synthetic, .operatorFunction],
-                    symbols: symbols,
-                    interner: interner
+                let nullablePointer = BundledLinkedNominalType(
+                    pointerOwner, arguments: [kind.nominal], nullable: true
+                )
+                let arithmeticSignature = BundledLinkedConcreteExtensionSignature(
+                    packageFQName: cinteropPkg, name: interner.intern("plus"),
+                    receiver: nullablePointer,
+                    parameters: [
+                        BundledLinkedExtensionParameter(name: interner.intern("index"),
+                            type: BundledLinkedNominalType(kotlinPkg + [interner.intern(indexName)])),
+                    ],
+                    isOperator: true, result: nullablePointer, link: "kk_cpointer_plus"
+                )
+                registerLinkedConcreteExtensionFallback(
+                    arithmeticSignature, receiverType: nullableReceiverType,
+                    parameterTypes: [indexType], resultType: nullableReceiverType,
+                    bundledIndex: index, symbols: symbols, interner: interner
                 )
                 let signature = BundledLinkedConcreteExtensionSignature(
                     packageFQName: cinteropPkg, name: interner.intern("set"),
