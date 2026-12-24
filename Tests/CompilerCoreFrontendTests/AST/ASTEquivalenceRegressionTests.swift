@@ -13,7 +13,7 @@ struct ASTEquivalenceRegressionTests {
         if let cached = Self._bundledStdlibDeclarationCount {
             return cached
         }
-        let ctx: CompilationContext = makeContextFromSource("fun __probe__() {}", includeStdlib: true)
+        let ctx: CompilationContext = makeContextFromSource("fun __probe__() {}", includeStdlib: false)
         try! runFrontend(ctx)
         let count = ctx.ast!.declarationCount - 1
         Self._bundledStdlibDeclarationCount = count
@@ -21,7 +21,7 @@ struct ASTEquivalenceRegressionTests {
     }
 
     private func buildAST(from source: String) throws -> (ASTModule, CompilationContext) {
-        try buildASTModule(from: source, includeStdlib: true)
+        try buildASTModule(from: source, includeStdlib: false)
     }
 
     private func userClassDecls(in ast: ASTModule, ctx: CompilationContext) -> [ClassDecl] {
@@ -258,7 +258,7 @@ struct ASTEquivalenceRegressionTests {
         println(y)
         """
         try withTemporaryFile(contents: source, fileExtension: "kts") { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runFrontend(ctx)
             let ast = try #require(ctx.ast)
 

@@ -86,9 +86,14 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     public static let objectLiteralSynthetic = objectLiteralType
     public static let anonymousFunction = SymbolFlags(rawValue: UInt64(1) << 32)
     public static let localDeclSynthetic = SymbolFlags(rawValue: UInt64(1) << 33)
+    static let importedCompiledKotlinBody = SymbolFlags(rawValue: UInt64(1) << 34)
+    static let importedWithoutKotlinBody = SymbolFlags(rawValue: UInt64(1) << 35)
 }
 
 extension SymbolFlags {
+    /// An extension declaration whose synthetic shim is never a global short-name recovery candidate.
+    static let requiresLexicalExtensionScope = SymbolFlags(rawValue: UInt64(1) << 36)
+
     init(modifiers: Modifiers) {
         self.init(rawValue: 0)
         if modifiers.contains(.suspend) { insert(.suspendFunction) }
