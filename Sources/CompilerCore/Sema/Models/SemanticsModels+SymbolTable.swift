@@ -317,6 +317,101 @@ public final class SymbolTable {
     private var typeAliasTypeParameters: [SymbolID: [SymbolID]] = [:]
     private var childrenByParent: [SymbolID: Set<SymbolID>] = [:]
     private var parentSymbols: [SymbolID: SymbolID] = [:]
+    /// Dependencies actually observed during an overload-cache miss. This
+    /// includes transitive reads (e.g. effective SAM members) without visiting
+    /// every type/member reachable from a candidate signature on every hit.
+    struct OverloadReadDependencies {
+        var symbolVersions: [SymbolID: Int] = [:]
+        var memberVersions: [SymbolID: Int] = [:]
+        var fqNameVersions: [[InternedString]: Int] = [:]
+        var propertyTypes: [SymbolID: TypeID?] = [:]
+        var extensionPropertyReceiverTypes: [SymbolID: TypeID?] = [:]
+        let importConfigurationVersion: UInt64
+        let importEpoch: Int
+        var changedDuringRead = false
+    }
+
+    // A compiler worker owns its SymbolTable and its overload memo. Do not
+    // copy an in-progress collection when forking a worker.
+    private var overloadReads: OverloadReadDependencies?
+    private var overloadImportConfigurationVersion: UInt64 = 0
+    var isRecordingOverloadReads: Bool { overloadReads != nil }
+
+    func collectOverloadReads<T>(_ body: () -> T) -> (T, OverloadReadDependencies) {
+        precondition(overloadReads == nil)
+        overloadReads = OverloadReadDependencies(
+            importConfigurationVersion: overloadImportConfigurationVersion,
+            importEpoch: importDrainEpoch
+        )
+        defer { overloadReads = nil }
+        let result = body()
+        return (result, overloadReads!)
+    }
+
+    private func overloadReadSymbolVersion(_ record: SemanticSymbol?) -> Int {
+        record.map { fqNameListVersions[$0.fqName, default: 0] } ?? -1
+    }
+
+    private func recordOverloadSymbolRead(_ id: SymbolID, record: SemanticSymbol?) {
+        guard overloadReads != nil else { return }
+        let version = overloadReadSymbolVersion(record)
+        if let previous = overloadReads?.symbolVersions[id] {
+            if previous != version { overloadReads?.changedDuringRead = true }
+        } else {
+            overloadReads?.symbolVersions[id] = version
+        }
+    }
+
+    private func recordOverloadSymbolRead(_ id: SymbolID) {
+        guard overloadReads != nil else { return }
+        _ = symbol(id)
+    }
+
+    private func recordOverloadMemberRead(_ id: SymbolID) {
+        guard overloadReads != nil else { return }
+        let version = memberScopeDependencyVersionByParent[id, default: 0]
+        if let previous = overloadReads?.memberVersions[id] {
+            if previous != version { overloadReads?.changedDuringRead = true }
+        } else {
+            overloadReads?.memberVersions[id] = version
+        }
+    }
+
+    private func recordOverloadFQNameRead(_ name: [InternedString]) {
+        guard overloadReads != nil else { return }
+        let version = fqNameListVersions[name, default: 0]
+        if let previous = overloadReads?.fqNameVersions[name] {
+            if previous != version { overloadReads?.changedDuringRead = true }
+        } else {
+            overloadReads?.fqNameVersions[name] = version
+        }
+    }
+
+    func overloadReadsMatch(_ reads: OverloadReadDependencies) -> Bool {
+        guard !reads.changedDuringRead else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        // New providers/loader configuration or a changed drain epoch can
+        // expose pending metadata not present in the earlier read's versions.
+        guard reads.importConfigurationVersion == overloadImportConfigurationVersion,
+              reads.importEpoch == importDrainEpoch else { return false }
+        for (id, version) in reads.symbolVersions
+            where overloadReadSymbolVersion(symbol(id)) != version
+        {
+            return false
+        }
+        for (id, version) in reads.memberVersions
+            where memberScopeDependencyVersionByParent[id, default: 0] != version
+        {
+            return false
+        }
+        for (name, version) in reads.fqNameVersions where fqNameListVersions[name, default: 0] != version {
+            return false
+        }
+        return reads.propertyTypes.allSatisfy { propertyTypes[$0.key] == $0.value }
+            && reads.extensionPropertyReceiverTypes.allSatisfy { extensionPropertyReceiverTypes[$0.key] == $0.value }
+    }
+
     /// Per-parent mutation counter for `ClassMemberScope` candidate memos
     /// (KUU-4574): bumped when the parent's child set changes
     /// (`setParentSymbol`), its supertype edges change (`setDirectSupertypes`),
@@ -562,6 +657,7 @@ public final class SymbolTable {
         worker.delegateHasProvideDelegate = delegateHasProvideDelegate
         worker.expectActualLinks = expectActualLinks
         worker.nominalLinkMutationVersionStorage = nominalLinkMutationVersionStorage
+        worker.overloadImportConfigurationVersion = overloadImportConfigurationVersion
         worker.genericMetadataMutationVersionStorage = genericMetadataMutationVersionStorage
         worker.expectActualDefaultArgumentOwners = expectActualDefaultArgumentOwners
         worker.contractNonNullEffects = contractNonNullEffects
@@ -628,6 +724,7 @@ public final class SymbolTable {
     ) {
         lock.lock()
         defer { lock.unlock() }
+        overloadImportConfigurationVersion &+= 1
         indexedImportedNominals = indexedNominals
         // Union, not replace: `appendImportedBinding` already marks shells
         // registered ahead of the install (and tail-pass lookups between the
@@ -664,6 +761,7 @@ public final class SymbolTable {
         lock.lock()
         defer { lock.unlock() }
         indexedLibraryProviders.append(provider)
+        overloadImportConfigurationVersion &+= 1
     }
 
     /// Registers pending compact-index entries marked `isExpect` on every
@@ -926,6 +1024,7 @@ public final class SymbolTable {
         defer { lock.unlock() }
         deferredFunctionSignatures = signatures
         deferredFunctionSignatureLoader = loader
+        overloadImportConfigurationVersion &+= 1
     }
 
     func loadDeferredFunctionSignature(for symbol: SymbolID) {
@@ -1069,13 +1168,18 @@ public final class SymbolTable {
 
     public func symbol(_ id: SymbolID) -> SemanticSymbol? {
         let index = Int(id.rawValue)
+        let result: SemanticSymbol?
         if index < 0 {
-            return klibExtensionAccessorSymbols[id]
+            result = klibExtensionAccessorSymbols[id]
+        } else if index < symbolsStorage.count {
+            result = symbolsStorage[index]
+        } else {
+            result = nil
         }
-        guard index < symbolsStorage.count else {
-            return nil
+        if overloadReads != nil {
+            recordOverloadSymbolRead(id, record: result)
         }
-        return symbolsStorage[index]
+        return result
     }
 
     /// Reads just the name in place: `symbol(_:)` copies the whole record,
@@ -1164,6 +1268,7 @@ public final class SymbolTable {
         lock.lock()
         defer { lock.unlock() }
         drainIndexedEntries(fqName: fqName)
+        recordOverloadFQNameRead(fqName)
         return byFQName[fqName]?.first
     }
 
@@ -1188,6 +1293,7 @@ public final class SymbolTable {
         lock.lock()
         defer { lock.unlock() }
         drainIndexedEntries(fqName: fqName)
+        recordOverloadFQNameRead(fqName)
         return byFQName[fqName] ?? []
     }
 
@@ -1199,6 +1305,7 @@ public final class SymbolTable {
         lock.lock()
         defer { lock.unlock() }
         drainIndexedEntries(fqName: fqName)
+        recordOverloadFQNameRead(fqName)
         return (byFQName[fqName] ?? [], fqNameListVersions[fqName] ?? 0)
     }
 
@@ -1654,11 +1761,13 @@ public final class SymbolTable {
     /// Returns only a signature already registered in this compilation. A nil
     /// result means unknown, not that an imported declaration has no signature.
     public func functionSignatureIfKnown(for symbol: SymbolID) -> FunctionSignature? {
-        functionSignatures[symbol]
+        recordOverloadSymbolRead(symbol)
+        return functionSignatures[symbol]
     }
 
     public func functionSignature(for symbol: SymbolID) -> FunctionSignature? {
         ensureLazyImportedMetadataLoaded(for: symbol, resolvingFunctionSignature: true)
+        recordOverloadSymbolRead(symbol)
         return functionSignatures[symbol]
     }
 
@@ -1705,7 +1814,16 @@ public final class SymbolTable {
 
     public func propertyType(for symbol: SymbolID) -> TypeID? {
         ensureLazyImportedMetadataLoaded(for: symbol)
-        return propertyTypes[symbol]
+        let value = propertyTypes[symbol]
+        if overloadReads != nil {
+            recordOverloadSymbolRead(symbol)
+            if let previous = overloadReads?.propertyTypes[symbol] {
+                if previous != value { overloadReads?.changedDuringRead = true }
+            } else {
+                overloadReads?.propertyTypes[symbol] = .some(value)
+            }
+        }
+        return value
     }
 
     /// The property a synthetic getter/setter accessor symbol encodes, or nil
@@ -1758,6 +1876,7 @@ public final class SymbolTable {
 
     public func directSupertypes(for symbol: SymbolID) -> [SymbolID] {
         ensureLazyImportedMetadataLoaded(for: symbol)
+        recordOverloadSymbolRead(symbol)
         return directSupertypes[symbol] ?? []
     }
 
@@ -2018,12 +2137,14 @@ public final class SymbolTable {
     public func parentSymbolIfKnown(for child: SymbolID) -> SymbolID? {
         lock.lock()
         defer { lock.unlock() }
+        recordOverloadSymbolRead(child)
         return parentSymbols[child]
     }
 
     func registeredChildren(of parent: SymbolID) -> Set<SymbolID> {
         lock.lock()
         defer { lock.unlock() }
+        recordOverloadMemberRead(parent)
         return childrenByParent[parent] ?? []
     }
 
@@ -2036,6 +2157,7 @@ public final class SymbolTable {
         if let parentInfo = symbol(parent) {
             drainIndexedChildren(parentFQName: parentInfo.fqName)
         }
+        recordOverloadMemberRead(parent)
         return (childrenByParent[parent] ?? []).sorted { $0.rawValue < $1.rawValue }
     }
 
@@ -2046,6 +2168,7 @@ public final class SymbolTable {
         if let parentInfo = symbol(parent) {
             drainIndexedChildren(parentFQName: parentInfo.fqName)
         }
+        recordOverloadMemberRead(parent)
         guard let children = childrenByParent[parent], let named = byShortName[name] else {
             return []
         }
@@ -2071,6 +2194,7 @@ public final class SymbolTable {
         defer { lock.unlock() }
         guard let parentInfo = symbol(parent) else { return [] }
         drainIndexedChildren(parentFQName: parentInfo.fqName)
+        recordOverloadMemberRead(parent)
         return (childrenByParent[parent] ?? [])
             .filter {
                 symbolsStorage[Int($0.rawValue)].fqName.dropLast().elementsEqual(parentInfo.fqName)
@@ -2080,6 +2204,7 @@ public final class SymbolTable {
 
     public func parentSymbol(for child: SymbolID) -> SymbolID? {
         ensureLazyImportedMetadataLoaded(for: child)
+        recordOverloadSymbolRead(child)
         return parentSymbols[child]
     }
 
@@ -2148,7 +2273,16 @@ public final class SymbolTable {
 
     public func extensionPropertyReceiverType(for property: SymbolID) -> TypeID? {
         ensureLazyImportedMetadataLoaded(for: property)
-        return extensionPropertyReceiverTypes[property]
+        let value = extensionPropertyReceiverTypes[property]
+        if overloadReads != nil {
+            recordOverloadSymbolRead(property)
+            if let previous = overloadReads?.extensionPropertyReceiverTypes[property] {
+                if previous != value { overloadReads?.changedDuringRead = true }
+            } else {
+                overloadReads?.extensionPropertyReceiverTypes[property] = .some(value)
+            }
+        }
+        return value
     }
 
     /// Compact-index registration fact: the record carries a receiver
@@ -2338,6 +2472,7 @@ public final class SymbolTable {
 
     public func annotations(for symbol: SymbolID) -> [MetadataAnnotationRecord] {
         ensureLazyImportedMetadataLoaded(for: symbol)
+        recordOverloadSymbolRead(symbol)
         return annotationsStorage[symbol] ?? []
     }
 

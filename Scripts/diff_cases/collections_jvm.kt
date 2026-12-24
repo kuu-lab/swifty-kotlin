@@ -227,6 +227,27 @@ private fun case_list_average_overflow() {
     println(listOf<Byte>(Byte.MAX_VALUE, Byte.MAX_VALUE).average())
 }
 
+private class SearchRank(val value: Int) : Comparable<SearchRank> {
+    override fun compareTo(other: SearchRank): Int = value.compareTo(other.value)
+}
+
+private class SearchRow(val rank: SearchRank?)
+
+private fun caseDeclaredListBinarySearchByJvm() {
+    val values = listOf(SearchRow(null), SearchRow(SearchRank(3)), SearchRow(SearchRank(7)))
+    val select: (SearchRow) -> SearchRank? = { it.rank }
+    println(values.binarySearchBy(selector = select, toIndex = 3, key = SearchRank(7), fromIndex = 1))
+    println(values.binarySearchBy(key = null, selector = select))
+    println(values.binarySearchBy(SearchRank(5)) { row -> return@binarySearchBy row.rank })
+    val absent: List<SearchRow>? = null
+    println(absent?.binarySearchBy(SearchRank(3), selector = select))
+    try {
+        values.binarySearchBy(SearchRank(3), fromIndex = 2, toIndex = 1, selector = select)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
 private fun case_list_chunked_invalid_size() {
     val list = listOf(1, 2, 3)
     try {
@@ -328,6 +349,29 @@ private fun case_list_drop_last_while() {
     println(list.dropLastWhile { it < 10 })
     println(list.dropLastWhile { it == 0 })
     println(emptyList<Int>().dropLastWhile { it > 0 })
+}
+
+private fun <T> List<T>.readFromReceiver(index: Int, fallback: T): T = getOrElse(index) { fallback }
+private fun exitGet(values: List<Int>): Int {
+    values.getOrElse(-1) { return 42 }
+    return -1
+}
+private fun exitElement(values: List<Int>): Int {
+    values.elementAtOrElse(99) { return 43 }
+    return -1
+}
+private fun caseListInlineDefaultIndex() {
+    val values = listOf<String?>("a", null, "c")
+    var calls = 0
+    println(values.getOrElse(index = 1, defaultValue = { calls++; "bad" }))
+    println(values.elementAtOrElse(index = 0, defaultValue = { calls++; "bad" }))
+    println(calls)
+    println(values.getOrElse(-1) { calls++; "default $it" })
+    println(values.elementAtOrElse(Int.MAX_VALUE) { calls++; "default $it" })
+    println(calls)
+    println(values.readFromReceiver(8, "fallback"))
+    println(exitGet(listOf(1)))
+    println(exitElement(listOf(1)))
 }
 
 private fun case_list_element_at() {
@@ -652,6 +696,11 @@ private fun case_list_join_to_string() {
 
     val iter: Iterable<Int> = list
     println(iter.joinToString("-") { (it * 2).toString() })
+
+    val buffer = StringBuilder("before:")
+    val same = iter.joinTo(buffer, limit = 2, separator = "|", truncated = "..", postfix = "!")
+    println(same === buffer)
+    println(buffer.toString())
 }
 
 // Minimal regression for source-backed joinToString defaults through a safe call.
@@ -737,6 +786,35 @@ private fun case_list_of() {
     for (x in listOf(10, 20, 30)) {
         println(x)
     }
+}
+
+private fun mapFirstNotNullNonLocal(values: Map<Int, String?>): String {
+    values.firstNotNullOf { entry ->
+        if (entry.value != null) return "exit:${entry.key}"
+        null as String?
+    }
+    return "unreachable"
+}
+
+private fun caseDeclaredMapFirstNotNullJvm() {
+    val values: Map<out Number, String?> = linkedMapOf(1 to null, 2 to "two", 3 to "three")
+    var calls = 0
+    println(values.firstNotNullOf(transform = { entry -> calls++; entry.value }))
+    println(calls)
+    val selector: (Map.Entry<Number, String?>) -> String? = {
+        if (it.key.toInt() == 3) it.value else null
+    }
+    println(values.firstNotNullOfOrNull(transform = selector))
+    println(values.firstNotNullOfOrNull { null as String? })
+    println(emptyMap<Int, String>().firstNotNullOfOrNull { it.value })
+    try {
+        emptyMap<Int, String>().firstNotNullOf { it.value }
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    val missing: Map<Int, String?>? = null
+    println(missing?.firstNotNullOf { it.value })
+    println(mapFirstNotNullNonLocal(linkedMapOf(1 to null, 2 to "two")))
 }
 
 private fun caseDeclaredMapCountJvm() {
@@ -1296,6 +1374,22 @@ private fun unsignedEndpointCases() {
     println("${shorts.first { it > 0u }}:${shorts.last { it < 2u }}:${shorts.firstOrNull { false }}:${shorts.lastOrNull { false }}")
     println("${ints.first { it > 0u }}:${ints.last { it < 2u }}:${ints.firstOrNull { false }}:${ints.lastOrNull { false }}")
     println("${longs.first { it > 0uL }}:${longs.last { it < 2uL }}:${longs.firstOrNull { false }}:${longs.lastOrNull { false }}")
+    println("${bytes.first()}:${bytes.last()}")
+    println("${shorts.first()}:${shorts.last()}")
+    println("${ints.first()}:${ints.last()}")
+    println("${longs.first()}:${longs.last()}")
+    try {
+        println(ubyteArrayOf().first())
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    try {
+        println(ulongArrayOf().last())
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    val nullable: UShortArray? = null
+    println(nullable?.first())
     val front = mutableListOf<UInt>()
     val back = mutableListOf<UInt>()
     println(ints.firstOrNull { front.add(it); it == 1u })
@@ -1585,9 +1679,11 @@ fun main() {
     case_list_average_overflow()
     println("[list_chunked_invalid_size]")
     case_list_chunked_invalid_size()
+    println("[jvm_declared_list_binary_search_by]")
+    caseDeclaredListBinarySearchByJvm()
     println("[list_chunked_windowed]")
     case_list_chunked_windowed()
-    println("[unsigned_array_predicate_endpoints]")
+    println("[unsigned_array_endpoints]")
     unsignedEndpointCases()
     println("[primitive_array_find_ends]")
     casePrimitiveArrayFindEnds()
@@ -1595,6 +1691,8 @@ fun main() {
     case_list_destructuring()
     println("[list_drop_last_while]")
     case_list_drop_last_while()
+    println("[list_inline_default_index]")
+    caseListInlineDefaultIndex()
     println("[list_element_at]")
     case_list_element_at()
     println("[map_scalar_quantifiers]")
@@ -1641,6 +1739,8 @@ fun main() {
     case_list_partition()
     println("[jvm_declared_map_count]")
     caseDeclaredMapCountJvm()
+    println("[jvm_declared_map_first_not_null]")
+    caseDeclaredMapFirstNotNullJvm()
     println("[list_plus_minus]")
     case_list_plus_minus()
     println("[iterable_sorted_with_comparator]")

@@ -83,6 +83,7 @@ if [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]]; then
     kswiftk_append_fast_build_flags swift_build_args "$SCRIPT_DIR/.." build
 fi
 kswiftk_append_debug_info_flags swift_build_args build "$@"
+kswiftk_append_linux_linker_flags swift_build_args build "$@"
 
 # Make sure any selected build system is applied to every invocation.
 kswiftk_append_build_system_flag swift_build_args
