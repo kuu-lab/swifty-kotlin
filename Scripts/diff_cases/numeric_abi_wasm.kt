@@ -7,6 +7,34 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.ulp
 import kotlin.math.IEEErem
+import kotlin.system.measureTimeMillis
+import kotlin.system.measureNanoTime
+import kotlin.time.measureTime
+import kotlin.time.measureTimedValue
+
+private fun caseSystemTiming() {
+    println("[system_timing]")
+    var calls = 0
+    val millis = measureTimeMillis { calls = calls * 10 + 1; println("millis") }
+    // Wall time may be adjusted by the host; do not assert a nonnegative delta.
+    println(calls)
+    val nanos = measureNanoTime { calls = calls * 10 + 2; println("nanos") }
+    println(nanos >= 0L)
+    val duration = measureTime { calls = calls * 10 + 3; println("duration") }
+    println(!duration.isNegative())
+    val timed = measureTimedValue { calls = calls * 10 + 4; 17 }
+    println(timed.value)
+    println(!timed.duration.isNegative())
+    println(calls)
+    try {
+        measureNanoTime { calls = calls * 10 + 5; throw IllegalStateException("timing block") }
+        println("missed exception")
+    } catch (e: IllegalStateException) {
+        println("caught exception")
+    }
+    println(calls)
+}
+
 
 private fun caseCurrentKotlinVersionABI() {
     println("[kotlin_version_current_abi]")
@@ -520,6 +548,7 @@ private fun caseStaticPrimitiveCompare() {
 }
 
 fun main() {
+    caseSystemTiming()
     caseBooleanNotABI()
     caseFloatFma()
     caseStaticCharCompare()
