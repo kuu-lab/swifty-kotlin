@@ -1,4 +1,4 @@
-import ParserProofs.WhenBranchMerge
+import ParserProofs.WhenExpressionPlans
 
 namespace ParserProofs.Tests.WhenBranchMerge
 
