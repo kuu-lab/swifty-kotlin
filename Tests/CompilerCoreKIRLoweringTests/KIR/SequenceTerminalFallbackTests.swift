@@ -4,10 +4,9 @@ import Testing
 
 @Suite
 struct SequenceTerminalFallbackTests {
-    @Test(arguments: ["requireNoNulls", "firstOrNull", "count", "unzip"])
+    @Test(arguments: ["firstOrNull", "count", "unzip"])
     func receiverOnlyFallbackKeepsTheRawThrowingEffect(_ member: String) throws {
         let element = switch member {
-        case "requireNoNulls": "Int?"
         case "unzip": "Pair<Int, Int>"
         default: "Int"
         }
@@ -34,7 +33,7 @@ struct SequenceTerminalFallbackTests {
         #expect(thrown == nil)
     }
 
-    @Test(arguments: ["firstOrNull", "unzip"])
+    @Test(arguments: ["firstOrNull", "unzip", "requireNoNulls"])
     func selectedSourceTerminalDoesNotUseTheCompatibilityBridge(_ member: String) throws {
         let context = makeContextFromSource("""
         fun Sequence<Int>.\(member)(): Int = 72

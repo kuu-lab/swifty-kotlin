@@ -8,7 +8,7 @@ import Testing
 struct ValueClassUnboxingTests {
 
     @Test
-    func testValueModifierSetsValueTypeFlag() throws {
+    func testValueClassSetsFlagAndRecordsUnderlyingType() throws {
         let source = """
         value class Meter(val amount: Int)
         """
@@ -21,21 +21,6 @@ struct ValueClassUnboxingTests {
             symbol.kind == .class && symbol.name == interner.intern("Meter")
         }))
         #expect(meterSymbol.flags.contains(.valueType), "value class should have valueType flag")
-    }
-
-    @Test
-    func testValueClassRecordsUnderlyingType() throws {
-        let source = """
-        value class Meter(val amount: Int)
-        """
-        let ctx = try semaContext(from: source, includeStdlib: true)
-
-        let sema = try #require(ctx.sema)
-        let interner = ctx.interner
-
-        let meterSymbol = try #require(sema.symbols.allSymbols().first(where: { symbol in
-            symbol.kind == .class && symbol.name == interner.intern("Meter")
-        }))
         let underlyingType = sema.symbols.valueClassUnderlyingType(for: meterSymbol.id)
         #expect(underlyingType != nil, "value class should have an underlying type recorded")
 

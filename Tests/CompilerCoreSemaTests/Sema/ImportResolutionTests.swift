@@ -400,11 +400,27 @@ struct UserExtensionStdlibPriorityTests {
     }
 
     @Test
+    func bareModeDoesNotInventBigDecimalNominal() throws {
+        let ctx = try semaContext(from: "fun probe(value: String): String = value", includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let decimalName = ["java", "math", "BigDecimal"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupNominal(fqName: decimalName) == nil)
+        #expect(sema.types.stringClassSymbol != nil)
+    }
+
+    @Test
     func bundledStdlibExtensionStillResolvesWithoutUserDeclaration() throws {
         TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: [bundledOnly], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
+
+        let sema = try #require(ctx.sema)
+        let decimalName = ["java", "math", "BigDecimal"].map(ctx.interner.intern)
+        let decimal = try #require(sema.symbols.lookupNominal(fqName: decimalName))
+        let decimalInfo = try #require(sema.symbols.symbol(decimal))
+        #expect(decimalInfo.kind == .class)
+        #expect(!decimalInfo.flags.contains(.synthetic))
 
         let callees = try chosenCallees(named: "toBigDecimal", in: ctx)
         #expect(callees.count == 1)

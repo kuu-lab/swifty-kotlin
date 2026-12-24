@@ -759,7 +759,7 @@ struct TypeCheckHelpers {
              knownNames.zip, knownNames.combine, knownNames.merge:
             guard argumentCount == 1 || argumentCount == 2 else { return nil }
             return sema.types.nullableAnyType
-        case knownNames.toList, knownNames.first, knownNames.single:
+        case knownNames.toList, knownNames.first:
             guard argumentCount == 0 || argumentCount == 1 else { return nil }
             return sema.types.anyType
         default:
