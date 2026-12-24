@@ -183,10 +183,27 @@ extension CallTypeChecker {
             )
         }
         guard !userCandidates.isEmpty || !sourceCandidates.isEmpty else { return [] }
-        let suppressMatchingSingleArgumentSignature = calleeName == knownNames.sumOf
-            && arguments?.count == 1
-            && arguments?.first?.isSpread == false
-        let argumentLabel = suppressMatchingSingleArgumentSignature ? arguments?.first?.label : nil
+        let hasSingleArgument = arguments?.count == 1 && arguments?.first?.isSpread == false
+        let argumentLabel = hasSingleArgument ? arguments?.first?.label : nil
+        let candidates = userCandidates + sourceCandidates
+        let preferred: Set<SymbolID>
+        if hasSingleArgument, !userCandidates.isEmpty, !sourceCandidates.isEmpty {
+            let candidateIDs = Set(candidates)
+            // Use the ordinary value lookup order, including single-name
+            // imports before package declarations. Equal-tier overloads
+            // are kept together for normal ambiguity checking.
+            preferred = Set(ctx.valueScopeLookup(calleeName, matching: { candidate in
+                guard candidateIDs.contains(candidate),
+                      let symbol = sema.symbols.symbol(candidate)
+                else { return false }
+                return !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                    && ctx.visibilityChecker.isAccessible(
+                        symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                    )
+            }).matches)
+        } else {
+            preferred = []
+        }
         func plannerCandidate(
             _ candidate: SymbolID,
             isUserCandidate: Bool
@@ -214,10 +231,19 @@ extension CallTypeChecker {
                 labelMatches: labelMatches
             )
         }
+        if !preferred.isEmpty {
+            var seen = Set<SymbolID>()
+            let unique = candidates.filter { seen.insert($0).inserted }
+            return LeanArraySourceBackedCandidatesPlanner.select(
+                userCandidates: unique.filter(preferred.contains).map { plannerCandidate($0, isUserCandidate: true) },
+                sourceCandidates: unique.filter { !preferred.contains($0) }.map { plannerCandidate($0, isUserCandidate: false) },
+                suppressMatchingSingleArgumentSignature: true
+            )
+        }
         return LeanArraySourceBackedCandidatesPlanner.select(
             userCandidates: userCandidates.map { plannerCandidate($0, isUserCandidate: true) },
             sourceCandidates: sourceCandidates.map { plannerCandidate($0, isUserCandidate: false) },
-            suppressMatchingSingleArgumentSignature: suppressMatchingSingleArgumentSignature
+            suppressMatchingSingleArgumentSignature: false
         )
     }
 
@@ -241,18 +267,6 @@ extension CallTypeChecker {
         }
 
         let knownNames = KnownCompilerNames(interner: interner)
-        // Kotlin hides FloatArray/DoubleArray.contains. Do not accept an
-        // unresolved member and leave a dangling call for the linker.
-        if calleeName == knownNames.contains,
-           let receiverType = sema.bindings.exprTypes[receiverID],
-           let (_, receiverSymbol) = resolveClassTypeSymbol(
-               sema.types.makeNonNullable(receiverType), sema: sema
-           ),
-           receiverSymbol.fqName == knownNames.kotlinFloatArrayFQName
-               || receiverSymbol.fqName == knownNames.kotlinDoubleArrayFQName
-        {
-            return nil
-        }
         // Old libraries without the zero-argument kotlin.text declaration
         // carry only a CharArray bridge, never an arbitrary array conversion.
         if calleeName == knownNames.concatToString {
@@ -347,9 +361,7 @@ extension CallTypeChecker {
         return switch calleeName {
         case knownNames.toMutableList: 2
         case knownNames.copyOf: 3
-        case knownNames.fill: 6
         case knownNames.get: 8
-        case knownNames.contains: 9
         case knownNames.concatToString: 11
         default:
             nil
