@@ -2,6 +2,15 @@
 // DIFF_SKIP_NATIVE: Compare generic calling and inline dispatch in JVM class output with both stdlib implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import Factories.inherited as inheritedValue
+import Factories.next as nextValue
+import Initializer.read as importedRead
+
+import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
+
+import java.io.Closeable
+
 private val outputInlineResult = mutableListOf<String>()
 
 private fun observeInlineResult(value: Any?) {
@@ -44,6 +53,277 @@ private fun caseOverloadedGenericReceiverBuilder() {
     checkInlineResult("[feature]")
 }
 
+class TestCloseable(private val failure: Throwable?) : Closeable {
+    override fun close() {
+        observeInlineResult("close")
+        if (failure != null) throw failure
+    }
+}
+
+fun returnFromUse(): Int {
+    TestCloseable(null).use { return 42 }
+}
+
+private fun caseCloseableUseControlFlow() {
+    outputInlineResult.clear()
+    val missing: TestCloseable? = null
+    observeInlineResult(missing.use { it == null })
+    observeInlineResult(returnFromUse())
+    try {
+        TestCloseable(IllegalStateException("close failure")).use { observeInlineResult("body") }
+    } catch (error: IllegalStateException) {
+        observeInlineResult(error.message)
+    }
+    try {
+        TestCloseable(IllegalStateException("suppressed")).use {
+            throw IllegalArgumentException("primary")
+        }
+    } catch (error: IllegalArgumentException) {
+        observeInlineResult(error.message)
+        observeInlineResult(error.suppressed[0].message)
+    }
+    checkInlineResult(
+        "true", "close", "42", "body", "close",
+        "close failure", "close", "primary", "suppressed"
+    )
+}
+
+fun foo(): String {
+    fun bar(x: String, y: String = x): String {
+        return y
+    }
+    return bar("OK")
+}
+
+private fun caseLocalFunctionDefaultArguments() {
+    outputInlineResult.clear()
+    fun sumTo(n: Int, acc: Int = 0): Int = if (n == 0) acc else sumTo(n - 1, acc + n)
+    observeInlineResult(sumTo(100))
+    observeInlineResult(sumTo(3, 10))
+    fun greet(name: String, punct: String = "!") = "hi $name$punct"
+    observeInlineResult(greet("a"))
+    observeInlineResult(greet("b", "?"))
+
+    val base = 100
+    var counter = 0
+    fun addBase(x: Int, extra: Int = 1): Int {
+        counter++
+        return base + x + extra
+    }
+    observeInlineResult(addBase(5))
+    observeInlineResult(addBase(5, 10))
+    observeInlineResult(addBase(extra = 2, x = 1))
+    observeInlineResult(counter)
+    observeInlineResult(foo())
+    checkInlineResult(
+        "5050", "16", "hi a!", "hi b?", "106",
+        "115", "103", "3", "OK"
+    )
+}
+
+private class ConstructorProjectionItem
+
+private fun projectedConstructors(type: KClass<in ConstructorProjectionItem>): Collection<KFunction<Any>> =
+    type.constructors
+
+private fun caseKClassNonNullUpperBound() {
+    val projected: KClass<in ConstructorProjectionItem> = ConstructorProjectionItem::class
+    println(projectedConstructors(projected).size)
+}
+
+open class FactoryBase {
+    private var inheritedCount = 0
+    fun inherited(step: Int = 2): Int { inheritedCount += step; return inheritedCount }
+}
+object Factories : FactoryBase() {
+    private var count = 10
+    fun next(step: Int = 1): Int { count += step; return count }
+}
+object Initializer {
+    private var value = 7
+    val initial = importedRead()
+    fun read(): Int = value
+}
+fun Factories?.readNullable(): Int = nextValue()
+fun Factories?.readInherited(): Int = inheritedValue()
+fun String.readImported(): Int = nextValue(3)
+class Reader { fun read(): Int = nextValue(2) }
+fun shadow(): Int { val nextValue: () -> Int = { 99 }; return nextValue() }
+private fun caseImportedSingletonReceivers() {
+    val nullable: Factories? = null
+    println(nullable.readNullable())
+    println(nullable.readInherited())
+    println(Factories.readNullable())
+    println(Factories.readInherited())
+    println("receiver".readImported())
+    println(Reader().read())
+    println(nullable?.next())
+    println(Factories.next())
+    println(shadow())
+    println(Initializer.initial)
+}
+
+typealias Count = Int
+typealias Numbers<T> = List<T>
+var ownedAliasTop: Count = 2
+class Box(var value: Count) { fun add(n: Count): Count = value + n }
+fun twice(n: Count): Count = n * 2
+private fun caseOwnedM11AliasesAndCallableReflection() {
+    println(Box::class.simpleName); println(Box::class.qualifiedName)
+    val b = Box(20); println(b::class.isInstance(b))
+    val f = ::twice; println(f.name); println(f(21)); println(f.call(3))
+    val bound = b::add; println(bound(4)); println(bound.parameters.size)
+    val p = Box::value; println(p.name); println(p.get(b)); p.set(b, 30)
+    val bp = b::value; println(bp.get()); bp.set(40); println(b.value)
+    val t = ::ownedAliasTop; println(t.get()); t.set(5); println(ownedAliasTop)
+    val ctor = ::Box; println(ctor(7).value)
+    val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
+    println(Int::class.simpleName); println(Box::class.java.name)
+}
+
+@JvmInline value class V(val value: Int)
+inline fun <reified T> test(value: Any?): Boolean = value is T
+inline fun <reified T> ownedM15Cast(value: Any?): T = value as T
+inline fun <reified T> ownedM15Safe(value: Any?): T? = value as? T
+inline fun <reified T: Any> klass(): kotlin.reflect.KClass<T> = T::class
+inline fun <reified T> array(n: Int): Array<T?> = arrayOfNulls<T>(n)
+inline fun <reified U> ownedM15Forward(value: Any?): Boolean = test<U>(value)
+inline fun <reified U> arrayTest(value: Any?): Boolean = test<Array<U>>(value)
+inline fun <reified T: Number> ownedM15Bounded(value: Any?): T = value as T
+private fun caseOwnedM15ReifiedOperationsAndForwarding() {
+    println(test<Int>(21)); println(test<String>(21)); println(test<Int?>(null)); println(test<Int>(null))
+    println(ownedM15Cast<Int>(21)); println(ownedM15Safe<Int>("wrong")); println(ownedM15Safe<String>("text"))
+    println(klass<Int>().simpleName); println(klass<Int>().java.name); println(klass<String>().java.name)
+    val a = array<String>(2); a[1] = "item"; println(a.size); println(a[1]); println(a.javaClass.name)
+    println(array<Int>(1).javaClass.name); println(ownedM15Forward<String>("yes"))
+    println(arrayTest<String>(arrayOf("yes"))); println(arrayTest<String>(arrayOf(1)))
+    println(test<V>(V(7))); println(ownedM15Cast<V>(V(8))); println(ownedM15Bounded<Int>(9))
+    try { ownedM15Cast<String>(21) } catch (e: ClassCastException) { println("cast") }
+}
+
+inline fun <reified T> predicate(): (Any?) -> Boolean = { it is T }
+inline fun <reified T> caster(): (Any?) -> T? = { it as? T }
+inline fun <reified T: Any> token(): () -> String = { T::class.java.name }
+inline fun <reified T> factory(): (Int) -> Array<T?> = { arrayOfNulls<T>(it) }
+inline fun <reified T> unsafe(): (Any?) -> T = { it as T }
+inline fun <reified T: Number> ownedM15ArrayBounded(n: Int): Array<T?> = arrayOfNulls<T>(n)
+inline fun <reified T> ownedM15Nested(): () -> ((Any?) -> Boolean) = { predicate<T>() }
+inline fun <reified T> arrays(): (Any?) -> Boolean = predicate<Array<T>>()
+private fun caseOwnedM15EscapingReifiedClosures() {
+    val p = predicate<Int>(); println(p(1)); println(p("wrong")); println(p(null))
+    val nullable = predicate<String?>(); println(nullable(null)); println(nullable("yes")); println(nullable(1))
+    val c = caster<Int>(); println(c(7)); println(c("wrong"))
+    println(token<Int>()()); println(factory<String>()(2).javaClass.name)
+    try { unsafe<String>()(null) } catch (e: NullPointerException) { println("null cast") }
+    try { unsafe<String>()(1) } catch (e: ClassCastException) { println("bad cast") }
+    println(ownedM15ArrayBounded<Int>(1).javaClass.name)
+    println(ownedM15Nested<String>()()("yes")); println(arrays<Int>()(arrayOf(1))); println(arrays<Int>()(arrayOf("wrong")))
+}
+
+@JvmInline value class OwnedM16V(val value: Int)
+inline fun <reified T> cast(v: Any?): T = v as T
+inline fun <reified T> safe(v: Any?): T? = v as? T
+inline fun <reified T> ownedM16Identity(v: T): T = v
+inline fun <reified T> defaulted(v: T, n: Int = 2): T = v
+inline fun <reified T> forward(): (Any?) -> T = ::cast
+inline fun <reified T> T.token(): String = T::class.java.name
+class Holder(val n: Int) { inline fun <reified T> same(v: T): T = v }
+var evaluations = 0
+fun owner(): Holder { evaluations++; return Holder(evaluations) }
+private fun caseOwnedM16ReifiedReferencesSpecializeAndEscape() {
+    val text: (Any?) -> String = ::cast; println(text("yes"))
+    val number: (Int) -> Int = ::ownedM16Identity; println(number(21))
+    val nullable: (Any?) -> String? = ::cast; println(nullable(null))
+    val safe: (Any?) -> Int? = ::safe; println(safe("wrong")); println(safe(42))
+    val v: (Any?) -> OwnedM16V = ::cast; println(v(OwnedM16V(8)).value)
+    val a: (Any?) -> Array<String> = ::cast; println(a(arrayOf("item"))[0])
+    val member: (String) -> String = owner()::same; println(member("bound")); println(evaluations)
+    val unbound: (Holder, Int) -> Int = Holder::same; println(unbound(Holder(1), 7))
+    val ext: (String) -> String = String::token; println(ext("value"))
+    val bound: () -> String = "value"::token; println(bound())
+    val default: (String) -> String = ::defaulted; println(default("default")); println(default is kotlin.reflect.KFunction<*>)
+    val unit: () -> Unit = "value"::token; unit(); println(unit is kotlin.reflect.KFunction<*>)
+    println(forward<String>()("escaped")); println(forward<Int?>()(null))
+    try { text(null) } catch (e: NullPointerException) { println("null") }
+    try { text(1) } catch (e: ClassCastException) { println("cast") }
+    println((text as kotlin.reflect.KFunction<*>).name); println((text as kotlin.reflect.KFunction<*>).isInline)
+}
+
+interface Probe {
+    val initial: Boolean
+    val name: String
+    fun matches(v: Any?): Boolean
+    fun cast(v: Any?): Any?
+    fun safe(v: Any?): Any?
+    fun array(n: Int): Array<out Any?>
+    fun nested(): (Any?) -> Boolean
+}
+inline fun <reified T> probe(seed: Any?): Probe = object: Probe {
+    override val initial = seed is T
+    override val name: String get() = T::class.java.name
+    override fun matches(v: Any?): Boolean = v is T
+    override fun cast(v: Any?): Any? = v as T
+    override fun safe(v: Any?): Any? = v as? T
+    override fun array(n: Int): Array<out Any?> = arrayOfNulls<T>(n)
+    override fun nested(): (Any?) -> Boolean = { it is T }
+}
+interface OwnedM16ProbeBox<T> { fun get(): T; fun matches(v: Any?): Boolean }
+inline fun <reified T> ownedM16ProbeBox(value: T): OwnedM16ProbeBox<T> = object: OwnedM16ProbeBox<T> {
+    override fun get(): T = value
+    override fun matches(v: Any?): Boolean = v is T
+}
+private fun caseOwnedM16AnonymousObjectsCaptureRuntimeTypes() {
+    val a = probe<Int>(1); val b = probe<String?>(null)
+    println(a.javaClass == probe<Int>(2).javaClass)
+    println(a.initial); println(b.initial); println(a.name); println(b.name)
+    println(a.matches(2)); println(a.matches("wrong")); println(a.matches(null)); println(b.matches(null))
+    println(a.cast(7)); println(a.safe("wrong")); println(b.cast(null))
+    println(a.array(2).javaClass.name); println(b.array(1).javaClass.name)
+    println(a.nested()(1)); println(b.nested()(null))
+    try { a.cast(null) } catch (e: NullPointerException) { println("null") }
+    try { a.cast("wrong") } catch (e: ClassCastException) { println("cast") }
+    val x = ownedM16ProbeBox(9); val y = ownedM16ProbeBox("text"); println(x.get()); println(y.get()); println(x.matches("wrong")); println(y.matches("yes"))
+}
+
+private fun caseOwnedM16GenericCaptureLayoutAndNestedObjects() {
+    val a = ownedM16GenericBox(1); val b = ownedM16GenericBox("text"); println(a.get()); println(b.get())
+    val x = mutableBox(2); val y = mutableBox("before")
+    x.set(7); y.set("after"); println(x.get()); println(y.get()); println(x.matches(7)); println(y.matches(null))
+    val p = nested<Int, String?>(); println(p.first(1)); println(p.second(null)); println(p.first("wrong"))
+    val inner = OwnedM16GenericOuter(4).Inner()
+    val f: (Int) -> Int = inner::add; println(f(3))
+    println(memberReference<Int, String>()("wrong")); println(memberReference<String, String>()("yes")); println(memberReference<String?, String?>()(null))
+}
+interface OwnedM16GenericBox<T> { fun get(): T }
+inline fun <reified T> ownedM16GenericBox(value: T): OwnedM16GenericBox<T> = object: OwnedM16GenericBox<T> { override fun get(): T = value }
+interface Mutable<T> { fun get(): T; fun set(value: T); fun matches(v: Any?): Boolean }
+inline fun <reified T> mutableBox(value: T): Mutable<T> {
+    var current = value
+    return object: Mutable<T> {
+        override fun get(): T = current
+        override fun set(value: T) { current = value }
+        override fun matches(v: Any?): Boolean = v is T
+    }
+}
+interface Dual { fun first(v: Any?): Boolean; fun second(v: Any?): Boolean }
+inline fun <reified A, reified B> nested(): Dual {
+    val outer = object: Dual {
+        override fun first(v: Any?): Boolean = v is A
+        override fun second(v: Any?): Boolean {
+            val inner = object { fun test(): Boolean = v is B }
+            return inner.test()
+        }
+    }
+    return outer
+}
+inline fun <reified A, reified B> memberReference(): (B) -> Boolean {
+    val target = object { inline fun <reified C> matches(v: C): Boolean = v is A }
+    return target::matches
+}
+class OwnedM16GenericOuter(val value: Int) {
+    inner class Inner { inline fun <reified T> add(n: T): Int = if (n is Int) value + n else 0 }
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -51,4 +331,24 @@ fun main() {
     caseNestedInlineAlso()
     println("[overloaded_generic_receiver_builder]")
     caseOverloadedGenericReceiverBuilder()
+    println("[closeable_use_control_flow]")
+    caseCloseableUseControlFlow()
+    println("[local_function_default_arguments]")
+    caseLocalFunctionDefaultArguments()
+    println("[kclass_non_null_upper_bound]")
+    caseKClassNonNullUpperBound()
+    println("[imported_singleton_receivers]")
+    caseImportedSingletonReceivers()
+    println("[owned_m11_aliases_and_callable_reflection]")
+    caseOwnedM11AliasesAndCallableReflection()
+    println("[owned_m15_reified_operations_and_forwarding]")
+    caseOwnedM15ReifiedOperationsAndForwarding()
+    println("[owned_m15_escaping_reified_closures]")
+    caseOwnedM15EscapingReifiedClosures()
+    println("[owned_m16_reified_references_specialize_and_escape]")
+    caseOwnedM16ReifiedReferencesSpecializeAndEscape()
+    println("[owned_m16_anonymous_objects_capture_runtime_types]")
+    caseOwnedM16AnonymousObjectsCaptureRuntimeTypes()
+    println("[owned_m16_generic_capture_layout_and_nested_objects]")
+    caseOwnedM16GenericCaptureLayoutAndNestedObjects()
 }
