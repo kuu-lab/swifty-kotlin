@@ -123,10 +123,7 @@ extension CallTypeChecker {
             return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
         if memberName == knownNames.getOrElse {
-            return isListReceiver || isMapReceiver
-        }
-        if memberName == knownNames.elementAtOrElse {
-            return isListReceiver
+            return isMapReceiver
         }
         if memberName == knownNames.minus {
             return isMapReceiver || isListReceiver || isSetReceiver
@@ -305,8 +302,6 @@ extension CallTypeChecker {
             return (isMapReceiver || isListReceiver || isSetReceiver) && argCount == 1
         case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed, knownNames.scan, knownNames.scanIndexed, knownNames.runningFold, knownNames.runningFoldIndexed:
             return argCount == 2
-        case knownNames.slice:
-            return argCount == 1
         case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
             return argCount == 1
         case knownNames.windowed:

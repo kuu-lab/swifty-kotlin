@@ -3,6 +3,7 @@ import kotlin.enumValueOf
 import kotlin.enumValueOf as namedEnumValue
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
+import kotlin.enums.enumEntries as reifiedEntries
 
 // A source declaration named like the stdlib class must keep its own constructor.
 class ArrayList(val value: Int)
@@ -14,6 +15,11 @@ private fun caseUserArrayListConstructor() {
 enum class Color { RED, GREEN, BLUE }
 
 private inline fun <reified T : Enum<T>> reifiedValue(name: String): T = namedEnumValue<T>(name)
+
+private enum class CapturedEntriesEmpty
+
+private inline fun <reified T : Enum<T>> capturedEntries(): () -> EnumEntries<T> =
+    { reifiedEntries<T>() }
 
 private fun caseEnumValueOfAndValues() {
     println(enumValueOf<Color>(name = "GREEN").name)
@@ -27,6 +33,10 @@ private fun caseEnumValueOfAndValues() {
     println(values.size)
     println(values.get(0))
     println(values.get(1))
+    val entries = capturedEntries<Color>()()
+    println(entries[1].name)
+    println(entries === Color.entries)
+    println(capturedEntries<CapturedEntriesEmpty>()() === CapturedEntriesEmpty.entries)
 }
 
 private val initializationEvents = mutableListOf<String>()
