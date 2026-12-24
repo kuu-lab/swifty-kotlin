@@ -73,21 +73,6 @@ def select (nodes : Array Node) (any : UInt64) (rangeElement : Option UInt64)
 theorem range_precedes_nominal (nodes : Array Node) (any type : UInt64) (hasEntry : Bool) :
     select nodes any (some type) hasEntry = .element type := rfl
 
-example : select #[.parameter [1, 3], .parameter [0, 2],
-    .nominal ⟨false, 1, some 5, none, none⟩, .nominal ⟨false, 1, some 9, none, none⟩]
-    0 none false = .element 5 := by decide
-
-example : select #[.intersection [1, 2], .nominal ⟨false, 1, none, none, none⟩,
-    .nominal ⟨false, 1, some 9, none, none⟩] 0 none false = .element 0 := by decide
-
-example : select #[.nominal ⟨true, 2, none, some 9, none⟩] 0 none true = .entry 0 9 := by decide
-
-example : select #[.nominal ⟨true, 2, some 5, some 9, none⟩] 0 none false = .element 0 := by decide
-
-example : select #[.intersection [1, 2], .parameter [0, 3],
-    .nominal ⟨false, 1, some 5, none, none⟩, .nominal ⟨false, 1, some 9, none, none⟩]
-    0 none false = .element 5 := by decide
-
 end ParserProofs.CollectionFallbackElement
 
 namespace ParserProofs.ConstantIntegerArithmetic

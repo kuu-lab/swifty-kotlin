@@ -155,12 +155,16 @@ struct BuiltinTypeNames {
     }
 }
 
-func runFrontendSyntaxPhases(_ context: CompilationContext) throws {
-    try LoadSourcesPhase().run(context)
-    try LexPhase().run(context)
-    try ParsePhase().run(context)
-    try BuildASTPhase().run(context)
-    context.stdlibSemaSnapshot?.restoreSyntax(in: context)
+func runFrontendSyntaxPhases(_ context: CompilationContext, timing: PhaseTimer? = nil) throws {
+    try withSubPhaseTiming("LoadSources", timer: timing) { try LoadSourcesPhase().run(context) }
+    try withSubPhaseTiming("Lex", timer: timing) { try LexPhase().run(context) }
+    try withSubPhaseTiming("Parse", timer: timing) { try ParsePhase().run(context) }
+    try withSubPhaseTiming("BuildAST", timer: timing) { try BuildASTPhase().run(context) }
+    if let snapshot = context.stdlibSemaSnapshot {
+        withSubPhaseTiming("restoreSnapshotSyntax", timer: timing) {
+            snapshot.restoreSyntax(in: context)
+        }
+    }
 }
 
 public enum FrontendContinuationPolicy: Sendable {
@@ -611,10 +615,6 @@ package struct MavenCoordinate: Hashable, Sendable, CustomStringConvertible {
 package enum MavenVersion {
     package static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
         LeanParser.compareMavenVersions(encode(lhs), encode(rhs))
-    }
-
-    package static func isNewer(_ lhs: String, than rhs: String) -> Bool {
-        compare(lhs, rhs) == .orderedDescending
     }
 
     static func encode(_ version: String) -> [UInt64] {

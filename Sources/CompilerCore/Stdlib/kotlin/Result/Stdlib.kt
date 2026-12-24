@@ -52,9 +52,9 @@ public class Result<out T> {
         if (isSuccess) getOrNull()?.hashCode() ?: 0
         else exceptionOrNull()?.hashCode() ?: 0
 
-    public inline fun <R> fold(successTransform: (T) -> R, failureTransform: (Throwable) -> R): R {
+    public inline fun <R> fold(onSuccess: (T) -> R, onFailure: (Throwable) -> R): R {
         val exception = exceptionOrNull()
-        return if (exception == null) successTransform(getOrThrow()) else failureTransform(exception)
+        return if (exception == null) onSuccess(getOrThrow()) else onFailure(exception)
     }
 
     public inline fun onSuccess(action: (T) -> Unit): Result<T> {
