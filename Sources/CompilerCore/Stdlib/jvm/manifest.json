@@ -11,6 +11,7 @@
     "kotlin/Function.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
+    "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
@@ -1000,6 +1001,20 @@
     {
       "path": "kotlin/collections/UnsignedArrayReductions.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/unsigned-array-reductions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/signed-array-indexed-filters.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/UnsignedArrayIndexedFilters.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-indexed-filters.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
       "commonSource": true

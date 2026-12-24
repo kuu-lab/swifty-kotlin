@@ -5733,6 +5733,14 @@ private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
     println(uintArrayOf(1u, 2u).min())
 }
 
+private fun primitiveArrayIndexedFilterNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).filterIndexed { index, element ->
+        if (element == 4) return "$index:$element"
+        true
+    }
+    return "miss"
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 private fun unsignedArrayDropLastWhile() {
     val visits = mutableListOf<UInt>()
@@ -6101,6 +6109,8 @@ fun main() {
     caseBundledUnsignedInfixCompareTo()
     println("[bundled_unsigned_member]")
     caseBundledUnsignedMemberCompareToAndUIntArrayMax()
+    println("[primitive_array_indexed_filter_inline_return]")
+    println(primitiveArrayIndexedFilterNonLocalReturn())
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
     println("[primitive_array_quantifier_inline_return]")
