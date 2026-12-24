@@ -23,7 +23,8 @@ struct DelegatePropertyKIRTests {
                 inputs: [path],
                 moduleName: "LazyDelegateExec",
                 emit: .executable,
-                outputPath: outputPath
+                outputPath: outputPath,
+                includeStdlib: true
             )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -53,7 +54,8 @@ struct DelegatePropertyKIRTests {
                 inputs: [path],
                 moduleName: "NotNullTrapExec",
                 emit: .executable,
-                outputPath: outputPath
+                outputPath: outputPath,
+                includeStdlib: true
             )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
