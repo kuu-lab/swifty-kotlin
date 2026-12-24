@@ -492,6 +492,73 @@ private fun caseArrayWithIndex() {
     }
 }
 
+fun sum(values: IntArray): Int { var total = 0; for (value in values) { total += value }; return total }
+private fun caseOwnedPrimitiveAndReferenceArraysExecute() {
+    val values = intArrayOf(2, 3, 4)
+    values[1] = 8
+    values[2] += 1
+    println(values.size)
+    println(sum(values))
+    val zero = LongArray(2)
+    zero[0] = 9L
+    println(zero[0] + zero[1])
+    val words = arrayOf("one", "two")
+    words[1] = "three"
+    for (word in words) { println(word) }
+    val nullable = arrayOfNulls<String>(2)
+    nullable[0] = "ok"
+    println(nullable[0])
+    println(nullable[1])
+    val nested = arrayOf(intArrayOf(6))
+    println(nested[0][0])
+    println(booleanArrayOf(true, false)[1])
+    println(doubleArrayOf(1.5, 2.5)[0])
+}
+
+private fun caseOwnedCollectionsAndIterationExecute() {
+    val values = mutableListOf(2, 3, 4)
+    values.add(5)
+    values[0] = 10
+    println(values.size)
+    println(values.removeAt(1))
+    var sum = 0
+    for (value in values) { if (value == 4) continue; sum += value }
+    println(sum)
+    val view: List<Int> = values
+    println(view[1])
+    val names = setOf("a", "b", "a")
+    println(names.size)
+    for (name in names) { println(name) }
+    val counts = mutableMapOf<String, Int>()
+    counts["answer"] = 42
+    println(counts["answer"]!!)
+    println(counts["absent"])
+    println(counts.containsKey("answer"))
+    for (key in counts.keys) { println(key) }
+    val initial = mapOf("a" to 1, "b" to 2)
+    println(initial["b"])
+    println(emptyList<String>().isEmpty())
+}
+
+private fun caseOwnedCollectionHigherOrderOperationsAndArrayInitializers() {
+    var total = 0
+    val mapped = listOf(1, 2, 3).map { it * 2 }.filter { it > 2 }
+    mapped.forEach { value -> if (value == 4) return@forEach; total += value }
+    println(total)
+    println(mapped.fold(10) { sum, value -> sum + value })
+    val values = IntArray(3) { index -> index + 1 }
+    println(values.fold(0) { sum, value -> sum + value })
+    val words = Array<String>(2) { index -> if (index == 0) "first" else "second" }
+    words.forEach { println(it) }
+    val emit: (String) -> Unit = { println(it) }
+    words.forEach(emit)
+    val action: () -> Unit = { println("unit") }
+    action()
+    val square: (Int) -> Int = { it * it }
+    val squared = values.map(square)
+    println(squared[2])
+}
+
 fun main() {
     println("[PrecompiledMapSequenceJoin]")
     casePrecompiledMapSequenceJoin()
@@ -557,4 +624,10 @@ fun main() {
     caseIntArraySliceArrayBoundaries()
     println("[array_with_index]")
     caseArrayWithIndex()
+    println("[owned_primitive_and_reference_arrays_execute]")
+    caseOwnedPrimitiveAndReferenceArraysExecute()
+    println("[owned_collections_and_iteration_execute]")
+    caseOwnedCollectionsAndIterationExecute()
+    println("[owned_collection_higher_order_operations_and_array_initializers]")
+    caseOwnedCollectionHigherOrderOperationsAndArrayInitializers()
 }

@@ -333,7 +333,6 @@ struct StdlibSurfaceSpecTests {
     @Test func testCollectionHOFSpecContainsV1Surface() {
         let expected: Set<SpecKey> = [
             list("forEach", 1),
-            list("maxOfOrNull", 1),
 
             // Map and Set HOFs are source-backed and intentionally have no
             // runtime surface-spec entries.
@@ -364,7 +363,6 @@ struct StdlibSurfaceSpecTests {
             sequence("maxOrNull", 0),
             sequence("indexOfFirst", 1),
             sequence("min", 0),
-            sequence("onEach", 1),
             sequence("onEachIndexed", 1),
             sequence("mapIndexed", 1),
             sequence("filterIndexed", 1),

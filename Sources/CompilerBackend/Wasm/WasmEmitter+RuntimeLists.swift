@@ -240,6 +240,9 @@ extension WasmRuntimeHelpers {
         reg("kotlin.collections.MutableList", slot: 4)
         method(4, 1, "__kk_wasm_mutable_list_set_storage", arity: 3)
         method(4, 2, "__kk_wasm_mutable_list_add_storage", arity: 2)
+        method(4, 3, "__kk_wasm_mutable_list_add_at_storage", arity: 3)
+        method(4, 6, "__kk_wasm_mutable_list_remove_at_storage", arity: 2)
+        method(4, 8, "__kk_wasm_mutable_list_clear_storage", arity: 1)
     }
 
     static func emitIterableItableRegistration(
@@ -422,30 +425,296 @@ extension WasmRuntimeHelpers {
         code.i64Store(offset: 0)
     }
 
-    static func emitMutableListAddBody(
+    static func emitMutableListAddAllBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         argumentCount: Int
+    ) {
+        let iterator = argumentCount, snapshot = iterator + 1, element = snapshot + 1
+        let incoming = element + 1, oldCount = incoming + 1, newCount = oldCount + 1
+        let target = newCount + 1, grown = target + 1
+        func returnIfThrown() {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        func rejectReadOnly() {
+            emitEffectiveListReadOnly(&code)
+            code.i64Truthy()
+            code.openIf()
+            emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+            code.globalSet(ctx.thrownGlobal)
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        func copy(_ destination: Int, after localCount: Int? = nil, from source: Int, count: Int) {
+            code.localGet(destination)
+            if let localCount {
+                code.localGet(localCount)
+                code.i64Const(8)
+                code.op(WasmOpcode.i64Mul)
+                code.op(WasmOpcode.i64Add)
+            }
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(source)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(count)
+            code.i64Const(8)
+            code.op(WasmOpcode.i64Mul)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.truncSatPrefix)
+            code.u(WasmOpcode.memoryCopySubopcode)
+            code.u(0)
+            code.u(0)
+        }
+
+        rejectReadOnly()
+        emitViewMutationGuard(&code, ctx: ctx)
+        // Obtain the complete source snapshot before touching the receiver.
+        // This preserves self-add, aliases, and Iterator exceptions.
+        // An existing sublist must be checked before its iterator captures
+        // the window; its stored count/epoch alone does not identify staleness.
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_view_check", 1)
+        code.op(WasmOpcode.drop)
+        returnIfThrown()
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
+        code.localSet(iterator)
+        returnIfThrown()
+        code.i64Const(0)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.i64Const(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+        code.localSet(snapshot)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(iterator)
+        emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+        code.localSet(element)
+        returnIfThrown()
+        code.localGet(element)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        code.localGet(iterator)
+        emitHelperCall(&code, ctx: ctx, "kk_iterator_next", 1)
+        code.localSet(element)
+        returnIfThrown()
+        code.localGet(snapshot)
+        code.localGet(element)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_mutable_list_add_storage", 2)
+        code.op(WasmOpcode.drop)
+        code.br(0)
+        code.end()
+        code.end()
+        rejectReadOnly()
+        emitLoadAt(&code, baseLocal: snapshot, byteOffset: L.listCountOffset)
+        code.localSet(incoming)
+        // JVM ArrayList increments its structural version on every completed
+        // addAll call, including an empty source that returns false.
+        emitBumpModCount(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.localGet(incoming)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+        code.localTee(oldCount)
+        code.localGet(incoming)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(newCount)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
+        code.localTee(target)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(0)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: target, byteOffset: L.metaOffset)
+        code.end()
+        code.localGet(newCount)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.localGet(newCount)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.localSet(grown)
+        copy(grown, from: target, count: oldCount)
+        code.localGet(grown)
+        code.localSet(target)
+        emitStoreAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset, valueLocal: target)
+        code.end()
+        emitLoadAt(&code, baseLocal: snapshot, byteOffset: L.listArrayOffset)
+        code.localSet(snapshot)
+        copy(target, after: oldCount, from: snapshot, count: incoming)
+        emitStoreAt(&code, baseLocal: 0, byteOffset: L.listCountOffset, valueLocal: newCount)
+        code.i64Const(1)
+    }
+
+    static func emitMutableListRemoveAtBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        let count = argumentCount, address = count + 1, removed = address + 1, tailBytes = removed + 1
+        emitEffectiveListReadOnly(&code)
+        code.i64Truthy()
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+        code.localSet(count)
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(1)
+        code.localGet(count)
+        code.op(WasmOpcode.i64GeS)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitViewMutationGuard(&code, ctx: ctx)
+
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
+        code.localGet(1)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(address)
+        emitLoadAt(&code, baseLocal: address, byteOffset: 0)
+        code.localSet(removed)
+        code.localGet(count)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.localTee(count)
+        code.localGet(1)
+        code.op(WasmOpcode.i64Sub)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.localSet(tailBytes)
+
+        emitAddress(&code, baseLocal: address, byteOffset: 0)
+        emitAddress(&code, baseLocal: address, byteOffset: 8)
+        code.localGet(tailBytes)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryCopySubopcode)
+        code.u(0)
+        code.u(0)
+        code.localGet(address)
+        code.localGet(tailBytes)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Const(0)
+        code.i64Store(offset: 0)
+        emitStoreAt(&code, baseLocal: 0, byteOffset: L.listCountOffset, valueLocal: count)
+        emitBumpModCount(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.localGet(removed)
+    }
+
+    static func emitMutableListClearBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitEffectiveListReadOnly(&code)
+        code.i64Truthy()
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitViewMutationGuard(&code, ctx: ctx)
+
+        let count = argumentCount
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+        code.localTee(count)
+        code.i64Truthy()
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(0)
+        code.localGet(count)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryFillSubopcode)
+        code.u(0)
+        emitStoreAtConst(&code, baseLocal: 0, byteOffset: L.listCountOffset, value: 0)
+        emitBumpModCount(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.end()
+        code.i64Const(0)
+    }
+
+    static func emitMutableListAddBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int,
+        indexed: Bool = false
     ) {
         let countLocal = argumentCount
         let arrLocal = argumentCount + 1
         let capLocal = argumentCount + 2
         let newArrLocal = argumentCount + 3
         let iLocal = argumentCount + 4
-        emitViewMutationGuard(&code, ctx: ctx)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64And)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64Ne)
+        if indexed {
+            emitEffectiveListReadOnly(&code)
+            code.i64Truthy()
+        } else {
+            emitViewMutationGuard(&code, ctx: ctx)
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64And)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64Ne)
+        }
         code.openIf()
-        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
         code.globalSet(ctx.thrownGlobal)
         code.i64Const(0)
         code.op(WasmOpcode.return)
         code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localSet(countLocal)
+        if indexed {
+            code.localGet(1)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.localGet(1)
+            code.localGet(countLocal)
+            code.op(WasmOpcode.i64GtS)
+            code.op(WasmOpcode.i32Or)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Index: ")
+            code.localGet(1)
+            code.i64Const(14)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitLiteralString(&code, ctx: ctx, ", Size: ")
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            code.localGet(countLocal)
+            code.i64Const(14)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new_message", 1)
+            code.globalSet(ctx.thrownGlobal)
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+            emitViewMutationGuard(&code, ctx: ctx)
+        }
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
         code.localSet(arrLocal)
         // A null backing pointer means capacity 0 — the grow path below
@@ -508,14 +777,41 @@ extension WasmRuntimeHelpers {
         code.localSet(arrLocal)
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset, valueLocal: newArrLocal)
         code.end()
-        code.localGet(arrLocal)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(countLocal)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
-        code.localGet(1)
+        if indexed {
+            code.localGet(arrLocal)
+            code.localGet(1)
+            code.i64Const(8)
+            code.op(WasmOpcode.i64Mul)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(iLocal)
+            code.localGet(1)
+            code.localGet(countLocal)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            emitAddress(&code, baseLocal: iLocal, byteOffset: 8)
+            emitAddress(&code, baseLocal: iLocal, byteOffset: 0)
+            code.localGet(countLocal)
+            code.localGet(1)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(8)
+            code.op(WasmOpcode.i64Mul)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.truncSatPrefix)
+            code.u(WasmOpcode.memoryCopySubopcode)
+            code.u(0)
+            code.u(0)
+            code.end()
+            emitAddress(&code, baseLocal: iLocal, byteOffset: 0)
+        } else {
+            code.localGet(arrLocal)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(countLocal)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+        }
+        code.localGet(indexed ? 2 : 1)
         code.i64Store(offset: 0)
         code.localGet(countLocal)
         code.i64Const(1)
@@ -523,7 +819,7 @@ extension WasmRuntimeHelpers {
         code.localSet(countLocal)
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.listCountOffset, valueLocal: countLocal)
         emitBumpModCount(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
-        code.i64Const(1)
+        code.i64Const(indexed ? 0 : 1)
     }
 
     /// `(list) -> List`: snapshot copy — new backing array with capacity =

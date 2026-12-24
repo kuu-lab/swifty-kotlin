@@ -6,6 +6,109 @@ import Testing
 
 extension WasmCodegenTests {
     @Test
+    func specializesReifiedEnumValuesWithoutInvalidWasmTemplateCalls() throws {
+        let source = """
+        enum class Entry { ZERO, ONE }
+        enum class Other { FIRST, SECOND, THIRD }
+        inline fun <reified T : Enum<T>> entriesFromTemplate(): Array<T> = enumValues<T>()
+        inline fun <reified T : Enum<T>> nestedTemplate(): Array<T> = entriesFromTemplate<T>()
+        fun main(): Int = entriesFromTemplate<Entry>().size + nestedTemplate<Other>().size
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-reified-enum-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmReifiedEnum", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            _ = context.sourceManager.addFile(path: "/wasm-enum-test/kotlin/EnumValues.kt", contents: Data("""
+                package kotlin
+                public inline fun <reified T : Enum<T>> enumValues(): Array<T> = null!!
+                """.utf8), origin: .bundledStdlib)
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let wasm = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let script = """
+            import { WASI } from "node:wasi";
+            import fs from "node:fs";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            console.log(instance.exports.main().toString());
+            """
+            if let run = try runUnderNode(Array(wasm), script: script) {
+                #expect(run.status == 0, Comment(rawValue: run.stderr))
+                #expect(run.stdout == "5\n")
+            }
+        }
+    }
+
+    @Test
+    func materializesFreshValuesForCapturedReifiedEnumTokens() throws {
+        let source = """
+        enum class Entry { ZERO, ONE }
+        enum class Other { FIRST, SECOND, THIRD }
+        inline fun <reified T : Enum<T>> capture(): () -> Array<T> = { enumValues<T>() }
+        fun first(): () -> Array<Entry> = capture<Entry>()
+        fun other(): () -> Array<Other> = capture<Other>()
+        fun main(): Int {
+            val firstToken = first()
+            val otherToken = other()
+            val firstValues: Array<out Any> = firstToken()
+            val otherValues: Array<out Any> = otherToken()
+            var observed = firstValues.size + otherValues.size
+            if (firstValues !== firstToken()) observed += 8
+            if (firstValues[1] is Entry) observed += 16
+            if (otherValues[1] is Other) observed += 32
+            return observed
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-captured-enum-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmCapturedEnum", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            _ = context.sourceManager.addFile(path: "/wasm-enum-test/kotlin/EnumValues.kt", contents: Data("""
+                package kotlin
+                public inline fun <reified T : Enum<T>> enumValues(): Array<T> = null!!
+                """.utf8), origin: .bundledStdlib)
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let wasm = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let script = """
+            import { WASI } from "node:wasi";
+            import fs from "node:fs";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            console.log(instance.exports.main().toString());
+            """
+            if let run = try runUnderNode(Array(wasm), script: script) {
+                #expect(run.status == 0, Comment(rawValue: run.stderr))
+                #expect(run.stdout == "61\n")
+            }
+        }
+    }
+
+    @Test
     func memberThunkSelectsHelperAndChecksArity() {
         let symbols = SymbolTable()
         let context = WasmModuleContext(
@@ -482,6 +585,83 @@ extension WasmCodegenTests {
                 package kotlin
                 @KsSymbolName("kk_array_of")
                 public external fun <T> arrayOf(vararg elements: T): Array<T>
+                """.utf8), origin: .bundledStdlib
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let script = """
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            import { WASI } from "node:wasi";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            assert.equal(instance.exports.main(), 1n);
+            """
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let result = try #require(try runUnderNode(Array(bytes), script: script))
+            #expect(result.status == 0, "\(result.stderr)")
+        }
+    }
+
+    @Test
+    func flattensMultiSpreadArgumentsWithOpaqueElements() throws {
+        guard nodePath() != nil else { return }
+        let source = """
+        enum class Entry { RED, BLUE }
+        class Item
+        fun <T> hold(vararg values: T): Array<out T> = values
+        fun main(): Int {
+            val item = Item()
+            val left: Array<Any?> = arrayOf(item, null)
+            val empty = arrayOf<Any?>()
+            val choices = Entry.values()
+            val erased: Array<out Any?> = choices
+            val out = hold<Any?>(*empty, *left, "gap", *choices, *empty, *choices)
+            if (out.size != 7 || out[0] !== item || out[1] != null || out[2] != "gap") return 0
+            if (out[4] !== erased[1] || out[6] !== out[4]) return 0
+            left[0] = "changed"
+            if (out[0] !== item || hold(*empty, *empty).size != 0) return 0
+
+            // The same ABI also accepts the compiler's packed List storage.
+            val list = arrayOf("a", "b").toList()
+            val packed = spreadConcatProbe(arrayOf(-1, list, 1, "c"), 2)
+            if (packed.size != 3 || packed[0] != "a" || packed[1] != "b" || packed[2] != "c") return 0
+            // A valid, unmodified nested view must copy its shifted span, not the root list.
+            val base = arrayOf("before", "a", "b", "c", "after").toList()
+            val view = listViewProbe(listViewProbe(base, 1, 4), 1, 3)
+            if (view.size != 2 || view[0] != "b" || view[1] != "c") return 0
+            val cropped = spreadConcatProbe(arrayOf(1, "first", -1, view, 1, "last"), 3)
+            return if (cropped.size == 4 && cropped[0] == "first" && cropped[1] == "b" &&
+                cropped[2] == "c" && cropped[3] == "last") 1 else 0
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-vararg-multispread-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmVarargMultiSpread", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            _ = context.sourceManager.addFile(
+                path: "/wasm-vararg-test/kotlin/ArrayPacking.kt", contents: Data("""
+                package kotlin
+                @KsSymbolName("kk_array_of")
+                public external fun <T> arrayOf(vararg elements: T): Array<T>
+                @KsSymbolName("__kk_array_toList")
+                public external fun <T> Array<T>.toList(): List<T>
+                @KsSymbolName("kk_list_subList")
+                public external fun <T> listViewProbe(base: List<T>, fromIndex: Int, toIndex: Int): List<T>
+                @KsSymbolName("kk_vararg_spread_concat")
+                public external fun spreadConcatProbe(pairs: Array<Any?>, count: Int): Array<Any?>
                 """.utf8), origin: .bundledStdlib
             )
             try runToLowering(context)

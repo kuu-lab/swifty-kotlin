@@ -465,6 +465,10 @@ extension OverloadResolver {
               // Bound singleton dispatch can choose a different inherited
               // default owner than the explicit receiver used by the key.
               call.boundObjectDispatchReceiverCandidates.isEmpty,
+              // Nested resolution must contribute its reads to the outer memo
+              // instead of starting an independent recording or skipping reads.
+              !ctx.symbols.isRecordingOverloadReads,
+              ctx.types.symbolTable == nil || ctx.types.symbolTable === ctx.symbols,
               let cache = cacheContext
         else {
             return resolveCallUncached(
@@ -480,6 +484,10 @@ extension OverloadResolver {
             )
         }
         cache.prepareCallResolution(in: ctx)
+        // Start before key construction: obtaining lazy signatures/default
+        // owners can itself allocate captures. Never replay a call that
+        // allocated a fresh identity, even if the final result erased it.
+        let captureCount = ctx.types.captureAllocationCount
         let defaultArgumentOwners = Dictionary(uniqueKeysWithValues: Set(candidates).compactMap { candidate in
             let inheritedOwner = implicitReceiverType.flatMap {
                 ctx.symbols.inheritedDefaultsOwner(for: candidate, receiver: ctx.types.makeNonNullable($0))
@@ -495,29 +503,37 @@ extension OverloadResolver {
             ctx: ctx,
             defaultArgumentOwners: defaultArgumentOwners
         )
-        if let cached = cache.cachedCallResolution(for: key) {
+        if captureCount == ctx.types.captureAllocationCount,
+           let cached = cache.cachedCallResolution(for: key, ctx: ctx),
+           captureCount == ctx.types.captureAllocationCount
+        {
             cache.recordCallResolutionHit()
+            ctx.types.attribution?.increment(.overloadMemoHits)
             return cached
         }
         cache.recordCallResolutionMiss()
-        let result = resolveCallUncached(
-            candidates: candidates,
-            call: call,
-            expectedType: expectedType,
-            implicitReceiverType: implicitReceiverType,
-            candidateArgumentTypes: [:],
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
-            preferInferredArguments: preferInferredArguments,
-            resultIsDiscarded: false,
-            ctx: ctx
-        )
-        if key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
+        ctx.types.attribution?.increment(.overloadMemoMisses)
+        let (result, reads) = ctx.symbols.collectOverloadReads {
+            resolveCallUncached(
+                candidates: candidates,
+                call: call,
+                expectedType: expectedType,
+                implicitReceiverType: implicitReceiverType,
+                candidateArgumentTypes: [:],
+                preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+                preferInferredArguments: preferInferredArguments,
+                resultIsDiscarded: false,
+                ctx: ctx
+            )
+        }
+        if captureCount == ctx.types.captureAllocationCount,
+           key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
            key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion,
            key.nominalGenericMetadataVersion == ctx.types.nominalGenericMetadataVersion,
            key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion,
            key.bindingDependencyVersions == ctx.symbols.overloadBindingVersions(for: key.bindingDependencySymbols)
         {
-            cache.cacheCallResolution(result, for: key)
+            cache.cacheCallResolution(result, for: key, reads: reads, ctx: ctx)
         }
         return result
     }
@@ -1954,6 +1970,18 @@ extension OverloadResolver {
             )
         }
 
+        if let actualReceiver = candidateImplicitReceiverType,
+           let instantiatedReceiverType,
+           !typeVarBySymbol.isEmpty,
+           !isNominalMemberFunction(candidate, typeSystem: ctx.types)
+               || ctx.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+           !matchesNestedInvariantReceiverProjections(
+               actualReceiver, instantiatedReceiverType: instantiatedReceiverType, typeSystem: ctx.types
+           )
+        {
+            return .rejected
+        }
+
         return .viable(ViableCandidate(
             symbol: candidate,
             signature: signature,
@@ -2207,6 +2235,70 @@ extension OverloadResolver {
         return typeSystem.make(.classType(typeSystem.classType(
             for: actual.classSymbol, arguments: arguments, nullability: actual.nullability
         )))
+    }
+
+    // Receiver capture is shallow. Within an invariant slot, the resolved
+    // nested types must remain equivalent, not just have equal readable
+    // bounds after decomposing the type variables.
+    private func matchesNestedInvariantReceiverProjections(
+        _ receiver: TypeID,
+        instantiatedReceiverType: TypeID,
+        typeSystem: TypeSystem
+    ) -> Bool {
+        guard case let .classType(actual) = typeSystem.kind(of: receiver),
+              case let .classType(instantiated) = typeSystem.kind(of: instantiatedReceiverType),
+              let actualArgs = typeSystem.liftedNominalSupertypeArgs(from: actual, to: instantiated.classSymbol)
+        else { return true }
+
+        let declaredVariances = typeSystem.allTypeParameterVariances(for: instantiated.classSymbol)
+        let instantiatedArgs = typeSystem.allTypeArguments(for: instantiated)
+        for (index, (actualArg, instantiatedArg)) in zip(actualArgs, instantiatedArgs).enumerated() {
+            guard declaredVariances.indices.contains(index), declaredVariances[index] == .invariant,
+                  case let .invariant(actualType) = actualArg,
+                  case let .invariant(instantiatedType) = instantiatedArg,
+                  actualType != instantiatedType,
+                  containsUseSiteProjection(in: [actualType, instantiatedType], typeSystem: typeSystem)
+            else { continue }
+
+            if !typeSystem.isSubtype(actualType, instantiatedType)
+                || !typeSystem.isSubtype(instantiatedType, actualType)
+            {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func containsUseSiteProjection(in roots: [TypeID], typeSystem: TypeSystem) -> Bool {
+        var pending = roots
+        var visited: Set<TypeID> = []
+        while let next = pending.popLast() {
+            guard visited.insert(next).inserted else { continue }
+            switch typeSystem.kind(of: next) {
+            case let .classType(classType):
+                for argument in typeSystem.allTypeArguments(for: classType) {
+                    switch argument {
+                    case let .invariant(type):
+                        pending.append(type)
+                    case .in, .out, .star:
+                        return true
+                    }
+                }
+            case let .functionType(function):
+                pending.append(contentsOf: function.contextReceivers)
+                pending.append(contentsOf: function.params)
+                pending.append(contentsOf: function.throws)
+                if let receiver = function.receiver { pending.append(receiver) }
+                pending.append(function.returnType)
+            case let .intersection(parts):
+                pending.append(contentsOf: parts)
+            case let .kClassType(kClassType):
+                pending.append(kClassType.argument)
+            default:
+                continue
+            }
+        }
+        return false
     }
 
     private func receiverBoundMatches(
