@@ -1063,6 +1063,7 @@ package struct KnownCompilerNames {
         // AtomicArray and AtomicNativePtr use ordinary Kotlin member and
         // extension lookup; no importless migration candidate is needed.
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
             [kotlin, kotlinConcurrent, atomicArrayName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
         ])
