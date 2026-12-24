@@ -139,7 +139,7 @@ sema	^CompilerCoreKIRLoweringTests\.InlineTypeSubstitutionTests/
 sema	^CompilerCoreKIRLoweringTests\.IteratorBridgePlanTests/
 sema	^CompilerCoreKIRLoweringTests\.ObjectSuperConstructorLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.ReifiedCallTokenPlanKIRTests/
-sema	^CompilerCoreKIRLoweringTests\.(SequenceProvenanceFactsParityTests|CollectionRewriteStateTests)/
+sema	^CompilerCoreKIRLoweringTests\.(SequenceProvenanceFactsTests|CollectionRewriteStateTests)/
 sema	^CompilerCoreKIRLoweringTests\.BuildKIRRegressionTests/testBuildKIRKeepsCustomRangeToCallInIntRangeForLoop
 sema	^CompilerCoreKIRLoweringTests\.BuildKIRRegressionTests/testIndexedBuiltinCompoundOperationsEmitPlannedCalls
 sema	^CompilerCoreKIRLoweringTests\.CallableInvokeABILeanTests/

@@ -156,6 +156,51 @@ kswiftk_append_debug_info_flags() {
     esac
 }
 
+# Prefer lld for ELF linking on Linux when available (opt out via
+# KSWIFTK_USE_LLD=0). Official Swift Linux toolchains bundle usr/bin/ld.lld; if
+# only a versioned system lld-N binary is installed, pass its path via --ld-path.
+kswiftk_append_linux_linker_flags() {
+    local -n __flags_array="$1"
+    local mode="${2:-build}"
+    shift 2 || true
+    [[ "$mode" == "build" ]] || return 0
+    [[ "${KSWIFTK_HOST_OS:-$(uname -s)}" == "Linux" ]] || return 0
+    [[ "${KSWIFTK_USE_LLD:-1}" != "0" ]] || return 0
+
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            -use-ld|-use-ld=*|--ld-path|--ld-path=*|-fuse-ld=*)
+                return 0
+                ;;
+        esac
+    done
+
+    if command -v ld.lld >/dev/null 2>&1; then
+        __flags_array+=(-Xswiftc -use-ld=lld)
+        return 0
+    fi
+
+    local dir candidate name ver best_ver=-1 best_path=""
+    local IFS=':'
+    for dir in $PATH; do
+        [[ -n "$dir" && -d "$dir" ]] || continue
+        for candidate in "$dir"/ld.lld-*; do
+            [[ -f "$candidate" && -x "$candidate" ]] || continue
+            name="${candidate##*/}"
+            ver="${name#ld.lld-}"
+            [[ "$ver" =~ ^[0-9]+$ ]] || continue
+            if (( 10#$ver > best_ver )); then
+                best_ver=$((10#$ver))
+                best_path="$candidate"
+            fi
+        done
+    done
+    if [[ -n "$best_path" ]]; then
+        __flags_array+=(-Xswiftc -use-ld=lld -Xswiftc "--ld-path=$best_path")
+    fi
+}
+
 # Append the shared --build-system flag (from SWIFT_BUILD_SYSTEM) to the named
 # bash array when set. build_swift_tests.sh, swift_test.sh, and
 # shard_swift_tests.sh must all select the same build system so swiftbuild's

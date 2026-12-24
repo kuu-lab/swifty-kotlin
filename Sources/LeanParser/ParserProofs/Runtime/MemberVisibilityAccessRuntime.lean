@@ -1,4 +1,4 @@
-import ParserProofs.ProtectedAccess
+import ParserProofs.ClassMemberLookupPlans
 
 namespace ParserProofs.Runtime.PrivateInternalAccess
 

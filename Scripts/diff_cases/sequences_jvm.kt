@@ -22,6 +22,31 @@ private fun case_sequence_builder_lexical_scope() {
     println(value)
 }
 
+private fun case_sequence_lazy_windows() {
+    var sourceReads = 0
+    var selectors = 0
+    val input = sequenceOf(1, 2, 2, 3, 4, 5).onEach { sourceReads++ }
+    val selected = input.drop(1).take(4).distinctBy { selectors++; it % 2 }
+    println("$sourceReads/$selectors")
+    println(selected.toList())
+    println("$sourceReads/$selectors")
+    println(selected.toList())
+    println("$sourceReads/$selectors")
+    println(input.takeWhile { it < 3 }.toList())
+    println(input.dropWhile { it < 3 }.toList())
+    println(input.distinct().toList())
+    println(input.chunked(4).toList())
+    println(input.chunked(4) { it.sum() }.toList())
+    println(input.windowed(size = 3, step = 2, partialWindows = true).toList())
+    println(input.windowed(size = 2) { it.joinToString(":") }.take(2).toList())
+    println(input.zip(sequenceOf("a", "b")).toList())
+    println(input.zip(sequenceOf("a", "b")) { v, s -> "$s$v" }.toList())
+    println(input.zipWithNext().take(2).toList())
+    println(input.zipWithNext { v, w -> w - v }.take(2).toList())
+    try { input.windowed(size = 0); println("unexpected") } catch (_: IllegalArgumentException) { println("invalid-window") }
+    try { input.take(-1); println("unexpected") } catch (_: IllegalArgumentException) { println("invalid-count") }
+}
+
 private fun case_sequence_chunked_windowed_invalid_size() {
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
@@ -517,6 +542,51 @@ private fun case_sequence_sumby() {
     println(emptySequence<Int>().sumBy { 5 })
 }
 
+private fun escapeSequenceAggregate(input: Sequence<Int>, kind: Int): String {
+    when (kind) {
+        0 -> input.any { return "any" }
+        1 -> input.all { return "all" }
+        2 -> input.none { return "none" }
+        3 -> input.first { return "first" }
+        4 -> input.fold(1) { _, _ -> return "fold" }
+        5 -> input.forEach { return "forEach" }
+        else -> input.indexOfLast { return "indexOfLast" }
+    }
+    return "unexpected"
+}
+
+private fun case_sequence_inline_aggregates() {
+    val events = mutableListOf<Int>()
+    val numbers = sequenceOf(1, 2, 3, 4).onEach { events.add(it) }
+    println(numbers.any { it == 2 })
+    println(events.toList())
+    events.clear()
+    println(numbers.all { it < 3 })
+    println(events.toList())
+    events.clear()
+    println(numbers.none { it == 2 })
+    println(events.toList())
+    println(numbers.count { it % 2 == 0 })
+    println(numbers.first { it > 2 })
+    println(numbers.firstOrNull { it > 4 })
+    println(numbers.lastOrNull { it % 2 == 1 })
+    println(numbers.indexOfFirst { it > 2 })
+    println(numbers.indexOfLast { it % 2 == 0 })
+    println(numbers.partition { it % 2 == 0 })
+    println(numbers.groupBy { it % 2 })
+    println(numbers.groupBy({ it % 2 }, { "n$it" }))
+    println(numbers.associate { Pair(it % 2, "n$it") })
+    println(numbers.associateBy { it % 2 })
+    println(numbers.associateBy({ it % 2 }, { "n$it" }))
+    println(numbers.associateWith { "n$it" })
+    println(numbers.fold("") { left, right -> "$left$right" })
+    println(numbers.sumBy { it + 1 })
+    println(numbers.sumByDouble { it.toDouble() })
+    try { emptySequence<Int>().first { true }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-first") }
+    for (kind in 0..6) println(escapeSequenceAggregate(numbers, kind))
+}
+
 private fun case_sequence_take() {
     println(sequenceOf(1, 2, 3, 4).take(2).toList())
     println(sequenceOf(1, 2).take(5).toList())
@@ -767,6 +837,8 @@ fun main() {
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
     case_sequence_builder_lexical_scope()
+    println("[sequence_lazy_windows]")
+    case_sequence_lazy_windows()
     println("[sequence_chunked_windowed_invalid_size]")
     case_sequence_chunked_windowed_invalid_size()
     println("[sequence_chunked_windowed_transform]")
@@ -815,6 +887,8 @@ fun main() {
     case_sequence_sum()
     println("[sequence_sumby]")
     case_sequence_sumby()
+    println("[sequence_inline_aggregates]")
+    case_sequence_inline_aggregates()
     println("[sequence_take]")
     case_sequence_take()
     println("[sequence_take_drop_negative]")
