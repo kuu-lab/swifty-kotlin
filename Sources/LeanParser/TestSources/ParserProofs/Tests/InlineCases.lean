@@ -1,4 +1,45 @@
+import ParserProofs.ObjectAccessorScan
+import ParserProofs.Runtime.InlineAccessorBodyBoundary
 import ParserProofs.InlineAnalysis
+import ParserProofs.InlineLowering
+import ParserProofs.Runtime.InlineLoweringRuntime
+import Batteries.Tactic.OpenPrivate
+
+section
+
+/- Original module: InlineAccessorBodyBoundary. -/
+
+namespace ParserProofs.Tests
+
+open ParserProofs.InlineAccessorBodyBoundary
+
+example : find [1, 5, 0, 6, 8, 0, 9, 2, 5, 0, 6, 7] = 8 := by decide
+example : find [1, 5, 6, 21, 0, 22, 5, 7, 6, 23, 7] = 1 := by decide
+example : find [1, 5, 6, 21, 0, 22, 5, 7, 6, 23, 8] = 1 := by decide
+example : find [1, 5, 6, 21, 0, 22, 5, 7, 6, 23] = 0 := by decide
+example : find [0, 24, 1, 5, 6, 8, 0, 9, 2, 5, 0, 6, 7] = 9 := by decide
+example : find [0, 24, 2, 5, 0, 6, 8, 0, 9] = 0 := by decide
+example : find [0, 5, 1, 5, 6, 8, 0, 9, 6, 2, 5, 0, 6, 7] = 10 := by decide
+example : find [2, 5, 0, 5, 0, 6, 6, 7] = 1 := by decide
+example : find [2, 5, 0, 5, 0, 6, 7] = 0 := by decide
+example : find [1, 5, 6, 0] = 0 := by decide
+
+example : ParserProofs.Runtime.InlineAccessorBodyBoundary.findFast
+    #[1, 5, 0, 6, 8, 0, 9, 2, 5, 0, 6, 7] = 8 := by native_decide
+example : ParserProofs.Runtime.InlineAccessorBodyBoundary.findFast
+    #[2, 5, 22, 23, 6, 21, 0, 7] = 1 := by native_decide
+example : ParserProofs.Runtime.InlineAccessorBodyBoundary.findFast
+    #[2, 5, 22, 6, 21, 7] = 1 := by native_decide
+example : ParserProofs.Runtime.InlineAccessorBodyBoundary.findFast
+    #[2, 5, 0, 5, 0, 6, 7] = 0 := by native_decide
+
+end ParserProofs.Tests
+
+end
+
+section
+
+/- Original module: InlineAnalysisCases. -/
 
 section
 set_option warningAsError true
@@ -320,5 +361,133 @@ example : (Id.run ((collectM #[] row).run #[]) == ([], #[])) = true := by native
 
 end ParserProofs.Tests.InlineMetadataDependencies
 end
+
+end
+
+end
+
+section
+
+/- Original module: InlineCopyTargetTypeUpdate. -/
+
+namespace ParserProofs.Tests.InlineCopyTargetTypeUpdate
+
+open ParserProofs.InlineCopyTargetTypeUpdate
+
+private def input (placeholder sourceUnit returnMatch targetExists targetTyped targetMatchesSource : Bool) : Input :=
+  { isUnitPlaceholder := placeholder, sourceIsUnit := sourceUnit,
+    sourceMatchesInlineReturn := returnMatch, targetHasExpression := targetExists,
+    targetHasType := targetTyped,
+    targetTypeMatchesSource := targetMatchesSource }
+
+#guard decide (input true true true false false false) == .keep
+#guard decide (input true false false false false false) == .rebindTarget
+#guard decide (input true false false true false false) == .setTargetType
+#guard decide (input true false false true true false) == .rebindTarget
+#guard decide (input true false false true true true) == .rebindTarget
+#guard decide (input false false true false false false) == .rebindTarget
+#guard decide (input false false true true false false) == .setTargetType
+#guard decide (input false false true true true false) == .rebindTarget
+#guard decide (input false false true true true true) == .keep
+#guard decide (input false false false false false false) == .keep
+
+#guard (ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run
+  (input true true true false false false)).decision == 0
+#guard (ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run
+  (input true false false true false false)).decision == 1
+#guard (ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run
+  (input true false false false false false)).decision == 2
+
+end ParserProofs.Tests.InlineCopyTargetTypeUpdate
+
+end
+
+section
+
+/- Original module: InlineLoweringExamples. -/
+
+namespace ParserProofs.Tests.InlineLoweringExamples
+
+open ParserProofs.InlineExprAliasResolution
+
+example : resolve #[1, 2] 0 = 1 := by
+  decide +kernel
+
+-- A long acyclic chain ends at its terminal successor.
+example : resolve #[1, 2, 3, 4, 5, 6, 7, 8, 9] 0 = 8 := by
+  decide +kernel
+
+-- A two-node cycle first revisits whichever node started the walk.
+example : resolve #[1, 0] 0 = 0 := by
+  decide +kernel
+
+example : resolve #[1, 0] 1 = 1 := by
+  decide +kernel
+
+-- A tail enters a three-node cycle, whose first repeated member is the entry.
+example : resolve #[1, 2, 3, 1, 4] 0 = 1 := by
+  decide +kernel
+
+example : resolve #[1, 2, 3, 1, 4] 2 = 2 := by
+  decide +kernel
+
+-- Guarded calls keep their local exception slot. A terminal rethrow,
+-- even in nested cleanup, must be routed to the enclosing caller.
+example :
+    routeScan [.beginGuard, .callUnprotected, .beginGuard, .rethrow, .endGuard,
+      .virtualUnprotected, .endGuard, .callUnprotected] 0 =
+      [.pass, .pass, .pass, .routeRethrow, .pass, .pass, .pass, .routeCall] := by
+  decide +kernel
+
+end ParserProofs.Tests.InlineLoweringExamples
+
+namespace ParserProofs.Tests.InlinePrimitiveInvokeResultsWire
+
+open ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI
+
+private def absent : UInt64 := 0xffffffffffffffff
+
+#guard (run ⟨#[]⟩).valid == 1
+#guard (run ⟨#[0]⟩).valid == 0
+#guard (run ⟨#[5, 0, 0, absent, absent]⟩).valid == 0
+#guard (run ⟨#[0, absent, 0, absent, absent]⟩).valid == 0
+#guard (run ⟨#[0, 11, absent, absent, 42, 3, 12, 11, absent, absent]⟩).words == #[12, 42]
+#guard (run ⟨#[3, 12, absent, absent, 42, 4, 12, absent, absent, absent]⟩).words.isEmpty
+
+end ParserProofs.Tests.InlinePrimitiveInvokeResultsWire
+
+end
+
+section
+
+/- Original module: InlineParameterRebinding. -/
+
+namespace ParserProofs.Tests.InlineParameterRebinding
+
+open ParserProofs.InlineParameterRebinding
+open private recordWrite overwrite from ParserProofs.InlineLowering
+
+private def chain (length : Nat) : ExprMap := Id.run do
+  let mut edges : ExprMap := {}
+  for i in [:length] do
+    edges := edges.insert (i + 1).toUInt64 i.toUInt64
+  return edges
+
+example : copySource (chain 17) 16 16 = 0 ∧ copySource (chain 17) 17 16 = 1 := by
+  simp [chain, copySource, List.range', Std.HashMap.getElem_insert]
+
+example : (scan #[.symbolRef 0 20, .copy 1 0, .copy 0 1]).contains 20 = false := by
+  simp [scan, storageSymbols, step, copySource, recordWrite]
+
+example : (scan #[.symbolRef 0 20, .copy 1 0, .label, .copy 0 1]).contains 20 = true := by
+  simp [scan, storageSymbols, step, copySource, recordWrite]
+
+example : (scan #[.symbolRef 0 20, .copy 1 0, .write 1, .copy 0 1]).contains 20 = true := by
+  simp [scan, storageSymbols, step, copySource, recordWrite, overwrite]
+
+example : (scan #[.symbolRef 0 20, .symbolRef 0 21]).contains 21 = true := by
+  simp [scan, storageSymbols, step, recordWrite, overwrite]
+
+end ParserProofs.Tests.InlineParameterRebinding
 
 end
