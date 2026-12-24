@@ -58,32 +58,12 @@ struct TopLevelStringCallableReferenceExecutionTests {
     }
 
     @Test
-    func reducedReproMatchesKotlinWithFreshStdlibArtifactO0() throws {
-        try runReducedRepro(allowDefaultStdlibLibrary: true, optLevel: .O0)
-    }
-
-    @Test
-    func reducedReproMatchesKotlinWithFreshStdlibArtifactO2() throws {
-        try runReducedRepro(allowDefaultStdlibLibrary: true, optLevel: .O2)
-    }
-
-    @Test
     func overloadedOriginalMatchesKotlinWithSourceStdlibO0() throws {
         try runOverloadedOriginal(allowDefaultStdlibLibrary: false, optLevel: .O0)
     }
 
-    @Test
-    func overloadedOriginalMatchesKotlinWithFreshStdlibArtifactO0() throws {
-        try runOverloadedOriginal(allowDefaultStdlibLibrary: true, optLevel: .O0)
-    }
-
-    @Test
-    func overloadedOriginalMatchesKotlinWithFreshStdlibArtifactO2() throws {
-        try runOverloadedOriginal(allowDefaultStdlibLibrary: true, optLevel: .O2)
-    }
-
     // Source-injected O2 fails LLVM verification for a plain hello fixture too
-    // (KUU-2241), so this suite covers O2 through the fresh stdlib artifact.
+    // (KUU-2241); the ordinary artifact-backed O0/O2 cases live in calls_generics.kt.
     private func runReducedRepro(
         allowDefaultStdlibLibrary: Bool,
         optLevel: OptimizationLevel
