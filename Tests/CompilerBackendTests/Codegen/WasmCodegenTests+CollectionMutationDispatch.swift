@@ -147,12 +147,15 @@ extension WasmCodegenTests {
             register(source, "kotlin.collections.Iterable", [(0, 1)])
             register(iteratorObject, "kotlin.collections.Iterator", [(0, 2), (1, 3)])
             let thrown = arena.appendExpr(.unit)
-            let arguments = index >= 13 ? [source, int(1)] : [source]
+            let indexParam = SymbolID(rawValue: 104)
+            let indexExpr = arena.appendExpr(.symbolRef(indexParam))
+            if index >= 13 { body.append(.constValue(result: indexExpr, value: .symbolRef(indexParam))) }
+            let arguments = index >= 13 ? [source, indexExpr] : [source]
             let result = call("__kk_wasm_iterable_" + name, arguments, &body, thrown: thrown)
             body.append(.storeGlobal(value: thrown, symbol: lastError))
             body.append(.returnValue(result))
             function(Int32(10 + index), "probe\(index)",
-                     [stageParam, sizeParam].map { KIRParameter(symbol: $0, type: type) }, body)
+                     ([stageParam, sizeParam] + (index >= 13 ? [indexParam] : [])).map { KIRParameter(symbol: $0, type: type) }, body)
         }
         for (index, global) in (counts + [firstError, lastError]).enumerated() {
             let value = arena.appendExpr(.unit)
@@ -160,6 +163,14 @@ extension WasmCodegenTests {
                 .loadGlobal(result: value, symbol: global), .returnValue(value),
             ])
         }
+        let errorArg = arena.appendExpr(.symbolRef(parameter.symbol))
+        var messageBody: [KIRInstruction] = [.constValue(result: errorArg, value: .symbolRef(parameter.symbol))]
+        let message = call("__kk_throwable_message", [errorArg], &messageBody)
+        messageBody.append(.returnValue(message))
+        function(60, "throwableMessage", [parameter], messageBody)
+        function(61, "boundsErrorType", [], [
+            .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.IndexOutOfBoundsException"))),
+        ])
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -183,7 +194,9 @@ extension WasmCodegenTests {
             if (mode >= 3 && mode <= 6) cases.push([4, 3]);
             for (const [stage, size] of cases) {
                 const instance = await WebAssembly.instantiate(module);
-                const e = instance.exports, result = e["probe" + mode](BigInt(stage), BigInt(size));
+                const e = instance.exports, result = mode >= 13
+                    ? e["probe" + mode](BigInt(stage), BigInt(size), 1n)
+                    : e["probe" + mode](BigInt(stage), BigInt(size));
                 const counts = [0, 1, 2, 3].map(i => Number(e["state" + i]()));
                 const first = mode === 7 || mode === 8;
                 const single = mode === 11 || mode === 12;
@@ -218,11 +231,44 @@ extension WasmCodegenTests {
                 ++tested;
             }
         }
+        for (const mode of [13, 14]) {
+            for (const [index, stage, size, counts] of [
+                [-1n, 1n, 3n, [0n,0n,0n]], [-17n, 0n, 3n, [0n,0n,0n]],
+                [-2147483648n, 2n, 0n, [0n,0n,0n]], [0n, 0n, 0n, [1n,1n,0n]],
+                [3n, 0n, 3n, [1n,4n,3n]], [2147483647n, 0n, 3n, [1n,4n,3n]],
+            ]) {
+                const e = (await WebAssembly.instantiate(module)).exports;
+                const result = e["probe" + mode](stage, size, index);
+                assert.deepEqual([e.state0(), e.state1(), e.state2()], counts);
+                assert.equal(e.state4(), 0n);
+                if (mode === 14) {
+                    assert.equal(result, -9223372036854775808n);
+                    assert.equal(e.state5(), 0n);
+                } else {
+                    assert.equal(result, 0n);
+                    assert.notEqual(e.state5(), 0n);
+                    const error = Number(e.state5()), view = new DataView(e.memory.buffer);
+                    assert.equal(view.getBigInt64(error - 16, true), e.boundsErrorType());
+                    const ptr = Number(e.throwableMessage(e.state5()));
+                    const data = Number(view.getBigInt64(ptr, true)), length = Number(view.getBigInt64(ptr + 16, true));
+                    assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)),
+                        "Collection doesn't contain element at index " + index + ".");
+                }
+                ++tested;
+            }
+            for (const [index, counts] of [[0n, [1n,1n,1n]], [2n, [1n,3n,3n]]]) {
+                const e = (await WebAssembly.instantiate(module)).exports;
+                assert.equal(e["probe" + mode](0n, 3n, index), 7n);
+                assert.equal(e.state5(), 0n);
+                assert.deepEqual([e.state0(), e.state1(), e.state2()], counts);
+                ++tested;
+            }
+        }
         console.log(tested + " scalar cases");
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "109 scalar cases\n")
+        #expect(output.stdout == "125 scalar cases\n")
     }
 
     @Test

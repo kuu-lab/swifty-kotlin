@@ -373,6 +373,30 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
         }
+        func emitMissingElement() {
+            if mode == .elementAtOrNull {
+                code.i64Const(L.nullSentinel)
+                code.op(WasmOpcode.return)
+            } else {
+                emitLiteralString(&code, ctx: ctx, "Collection doesn't contain element at index ")
+                code.localGet(1)
+                code.i64Const(14) // Int
+                emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+                emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+                emitLiteralString(&code, ctx: ctx, ".")
+                emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+                emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new_message")
+            }
+        }
+        if mode == .elementAt || mode == .elementAtOrNull {
+            // Negative indices resolve without touching the user's iterator.
+            code.localGet(1)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            emitMissingElement()
+            code.end()
+        }
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
         returnIfThrown()
@@ -560,16 +584,7 @@ extension WasmRuntimeHelpers {
             }
             code.localGet(acc)
         case .elementAt, .elementAtOrNull:
-            if mode == .elementAtOrNull {
-                code.i64Const(L.nullSentinel)
-            } else {
-                emitLiteralString(
-                    &code, ctx: ctx,
-                    "Index out of bounds for collection iteration."
-                )
-                emitThrow(&code, ctx: ctx,
-                          ctorName: "__kk_index_out_of_bounds_exception_new_message")
-            }
+            emitMissingElement()
         default:
             code.localGet(acc)
         }
