@@ -642,7 +642,6 @@ extension CallLowerer {
             let firstNotNullOfOrNullName = interner.intern("firstNotNullOfOrNull")
             let firstName = interner.intern("first")
             let firstOrNullName = interner.intern("firstOrNull")
-            let lastName = interner.intern("last")
             let countName = interner.intern("count")
             switch internedMemberName {
             case mapName:
@@ -684,7 +683,7 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_elementAt")
             case interner.intern("elementAtOrNull"):
                 return interner.intern("kk_sequence_elementAtOrNull")
-            case interner.intern("any"):
+            case interner.intern("any") where hofArity == 0:
                 return interner.intern("kk_sequence_any")
             case interner.intern("none"):
                 return interner.intern("kk_sequence_none")
@@ -712,8 +711,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_first")
             case firstOrNullName:
                 return interner.intern("kk_sequence_firstOrNull")
-            case lastName:
-                return interner.intern("kk_sequence_last")
             case interner.intern("lastOrNull"):
                 return interner.intern("kk_sequence_lastOrNull")
             case countName:
