@@ -539,13 +539,23 @@ extension LeanParser {
 }
 
 package func encodeWasmCodeSectionWithLean(_ bodies: [[UInt8]?]) -> [UInt8]? {
-    let lengths: [UInt64] = bodies.map { body in
-        body.map { UInt64($0.count) } ?? UInt64.max
+    var lengths: [UInt64] = []
+    lengths.reserveCapacity(bodies.count)
+    var payloadCount = 0
+    for body in bodies {
+        lengths.append(body.map { UInt64($0.count) } ?? UInt64.max)
+        payloadCount += body?.count ?? 0
     }
-    let payload = bodies.lazy.compactMap { $0 }.flatMap { $0 }
+    // Copy the already contiguous body buffers once into the transport
+    // payload, rather than flattening them byte by byte through a lazy view.
+    var payload: [UInt8] = []
+    payload.reserveCapacity(payloadCount)
+    for body in bodies {
+        if let body { payload.append(contentsOf: body) }
+    }
     // Each ULEB128 uses at most ten bytes. Missing bodies also need two default bytes.
     return LeanParser.wasmCodeDataSection(
-        10, words: lengths, payload: Array(payload), framingCapacity: 10 + 12 * bodies.count
+        10, words: lengths, payload: payload, framingCapacity: 10 + 12 * bodies.count
     )
 }
 
@@ -1536,25 +1546,12 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let runtimePackageRootPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_runtime_package_root_plan",
-        as: RuntimePackageRootPlan.self
-    )
-
-    private typealias RuntimePackageRootPlan = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
     static func runtimePackageRootPlan(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
-        guard let entry = runtimePackageRootPlanEntry, !input.isEmpty, outputCapacity > 0 else { return nil }
-        var output = [UInt64](repeating: UInt64.max, count: outputCapacity)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard !input.isEmpty, outputCapacity > 0,
+              let result = runScan(RuntimePackageRootSelectionInput(words: input)),
+              result.valid, result.plan.count <= outputCapacity
+        else { return nil }
+        return result.plan
     }
 }
 

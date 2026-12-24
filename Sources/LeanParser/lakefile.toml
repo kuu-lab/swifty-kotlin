@@ -1,5 +1,5 @@
 name = "leanParserProofs"
-defaultTargets = ["ParserProofs", "BackendProofs", "ParserProofsTests"]
+defaultTargets = ["ParserProofs", "BackendProofs", "SemaProofs", "KIRProofs", "ParserProofsTests"]
 [leanOptions]
 warningAsError = true
 
@@ -23,6 +23,16 @@ globs = ["ParserProofs.+"]
 name = "BackendProofs"
 roots = ["BackendProofs"]
 globs = ["BackendProofs.+"]
+
+[[lean_lib]]
+name = "SemaProofs"
+roots = ["SemaProofs"]
+globs = ["SemaProofs.+"]
+
+[[lean_lib]]
+name = "KIRProofs"
+roots = ["KIRProofs"]
+globs = ["KIRProofs.+"]
 
 # Keep the same import/module names under a separate source root.
 [[lean_lib]]
