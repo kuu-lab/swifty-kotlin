@@ -154,6 +154,7 @@ extension DataFlowSemaPhase {
             ]
             let ubyteOwner = kotlinPkg + [interner.intern("UByte")]
             let ushortOwner = kotlinPkg + [interner.intern("UShort")]
+            let uintOwner = kotlinPkg + [interner.intern("UInt")]
             for stub in unsignedConversionStubs {
                 if stub.receiver == types.ubyteType,
                    nativeSourceIndex.contains(owner: ubyteOwner, name: interner.intern(stub.name), arity: 0)
@@ -162,6 +163,11 @@ extension DataFlowSemaPhase {
                 }
                 if stub.receiver == types.ushortType,
                    nativeSourceIndex.contains(owner: ushortOwner, name: interner.intern(stub.name), arity: 0)
+                {
+                    continue
+                }
+                if stub.receiver == types.uintType,
+                   nativeSourceIndex.contains(owner: uintOwner, name: interner.intern(stub.name), arity: 0)
                 {
                     continue
                 }

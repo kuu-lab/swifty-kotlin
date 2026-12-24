@@ -75,3 +75,88 @@ struct UShortConversionSourceTests {
         }
     }
 }
+
+@Suite
+struct UIntConversionSourceTests {
+    private static let usage = """
+        fun UInt.toByteValue(): Byte = toByte()
+        fun UInt.toShortValue(): Short = toShort()
+        fun UInt.toIntValue(): Int = toInt()
+        fun UInt.toLongValue(): Long = toLong()
+        fun UInt.toFloatValue(): Float = toFloat()
+        fun UInt.toDoubleValue(): Double = toDouble()
+        fun UInt.toUByteValue(): UByte = toUByte()
+        fun UInt.toUShortValue(): UShort = toUShort()
+        fun UInt.toULongValue(): ULong = toULong()
+        """
+
+    @Test(arguments: [false, true])
+    func implicitUIntConversionsUseNativeSourceOnlyWhenPresent(bundled: Bool) throws {
+        try withTemporaryFile(contents: Self.usage) { path in
+            let context = makeCompilationContext(inputs: [path])
+            let bridgePath = "__bundled_native/UIntConversions.kt"
+            if bundled {
+                let sources = try BundledStdlib.collectBundledStdlibSources()
+                for name in ["__bundled_kotlin/internal/Annotations.kt", bridgePath] {
+                    let source = try #require(sources.first { $0.path == name })
+                    _ = context.sourceManager.addFile(
+                        path: source.path, contents: source.contents, origin: .bundledStdlib
+                    )
+                }
+            }
+            try runSema(context)
+            let sema = try #require(context.sema)
+            try assertUIntConversions(in: context) { id in
+                guard let symbol = sema.symbols.symbol(id) else { return false }
+                let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
+                return symbol.flags.contains(.synthetic) != bundled
+                    && sourcePath == (bundled ? bridgePath : nil)
+            }
+        }
+    }
+
+    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+    func implicitUIntConversionsKeepOrdinaryLinkedDeclaration(mode: NativeStdlibOwnershipMode) throws {
+        let context = try mode.context(for: Self.usage)
+        try assertUIntConversions(in: context) { id in mode.matchesOrigin(of: id, in: context) }
+    }
+
+    private func assertUIntConversions(in context: CompilationContext, matchesOrigin: (SymbolID) -> Bool) throws {
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        #expect(!context.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("kotlin.UInt")
+        })
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let calls = sema.bindings.callBindings.filter { expr, _ in
+            guard case .call = ast.arena.expr(expr) else { return false }
+            return isUserSourceExpr(expr, in: context)
+        }
+        #expect(calls.count == 9)
+        let cases = [
+            ("toByte", sema.types.byteType, "kk_uint_to_byte"),
+            ("toShort", sema.types.shortType, "kk_uint_to_short"),
+            ("toInt", sema.types.intType, "kk_uint_to_int"),
+            ("toLong", sema.types.longType, "kk_uint_to_long"),
+            ("toFloat", sema.types.floatType, "kk_uint_to_float"),
+            ("toDouble", sema.types.doubleType, "kk_uint_to_double"),
+            ("toUByte", sema.types.ubyteType, "kk_uint_to_ubyte"),
+            ("toUShort", sema.types.ushortType, "kk_uint_to_ushort"),
+            ("toULong", sema.types.ulongType, "kk_uint_to_ulong"),
+        ]
+        for (name, result, link) in cases {
+            let fqName = ["kotlin", name].map(context.interner.intern)
+            let overloads = sema.symbols.lookupAll(fqName: fqName).filter { id in
+                guard let signature = sema.symbols.functionSignature(for: id) else { return false }
+                return signature.receiverType == sema.types.uintType && signature.parameterTypes.isEmpty
+            }
+            let id = try #require(overloads.count == 1 ? overloads.first : nil, "UInt.\(name)")
+            let signature = try #require(sema.symbols.functionSignature(for: id))
+            #expect(calls.values.filter { $0.chosenCallee == id }.count == 1)
+            #expect(signature.returnType == result)
+            #expect(!signature.canThrow)
+            #expect(matchesOrigin(id))
+            #expect(sema.symbols.externalLinkName(for: id) == link)
+        }
+    }
+}
