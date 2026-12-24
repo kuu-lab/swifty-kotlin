@@ -53,22 +53,14 @@ extension LeanParser {
         }
     }
 
-    private typealias TypeArgumentSubstitution = @convention(c) (UnsafePointer<UInt8>?, Int) -> UInt8
-
-    private static let typeArgumentSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_type_argument_substitution_projection", as: TypeArgumentSubstitution.self
-    )
-
     static func typeArgumentSubstitutionProjection(_ chain: [UInt8]) -> TypeArgumentProjection {
-        guard let select = typeArgumentSubstitutionEntry else {
+        guard let result = runScan(TypeArgumentSubstitutionInput(bytes: chain)) else {
             preconditionFailure("Lean type argument substitution is unavailable")
         }
-        return chain.withUnsafeBufferPointer { tags in
-            guard let projection = TypeArgumentProjection(rawValue: select(tags.baseAddress, tags.count)) else {
-                preconditionFailure("Lean could not select a type argument projection")
-            }
-            return projection
+        guard let projection = TypeArgumentProjection(rawValue: result.projection) else {
+            preconditionFailure("Lean could not select a type argument projection")
         }
+        return projection
     }
 }
 
