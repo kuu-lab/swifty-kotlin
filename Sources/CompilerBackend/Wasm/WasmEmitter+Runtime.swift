@@ -512,6 +512,7 @@ enum WasmRuntimeHelpers {
     private static let fixedArityHelpers = [
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
+        "__kk_ktypeprojection_get_variance": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
@@ -1511,6 +1512,9 @@ enum WasmRuntimeHelpers {
         case "__kk_ktype_with_nullability":
             extraLocals = 2
             emitKTypeWithNullabilityBody(&code, ctx: ctx)
+        case "__kk_ktypeprojection_get_variance":
+            extraLocals = 1
+            emitKTypeProjectionVarianceBody(&code, ctx: ctx)
         case "__kk_ktype_component_descriptor":
             extraLocals = 0
             code.localGet(0)
@@ -1619,7 +1623,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 16, argumentCount: argumentCount)
         case "kk_enum_box_ordinal":
-            extraLocals = 1
+            extraLocals = 3
             emitEnumBoxOrdinalBody(&code, ctx: ctx)
         case "kk_enum_register_values":
             extraLocals = 1
