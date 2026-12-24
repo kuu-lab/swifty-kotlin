@@ -25,7 +25,8 @@ struct NativePlatformInfoExecutionTests {
             inputs: [fixture.path],
             moduleName: "NativePlatformInfo",
             emit: .executable,
-            outputPath: outputBase
+            outputPath: outputBase,
+            includeStdlib: true
         )
         #expect(
             context.options.target.arch == Self.expectedHostTargetArchitecture,
