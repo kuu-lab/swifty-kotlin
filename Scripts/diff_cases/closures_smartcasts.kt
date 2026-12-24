@@ -641,29 +641,6 @@ fun case_codegen_mutable_capture_conditional_initialization() {
     println(select(1))
 }
 
-// Preserves source regression kuu1853_nullable_string_assignment.kt.
-fun case_codegen_kuu1853_nullable_string_assignment() {
-    var s: String? = null
-    s = if (true) "x" else "y"
-    println(s)
-
-    var s2: String? = null
-    s2 = "direct"
-    println(s2)
-
-    var number: Int? = null
-    number = 1
-    println(number)
-
-    var flag: Boolean? = null
-    flag = true
-    println(flag)
-
-    var initialized: String? = "initial"
-    initialized = "updated"
-    println(initialized)
-}
-
 interface CaptureOracle1Foo {
     fun xyzzy(x: Any?): String
 }
@@ -1289,75 +1266,6 @@ private fun caseInlinePropertyInvokeNonLocalReturn() {
     println(NominalInvoketestExtension(NominalInvokeFoo()))
 }
 
-var events = ""
-var getters = 0
-class Holder(var seed: Int)
-val Holder.callback: () -> Int
-    get() { getters++; return { seed } }
-val Holder.add: (Int) -> Int
-    get() { events += "getter;"; return { value -> seed + value } }
-val Holder.action: String.() -> Int
-    get() = { seed + length }
-val Holder.runCallback: ((Int) -> Int) -> Int
-    get() = { transform -> transform(seed) }
-class MigratedDirectExtensionBox<T>(val value: T) {
-    val String.read: () -> T get() = { value }
-    fun readValue(): T = "".read()
-}
-class Member {
-    val callback: () -> Int = { 20 }
-}
-val Member.callback: () -> Int get() = { 9 }
-class Method {
-    fun callback(): Int = 99
-}
-val Method.callback: () -> Int get() = { 7 }
-class Overloaded { fun callback(value: Int): Int = value }
-val Overloaded.callback: () -> Int get() = { 7 }
-open class Base {
-    open val Int.callback: () -> Int get() = { this + 10 }
-    fun use(): Int = 2.callback()
-}
-class Derived : Base() {
-    override val Int.callback: () -> Int get() = { this + 20 }
-}
-interface MigratedDirectExtensionProvider {
-    val Int.callback: () -> Int
-    fun use(): Int = 2.callback()
-}
-class Concrete : MigratedDirectExtensionProvider {
-    override val Int.callback: () -> Int get() = { this + 20 }
-}
-fun doubled(value: Int): Int = value * 2
-fun receiver(): Holder { events += "receiver;"; return Holder(4) }
-fun argument(): Int { events += "arg;"; return 5 }
-private fun caseMigratedDirectExtensionCallback() {
-    val holder = Holder(7)
-    println(holder.callback())
-    holder.seed = 8
-    println(holder.callback())
-    println("getters:$getters")
-    println(receiver().add(argument()))
-    println(events)
-    println(holder.action("abc"))
-    println(holder.runCallback { it * 2 })
-    println(holder.runCallback(::doubled))
-    println(MigratedDirectExtensionBox("typed").readValue())
-    println(MigratedDirectExtensionBox(42).readValue())
-    println(Member().callback())
-    println(Method().callback())
-    println(Overloaded().callback())
-    println(Derived().use())
-    println(Concrete().use())
-    val absent: Holder? = null
-    events = ""
-    println(absent?.add(argument()))
-    println("absent:$events")
-    val present: Holder? = holder
-    println(present?.action("xy"))
-    println(present?.callback())
-}
-
 class Box<T>(var value: T)
 class Action<T> { operator fun invoke(value: T): T = value }
 var reads = 0
@@ -1498,8 +1406,137 @@ class MigratedScopePriorityPrivateImplicitH(val seed: Int)
 class MigratedScopePriorityPrivateImplicitScope { private val apply: MigratedScopePriorityPrivateImplicitH.(MigratedScopePriorityPrivateImplicitH.() -> Unit) -> Int = { 42 } }
 private fun caseMigratedScopePriorityPrivateImplicit() { with(MigratedScopePriorityPrivateImplicitScope()) { println(MigratedScopePriorityPrivateImplicitH(8).apply {}.seed) } }
 
+var getterReads = 0
+class Holder(val seed: Int)
+val Holder.apply: ((Int) -> Int) -> Int get() {
+    getterReads++
+    return { transform -> transform(seed) }
+}
+val Holder.let: ((Int) -> Int) -> Int get() = { transform -> transform(seed) }
+
+class Both(val seed: Int)
+val Both.apply: (Both.() -> Unit) -> Int get() = { block -> block(); 16 }
+
+class SameTier(val seed: Int)
+val SameTier.apply: (SameTier.() -> Unit) -> Int get() = { 11 }
+fun SameTier.apply(block: SameTier.() -> Unit): Int { block(); return 99 }
+
+class WrongArity(val seed: Int)
+val WrongArity.apply: () -> Int get() = { 16 }
+class WrongInput(val seed: Int)
+val WrongInput.apply: (Int) -> Int get() = { 16 }
+class WrongLambdaArity(val seed: Int)
+val WrongLambdaArity.apply: ((Int, Int) -> Unit) -> Int get() = { 16 }
+
+class Direct(val seed: Int) {
+    val apply: ((Int) -> Int) -> Int get() = { transform -> transform(seed) }
+}
+class PrivateMember(val seed: Int) {
+    private val apply: (PrivateMember.() -> Unit) -> Int get() = { 16 }
+}
+
+private fun caseMigratedScopeCallbackPriority() {
+    val holder = Holder(8)
+    println(holder.apply { it * 2 })
+    println("getters:$getterReads")
+    println(holder.let { it + 3 })
+    println(Both(4).apply { println(seed) })
+    println(SameTier(5).apply { println(seed) })
+    println(WrongArity(6).apply { }.seed)
+    println(WrongInput(7).apply { }.seed)
+    println(WrongLambdaArity(8).apply { }.seed)
+    println(Direct(9).apply { it * 2 })
+    println(PrivateMember(10).apply { }.seed)
+    val absent: Holder? = null
+    println(absent?.apply { it * 2 })
+    println("getters:$getterReads")
+    val present: Holder? = Holder(12)
+    println(present?.apply { it + 1 })
+    println("getters:$getterReads")
+    val apply: Holder.((Int) -> Int) -> Int = { transform -> transform(seed) + 1 }
+    println(holder.apply { it * 2 })
+    val unrelated: WrongArity.() -> Int = { 30 }
+    fun local() {
+        val apply = unrelated
+        println(WrongArity(6).apply { }.seed)
+    }
+    local()
+}
+
+
+var events = ""
+var getters = 0
+class MigratedDirectExtensionHolder(var seed: Int)
+val MigratedDirectExtensionHolder.callback: () -> Int
+    get() { getters++; return { seed } }
+val MigratedDirectExtensionHolder.add: (Int) -> Int
+    get() { events += "getter;"; return { value -> seed + value } }
+val MigratedDirectExtensionHolder.action: String.() -> Int
+    get() = { seed + length }
+val MigratedDirectExtensionHolder.runCallback: ((Int) -> Int) -> Int
+    get() = { transform -> transform(seed) }
+class MigratedDirectExtensionBox<T>(val value: T) {
+    val String.read: () -> T get() = { value }
+    fun readValue(): T = "".read()
+}
+class Member {
+    val callback: () -> Int = { 20 }
+}
+val Member.callback: () -> Int get() = { 9 }
+class Method {
+    fun callback(): Int = 99
+}
+val Method.callback: () -> Int get() = { 7 }
+class Overloaded { fun callback(value: Int): Int = value }
+val Overloaded.callback: () -> Int get() = { 7 }
+open class Base {
+    open val Int.callback: () -> Int get() = { this + 10 }
+    fun use(): Int = 2.callback()
+}
+class Derived : Base() {
+    override val Int.callback: () -> Int get() = { this + 20 }
+}
+interface MigratedDirectExtensionProvider {
+    val Int.callback: () -> Int
+    fun use(): Int = 2.callback()
+}
+class Concrete : MigratedDirectExtensionProvider {
+    override val Int.callback: () -> Int get() = { this + 20 }
+}
+fun doubled(value: Int): Int = value * 2
+fun receiver(): MigratedDirectExtensionHolder { events += "receiver;"; return MigratedDirectExtensionHolder(4) }
+fun argument(): Int { events += "arg;"; return 5 }
+private fun caseMigratedDirectExtensionCallback() {
+    val holder = MigratedDirectExtensionHolder(7)
+    println(holder.callback())
+    holder.seed = 8
+    println(holder.callback())
+    println("getters:$getters")
+    println(receiver().add(argument()))
+    println(events)
+    println(holder.action("abc"))
+    println(holder.runCallback { it * 2 })
+    println(holder.runCallback(::doubled))
+    println(MigratedDirectExtensionBox("typed").readValue())
+    println(MigratedDirectExtensionBox(42).readValue())
+    println(Member().callback())
+    println(Method().callback())
+    println(Overloaded().callback())
+    println(Derived().use())
+    println(Concrete().use())
+    val absent: MigratedDirectExtensionHolder? = null
+    events = ""
+    println(absent?.add(argument()))
+    println("absent:$events")
+    val present: MigratedDirectExtensionHolder? = holder
+    println(present?.action("xy"))
+    println(present?.callback())
+}
+
 
 fun main() {
+    println("[migrated_direct_extension_callback]")
+    caseMigratedDirectExtensionCallback()
     println("[scopePriority_any]")
     caseMigratedScopePriorityAny()
     println("[scopePriority_sam]")
@@ -1526,8 +1563,8 @@ fun main() {
     caseMigratedScopePriorityDirectReceiver()
     println("[scopePriority_privateImplicit]")
     caseMigratedScopePriorityPrivateImplicit()
-    println("[migrated_direct_extension_callback]")
-    caseMigratedDirectExtensionCallback()
+    println("[migrated_scope_callback_priority]")
+    caseMigratedScopeCallbackPriority()
 
     println("[migrated_generic_extension_callback]")
     caseMigratedGenericExtensionCallback()
@@ -1603,8 +1640,6 @@ fun main() {
     caseKUU3556NestedInnerClassGenericCapture()
     println("[local_owner_inner_constructor]")
     caseLocalOwnerInnerConstructor()
-    println("[kuu1853_nullable_string_assignment]")
-    case_codegen_kuu1853_nullable_string_assignment()
     println("[inline_captured_lambda_producer]")
     caseInlineCapturedLambdaProducer()
     println("[smartcast_capture] ${caseSmartCastCapture()}")

@@ -126,6 +126,35 @@ struct ReflectFindAnnotationTests {
 /// fallback for compilations without the stdlib.
 @Suite
 struct ReflectFindAssociatedObjectTests {
+    @Test func userExtensionHasPriorityOverTheAssociatedObjectIntrinsic() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        inline fun <reified T> KClass<*>.findAssociatedObject(): String = "user"
+        fun typed(k: KClass<*>): String = k.findAssociatedObject<String>()
+        fun literal(): String = Int::class.findAssociatedObject<String>()
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let fqName = ["sample", "findAssociatedObject"].map(ctx.interner.intern)
+        let matches = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == fqName
+        }
+        #expect(matches.count == 2)
+    }
+
+    @Test func associatedObjectLookupValidatesTheAnnotationBoundAndArgumentCount() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.reflect.ExperimentalAssociatedObjects::class)
+        import kotlin.reflect.KClass
+        import kotlin.reflect.findAssociatedObject
+        fun wrongBound(k: KClass<*>): Any? = k.findAssociatedObject<String>()
+        fun extraArgument(k: KClass<*>): Any? = k.findAssociatedObject<Annotation>(42)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-BOUND" })
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
+    }
+
     @Test func testFindAssociatedObject() throws {
         let sources = [
             """
