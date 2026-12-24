@@ -321,17 +321,6 @@ extension CallTypeChecker {
         }
 
         let receiverElementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
-        if calleeName == knownNames.get, let argument = args.first {
-            if let label = argument.label, label != interner.intern("index") {
-                sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for call.",
-                    range: ctx.ast.arena.exprRange(argument.expr)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
-        }
         if fallbackDecision.returnsCollection {
             sema.bindings.markCollectionExpr(id)
         }
@@ -383,7 +372,6 @@ extension CallTypeChecker {
         guard isSupportedArrayMember(calleeName, knownNames: knownNames) else { return nil }
         return switch calleeName {
         case knownNames.copyOf: 3
-        case knownNames.get: 8
         case knownNames.concatToString: 11
         default:
             nil

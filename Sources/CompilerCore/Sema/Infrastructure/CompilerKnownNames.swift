@@ -2097,7 +2097,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
             "copyOf",
-            "get",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([
