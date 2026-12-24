@@ -283,7 +283,8 @@ extension WasmRuntimeHelpers {
     static func emitListGetBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        argumentCount: Int
+        argumentCount: Int,
+        throwsIndexError: Bool = false
     ) {
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localSet(argumentCount)
@@ -295,10 +296,25 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GeS)
         code.op(WasmOpcode.i32Or)
         code.openIf()
-        code.i64Const(1)
-        code.globalSet(ctx.thrownGlobal)
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
+        if throwsIndexError {
+            emitLiteralString(&code, ctx: ctx, "index: ")
+            code.localGet(1)
+            code.i64Const(14) // raw signed Int text, not an erased reference
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitLiteralString(&code, ctx: ctx, ", size: ")
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            code.localGet(argumentCount)
+            code.i64Const(14)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new_message")
+        } else {
+            code.i64Const(1)
+            code.globalSet(ctx.thrownGlobal)
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+        }
         code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
         code.localSet(argumentCount + 1)
@@ -425,10 +441,38 @@ extension WasmRuntimeHelpers {
         code.i64Store(offset: 0)
     }
 
+    private static func emitInsertionBoundsCheck(_ code: inout WasmCode, ctx: WasmModuleContext, count: Int) {
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(1)
+        code.localGet(count)
+        code.op(WasmOpcode.i64GtS)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Index: ")
+        code.localGet(1)
+        code.i64Const(14)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, ", Size: ")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.localGet(count)
+        code.i64Const(14)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new_message", 1)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
     static func emitMutableListAddAllBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        argumentCount: Int
+        argumentCount: Int,
+        indexed: Bool
     ) {
         let iterator = argumentCount, snapshot = iterator + 1, element = snapshot + 1
         let incoming = element + 1, oldCount = incoming + 1, newCount = oldCount + 1
@@ -451,17 +495,19 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
         }
-        func copy(_ destination: Int, after localCount: Int? = nil, from source: Int, count: Int) {
-            code.localGet(destination)
-            if let localCount {
-                code.localGet(localCount)
+        func address(_ local: Int, after index: Int?) {
+            code.localGet(local)
+            if let index {
+                code.localGet(index)
                 code.i64Const(8)
                 code.op(WasmOpcode.i64Mul)
                 code.op(WasmOpcode.i64Add)
             }
             code.op(WasmOpcode.i32WrapI64)
-            code.localGet(source)
-            code.op(WasmOpcode.i32WrapI64)
+        }
+        func copy(_ destination: Int, after destIndex: Int? = nil, from source: Int, skipping sourceIndex: Int? = nil, count: Int) {
+            address(destination, after: destIndex)
+            address(source, after: sourceIndex)
             code.localGet(count)
             code.i64Const(8)
             code.op(WasmOpcode.i64Mul)
@@ -473,16 +519,21 @@ extension WasmRuntimeHelpers {
         }
 
         rejectReadOnly()
+        if indexed {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+            code.localSet(oldCount)
+            emitInsertionBoundsCheck(&code, ctx: ctx, count: oldCount)
+        }
         emitViewMutationGuard(&code, ctx: ctx)
         // Obtain the complete source snapshot before touching the receiver.
         // This preserves self-add, aliases, and Iterator exceptions.
         // An existing sublist must be checked before its iterator captures
         // the window; its stored count/epoch alone does not identify staleness.
-        code.localGet(1)
+        code.localGet(indexed ? 2 : 1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_view_check", 1)
         code.op(WasmOpcode.drop)
         returnIfThrown()
-        code.localGet(1)
+        code.localGet(indexed ? 2 : 1)
         emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
         code.localSet(iterator)
         returnIfThrown()
@@ -514,6 +565,17 @@ extension WasmRuntimeHelpers {
         rejectReadOnly()
         emitLoadAt(&code, baseLocal: snapshot, byteOffset: L.listCountOffset)
         code.localSet(incoming)
+        if indexed {
+            code.localGet(incoming)
+            code.i64Truthy()
+            code.openIf()
+            // User iterator callbacks may have changed the root while
+            // providing the elements. Never use an index outside the live root.
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+            code.localSet(oldCount)
+            emitInsertionBoundsCheck(&code, ctx: ctx, count: oldCount)
+            code.end()
+        }
         // JVM ArrayList increments its structural version on every completed
         // addAll call, including an empty source that returns false.
         emitBumpModCount(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
@@ -547,9 +609,22 @@ extension WasmRuntimeHelpers {
         code.localSet(target)
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset, valueLocal: target)
         code.end()
+        if indexed {
+            // The snapshot is finished. Shift the live tail once using the
+            // overlap-safe Wasm memory.copy, then fill the new gap.
+            code.localGet(1)
+            code.localGet(incoming)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(grown)
+            code.localGet(oldCount)
+            code.localGet(1)
+            code.op(WasmOpcode.i64Sub)
+            code.localSet(oldCount)
+            copy(target, after: grown, from: target, skipping: 1, count: oldCount)
+        }
         emitLoadAt(&code, baseLocal: snapshot, byteOffset: L.listArrayOffset)
         code.localSet(snapshot)
-        copy(target, after: oldCount, from: snapshot, count: incoming)
+        copy(target, after: indexed ? 1 : oldCount, from: snapshot, count: incoming)
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.listCountOffset, valueLocal: newCount)
         code.i64Const(1)
     }
@@ -689,30 +764,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localSet(countLocal)
         if indexed {
-            code.localGet(1)
-            code.i64Const(0)
-            code.op(WasmOpcode.i64LtS)
-            code.localGet(1)
-            code.localGet(countLocal)
-            code.op(WasmOpcode.i64GtS)
-            code.op(WasmOpcode.i32Or)
-            code.openIf()
-            emitLiteralString(&code, ctx: ctx, "Index: ")
-            code.localGet(1)
-            code.i64Const(14)
-            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-            emitLiteralString(&code, ctx: ctx, ", Size: ")
-            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-            code.localGet(countLocal)
-            code.i64Const(14)
-            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-            emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new_message", 1)
-            code.globalSet(ctx.thrownGlobal)
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            emitInsertionBoundsCheck(&code, ctx: ctx, count: countLocal)
             emitViewMutationGuard(&code, ctx: ctx)
         }
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
