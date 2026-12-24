@@ -53,6 +53,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = elementType
             case knownNames.removeFirstOrNull where args.isEmpty,
                  knownNames.removeLastOrNull where args.isEmpty:
+                if !safeCall, hasDeclaredBundledExtensionForRecovery(locals: locals) {
+                    // A real source extension belongs to the ordinary lexical
+                    // declaration tier, including same-named user extensions.
+                    didReturnNil = true
+                    return nil
+                }
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
@@ -83,6 +89,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 resultType = sema.types.booleanType
             case knownNames.reverse where args.isEmpty:
+                if !safeCall, hasDeclaredBundledExtensionForRecovery(locals: locals) {
+                    // A real source extension belongs to the ordinary lexical
+                    // declaration tier, including same-named user extensions.
+                    didReturnNil = true
+                    return nil
+                }
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
