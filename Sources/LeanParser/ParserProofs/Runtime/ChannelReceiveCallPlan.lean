@@ -1,4 +1,4 @@
-import ParserProofs.ChannelReceiveCallPlan
+import ParserProofs.ChannelCallPlans
 
 namespace ParserProofs.Runtime.ChannelReceiveCallPlan
 

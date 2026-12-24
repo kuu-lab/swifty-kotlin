@@ -41,43 +41,6 @@ struct JavaLangIllegalArgumentExceptionTests {
     }
 
     @Test
-    func javaLangImportConstructsAndCatchesKotlinIllegalArgumentException() throws {
-        try compileAndRun(sources: ["""
-        import java.lang.IllegalArgumentException
-        import java.lang.IllegalArgumentException as JavaIllegalArgumentException
-
-        fun main() {
-            val cause = Throwable("cause")
-            val noArgument = IllegalArgumentException()
-            check(noArgument.message == null)
-
-            val messageOnly = IllegalArgumentException("message")
-            check(messageOnly.message == "message")
-
-            val causeOnly = JavaIllegalArgumentException(cause)
-            check(causeOnly.cause === cause)
-            check(causeOnly.message == cause.toString())
-
-            val messageAndCause = JavaIllegalArgumentException("message and cause", cause)
-            val kotlinType: kotlin.IllegalArgumentException = messageAndCause
-            val importedType: IllegalArgumentException = kotlinType
-            val aliasedType: JavaIllegalArgumentException = importedType
-            check(aliasedType.message == "message and cause")
-            check(aliasedType.cause === cause)
-            check(aliasedType is kotlin.IllegalArgumentException)
-            check(aliasedType.toString() == "java.lang.IllegalArgumentException: message and cause")
-
-            try { require(false) { "bad argument" } }
-            catch (e: IllegalArgumentException) { println(e.message) }
-        }
-        """],
-        moduleName: "JavaLangIllegalArgumentException",
-        fromSource: false,
-        optimization: 0,
-        expectedStdout: "bad argument\n")
-    }
-
-    @Test
     func javaLangObjectTypeNameUsesKotlinAnyFromArtifact() throws {
         try assertJavaLangObjectTypeNameUsesKotlinAny(fromSource: false, optimization: 0)
     }

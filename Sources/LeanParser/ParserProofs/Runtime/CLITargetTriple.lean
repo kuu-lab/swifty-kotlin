@@ -1,4 +1,4 @@
-import ParserProofs.CLITargetTriple
+import ParserProofs.CLIInputParsingPlans
 
 namespace ParserProofs.Runtime.CLITargetTriple
 

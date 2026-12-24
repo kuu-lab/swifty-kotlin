@@ -1,4 +1,4 @@
-import ParserProofs.SignatureVariancePrefix
+import ParserProofs.JVMGenericSignaturePlans
 
 namespace ParserProofs.Runtime.SignatureVariance
 

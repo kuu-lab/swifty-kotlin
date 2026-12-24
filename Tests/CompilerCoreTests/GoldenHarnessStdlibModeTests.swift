@@ -1,6 +1,7 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
 @testable import GoldenHarnessSupport
+import Foundation
 import Testing
 import TestStdlibCache
 
@@ -34,6 +35,33 @@ struct GoldenHarnessStdlibModeTests {
             try GoldenHarnessDump.resolveStdlibMode(
                 spec: GoldenHarnessCaseSpec(stdlibProfile: .artifact, targets: []), stdlibLibraryPath: nil
             )
+        }
+    }
+
+    @Test
+    func profileGoldenValidationKeepsUnrelatedSiblingsIndependent() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("case.kt")
+        try "fun main() {}".write(to: source, atomically: true, encoding: .utf8)
+        for name in ["case.golden", "other.artifact.golden"] {
+            try "".write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        let caseFile = GoldenHarnessCaseFile(sourceURL: source)
+        try GoldenHarnessCaseDiscovery.validateCaseFile(caseFile, requireExpectedGolden: true)
+        #expect(throws: GoldenHarnessCaseDiscoveryError.self) {
+            try GoldenHarnessCaseDiscovery.loadCases(suite: .sema, directory: directory)
+        }
+
+        try "".write(
+            to: directory.appendingPathComponent("case.artifact.golden"),
+            atomically: true,
+            encoding: .utf8
+        )
+        #expect(throws: GoldenHarnessCaseDiscoveryError.self) {
+            try GoldenHarnessCaseDiscovery.validateCaseFile(caseFile, requireExpectedGolden: false)
         }
     }
 

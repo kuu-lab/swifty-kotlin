@@ -1,4 +1,4 @@
 package kotlin.text
 
-fun CharSequence.indices(): IntRange = null!!
+val CharSequence.indices: IntRange get() = null!!
 fun CharSequence.lineSequence(): kotlin.sequences.Sequence<String> = null!!

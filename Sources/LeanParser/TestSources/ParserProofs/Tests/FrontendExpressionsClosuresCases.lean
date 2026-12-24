@@ -113,3 +113,19 @@ example : ieSpec [mk 0 100 1, mk 5 50 2, mk 10 20 3, mk 10 20 4, mk 30 40 5] 15 
 end ParserProofs.Tests
 
 end
+
+section
+
+/-! ## LabeledLambdaBinding -/
+
+namespace ParserProofs.LabeledLambdaBinding
+
+example : bindsToPostfix [.openBrace, .closeBrace, .postfixSuffix] := by decide
+example : bindsToPostfix [.openBrace, .openBrace, .closeBrace, .closeBrace, .postfixSuffix] := by decide
+example : bindsToPostfix [.openBrace, .closeBrace, .other] = false := by decide
+example : bindsToPostfix [.openBrace, .openBrace, .closeBrace] = false := by decide
+example : bindsToPostfix [.other, .closeBrace, .postfixSuffix] = false := by decide
+
+end ParserProofs.LabeledLambdaBinding
+
+end

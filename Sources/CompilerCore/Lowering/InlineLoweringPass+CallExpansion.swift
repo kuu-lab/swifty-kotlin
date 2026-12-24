@@ -2,6 +2,7 @@ extension InlineLoweringPass {
     func expandInlineCall(
         inlineTarget: KIRFunction,
         arguments: [KIRExprID],
+        resultType: TypeID?,
         allFunctionsBySymbol: [SymbolID: KIRFunction],
         module: KIRModule,
         ctx: KIRContext,
@@ -31,6 +32,7 @@ extension InlineLoweringPass {
         let inlineTypeSubstitution = InlineTypeSubstitution.build(
             inlineTarget: inlineTarget,
             arguments: arguments,
+            resultType: resultType,
             module: module,
             ctx: ctx
         )

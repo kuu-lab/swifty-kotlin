@@ -465,7 +465,7 @@ struct OverloadedGenericCallExpectedTypeTests {
         fun <T : Any> kc(appDeclaration: Decl? = null): Int = 2
         fun test(): Any = kc { }
         """,
-            includeStdlib: true
+            includeStdlib: false
         )
         #expect(
             !ctx.diagnostics.hasError,
@@ -500,7 +500,7 @@ struct OverloadedGenericCallExpectedTypeTests {
         fun test(): Int = baz { }
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)],
-            includeStdlib: true
+            includeStdlib: false
         )
         #expect(
             ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" },
@@ -541,7 +541,7 @@ struct OverloadedGenericCallExpectedTypeTests {
             }
         }
         """,
-            includeStdlib: true
+            includeStdlib: false
         )
         #expect(
             !ctx.diagnostics.hasError,

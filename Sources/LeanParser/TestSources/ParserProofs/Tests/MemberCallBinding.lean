@@ -1,4 +1,4 @@
-import ParserProofs.MemberCallBinding
+import SemaProofs.MemberCallCandidatePlans
 
 open ParserProofs.MemberCallBinding
 

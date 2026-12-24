@@ -1,4 +1,4 @@
-import ParserProofs.KIRDefaultFieldInitializer
+import ParserProofs.ClassInitializationAndFlowPlans
 
 namespace ParserProofs.Runtime.KIRDefaultFieldInitializer
 

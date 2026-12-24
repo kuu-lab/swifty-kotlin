@@ -1,4 +1,4 @@
-import ParserProofs.TypeReferenceSyntax
+import ParserProofs.TypeReferencePlans
 
 namespace ParserProofs.Runtime.NullableTypeRef
 

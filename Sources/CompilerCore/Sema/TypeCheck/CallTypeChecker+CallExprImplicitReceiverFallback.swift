@@ -63,62 +63,6 @@ extension CallTypeChecker {
         return returnType
     }
 
-    /// KUU-4180: an unqualified `getOrElse`/`getOrDefault` on an implicit
-    /// `Result<T>` receiver must use the same inference as the explicit
-    /// `this.member(...)` form — the bundled member signatures cannot
-    /// express Kotlin's `<R, T : R>` shape, so the member-call special
-    /// cases own the real semantics. Without this, `fun <T> Result<T>.f()
-    /// = getOrElse { Other() }` pins the fallback to `T` and fails with
-    /// KSWIFTK-TYPE-0001.
-    func inferImplicitReceiverResultMemberCall(
-        _ id: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings,
-        expectedType: TypeID?,
-        explicitTypeArgs: [TypeID]
-    ) -> TypeID? {
-        let sema = ctx.sema
-        let name = ctx.interner.resolve(calleeName)
-        // `getOrDefault(defaultValue: R)` is `<R, T : R>`: the member accepts
-        // any single argument (R = lub(T, arg)), so it always outranks a
-        // same-named extension and every one-argument call is intercepted.
-        // `getOrElse` takes `(Throwable) -> R`, so only a single-parameter
-        // (or implicit-`it`) lambda literal is intercepted — the shape the
-        // member always accepts. A non-literal or multi-parameter argument
-        // could belong to a same-named user extension instead.
-        let isInterceptableArgument: Bool = {
-            guard args.count == 1 else { return false }
-            if name == "getOrDefault" { return true }
-            guard case let .lambdaLiteral(params, _, _, _) = ctx.ast.arena.expr(args[0].expr)
-            else {
-                return false
-            }
-            return params.count <= 1
-        }()
-        guard name == "getOrElse" || name == "getOrDefault",
-              isInterceptableArgument,
-              explicitTypeArgs.isEmpty,
-              locals[calleeName] == nil,
-              let receiverType = ctx.implicitReceiverType,
-              extractResultElementType(
-                  sema.types.makeNonNullable(receiverType),
-                  sema: sema,
-                  interner: ctx.interner
-              ) != nil
-        else {
-            return nil
-        }
-        let thisExpr = ctx.ast.arena.appendExpr(.thisRef(label: nil, range))
-        return inferMemberCallExpr(
-            id, receiverID: thisExpr, calleeName: calleeName,
-            args: args, range: range, ctx: ctx, locals: &locals,
-            expectedType: expectedType, explicitTypeArgs: explicitTypeArgs
-        )
-    }
-
     /// KUU-4310: probe whether `this.invoke(args)` on a function-typed
     /// implicit receiver is applicable *before* ordinary scope candidates
     /// commit. Kotlin's call tower resolves implicit-receiver members ahead
@@ -250,59 +194,8 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: builtinType)
             return builtinType
         }
-        if let calleeName, ctx.isBuilderLambdaScope, let activeBuilderKind = ctx.builderKind {
-            let name = interner.resolve(calleeName)
-            let isBuilderMember: Bool = switch activeBuilderKind {
-            case .buildList, .buildSet:
-                (name == "add" && args.count == 1) || (name == "addAll" && args.count == 1)
-            case .buildMap: name == "put" && args.count == 2
-            }
-            if isBuilderMember {
-                for argument in args {
-                    _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-                }
-                sema.bindings.bindExprType(id, type: sema.types.unitType)
-                return sema.types.unitType
-            }
-        }
         if let calleeName, let receiverType = ctx.implicitReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(receiverType)
-            let name = interner.resolve(calleeName)
-            if receiverType == nonNullReceiver,
-               sema.types.isSubtype(nonNullReceiver, sema.types.charType),
-               args.isEmpty,
-               let member = syntheticCharMemberSpec(named: name)
-            {
-                let resultType = member.returnKind.typeID(
-                    in: sema.types,
-                    symbols: sema.symbols,
-                    interner: interner
-                )
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
-            }
-
-            if receiverType == nonNullReceiver,
-               sema.types.isSubtype(nonNullReceiver, sema.types.booleanType)
-            {
-                let resultType = sema.types.booleanType
-                switch calleeName {
-                case knownNames.not where args.isEmpty:
-                    sema.bindings.bindExprType(id, type: resultType)
-                    return resultType
-                case knownNames.and where args.count == 1,
-                     knownNames.or where args.count == 1,
-                     knownNames.xor where args.count == 1:
-                    for arg in args {
-                        _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals, expectedType: sema.types.booleanType)
-                    }
-                    sema.bindings.bindExprType(id, type: resultType)
-                    return resultType
-                default:
-                    break
-                }
-            }
-
             var memberCandidates = driver.helpers.collectMemberFunctionCandidates(
                 named: calleeName,
                 receiverType: nonNullReceiver,
@@ -326,40 +219,11 @@ extension CallTypeChecker {
                 )
             }
             if !memberCandidates.isEmpty {
-                var regularMemberCandidates: [SymbolID] = []
-                var innermostMemberExtensionGroups: [(
-                    symbols: [SymbolID], receiverType: TypeID, symbol: SymbolID?
-                )] = []
-                for candidate in memberCandidates {
-                    guard let signature = sema.symbols.functionSignature(for: candidate),
-                          sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
-                          let declaredReceiver = signature.receiverType
-                    else {
-                        regularMemberCandidates.append(candidate)
-                        continue
-                    }
-                    guard let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
-                        implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
-                    })
-                    else { continue }
-                    if let groupIndex = innermostMemberExtensionGroups.firstIndex(where: {
-                        $0.receiverType == picked.type
-                    }) {
-                        innermostMemberExtensionGroups[groupIndex].symbols.append(candidate)
-                    } else {
-                        innermostMemberExtensionGroups.append(([candidate], picked.type, picked.symbol))
-                    }
-                }
-                var orderedMemberGroups: [(
-                    symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
-                )] = regularMemberCandidates.isEmpty
-                    ? []
-                    : [(regularMemberCandidates, receiverType, nil)]
-                orderedMemberGroups.append(
-                    contentsOf: innermostMemberExtensionGroups.map {
-                        ($0.symbols, $0.receiverType, $0.symbol)
-                    }
+                let groups = implicitMemberCandidateGroups(
+                    memberCandidates, nominalReceiverType: receiverType, ctx: ctx
                 )
+                let regularMemberCandidates = groups.regular
+                let orderedMemberGroups = groups.ordered
                 var regularMemberGroupResolution: ResolvedCall?
                 let memberArgTypes = args.enumerated().map { index, argument in
                     var literalExpectedType: TypeID?

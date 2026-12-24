@@ -53,6 +53,12 @@ def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
         if not match:
             raise ValueError(f"{path}:{lineno}: unable to determine test module from filter: {test_filter}")
         module = match.group(1)
+        # Dry runs and the Nightly grouped runner must reject malformed rows,
+        # rather than silently relying on a later combined-filter invocation.
+        try:
+            re.compile(test_filter)
+        except re.error as exc:
+            raise ValueError(f"{path}:{lineno}: invalid test filter: {exc}") from exc
         oracles: list[tuple[str, str]] = []
         env_pairs: list[tuple[str, str]] = []
         for attr in parts[2:]:
@@ -250,7 +256,8 @@ def verify_discovered_filters(
     checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str]
 ) -> bool:
     # A combined filter can pass while an individual filter matches no tests.
-    # Verify each original filter against the actual pruned test bundle.
+    # Verify each original filter against the actual built test bundle.
+    started = time.monotonic()
     proc = subprocess.run(
         ["bash", "Scripts/swift_test.sh", *args, "--list-tests"],
         cwd=repo_root,
@@ -259,6 +266,8 @@ def verify_discovered_filters(
         stdout=subprocess.PIPE,
         check=False,
     )
+    elapsed = time.monotonic() - started
+    print(f"check_lean: discovery elapsed={elapsed:.2f}s", file=sys.stderr)
     if proc.returncode:
         return False
     tests = proc.stdout.splitlines()
@@ -268,7 +277,7 @@ def verify_discovered_filters(
         if not any(pattern.search(test) for test in tests):
             missing.append(check.test_filter)
     if missing:
-        print("error: PR test bundle does not cover these Lean FFI filters:", file=sys.stderr)
+        print("error: built test bundle does not cover these Lean regression filters:", file=sys.stderr)
         for test_filter in missing:
             print(f"  {test_filter}", file=sys.stderr)
         return False
@@ -323,12 +332,20 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     skip_build = "--skip-build" in args
-    if scope == "ffi" and skip_build and "KSWIFTK_CI_TEST_SOURCES_JSON" in env:
+    oracle_output = env.get("LEAN_CHECK_WRITE_ORACLES")
+    oracle_input = env.get("LEAN_CHECK_READ_ORACLES")
+    verify_discovery = env.get("LEAN_CHECK_VERIFY_DISCOVERY") == "1"
+    if verify_discovery and not skip_build:
+        print("error: LEAN_CHECK_VERIFY_DISCOVERY requires --skip-build", file=sys.stderr)
+        return 2
+    # A full Nightly bundle can hide an absent manifest row just as the
+    # pruned PR FFI bundle can. Oracle-only generation has no Swift consumer.
+    if skip_build and not oracle_output and (
+        verify_discovery or (scope == "ffi" and "KSWIFTK_CI_TEST_SOURCES_JSON" in env)
+    ):
         if not verify_discovered_filters(selected, args=args, repo_root=repo_root, env=env):
             return 1
     needed_oracles = {fname for group in groups for fname, _ in group.oracles}
-    oracle_output = env.get("LEAN_CHECK_WRITE_ORACLES")
-    oracle_input = env.get("LEAN_CHECK_READ_ORACLES")
     if oracle_output or oracle_input:
         if not skip_build or (oracle_output and oracle_input):
             print("error: oracle artifact mode requires --skip-build and exactly one direction", file=sys.stderr)

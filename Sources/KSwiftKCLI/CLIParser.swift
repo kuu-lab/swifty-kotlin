@@ -81,7 +81,8 @@ enum CLIParser {
       -Xlegacy-non-exhaustive-when
                              Allow Kotlin 1.2-style non-exhaustive when statements
       -Xfrontend <flag>      Frontend feature flag (e.g. time-phases, incremental-stats,
-                             common-module)
+                             common-module; codegen-parallel opts into Native
+                             parallel Codegen, codegen-jobs=N caps body workers)
       -Xplugin=<path>        Load external compiler plugin JAR (comma-separated paths allowed)
       -P <arg>               Compiler plugin option (plugin:<id>:<key>=<value>,
                              e.g. -P plugin:org.jetbrains.kotlin.allopen:annotation=com.example.Entity)
@@ -112,7 +113,6 @@ enum CLIParser {
       --stdlib               Include stdlib search paths (default)
       --no-stdlib            Disable automatic stdlib inclusion
       --stdlib-only          Compile bundled stdlib (.kklib by default; --emit jar for JVM)
-      --cached-stdlib-path   Resolve the validated host stdlib cache and print its path
       --stdlib-library <path> Use <path>.kklib as the stdlib instead of source injection
       --stdlib-from-source   Debug fallback: inject bundled stdlib Kotlin sources
       --profile <name>       Stdlib profile: full (default) | minimal

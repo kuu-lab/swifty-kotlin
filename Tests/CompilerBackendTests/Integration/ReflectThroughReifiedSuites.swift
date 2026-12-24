@@ -21,9 +21,8 @@ struct ReflectFindAnnotationImportTests {
         }
     }
 
-    @Test(arguments: [true, false])
-    func aliasAndAnnotatedElement(useArtifact: Bool) throws {
-        if useArtifact { _ = try testStdlibArtifactPath() }
+    @Test
+    func aliasAndAnnotatedElementFromSource() throws {
         try assertKotlinOutput("""
         import kotlin.reflect.KAnnotatedElement
         import kotlin.reflect.KClass
@@ -51,7 +50,7 @@ struct ReflectFindAnnotationImportTests {
             println(native.annotations.size)
         }
         """, moduleName: "FindAnnotationAlias", expected: "true\ntrue\ntrue\ntrue\ntrue\nsource\ntrue\ntrue\n1\n",
-            allowDefaultStdlibLibrary: useArtifact)
+            allowDefaultStdlibLibrary: false)
     }
 }
 

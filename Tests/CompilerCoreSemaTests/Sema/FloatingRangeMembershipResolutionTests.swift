@@ -3,6 +3,15 @@
 import Testing
 
 struct FloatingRangeMembershipResolutionTests {
+    @Test func endpointsArePropertiesNotInventedFunctions() throws {
+        _ = try semaContext(from: """
+        fun closedDouble() = (0.0..1.0).start()
+        fun closedFloat() = (0f..1f).endInclusive()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "start", count: 1),
+                         .error("KSWIFTK-SEMA-0024", containing: "endInclusive", count: 1)],
+            includeStdlib: false)
+    }
+
     @Test func rejectsIncompatibleOrMislabelledArguments() throws {
         _ = try semaContext(from: """
         fun closedMismatch(): Boolean = (0.0..1.0).contains("never")

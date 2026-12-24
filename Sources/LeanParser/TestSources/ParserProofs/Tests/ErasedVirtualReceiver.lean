@@ -1,4 +1,4 @@
-import ParserProofs.ErasedVirtualReceiver
+import ParserProofs.VirtualCallPlanning
 
 set_option warningAsError true
 

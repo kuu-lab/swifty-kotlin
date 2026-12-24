@@ -5,7 +5,7 @@ import Testing
 
 extension LoweringPassRegressionTests {
     @Test
-    func testCoroutineLivenessMatchesSwiftReferenceAcrossBranchLoopAndCapturedSuspend() throws {
+    func testCoroutineLivenessAcrossBranchLoopAndCapturedSuspend() throws {
         let pass = CoroutineLoweringPass()
         let interner = StringInterner()
         let arena = KIRArena()
@@ -41,19 +41,31 @@ extension LoweringPassRegressionTests {
         ]
 
         let lean = pass.computeLiveSetsByInstruction(instructions, arena: arena)
-        let reference = swiftReferenceLiveness(instructions, arena: arena, pass: pass)
-
-        #expect(lean.liveIn == reference.liveIn)
-        #expect(lean.liveOut == reference.liveOut)
+        // The branch target needs only expression64; the loop carries expression63,
+        // the closure, and its capture across the suspension. The initial definitions
+        // kill the corresponding incoming values. Pin both complete fixed-point
+        // tables, including empty rows, rather than recomputing a second solver.
+        let loopLive: Set<KIRExprID> = [captured, closure, expression63]
+        let expectedIn: [Set<KIRExprID>] = [
+            [expression63, expression64],
+            [captured, expression63, expression64],
+            [captured, condition, expression63, expression64],
+            [captured, condition, closure, expression63, expression64],
+            loopLive, loopLive, loopLive, loopLive, loopLive,
+            [expression64], [expression64], [],
+        ]
+        let expectedOut: [Set<KIRExprID>] = [
+            [captured, expression63, expression64],
+            [captured, condition, expression63, expression64],
+            [captured, condition, closure, expression63, expression64],
+            [captured, closure, expression63, expression64],
+            loopLive, loopLive, loopLive, loopLive, loopLive,
+            [expression64], [], [],
+        ]
+        #expect(lean.liveIn == Dictionary(uniqueKeysWithValues: expectedIn.enumerated().map { ($0.offset, $0.element) }))
+        #expect(lean.liveOut == Dictionary(uniqueKeysWithValues: expectedOut.enumerated().map { ($0.offset, $0.element) }))
         #expect(expression63.rawValue == 63)
         #expect(expression64.rawValue == 64)
-        #expect(lean.liveOut[3]?.contains(expression63) == true)
-        #expect(lean.liveOut[3]?.contains(expression64) == true)
-        #expect(lean.liveOut[5]?.contains(expression63) == true)
-        #expect(lean.liveOut[5]?.contains(expression64) == false)
-        #expect(lean.liveIn[10]?.contains(expression63) == false)
-        #expect(lean.liveIn[10]?.contains(expression64) == true)
-        #expect(lean.liveOut[5]?.contains(captured) == true)
 
         let spillPlan = pass.buildSpillPlan(
             transitionSourceIndexes: [5],
@@ -64,66 +76,6 @@ extension LoweringPassRegressionTests {
 
     }
 
-    private func swiftReferenceLiveness(
-        _ instructions: [KIRInstruction],
-        arena: KIRArena,
-        pass: CoroutineLoweringPass
-    ) -> (liveIn: [Int: Set<KIRExprID>], liveOut: [Int: Set<KIRExprID>]) {
-        var labelToInstructionIndex: [Int32: Int] = [:]
-        for (index, instruction) in instructions.enumerated() {
-            if case let .label(labelID) = instruction {
-                labelToInstructionIndex[labelID] = index
-            }
-        }
-
-        var successors = Array(repeating: [Int](), count: instructions.count)
-        var uses = Array(repeating: Set<KIRExprID>(), count: instructions.count)
-        var defs = Array(repeating: Set<KIRExprID>(), count: instructions.count)
-        for (index, instruction) in instructions.enumerated() {
-            successors[index] = pass.instructionSuccessors(
-                at: index,
-                instruction: instruction,
-                totalInstructions: instructions.count,
-                labelToInstructionIndex: labelToInstructionIndex
-            )
-            uses[index] = pass.usedExprIDs(in: instruction)
-            switch instruction {
-            case let .call(_, _, arguments, _, _, _, _, _):
-                for argument in arguments {
-                    uses[index].formUnion(arena.callableValueInfo(for: argument)?.captureArguments ?? [])
-                }
-            case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
-                for argument in [receiver] + arguments {
-                    uses[index].formUnion(arena.callableValueInfo(for: argument)?.captureArguments ?? [])
-                }
-            default:
-                break
-            }
-            defs[index] = pass.definedExprIDs(in: instruction)
-        }
-
-        var liveIn = Array(repeating: Set<KIRExprID>(), count: instructions.count)
-        var liveOut = liveIn
-        var changed = true
-        while changed {
-            changed = false
-            for index in instructions.indices.reversed() {
-                let newLiveOut = successors[index].reduce(into: Set<KIRExprID>()) { result, successor in
-                    result.formUnion(liveIn[successor])
-                }
-                let newLiveIn = uses[index].union(newLiveOut.subtracting(defs[index]))
-                if newLiveIn != liveIn[index] || newLiveOut != liveOut[index] {
-                    liveIn[index] = newLiveIn
-                    liveOut[index] = newLiveOut
-                    changed = true
-                }
-            }
-        }
-        return (
-            Dictionary(uniqueKeysWithValues: liveIn.enumerated().map { ($0.offset, $0.element) }),
-            Dictionary(uniqueKeysWithValues: liveOut.enumerated().map { ($0.offset, $0.element) })
-        )
-    }
 }
 
 extension LoweringPassRegressionTests {

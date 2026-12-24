@@ -5,10 +5,12 @@ extension WasmRuntimeHelpers {
     static let inlineCalleeNames: Set<String> = [
         "kk_int_narrow",
         "kk_uint_narrow",
-        "kk_op_ishl", "kk_op_iushr",
+        "kk_op_ishl", "kk_op_ishr", "kk_op_iushr",
         "kk_abort_unreachable",
+        "kk_op_not",
         "kk_lateinit_is_initialized",
         "kk_lateinit_get_or_throw",
+        "kk_op_inv",
     ]
 
     private static func boxUnboxClassification(for name: String) -> LeanWasmBoxUnboxClassification {
@@ -20,14 +22,6 @@ extension WasmRuntimeHelpers {
     ) -> LeanWasmBoxUnboxClassification? {
         guard name.hasPrefix("kk_box_") || name.hasPrefix("kk_unbox_") else { return nil }
         return boxUnboxClassification(for: name)
-    }
-
-    static func isBoxName(_ name: String) -> Bool {
-        boxUnboxClassificationIfCandidate(for: name)?.family == .box
-    }
-
-    static func isUnboxName(_ name: String) -> Bool {
-        boxUnboxClassificationIfCandidate(for: name)?.family == .unbox
     }
 
     static func isInlineCallee(
@@ -94,18 +88,26 @@ extension WasmRuntimeHelpers {
         case "kk_uint_narrow":
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.i64ExtendI32U)
-        case "kk_op_ishl", "kk_op_iushr":
+        case "kk_op_ishl", "kk_op_ishr", "kk_op_iushr":
             // i32 operations mask the count to five bits; the resulting
             // Kotlin Int occupies a sign-extended runtime word.
             code.localSet(emission.scratchLocal)
             code.op(WasmOpcode.i32WrapI64)
             code.localGet(emission.scratchLocal)
             code.op(WasmOpcode.i32WrapI64)
-            code.op(name == "kk_op_ishl" ? WasmOpcode.i32Shl : WasmOpcode.i32ShrU)
+            let opcode = switch name {
+            case "kk_op_ishl": WasmOpcode.i32Shl
+            case "kk_op_ishr": WasmOpcode.i32ShrS
+            default: WasmOpcode.i32ShrU
+            }
+            code.op(opcode)
             code.op(WasmOpcode.i64ExtendI32S)
         case "kk_abort_unreachable":
             code.op(WasmOpcode.unreachable)
             code.i64Const(0)
+        case "kk_op_not":
+            code.op(WasmOpcode.i64Eqz)
+            code.i64ExtendFromComparison()
         case "kk_lateinit_is_initialized":
             code.i64Const(L.nullSentinel)
             code.op(WasmOpcode.i64Ne)
@@ -131,21 +133,12 @@ extension WasmRuntimeHelpers {
             code.elseBranch()
             code.localGet(emission.scratchLocal)
             code.end()
+        case "kk_op_inv":
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Xor)
         default:
             code.i64Const(0)
         }
-    }
-
-    static func boxHelperName(for name: String) -> String? {
-        guard let classification = boxUnboxClassificationIfCandidate(for: name) else { return nil }
-        guard classification.family == .box else { return nil }
-        return classification.helper
-    }
-
-    static func unboxHelperName(for name: String) -> String? {
-        guard let classification = boxUnboxClassificationIfCandidate(for: name) else { return nil }
-        guard classification.family == .unbox else { return nil }
-        return classification.helper
     }
 
     private static let floatBinaryOpcodes: [String: UInt8] = [
@@ -356,6 +349,7 @@ extension WasmRuntimeHelpers {
         "kk_op_shr": WasmOpcode.i64ShrS,
         "kk_op_ushr": WasmOpcode.i64ShrU,
         "kk_op_lshl": WasmOpcode.i64Shl,
+        "kk_op_lshr": WasmOpcode.i64ShrS,
         "kk_op_lushr": WasmOpcode.i64ShrU,
     ]
 

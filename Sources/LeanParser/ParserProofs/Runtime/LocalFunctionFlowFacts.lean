@@ -1,4 +1,4 @@
-import ParserProofs.LocalFunctionFlowFacts
+import ParserProofs.FlowFactPlans
 
 namespace ParserProofs.Runtime.LocalFunctionFlowFacts
 
