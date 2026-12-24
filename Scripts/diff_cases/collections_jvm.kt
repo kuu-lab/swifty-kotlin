@@ -53,6 +53,52 @@ private fun caseArrayIndexedObservation() {
     println(firstPositiveArrayIndexed(arrayOf(-1, 0, 4, 8)))
 }
 
+private class RequireNoNullsTraceIterable(private val fail: Boolean) : Iterable<String?> {
+    var steps = 0
+    override fun iterator(): Iterator<String?> = object : Iterator<String?> {
+        private var index = 0
+        override fun hasNext(): Boolean = index < 3
+        override fun next(): String? {
+            index++
+            steps++
+            return if (fail && index == 2) null else "v" + index
+        }
+    }
+    override fun toString(): String = "trace"
+}
+
+private fun case_iterable_require_no_nulls() {
+    val list = java.util.ArrayList<String?>()
+    list.add("a")
+    list.add("b")
+    val checkedList: List<String> = list.requireNoNulls()
+    val iterable: Iterable<String?> = list
+    val checkedIterable: Iterable<String> = iterable.requireNoNulls()
+    println("listIdentity=" + ((checkedList as Any) === list) + ":" + ((checkedIterable as Any) === list))
+    println("selected=" + checkedList[0] + ":" + checkedList[1])
+    list.add("c")
+    println("visibleMutation=" + checkedList.size)
+    val trace = RequireNoNullsTraceIterable(false)
+    val checkedTrace: Iterable<String> = trace.requireNoNulls()
+    println("traceIdentity=" + ((checkedTrace as Any) === trace) + ":" + trace.steps)
+    val failure = RequireNoNullsTraceIterable(true)
+    try {
+        failure.requireNoNulls()
+    } catch (e: IllegalArgumentException) {
+        println("failure=" + e.message + ":" + failure.steps)
+    }
+    val nullList = java.util.ArrayList<String?>()
+    nullList.add("a")
+    nullList.add(null)
+    try {
+        nullList.requireNoNulls()
+    } catch (e: IllegalArgumentException) {
+        println("listFailure=" + e.message)
+    }
+    val empty = java.util.ArrayList<String?>()
+    println("emptyIdentity=" + ((empty.requireNoNulls() as Any) === empty))
+}
+
 private fun caseSetBackedInterfaceDispatch(): String {
     val collection: Collection<Int> = setOf(1, 2, 3)
     var sum = 0
@@ -3003,6 +3049,8 @@ fun main() {
     caseGroupingReduceTo()
     println("[map_entry_to_pair]")
     caseMapEntryToPair()
+    println("[iterable_require_no_nulls]")
+    case_iterable_require_no_nulls()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
     println("[primitive_map_boxing] ${casePrimitiveMapBoxing()}")
     println("[jvm_declared_mutable_map_put_all_member] ${caseDeclaredMutableMapPutAllMember()}")
