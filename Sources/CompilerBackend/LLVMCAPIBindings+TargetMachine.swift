@@ -1,3 +1,4 @@
+import Foundation
 #if canImport(Darwin)
     import Darwin
 #elseif canImport(Glibc)
@@ -16,8 +17,8 @@ extension LLVMCAPIBindings {
     }
 
     func createTargetMachine(triple: String, optLevel: OptimizationLevel) -> LLVMTargetMachineRef? {
-        initializeTarget(for: triple)
-
+        precondition(Self.targetRegistryOwner.isPrepared(imageID: targetRegistryImageID),
+                     "LLVM target registry must be prepared before target machine creation")
         var target: LLVMTargetRef?
         var errorMessage: UnsafeMutablePointer<CChar>?
         let status = triple.withCString { getTargetFromTripleFn($0, &target, &errorMessage) }
@@ -87,28 +88,43 @@ extension LLVMCAPIBindings {
         return "LLVMTargetMachineEmitToFile failed."
     }
 
-    func initializeTarget(for triple: String) {
-        if triple.hasPrefix("x86_64") || triple.hasPrefix("i386") {
-            initializeX86TargetInfoFn?()
-            initializeX86TargetFn?()
-            initializeX86TargetMCFn?()
-            initializeX86AsmPrinterFn?()
-            return
-        }
-        if triple.hasPrefix("arm64") || triple.hasPrefix("aarch64") {
-            initializeAArch64TargetInfoFn?()
-            initializeAArch64TargetFn?()
-            initializeAArch64TargetMCFn?()
-            initializeAArch64AsmPrinterFn?()
-            return
-        }
-        if triple.hasPrefix("wasm") {
-            initializeWebAssemblyTargetInfoFn?()
-            initializeWebAssemblyTargetFn?()
-            initializeWebAssemblyTargetMCFn?()
-            initializeWebAssemblyAsmPrinterFn?()
+    /// All available target families are registered before a usable binding
+    /// escapes the loader. Repeated target machine creation is registry-read
+    /// only; a later request for another architecture must not register it
+    /// while a worker is using the first architecture.
+    func prepareTargetRegistry() {
+        let owner = Self.targetRegistryOwner
+        let imageID = targetRegistryImageID
+        // Fast path for later sessions. On first load acquire the process
+        // lock before the owner lock, in the same order as target machine
+        // creation (which can already be inside the Linux process lock).
+        guard !owner.isPrepared(imageID: imageID) else { return }
+        CodegenCriticalSection.withLLVMTargetRegistrationLock {
+            owner.prepare(imageID: imageID, retaining: self) {
+                Self.registerAvailableTargetHooks([
+                    [initializeX86TargetInfoFn, initializeX86TargetFn,
+                     initializeX86TargetMCFn, initializeX86AsmPrinterFn],
+                    [initializeAArch64TargetInfoFn, initializeAArch64TargetFn,
+                     initializeAArch64TargetMCFn, initializeAArch64AsmPrinterFn],
+                    [initializeWebAssemblyTargetInfoFn, initializeWebAssemblyTargetFn,
+                     initializeWebAssemblyTargetMCFn, initializeWebAssemblyAsmPrinterFn],
+                ], invoke: { $0() })
+            }
         }
     }
+
+    // Not every LLVM build includes every target family. A missing hook is
+    // not a failed library load: target lookup still reports unsupported
+    // triples as before. Present hooks retain their original order.
+    static func registerAvailableTargetHooks<Hook>(_ families: [[Hook?]], invoke: (Hook) -> Void) {
+        for family in families {
+            for hook in family {
+                if let hook { invoke(hook) }
+            }
+        }
+    }
+
+    static let targetRegistryOwner = LLVMTargetRegistryOwner()
 
     func llvmOptLevel(_ level: OptimizationLevel) -> UInt32 {
         switch level {
@@ -121,5 +137,30 @@ extension LLVMCAPIBindings {
         case .O3:
             3
         }
+    }
+}
+
+/// Retaining one successfully loaded binding keeps its dynamic-library image
+/// alive for the process. A registration key therefore never outlives the
+/// actual registry it describes. Failed binding/context probes never enter
+/// this owner. Additional sessions keep their own binding and context state.
+/// The lock protects the retained-image table and the once operation; the
+/// registration callback is synchronous and never calls back into the owner.
+final class LLVMTargetRegistryOwner: @unchecked Sendable {
+    private let lock = NSLock()
+    private var retainedImages: [UInt: AnyObject] = [:]
+
+    func prepare(imageID: UInt, retaining image: AnyObject, register: () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard retainedImages[imageID] == nil else { return }
+        register()
+        retainedImages[imageID] = image
+    }
+
+    func isPrepared(imageID: UInt) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return retainedImages[imageID] != nil
     }
 }

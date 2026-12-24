@@ -66,6 +66,30 @@ NR == 2 && NF == 2 && /Suite50/ { pass++ }
 END { exit !(NR == 2 && pass == 2) }
 ' "$SHARD_CALLS"
 
+# Two cohorts in one module: only the serial scan prunes the parallel subtree.
+mkdir -p "$scratch/Tests/Parallel/Nested" "$scratch/empty"
+printf '@Suite\nstruct ParallelSuite {\n    @Test func testOne() {}\n}\n' > "$scratch/Tests/Parallel/Nested/ParallelSuite.swift"
+: > "$SHARD_CALLS"
+run_shard --mode static --require-matches --tests-dir "$scratch/Tests/" --exclude-subdirectory Parallel --target-prefix RuntimeTests -- --no-parallel
+[[ $(wc -l < "$SHARD_CALLS") -eq 2 ]]
+grep -Fq 'Suite50' "$SHARD_CALLS"
+if grep -Fq 'ParallelSuite' "$SHARD_CALLS"; then exit 1; fi
+: > "$SHARD_CALLS"
+run_shard --mode static --require-matches --tests-dir "$scratch/Tests/Parallel" --target-prefix RuntimeTests
+[[ $(cat "$SHARD_CALLS") == '^RuntimeTests\.(ParallelSuite)(/|$)' ]]
+: > "$SHARD_CALLS"
+if run_shard --mode static --require-matches --tests-dir "$scratch/empty" --target-prefix RuntimeTests > "$scratch/error" 2>&1; then
+    echo 'Expected an empty required static cohort to fail' >&2
+    exit 1
+fi
+grep -Fq 'required static shard 0 has no suites' "$scratch/error"
+if run_shard --mode static --require-matches --tests-dir "$scratch/Tests" --exclude-subdirectory Missing --target-prefix RuntimeTests > "$scratch/error" 2>&1; then
+    echo 'Expected a missing pruned subtree to fail' >&2
+    exit 1
+fi
+grep -Fq 'expected direct subdirectory' "$scratch/error"
+[[ ! -s "$SHARD_CALLS" ]]
+
 # Exact method discovery keeps a large multi-file suite distributed across
 # every shard. Exercise a realistic 5241-ID shape, including 1180 JVM methods.
 export SHARD_FIXTURE=backend

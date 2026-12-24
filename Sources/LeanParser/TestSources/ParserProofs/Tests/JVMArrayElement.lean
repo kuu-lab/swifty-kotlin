@@ -1,5 +1,4 @@
-import ParserProofs.Runtime.JVMArrayElement
-import ParserProofs.Runtime.JVMArrayOpcode
+import ParserProofs.Runtime.JVMOpcodePlanningRuntime
 
 namespace ParserProofs.Tests.JVMArrayElement
 
