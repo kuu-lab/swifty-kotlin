@@ -21,12 +21,29 @@ extension JVMFunctionBuilder {
               let signature = sema.symbols.functionSignature(for: symbolID),
               let receiverType = signature.receiverType,
               case .primitive = sema.types.kind(of: receiverType),
-              let op = Self.scalarBinaryOperations[context.interner.resolve(symbol.name)],
-              signature.parameterTypes.count == 1,
-              args.count == 1, !args[0].isSpread,
               let receiver = implicitExtensionReceiver(id)
         else { return nil }
+        if isCompilerDefinedBooleanNot(symbolID, args: args) {
+            return try emitBooleanNot(receiver)
+        }
+        guard let op = Self.scalarBinaryOperations[context.interner.resolve(symbol.name)],
+              signature.parameterTypes.count == 1, args.count == 1, !args[0].isSpread
+        else { return nil }
         return try emitScalarBinaryMember(op, receiver: receiver, argument: args[0].expr, resultType: program.expressionType(id))
+    }
+
+    private func isCompilerDefinedBooleanNot(_ symbol: SymbolID, args: [CallArgument]) -> Bool {
+        let sema = program.sema
+        return args.isEmpty
+            && sema.symbols.symbol(symbol)?.flags.contains(.compilerDefinedMember) == true
+            && sema.symbols.externalLinkName(for: symbol) == "kk_op_not"
+    }
+
+    private func emitBooleanNot(_ receiver: JVMValue) throws -> JVMIntrinsicResult {
+        let operand = try convert(receiver, to: .boolean)
+        let result = try value(.boolean)
+        instructions.append(.unary(.not, operand, result))
+        return JVMIntrinsicResult(value: result)
     }
 
     private func emitScalarBinaryMember(
@@ -92,6 +109,10 @@ extension JVMFunctionBuilder {
     func scalarMember(_ receiver: ExprID, name: String, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         guard let rawType = evaluatedOperands[receiver]?.type ?? (try? program.expressionType(receiver)) else { return nil }
         let sourceType = rawType.numericCarrier ?? rawType
+        if let binding = program.sema.bindings.callBinding(for: id),
+           isCompilerDefinedBooleanNot(binding.chosenCallee, args: args) {
+            return try emitBooleanNot(requireValue(receiver))
+        }
         if let target = Self.numericConversions[name], sourceType.isNumeric, args.isEmpty {
             return JVMIntrinsicResult(value: try convert(requireValue(receiver), to: target))
         }

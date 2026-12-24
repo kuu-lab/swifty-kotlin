@@ -138,6 +138,9 @@ inputs into executable suites.
   compiled without an explicit candidate classpath and launched with official
   Kotlin jars. Neither a regular main nor the owned or embedded-reference
   runtime profile preserves this launcher contract.
+- `data_objects_package_jvm.kt` uses the original package demo and adjacent
+  M22 oracle, because the data-object hash output depends on its fully
+  qualified class name. A default-package domain would change the contract.
 - `char_property_dispatch_standalone_class_jvm.kt` keeps the Char property-value
   invocation and implicit receiver tests isolated from the user-declared
   Char.code() and zero-argument Int.invoke() extensions in the language suite.

@@ -147,7 +147,14 @@ extension DataFlowSemaPhase {
         )
         let binaryOperations = [("and", "kk_bitwise_and"), ("or", "kk_bitwise_or"), ("xor", "kk_bitwise_xor")]
         registerSyntheticFunctionStubs(
-            binaryOperations.map { name, externalLinkName in
+            [SyntheticFunctionStubSpec(
+                name: "not",
+                externalLinkName: "kk_op_not",
+                receiverType: .boolean,
+                parameters: [],
+                returnType: .boolean,
+                flags: [.synthetic, .operatorFunction, .compilerDefinedMember]
+            )] + binaryOperations.map { name, externalLinkName in
                 SyntheticFunctionStubSpec(
                     name: name,
                     externalLinkName: externalLinkName,
