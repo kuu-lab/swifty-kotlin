@@ -10,7 +10,7 @@ struct KClassMemberCallTests {
         _ = interner.intern("isInstance")
         let knownNames = KnownCompilerNames(interner: interner)
         let probes: [(String, KClassMemberCallPolicy.Member)] = [
-            ("java", .java), ("js", .js), ("javaClass", .javaClass),
+            ("java", .java),
             ("properties", .properties), ("objectInstance", .objectInstance),
             ("sealedSubclasses", .sealedSubclasses), ("constructors", .constructors),
         ]
@@ -20,6 +20,8 @@ struct KClassMemberCallTests {
         // The declared method is resolved by ordinary overload lookup.
         #expect(KClassMemberCallPolicy.Member.resolve(knownNames.isInstance, knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("isinstance"), knownNames: knownNames) == nil)
+        #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("js"), knownNames: knownNames) == nil)
+        #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("javaClass"), knownNames: knownNames) == nil)
         #expect(KClassMemberCallPolicy.Member.resolve(interner.intern("other"), knownNames: knownNames) == nil)
     }
 
@@ -59,6 +61,26 @@ struct KClassMemberCallTests {
             #expect(plan.action == probe.action)
             #expect(plan.argumentType == probe.argumentType)
         }
+    }
+
+    @Test
+    func jsUsesOrdinaryExtensionsWithoutAssumingAJSBackend() throws {
+        let ctx = makeContextFromSource("""
+        package kotlin.js
+        import kotlin.reflect.KClass
+        class JsClass<T>
+        class Model
+        class Other
+        val KClass<Model>.js: String get() = "ordinary property"
+        fun KClass<Model>.js(): String = "ordinary function"
+        fun fromLiteral(): String = Model::class.js
+        fun fromValue(k: KClass<Model>): String = k.js
+        fun fromSafeValue(k: KClass<Model>?): String? = k?.js
+        fun invokeFunction(): String = Model::class.js()
+        fun missing(k: KClass<Other>) = k.js
+        """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"], "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test

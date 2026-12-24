@@ -21,8 +21,9 @@ usage() {
   cat <<'USAGE'
 Usage: bash Scripts/diff_kotlinc.sh <file.kt|directory>
 
-Compares compilation, process exit code, and stdout with kotlinc. Cases under
-compile_fail/ pass when both compilers reject them.
+Compares compilation and stdout with kotlinc. Runtime cases must exit 0
+unless marked DIFF_EXPECT_EXIT. Cases under compile_fail/ pass when both
+compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm),
 DIFF_ENGINE (node|wasmtime), DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
@@ -75,10 +76,6 @@ jvm_runtime_parity_mode() {
   sed -n '1,8{s#^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*##p;}' "$1" | head -n 1
 }
 
-jvm_own_reference_marker() {
-  grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*own-class-with-official-reference[[:space:]]*$' "$1"
-}
-
 jvm_uses_only_official_runtime() {
   case "$1" in
     standalone-class|official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime|official-class-with-embedded-reference) return 0 ;;
@@ -86,9 +83,38 @@ jvm_uses_only_official_runtime() {
   esac
 }
 
+# Every strict profile shares the same header contract. Reject malformed
+# metadata before resolving dependencies or building an unused stdlib.
+validate_jvm_runtime_parity_marker() {
+  local file="$1" count mode
+  count="$(grep -Ec '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file" || true)"
+  [[ "$count" != 0 ]] || return 0
+  mode="$(jvm_runtime_parity_mode "$file")"
+  if [[ "$count" != 1 || -z "$mode" ]]; then
+    echo "FAIL $file (expected one nonempty DIFF_JVM_RUNTIME_PARITY marker in the first eight lines)" >&2
+    return 1
+  fi
+  if ! jvm_uses_only_official_runtime "$mode"; then
+    case "$mode" in
+      class|jar|own-class-with-official-reference|m22-own-class|m22-own-stock-only|m22-blank-class-dual-runtime) ;;
+      *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)" >&2; return 1 ;;
+    esac
+  fi
+  if grep -Eq '^[[:space:]]*//[[:space:]]*XFAIL:' "$file"; then
+    echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)" >&2
+    return 1
+  fi
+}
+
+if [[ "$DIFF_BACKEND" == jvm ]]; then
+  for file in "${CASES[@]}"; do
+    if backend_case "$file"; then validate_jvm_runtime_parity_marker "$file" || exit 1; fi
+  done
+fi
+
 requires_coroutines=0
 for file in "${CASES[@]}"; do
-  if [[ "$DIFF_BACKEND" == jvm ]] && jvm_own_reference_marker "$file"; then continue; fi
+  if [[ "$DIFF_BACKEND" == jvm && "$(jvm_runtime_parity_mode "$file")" == own-class-with-official-reference ]]; then continue; fi
   if backend_case "$file" && grep -Eq '^[[:space:]]*import[[:space:]]+kotlinx\.coroutines' "$file"; then requires_coroutines=1; break; fi
 done
 if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
@@ -570,17 +596,25 @@ run_case() {
   local classpath_args=()
   local xfail_reason
   xfail_reason="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*##p;}' "$file" | head -n 1)"
-  if [[ "$DIFF_BACKEND" == jvm ]] &&
-     grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
-    local parity_mode
-    parity_mode="$(jvm_runtime_parity_mode "$file")"
-    if jvm_own_reference_marker "$file" &&
-       [[ "$parity_mode" != own-class-with-official-reference ||
-          "$(grep -Ec '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file")" != 1 ]]; then
-      echo "FAIL $file (expected one own-class-with-official-reference marker in the first eight lines)"
+  local expected_exit=0 exit_header
+  local exit_header_pattern='^[[:space:]]*//[[:space:]]*DIFF_EXPECT_EXIT:[[:space:]]*([1-9][0-9]{0,2})[[:space:]]*$'
+  exit_header="$(sed -En '1,8{/^[[:space:]]*\/\/[[:space:]]*DIFF_EXPECT_EXIT([[:space:]:]|$)/p;}' "$file")"
+  if [[ -n "$exit_header" ]]; then
+    if [[ "$exit_header" =~ $exit_header_pattern ]] && [[ ${BASH_REMATCH[1]} -le 123 ]]; then
+      expected_exit="${BASH_REMATCH[1]}"
+    else
+      echo "FAIL $file (expected one DIFF_EXPECT_EXIT header with status 1–123)"
       return 1
     fi
-    if [[ -n "$xfail_reason" ]]; then echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)"; return 1; fi
+    if [[ "$file" == */compile_fail/*.kt || -n "$xfail_reason" ]] ||
+       grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
+      echo "FAIL $file (DIFF_EXPECT_EXIT cannot be used with compile_fail, XFAIL, or JVM runtime parity)"
+      return 1
+    fi
+  fi
+  local parity_mode=""
+  if [[ "$DIFF_BACKEND" == jvm ]]; then parity_mode="$(jvm_runtime_parity_mode "$file")"; fi
+  if [[ -n "$parity_mode" ]]; then
     if [[ "$parity_mode" == official-class-with-embedded-reference ]]; then
       run_jvm_embedded_reference_parity "$file" "$dir"
     elif jvm_uses_only_official_runtime "$parity_mode"; then
@@ -598,7 +632,10 @@ run_case() {
   if [[ "$file" == */compile_fail/*.kt ]]; then
     run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
       >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
-    if [[ $ref_compile -ne 0 && $ref_compile -ne 124 && $candidate_compile -ne 0 && $candidate_compile -ne 124 ]]; then echo "PASS $file"; return 0; fi
+    # kotlinc COMPILATION_ERROR and kswiftc's diagnostic failure both use 1.
+    # A timeout, missing executable, internal-error exit or signal termination
+    # is not evidence that an invalid source was rejected by either compiler.
+    if [[ $ref_compile -eq 1 && $candidate_compile -eq 1 ]]; then echo "PASS $file"; return 0; fi
     echo "FAIL $file (compile acceptance: kotlinc=$ref_compile kswiftc=$candidate_compile)"
     sed -n '1,80p' "$dir/reference-compile.err" "$dir/candidate-compile.err"
     return 1
@@ -647,7 +684,7 @@ run_case() {
     stdout_diff=0
     diff -u "$dir/reference.normalized" "$dir/candidate.normalized" >"$dir/stdout.diff" || stdout_diff=$?
   fi
-  if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 && $ref_run -eq $candidate_run && $ref_run -ne 124 && $candidate_run -ne 124 ]] \
+  if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 && $ref_run -eq $expected_exit && $candidate_run -eq $expected_exit ]] \
     && [[ $stdout_diff -eq 0 ]]; then
     if [[ -n "$xfail_reason" ]]; then echo "XPASS $file ($xfail_reason)"; return 1; fi
     echo "PASS $file"; return 0
@@ -661,7 +698,7 @@ run_case() {
     return 0
   fi
 
-  echo "FAIL $file (compile kotlinc=$ref_compile kswiftc=$candidate_compile; run kotlinc=$ref_run kswiftc=$candidate_run)"
+  echo "FAIL $file (compile kotlinc=$ref_compile kswiftc=$candidate_compile; run kotlinc=$ref_run kswiftc=$candidate_run expected=$expected_exit)"
   if [[ $ref_compile -ne 0 ]]; then sed -n '1,80p' "$dir/reference-compile.err"; fi
   if [[ $candidate_compile -ne 0 ]]; then sed -n '1,80p' "$dir/candidate-compile.err"; fi
   if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 ]]; then
