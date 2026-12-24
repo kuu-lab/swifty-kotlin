@@ -1,4 +1,4 @@
-import ParserProofs.OuterChainResolution
+import ParserProofs.ClassMemberLookupPlans
 
 namespace ParserProofs.Runtime.OuterChainResolution
 
