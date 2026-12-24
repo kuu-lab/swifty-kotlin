@@ -14,6 +14,7 @@
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
+    "kotlin/collections/ArrayRunningReductions.kt",
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
     "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
@@ -980,6 +981,14 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
       "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/ArrayRunningReductions.kt",
+      "virtualPath": "<kswiftk-jvm>/array-running-reductions-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
