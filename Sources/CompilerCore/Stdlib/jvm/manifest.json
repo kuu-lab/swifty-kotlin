@@ -35,6 +35,7 @@
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/io/encoding/Base64.kt",
+    "kotlin/collections/IterableFilterIndexed.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
     "kotlin/collections/IterableShuffled.kt",
@@ -791,6 +792,14 @@
       "path": "kotlin/collections/CollectionRequiredEnds.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collection-required-ends.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableFilterIndexed.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-filter-indexed-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
