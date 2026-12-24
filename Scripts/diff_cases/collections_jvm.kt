@@ -873,6 +873,14 @@ private fun case_map_collection_destinations() {
     println(set)
 }
 
+private fun case_shared_map_or_empty() {
+    val missing: Map<Int, String?>? = null
+    val present: Map<Int, String?>? = linkedMapOf(7 to null)
+    println(missing.orEmpty() === emptyMap<Int, String?>())
+    println(present.orEmpty() === present)
+    println(present.orEmpty())
+}
+
 private fun case_list_partition() {
     // Basic partition: even/odd
     val list = listOf(1, 2, 3, 4, 5, 6)
@@ -1031,6 +1039,14 @@ private fun case_list_take_last_while() {
     println(safeTakeLastWhile(null))
     println(takeLastWhileNonLocal(listOf(7, 3, 2, 1)))
     println(takeLastWhileNonLocal(listOf(7, 3, 1)))
+}
+
+private fun case_iterable_named_scalar_slices() {
+    val values: Iterable<String?> = listOf("first", null, "middle", "last")
+    println(values.take(n = 0).size)
+    println(values.take(n = 2).joinToString(","))
+    println(values.drop(n = 2).joinToString(","))
+    println(values.drop(n = 8).size)
 }
 
 private fun case_list_take_drop_last() {
@@ -1374,6 +1390,22 @@ private fun unsignedEndpointCases() {
     println("${shorts.first { it > 0u }}:${shorts.last { it < 2u }}:${shorts.firstOrNull { false }}:${shorts.lastOrNull { false }}")
     println("${ints.first { it > 0u }}:${ints.last { it < 2u }}:${ints.firstOrNull { false }}:${ints.lastOrNull { false }}")
     println("${longs.first { it > 0uL }}:${longs.last { it < 2uL }}:${longs.firstOrNull { false }}:${longs.lastOrNull { false }}")
+    println("${bytes.first()}:${bytes.last()}")
+    println("${shorts.first()}:${shorts.last()}")
+    println("${ints.first()}:${ints.last()}")
+    println("${longs.first()}:${longs.last()}")
+    try {
+        println(ubyteArrayOf().first())
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    try {
+        println(ulongArrayOf().last())
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    val nullable: UShortArray? = null
+    println(nullable?.first())
     val front = mutableListOf<UInt>()
     val back = mutableListOf<UInt>()
     println(ints.firstOrNull { front.add(it); it == 1u })
@@ -1667,7 +1699,7 @@ fun main() {
     caseDeclaredListBinarySearchByJvm()
     println("[list_chunked_windowed]")
     case_list_chunked_windowed()
-    println("[unsigned_array_predicate_endpoints]")
+    println("[unsigned_array_endpoints]")
     unsignedEndpointCases()
     println("[primitive_array_find_ends]")
     casePrimitiveArrayFindEnds()
@@ -1733,6 +1765,8 @@ fun main() {
     case_list_sort_by_nullable_stable_keys()
     println("[list_sublist]")
     case_list_sublist()
+    println("[iterable_named_scalar_slices]")
+    case_iterable_named_scalar_slices()
     println("[list_take_drop_last]")
     case_list_take_drop_last()
     println("[list_take_last_while]")
@@ -1761,6 +1795,8 @@ fun main() {
     case_list_unzip()
     println("[unzip_array_iterable_sequence]")
     case_unzip_array_iterable_sequence()
+    println("[shared_map_or_empty]")
+    case_shared_map_or_empty()
     println("[list_zip]")
     case_list_zip()
 }
