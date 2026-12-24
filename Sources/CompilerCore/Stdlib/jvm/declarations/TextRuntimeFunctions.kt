@@ -22,8 +22,6 @@ fun CharSequence.last(): Char = null!!
 fun CharSequence.lastOrNull(): Char? = null!!
 fun String.slice(indices: IntRange): String = null!!
 fun CharSequence.slice(indices: Iterable<Int>): CharSequence = null!!
-fun String.uppercase(): String = null!!
-fun String.lowercase(): String = null!!
 fun String.reversed(): String = null!!
 fun String.toByte(radix: Int = null!!): Byte = null!!
 fun String.toByteOrNull(radix: Int = null!!): Byte? = null!!

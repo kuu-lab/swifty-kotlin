@@ -1,7 +1,9 @@
 {
   "schemaVersion": 1,
   "commonSources": [
+    "kotlin/collections/ArrayFlatten/Arrays.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
+    "kotlin/collections/ArrayGetOrNull/Arrays.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/Function.kt",
     "kotlin/collections/Maps.kt",
@@ -370,6 +372,12 @@
       "runtimeFacade": "kotlin/UnsignedConstructorsKt"
     },
     {
+      "path": "declarations/CharSequenceComparatorMinimum.kt",
+      "virtualPath": "<kswiftk-jvm>/char-sequence-comparator-minimum.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/Text.kt",
       "virtualPath": "<kswiftk-jvm>/text.kt",
       "excludeFromStdlibBuild": true
@@ -389,6 +397,12 @@
     {
       "path": "declarations/StringEncoding.kt",
       "virtualPath": "<kswiftk-jvm>/string-encoding.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/text/StringsRootCasing.kt",
+      "virtualPath": "<kswiftk-jvm>/root-string-casing.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -509,8 +523,20 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/TextFolds.kt",
+      "virtualPath": "<kswiftk-jvm>/text-folds.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/TextHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-inline.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/text/TextPrivateInlineFunctions.kt",
+      "virtualPath": "<kswiftk-jvm>/m19-text-private-inline.kt",
       "excludeFromStdlibBuild": true
     },
     {
@@ -712,10 +738,24 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+      "virtualPath": "<kswiftk-jvm>/array-get-or-null.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
       "path": "declarations/ArraySearch.kt",
       "virtualPath": "<kswiftk-jvm>/array-search.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/PrimitiveArrayFind.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/primitive-array-find.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
     },
     {
       "path": "kotlin/collections/ArrayRequireNoNulls.kt",
@@ -730,10 +770,11 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "declarations/ArrayFlatten.kt",
+      "path": "kotlin/collections/ArrayFlatten/Arrays.kt",
       "virtualPath": "<kswiftk-jvm>/array-flatten.kt",
       "excludeFromStdlibBuild": true,
-      "runtimeFacade": "kotlin/collections/ArraysKt"
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
     },
     {
       "path": "declarations/ArrayFindLast.kt",
@@ -1063,6 +1104,12 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/sequences/SequenceContains.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-shared-contains.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceNullability.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-nullability.kt",
       "excludeFromStdlibBuild": true,
@@ -1235,6 +1282,12 @@
       "path": "declarations/MapHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/map-higher-order-functions.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/MapContains/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-contains.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt"
     },
     {
       "path": "kotlin/collections/MapTransform.kt",
