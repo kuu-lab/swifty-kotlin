@@ -541,7 +541,7 @@ public func kk_transfer_object(_ objectRaw: Int, _ modeRaw: Int) -> Int {
         return 0
     }
     if modeRaw == 0 {
-        _ = kk_freeze_object(objectRaw)
+        _ = runtimeFreezeObject(objectRaw)
     }
     return objectRaw
 }

@@ -2,7 +2,7 @@
 
 package golden.sema
 
-import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.*
 
 fun atomicLongIncrementAndFetch(atomic: AtomicLong): Long = atomic.incrementAndFetch()
 
