@@ -6,6 +6,64 @@ import Testing
 
 @Suite
 struct ArrayCallResolutionTests {
+    @Test func rightReductionBindsConcreteArrayCallbackParameters() throws {
+        let ctx = try semaContext(from: """
+        fun concrete(values: Array<Double>): Double =
+            values.reduceRight { value, accumulator -> value - accumulator }
+
+        fun widened(values: Array<Int>): Any =
+            values.reduceRight { value: Int, accumulator: Any ->
+                if (value == 2) accumulator else "wide"
+            }
+
+        fun nullable(values: Array<Double?>): Double? =
+            values.reduceRight { value, accumulator ->
+                if (value == null) accumulator else value - (accumulator ?: 0.0)
+            }
+
+        fun primitive(values: DoubleArray): Double =
+            values.reduceRight { value, accumulator -> value - accumulator }
+
+        fun indexed(values: DoubleArray): Double =
+            values.foldIndexed(0.5) { index, accumulator, value -> value - accumulator + index }
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let double = sema.types.doubleType
+        let int = sema.types.intType
+        let nullableDouble = sema.types.makeNullable(double)
+        let expected: [[TypeID]] = [
+            [double, double],
+            [int, sema.types.anyType],
+            [nullableDouble, nullableDouble],
+            [double, double],
+            [int, double, double],
+        ]
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> (ExprID, InternedString, ExprID)? in
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .memberCall(_, name, _, args, _) = expr,
+                  name == names.reduceRight || name == names.foldIndexed,
+                  let last = args.last
+            else { return nil }
+            return (id, name, last.expr)
+        }
+        try #require(calls.count == expected.count)
+        for ((call, name, lambda), params) in zip(calls, expected) {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName == [names.kotlin, names.collections, name])
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            let lambdaType = try #require(sema.bindings.exprType(for: lambda))
+            guard case let .functionType(function) = sema.types.kind(of: lambdaType) else {
+                Issue.record("Expected array reduction to bind a Kotlin callback")
+                continue
+            }
+            #expect(function.params == params)
+        }
+    }
+
     @Test(arguments: [
         "class IntArray(val label: String)",
         "class LocalArray(val label: String)\ntypealias IntArray = LocalArray",
