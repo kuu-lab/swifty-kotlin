@@ -224,6 +224,23 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testUnicodeCharQueriesAndCaseMappingsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "kk_char_isIdentifierIgnorable", "kk_char_isJavaIdentifierPart", "kk_char_isJavaIdentifierStart",
+            "__kk_char_uppercase_string", "__kk_char_lowercase_string",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testCharCodeAndCaseReadersHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["kk_char_code", "__kk_char_is_uppercase", "__kk_char_is_lowercase"] {
