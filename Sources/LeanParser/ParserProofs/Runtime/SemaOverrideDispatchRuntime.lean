@@ -520,10 +520,20 @@ def selectTier (context : USize) : IO UInt64 := do
     | _ => throw (IO.userError "Invalid nominal invoke tier status")
   return selected.map (fun tier => UInt64.ofNat (tierCode tier).toNat) |>.getD 3
 
-@[export kswiftk_lean_nominal_invoke_lambda_matches_arity]
-def matchLambda (arity expected : UInt64) (hasExpected acceptsUnknown : UInt8) : UInt8 :=
-  let expectedArity := if hasExpected == 0 then none else some expected.toNat
-  if lambdaMatchesArity arity.toNat expectedArity (acceptsUnknown != 0) then 1 else 0
+structure Input where
+  arity : UInt64
+  expected : UInt64
+  hasExpected : UInt8
+  acceptsUnknown : UInt8
+
+structure Result where
+  isMatch : Bool
+
+-- Keep the raw nonzero flag semantics at the generated boundary.
+-- @describe scalar ParserProofs.Runtime.NominalInvokeApplicabilityFFI.run
+def run (input : Input) : Result :=
+  let expectedArity := if input.hasExpected == 0 then none else some input.expected.toNat
+  ⟨lambdaMatchesArity input.arity.toNat expectedArity (input.acceptsUnknown != 0)⟩
 
 end ParserProofs.Runtime.NominalInvokeApplicabilityFFI
 
