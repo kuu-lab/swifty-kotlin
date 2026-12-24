@@ -3,7 +3,7 @@ import TestStdlibCache
 import Testing
 
 @Suite(.serialized)
-struct KUU3590NestedInitOuterMemberCallTests {
+struct NestedInitOuterMemberCallTests {
     @Test(arguments: [0, 2])
     func outerMemberCallFromObjectInitInsideRunPreservesEnclosingReceiver(optimization: Int) throws {
         TestStdlibCache.shared.prepare()
@@ -20,7 +20,7 @@ struct KUU3590NestedInitOuterMemberCallTests {
 }
 
 @Suite(.serialized)
-struct KUU3622ValueClassExplicitEqualsTests {
+struct ValueClassExplicitEqualsTests {
     @Test(arguments: [0, 2])
     func longBackedValueClassExplicitEqualsMatchesItsPayload(optimization: Int) throws {
         TestStdlibCache.shared.prepare()
@@ -46,7 +46,7 @@ struct KUU3622ValueClassExplicitEqualsTests {
 }
 
 @Suite(.serialized)
-struct KUU3623ValueClassMemberExtensionPropertyTests {
+struct ValueClassMemberExtensionPropertyTests {
     @Test
     func memberExtensionPropertyMayReuseBackingFieldName() throws {
         TestStdlibCache.shared.prepare()
