@@ -32,3 +32,7 @@ public annotation class JvmSuppressWildcards(val suppress: Boolean = true)
 @Retention(AnnotationRetention.BINARY)
 @MustBeDocumented
 public annotation class JvmWildcard
+
+@Target(AnnotationTarget.FILE)
+@Retention(AnnotationRetention.SOURCE)
+internal annotation class JvmPackageName(val name: String)

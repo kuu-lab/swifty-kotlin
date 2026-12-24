@@ -100,13 +100,13 @@ extension CallTypeChecker {
             }
             return [local.symbol]
         }
-        var scopeCandidates = ctx.scope.lookup(calleeName, matching: receiverMatches)
+        var scopeCandidates = ctx.valueScopeLookup(calleeName, matching: receiverMatches).matches
         if let callShapeMatches {
             // Walk outward only when the nearer tier has no potentially
             // applicable visible extension. Never merge tiers before comparing
             // receiver specificity: an applicable local Iterable extension
             // still takes precedence over an outer List extension.
-            let applicableScopeCandidates = ctx.scope.lookup(calleeName, matching: { candidate in
+            let applicableScopeCandidates = ctx.valueScopeLookup(calleeName, matching: { candidate in
                 guard receiverMatches(candidate),
                       let symbol = ctx.cachedSymbol(candidate),
                       !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
@@ -115,7 +115,7 @@ extension CallTypeChecker {
                       )
                 else { return false }
                 return callShapeMatches(candidate)
-            })
+            }).matches
             if !applicableScopeCandidates.isEmpty {
                 scopeCandidates = applicableScopeCandidates
             }
@@ -186,6 +186,10 @@ extension CallTypeChecker {
                             || importDecl.path == symbol.fqName
                     }
                 }()
+                if symbol.flags.contains(.requiresLexicalExtensionScope),
+                   !scopedCandidates.contains(candidate) {
+                    return false
+                }
                 let isSourceBackedExtension = sema.symbols.isSourceBackedSymbol(candidate)
                 // kotlin.reflect.full is not a Kotlin default import: its
                 // extensions are visible only through an explicit import or
@@ -333,6 +337,7 @@ extension CallTypeChecker {
                 interner: interner
             ).filter {
                 notShadowedBySource($0)
+                    && sema.symbols.symbol($0)?.flags.contains(.requiresLexicalExtensionScope) != true
                     && (!requiresInfix || sema.symbols.symbol($0)?.flags.contains(.infixFunction) == true)
             }
         }
@@ -525,22 +530,6 @@ extension CallTypeChecker {
                 interner: request.interner
             )
         }
-        if request.calleeName == request.knownNames.take {
-            candidates = preferListTakeCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
-        if request.calleeName == request.knownNames.unzip {
-            candidates = preferListUnzipCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
         if isNullLiteralReceiver,
            request.args.isEmpty,
            request.calleeName == request.knownNames.isNullOrEmpty,
@@ -610,11 +599,12 @@ extension CallTypeChecker {
             }
         }
         defer {
-            // An argument still bound to the error type was not recovered by
-            // the retry, so its removed diagnostics remain genuine failures
-            // that nothing re-emitted (KUU-3750).
+            // A concrete-looking recovered type does not prove a nested
+            // call's own arguments were valid. Only a selected contextual
+            // recheck below may discard its original diagnostics.
             for (argumentExpr, diagnostic) in removedArgumentDiagnostics
-            where request.sema.bindings.exprType(for: argumentExpr) == request.sema.types.errorType {
+            where request.sema.bindings.exprType(for: argumentExpr) == request.sema.types.errorType
+                || isInferableNestedCallExpr(argumentExpr, ast: request.ast) {
                 request.sema.diagnostics.emit(diagnostic)
             }
         }
@@ -711,6 +701,42 @@ extension CallTypeChecker {
         guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else {
             return nil
         }
+        if let signature = request.sema.symbols.functionSignature(for: chosen) {
+            let sema = request.sema
+            let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            for (index, argument) in request.args.enumerated() {
+                guard isInferableNestedCallExpr(argument.expr, ast: request.ast),
+                      let parameterIndex = resolved.parameterMapping[index],
+                      let rawParameterType = contextualCallArgumentType(
+                          argument, parameterIndex: parameterIndex, in: signature, ctx: request.ctx
+                      )
+                else { continue }
+                let originalDiagnostics = removedArgumentDiagnostics.filter { $0.0 == argument.expr }
+                guard !originalDiagnostics.isEmpty else { continue }
+                let expectedType = sema.types.substituteTypeParameters(
+                    in: rawParameterType, substitution: resolved.substitutedTypeArguments,
+                    typeVarBySymbol: typeVarBySymbol
+                )
+                guard !request.ctx.resolver.containsTypeVariable(
+                    expectedType, typeVarBySymbol: typeVarBySymbol, typeSystem: sema.types
+                ) else { continue }
+                // Give the selected candidate ownership of the diagnostics,
+                // rather than relying on the provisional argument type alone.
+                originalDiagnostics.forEach { sema.diagnostics.emit($0.1) }
+                removedArgumentDiagnostics.removeAll { $0.0 == argument.expr }
+                var argumentContext = request.ctx
+                argumentContext.callArgumentExprBeingInferred = argument.expr
+                recheckSelectedNestedArgumentDiagnostics(
+                    in: request.ast.arena.exprRange(argument.expr), sema: sema
+                ) {
+                    let type = driver.inferExpr(
+                        argument.expr, ctx: argumentContext, locals: &locals,
+                        expectedType: expectedType
+                    )
+                    return sema.types.isSubtype(type, expectedType) ? type : sema.types.errorType
+                }
+            }
+        }
         if request.sema.symbols.symbol(chosen)?.flags.contains(.localFunction) == true {
             request.sema.bindings.bindIdentifier(request.id, symbol: chosen)
         }
@@ -793,7 +819,6 @@ extension CallTypeChecker {
             return finalType
         }
 
-        contextualizeArrayReduceRightLambda(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         contextualizeResolvedIntegerArguments(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         let returnType = bindCallAndResolveReturnType(request.id, chosen: chosen, resolved: resolved, sema: request.sema)
         applyContractEffects(

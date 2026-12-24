@@ -77,6 +77,26 @@ private fun casePrecompiledJoinToBuffer() {
     println(emptyList<Int>().joinTo(StringBuilder(), prefix = "<", postfix = ">"))
 }
 
+private fun caseOwnIteratorForUsesCursor() {
+    val builder = iterator<Int> { yield(1); yield(2) }
+    for (value in builder) println(value)
+    val offset = 10
+    val captured = iterator<Int> { for (value in 1..2) yield(value + offset) }
+    for (value in captured) println(value)
+    val ordinary: Iterator<Int> = listOf(3, 4).iterator()
+    for (value in ordinary) println(value)
+    for (value in iterator<Int> {}) println("unexpected")
+    val direct = iterator<Int> { yield(5) }
+    while (direct.hasNext()) println(direct.next())
+    for (value in sequence<Int> { yield(6) }) println(value)
+    for (value in listOf(7)) println(value)
+    for (value in arrayOf(8)) println(value)
+    for (value in "a") println(value)
+    for (value in 9..10) println(value)
+    val primitive = kotlin.ranges.IntRange(12, 13).iterator()
+    for (value in primitive) println(value)
+}
+
 private fun caseIterableNumericAverage() {
     val ascending: IntRange = 1..5
     val descending: IntProgression = 5 downTo 1
@@ -472,6 +492,73 @@ private fun caseArrayWithIndex() {
     }
 }
 
+fun sum(values: IntArray): Int { var total = 0; for (value in values) { total += value }; return total }
+private fun caseOwnedPrimitiveAndReferenceArraysExecute() {
+    val values = intArrayOf(2, 3, 4)
+    values[1] = 8
+    values[2] += 1
+    println(values.size)
+    println(sum(values))
+    val zero = LongArray(2)
+    zero[0] = 9L
+    println(zero[0] + zero[1])
+    val words = arrayOf("one", "two")
+    words[1] = "three"
+    for (word in words) { println(word) }
+    val nullable = arrayOfNulls<String>(2)
+    nullable[0] = "ok"
+    println(nullable[0])
+    println(nullable[1])
+    val nested = arrayOf(intArrayOf(6))
+    println(nested[0][0])
+    println(booleanArrayOf(true, false)[1])
+    println(doubleArrayOf(1.5, 2.5)[0])
+}
+
+private fun caseOwnedCollectionsAndIterationExecute() {
+    val values = mutableListOf(2, 3, 4)
+    values.add(5)
+    values[0] = 10
+    println(values.size)
+    println(values.removeAt(1))
+    var sum = 0
+    for (value in values) { if (value == 4) continue; sum += value }
+    println(sum)
+    val view: List<Int> = values
+    println(view[1])
+    val names = setOf("a", "b", "a")
+    println(names.size)
+    for (name in names) { println(name) }
+    val counts = mutableMapOf<String, Int>()
+    counts["answer"] = 42
+    println(counts["answer"]!!)
+    println(counts["absent"])
+    println(counts.containsKey("answer"))
+    for (key in counts.keys) { println(key) }
+    val initial = mapOf("a" to 1, "b" to 2)
+    println(initial["b"])
+    println(emptyList<String>().isEmpty())
+}
+
+private fun caseOwnedCollectionHigherOrderOperationsAndArrayInitializers() {
+    var total = 0
+    val mapped = listOf(1, 2, 3).map { it * 2 }.filter { it > 2 }
+    mapped.forEach { value -> if (value == 4) return@forEach; total += value }
+    println(total)
+    println(mapped.fold(10) { sum, value -> sum + value })
+    val values = IntArray(3) { index -> index + 1 }
+    println(values.fold(0) { sum, value -> sum + value })
+    val words = Array<String>(2) { index -> if (index == 0) "first" else "second" }
+    words.forEach { println(it) }
+    val emit: (String) -> Unit = { println(it) }
+    words.forEach(emit)
+    val action: () -> Unit = { println("unit") }
+    action()
+    val square: (Int) -> Int = { it * it }
+    val squared = values.map(square)
+    println(squared[2])
+}
+
 fun main() {
     println("[PrecompiledMapSequenceJoin]")
     casePrecompiledMapSequenceJoin()
@@ -481,6 +568,8 @@ fun main() {
     caseGroupingAggregateToConcreteMaps()
     println("[iterable_numeric_average]")
     caseIterableNumericAverage()
+    println("[iterator_for_uses_cursor]")
+    caseOwnIteratorForUsesCursor()
     println("[array_extrema]")
     caseArrayExtrema()
     println("[array_first_or_null_predicate_preserves_short_circuit_and_nullability]")
@@ -535,4 +624,10 @@ fun main() {
     caseIntArraySliceArrayBoundaries()
     println("[array_with_index]")
     caseArrayWithIndex()
+    println("[owned_primitive_and_reference_arrays_execute]")
+    caseOwnedPrimitiveAndReferenceArraysExecute()
+    println("[owned_collections_and_iteration_execute]")
+    caseOwnedCollectionsAndIterationExecute()
+    println("[owned_collection_higher_order_operations_and_array_initializers]")
+    caseOwnedCollectionHigherOrderOperationsAndArrayInitializers()
 }

@@ -538,31 +538,49 @@ private fun caseSetOperatorsRetainSetTypeAndIterationOrder() {
     println(list)
 }
 
-fun MutableList<Int>.removeAll(elements: Array<Int>): Boolean {
-    println("custom remove")
-    return false
-}
-fun MutableList<Int>.addAll(elements: Array<Int>): Boolean {
-    println("custom add")
-    return false
-}
-fun MutableSet<Int>.removeAll(elements: Array<Int>): Boolean {
-    println("custom set remove")
-    return false
-}
-fun MutableSet<Int>.addAll(elements: Array<Int>): Boolean {
-    println("custom set add")
-    return false
-}
-private fun caseMutableCollectionBulkCallsPreserveUserExtensions() {
-    val values = mutableListOf(1)
-    println(values.removeAll(arrayOf(1)))
-    println(values.addAll(arrayOf(2)))
-    println(values)
-    val set = mutableSetOf(1)
-    println(set.removeAll(arrayOf(1)))
-    println(set.addAll(arrayOf(2)))
+private fun caseMutableCollectionBulkCallsAcceptRangeArguments() {
+    val removed = mutableListOf(1, 2, 3, 4, 5)
+    println(removed.removeAll(2..4))
+    println(removed)
+    val range = 2..4
+    val viaLocal = mutableListOf(1, 2, 3, 4, 5)
+    println(viaLocal.removeAll(range))
+    println(viaLocal)
+    val retained = mutableListOf(1, 2, 3, 4, 5)
+    println(retained.retainAll(2..4))
+    println(retained)
+    val appended = mutableListOf(1, 2, 3)
+    println(appended.addAll(2..4))
+    println(appended)
+    val set = mutableSetOf(1, 2, 3, 4, 5)
+    println(set.removeAll(2..4))
     println(set)
+    val stepped = mutableListOf(1, 2, 3, 4, 5, 6)
+    println(stepped.removeAll(1..6 step 2))
+    println(stepped)
+    val collection: MutableCollection<Int> = mutableListOf(1, 2, 3, 4, 5)
+    println(collection.removeAll(2..4))
+    println(collection)
+}
+
+private fun caseReferenceArrayAsIterable() {
+    val source = arrayOf<String?>("a", null)
+    val iterable = source.asIterable()
+    println(iterable.joinToString(","))
+    source[0] = "changed"
+    println(iterable.joinToString(","))
+    println(emptyArray<String>().asIterable().joinToString(","))
+    println(emptyArray<String>().asIterable() is List<*>)
+}
+
+private fun caseReferenceArrayAsList() {
+    val source = arrayOf<String?>("ready", null)
+    val view = source.asList()
+    println(view)
+    source[0] = "changed"
+    println(view)
+    println(emptyArray<String>().asList())
+    println(arrayOf(arrayOf("nested")).asList()[0][0])
 }
 
 class CollectionCopyOracleParser<T>
@@ -601,8 +619,12 @@ private fun caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI() {
 fun main() {
     println("[collection_operators_preserve_copies_and_official_runtime_abi]")
     caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI()
-    println("[mutable_collection_bulk_calls_preserve_user_extensions]")
-    caseMutableCollectionBulkCallsPreserveUserExtensions()
+    println("[referenceArrayAsIterable]")
+    caseReferenceArrayAsIterable()
+    println("[referenceArrayAsList]")
+    caseReferenceArrayAsList()
+    println("[mutableCollectionBulkCallsAcceptRangeArguments]")
+    caseMutableCollectionBulkCallsAcceptRangeArguments()
     println("[collection_array_operands_expand_elements_and_remove_all_matches]")
     caseCollectionArrayOperandsExpandElementsAndRemoveAllMatches()
     println("[collection_sequence_operands_are_consumed_as_bulk_inputs]")

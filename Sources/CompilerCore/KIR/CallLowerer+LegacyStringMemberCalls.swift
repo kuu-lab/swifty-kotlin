@@ -5,7 +5,6 @@ extension CallLowerer {
         calleeName: InternedString,
         args: [CallArgument],
         sema: SemaModule,
-        arena: KIRArena,
         interner: StringInterner,
         selectedCallee: SymbolID?,
         loweredReceiverID: KIRExprID,
@@ -13,172 +12,42 @@ extension CallLowerer {
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        if args.count == 1 {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            let knownNames = KnownCompilerNames(interner: interner)
-            let ifBlankName = interner.intern("ifBlank")
-            let ifEmptyName = interner.intern("ifEmpty")
-            let toRegexName = interner.intern("toRegex")
-            let isCharSequenceTextHelper = calleeName == ifBlankName
-                || calleeName == ifEmptyName
-            let usesStringFlatABI = sema.types.isSubtype(nonNullReceiverType, sema.types.stringType)
-            let isCharSequenceReceiver: Bool = {
-                guard let charSequenceSymbol = sema.symbols.lookup(fqName: [
-                    interner.intern("kotlin"),
-                    interner.intern("CharSequence"),
-                ]) else {
-                    return false
-                }
-                let charSequenceType = sema.types.make(.classType(ClassType(
-                    classSymbol: charSequenceSymbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-                return sema.types.isSubtype(nonNullReceiverType, charSequenceType)
-            }()
-            if isCharSequenceReceiver,
-               !usesStringFlatABI,
-               isCharSequenceTextHelper
-            {
-                let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                    loweredArgIDs[0],
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-                let runtimeCallee = calleeName == ifBlankName
-                    ? "kk_charsequence_ifBlank"
-                    : "kk_charsequence_ifEmpty"
-                instructions.append(.call(
-                    callee: interner.intern(runtimeCallee),
-                    arguments: [loweredReceiverID, fnPtrExpr, envPtrExpr],
-                    result: result,
-                    canThrow: true
-                ))
-                return result
-            }
-            if usesStringFlatABI {
-                // Lower real Kotlin extensions through their selected symbol.
-                // Only the no-stdlib/unbound route needs these raw Regex bridges.
-                let hasSourceBackedExtension = selectedCallee.map {
-                    sema.symbols.isSourceBackedSymbol($0)
-                        && !sema.symbols.isSyntheticStubSymbol($0)
-                        && sema.symbols.functionSignature(for: $0)?.receiverType != nil
-                } ?? false
-                if calleeName == toRegexName, !hasSourceBackedExtension {
-                    let argType = sema.bindings.exprTypes[args[0].expr]
-                    let isSetArg: Bool = {
-                        guard let argType,
-                              let (_, sym) = resolveClassTypeSymbol(argType, sema: sema)
-                        else { return false }
-                        let knownNames = KnownCompilerNames(interner: interner)
-                        return knownNames.isSetLikeSymbol(sym)
-                    }()
-                    let rtName = isSetArg
-                        ? "__kk_string_toRegex_with_options_flat"
-                        : "__kk_string_toRegex_with_option_flat"
-                    instructions.append(.call(
-                        callee: interner.intern(rtName),
-                        arguments: [loweredReceiverID, loweredArgIDs[0]],
-                        result: result,
-                        canThrow: false
-                    ))
-                    return result
-                }
-                let flatStringHOFArguments: [KIRExprID]? = {
-                    guard isCharSequenceTextHelper else { return nil }
-                    let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                        loweredArgIDs[0],
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    )
-                    return [loweredReceiverID, fnPtrExpr, envPtrExpr]
-                }()
-                let runtimeCall: (callee: String, arguments: [KIRExprID])? = switch calleeName {
-                case knownNames.contains where !hasSourceBackedExtension:
-                    if isRegexLikeType(sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType, sema: sema, interner: interner) {
-                        ("__kk_string_contains_regex_flat", [loweredReceiverID, loweredArgIDs[0]])
-                    } else {
-                        nil
-                    }
-                case ifBlankName:
-                    flatStringHOFArguments.map { ("kk_string_ifBlank_flat", $0) }
-                case ifEmptyName:
-                    flatStringHOFArguments.map { ("kk_string_ifEmpty_flat", $0) }
-                default:
-                    nil
-                }
-                if let runtimeCall {
-                    let stringHOFCanThrow = calleeName == ifBlankName
-                        || calleeName == ifEmptyName
-                    instructions.append(.call(
-                        callee: interner.intern(runtimeCall.callee),
-                        arguments: runtimeCall.arguments,
-                        result: result,
-                        canThrow: stringHOFCanThrow
-                    ))
-                    return result
-                }
-            }
-        }
-        return nil
-    }
-
-    func lowerLegacyRegexMemberCall(
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        chosenBase64Callee: SymbolID?,
-        loweredReceiverID: KIRExprID,
-        normalizedArgIDs: [KIRExprID],
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
         guard args.count == 1 else { return nil }
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let isSourceBackedRegexCall = chosenBase64Callee.map {
+        guard sema.types.isSubtype(nonNullReceiverType, sema.types.stringType) else { return nil }
+
+        let hasSourceBackedExtension = selectedCallee.map {
             sema.symbols.isSourceBackedSymbol($0)
+                && !sema.symbols.isSyntheticStubSymbol($0)
+                && sema.symbols.functionSignature(for: $0)?.receiverType != nil
         } ?? false
-        if isRegexLikeType(nonNullReceiverType, sema: sema, interner: interner),
-           !isSourceBackedRegexCall
-        {
-            let usesStringFlatABI: Bool = {
-                guard let argumentType = sema.bindings.exprTypes[args[0].expr] else {
-                    return false
-                }
-                return sema.types.isSubtype(
-                    sema.types.makeNonNullable(argumentType),
-                    sema.types.stringType
-                )
+        guard !hasSourceBackedExtension else { return nil }
+        let knownNames = KnownCompilerNames(interner: interner)
+        let runtimeCallee: String
+        if calleeName == interner.intern("toRegex") {
+            let argType = sema.bindings.exprTypes[args[0].expr]
+            let isSetArg: Bool = {
+                guard let argType,
+                      let (_, symbol) = resolveClassTypeSymbol(argType, sema: sema)
+                else { return false }
+                return knownNames.isSetLikeSymbol(symbol)
             }()
-            let findName = interner.intern("find")
-            let findAllName = interner.intern("findAll")
-            let runtimeCallee: String? = switch calleeName {
-            case findName:
-                usesStringFlatABI ? "__kk_regex_find_flat" : nil
-            case findAllName:
-                usesStringFlatABI ? "__kk_regex_findAll_flat" : nil
-            default:
-                nil
-            }
-            if let runtimeCallee {
-                instructions.append(.call(
-                    callee: interner.intern(runtimeCallee),
-                    arguments: [loweredReceiverID] + normalizedArgIDs,
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
+            runtimeCallee = isSetArg ? "__kk_string_toRegex_with_options_flat" : "__kk_string_toRegex_with_option_flat"
+        } else if calleeName == knownNames.contains,
+                  isRegexLikeType(sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType, sema: sema, interner: interner)
+        {
+            runtimeCallee = "__kk_string_contains_regex_flat"
+        } else {
+            return nil
         }
-        return nil
+        instructions.append(.call(
+            callee: interner.intern(runtimeCallee),
+            arguments: [loweredReceiverID, loweredArgIDs[0]],
+            result: result,
+            canThrow: false
+        ))
+        return result
     }
 
 }
