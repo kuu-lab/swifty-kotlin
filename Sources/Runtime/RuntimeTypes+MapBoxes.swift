@@ -544,6 +544,46 @@ final class RuntimeMapBox {
         directModCount += 1
     }
 
+    /// Checked sorted insertion resolves all range and ordering comparisons
+    /// before mutating either aligned storage array.
+    func putSortedChecked(key: RuntimeValue, value: RuntimeValue, countAsAccess: Bool = true) throws -> RuntimeValue? {
+        guard !isEffectivelyReadOnly else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        let raw = key.legacyRawValue
+        if let rangeView, try !rangeView.contains(raw, using: sortedCompareChecked) {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Key outside range view"))
+        }
+        if let backingMap {
+            return try backingMap.putSortedChecked(key: key, value: value, countAsAccess: countAsAccess)
+        }
+        // Preserve legacy handling for non-sorted roots of anomalous views.
+        guard sorted else { return put(key: key, value: value, countAsAccess: countAsAccess) }
+        if keyStorage.isEmpty {
+            // Java TreeMap validates the first key by comparing it to itself.
+            _ = try sortedCompareChecked(raw, raw)
+        }
+        var low = 0
+        var high = keyStorage.count - 1
+        while low <= high {
+            let mid = low + (high - low) / 2
+            let comparison = try sortedCompareChecked(raw, keyStorage[mid].legacyRawValue)
+            if comparison < 0 {
+                high = mid - 1
+            } else if comparison > 0 {
+                low = mid + 1
+            } else {
+                let previous = valueStorage[mid]
+                valueStorage[mid] = value
+                return previous
+            }
+        }
+        keyStorage.insert(key, at: low)
+        valueStorage.insert(value, at: low)
+        directModCount += 1
+        return nil
+    }
+
     @discardableResult
     func put(key: Int, value: Int) -> Int? {
         put(key: RuntimeValue(raw: key), value: RuntimeValue(raw: value))?.legacyRawValue

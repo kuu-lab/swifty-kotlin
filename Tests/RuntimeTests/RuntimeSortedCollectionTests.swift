@@ -75,6 +75,29 @@ private func sortedCollectionIterable(value: Int, iterationFailure: Int = 0) -> 
     return (iterable, iterator)
 }
 
+private let sortedMapSourceEntryID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map.Entry")
+private let sortedMapSourceID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map")
+private let sortedMapEntryValue: KKFunctionEntryPoint1 = { receiver, outThrown in
+    outThrown?.pointee = 0
+    return kk_array_get(receiver, 1, nil)
+}
+private func checkedSortedSourceMap(key: Int, value: Int, iterationFailure: Int = 0) -> (Int, Int) {
+    let entry = kk_object_new(2, 0)
+    _ = kk_array_set(entry, 0, key, nil)
+    _ = kk_array_set(entry, 1, value, nil)
+    runtimeRegisterObjectType(rawValue: entry, classID: sortedMapSourceEntryID)
+    _ = kk_object_register_itable_iface(entry, Int(sortedMapSourceEntryID), 0)
+    _ = kk_object_register_itable_method(entry, 0, 0, unsafeBitCast(sortedCollectionIterator, to: Int.self))
+    _ = kk_object_register_itable_method(entry, 0, 1, unsafeBitCast(sortedMapEntryValue, to: Int.self))
+    let (entries, iterator) = sortedCollectionIterable(value: entry, iterationFailure: iterationFailure)
+    let map = kk_object_new(1, 0)
+    _ = kk_array_set(map, 0, entries, nil)
+    runtimeRegisterObjectType(rawValue: map, classID: sortedMapSourceID)
+    _ = kk_object_register_itable_iface(map, Int(sortedMapSourceID), 0)
+    _ = kk_object_register_itable_method(map, 0, runtimeMapEntriesGetterSlot, unsafeBitCast(sortedCollectionIterator, to: Int.self))
+    return (map, iterator)
+}
+
 private func makeReverseComparator() -> Int {
     let object = kk_object_new(0, 0)
     runtimeRegisterObjectType(rawValue: object, classID: comparatorInterfaceTypeID)
@@ -1070,6 +1093,82 @@ struct RuntimeSortedCollectionTests {
         _ = runtimeFreezeObject(descendingCopy)
         #expect(kk_is_frozen(reversed) == 1)
         #expect(kk_is_frozen(comparator) == 1)
+    }
+
+    @Test
+    func checkedSortedMapPutAndPutAllKeepAlignedCompletedPrefix() throws {
+        let comparator = makeCheckedBoundComparator()
+        let empty = makeTreeMap([], comparatorRaw: comparator)
+        let root = makeTreeMap([(1, 10), (3, runtimeNullSentinelInt), (5, 50)], comparatorRaw: comparator)
+        let box = try #require(runtimeMapBox(from: root))
+        let before = box.modCount
+        var thrown = 0
+        let view = kk_sorted_map_sub_map(root, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let failure = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, failure, nil)
+        for map in [empty, root, view] {
+            _ = kk_mutable_map_put(map, 2, 20, &thrown)
+            #expect(thrown == failure)
+        }
+        let source = registerRuntimeObject(RuntimeMapBox(keys: [2, 4], values: [20, 40]))
+        _ = kk_mutable_map_putAll(root, source, &thrown)
+        #expect(thrown == failure)
+        #expect(mapKeys(empty).isEmpty)
+        #expect(mapKeys(root) == [1, 3, 5])
+        #expect(box.values == [10, runtimeNullSentinelInt, 50])
+        #expect(box.modCount == before)
+
+        _ = kk_array_set(comparator, 0, 0, nil)
+        #expect(kk_mutable_map_put(view, 2, 20, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+        #expect(kk_mutable_map_put(view, 2, 22, &thrown) == 20)
+        #expect(thrown == 0)
+        #expect(kk_mutable_map_put(view, 3, 30, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+        #expect(box.modCount == before + 1)
+        let partial = registerRuntimeObject(RuntimeMapBox(keys: [4, 6, 1], values: [40, 60, 11]))
+        _ = kk_mutable_map_putAll(view, partial, &thrown)
+        #expect(thrown != 0)
+        #expect(mapKeys(root) == [1, 2, 3, 4, 5])
+        #expect(box.values == [10, 22, 30, 40, 50])
+        #expect(box.modCount == before + 2)
+    }
+
+    @Test
+    func checkedTreeMapConstructorStopsSourceAtFirstOrderingOrIteratorFailure() throws {
+        let failure = kk_illegal_state_exception_new()
+        let comparable = kk_object_new(1, 0)
+        _ = kk_array_set(comparable, 0, failure, nil)
+        runtimeRegisterObjectType(rawValue: comparable, classID: checkedSortedComparableID)
+        _ = kk_object_register_itable_iface(comparable, Int(checkedSortedComparableID), 0)
+        _ = kk_object_register_itable_method(comparable, 0, 0, unsafeBitCast(failingSortedComparable, to: Int.self))
+        let (map, iterator) = checkedSortedSourceMap(key: comparable, value: 10)
+        var thrown = 0
+        #expect(kk_tree_map_new_map(map, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+        #expect(kk_array_get(iterator, 1, nil) == 1)
+        let (failingMap, failingIterator) = checkedSortedSourceMap(key: 7, value: 10, iterationFailure: failure)
+        #expect(kk_tree_map_new_map(failingMap, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+        #expect(kk_array_get(failingIterator, 1, nil) == 1)
+
+        let normal = registerRuntimeObject(RuntimeMapBox(keys: [3, 1, 2], values: [30, 10, runtimeNullSentinelInt]))
+        let copied = kk_tree_map_new_map(normal, &thrown)
+        #expect(thrown == 0)
+        #expect(mapKeys(copied) == [1, 2, 3])
+        #expect(runtimeMapBox(from: copied)?.values == [10, runtimeNullSentinelInt, 30])
+
+        // A matching direct sorted source is copied without comparing again.
+        _ = kk_array_set(comparable, 0, 0, nil)
+        let sorted = kk_tree_map_new(0)
+        _ = kk_mutable_map_put(sorted, comparable, 10, &thrown)
+        #expect(thrown == 0)
+        _ = kk_array_set(comparable, 0, failure, nil)
+        let matching = kk_tree_map_new_map(sorted, &thrown)
+        #expect(thrown == 0)
+        #expect(mapKeys(matching) == [comparable])
+        #expect(runtimeMapBox(from: matching)?.values == [10])
     }
 
     @Test
