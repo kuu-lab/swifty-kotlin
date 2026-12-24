@@ -1,3 +1,5 @@
+// DIFF_EXPECT_EXIT: 23
+
 import kotlin.system.exitProcess
 
 private fun caseProcessExit(): Int = 23
