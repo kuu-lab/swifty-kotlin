@@ -1,4 +1,4 @@
-import ParserProofs.JVMConstantToReified
+import BackendProofs.JVMConstantToReified
 
 set_option warningAsError true
 
