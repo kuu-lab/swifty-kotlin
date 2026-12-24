@@ -1,7 +1,5 @@
 package kotlin.sequences
 
-import kotlin.contracts.InvocationKind
-import kotlin.contracts.contract
 import kotlin.jvm.internal.__jvmMinDouble
 import kotlin.jvm.internal.__jvmMaxDouble
 import kotlin.jvm.internal.__jvmMinFloat
@@ -54,17 +52,6 @@ public fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequenc
 public fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence(seedFunction, nextFunction)
 public fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = GeneratorSequence(nextFunction, { nextFunction() }).constrainOnce()
 
-public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
-    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
-    if (index < 0) return defaultValue(index)
-    val iterator = iterator()
-    var count = 0
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (index == count++) return element
-    }
-    return defaultValue(index)
-}
 
 
 public fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? {
