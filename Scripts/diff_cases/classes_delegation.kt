@@ -624,6 +624,132 @@ fun caseLocalClassCapture(): String {
     return capture.read().toString()
 }
 
+class CopySet : HashSet<Int>(listOf(1, 2))
+class ParameterCopy(elements: Collection<Int>) : HashSet<Int>(elements) {
+    val initialSize = size
+}
+class SecondaryCopy : HashSet<Int> {
+    constructor(elements: Collection<Int>) : super(elements)
+    constructor() : this(listOf(4, 4, 5))
+}
+class CapacitySet(capacity: Int) : HashSet<Int>(capacity)
+class FactorSet(capacity: Int, factor: Float) :
+    HashSet<Int>(capacity, factor)
+
+private fun caseHashSetSuperclassConstructors() {
+    val values = CopySet()
+    println(values.size)
+    println(values.contains(1))
+    println(values.contains(2))
+
+    val source = mutableListOf(1, 2, 2)
+    val copy = ParameterCopy(source)
+    println(copy.initialSize)
+    source.add(3)
+    println(copy.contains(3))
+    copy.add(4)
+    println(source.contains(4))
+    println(copy.size)
+    println(ParameterCopy(emptyList()).size)
+    println(SecondaryCopy().size)
+    println(SecondaryCopy(listOf(8, 8)).contains(8))
+
+    val capacity = CapacitySet(0)
+    println(capacity.size)
+    capacity.add(7)
+    println(capacity.contains(7))
+    println(CapacitySet(16).size)
+    println(FactorSet(0, 0.75f).size)
+    println(FactorSet(16, Float.POSITIVE_INFINITY).size)
+    try { CapacitySet(-1); println("accepted negative capacity") }
+    catch (e: IllegalArgumentException) { println("rejected negative capacity") }
+    try { FactorSet(-1, 0.75f); println("accepted negative factor capacity") }
+    catch (e: IllegalArgumentException) { println("rejected negative factor capacity") }
+    try { FactorSet(1, 0f); println("accepted zero factor") }
+    catch (e: IllegalArgumentException) { println("rejected zero factor") }
+    try { FactorSet(1, -1f); println("accepted negative factor") }
+    catch (e: IllegalArgumentException) { println("rejected negative factor") }
+    try { FactorSet(1, Float.NaN); println("accepted NaN factor") }
+    catch (e: IllegalArgumentException) { println("rejected NaN factor") }
+
+    println(HashSet(listOf(1, 2, 2)).size)
+    println(HashSet<Int>(8, 0.75f).size)
+    println(LinkedHashSet(listOf(1, 2, 2)).size)
+}
+
+// KUU-2272: local subclasses must initialize captures inherited from a local base.
+fun inheritedCaptureFoo(s: String): String {
+    open class Local {
+        fun f() = s
+    }
+    open class Derived : Local() {
+        fun g() = f()
+    }
+    return Derived().g()
+}
+
+fun inheritedCaptureBox(): String = inheritedCaptureFoo("OK")
+
+fun minimalLocalHierarchy(): String {
+    val s = "OK"
+    open class Local {
+        fun f() = s
+    }
+    class Derived : Local()
+    return Derived().f()
+}
+
+fun localCaptureWithoutInheritance(): String {
+    val s = "OK"
+    class Local {
+        fun f() = s
+    }
+    return Local().f()
+}
+
+fun inheritedCaptureAcrossSeveralLevels(): String {
+    val first = "O"
+    val second = "K"
+    open class Base {
+        fun firstPart() = first
+    }
+    open class Middle : Base()
+    class Derived : Middle() {
+        fun secondPart() = second
+    }
+    val instance = Derived()
+    return instance.firstPart() + instance.secondPart()
+}
+
+fun inheritedCaptureSurvivesShadowing(): String {
+    val value = "base"
+    open class Base {
+        fun capturedValue() = value
+    }
+    class Derived(val value: String) : Base()
+    val instance = Derived("derived")
+    return instance.capturedValue() + "|" + instance.value
+}
+
+open class TopLevelBase(val value: String) {
+    fun textValue() = value
+}
+
+fun localSubclassOfTopLevelBase(): String {
+    val value = "OK"
+    class Derived : TopLevelBase(value)
+    return Derived().textValue()
+}
+
+private fun caseLocalInheritedCaptureMatrix() {
+    println(inheritedCaptureBox())
+    println(minimalLocalHierarchy())
+    println(localCaptureWithoutInheritance())
+    println(inheritedCaptureAcrossSeveralLevels())
+    println(inheritedCaptureSurvivesShadowing())
+    println(localSubclassOfTopLevelBase())
+}
+
 fun caseLocalSubclassInheritedCapture(): String {
     val text = "captured"
     open class LocalBase {
@@ -2768,6 +2894,10 @@ fun main() {
     println("[println_nullable_data_class_non_null_receiver_uses_generated_to_string]")
     casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString()
     println("[local_subclass_inherited_capture] ${caseLocalSubclassInheritedCapture()}")
+    println("[hash_set_superclass_constructors]")
+    caseHashSetSuperclassConstructors()
+    println("[local_inherited_capture_matrix]")
+    caseLocalInheritedCaptureMatrix()
     println("[kuu_2960_shared_capture_cells]")
     caseKuu2960SharedCaptureCells()
     println("[kuu_2960_inline_inner_outer]")
