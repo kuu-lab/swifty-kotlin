@@ -8,6 +8,7 @@
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArrayUnzip.kt",
     "kotlin/collections/IterableUnzip.kt",
+    "kotlin/collections/IterableMapDestinations.kt",
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/Function.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
@@ -718,6 +719,14 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/IterableMapDestinations.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-map-destinations.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/collections/IterableUnzip.kt",
