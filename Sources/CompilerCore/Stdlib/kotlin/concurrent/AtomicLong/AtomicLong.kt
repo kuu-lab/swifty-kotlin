@@ -37,6 +37,15 @@ public class AtomicLong private constructor() {
     public fun getAndIncrement(): Long =
         getAndAdd(1L)
 
+    @KsSymbolName("__kk_atomic_long_addAndFetch")
+    public external fun addAndFetch(delta: Long): Long
+
+    @KsSymbolName("__kk_atomic_long_incrementAndFetch")
+    public external fun incrementAndFetch(): Long
+
+    @KsSymbolName("__kk_atomic_long_decrementAndFetch")
+    public external fun decrementAndFetch(): Long
+
     public override fun toString(): String =
         __kkAtomicLongLoad().toString()
 
