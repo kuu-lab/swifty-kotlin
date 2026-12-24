@@ -313,7 +313,7 @@ private let collectionSortedABI = RuntimeABISectionBuilder("Collection")
 public extension RuntimeABISpec {
     static let collectionSortedFunctions: [RuntimeABIFunctionSpec] = [
         collectionSortedABI.th("__kk_tree_set_new", "comparatorRaw"),
-        collectionSortedABI.th("__kk_tree_set_new_collection", "collectionRaw"),
+        collectionSortedABI.th("__kk_tree_set_new_collection", "collectionRaw outThrown"),
         collectionSortedABI.th("__kk_tree_set_new_sorted_set", "setRaw"),
         collectionSortedABI.th("__kk_tree_set_init", "setRaw comparatorRaw"),
         collectionSortedABI.th("__kk_sorted_set_comparator", "setRaw"),
