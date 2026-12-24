@@ -1122,7 +1122,17 @@ private fun case_sequence_identity_view() {
     println(iteratorSequence.toList())
 }
 
+private inline fun <reified R> sharedSequenceReifiedSelect(source: Sequence<*>): Sequence<R> = source.filterIsInstance<R>()
+private fun caseSharedSequenceNestedReifiedFilter() {
+    val source: List<Any?> = listOf(listOf(1), "x", null, setOf(2), listOf("y"))
+    println(sharedSequenceReifiedSelect<List<*>>(source.asSequence()).toList())
+    println(sharedSequenceReifiedSelect<List<*>?>(source.asSequence()).toList())
+    println(sharedSequenceReifiedSelect<Set<*>>(source.asSequence()).toList())
+}
+
 fun main() {
+    println("[shared_sequence_nested_reified_filter]")
+    caseSharedSequenceNestedReifiedFilter()
     println("[sequence_identity_view]")
     case_sequence_identity_view()
     println("[sequence_scalar_terminals]")

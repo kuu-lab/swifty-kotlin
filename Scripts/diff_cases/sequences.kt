@@ -2795,7 +2795,24 @@ private fun caseFixtureSequencesTerminalAndCollectionOperations() {
     fixtureSequencePlusMinusChooseCollectionAndElementOverloads()
 }
 
+private fun caseSharedSequenceReifiedFilter() {
+    val values: List<Any?> = listOf("a", 1, null, "b", 2L, true)
+    println(values.asSequence().filterIsInstance<String>().toList())
+    println(values.asSequence().filterIsInstance<Number>().toList())
+    println(values.asSequence().filterIsInstance<String?>().toList())
+    println(emptySequence<Any>().filterIsInstance<String>().toList())
+    val track = mutableListOf<Any?>()
+    val filtered = values.asSequence().map { value -> track.add(value); value }.filterIsInstance<String>()
+    println(track)
+    println(filtered.take(1).toList())
+    println(track)
+    println(filtered.toList())
+    println(track)
+}
+
 fun main() {
+    println("[shared_sequence_reified_filter]")
+    caseSharedSequenceReifiedFilter()
     println("[checked_sequence_materializers]")
     caseCheckedSequenceMaterializers()
     println("[sequences_terminal_and_collection_operations]")
