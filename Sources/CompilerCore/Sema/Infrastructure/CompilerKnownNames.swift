@@ -2076,7 +2076,6 @@ package struct KnownCompilerNames {
             "flatMapConcat",
             "flatMapMerge",
             "flatMapLatest",
-            "buffer",
             "catch",
             "retry",
             "retryWhen",
