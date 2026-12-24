@@ -517,6 +517,8 @@ enum WasmRuntimeHelpers {
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
         "__kk_singleton_list_of": 1,
+        "__kk_assertions_enabled": 0,
+        "kk_assertions_set_enabled": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
@@ -2886,6 +2888,17 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_join_to_string_full":
             extraLocals = 10
             emitJoinToStringFullBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_assertions_enabled":
+            extraLocals = 0
+            code.globalGet(ctx.assertionsEnabledGlobal)
+        case "kk_assertions_set_enabled":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64Ne)
+            code.i64ExtendFromComparison()
+            code.globalSet(ctx.assertionsEnabledGlobal)
+            code.i64Const(0)
         case "__kk_wasm_error", "__kk_wasm_todo":
             extraLocals = 0
             emitErrorTodoBody(&code, ctx: ctx, todo: name == "__kk_wasm_todo",
