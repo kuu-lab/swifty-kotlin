@@ -52,6 +52,21 @@ extension WasmRuntimeHelpers {
                       ctorName: "__kk_illegal_argument_exception_new_message")
             code.end()
         }
+        if mode == .take || mode == .drop {
+            code.localGet(1)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Requested element count ")
+            code.localGet(1)
+            code.i64Const(14) // Int
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitLiteralString(&code, ctx: ctx, " is less than zero.")
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+            code.end()
+        }
         if mode == .take {
             // A zero count must not invoke a user iterator at all.
             code.localGet(1)
