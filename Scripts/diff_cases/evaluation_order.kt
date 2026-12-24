@@ -2,6 +2,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.isDistantFuture
 import kotlin.time.isDistantPast
+import kotlin.time.measureTimedValue
+import kotlin.time.measureTime
 import kotlin.experimental.and as bitAnd
 import kotlin.experimental.or as bitOr
 import kotlin.experimental.xor as bitXor
@@ -281,6 +283,32 @@ private fun caseMeasureTimeMillisBlockBodyExecutes() {
     println(elapsed >= 0)
 }
 
+fun measureTimeWork(): Int {
+    var sum = 0
+    for (i in 1..1000) {
+        sum += i
+    }
+    return sum
+}
+
+fun measureTimeNoop() {
+}
+
+fun caseMeasureTimeBundled() {
+    println(measureTime { measureTimeWork() }.inWholeNanoseconds >= 0L)
+    println(measureTime(::measureTimeNoop).inWholeNanoseconds >= 0L)
+
+    val timed = measureTimedValue { measureTimeWork() }
+    println(timed.value)
+    println(timed.duration.inWholeNanoseconds >= 0L)
+
+    try {
+        measureTime { throw RuntimeException("boom") }
+    } catch (e: RuntimeException) {
+        println(e.message)
+    }
+}
+
 private fun caseMeasureTimeMillisNestedCalls() {
     val outer = kotlin.system.measureTimeMillis {
         val inner = kotlin.system.measureTimeMillis {
@@ -524,6 +552,8 @@ fun main() {
     caseMeasureTimeMillisPropagatesExceptionFromBlock()
     println("[MeasureTimeMillisReturnsNonNegativeLong]")
     caseMeasureTimeMillisReturnsNonNegativeLong()
+    println("[measure_time_bundled]")
+    caseMeasureTimeBundled()
     println("[MeasureTimeMillisSideEffectsAreVisible]")
     caseMeasureTimeMillisSideEffectsAreVisible()
 }
