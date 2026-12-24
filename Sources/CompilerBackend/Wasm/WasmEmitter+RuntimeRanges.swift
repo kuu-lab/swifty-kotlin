@@ -709,7 +709,22 @@ extension WasmRuntimeHelpers {
         code.br(0)
         code.end()
         code.end()
+        // The Int overload returns a signed 32-bit word. Accumulating
+        // in i64 is fine, but the final ABI result must wrap as Kotlin Int.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.IntRange"))
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.IntProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i64)
         code.localGet(sum)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.elseBranch()
+        code.localGet(sum)
+        code.end()
     }
 
     static func emitRangeReversedBody(
