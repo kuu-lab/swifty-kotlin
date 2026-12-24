@@ -515,7 +515,7 @@ private let enumABI = RuntimeABISectionBuilder("Enum")
 private let exceptionABI = RuntimeABISectionBuilder("Exception")
 
 public extension RuntimeABISpec {
-    static let stringFromUtf8Spec: RuntimeABIFunctionSpec = stringABI.th("kk_string_from_utf8", "ptr:constUInt8Pointer len:int32", ret: .opaquePointer)
+    static let stringFromUtf8Spec: RuntimeABIFunctionSpec = stringABI.nt("kk_string_from_utf8", "ptr:constUInt8Pointer len:int32", ret: .opaquePointer)
 
     static let bridgeStringConcatFlatSpec: RuntimeABIFunctionSpec = stringABI.nt(
         "__kk_string_concat_flat",
@@ -733,7 +733,7 @@ public extension RuntimeABISpec {
         stringABI.nt("__kk_string_splitToSequence", "strRaw delimRaw"),
         bridgeStringJoinToStringSpec,
 
-        stringABI.th("__kk_string_codePointCount", "strRaw"),
+        stringABI.nt("__kk_string_codePointCount", "strRaw"),
         stringABI.th("__kk_string_codePointCount_from", "strRaw startIndex outThrown"),
         stringABI.th("__kk_string_codePointCount_range", "strRaw startIndex endIndex outThrown"),
         stringABI.nt("__kk_string_compareTo_member", "strRaw otherRaw"),
@@ -763,7 +763,7 @@ private let stringParsingABI = RuntimeABISectionBuilder("String")
 public extension RuntimeABISpec {
     static let stringParsingFunctions: [RuntimeABIFunctionSpec] = [
         stringParsingABI.th("__kk_string_toBigDecimal", "strRaw outThrown"),
-        stringParsingABI.th("__kk_string_toBigDecimalOrNull", "strRaw"),
+        stringParsingABI.nt("__kk_string_toBigDecimalOrNull", "strRaw"),
         stringParsingABI.th("__kk_double_toBigDecimal", "value outThrown"),
         stringParsingABI.th("__kk_int_toBigDecimal", "valueRaw outThrown"),
         stringParsingABI.th("__kk_long_toBigDecimal", "valueRaw outThrown"),
