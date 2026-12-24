@@ -1,8 +1,5 @@
 package kotlin.sequences
 
-import kotlin.contracts.InvocationKind
-import kotlin.contracts.contract
-
 public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): Sequence<R> = null!!
 fun <T> emptySequence(): Sequence<T> = null!!
 fun <T> sequenceOf(element: T): Sequence<T> = null!!
@@ -10,13 +7,6 @@ fun <T> sequenceOf(vararg elements: T): Sequence<T> = null!!
 fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = null!!
 fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequence<T> = null!!
 fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = null!!
-fun <T, R> Sequence<T>.map(transform: (T) -> R): Sequence<R> = null!!
-fun <T, R> Sequence<T>.mapIndexed(transform: (Int, T) -> R): Sequence<R> = null!!
-fun <T, R: Any> Sequence<T>.mapNotNull(transform: (T) -> R?): Sequence<R> = null!!
-fun <T, R: Any> Sequence<T>.mapIndexedNotNull(transform: (Int, T) -> R?): Sequence<R> = null!!
-fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> = null!!
-fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> = null!!
-fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequence<T> = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 fun <T, R> Sequence<T>.flatMap(transform: (T) -> Sequence<R>): Sequence<R> = null!!
@@ -24,27 +14,17 @@ fun <T, R> Sequence<T>.flatMap(transform: (T) -> Sequence<R>): Sequence<R> = nul
 @OverloadResolutionByLambdaReturnType
 @kotlin.jvm.JvmName("flatMapIterable")
 fun <T, R> Sequence<T>.flatMap(transform: (T) -> Iterable<R>): Sequence<R> = null!!
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.jvm.JvmName("flatMapIndexedSequence")
+fun <T, R> Sequence<T>.flatMapIndexed(transform: (Int, T) -> Sequence<R>): Sequence<R> = null!!
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.jvm.JvmName("flatMapIndexedIterable")
+fun <T, R> Sequence<T>.flatMapIndexed(transform: (Int, T) -> Iterable<R>): Sequence<R> = null!!
 @kotlin.jvm.JvmName("flattenSequenceOfIterable")
 fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> = null!!
 fun <T> Sequence<Sequence<T>>.flatten(): Sequence<T> = null!!
-fun <T> Sequence<T>.onEach(action: (T) -> Unit): Sequence<T> = null!!
-fun <T> Sequence<T>.onEachIndexed(action: (Int, T) -> Unit): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedBy(crossinline selector: (T) -> R?): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedByDescending(crossinline selector: (T) -> R?): Sequence<T> = null!!
-fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
-    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
-    return null!!
-}
-fun Sequence<Double>.minOrNull(): Double? = null
-fun Sequence<Float>.minOrNull(): Float? = null
-fun Sequence<Double>.maxOrNull(): Double? = null
-fun Sequence<Float>.maxOrNull(): Float? = null
-fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? = null
-fun <T: Comparable<T>> Sequence<T>.maxOrNull(): T? = null
-fun Sequence<Double>.max(): Double = null!!
-fun Sequence<Float>.max(): Float = null!!
-fun <T: Comparable<T>> Sequence<T>.max(): T = null!!
-fun Sequence<Double>.min(): Double = null!!
-fun Sequence<Float>.min(): Float = null!!
-fun <T: Comparable<T>> Sequence<T>.min(): T = null!!
 fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> = null!!

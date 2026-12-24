@@ -9,19 +9,19 @@ class Result<out T> {
 
     inline fun getOrNull(): T? = if (this.isFailure) null else this.getOrThrow()
 
-    inline fun <R> map(transform: (T) -> R): Result<R> =
-        if (this.isFailure) this as Result<R> else Result.success(transform(this.getOrThrow()))
-
+    @Deprecated("Binary compatibility bridge; use kotlin.fold", level = DeprecationLevel.HIDDEN)
     inline fun <R> fold(onSuccess: (T) -> R, onFailure: (Throwable) -> R): R {
         val exception = this.exceptionOrNull()
         return if (exception == null) onSuccess(this.getOrThrow()) else onFailure(exception)
     }
 
+    @Deprecated("Binary compatibility bridge; use kotlin.onSuccess", level = DeprecationLevel.HIDDEN)
     inline fun onSuccess(action: (T) -> Unit): Result<T> {
         if (this.isSuccess) action(this.getOrThrow())
         return this
     }
 
+    @Deprecated("Binary compatibility bridge; use kotlin.onFailure", level = DeprecationLevel.HIDDEN)
     inline fun onFailure(action: (Throwable) -> Unit): Result<T> {
         val exception = this.exceptionOrNull()
         if (exception != null) action(exception)
@@ -38,6 +38,10 @@ inline fun <R, T : R> Result<T>.getOrElse(onFailure: (exception: Throwable) -> R
     val exception = this.exceptionOrNull()
     return if (exception == null) this.getOrThrow() else onFailure(exception)
 }
+
+@Suppress("UNCHECKED_CAST")
+public inline fun <R, T> Result<T>.map(transform: (value: T) -> R): Result<R> =
+    if (this.isSuccess) Result.success(transform(this.getOrThrow())) else this as Result<R>
 
 @Suppress("UNCHECKED_CAST")
 public inline fun <R, T> Result<T>.mapCatching(transform: (value: T) -> R): Result<R> =
@@ -70,4 +74,20 @@ inline fun <T, R> T.runCatching(block: T.() -> R): Result<R> {
     } catch (exception: Throwable) {
         Result.failure(exception)
     }
+}
+
+public inline fun <R, T> Result<T>.fold(onSuccess: (value: T) -> R, onFailure: (exception: Throwable) -> R): R {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) onSuccess(this.getOrThrow()) else onFailure(exception)
+}
+
+public inline fun <T> Result<T>.onSuccess(action: (value: T) -> Unit): Result<T> {
+    if (this.isSuccess) action(this.getOrThrow())
+    return this
+}
+
+public inline fun <T> Result<T>.onFailure(action: (exception: Throwable) -> Unit): Result<T> {
+    val exception = this.exceptionOrNull()
+    if (exception != null) action(exception)
+    return this
 }
