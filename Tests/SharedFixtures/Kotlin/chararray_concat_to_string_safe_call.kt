@@ -21,4 +21,10 @@ fun main() {
     println(absent?.concatToString())
     println(nextChars()?.concatToString())
     println(calls)
+    val unicode = CharArray(3)
+    unicode[0] = '\uD83D'
+    unicode[1] = '\uDE80'
+    unicode[2] = '界'
+    println(unicode.concatToString())
+    println(CharArray(0).concatToString())
 }
