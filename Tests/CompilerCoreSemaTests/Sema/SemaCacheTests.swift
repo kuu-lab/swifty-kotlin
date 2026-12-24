@@ -1017,6 +1017,102 @@ struct SemaCacheContextTests {
         #expect(cache.callResolutionHits == 1)
     }
 
+    @Test func callResolutionCacheTracksFreshCaptureAllocation() throws {
+        let setup = makeSemaModule()
+        let ctx = setup.ctx, symbols = setup.symbols, types = setup.types
+        types.symbolTable = symbols
+        func symbol(_ name: String, kind: SymbolKind) -> SymbolID {
+            let interned = setup.interner.intern(name)
+            return symbols.define(kind: kind, name: interned, fqName: [interned],
+                                  declSite: nil, visibility: .public, flags: [])
+        }
+        let kClass = symbol("KClass", kind: .interface)
+        types.kClassInterfaceSymbol = kClass
+        let t = symbol("T", kind: .typeParameter)
+        let fn = symbol("f", kind: .function)
+        let tt = types.make(.typeParam(TypeParamType(symbol: t)))
+        let parameter = types.make(.kClassType(KClassType(argument: tt)))
+        let projected = types.make(.classType(ClassType(classSymbol: kClass, args: [.out(types.stringType)])))
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [parameter], returnType: tt, typeParameterSymbols: [t]
+        ), for: fn)
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        var observedIdentities: Set<Int> = []
+        var referenceIdentities: Set<Int> = []
+        for index in 0..<3 {
+            let call = CallExpr(range: makeRange(start: index * 10, end: index * 10 + 1),
+                                calleeName: setup.interner.intern("f"), args: [CallArg(type: projected)])
+            let actual = resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
+            let reference = OverloadResolver().resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
+            #expect(actual.chosenCallee == fn)
+            #expect(actual.chosenCallee == reference.chosenCallee)
+            #expect(actual.parameterMapping == reference.parameterMapping)
+            let inferred = try #require(actual.substitutedTypeArguments.values.first)
+            let uncached = try #require(reference.substitutedTypeArguments.values.first)
+            guard case let .typeParam(a) = types.kind(of: inferred),
+                  case let .typeParam(b) = types.kind(of: uncached)
+            else { Issue.record("Expected fresh capture substitutions"); return }
+            let capture = try #require(a.capture), expected = try #require(b.capture)
+            #expect(capture.lower == expected.lower)
+            #expect(capture.upper == expected.upper)
+            #expect(capture.writeForbidden == expected.writeForbidden)
+            #expect(observedIdentities.insert(capture.identity).inserted)
+            #expect(referenceIdentities.insert(expected.identity).inserted)
+        }
+        #expect(observedIdentities.isDisjoint(with: referenceIdentities))
+        #expect(cache.callResolutionHits == 0)
+        #expect(cache.callResolutionMisses == 3)
+
+        // A fresh capture while reading a deferred signature belongs to
+        // key construction, not the uncached resolution body. Do not store
+        // that first result; an allocation-free retry can then be memoized.
+        let stable = symbol("stable", kind: .function)
+        let stableSignature = FunctionSignature(parameterTypes: [types.intType], returnType: types.intType)
+        symbols.setFunctionSignature(stableSignature, for: stable)
+        symbols.deferFunctionSignatures([stable]) { _ in
+            _ = types.makeCapturedType(parameter: t, lower: types.nothingType, upper: types.stringType)
+            symbols.setFunctionSignature(stableSignature, for: stable)
+        }
+        let stableCall = CallExpr(range: makeRange(), calleeName: setup.interner.intern("stable"),
+                                  args: [CallArg(type: types.intType)])
+        let stableResolver = OverloadResolver()
+        let stableCache = SemaCacheContext()
+        stableResolver.cacheContext = stableCache
+        for _ in 0..<3 {
+            #expect(stableResolver.resolveCall(candidates: [stable], call: stableCall, expectedType: nil, ctx: ctx).chosenCallee == stable)
+        }
+        #expect(stableCache.callResolutionMisses == 2)
+        #expect(stableCache.callResolutionHits == 1)
+
+        // A capture already owned by the input is not a new allocation
+        // during resolution. Reusing that identity is legitimate.
+        let existing = types.makeCapturedType(parameter: t, lower: types.nothingType,
+                                              upper: types.stringType, writeForbidden: true)
+        let existingArg = types.make(.kClassType(KClassType(argument: existing)))
+        let existingCall = CallExpr(range: makeRange(), calleeName: setup.interner.intern("f"),
+                                    args: [CallArg(type: existingArg)])
+        let existingResolver = OverloadResolver()
+        let existingCache = SemaCacheContext()
+        existingResolver.cacheContext = existingCache
+        for _ in 0..<3 {
+            let observed = existingResolver.resolveCall(candidates: [fn], call: existingCall, expectedType: nil, ctx: ctx)
+            let expected = OverloadResolver().resolveCall(candidates: [fn], call: existingCall, expectedType: nil, ctx: ctx)
+            #expect(observed.chosenCallee == fn)
+            #expect(observed.substitutedTypeArguments == expected.substitutedTypeArguments)
+            #expect(observed.substitutedTypeArguments.values.first == existing)
+        }
+        #expect(existingCache.callResolutionHits == 2)
+        #expect(existingCache.callResolutionMisses == 1)
+
+        // The allocation count is a per-resolution guard, not a global
+        // cache-key generation. Unrelated captures cannot invalidate hits.
+        #expect(stableResolver.resolveCall(candidates: [stable], call: stableCall, expectedType: nil, ctx: ctx).chosenCallee == stable)
+        #expect(stableCache.callResolutionMisses == 2)
+        #expect(stableCache.callResolutionHits == 2)
+    }
+
     @Test func testCallResolutionCacheKeyDistinguishesDifferentCandidates() {
         let setup = makeSemaModule()
         let interner = setup.interner
