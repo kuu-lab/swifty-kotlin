@@ -4,13 +4,29 @@ import CompilerCore
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
 
-    static let wasiMonotonicClockBridgeArities = [
+    static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
+    static let wasiCloseBridge = "__kk_io_fs_close"
+    static let wasiReadBridge = "__kk_io_fs_read"
+
+    static let wasiClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
         "__kk_time_mark_now_reading_nanos": 0,
+        "kk_clock_system_now": 0,
+        "__kk_system_currentTimeMillis": 0,
+        "__kk_system_getTimeMillis": 0,
+        "__kk_system_nanoTime": 0,
+        "__kk_system_getTimeNanos": 0,
+        "__kk_system_getTimeMicros": 0,
+    ]
+
+    static let instantAccessorOffsets = [
+        "kk_instant_epoch_seconds": L.instantEpochSecondsOffset,
+        "kk_instant_nano_of_second": L.instantNanoOfSecondOffset,
     ]
 
     static let functionCalleeNames: Set<String> = [
         "$__kk_wasm_monotonic_now",
+        "$__kk_wasm_clock_timestamp",
         "$__kk_wasm_alloc",
         "$__kk_wasm_string_slice_bytes",
         "$__kk_wasm_vtable",
@@ -23,6 +39,8 @@ enum WasmRuntimeHelpers {
         "kk_array_of",
         "kk_empty_array",
         "kk_array_of_nulls",
+        "__kk_array_copyOf",
+        "kk_vararg_spread_concat",
         "kk_array_get_inbounds",
         "kk_array_get",
         "kk_array_set",
@@ -93,7 +111,10 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_view_check",
         "__kk_list_get",
         "__kk_mutable_list_add", "__kk_wasm_mutable_list_add_storage",
+        "__kk_mutable_list_add_at", "__kk_wasm_mutable_list_add_at_storage",
         "__kk_mutable_list_set", "__kk_wasm_mutable_list_set_storage",
+        "__kk_mutable_list_removeAt", "__kk_wasm_mutable_list_remove_at_storage",
+        "__kk_mutable_list_clear_checked", "__kk_wasm_mutable_list_clear_storage",
         "__kk_list_to_list",
         "__kk_intArray_toList", "__kk_longArray_toList",
         "__kk_shortArray_toList", "__kk_byteArray_toList",
@@ -111,7 +132,9 @@ enum WasmRuntimeHelpers {
         "__kk_uLongArray_asList",
         "__kk_wasm_prim_array_to_mutable_list",
         "__kk_wasm_prim_array_copy",
+        "__kk_chararray_copy_range",
         "kk_list_iterator",
+        "__kk_set_iterator_checked",
         "kk_list_iterator_hasNext",
         "kk_list_iterator_next",
         "__kk_wasm_elem_eq",
@@ -205,6 +228,9 @@ enum WasmRuntimeHelpers {
         "__kk_kclass_register_metadata",
         "__kk_kclass_register_type_parameter",
         "__kk_kclass_register_display_name",
+        "__kk_kclass_register_cast_name",
+        "$__kk_wasm_registered_cast_name",
+        "$__kk_wasm_cast_qualified_name",
         "__kk_kclass_register_enclosing_metadata",
         "__kk_kclass_register_single_annotation",
         "__kk_kclass_register_object",
@@ -350,6 +376,9 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_math_fma_float",
+        "__kk_math_hypot",
+        "__kk_math_nextTowards", "__kk_math_nextTowards_float",
         "__kk_math_scalb", "__kk_math_scalb_float",
         "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate",
         "__kk_double_ulp", "__kk_float_ulp",
@@ -470,7 +499,9 @@ enum WasmRuntimeHelpers {
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
-        functionCalleeNames.contains(name) || wasiMonotonicClockBridgeArities[name] != nil
+        functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
+            || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge
+            || instantAccessorOffsets[name] != nil
             || throwableHelperKind(for: name) != nil
     }
 
@@ -620,6 +651,12 @@ enum WasmRuntimeHelpers {
             code.end()
             code.end()
             code.localGet(1)
+        case "__kk_array_copyOf":
+            extraLocals = 2
+            emitArrayCopyBody(&code, ctx: ctx)
+        case "kk_vararg_spread_concat":
+            extraLocals = 6
+            emitVarargSpreadConcatBody(&code, ctx: ctx)
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
@@ -709,7 +746,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 3
             emitOpIsBody(&code, ctx: ctx)
         case "kk_op_cast":
-            extraLocals = 0
+            extraLocals = 3
             emitOpCastBody(&code, ctx: ctx)
         case "kk_op_safe_cast":
             extraLocals = 0
@@ -832,6 +869,41 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_mutable_list_add_storage":
             extraLocals = 5
             emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_mutable_list_add_at":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 3,
+                storageHelper: "__kk_wasm_mutable_list_add_at_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+                missingThrowable: "__kk_throwable_new"
+            )
+        case "__kk_wasm_mutable_list_add_at_storage":
+            extraLocals = 5
+            emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount, indexed: true)
+        case "__kk_mutable_list_removeAt":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 6,
+                storageHelper: "__kk_wasm_mutable_list_remove_at_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+                missingThrowable: "__kk_throwable_new"
+            )
+        case "__kk_wasm_mutable_list_remove_at_storage":
+            extraLocals = 4
+            emitMutableListRemoveAtBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_mutable_list_clear_checked":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 8,
+                storageHelper: "__kk_wasm_mutable_list_clear_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
+            )
+        case "__kk_wasm_mutable_list_clear_storage":
+            extraLocals = 1
+            emitMutableListClearBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_list_to_list":
             extraLocals = 5
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
@@ -890,6 +962,66 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_prim_array_copy":
             extraLocals = 4
             emitPrimArrayCopyBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_chararray_copy_range":
+            extraLocals = 0
+            // StringBuilder validates these spans before calling this
+            // non-throwing CharArray ABI. Treat null/empty/invalid spans as
+            // no-ops without computing a Wasm address outside the array.
+            code.localGet(4)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LeS)
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+            for (array, offset) in [(0, 1), (2, 3)] {
+                code.localGet(array)
+                code.op(WasmOpcode.i64Eqz)
+                code.localGet(array)
+                code.i64Const(L.nullSentinel)
+                code.op(WasmOpcode.i64Eq)
+                code.op(WasmOpcode.i32Or)
+                code.localGet(offset)
+                code.i64Const(0)
+                code.op(WasmOpcode.i64LtS)
+                code.op(WasmOpcode.i32Or)
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+                emitLoadAt(&code, baseLocal: array, byteOffset: L.metaOffset)
+                code.localGet(offset)
+                code.op(WasmOpcode.i64Sub)
+                code.localGet(4)
+                code.op(WasmOpcode.i64LtS)
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
+
+            // Each CharArray element occupies one i64 word. memory.copy is
+            // overlap-safe for in-place insertion and deletion in the buffer.
+            for (array, offset) in [(2, 3), (0, 1)] {
+                code.localGet(array)
+                code.localGet(offset)
+                code.i64Const(8)
+                code.op(WasmOpcode.i64Mul)
+                code.op(WasmOpcode.i64Add)
+                code.op(WasmOpcode.i32WrapI64)
+            }
+            code.localGet(4)
+            code.i64Const(8)
+            code.op(WasmOpcode.i64Mul)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.truncSatPrefix)
+            code.u(WasmOpcode.memoryCopySubopcode)
+            code.u(0)
+            code.u(0)
+            code.i64Const(0)
+        case "__kk_set_iterator_checked":
+            extraLocals = 1
+            emitCheckedSetIteratorBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "kk_list_iterator":
             // Iterator box: slot2 = list, slot3 = index, slot4 = expected
             // modCount (concurrent-modification sentinel). Five slots —
@@ -1138,19 +1270,114 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_reglist_add":
             extraLocals = 1
             emitReglistAddBody(&code, ctx: ctx)
-        case let name where wasiMonotonicClockBridgeArities[name] != nil:
-            guard ctx.monotonicClockImport != nil,
-                  wasiMonotonicClockBridgeArities[name] == argumentCount
-            else { return nil }
-            extraLocals = 0
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_monotonic_now", 0)
-        case "$__kk_wasm_monotonic_now":
-            guard let clockImport = ctx.monotonicClockImport, argumentCount == 0 else { return nil }
+        case wasiCloseBridge:
+            guard let fdCloseImport = ctx.fdCloseImport, argumentCount == 1 else { return nil }
             extraLocals = 1
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Stream Closed")
+            emitThrow(&code, ctx: ctx, ctorName: "$__kk_wasm_io_exception_new_message")
+            code.end()
+            code.localGet(0)
+            code.op(WasmOpcode.i32WrapI64)
+            code.call(fdCloseImport)
+            code.op(WasmOpcode.i64ExtendI32U)
+            code.localTee(1)
+            code.i64Truthy()
+            code.openIf()
+            code.localGet(1)
+            code.i64Const(8) // WASI errno::badf
+            code.op(WasmOpcode.i64Eq)
+            code.openIf(result: .i64)
+            emitLiteralString(&code, ctx: ctx, "Close failed: Bad file descriptor")
+            code.elseBranch()
+            emitLiteralString(&code, ctx: ctx, "Close failed: WASI errno ")
+            code.localGet(1)
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            code.end()
+            emitThrow(&code, ctx: ctx, ctorName: "$__kk_wasm_io_exception_new_message")
+            code.end()
+            code.i64Const(0)
+        case wasiReadBridge:
+            guard let fdReadImport = ctx.fdReadImport, argumentCount == 4 else { return nil }
+            extraLocals = 4
+            emitWASIFileReadBody(&code, ctx: ctx, fdReadImport: fdReadImport)
+        case wasiRandomSeedBridge:
+            guard let randomGetImport = ctx.randomGetImport, argumentCount == 0 else { return nil }
+            extraLocals = 1
+            // Preview 1 accepts an unaligned byte buffer and fills exactly eight bytes.
+            let address = Int32(truncatingIfNeeded: ctx.dataOffset(for: Array(repeating: 0, count: 8)))
+            code.i32Const(address)
+            code.i32Const(8)
+            code.call(randomGetImport)
+            code.openIf()
+            // This nonthrowing ABI must never substitute a predictable seed on host error.
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            code.i32Const(address)
+            code.i64Load(offset: 0)
+            code.localSet(0)
+            code.i32Const(address)
+            code.i64Const(0)
+            code.i64Store(offset: 0)
+            code.localGet(0)
+        case let name where wasiClockBridgeArities[name] != nil:
+            guard ctx.clockTimeGetImport != nil,
+                  wasiClockBridgeArities[name] == argumentCount
+            else { return nil }
+            let instant = name == "kk_clock_system_now"
+            extraLocals = instant ? 2 : 0
+            if instant {
+                // Split the unsigned Preview 1 count before any signed
+                // conversion: both results fit in the corresponding Kotlin field.
+                code.i64Const(0) // WASI CLOCKID_REALTIME
+                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+                code.localSet(0)
+                code.i64Const(4)
+                code.i64Const(stableNominalTypeID("kotlin.time.Instant"))
+                emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+                code.localSet(1)
+                emitAddress(&code, baseLocal: 1, byteOffset: L.instantEpochSecondsOffset)
+                code.localGet(0)
+                code.i64Const(1_000_000_000)
+                code.op(WasmOpcode.i64DivU)
+                code.i64Store(offset: 0)
+                emitAddress(&code, baseLocal: 1, byteOffset: L.instantNanoOfSecondOffset)
+                code.localGet(0)
+                code.i64Const(1_000_000_000)
+                code.op(WasmOpcode.i64RemU)
+                code.i64Store(offset: 0)
+                code.localGet(1)
+            } else if name == "__kk_system_currentTimeMillis" || name == "__kk_system_getTimeMillis" {
+                code.i64Const(0) // WASI CLOCKID_REALTIME
+                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+                code.i64Const(1_000_000)
+                code.op(WasmOpcode.i64DivU)
+            } else {
+                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_monotonic_now", 0)
+                if name == "__kk_system_getTimeMicros" {
+                    // Match Native: saturate the monotonic nanoseconds before
+                    // converting the signed reading to microseconds.
+                    code.i64Const(1_000)
+                    code.op(WasmOpcode.i64DivS)
+                }
+            }
+        case let name where instantAccessorOffsets[name] != nil:
+            guard ctx.isWASI, argumentCount == 1, let offset = instantAccessorOffsets[name] else { return nil }
+            extraLocals = 0
+            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+        case "$__kk_wasm_clock_timestamp":
+            guard let clockImport = ctx.clockTimeGetImport, argumentCount == 1 else { return nil }
+            extraLocals = 0
             // WASI hosts may reject an unaligned pointer to the u64 timestamp.
             let storage = ctx.dataOffset(for: Array(repeating: 0, count: 15))
             let address = Int32(truncatingIfNeeded: (storage + 7) & ~7)
-            code.i32Const(1) // WASI CLOCKID_MONOTONIC
+            code.localGet(0)
+            code.op(WasmOpcode.i32WrapI64)
             code.i64Const(1)
             code.i32Const(address)
             code.call(clockImport)
@@ -1159,6 +1386,11 @@ enum WasmRuntimeHelpers {
             code.end()
             code.i32Const(address)
             code.i64Load(offset: 0)
+        case "$__kk_wasm_monotonic_now":
+            guard ctx.clockTimeGetImport != nil, argumentCount == 0 else { return nil }
+            extraLocals = 1
+            code.i64Const(1) // WASI CLOCKID_MONOTONIC
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
             code.localTee(0)
             code.i64Const(Int64.max)
             code.op(WasmOpcode.i64GtU)
@@ -1259,6 +1491,16 @@ enum WasmRuntimeHelpers {
         case "__kk_kclass_register_display_name":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 6, argumentCount: argumentCount)
+        case "__kk_kclass_register_cast_name":
+            guard argumentCount == 2 else { return nil }
+            extraLocals = 1
+            emitKClassCastNameRegistrationBody(&code, ctx: ctx)
+        case "$__kk_wasm_registered_cast_name":
+            extraLocals = 1
+            emitRegisteredKClassCastNameBody(&code, ctx: ctx)
+        case "$__kk_wasm_cast_qualified_name":
+            extraLocals = 1
+            emitWasmCastQualifiedNameBody(&code, ctx: ctx)
         case "__kk_kclass_register_enclosing_metadata":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 7, argumentCount: argumentCount)
@@ -1955,6 +2197,9 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.f32ReinterpretI32)
             code.op(WasmOpcode.f64PromoteF32)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "__kk_math_fma_float":
+            extraLocals = 5
+            emitFloatFmaBody(&code, localBase: argumentCount)
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
@@ -1970,6 +2215,12 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.f64ReinterpretI64)
             code.op(opcode)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "__kk_math_hypot":
+            extraLocals = 13
+            emitHypotBody(&code, firstLocal: argumentCount)
+        case "__kk_math_nextTowards", "__kk_math_nextTowards_float":
+            extraLocals = 0
+            emitNextTowardsBody(&code, isFloat: name == "__kk_math_nextTowards_float")
         case "__kk_math_scalb", "__kk_math_scalb_float":
             extraLocals = 7
             emitScalbBody(&code, localBase: argumentCount, fractionBits: name == "__kk_math_scalb_float" ? 23 : 52)
@@ -2777,6 +3028,238 @@ enum WasmRuntimeHelpers {
         }
     }
 
+    private static func emitWASIFileReadBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, fdReadImport: Int
+    ) {
+        let descriptor = 0, destination = 1, offset = 2, byteCount = 3
+        let requested = 4, errno = 5, bytesRead = 6, index = 7
+        let ioException = "$__kk_wasm_io_exception_new_message"
+
+        code.localGet(descriptor)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Stream Closed")
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+        // The source descriptor is a signed Kotlin Int, not an arbitrary
+        // i64 whose low 32 bits could name a different guest descriptor.
+        code.localGet(descriptor)
+        code.i64Const(Int64(Int32.max))
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Read failed: Bad file descriptor")
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+        code.localGet(byteCount)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "byteCount (")
+        code.localGet(byteCount)
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, ") < 0")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+        code.end()
+        code.localGet(byteCount)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // Check heap address, header and full backing extent before narrowing
+        // addresses or touching host I/O. The allocation end is inclusive for
+        // a zero-sized array, which still cannot satisfy a positive read.
+        code.op(WasmOpcode.memorySize)
+        code.u(0)
+        code.i64ExtendFromComparison()
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Shl)
+        code.localTee(requested)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf(result: .i64)
+        code.globalGet(ctx.heapGlobal)
+        code.elseBranch()
+        code.localGet(requested)
+        code.end()
+        code.localSet(requested) // effective heap end until host length is known
+        code.localGet(destination)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(destination)
+        code.localGet(requested)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(destination)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i32)
+        code.i32Const(1)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: destination, byteOffset: L.typeIDOffset)
+        code.localTee(index)
+        code.i64Const(L.arrayTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.localGet(index)
+        code.i64Const(stableNominalTypeID("kotlin.ByteArray"))
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i32)
+        code.i32Const(1)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: destination, byteOffset: L.metaOffset)
+        code.localTee(index)
+        code.localGet(requested)
+        code.localGet(destination)
+        code.op(WasmOpcode.i64Sub)
+        code.i64Const(3)
+        code.op(WasmOpcode.i64ShrU)
+        code.op(WasmOpcode.i64GtU)
+        // Compare by subtraction so offset + byteCount cannot wrap.
+        code.localGet(offset)
+        code.localGet(index)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i32)
+        code.i32Const(1)
+        code.elseBranch()
+        code.localGet(byteCount)
+        code.localGet(index)
+        code.localGet(offset)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.end()
+        code.end()
+        code.end()
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Destination range [")
+        code.localGet(offset)
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, ", ")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.localGet(offset)
+        code.localGet(byteCount)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, ") is out of bounds.")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+        code.end()
+
+        // The Kotlin FileSource requests at most one Buffer tail segment.
+        // A larger low-level request can legally return a short read.
+        // Preview 1 iovec (8 bytes) and nread (4) both require 4-byte alignment.
+        let chunkSize: Int64 = 8_192
+        let storage = ctx.dataOffset(for: Array(repeating: 0, count: Int(chunkSize) + 15))
+        let iovec = Int32(truncatingIfNeeded: (storage + 3) & ~3)
+        let nread = iovec &+ 8
+        let buffer = nread &+ 4
+        code.localGet(byteCount)
+        code.i64Const(chunkSize)
+        code.op(WasmOpcode.i64GtS)
+        code.openIf(result: .i64)
+        code.i64Const(chunkSize)
+        code.elseBranch()
+        code.localGet(byteCount)
+        code.end()
+        code.localSet(requested)
+        code.i32Const(iovec)
+        code.i32Const(buffer)
+        code.i32Store(offset: 0, align: 2)
+        code.i32Const(iovec)
+        code.localGet(requested)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Store(offset: 4, align: 2)
+
+        code.openLoop()
+        code.i32Const(nread)
+        code.i32Const(0)
+        code.i32Store(offset: 0, align: 2)
+        code.localGet(descriptor)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(iovec)
+        code.i32Const(1)
+        code.i32Const(nread)
+        code.call(fdReadImport)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localTee(errno)
+        code.i64Const(27) // WASI errno::intr
+        code.op(WasmOpcode.i64Eq)
+        code.brIf(0)
+        code.end()
+        code.localGet(errno)
+        code.i64Truthy()
+        code.openIf()
+        code.localGet(errno)
+        code.i64Const(8) // WASI errno::badf
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLiteralString(&code, ctx: ctx, "Read failed: Bad file descriptor")
+        code.elseBranch()
+        emitLiteralString(&code, ctx: ctx, "Read failed: WASI errno ")
+        code.localGet(errno)
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.end()
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+
+        code.i32Const(nread)
+        code.i32Load(offset: 0, align: 2)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localTee(bytesRead)
+        code.localGet(requested)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Read failed: invalid WASI byte count")
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+        code.i64Const(0)
+        code.localSet(index)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(index)
+        code.localGet(bytesRead)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(destination)
+        code.localGet(offset)
+        code.localGet(index)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(buffer)
+        code.localGet(index)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i32Add)
+        code.i64Load8S()
+        code.i64Store(offset: 0)
+        code.localGet(index)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(index)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(bytesRead)
+    }
+
     static func emitAddress(
         _ code: inout WasmCode,
         baseLocal: Int,
@@ -2814,6 +3297,265 @@ enum WasmRuntimeHelpers {
 }
 
 extension WasmRuntimeHelpers {
+    /// Scale so the dominant square remains representable. A compensated
+    /// sum of squares keeps near-rounding-boundary accuracy; a negligible
+    /// smaller square may round to zero without losing result precision.
+    static func emitHypotBody(_ code: inout WasmCode, firstLocal: Int) {
+        let a = firstLocal
+        let b = firstLocal + 1
+        let backscale = firstLocal + 2
+        let p = firstLocal + 3
+        let q = firstLocal + 4
+        let ep = firstLocal + 5
+        let eq = firstLocal + 6
+        let sum = firstLocal + 7
+        let root = firstLocal + 8
+        let rootSquare = firstLocal + 9
+        let rootError = firstLocal + 10
+        let hi = firstLocal + 11
+        let lo = firstLocal + 12
+        let infinity: Int64 = 0x7FF0_0000_0000_0000
+
+        func powerOfTwo(_ exponent: Int) -> Int64 {
+            Int64(1023 + exponent) << 52
+        }
+        func value(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func constant(_ code: inout WasmCode, _ exponent: Int) {
+            code.i64Const(powerOfTwo(exponent))
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func store(_ code: inout WasmCode, _ local: Int) {
+            code.op(WasmOpcode.i64ReinterpretF64)
+            code.localSet(local)
+        }
+        func scale(_ code: inout WasmCode, _ exponent: Int) {
+            for local in [a, b] {
+                value(&code, local)
+                constant(&code, exponent)
+                code.op(WasmOpcode.f64Mul)
+                store(&code, local)
+            }
+            code.i64Const(powerOfTwo(-exponent))
+            code.localSet(backscale)
+        }
+        // Split the significand into disjoint high and low parts. The
+        // products of the parts recover the error in rounded x*x.
+        func square(_ code: inout WasmCode, _ x: Int, _ result: Int, _ error: Int) {
+            value(&code, x)
+            value(&code, x)
+            code.op(WasmOpcode.f64Mul)
+            store(&code, result)
+            code.localGet(x)
+            code.i64Const(-0x0800_0000)
+            code.op(WasmOpcode.i64And)
+            code.localSet(hi)
+            value(&code, x)
+            value(&code, hi)
+            code.op(WasmOpcode.f64Sub)
+            store(&code, lo)
+            value(&code, hi)
+            value(&code, hi)
+            code.op(WasmOpcode.f64Mul)
+            value(&code, result)
+            code.op(WasmOpcode.f64Sub)
+            value(&code, hi)
+            value(&code, lo)
+            code.op(WasmOpcode.f64Mul)
+            constant(&code, 1)
+            code.op(WasmOpcode.f64Mul)
+            code.op(WasmOpcode.f64Add)
+            value(&code, lo)
+            value(&code, lo)
+            code.op(WasmOpcode.f64Mul)
+            code.op(WasmOpcode.f64Add)
+            store(&code, error)
+        }
+        for (argument, local) in [(0, a), (1, b)] {
+            code.localGet(argument)
+            code.i64Const(Int64.max)
+            code.op(WasmOpcode.i64And)
+            code.localSet(local)
+        }
+        // Infinity takes precedence over NaN.
+        for local in [a, b] {
+            code.localGet(local)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64Eq)
+        }
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(infinity)
+        code.op(WasmOpcode.return)
+        code.end()
+        for local in [a, b] {
+            code.localGet(local)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64GtU)
+        }
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(0x7FF8_0000_0000_0000)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(a)
+        code.localGet(b)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.localGet(a)
+        code.localSet(hi)
+        code.localGet(b)
+        code.localSet(a)
+        code.localGet(hi)
+        code.localSet(b)
+        code.end()
+        code.localGet(b)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.localGet(a)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.i64Const(powerOfTwo(0))
+        code.localSet(backscale)
+        code.localGet(a)
+        code.i64Const(powerOfTwo(500))
+        code.op(WasmOpcode.i64GeU)
+        code.openIf()
+        scale(&code, -600)
+        code.elseBranch()
+        code.localGet(a)
+        code.i64Const(powerOfTwo(-500))
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        scale(&code, 600)
+        code.end()
+        code.end()
+
+        square(&code, a, p, ep)
+        square(&code, b, q, eq)
+        value(&code, p)
+        value(&code, q)
+        code.op(WasmOpcode.f64Add)
+        store(&code, sum)
+        value(&code, sum)
+        code.op(WasmOpcode.f64Sqrt)
+        store(&code, root)
+        square(&code, root, rootSquare, rootError)
+
+        // Apply one residual correction to the square root, including the
+        // rounding errors of the two input squares, sum, and output square.
+        value(&code, root)
+        value(&code, sum)
+        value(&code, rootSquare)
+        code.op(WasmOpcode.f64Sub)
+        value(&code, rootError)
+        code.op(WasmOpcode.f64Sub)
+        value(&code, q)
+        value(&code, sum)
+        value(&code, p)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Add)
+        value(&code, ep)
+        code.op(WasmOpcode.f64Add)
+        value(&code, eq)
+        code.op(WasmOpcode.f64Add)
+        value(&code, root)
+        constant(&code, 1)
+        code.op(WasmOpcode.f64Mul)
+        code.op(WasmOpcode.f64Div)
+        code.op(WasmOpcode.f64Add)
+        value(&code, backscale)
+        code.op(WasmOpcode.f64Mul)
+        code.op(WasmOpcode.i64ReinterpretF64)
+    }
+
+    /// IEEE nextafter: compare values, then adjust the magnitude by one ULP.
+    static func emitNextTowardsBody(_ code: inout WasmCode, isFloat: Bool) {
+        let signBit: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        let magnitudeMask: Int64 = isFloat ? 0x7FFF_FFFF : Int64.max
+        let infinity: Int64 = isFloat ? 0x7F80_0000 : 0x7FF0_0000_0000_0000
+        let nan: Int64 = isFloat ? 0x7FC0_0000 : 0x7FF8_0000_0000_0000
+
+        // NaN inputs produce NaN.
+        for index in 0..<2 {
+            code.localGet(index)
+            code.i64Const(magnitudeMask)
+            code.op(WasmOpcode.i64And)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64GtU)
+        }
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(nan)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        func emitValue(_ code: inout WasmCode, local: Int) {
+            code.localGet(local)
+            if isFloat {
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.f32ReinterpretI32)
+            } else {
+                code.op(WasmOpcode.f64ReinterpretI64)
+            }
+        }
+        // Equal values include opposite signed zeros: return the target bits.
+        emitValue(&code, local: 0)
+        emitValue(&code, local: 1)
+        code.op(isFloat ? WasmOpcode.f32Eq : WasmOpcode.f64Eq)
+        code.openIf()
+        code.localGet(1)
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // From either zero, take the least subnormal in the target direction.
+        code.localGet(0)
+        code.i64Const(magnitudeMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.localGet(1)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Or)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // The raw representation increases with positive numbers, decreases
+        // with negative numbers. XOR "towards greater" with the sign bit.
+        emitValue(&code, local: 0)
+        emitValue(&code, local: 1)
+        code.op(isFloat ? WasmOpcode.f32Lt : WasmOpcode.f64Lt)
+        code.localGet(0)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Eq)
+        code.openIf(result: .i64)
+        code.localGet(0)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.elseBranch()
+        code.localGet(0)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.end()
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
+    }
+
     /// Math.scalb uses one correctly rounded power-of-two scaling. Normalize
     /// finite significands, adjust the exponent in i64, then round once when
     /// the result is subnormal. No host floating-point or memory dependency.
@@ -2976,6 +3718,122 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Add)
         code.localGet(sign)
         code.op(WasmOpcode.i64Or)
+    }
+
+    /// Float FMA needs a single rounding; merely promoting, multiplying,
+    /// adding in f64 and demoting can double-round a midpoint incorrectly.
+    /// A finite f32 product is exact in f64 (at most 48 significand bits).
+    /// All its possible sums with a finite f32 addend and residuals fit the
+    /// normal f64 range, so use error-free TwoSum for the addition. Rounding
+    /// that exact sum to odd in f64 before demotion avoids double rounding.
+    /// See Boldo and Melquiond, "Emulation of FMA and correctly-rounded sums:
+    /// proved algorithms using rounding to odd", IEEE TC 57(4), 2008.
+    static func emitFloatFmaBody(_ code: inout WasmCode, localBase: Int) {
+        let product = localBase
+        let addend = localBase + 1
+        let sum = localBase + 2
+        let z = localBase + 3
+        let residual = localBase + 4
+
+        func promote(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f64PromoteF32)
+        }
+        func loadDouble(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func storeDouble(_ code: inout WasmCode, _ local: Int) {
+            code.op(WasmOpcode.i64ReinterpretF64)
+            code.localSet(local)
+        }
+        func demote(_ code: inout WasmCode) {
+            code.op(WasmOpcode.f32DemoteF64)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
+        }
+
+        promote(&code, 0)
+        promote(&code, 1)
+        code.op(WasmOpcode.f64Mul)
+        storeDouble(&code, product)
+        promote(&code, 2)
+        storeDouble(&code, addend)
+        loadDouble(&code, product)
+        loadDouble(&code, addend)
+        code.op(WasmOpcode.f64Add)
+        storeDouble(&code, sum)
+
+        // Non-finite arithmetic already gives the specified NaN/infinity.
+        // An odd finite rounded sum is already the round-to-odd value,
+        // whether exact or inexact; neither path requires a residual.
+        code.localGet(sum)
+        code.i64Const(Int64.max)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(0x7FF0_0000_0000_0000)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        loadDouble(&code, sum)
+        demote(&code)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // TwoSum: z = sum - product;
+        // residual = (product - (sum - z)) + (addend - z).
+        loadDouble(&code, sum)
+        loadDouble(&code, product)
+        code.op(WasmOpcode.f64Sub)
+        storeDouble(&code, z)
+        loadDouble(&code, product)
+        loadDouble(&code, sum)
+        loadDouble(&code, z)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Sub)
+        loadDouble(&code, addend)
+        loadDouble(&code, z)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Add)
+        storeDouble(&code, residual)
+
+        code.localGet(residual)
+        code.i64Const(Int64.max)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        // Exact, including signed zero: no intermediate rounding adjustment.
+        loadDouble(&code, sum)
+        demote(&code)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // An inexact even sum moves to the adjacent odd f64 in the exact
+        // result's direction. Nearest-even demotion now rounds only once.
+        code.localGet(residual)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.localGet(sum)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.elseBranch()
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.end()
+        code.op(WasmOpcode.f64ReinterpretI64)
+        demote(&code)
     }
 
     /// Compute positive spacing from the unbiased magnitude, keeping the raw-bit ABI.
