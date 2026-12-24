@@ -2499,17 +2499,18 @@ enum WasmRuntimeHelpers {
         case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
             extraLocals = 0
             emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
-        case "__kk_wasm_char_upper", "__kk_wasm_char_lower",
-             "__kk_char_uppercase_code", "__kk_char_lowercase_code",
-             "__kk_char_titlecase_code":
+        case "__kk_wasm_char_upper", "__kk_char_uppercase_code", "__kk_char_titlecase_code":
             extraLocals = 0
-            emitCharCaseBody(&code, upper: !name.contains("lowercase"))
-        case "__kk_wasm_char_upper_str", "__kk_wasm_char_lower_str",
-             "__kk_char_uppercase_string", "__kk_char_lowercase_string",
-             "__kk_char_titlecase_string":
+            emitCharCaseBody(&code, upper: true)
+        case "__kk_wasm_char_lower", "__kk_char_lowercase_code":
+            extraLocals = 0
+            emitCharCaseBody(&code, upper: false)
+        case "__kk_wasm_char_upper_str", "__kk_char_uppercase_string", "__kk_char_titlecase_string":
             extraLocals = 5
-            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount,
-                                     upper: !name.contains("lowercase"))
+            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: true)
+        case "__kk_wasm_char_lower_str", "__kk_char_lowercase_string":
+            extraLocals = 5
+            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: false)
         case "__kk_wasm_string_is_empty", "__kk_wasm_string_is_not_empty":
             extraLocals = 3
             emitStringIsEmptyOrBlankBody(&code, blank: false,
