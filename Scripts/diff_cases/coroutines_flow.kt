@@ -1200,6 +1200,72 @@ private fun caseCompletionHandler() = runBlocking {
     println("cancelled:$cancelCause")
 }
 
+private class SuspendProbeSuccess : Throwable()
+private var SuspendProbecounter = 0
+
+private suspend fun SuspendProbesuspendThenThrow(): Nothing = throw SuspendProbeSuccess()
+private suspend fun SuspendProbefoo(x: Int = 1): Nothing = SuspendProbesuspendThenThrow()
+
+private fun caseSuspendLambdaCallsDefaultedSuspendFunctions() {
+    val continuation = object : Continuation<Unit> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<Unit>) {
+            result.getOrThrow()
+            println(SuspendProbecounter)
+        }
+    }
+
+    suspend {
+        try { SuspendProbefoo() } catch (e: SuspendProbeSuccess) { SuspendProbecounter++ }
+        try {
+            object {
+                suspend fun SuspendProbefoo(x: Int = 1): Nothing = SuspendProbesuspendThenThrow()
+            }.SuspendProbefoo()
+        } catch (e: SuspendProbeSuccess) { SuspendProbecounter++ }
+        Unit
+    }.startCoroutine(continuation)
+}
+
+private val SuspendProbecompletion = object : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) { result.getOrThrow() }
+}
+
+private inline fun SuspendProbeinlinedLambda(block: () -> Unit) {
+    block()
+}
+
+private suspend fun SuspendProbeuseInlined(): Boolean {
+    SuspendProbeinlinedLambda { return coroutineContext === EmptyCoroutineContext }
+    return false
+}
+
+private fun SuspendProbebuilder(block: suspend () -> Unit) {
+    block.startCoroutine(SuspendProbecompletion)
+}
+
+private fun caseInlineSuspendLambdaOriginalCoroutineContext() {
+    var result = "DIRECT FAIL"
+    SuspendProbebuilder {
+        if (coroutineContext === EmptyCoroutineContext) result = "DIRECT OK"
+    }
+    println(result)
+
+    result = "FAIL 1"
+    SuspendProbebuilder {
+        if (SuspendProbeuseInlined()) result = "OK"
+    }
+    println(result)
+
+    result = "FAIL 2"
+    SuspendProbebuilder {
+        SuspendProbeinlinedLambda {
+            result = if (coroutineContext === EmptyCoroutineContext) "OK" else "FAIL 3"
+        }
+    }
+    println(result)
+}
+
 private fun caseFlowFirstAndFirstOrNullStopAtTheMatchingElement() = runBlocking<Unit> {
     val nullable = flow<String?> {
         emit(null)
@@ -1788,7 +1854,72 @@ private fun caseMigratedSuspendTryFinally() {
     println("throwFromFinally=$throwFromFinally")
 }
 
+suspend inline fun Long.longArgs(a: Long, b: Long, c: Long) =
+    suspendCoroutineUninterceptedOrReturn<Long> {
+        it.resume(this + a + b + c)
+        COROUTINE_SUSPENDED
+    }
+
+private fun caseMigratedBoundSuspendInlineReference() {
+    println(runBlocking {
+        val ref = 1L::longArgs
+        ref(1L, 1L, 1L)
+    })
+}
+
+// KUU-3900: a `suspend` interface method implemented through `by` delegation
+// delivered null instead of the delegate's result. The synthesized forwarding
+// body's shared result temp carried a `.null` literal expression kind, so
+// codegen's flat-string argument marshalling (isZeroConstant ->
+// buildNullStringAggregate) substituted a null aggregate at the coroutine
+// merge point and kk_coroutine_state_exit observed null. Covers both a
+// delegate that actually suspends/resumes and one that completes
+// synchronously.
+
+object MigratedDelegationEmptyContinuation : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: kotlin.Result<Unit>) { result.getOrThrow() }
+}
+fun MigratedDelegationbuilder(c: suspend () -> Unit) { c.startCoroutine(MigratedDelegationEmptyContinuation) }
+
+var MigratedDelegationsaved: Continuation<Any>? = null
+
+suspend fun <T> MigratedDelegationsuspendMe(): T = suspendCoroutine {
+    @Suppress("UNCHECKED_CAST")
+    MigratedDelegationsaved = it as Continuation<Any>
+}
+
+interface MigratedDelegationI { suspend fun foo(s: String): String }
+class MigratedDelegationD : MigratedDelegationI {
+    override suspend fun foo(s: String): String = MigratedDelegationsuspendMe()
+}
+class MigratedDelegationC(val d: MigratedDelegationI) : MigratedDelegationI by d
+
+interface MigratedDelegationJ { suspend fun bar(): String }
+class MigratedDelegationE : MigratedDelegationJ {
+    override suspend fun bar(): String = "SYNC"
+}
+class MigratedDelegationF(val e: MigratedDelegationJ) : MigratedDelegationJ by e
+
+private fun caseMigratedSuspendDelegation() {
+    val d = MigratedDelegationD()
+    MigratedDelegationbuilder {
+        val x: Any? = MigratedDelegationC(d).foo("IGNORE ME")
+        println("foo delivered: ${x == null} $x")
+    }
+    MigratedDelegationsaved?.resume("OK")
+    MigratedDelegationbuilder {
+        val y: Any? = MigratedDelegationF(MigratedDelegationE()).bar()
+        println("bar delivered: ${y == null} $y")
+    }
+}
+
 fun main() {
+    println("[migrated_bound_suspend_inline_reference]")
+    caseMigratedBoundSuspendInlineReference()
+    println("[migrated_suspend_delegation]")
+    caseMigratedSuspendDelegation()
+
     println("[migrated_suspend_try_finally]")
     caseMigratedSuspendTryFinally()
 
@@ -1877,4 +2008,8 @@ fun main() {
     caseCoroutineStartDefault()
     caseSuspendUnitAfterResume()
     caseCompletionHandler()
+    println("[suspend_lambda_defaulted_suspend_functions]")
+    caseSuspendLambdaCallsDefaultedSuspendFunctions()
+    println("[inline_suspend_context_identity]")
+    caseInlineSuspendLambdaOriginalCoroutineContext()
 }

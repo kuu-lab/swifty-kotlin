@@ -2374,6 +2374,18 @@ private fun caseGenericCovariantAbstractBridge(): Any {
     return value.foo()
 }
 
+@Suppress("RESERVED_MEMBER_INSIDE_VALUE_CLASS")
+@JvmInline
+private value class MigratedDiamondValueProbeZ(val data: Int) {
+    override fun equals(other: Any?): Boolean =
+        other is MigratedDiamondValueProbeZ && data % 256 == other.data % 256
+}
+
+private fun caseCustomEqualsWorksWithEqualityOperators() {
+    println(MigratedDiamondValueProbeZ(0) != MigratedDiamondValueProbeZ(256))
+    println(MigratedDiamondValueProbeZ(0) == MigratedDiamondValueProbeZ(0))
+}
+
 open class GenericDelegatedContent { override fun toString() = "OK" }
 interface GenericDelegatedBox<E> { fun get(): E }
 interface GenericDelegatedContentBox<T : GenericDelegatedContent> : GenericDelegatedBox<T>
@@ -2450,7 +2462,28 @@ private fun caseDiamondOverrideSpecificity() {
     DiamondSpecificitymutate(DiamondSpecificityMutableDiamond())
 }
 
+interface ArtifactExtensionPropertyBase { var Int.foo: String }
+class ArtifactExtensionPropertyImpl : ArtifactExtensionPropertyBase {
+    var value: String = "OK"
+    override var Int.foo: String
+        get() = value
+        set(v) { value = v }
+}
+class ArtifactExtensionPropertyDelegate : ArtifactExtensionPropertyBase by ArtifactExtensionPropertyImpl() {
+    fun read(x: Int) = x.foo
+    fun write(x: Int, value: String) { x.foo = value }
+}
+private fun caseArtifactDelegatedExtensionPropertyReadWrite() {
+    val d = ArtifactExtensionPropertyDelegate()
+    println(d.read(1))
+    d.write(1, "updated")
+    println(d.read(1))
+}
+
 fun main() {
+    println("[artifact_delegated_extension_property_read_write]")
+    caseArtifactDelegatedExtensionPropertyReadWrite()
+
     println("[callable_references_in_conditional_lazy_delegates]")
     caseCallableReferencesInConditionalLazyDelegates()
     println("[local_custom_delegate_returns_string]")
@@ -2463,6 +2496,8 @@ fun main() {
     caseDiamondOverrideSpecificity()
     println("[object_literal_super_ctor_overload]")
     caseObjectLiteralSuperCtorOverload()
+    println("[value_class_custom_equals_operator]")
+    caseCustomEqualsWorksWithEqualityOperators()
     println("[object_literal_lambda_super_ctor_capture]")
     caseObjectLiteralLambdaSuperCtorCapture()
     println("[empty_object_literal_no_ctor_args]")
