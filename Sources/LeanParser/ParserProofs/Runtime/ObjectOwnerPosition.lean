@@ -1,4 +1,4 @@
-import ParserProofs.DeclarationValidationPlans
+import ParserProofs.StatementAndDeclarationShapePlans
 
 namespace ParserProofs.Runtime.ObjectOwnerPosition
 

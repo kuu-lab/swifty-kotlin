@@ -1,4 +1,4 @@
-import ParserProofs.StatementParsingPlans
+import ParserProofs.StatementAndDeclarationShapePlans
 
 section
 

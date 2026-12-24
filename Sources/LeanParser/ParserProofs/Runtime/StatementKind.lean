@@ -1,7 +1,7 @@
 /-
 Record-shaped statement kind classification for the generated scan binding.
 -/
-import ParserProofs.StatementParsingPlans
+import ParserProofs.StatementAndDeclarationShapePlans
 
 namespace ParserProofs.Runtime.StatementKind
 
