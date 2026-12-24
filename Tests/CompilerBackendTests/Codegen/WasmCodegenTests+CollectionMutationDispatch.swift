@@ -1380,8 +1380,13 @@ extension WasmCodegenTests {
         callback(1, "outerHasNext") { body in
             let count = arena.appendExpr(.unit)
             body.append(.loadGlobal(result: count, symbol: counts[2]))
+            let currentStage = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: currentStage, symbol: stage))
+            body.append(.jumpIfEqual(lhs: currentStage, rhs: int(12), target: 20))
             let has = call("kk_op_lt", [count, int(3)], &body)
             body.append(.returnValue(has))
+            body.append(.label(20))
+            body.append(.returnValue(int(0)))
         }
         callback(2, "outerNext") { body in
             let currentMode = arena.appendExpr(.unit)
@@ -1467,9 +1472,18 @@ extension WasmCodegenTests {
             register(it2, "kotlin.collections.Iterator", [(0, 5), (1, 6)], &body)
             var arguments = [source]
             switch index {
-            case 4: arguments.append(int(10))
-            case 5: arguments.append(int(1))
-            case 13: arguments.append(int(2))
+            case 4:
+                let size = arena.appendExpr(.symbolRef(SymbolID(rawValue: 104)))
+                body.append(.constValue(result: size, value: .symbolRef(SymbolID(rawValue: 104))))
+                arguments.append(size)
+            case 5:
+                let size = arena.appendExpr(.symbolRef(SymbolID(rawValue: 104)))
+                body.append(.constValue(result: size, value: .symbolRef(SymbolID(rawValue: 104))))
+                arguments.append(size)
+            case 13:
+                let size = arena.appendExpr(.symbolRef(SymbolID(rawValue: 104)))
+                body.append(.constValue(result: size, value: .symbolRef(SymbolID(rawValue: 104))))
+                arguments.append(size)
             case 14: arguments.append(inner)
             case 17:
                 let comparator = object("test.Comparator")
@@ -1482,7 +1496,9 @@ extension WasmCodegenTests {
             let result = call("__kk_wasm_iterable_" + name, arguments, &body, thrown: thrown)
             body.append(.storeGlobal(value: thrown, symbol: lastError))
             body.append(.returnValue(result))
-            function(Int32(10 + index), "probe\(index)", [KIRParameter(symbol: stageParam, type: type)], body)
+            let parameters = [KIRParameter(symbol: stageParam, type: type)]
+                + ((index == 4 || index == 5 || index == 13) ? [KIRParameter(symbol: SymbolID(rawValue: 104), type: type)] : [])
+            function(Int32(10 + index), "probe\(index)", parameters, body)
         }
         for (index, global) in (counts + [firstError, lastError]).enumerated() {
             let value = arena.appendExpr(.unit)
@@ -1495,6 +1511,14 @@ extension WasmCodegenTests {
         let rendered = call("kk_any_to_string", [renderValue, int(1)], &renderBody)
         renderBody.append(.returnValue(rendered))
         function(60, "render", [parameter], renderBody)
+        let errorArg = arena.appendExpr(.symbolRef(parameter.symbol))
+        var messageBody: [KIRInstruction] = [.constValue(result: errorArg, value: .symbolRef(parameter.symbol))]
+        let message = call("__kk_throwable_message", [errorArg], &messageBody)
+        messageBody.append(.returnValue(message))
+        function(61, "throwableMessage", [parameter], messageBody)
+        function(62, "argumentErrorType", [], [
+            .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.IllegalArgumentException"))),
+        ])
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -1516,6 +1540,10 @@ extension WasmCodegenTests {
             0: [1,4,3,0,0,0], 1: [1,0,0,0,0,0], 2: [1,1,0,0,0,0],
             3: [1,1,1,0,0,0], 5: [1,2,1,0,0,0], 6: [1,2,2,0,0,0],
         };
+        const chunked = {
+            ...outer, 0: [1,5,3,0,0,0], 3: [1,2,1,0,0,0],
+            5: [1,2,0,0,0,0], 6: [1,3,2,0,0,0], 12: [1,1,0,0,0,0],
+        };
         const flatten = {
             ...outer, 0: [1,4,3,3,6,3], 5: [1,2,1,1,4,3], 6: [1,2,2,1,4,3],
             7: [1,1,1,1,0,0], 8: [1,1,1,1,1,0], 9: [1,1,1,1,1,1],
@@ -1530,25 +1558,21 @@ extension WasmCodegenTests {
         for (let mode = 0; mode < 20; ++mode) {
             const stages = [0,1,2,3,5,6];
             if (mode === 8 || mode === 14) stages.push(7,8,9,10,11);
+            if (mode === 13) stages.push(12);
             for (const stage of stages) {
                 const instance = await WebAssembly.instantiate(module), e = instance.exports;
-                const result = e["probe" + mode](BigInt(stage));
+                const result = mode === 13 ? e.probe13(BigInt(stage), 2n) : mode === 4 ? e.probe4(BigInt(stage), 10n) : mode === 5 ? e.probe5(BigInt(stage), 1n) : e["probe" + mode](BigInt(stage));
                 const counts = [0,1,2,3,4,5].map(i => Number(e["state" + i]()));
-                const expected = [...(mode === 8 ? flatten : mode === 14 ? zip : outer)[stage]];
-                // Chunked's existing traversal schedule differs from the
-                // official windowed iterator; do not pin that separate issue.
-                if (mode === 13 && [0,3,6].includes(stage)) expected[1] = null;
-                if (mode === 13 && stage === 5) expected[2] = null;
-                for (let i = 0; i < counts.length; ++i)
-                    if (expected[i] !== null) assert.equal(counts[i], expected[i]);
-                if (stage === 0) {
+                const expected = (mode === 8 ? flatten : mode === 14 ? zip : mode === 13 ? chunked : outer)[stage];
+                assert.deepEqual(counts, expected);
+                if (stage === 0 || stage === 12) {
                     assert.equal(e.state6(), 0n);
                     assert.equal(e.state7(), 0n);
                     const p = Number(e.render(result)), view = new DataView(e.memory.buffer);
                     const data = Number(view.getBigInt64(p, true));
                     const length = Number(view.getBigInt64(p + 16, true));
                     assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)),
-                        normal[mode] ?? "[1, 2, 3]");
+                        stage === 12 ? "[]" : (normal[mode] ?? "[1, 2, 3]"));
                 } else {
                     assert.equal(result, 0n);
                     assert.notEqual(e.state6(), 0n);
@@ -1557,11 +1581,66 @@ extension WasmCodegenTests {
                 ++tested;
             }
         }
+        // Invalid size must win even over an iterator factory that would throw.
+        for (const size of [0n, -1n]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e.probe13(1n, size), 0n);
+            assert.equal(e.state0(), 0n);
+            assert.equal(e.state1(), 0n);
+            assert.equal(e.state2(), 0n);
+            assert.equal(e.state6(), 0n);
+            assert.notEqual(e.state7(), 0n);
+            ++tested;
+        }
+        for (const [size, expected] of [[1n, "[[1], [2], [3]]"], [4n, "[[1, 2, 3]]"]]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e.probe13(0n, size);
+            assert.equal(e.state7(), 0n);
+            assert.deepEqual([e.state0(), e.state1(), e.state2()], [1n, 5n, 3n]);
+            const p = Number(e.render(result)), view = new DataView(e.memory.buffer);
+            const data = Number(view.getBigInt64(p, true)), length = Number(view.getBigInt64(p + 16, true));
+            assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)), expected);
+            ++tested;
+        }
+        // Kotlin take(0) does not call even a throwing iterator factory;
+        // take(n) stops after the nth next without one more hasNext.
+        for (const [size, stage, text, counts] of [
+            [0n, 1n, "[]", [0n,0n,0n]], [0n, 2n, "[]", [0n,0n,0n]],
+            [1n, 5n, "[1]", [1n,1n,1n]], [1n, 6n, "[1]", [1n,1n,1n]],
+            [2n, 0n, "[1, 2]", [1n,2n,2n]], [3n, 0n, "[1, 2, 3]", [1n,3n,3n]],
+            [4n, 0n, "[1, 2, 3]", [1n,4n,3n]],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e.probe4(stage, size);
+            assert.equal(e.state6(), 0n);
+            assert.equal(e.state7(), 0n);
+            assert.deepEqual([e.state0(), e.state1(), e.state2()], counts);
+            const p = Number(e.render(result)), view = new DataView(e.memory.buffer);
+            const data = Number(view.getBigInt64(p, true)), length = Number(view.getBigInt64(p + 16, true));
+            assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)), text);
+            ++tested;
+        }
+        for (const mode of [4, 5]) for (const size of [-1n, -17n, -2147483648n]) {
+            // A negative count is rejected before the factory, even if the
+            // factory would throw a different user error.
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e["probe" + mode](1n, size), 0n);
+            assert.deepEqual([e.state0(), e.state1(), e.state2()], [0n,0n,0n]);
+            assert.equal(e.state6(), 0n);
+            assert.notEqual(e.state7(), 0n);
+            const view = new DataView(e.memory.buffer), error = Number(e.state7());
+            assert.equal(view.getBigInt64(error - 16, true), e.argumentErrorType());
+            const p = Number(e.throwableMessage(e.state7()));
+            const data = Number(view.getBigInt64(p, true)), length = Number(view.getBigInt64(p + 16, true));
+            assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)),
+                "Requested element count " + size + " is less than zero.");
+            ++tested;
+        }
         console.log(tested + " collection iterator cases");
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "130 collection iterator cases\n")
+        #expect(output.stdout == "148 collection iterator cases\n")
     }
 
 }

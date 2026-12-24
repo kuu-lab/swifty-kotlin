@@ -41,6 +41,44 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
         }
+        if mode == .chunked {
+            // Validate before invoking the receiver's iterator factory.
+            code.localGet(1)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LeS)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "size must be greater than 0")
+            emitThrow(&code, ctx: ctx,
+                      ctorName: "__kk_illegal_argument_exception_new_message")
+            code.end()
+        }
+        if mode == .take || mode == .drop {
+            code.localGet(1)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Requested element count ")
+            code.localGet(1)
+            code.i64Const(14) // Int
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitLiteralString(&code, ctx: ctx, " is less than zero.")
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+            code.end()
+        }
+        if mode == .take {
+            // A zero count must not invoke a user iterator at all.
+            code.localGet(1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
         returnIfIteratorThrew()
@@ -81,13 +119,16 @@ extension WasmRuntimeHelpers {
             code.localSet(aux)
         }
         if mode == .chunked {
-            code.localGet(1)
-            code.i64Const(0)
-            code.op(WasmOpcode.i64LeS)
+            // windowedIterator returns an empty iterator immediately when its
+            // initial probe is false. A nonempty source is checked again by
+            // the traversal loop before the first next call.
+            code.localGet(it)
+            emitHelperCall(&code, ctx: ctx, "kk_iterator_hasNext", 1)
+            returnIfIteratorThrew()
+            code.op(WasmOpcode.i64Eqz)
             code.openIf()
-            emitLiteralString(&code, ctx: ctx, "size must be greater than 0")
-            emitThrow(&code, ctx: ctx,
-                      ctorName: "__kk_illegal_argument_exception_new_message")
+            code.localGet(dst)
+            code.op(WasmOpcode.return)
             code.end()
             code.i64Const(0)
             emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
@@ -136,6 +177,14 @@ extension WasmRuntimeHelpers {
             code.i64Const(1)
             code.op(WasmOpcode.i64Add)
             code.localSet(i)
+            if mode == .take {
+                // Stop immediately after the requested last item, before the
+                // next hasNext (which may run user code or throw).
+                code.localGet(i)
+                code.localGet(1)
+                code.op(WasmOpcode.i64Eq)
+                code.brIf(1)
+            }
         case .distinct:
             code.localGet(dst)
             code.localGet(e)
