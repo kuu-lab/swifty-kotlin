@@ -36,10 +36,6 @@ public inline fun <K, V> Map<K, V>.forEach(action: (K, V) -> Unit) {
     }
 }
 
-public fun <K, V> Map<out K, V>.any(): Boolean {
-    return !__kkMapIsEmpty(this)
-}
-
 public inline fun <K, V> Map<K, V>.any(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
     for (entry in this.entries) {
         if (predicate(entry)) return true
@@ -54,35 +50,11 @@ public inline fun <K, V> Map<K, V>.all(predicate: (Map.Entry<K, V>) -> Boolean):
     return true
 }
 
-public fun <K, V> Map<out K, V>.none(): Boolean {
-    return __kkMapIsEmpty(this)
-}
-
 public inline fun <K, V> Map<K, V>.none(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
     for (entry in this.entries) {
         if (predicate(entry)) return false
     }
     return true
-}
-
-public inline fun <K, V, R : Any> Map<out K, V>.firstNotNullOf(
-    transform: (Map.Entry<K, V>) -> R?
-): R {
-    for (entry in this.entries) {
-        val result = transform(entry)
-        if (result != null) return result
-    }
-    throw NoSuchElementException("No element of the map was transformed to a non-null value.")
-}
-
-public inline fun <K, V, R : Any> Map<out K, V>.firstNotNullOfOrNull(
-    transform: (Map.Entry<K, V>) -> R?
-): R? {
-    for (entry in this.entries) {
-        val result = transform(entry)
-        if (result != null) return result
-    }
-    return null
 }
 
 public inline fun <K, V, R> Map<K, V>.map(transform: (Map.Entry<K, V>) -> R): List<R> {
@@ -204,7 +176,7 @@ public inline fun <K, V> Map<K, V>.filterValues(predicate: (V) -> Boolean): Map<
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V, R> Map<K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R): Map<R, V> {
+public inline fun <K, V, R> Map<out K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R): Map<R, V> {
     val result = mutableMapOf<R, V>()
     for (entry in this.entries) {
         result[transform(entry)] = entry.value
@@ -213,33 +185,12 @@ public inline fun <K, V, R> Map<K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R)
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V, R> Map<K, V>.mapValues(transform: (Map.Entry<K, V>) -> R): Map<K, R> {
+public inline fun <K, V, R> Map<out K, V>.mapValues(transform: (Map.Entry<K, V>) -> R): Map<K, R> {
     val result = mutableMapOf<K, R>()
     for (entry in this.entries) {
         result[entry.key] = transform(entry)
     }
     return result as Map<K, R>
-}
-
-public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.mapTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> R
-): C {
-    for (entry in this.entries) {
-        destination.add(transform(entry))
-    }
-    return destination
-}
-
-public inline fun <K, V, R : Any, C : MutableCollection<in R>> Map<out K, V>.mapNotNullTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> R?
-): C {
-    for (entry in this.entries) {
-        val value = transform(entry)
-        if (value != null) destination.add(value)
-    }
-    return destination
 }
 
 /**

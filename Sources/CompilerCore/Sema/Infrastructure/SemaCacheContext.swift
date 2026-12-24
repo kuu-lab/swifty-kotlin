@@ -74,6 +74,7 @@ final class SemaCacheContext {
         let nominalLinkVersion: UInt64
         let nominalGenericMetadataVersion: UInt64
         let symbolGenericMetadataVersion: UInt64
+        let typeSystemHasSymbolTable: Bool
         let calleeName: InternedString
         let argTypes: [TypeID]
         let argLabels: [InternedString?]
@@ -101,7 +102,12 @@ final class SemaCacheContext {
         }
     }
 
-    private var callResolutionCache: [CallResolutionKey: ResolvedCall] = [:]
+    private struct CallResolutionEntry {
+        let result: ResolvedCall
+        let reads: SymbolTable.OverloadReadDependencies
+    }
+
+    private var callResolutionCache: [CallResolutionKey: CallResolutionEntry] = [:]
     private weak var callResolutionModule: SemaModule?
 
     /// Raw symbol/type identifiers are local to a compilation (or its worker).
@@ -112,8 +118,13 @@ final class SemaCacheContext {
         callResolutionModule = module
     }
 
-    func cachedCallResolution(for key: CallResolutionKey) -> ResolvedCall? {
-        callResolutionCache[key]
+    func cachedCallResolution(for key: CallResolutionKey, symbols: SymbolTable) -> ResolvedCall? {
+        guard let entry = callResolutionCache[key] else { return nil }
+        guard symbols.overloadReadsMatch(entry.reads) else {
+            callResolutionCache[key] = nil
+            return nil
+        }
+        return entry.result
     }
 
     /// Stores a resolution result in the cache.
@@ -121,9 +132,12 @@ final class SemaCacheContext {
     /// embeds source ranges from the specific call site.  Caching them would
     /// cause later call sites with the same key to receive diagnostics pointing
     /// at the wrong source location.
-    func cacheCallResolution(_ result: ResolvedCall, for key: CallResolutionKey) {
-        guard result.diagnostic == nil else { return }
-        callResolutionCache[key] = result
+    func cacheCallResolution(
+        _ result: ResolvedCall, for key: CallResolutionKey,
+        reads: SymbolTable.OverloadReadDependencies, symbols: SymbolTable
+    ) {
+        guard result.diagnostic == nil, symbols.overloadReadsMatch(reads) else { return }
+        callResolutionCache[key] = CallResolutionEntry(result: result, reads: reads)
     }
 
     static func makeCallResolutionKey(
@@ -170,6 +184,7 @@ final class SemaCacheContext {
             nominalLinkVersion: symbols.nominalLinkMutationVersion,
             nominalGenericMetadataVersion: types.nominalGenericMetadataVersion,
             symbolGenericMetadataVersion: symbols.genericMetadataMutationVersion,
+            typeSystemHasSymbolTable: types.symbolTable != nil,
             calleeName: call.calleeName,
             argTypes: call.args.map(\.type),
             argLabels: call.args.map(\.label),
