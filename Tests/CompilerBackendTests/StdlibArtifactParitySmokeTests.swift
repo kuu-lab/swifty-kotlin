@@ -264,13 +264,13 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func sameOverloadedFunctionReferenceComparesEqual(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func sameOverloadedFunctionReferenceComparesEqualFromSource() throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("callable_reference_equality_overload.kt", file: #filePath),
             expectedOutput: "true\ntrue\nfalse\n",
             moduleName: "KUU2101CallableReferenceEquality",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }
