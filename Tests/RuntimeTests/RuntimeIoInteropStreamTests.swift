@@ -272,6 +272,18 @@ struct RuntimeIoInteropStreamTests {
         #expect(thrown == failure, "Object interpolation must preserve the original exception")
     }
 
+    @Test func readerReadTextPropagatesInputCallbackFailureWithoutClosing() throws {
+        let stateRaw = array([0, 0, 0, 0, 0, 0])
+        let state = try #require(runtimeArrayBox(from: stateRaw))
+        let source = input(stateRaw)
+        let reader = __kk_input_stream_reader_new(source)
+        let failure = runtimeAllocateIOException(message: "original reader input failure")
+        state[1] = failure
+        var thrown = 0
+        #expect(__kk_reader_readText(reader, &thrown) == 0)
+        #expect(thrown == failure && state[0] == 1 && state[5] == 0)
+    }
+
     @Test func sequenceInputStreamAcceptsCallbackHandlesAndClosesBoth() throws {
         let stateRaw = array([0, 0, 0, 0, 0, 0])
         let state = try #require(runtimeArrayBox(from: stateRaw))

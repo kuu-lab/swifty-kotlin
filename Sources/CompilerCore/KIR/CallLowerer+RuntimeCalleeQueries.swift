@@ -117,6 +117,7 @@ extension CallLowerer {
         "__kk_reader_copyTo_default",
         "__kk_reader_read",
         "__kk_reader_read_range",
+        "__kk_reader_readText",
         "kk_iterator_next",
         "kk_list_iterator_next",
         "kk_array_of_nulls",

@@ -20,7 +20,7 @@ protocol RuntimeReaderCharSource: AnyObject {
     /// code unit (matching a Kotlin Char / `Reader.read()`).
     func read() -> Int
     func readLine() -> String?
-    func readText() -> String
+    func readText() throws -> String
     func ready() -> Bool
     func close()
 }
@@ -120,14 +120,14 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
 
     /// Does NOT close the reader, matching Kotlin's `Reader.readText()`
     /// contract (callers wrap in `use` to release the underlying file handle).
-    func readText() -> String {
-        guard !closed else { return "" }
-        if let upstreamReader { return upstreamReader.readText() }
+    func readText() throws -> String {
+        guard !closed else { throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Stream closed")) }
+        if let upstreamReader { return try upstreamReader.readText() }
         var data = pendingData.suffix(from: pendingStartIndex)
         pendingData.removeAll(keepingCapacity: false)
         readOffset = 0
         while !reachedEOF {
-            if !readNextChunk() {
+            if try !readNextChunk(checked: true) {
                 reachedEOF = true
             } else {
                 data.append(pendingData)
@@ -205,10 +205,14 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     private func readNextChunk() -> Bool {
+        (try? readNextChunk(checked: false)) ?? false
+    }
+
+    private func readNextChunk(checked: Bool) throws -> Bool {
         if let inputStream {
             var chunk = Data()
             for _ in 0 ..< chunkSize {
-                let byte = inputStream.readByte()
+                let byte = try checked ? readCheckedByte(inputStream) : inputStream.readByte()
                 if byte < 0 { break }
                 chunk.append(UInt8(truncatingIfNeeded: byte))
             }
@@ -218,12 +222,35 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
             return true
         }
         guard let fileHandle else { return false }
-        guard let chunk = try? fileHandle.read(upToCount: chunkSize), !chunk.isEmpty else {
+        let chunk: Data?
+        do { chunk = try fileHandle.read(upToCount: chunkSize) }
+        catch {
+            if checked { throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription)) }
             return false
         }
+        guard let chunk, !chunk.isEmpty else { return false }
         dropConsumedPrefix()
         pendingData.append(chunk)
         return true
+    }
+
+    /// readText is checked: never turn an underlying callback's thrown
+    /// result into EOF. Leave the legacy readLine/read() paths unchanged.
+    private func readCheckedByte(_ input: any RuntimeReaderInputStream) throws -> Int {
+        var thrown = 0
+        let byte: Int
+        if let callback = input as? RuntimeKotlinInputStreamBox {
+            byte = callback.read(&thrown)
+        } else if let sequence = input as? RuntimeSequenceInputStreamBox {
+            byte = sequence.readByte(&thrown)
+        } else if let stream = input as? RuntimeInputStreamBox {
+            byte = stream.readByte()
+            runtimePropagateInputStreamError(stream, &thrown)
+        } else {
+            byte = input.readByte()
+        }
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        return byte
     }
 
     private func dropConsumedPrefix() {
@@ -778,7 +805,8 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
         return pendingByteCount > 0
     }
 
-    func readText() -> String {
+    func readText() throws -> String {
+        guard !closed else { throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Stream closed")) }
         var units: [UInt16] = []
         if let unit = pushbackUnit {
             pushbackUnit = nil
@@ -792,6 +820,7 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
             units.append(contentsOf: pendingUnits[readOffset...])
             readOffset = pendingUnits.count
         }
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
         return runtimeKotlinStringFromUTF16CodeUnits(units)
     }
 

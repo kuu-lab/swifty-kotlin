@@ -3,6 +3,32 @@ import java.io.SequenceInputStream
 import java.io.IOException
 import java.util.LinkedList
 
+private class ReadTextFailAfterRead : java.io.Reader() {
+    var calls = 0
+    var closed = false
+    override fun read(cbuf: CharArray, off: Int, len: Int): Int {
+        calls++
+        if (calls == 1) { cbuf[off] = 'x'; return 1 }
+        throw IOException("Reader failure")
+    }
+    override fun close() { closed = true }
+}
+private fun caseReaderReadTextChecked() {
+    val reader = java.io.StringReader("hello")
+    println(reader.readText())
+    println(reader.readText() == "")
+    reader.close()
+    try { reader.readText(); println("closed-accepted") } catch (e: IOException) { println("closed") }
+    val wrapped = java.io.BufferedReader(java.io.StringReader("α😀β"))
+    println(wrapped.readText())
+    wrapped.close()
+    try { wrapped.readText(); println("closed-accepted") } catch (e: IOException) { println("closed") }
+    val failure = ReadTextFailAfterRead()
+    try { failure.readText(); println("failure-accepted") } catch (e: IOException) { println(e.message) }
+    println(failure.calls)
+    println(failure.closed)
+}
+
 fun caseCaughtExceptionClass(): String = try {
     throw IllegalArgumentException("bad input")
 } catch (failure: IllegalArgumentException) {
@@ -729,6 +755,8 @@ fun main() {
     println("[nullable_auto_closeable_use]")
     caseNullableAutoCloseableUse()
     println("[buffered_reader_auto_closeable_use] ${caseBufferedReaderAutoCloseableUse()}")
+    println("[reader_read_text_checked]")
+    caseReaderReadTextChecked()
     println("[auto_closeable_close_finally_exceptions]")
     caseAutoCloseableCloseFinallyExceptions()
     println("[local_use_extension]")
