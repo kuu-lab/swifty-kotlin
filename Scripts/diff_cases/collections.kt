@@ -1310,6 +1310,27 @@ private fun case_list_comparator_consumers() {
     println(mutableValues)
 }
 
+private fun case_list_filter_is_instance_accumulates_destination() {
+    val values: List<Any> = listOf(1, "two", 3, "four")
+    val dest = mutableListOf<Int>(99)
+    val result = values.filterIsInstanceTo(dest)
+    println(result)
+    println(dest)
+}
+
+private fun case_list_and_set_membership_and_subsets() {
+    val list = listOf(1, 2, 3)
+    println(list.contains(2))
+    println(list.contains(9))
+    println(list.containsAll(listOf(1, 3)))
+    println(list.containsAll(listOf(1, 9)))
+
+    val set = setOf("a", "b")
+    println(set.contains("a"))
+    println(set.containsAll(listOf("a", "b")))
+    println(set.containsAll(listOf("a", "c")))
+}
+
 private fun case_list_contains_all() {
     val list = listOf(1, 2, 3, 4, 5)
     println(list.containsAll(listOf(1, 3)))
@@ -4242,6 +4263,27 @@ private fun caseDeclaredMapContains() {
     println(listOf(2, 7).contains(7))
 }
 
+private fun lexicalMapMinusControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.minus(marker: Pair<Int, String>): String = marker.second + size
+    return source.minus(7 to "local")
+}
+
+private fun caseDeclaredMapMinus() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven", 11 to "eleven")
+    val projected: Map<out Number, String?> = raw
+    val result: Map<Number, String?> = projected.minus(key = 7)
+    println(result.entries.map { "${it.key}:${it.value}" })
+    println((projected - 2).keys.toList())
+    println(projected.minus(keys = listOf(2, 11)).keys.toList())
+    println(projected.minus(keys = arrayOf<Number>(7, 11)).keys.toList())
+    println(projected.minus(keys = sequenceOf<Number>(2, 7)).keys.toList())
+    println(raw.keys.toList())
+    val absent: Map<out Number, String?>? = null
+    println(absent?.minus(key = 7))
+    println(lexicalMapMinusControl(raw))
+    println(listOf(2, 7, 11).minus(7))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -6710,6 +6752,10 @@ fun main() {
     caseForwardDeclaredInterfaceIteratorDispatch()
     println("[nullable_comparator_method_reference]")
     caseNullableComparatorMethodReference()
+    println("[list_filter_is_instance_accumulates_destination]")
+    case_list_filter_is_instance_accumulates_destination()
+    println("[list_and_set_membership_and_subsets]")
+    case_list_and_set_membership_and_subsets()
     println("[list_contains_all]")
     case_list_contains_all()
     println("[list_flat_map_plain]")
@@ -7064,6 +7110,8 @@ fun main() {
     caseMapMapNotNullEmptyMap()
     println("[declared_map_contains]")
     caseDeclaredMapContains()
+    println("[declared_map_minus]")
+    caseDeclaredMapMinus()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

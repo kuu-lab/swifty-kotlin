@@ -75,10 +75,6 @@ jvm_runtime_parity_mode() {
   sed -n '1,8{s#^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*##p;}' "$1" | head -n 1
 }
 
-jvm_own_reference_marker() {
-  grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:[[:space:]]*own-class-with-official-reference[[:space:]]*$' "$1"
-}
-
 jvm_uses_only_official_runtime() {
   case "$1" in
     standalone-class|official-class|official-jar|official-class-with-classpath|official-jar-with-classpath|official-class-with-stdlib|official-class-stdlib-runtime|official-class-with-embedded-reference) return 0 ;;
@@ -86,9 +82,38 @@ jvm_uses_only_official_runtime() {
   esac
 }
 
+# Every strict profile shares the same header contract. Reject malformed
+# metadata before resolving dependencies or building an unused stdlib.
+validate_jvm_runtime_parity_marker() {
+  local file="$1" count mode
+  count="$(grep -Ec '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file" || true)"
+  [[ "$count" != 0 ]] || return 0
+  mode="$(jvm_runtime_parity_mode "$file")"
+  if [[ "$count" != 1 || -z "$mode" ]]; then
+    echo "FAIL $file (expected one nonempty DIFF_JVM_RUNTIME_PARITY marker in the first eight lines)" >&2
+    return 1
+  fi
+  if ! jvm_uses_only_official_runtime "$mode"; then
+    case "$mode" in
+      class|jar|own-class-with-official-reference|m22-own-class|m22-own-stock-only|m22-blank-class-dual-runtime) ;;
+      *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)" >&2; return 1 ;;
+    esac
+  fi
+  if grep -Eq '^[[:space:]]*//[[:space:]]*XFAIL:' "$file"; then
+    echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)" >&2
+    return 1
+  fi
+}
+
+if [[ "$DIFF_BACKEND" == jvm ]]; then
+  for file in "${CASES[@]}"; do
+    if backend_case "$file"; then validate_jvm_runtime_parity_marker "$file" || exit 1; fi
+  done
+fi
+
 requires_coroutines=0
 for file in "${CASES[@]}"; do
-  if [[ "$DIFF_BACKEND" == jvm ]] && jvm_own_reference_marker "$file"; then continue; fi
+  if [[ "$DIFF_BACKEND" == jvm && "$(jvm_runtime_parity_mode "$file")" == own-class-with-official-reference ]]; then continue; fi
   if backend_case "$file" && grep -Eq '^[[:space:]]*import[[:space:]]+kotlinx\.coroutines' "$file"; then requires_coroutines=1; break; fi
 done
 if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
@@ -570,17 +595,9 @@ run_case() {
   local classpath_args=()
   local xfail_reason
   xfail_reason="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*##p;}' "$file" | head -n 1)"
-  if [[ "$DIFF_BACKEND" == jvm ]] &&
-     grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
-    local parity_mode
-    parity_mode="$(jvm_runtime_parity_mode "$file")"
-    if jvm_own_reference_marker "$file" &&
-       [[ "$parity_mode" != own-class-with-official-reference ||
-          "$(grep -Ec '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file")" != 1 ]]; then
-      echo "FAIL $file (expected one own-class-with-official-reference marker in the first eight lines)"
-      return 1
-    fi
-    if [[ -n "$xfail_reason" ]]; then echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)"; return 1; fi
+  local parity_mode=""
+  if [[ "$DIFF_BACKEND" == jvm ]]; then parity_mode="$(jvm_runtime_parity_mode "$file")"; fi
+  if [[ -n "$parity_mode" ]]; then
     if [[ "$parity_mode" == official-class-with-embedded-reference ]]; then
       run_jvm_embedded_reference_parity "$file" "$dir"
     elif jvm_uses_only_official_runtime "$parity_mode"; then

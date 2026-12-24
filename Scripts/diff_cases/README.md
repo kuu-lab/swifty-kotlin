@@ -26,6 +26,11 @@ output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
 
+Every strict JVM parity profile requires exactly one nonempty
+`// DIFF_JVM_RUNTIME_PARITY: <mode>` marker in the first eight lines, and
+forbids `XFAIL` anywhere in the selected source. Invalid metadata is rejected
+before downloading dependencies or building a repository runtime.
+
 Existing `repositoryStdlibRuntimeRegression` and `officialKotlinRuntimeRegression`
 fixtures can opt into `// DIFF_JVM_RUNTIME_PARITY: m22-own-class`. The candidate
 compiles as module `M22` from `hello.kt`, with the repository runtime JAR as its
@@ -111,13 +116,14 @@ contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
 - `collections_class_runtime_parity_jvm.kt` and
-  `collections_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
+  `stdlib_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
   coverage with official and self-hosted runtimes. Inlined grouping
   operations and entry-to-pair output live in `collections_jvm.kt`;
   the strict suites still cover concrete grouping destinations, collection
   runtime overloads, backed views, and boxed and unboxed iterator entry points. The JAR lane
-  also covers stdlib calls (including deferred coroutine creation and one-shot
-  resume) whose original JAR/runtime pairing must not become class emission.
+  also covers stdlib calls (including File.resolve, deferred coroutine creation
+  and one-shot resume) whose original JAR/runtime pairing must not become
+  class emission.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.

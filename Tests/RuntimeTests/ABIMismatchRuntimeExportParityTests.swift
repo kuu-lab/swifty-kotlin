@@ -78,12 +78,14 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
-    func testRawNumericConversionsHaveNoThrownResultChannel() throws {
+    func testRawNumericOperationsHaveNoThrownResultChannel() throws {
         let names = [
             "kk_float_to_bits", "kk_bits_to_float", "kk_double_to_bits", "kk_bits_to_double",
             "kk_uint_to_float", "kk_uint_to_double", "kk_ulong_to_float", "kk_ulong_to_double",
             "kk_ubyte_to_float", "kk_ubyte_to_double", "kk_ushort_to_float", "kk_ushort_to_double",
             "kk_ubyte_to_ushort", "kk_ushort_to_ubyte",
+            "__kk_math_truncate", "__kk_math_acosh", "__kk_math_asinh", "__kk_math_atanh",
+            "kk_op_dfloor_mod", "kk_op_ffloor_mod",
         ]
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in names {
@@ -93,6 +95,13 @@ struct ABIMismatchRuntimeExportParityTests {
             #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
             #expect(spec.parameterTypeStrings == export.parameterTypes)
             #expect(spec.returnTypeString == export.returnType)
+        }
+        // Floating-point zero divisors yield NaN; the corresponding integer
+        // operations still propagate ArithmeticException instead.
+        for name in ["kk_op_floor_mod", "kk_op_lfloor_mod"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(spec.parameters.last?.name == "outThrown")
         }
     }
 
