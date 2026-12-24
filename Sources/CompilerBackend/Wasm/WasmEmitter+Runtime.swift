@@ -511,6 +511,10 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "kk_native_byteArray_getFloatAt": 2,
+        "kk_native_byteArray_setFloatAt": 3,
+        "kk_native_byteArray_getDoubleAt": 2,
+        "kk_native_byteArray_setDoubleAt": 3,
         "kk_native_byteArray_getByteAt": 2,
         "kk_native_byteArray_setByteAt": 3,
         "kk_native_byteArray_getShortAt": 2,
@@ -701,6 +705,21 @@ enum WasmRuntimeHelpers {
         case "kk_vararg_spread_concat":
             extraLocals = 6
             emitVarargSpreadConcatBody(&code, ctx: ctx)
+        // The Native Float carrier is zero-extended IEEE binary32 bits;
+        // Double carries all binary64 bits. No floating operation is needed:
+        // preserving the word also preserves signed zero and NaN payloads.
+        case "kk_native_byteArray_getFloatAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: false)
+        case "kk_native_byteArray_setFloatAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: true)
+        case "kk_native_byteArray_getDoubleAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: false)
+        case "kk_native_byteArray_setDoubleAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: true)
         case "kk_native_byteArray_getByteAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: true, store: false)
