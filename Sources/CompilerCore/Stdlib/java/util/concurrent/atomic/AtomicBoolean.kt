@@ -30,6 +30,14 @@ public class AtomicBoolean {
 
     public fun getAndSet(newValue: Boolean): Boolean = exchange(newValue)
 
+    public fun compareAndSet(expectedValue: Boolean, newValue: Boolean): Boolean =
+        compareAndExchange(expectedValue, newValue) == expectedValue
+
+    public fun weakCompareAndSet(expect: Boolean, update: Boolean): Boolean =
+        compareAndSet(expect, update)
+
+    public fun lazySet(newValue: Boolean): Unit = store(newValue)
+
     public var value: Boolean
         get() = load()
         set(value) {
