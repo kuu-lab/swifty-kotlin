@@ -1,4 +1,4 @@
-import ParserProofs.KlibFinallyPlan
+import ParserProofs.KlibImportPlans
 
 namespace ParserProofs.Runtime.KlibFinallyCleanup
 
