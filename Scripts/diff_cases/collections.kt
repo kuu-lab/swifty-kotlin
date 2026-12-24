@@ -4221,6 +4221,27 @@ private fun caseMapMapNotNullEmptyMap() {
     println(result)
 }
 
+private fun lexicalMapContainsControl(source: Map<Int, String?>): Boolean {
+    fun Map<Int, String?>.contains(marker: Pair<String, Int>): Boolean = marker.second == size
+    return source.contains("existing" to 2)
+}
+
+private fun caseDeclaredMapContains() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven")
+    val projected: Map<out Number, String?> = raw
+    println(projected.contains(key = 2))
+    println(projected.contains(key = 9))
+    println(7 in projected)
+    println(4 !in projected)
+    val nullable: Map<Number?, String?> = mapOf(null to null, 3 to "three")
+    println(nullable.contains(key = null))
+    println(nullable.contains(key = 3))
+    val missing: Map<out Number, String?>? = null
+    println(missing?.contains(key = 3))
+    println(lexicalMapContainsControl(raw))
+    println(listOf(2, 7).contains(7))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -4418,6 +4439,13 @@ private fun caseCodegenMutableIterablePredicateOperationsMutateRuntimeCollection
     val optional: MutableSet<Int>? = mutableSetOf(1, 2, 3)
     println(optional?.retainAll(predicate = { it % 2 == 1 }))
     println(optional)
+
+    val bulk: MutableSet<Int?> = linkedSetOf(1, null, 2)
+    println(bulk.removeAll(elements = sequenceOf(1, null)))
+    println(bulk.addAll(elements = arrayOf(3, null)))
+    println(bulk.retainAll(elements = sequenceOf(2, 3)))
+    println(bulk.removeAll(elements = listOf(2)))
+    println(bulk)
 }
 
 private fun caseCodegenMutableMapEntriesPredicateOperationsMutateMap() {
@@ -6446,7 +6474,16 @@ private fun caseRandomAccessMarkerNominalDeclaration() {
     println(isCollectionMarker(arrayListOf(1, 2)))
 }
 
+private fun caseMigratedDeferredStdlibInline() {
+    println(lazy { 5 }.value)
+    println(listOf(1, 2, 3).map { it * 2 })
+    println(run { 7 })
+}
+
 fun main() {
+    println("[migrated_deferred_stdlib_inline]")
+    caseMigratedDeferredStdlibInline()
+
     println("[random_access_marker_nominal_declaration]")
     caseRandomAccessMarkerNominalDeclaration()
     println("[map_null_aware_lookup_2_4]")
@@ -7025,6 +7062,8 @@ fun main() {
     caseMapMapNotNullFiltersNulls()
     println("[MapMapNotNullEmptyMap]")
     caseMapMapNotNullEmptyMap()
+    println("[declared_map_contains]")
+    caseDeclaredMapContains()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

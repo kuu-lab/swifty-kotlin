@@ -329,7 +329,7 @@ extension CallTypeChecker {
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
 
-        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedZeroParameterExtension(
+        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
             callID: request.id, named: request.calleeName, receiverType: receiverType,
             safeCall: request.safeCall, ctx: request.ctx
         ) {
@@ -389,9 +389,6 @@ extension CallTypeChecker {
             isCollectionHOF: isCollectionHOF,
             isSourceBackedGenericOnEach: isSourceBackedGenericOnEach
         )
-
-        if let inferredType = flow.inferIterableElementFamilySpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
 
         if let mapIteratorType = flow.bindBundledMapIteratorSourceFunction() {
             request.sema.bindings.bindExprType(request.id, type: mapIteratorType)
