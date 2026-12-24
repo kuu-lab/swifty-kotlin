@@ -1957,7 +1957,6 @@ package struct KnownCompilerNames {
             "collect",
             "first",
             "single",
-            "flatMapConcat",
             "flatMapMerge",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
