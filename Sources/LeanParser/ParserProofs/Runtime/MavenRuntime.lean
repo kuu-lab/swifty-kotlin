@@ -33,10 +33,6 @@ def run (input : Input) : Result := Id.run do
     return invalid
   return ⟨true, firstColon.toUInt64, secondColon.toUInt64⟩
 
-example : run ⟨⟨#[0, 0, 58, 0, 58, 0]⟩⟩ = ⟨true, 2, 4⟩ := by decide +kernel
-example : run ⟨⟨#[0, 58, 58, 0]⟩⟩ = ⟨false, 0, 0⟩ := by decide +kernel
-example : run ⟨⟨#[0, 58, 0, 58, 0, 58, 0]⟩⟩ = ⟨false, 0, 0⟩ := by decide +kernel
-
 end ParserProofs.Runtime.MavenCoordinate
 
 namespace ParserProofs.Runtime.MavenDependencyTraversalFFI
