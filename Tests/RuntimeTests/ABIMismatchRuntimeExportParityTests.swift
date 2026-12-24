@@ -248,6 +248,23 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testAtomicPrimitiveArrayConstructionAndSizeHaveNoThrownResultChannel() throws {
+        let names = [
+            "kk_atomic_int_array_create", "kk_atomic_int_array_size",
+            "kk_atomic_long_array_create", "kk_atomic_long_array_size",
+        ]
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in names {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testMigratedBridgeExportsPreserveThrowingChannelContract() throws {
         let expected: [(spec: RuntimeABIFunctionSpec, isThrowing: Bool)] = [
             (RuntimeABISpec.sequenceFilterNotSpec, false),
