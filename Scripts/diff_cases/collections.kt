@@ -7437,6 +7437,14 @@ fun main() {
     case_stdlib_kotlin_collections_n_linked()
     println("[stdlib_kotlin_collections_n_on]")
     case_stdlib_kotlin_collections_n_on()
+    println("[llvm_array_list_member_throwing]")
+    caseLLVMArrayListMemberThrowing()
+    println("[llvm_inherited_map_to_string]")
+    caseLLVMInheritedMapToString()
+    println("[llvm_first_not_null_control_flow]")
+    caseLLVMFirstNotNullControlFlow()
+    println("[llvm_char_sequence_associate_address]")
+    caseLLVMCharSequenceAssociateAddress()
 }
 
 private fun caseDeclaredMapFilterDestinations() {
@@ -7893,4 +7901,82 @@ private fun caseDeclaredMapEntriesGetter() {
     try { readBoundEntries(throwing); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
     try { readMutableEntries(throwingMutable); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
     try { throwingMutable.readImplicitMutableEntries(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+}
+
+
+private fun caseLLVMArrayListMemberThrowing() {
+    val list = ArrayList<Int>()
+    list.add(1)
+    println(list)
+    println(list.toString())
+    println(list.isEmpty())
+
+    try {
+        list.clear()
+        println(list.isEmpty())
+        println(list.toString())
+    } catch (e: Exception) {
+        println("unexpected exception")
+    }
+
+    try {
+        println(list[0])
+        println("missing exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("out of bounds")
+    }
+
+    list.add(2)
+    println(list[0])
+    println(list)
+    list.clear()
+    println(list.isEmpty())
+}
+
+class LLVMMapEntry(override val key: String, override val value: Int) : Map.Entry<String, Int>
+
+class LLVMMapInput : AbstractMap<String, Int>() {
+    override val entries: Set<Map.Entry<String, Int>> get() = setOf(LLVMMapEntry("source", 9))
+}
+
+class LLVMMapTarget : AbstractMutableMap<String, Int>() {
+    private val backing = mutableMapOf("initial" to 1)
+    override val entries: MutableSet<MutableMap.MutableEntry<String, Int>> get() = backing.entries
+    override fun put(key: String, value: Int): Int? = backing.put(key, value)
+}
+
+fun llvmExerciseMap(target: MutableMap<String, Int>) {
+    target.put("new", 4)
+    val input: Map<String, Int> = LLVMMapInput()
+    target.putAll(input)
+    println(target["source"])
+}
+
+private fun caseLLVMInheritedMapToString() {
+    val target = LLVMMapTarget()
+    llvmExerciseMap(target)
+    println(target.toString())
+    val erased: Any = target
+    println(erased)
+    println(LLVMMapInput().toString())
+}
+
+private fun caseLLVMFirstNotNullControlFlow() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+
+    println(values.firstNotNullOf { value ->
+        if (value == 2) "two" else null
+    })
+    try {
+        println(values.firstNotNullOf { value ->
+            if (value == 9) "nine" else null
+        })
+    } catch (e: NoSuchElementException) {
+        println("missing")
+    }
+}
+
+private fun caseLLVMCharSequenceAssociateAddress() {
+    val associated = ("abca" as CharSequence).associate { ch -> ch to 1 }
+    println(associated.size)
 }
