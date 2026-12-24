@@ -33,6 +33,7 @@
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
     "kotlin/Unit.kt",
+    "kotlin/collections/IterableIndexedReductions.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
@@ -833,6 +834,14 @@
       "path": "kotlin/collections/IterablePlus.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-plus.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableIndexedReductions.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-indexed-reductions-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
