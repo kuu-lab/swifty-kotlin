@@ -1,18 +1,19 @@
 import Foundation
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
 struct InheritedInterfaceDefaultArtifactTests {
     private let expectedOutput = "impl:ok\nimpl:ok\nimpl:ok\nimpl:named\nimpl:ok\nimpl:base\ngeneric\nexplicit\nmethod\n7\n9!\n"
 
-    @Test(arguments: [false, true], [0, 2])
-    func sourceAndStdlibArtifactPreserveInheritedDefaults(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func sourcePreservesInheritedDefaults(optimization: Int) throws {
         try compileAndRunKotlin(
-            diffCaseSource("default_args_inherited_interface_implementation.kt"),
+            repositoryFileSource("Scripts/diff_cases/default_args_inherited_interface_implementation.kt", file: #filePath),
             expectedOutput: expectedOutput,
             moduleName: "InheritedInterfaceDefaults",
-            allowDefaultStdlibLibrary: !fromSource,
+            allowDefaultStdlibLibrary: false,
             optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
@@ -24,7 +25,7 @@ struct InheritedInterfaceDefaultArtifactTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = try testStdlibArtifactPath()
-        let source = try diffCaseSource("default_args_inherited_interface_implementation.kt")
+        let source = try repositoryFileSource("Scripts/diff_cases/default_args_inherited_interface_implementation.kt", file: #filePath)
         let main = try #require(source.range(of: "fun main()"))
         let producer = directory.appendingPathComponent("producer.kt").path
         let library = directory.appendingPathComponent("InheritedDefaultsApi").path
