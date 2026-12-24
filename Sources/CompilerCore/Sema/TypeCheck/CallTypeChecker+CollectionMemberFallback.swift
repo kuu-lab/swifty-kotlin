@@ -447,18 +447,6 @@ extension CallTypeChecker {
             )
         }
 
-        let subListOwnerFQName = isMutableReceiver
-            ? knownNames.kotlinCollectionsMutableListFQName
-            : knownNames.kotlinCollectionsListFQName
-        if memberName == knownNames.subList,
-           let subListOwnerSymbol = sema.symbols.lookupNominal(fqName: subListOwnerFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: subListOwnerSymbol,
-                args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
         if memberName == knownNames.toList
             || memberName == knownNames.slice,
            let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName)
@@ -1225,29 +1213,6 @@ extension CallTypeChecker {
                 nullability: .nonNull
             )))
             return (argumentIndex: 1, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.binarySearchBy, (2...4).contains(argCount) {
-            let keyType = args.indices.contains(0)
-                ? (sema.bindings.exprTypes[args[0].expr] ?? sema.types.nullableAnyType)
-                : sema.types.nullableAnyType
-            let selectorReturnType: TypeID = if keyType == sema.types.errorType {
-                sema.types.nullableAnyType
-            } else {
-                switch sema.types.kind(of: keyType) {
-                case .nothing:
-                    sema.types.nullableAnyType
-                default:
-                        sema.types.makeNonNullable(keyType)
-                }
-            }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType],
-                returnType: selectorReturnType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: argCount - 1, expectedType: expectedType)
         }
 
         return nil
