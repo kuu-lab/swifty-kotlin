@@ -231,15 +231,6 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "ensureActive",
-            packageFQName: coroutinesPkg,
-            parameters: [],
-            returnType: types.unitType,
-            externalLinkName: "kk_ensure_active",
-            symbols: symbols,
-            interner: interner
-        )
         guard !context.bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("withContext"), arity: 2)
         else { return }
         let withContextContextSymbol = ensureInterfaceSymbol(
