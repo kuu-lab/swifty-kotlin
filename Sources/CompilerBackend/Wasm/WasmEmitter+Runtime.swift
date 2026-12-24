@@ -510,6 +510,12 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "__kk_string_writer_new_default": 0,
+        "__kk_string_writer_new": 1,
+        "__kk_string_writer_to_string": 1,
+        "__kk_buffered_writer_write": 2,
+        "__kk_buffered_writer_flush": 1,
+        "__kk_buffered_writer_close_throwing": 1,
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
@@ -787,6 +793,24 @@ enum WasmRuntimeHelpers {
         case "kk_array_tag_type":
             extraLocals = 0
             emitArrayTagTypeBody(&code)
+        case "__kk_string_writer_new_default":
+            extraLocals = 2
+            emitStringWriterNewBody(&code, ctx: ctx, defaultCapacity: true)
+        case "__kk_string_writer_new":
+            extraLocals = 2
+            emitStringWriterNewBody(&code, ctx: ctx, defaultCapacity: false)
+        case "__kk_string_writer_to_string":
+            extraLocals = 0
+            emitStringWriterToStringBody(&code, ctx: ctx)
+        case "__kk_buffered_writer_write":
+            extraLocals = 5
+            emitStringWriterWriteBody(&code, ctx: ctx)
+        case "__kk_buffered_writer_flush", "__kk_buffered_writer_close_throwing":
+            extraLocals = 0
+            // StringWriter has no external resource to flush or close.
+            // Other Writer carriers are not implemented by Wasm yet.
+            emitStringWriterGuard(&code, ctx: ctx)
+            code.i64Const(0)
         case "__kk_string_copy_into_chararray":
             extraLocals = 4
             emitStringCopyIntoCharArrayBody(&code, ctx: ctx)
