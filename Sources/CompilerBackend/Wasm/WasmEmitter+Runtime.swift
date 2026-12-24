@@ -513,6 +513,8 @@ enum WasmRuntimeHelpers {
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
+        "__kk_reader_read": 2,
+        "__kk_reader_read_range": 4,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
     ]
@@ -704,6 +706,12 @@ enum WasmRuntimeHelpers {
             extraLocals = 0
             let version = CodegenPhase.targetKotlinLanguageVersion
             code.i64Const(Int64((version.major << 16) | (version.minor << 8) | version.patch))
+        case "__kk_reader_read":
+            extraLocals = 0
+            emitReaderReadBody(&code, ctx: ctx)
+        case "__kk_reader_read_range":
+            extraLocals = 3
+            emitReaderReadRangeBody(&code, ctx: ctx)
         case "kk_array_is_empty":
             extraLocals = 0
             emitLoadMetaBody(&code)
