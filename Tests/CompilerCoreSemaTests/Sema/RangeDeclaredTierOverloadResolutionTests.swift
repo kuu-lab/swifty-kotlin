@@ -44,4 +44,20 @@ struct RangeDeclaredTierOverloadResolutionTests {
         }
         #expect(labels == ["transform", "own", "marker"])
     }
+
+    @Test
+    func rejectsWrongLabelsWithOnlyOneDeclaredRangeOverload() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange
+            fun IntRange.random(value: Int): Int = value
+            """,
+            """
+            fun typed(range: IntRange): Int = range.random(other = 1)
+            fun literal(): Int = (1..3).random(other = 1)
+            fun safe(range: IntRange?): Int? = range?.random(other = 1)
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0002", count: 3)])
+    }
 }

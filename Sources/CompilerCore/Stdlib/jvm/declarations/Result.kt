@@ -15,11 +15,13 @@ class Result<out T> {
         return if (exception == null) onSuccess(this.getOrThrow()) else onFailure(exception)
     }
 
+    @Deprecated("Binary compatibility bridge; use kotlin.onSuccess", level = DeprecationLevel.HIDDEN)
     inline fun onSuccess(action: (T) -> Unit): Result<T> {
         if (this.isSuccess) action(this.getOrThrow())
         return this
     }
 
+    @Deprecated("Binary compatibility bridge; use kotlin.onFailure", level = DeprecationLevel.HIDDEN)
     inline fun onFailure(action: (Throwable) -> Unit): Result<T> {
         val exception = this.exceptionOrNull()
         if (exception != null) action(exception)
@@ -77,4 +79,15 @@ inline fun <T, R> T.runCatching(block: T.() -> R): Result<R> {
 public inline fun <R, T> Result<T>.fold(onSuccess: (value: T) -> R, onFailure: (exception: Throwable) -> R): R {
     val exception = this.exceptionOrNull()
     return if (exception == null) onSuccess(this.getOrThrow()) else onFailure(exception)
+}
+
+public inline fun <T> Result<T>.onSuccess(action: (value: T) -> Unit): Result<T> {
+    if (this.isSuccess) action(this.getOrThrow())
+    return this
+}
+
+public inline fun <T> Result<T>.onFailure(action: (exception: Throwable) -> Unit): Result<T> {
+    val exception = this.exceptionOrNull()
+    if (exception != null) action(exception)
+    return this
 }
