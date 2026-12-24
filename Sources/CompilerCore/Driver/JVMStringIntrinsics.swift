@@ -54,7 +54,12 @@ extension JVMFunctionBuilder {
         return try constant(.string("kotlin.Unit"), .string)
     }
     func stringTemplate(_ parts: [StringTemplatePart]) throws -> JVMValue? {
-        let builder = try constructJDK("java/lang/StringBuilder")
+        let allocatedBuilder = try constructJDK("java/lang/StringBuilder")
+        // A later operand can enter a catch handler that clears JVM allocation
+        // temporaries. Keep the initialized builder in an ordinary reference
+        // local so appends after that handler retain the prefix.
+        let builder = try value(allocatedBuilder.type)
+        instructions.append(.copy(allocatedBuilder, builder))
         for part in parts {
             let input: JVMValue
             switch part {
