@@ -118,6 +118,11 @@ enum JVMBuiltins {
                 functions.append(root.function("inv", own, flags: 6))
             }
             if conversions.contains(name) { functions += conversions.map { root.function("to" + $0, root.type("kotlin/" + $0), flags: 6) } }
+            // Int.toChar and Char.toChar are non-deprecated primitive members.
+            // Other numeric toChar overloads are error-deprecated in Kotlin 2.3+.
+            if name == "Int" || name == "Char" {
+                functions.append(root.function("toChar", root.type("kotlin/Char"), flags: 6))
+            }
             let parents = conversions.contains(name) ? [root.type("kotlin/Number"), root.type("kotlin/Comparable", [own])] : [any, root.type("kotlin/Comparable", [own])]
             root.declaration("kotlin/" + name, supertypes: parents, functions: functions)
             root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: [
