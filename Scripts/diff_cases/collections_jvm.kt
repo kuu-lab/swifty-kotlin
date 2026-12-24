@@ -52,6 +52,62 @@ private fun caseSetBackedInterfaceDispatch(): String {
     ).joinToString("|")
 }
 
+private fun primitiveArrayFindFirstExit(values: IntArray): String {
+    values.find { if (it == 2) return "first:$it"; false }
+    return "no match"
+}
+
+private fun primitiveArrayFindLastExit(values: IntArray): String {
+    values.findLast { if (it == 2) return "last:$it"; false }
+    return "no match"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayFindEnds() {
+    val bytes = byteArrayOf(-128, 1, 127)
+    val shorts = shortArrayOf(-32768, 1, 32767)
+    val ints = intArrayOf(Int.MIN_VALUE, 2, Int.MAX_VALUE)
+    val longs = longArrayOf(Long.MIN_VALUE, 2L, Long.MAX_VALUE)
+    val floats = floatArrayOf(-0.0f, 2.0f, 0.0f)
+    val doubles = doubleArrayOf(-0.0, 2.0, 0.0)
+    val flags = booleanArrayOf(true, false, true)
+    val chars = charArrayOf('a', 'm', 'z')
+    println("${bytes.find { it != 1.toByte() }}:${bytes.findLast { it != 1.toByte() }}")
+    println("${shorts.find { it != 1.toShort() }}:${shorts.findLast { it != 1.toShort() }}")
+    println("${ints.find(predicate = { it != 2 })}:${ints.findLast { it != 2 }}")
+    println("${longs.find { it != 2L }}:${longs.findLast { it != 2L }}")
+    println("${floats.find { it == 0.0f }}:${floats.findLast { it == 0.0f }}")
+    println("${doubles.find { it == 0.0 }}:${doubles.findLast { it == 0.0 }}")
+    println("${flags.find { !it }}:${flags.findLast { !it }}")
+    println("${chars.find { it != 'm' }}:${chars.findLast { it != 'm' }}")
+    println(primitiveArrayFindFirstExit(ints))
+    println(primitiveArrayFindLastExit(ints))
+    val none: IntArray? = null
+    println(none?.find { true })
+    println(intArrayOf().findLast { error("unexpected callback") })
+    val front = mutableListOf<Int>()
+    val back = mutableListOf<Int>()
+    println(intArrayOf(1, 2, 3, 4).find { front.add(it); it == 2 })
+    println(intArrayOf(1, 2, 3, 4).findLast { back.add(it); it == 2 })
+    println(front)
+    println(back)
+    val ubytes = ubyteArrayOf(0u, 1u, UByte.MAX_VALUE)
+    val ushorts = ushortArrayOf(0u, 1u, UShort.MAX_VALUE)
+    val uints = uintArrayOf(0u, 1u, UInt.MAX_VALUE)
+    val ulongs = ulongArrayOf(0uL, 1uL, ULong.MAX_VALUE)
+    println("${ubytes.find { it != 1u.toUByte() }}:${ubytes.findLast { it != 1u.toUByte() }}")
+    println("${ushorts.find { it != 1u.toUShort() }}:${ushorts.findLast { it != 1u.toUShort() }}")
+    println("${uints.find { it != 1u }}:${uints.findLast { it != 1u }}")
+    println("${ulongs.find { it != 1uL }}:${ulongs.findLast { it != 1uL }}")
+
+    val first: IntArray.((Int) -> Boolean) -> Int? = IntArray::find
+    val last: IntArray.((Int) -> Boolean) -> Int? = IntArray::findLast
+    val lastWide: ULongArray.((ULong) -> Boolean) -> ULong? = ULongArray::findLast
+    println(first(intArrayOf(3, 4, 5)) { it % 2 != 0 })
+    println(last(intArrayOf(3, 4, 5)) { it % 2 != 0 })
+    println(lastWide(ulongArrayOf(1uL, ULong.MAX_VALUE)) { it > 0uL })
+}
+
 private fun casePrimitiveMapBoxing(): String {
     val doubles: MutableMap<String, Double> = mutableMapOf()
     doubles["d"] = 1.5
@@ -883,6 +939,26 @@ private fun case_list_take_drop_last() {
 
 // The entrySet loop must not replace a user-declared iterator() operator
 // that Sema selected for the concrete map type.
+private class LocalMapMembership(private val backing: Map<Int, String?>) : Map<Int, String?> by backing {
+    override fun containsKey(key: Int): Boolean = key == 42
+}
+
+private fun caseMapMembership() {
+    val map: Map<out Number, String?> = linkedMapOf(2 to null, 7 to "seven")
+    println(2 in map)
+    println(7 !in map)
+    println(map.contains(key = 9))
+
+    val nullableKey: Map<Number?, String?> = mapOf(null to null, 3 to "three")
+    println(null in nullableKey)
+    val optional: Map<Int, String?>? = null
+    println(optional?.contains(key = 2))
+
+    val overridden: Map<Int, String?> = LocalMapMembership(mapOf(2 to "backing"))
+    println(42 in overridden)
+    println(2 !in overridden)
+}
+
 operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
     listOf("x", "y", "z").iterator()
 
@@ -1122,6 +1198,54 @@ private fun caseMapEntryToPair() {
     println(modified)
 }
 
+private fun caseOrdinaryArrayGetOrNull() {
+    val ref: Array<out String?> = arrayOf("a", null, "c")
+    println(ref.getOrNull(0))
+    println(ref.getOrNull(1))
+    println(ref.getOrNull(-1))
+    println(ref.getOrNull(Int.MAX_VALUE))
+    println(genericArrayGetOrNull(ref, 2))
+    println(emptyArray<Int>().getOrNull(0))
+    val bytes = byteArrayOf(-128, 127)
+    println(bytes.getOrNull(0))
+    println(bytes.getOrNull(1))
+    println(bytes.getOrNull(2))
+    val shorts = shortArrayOf(-32768, 32767)
+    println(shorts.getOrNull(0))
+    println(shorts.getOrNull(-1))
+    val ints = intArrayOf(Int.MIN_VALUE, Int.MAX_VALUE)
+    println(ints.getOrNull(0))
+    println(ints.getOrNull(1))
+    println(ints.getOrNull(Int.MIN_VALUE))
+    val longs = longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE)
+    println(longs.getOrNull(0))
+    println(longs.getOrNull(1))
+    println(longs.getOrNull(Int.MAX_VALUE))
+    val floats = floatArrayOf(-0.0f, 1.5f)
+    println(floats.getOrNull(0)?.toBits())
+    println(floats.getOrNull(1))
+    println(floats.getOrNull(-1))
+    val doubles = doubleArrayOf(-0.0, 2.5)
+    println(doubles.getOrNull(0)?.toBits())
+    println(doubles.getOrNull(1))
+    println(doubles.getOrNull(2))
+    val booleans = booleanArrayOf(false, true)
+    println(booleans.getOrNull(0))
+    println(booleans.getOrNull(1))
+    println(booleans.getOrNull(2))
+    val chars = charArrayOf('A', 'あ')
+    println(chars.getOrNull(0))
+    println(chars.getOrNull(1))
+    println(chars.getOrNull(2))
+    val missing: IntArray? = null
+    val present: IntArray? = intArrayOf(9)
+    println(missing?.getOrNull(0))
+    println(present?.getOrNull(0))
+    println(present?.getOrNull(1))
+    println(intArrayOf().getOrNull(0))
+}
+private fun <T> genericArrayGetOrNull(values: Array<out T>, index: Int): T? = values.getOrNull(index)
+
 private fun caseMapPlusPairCollections() {
     val original = linkedMapOf<Int, String?>(2 to null, 7 to "old")
     val projected: Map<out Number, String?> = original
@@ -1258,6 +1382,8 @@ fun main() {
     caseOrdinaryNestedArrayFlatten()
     println("[primitive_array_index_properties]")
     case_primitive_array_index_properties()
+    println("[ordinary_array_get_or_null]")
+    caseOrdinaryArrayGetOrNull()
     println("[map_plus_pair_collections]")
     caseMapPlusPairCollections()
     println("[grouping_aggregate]")
@@ -1288,6 +1414,8 @@ fun main() {
     case_list_chunked_invalid_size()
     println("[list_chunked_windowed]")
     case_list_chunked_windowed()
+    println("[primitive_array_find_ends]")
+    casePrimitiveArrayFindEnds()
     println("[list_destructuring]")
     case_list_destructuring()
     println("[list_drop_last_while]")
@@ -1344,6 +1472,8 @@ fun main() {
     case_list_take_drop_last()
     println("[list_take_last_while]")
     case_list_take_last_while()
+    println("[map_membership]")
+    caseMapMembership()
     println("[map_operator_shadowing]")
     caseMapOperatorShadowing()
     println("[list_to_map]")

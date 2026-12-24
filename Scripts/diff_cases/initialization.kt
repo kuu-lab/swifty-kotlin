@@ -1271,9 +1271,35 @@ private fun caseFixtureBasicHello() {
     println("hello")
 }
 
+private var packageStoreCount = 0
+private var packageStoreEffects = 0
+private fun packageStoreSeed(): Int { packageStoreEffects += 1; return 4 }
+private var packageStoreInitialized = packageStoreSeed()
+private var packageStoreNullable: Int? = null
+private var packageStoreBacking = 0
+private var packageStoreAccessor: Int
+    get() = packageStoreBacking + 1
+    set(value) { packageStoreEffects += 1; packageStoreBacking = value + 2 }
+private fun packageStoreAdd(amount: Int): Int { packageStoreCount += amount; return packageStoreCount }
+
+private fun casePackagePropertyStores(): String {
+    val first = packageStoreAdd(2)
+    var packageStoreCount = 3
+    packageStoreCount += 4
+    val second = packageStoreAdd(packageStoreCount)
+    packageStoreInitialized += 2
+    packageStoreNullable = 8
+    val value = packageStoreNullable ?: -1
+    packageStoreNullable = null
+    packageStoreAccessor = 3
+    val readAccessor = packageStoreAccessor
+    return "$first,$second,$packageStoreCount,$packageStoreInitialized,$value,$readAccessor,${packageStoreNullable == null},$packageStoreEffects"
+}
+
 fun main() {
     println("[basic_hello]")
     caseFixtureBasicHello()
+    println("[package_property_stores] ${casePackagePropertyStores()}")
     println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
     caseSuperConstructorClosureCapture1()

@@ -23,6 +23,7 @@ enum WasmRuntimeHelpers {
         "kk_array_of",
         "kk_empty_array",
         "kk_array_of_nulls",
+        "__kk_array_copyOf",
         "kk_array_get_inbounds",
         "kk_array_get",
         "kk_array_set",
@@ -84,6 +85,7 @@ enum WasmRuntimeHelpers {
         // slot3 = element count, slot4 = flags (bit0 = read-only).
         "__kk_list_of",
         "__kk_array_list_of",
+        "__kk_array_list_is_read_only", "__kk_builder_list_freeze",
         "__kk_emptyList",
         "__kk_list_size",
         "__kk_list_check_modification",
@@ -197,6 +199,7 @@ enum WasmRuntimeHelpers {
         "__kk_kparameter_set_array_component",
         "__kk_kproperty_stub_create",
         "__kk_kfunction_create",
+        "kk_callable_ref_tag_kfunction",
         "__kk_kconstructor_create",
         "__kk_kconstructor_set_jvm_visibility",
         "__kk_kconstructor_set_parameter_type",
@@ -328,7 +331,7 @@ enum WasmRuntimeHelpers {
         "kk_function_value_tag_arity",
         "__kk_function_set_description", "__kk_function_copy_description",
         "__kk_function_set_enclosing_class",
-        "kk_iterable_iterator", "__kk_collection_size",
+        "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
         "kk_char_code",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
@@ -618,6 +621,9 @@ enum WasmRuntimeHelpers {
             code.end()
             code.end()
             code.localGet(1)
+        case "__kk_array_copyOf":
+            extraLocals = 2
+            emitArrayCopyBody(&code, ctx: ctx)
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
@@ -787,6 +793,9 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: nil, objectLocal: 1
             )
             code.localGet(1)
+        case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
+            extraLocals = 0
+            emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
         case "__kk_list_size":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
@@ -1213,6 +1222,12 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "kk_callable_ref_tag_kfunction":
+            extraLocals = 0
+            // Preserve the existing invocable value. KIR emits the separate
+            // KCallable metadata registrations after tagging; this does not
+            // implement the remaining KFunction reflection surface on Wasm.
+            code.localGet(0)
         case "__kk_kfunction_create":
             extraLocals = 1
             emitSmallBoxBody(
@@ -1790,7 +1805,7 @@ enum WasmRuntimeHelpers {
         case "kk_iterable_iterator":
             extraLocals = 1
             emitIterableIteratorBody(&code, ctx: ctx)
-        case "__kk_collection_size":
+        case "__kk_collection_size", "__kk_collection_size_checked":
             extraLocals = 2
             emitCollectionSizeBody(&code, ctx: ctx)
         case "kk_char_code":

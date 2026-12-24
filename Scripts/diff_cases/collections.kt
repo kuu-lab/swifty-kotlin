@@ -156,6 +156,19 @@ private fun caseCodegenIterableFirstFamilyUsesSourceImplementation() {
     println(describeCollectionFirstFamily(listOf(1, 2, 3)))
 }
 
+private fun caseFirstNotNullOfDeclaredTransforms() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+    var calls = 0
+    println(values.firstNotNullOf(transform = { item -> calls++; if (item == 2) "two" else null }))
+    println(calls)
+    println(values.firstNotNullOfOrNull(transform = { item -> if (item > 3) "late" else null }))
+    println(arrayOf(1, 2, 3).firstNotNullOfOrNull(transform = { if (it == 2) "array" else null }))
+    println(mapOf(1 to "one", 2 to "two").firstNotNullOfOrNull(
+        transform = { entry -> if (entry.key == 2) entry.value else null }
+    ))
+    println(sequenceOf(1, 2, 3).firstNotNullOf(transform = { if (it == 2) "sequence" else null }))
+}
+
 private fun caseCodegenListAnyNoneCountUseSourceImplementation() {
     val nums = listOf(1, 2, 3)
     println(nums.any())
@@ -4384,6 +4397,16 @@ private fun caseCodegenMutableIterablePredicateOperationsMutateRuntimeCollection
     val customValues = arrayListOf(1, 2, 3)
     println(PredicateTrackingIterable(customValues).removeAll { it == 2 })
     println(customValues)
+
+    val pairs = mutableSetOf(Pair(1, "a"), Pair(2, "b"), Pair(3, "c"))
+    val seen = mutableListOf<Int>()
+    println(pairs.retainAll { seen.add(it.first); it.second != "b" })
+    println(pairs)
+    println(seen)
+
+    val optional: MutableSet<Int>? = mutableSetOf(1, 2, 3)
+    println(optional?.retainAll(predicate = { it % 2 == 1 }))
+    println(optional)
 }
 
 private fun caseCodegenMutableMapEntriesPredicateOperationsMutateMap() {
@@ -6452,6 +6475,8 @@ fun main() {
     case_list_min_of_or_null_with_scaled_key()
     println("[codegen_iterable_first_family_uses_source_implementation]")
     caseCodegenIterableFirstFamilyUsesSourceImplementation()
+    println("[first_not_null_of_declared_transforms]")
+    caseFirstNotNullOfDeclaredTransforms()
     println("[codegen_list_any_none_count_use_source_implementation]")
     caseCodegenListAnyNoneCountUseSourceImplementation()
     println("[list_array_join_ksp620]")
