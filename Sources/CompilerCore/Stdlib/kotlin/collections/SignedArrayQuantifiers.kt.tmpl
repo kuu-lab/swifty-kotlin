@@ -40,3 +40,13 @@ public inline fun {{T}}Array.none(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressW
     }
     return true
 }
+
+public inline fun {{T}}Array.count(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressWildcards Boolean): Int {
+    var count = 0
+    var i = 0
+    while (i < this.size) {
+        if (predicate(this[i])) count++
+        i++
+    }
+    return count
+}

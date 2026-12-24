@@ -11,6 +11,64 @@ import kotlin.reflect.full.starProjectedType
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
     prefix + this + suffixes.joinToString()
 
+annotation class MigratedReflectionAnno(val value: String)
+
+open class MigratedReflectionParent {
+    fun inherited() {}
+}
+
+class MigratedReflectionDeclaredMethods : MigratedReflectionParent() {
+    @MigratedReflectionAnno("OK")
+    val property: Int
+        get() = 42
+
+    fun marker() {}
+}
+
+fun MigratedReflectionDeclaredMethods(type: java.lang.Class<*>): Array<java.lang.reflect.Method> = type.getDeclaredMethods()
+
+private fun caseJavaDeclaredMethodsMetadata() {
+    val methods = MigratedReflectionDeclaredMethods(MigratedReflectionDeclaredMethods::class.java)
+    var hasMarker = false
+    var hasInherited = false
+    var hasSyntheticAnnotations = false
+    for (method in methods) {
+        val name = method.getName()
+        if (name == "marker") hasMarker = true
+        if (name == "inherited") hasInherited = true
+        if (name == "getProperty\$annotations" && method.isSynthetic()) hasSyntheticAnnotations = true
+    }
+    println(hasMarker)
+    println(!hasInherited)
+    println(hasSyntheticAnnotations)
+}
+
+class MigratedReflectionDeclaredMethodProbe {
+    fun nothingReturning() = null
+
+    fun choose(value: Int): String = value.toString()
+
+    fun choose(value: String): Int = value.length
+}
+
+private fun caseJavaDeclaredMethodOverloads() {
+    val type = MigratedReflectionDeclaredMethodProbe::class.java
+    val noArgumentMethod = type.getDeclaredMethod("nothingReturning")
+    val intOverload = type.getDeclaredMethod("choose", Int::class.java)
+    val stringOverload = type.getDeclaredMethod("choose", String::class.java)
+    val assertionsEnabled = type.desiredAssertionStatus()
+
+    if (noArgumentMethod.returnType.name == "java.lang.Void"
+        && intOverload.returnType.name == "java.lang.String"
+        && stringOverload.returnType.name == "int"
+        && (assertionsEnabled || !assertionsEnabled)
+    ) {
+        println("OK")
+    } else {
+        println("FAIL")
+    }
+}
+
 interface Greeter {
     fun greet(name: String): String
 }
@@ -383,7 +441,74 @@ private fun caseFindAnnotationAliasAndAnnotatedElement() {
     println(native.annotations.size)
 }
 
+class CachedModalityPlain
+open class CachedModalityOpen
+abstract class CachedModalityAbstract
+interface CachedModalityIface
+fun interface CachedModalityFunIface { fun run() }
+data class CachedModalityData(val value: Int)
+sealed class CachedModalityEmpty
+sealed class CachedModalityRoot
+open class CachedModalityChild : CachedModalityRoot()
+class CachedModalityGrandchild : CachedModalityChild()
+object CachedModalityLeaf : CachedModalityRoot()
+sealed interface CachedModalitySealedIface
+class CachedModalityImpl : CachedModalitySealedIface
+var CachedModalityInitialized = 0
+object CachedModalityObj {
+    init { CachedModalityInitialized += 1 }
+    val value = 42
+}
+class CachedModalityOwner { companion object { val value = 7 } }
+
+fun CachedModalityFlags(k: KClass<*>) {
+    println(k.isFinal)
+    println(k.isOpen)
+    println(k.isAbstract)
+    println(k.isSealed)
+}
+fun <T : Any> CachedModalityInstance(k: KClass<T>): T? = k.objectInstance
+private fun caseCachedKClassModalityAndSingletons() {
+    val classifier = typeOf<CachedModalityRoot>().classifier as KClass<*>
+    println(classifier.sealedSubclasses.size)
+    println(classifier.isSealed)
+    CachedModalityFlags(CachedModalityPlain::class)
+    CachedModalityFlags(CachedModalityData::class)
+    CachedModalityFlags(CachedModalityObj::class)
+    CachedModalityFlags(CachedModalityOpen::class)
+    CachedModalityFlags(CachedModalityAbstract::class)
+    CachedModalityFlags(CachedModalityIface::class)
+    CachedModalityFlags(CachedModalityFunIface::class)
+    CachedModalityFlags(CachedModalityEmpty::class)
+    CachedModalityFlags(CachedModalitySealedIface::class)
+    val erased: KClass<*> = CachedModalityObj::class
+    println(CachedModalityInitialized)
+    println(erased.objectInstance === CachedModalityObj)
+    println(CachedModalityInitialized)
+    val nullableClassifier = typeOf<CachedModalityObj?>().classifier as KClass<*>
+    println(nullableClassifier == CachedModalityObj::class)
+    println(nullableClassifier.objectInstance === CachedModalityObj)
+    val typed: CachedModalityObj? = CachedModalityInstance(CachedModalityObj::class)
+    println(typed?.value)
+    println(CachedModalityPlain::class.objectInstance == null)
+    println(CachedModalityOwner.Companion::class.objectInstance === CachedModalityOwner.Companion)
+    println(CachedModalityOwner.Companion::class.objectInstance?.value)
+    println(CachedModalityEmpty::class.sealedSubclasses.size)
+    val subclasses: List<KClass<out CachedModalityRoot>> = CachedModalityRoot::class.sealedSubclasses
+    println(subclasses.size)
+    println(subclasses.contains(CachedModalityChild::class))
+    println(subclasses.contains(CachedModalityLeaf::class))
+    println(subclasses.contains(CachedModalityGrandchild::class))
+    println(CachedModalityRoot::class.sealedSubclasses.size)
+    println(CachedModalityPlain::class.sealedSubclasses.size)
+    println(CachedModalitySealedIface::class.sealedSubclasses.contains(CachedModalityImpl::class))
+    CachedModalityFlags(CachedModalityPlain()::class)
+    CachedModalityFlags(CachedModalityOpen()::class)
+}
+
 fun main() {
+    println("[kclass_modality_and_singletons]")
+    caseCachedKClassModalityAndSingletons()
     println("[migrated_enclosing_reflection]")
     caseMigratedEnclosingReflection()
     println("[migrated_classifier_cast_controls]")
@@ -433,4 +558,8 @@ fun main() {
     caseTypeOfNothingKotlinName()
     println("[find_annotation_alias_and_annotated_element]")
     caseFindAnnotationAliasAndAnnotatedElement()
+    println("[caseJavaDeclaredMethodsMetadata]")
+    caseJavaDeclaredMethodsMetadata()
+    println("[caseJavaDeclaredMethodOverloads]")
+    caseJavaDeclaredMethodOverloads()
 }

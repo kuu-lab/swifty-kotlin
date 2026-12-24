@@ -97,5 +97,77 @@ extension JVMBackendTests {
             #expect(signature.stdout.contains("descriptor: (LButton;[LTextInputLayout;)V"))
         }
     }
+
+    @Test
+    func omittedVarargDefaultsUseDefaultBridgeRatherThanEmptyArray() throws {
+        try withWorkspace { root in
+            try runM11("""
+            object DefaultVarargSource {
+                val ints = intArrayOf(4, 5)
+                val words = arrayOf("a", "b")
+                var calls = 0
+                fun next(): IntArray { calls++; return ints }
+            }
+            enum class DefaultIntVararg(val label: String, vararg val values: Int = DefaultVarargSource.next()) {
+                FIRST("first"), SECOND("second"), EMPTY("empty", *intArrayOf()),
+                NAMED("named", values = DefaultVarargSource.ints), EXPLICIT("explicit", 6, 7)
+            }
+            enum class DefaultRefVararg(vararg val values: String = DefaultVarargSource.words) {
+                FIRST, SECOND, EMPTY(*emptyArray()), EXPLICIT("x"),
+                NAMED(values = DefaultVarargSource.words)
+            }
+            fun direct(base: Int, vararg values: Int = intArrayOf(base)): IntArray = values
+            class Holder(val base: Int, vararg val values: Int = intArrayOf(base))
+            fun main() {
+                println(DefaultIntVararg.FIRST.values.joinToString())
+                println(DefaultIntVararg.FIRST.values === DefaultVarargSource.ints)
+                println(DefaultIntVararg.FIRST.values === DefaultIntVararg.SECOND.values)
+                println(DefaultIntVararg.EMPTY.values.size)
+                println(DefaultIntVararg.NAMED.values === DefaultVarargSource.ints)
+                println(DefaultIntVararg.EXPLICIT.values.joinToString())
+                println(DefaultVarargSource.calls)
+                DefaultVarargSource.ints[0] = 9
+                println(DefaultIntVararg.SECOND.values.joinToString())
+                println(DefaultIntVararg.NAMED.values.joinToString())
+                println(DefaultRefVararg.FIRST.values === DefaultVarargSource.words)
+                println(DefaultRefVararg.FIRST.values === DefaultRefVararg.SECOND.values)
+                println(DefaultRefVararg.EMPTY.values.size)
+                println(DefaultRefVararg.EXPLICIT.values.joinToString())
+                println(DefaultRefVararg.NAMED.values === DefaultVarargSource.words)
+                println(direct(42).joinToString())
+                println(direct(42, *intArrayOf()).size)
+                println(direct(42, 1, 2).joinToString())
+                println(Holder(3).values.joinToString())
+                println(Holder(3, *intArrayOf()).values.size)
+                fun local(base: Int, vararg values: Int = intArrayOf(base)): IntArray = values
+                println(local(8).joinToString())
+                println(local(8, *intArrayOf()).size)
+            }
+            """, expected: """
+            4, 5
+            true
+            true
+            0
+            false
+            6, 7
+            2
+            9, 5
+            4, 5
+            true
+            true
+            0
+            x
+            false
+            42
+            0
+            1, 2
+            3
+            0
+            8
+            0
+
+            """, mode: .jvmClass, root: root)
+        }
+    }
 }
 #endif

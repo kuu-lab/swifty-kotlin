@@ -6,7 +6,10 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID? {
-        if request.sema.bindings.isRangeExpr(request.receiverID),
+        // Preserve early literal-width selection for the range membership
+        // operator. Other range calls go through the regular resolver first.
+        if request.calleeName == request.knownNames.contains,
+           request.sema.bindings.isRangeExpr(request.receiverID),
            !request.args.isEmpty
         {
             if let fallbackType = tryRangeMemberFallback(
@@ -21,13 +24,6 @@ extension CallTypeChecker {
             ) {
                 return fallbackType
             }
-        }
-
-        let stringHOFReceiverType = request.safeCall
-            ? request.sema.types.makeNonNullable(receiverType)
-            : receiverType
-        if let boundType = tryInferStringHOF(request, receiverType: stringHOFReceiverType, locals: &locals) {
-            return boundType
         }
 
         prepareComparatorMemberCall(request, receiverType: receiverType, locals: &locals)

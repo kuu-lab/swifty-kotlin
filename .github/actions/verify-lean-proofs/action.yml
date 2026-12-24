@@ -23,4 +23,4 @@ runs:
     - name: Build Lean proof and test modules
       shell: bash
       working-directory: Sources/LeanParser
-      run: lake build ParserProofs ParserProofsTests
+      run: lake build ParserProofs BackendProofs SemaProofs KIRProofs ParserProofsTests

@@ -29,15 +29,16 @@ extension ExternalCalleePlannerTests {
             )
         }
 
-        let counts = NativeEmitter.maxKIRArgumentCountByExternalCallee(
-            body: [
-                direct(repeated, 0), direct(repeated, 4), virtual(repeated), direct(repeated, 2),
-                direct(zeroOnly, 0), virtual(virtualOnly), direct(interner.intern(""), 8), direct(.invalid, 8),
-                direct(length, 1), direct(length, 3), direct(alternateLength, 1), direct(canonicalLength, 2),
-                direct(composed, 1), direct(decomposed, 2),
-            ],
-            interner: interner
-        )
+        let body = [
+            direct(repeated, 0), direct(repeated, 4), virtual(repeated), direct(repeated, 2),
+            direct(zeroOnly, 0), virtual(virtualOnly), direct(interner.intern(""), 8), direct(.invalid, 8),
+            direct(length, 1), direct(length, 3), direct(alternateLength, 1), direct(canonicalLength, 2),
+            direct(composed, 1), direct(decomposed, 2),
+        ]
+        let counts = NativeEmitter.maxKIRArgumentCountByExternalCallee(body: body, interner: interner)
+        #expect(NativeEmitter.maxKIRArgumentCountByExternalCallee(
+            body: body + Array(body.reversed()) + body, interner: interner
+        ) == counts)
 
         #expect(counts == [
             "repeated": 4,

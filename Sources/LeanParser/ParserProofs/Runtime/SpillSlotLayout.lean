@@ -3,7 +3,7 @@ Record-shaped spill slot layout for the generated word binding.
 Input: count, then per-expression opaque id. Output: valid flag, then one slot
 index per expression in input order.
 -/
-import ParserProofs.CoroutineLoweringPlans
+import ParserProofs.CoroutineCallLoweringPlans
 
 namespace ParserProofs.Runtime.SpillSlotLayout
 

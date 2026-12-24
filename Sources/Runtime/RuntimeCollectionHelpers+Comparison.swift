@@ -3,6 +3,10 @@ private let comparableRuntimeTypeID: Int64 = runtimeStableNominalTypeID(fqName: 
 private let comparatorRuntimeTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.Comparator")
 
 func runtimeCompareValues(_ lhs: Int, _ rhs: Int) -> Int {
+    runtimeCompareValues(lhs, rhs, outThrown: nil)
+}
+
+func runtimeCompareValues(_ lhs: Int, _ rhs: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     // KUU-3621: a receiver carrying a registered Comparable.compareTo itable
     // entry — a nominal class, or an interface-implementing value class that
     // stays boxed for polymorphic dispatch — must invoke that override before
@@ -13,7 +17,7 @@ func runtimeCompareValues(_ lhs: Int, _ rhs: Int) -> Int {
     // user implementation. Operands without a Comparable itable entry
     // (primitive boxes, strings, plain objects) return nil here and fall
     // through to the existing fallbacks unchanged.
-    if let comparableResult = runtimeCompareComparableValues(lhs: lhs, rhs: rhs) {
+    if let comparableResult = runtimeCompareComparableValues(lhs: lhs, rhs: rhs, outThrown: outThrown) {
         return comparableResult
     }
     if lhs == rhs {
@@ -112,7 +116,7 @@ func runtimeInvokeComparable(
 }
 
 @inline(__always)
-func runtimeCompareComparableValues(lhs: Int, rhs: Int) -> Int? {
+func runtimeCompareComparableValues(lhs: Int, rhs: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
     guard let lhsTypeID = runtimeObjectTypeID(rawValue: lhs),
           let rhsTypeID = runtimeObjectTypeID(rawValue: rhs),
           runtimeIsAssignable(sourceTypeID: lhsTypeID, targetTypeID: comparableRuntimeTypeID),
@@ -147,6 +151,10 @@ func runtimeCompareComparableValues(lhs: Int, rhs: Int) -> Int? {
     var thrown = 0
     let result = compareToFn(lhs, rhs, &thrown)
     if thrown != 0 {
+        if let outThrown {
+            outThrown.pointee = thrown
+            return 0
+        }
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Comparable.compareTo threw during a runtime comparison")
     }
     return maybeUnbox(result)
@@ -156,11 +164,11 @@ func runtimeCompareComparableValues(lhs: Int, rhs: Int) -> Int? {
 /// natural ordering for objects without a registered Comparator itable (e.g.
 /// raw closure boxes), and `comparatorRaw == 0` means no comparator was
 /// supplied at all.
-func runtimeInvokeComparator(_ comparatorRaw: Int, _ lhs: Int, _ rhs: Int) -> Int {
-    guard comparatorRaw != 0 else { return runtimeCompareValues(lhs, rhs) }
+func runtimeInvokeComparator(_ comparatorRaw: Int, _ lhs: Int, _ rhs: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    guard comparatorRaw != 0 else { return runtimeCompareValues(lhs, rhs, outThrown: outThrown) }
     let compareFnPtr = kk_itable_lookup_dynamic(comparatorRaw, Int(comparatorRuntimeTypeID), 0)
     guard compareFnPtr != 0 else {
-        return runtimeCompareValues(lhs, rhs)
+        return runtimeCompareValues(lhs, rhs, outThrown: outThrown)
     }
     let compareFn = unsafeBitCast(
         compareFnPtr,
@@ -169,6 +177,10 @@ func runtimeInvokeComparator(_ comparatorRaw: Int, _ lhs: Int, _ rhs: Int) -> In
     var thrown = 0
     let result = compareFn(comparatorRaw, lhs, rhs, &thrown)
     if thrown != 0 {
+        if let outThrown {
+            outThrown.pointee = thrown
+            return 0
+        }
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Comparator.compare threw during a sorted-collection comparison")
     }
     return maybeUnbox(result)

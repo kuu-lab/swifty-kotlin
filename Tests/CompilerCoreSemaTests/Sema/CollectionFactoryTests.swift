@@ -6,6 +6,27 @@ import Testing
 
 @Suite
 struct BoundedLinkedHashMapConstructorInferenceTests {
+    @Test
+    func incompatibleNestedFactoryKeepsEachGenuineDiagnosticOnceOnJVM() throws {
+        let context = makeContextFromSource("""
+        class Bag<T>(val element: T)
+
+        fun <T, R, M : MutableList<in R>> Bag<T>.populate(destination: M, transform: (T) -> R): M {
+            destination.add(transform(element))
+            return destination
+        }
+
+        fun main() {
+            Bag("abc").populate(mutableMapOf()) { it.length }
+        }
+        """, emit: .jvmClass, includeStdlib: true)
+        try JVMPreparationPhase().run(context)
+        try runSema(context)
+
+        #expect(context.errorDiagnostics.map(\.code).sorted()
+            == ["KSWIFTK-SEMA-INFER", "KSWIFTK-TYPE-0001"])
+    }
+
     @Test func nestedMapUpperBoundInfersLinkedHashMapTypeArguments() throws {
         let ctx = try semaContext(from: """
         fun <T, K, M : MutableMap<in K, MutableList<T>>>
@@ -427,14 +448,50 @@ struct ArrayMemberSourceBackedValidationTests {
         )
     }
 
-    @Test func fallbackCopyOfPreservesGenericAndPrimitiveArrayTypes() {
-        let ctx = runSemaOn("""
-        fun verify(strings: Array<String>, numbers: IntArray) {
-            val genericCopy: Array<String> = strings.copyOf()
-            val primitiveCopy: IntArray = numbers.copyOf()
+    @Test func copyOfRequiresADeclarationWithoutBundledExtensions() throws {
+        _ = try semaContext(from: """
+        fun generic(strings: Array<String>): Array<String> = strings.copyOf()
+        fun primitive(numbers: IntArray): IntArray = numbers.copyOf()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "'copyOf'", count: 2)], includeStdlib: false)
+    }
+
+    @Test func declaredReceiverOnlyCopyOfPreservesAllArrayTypes() throws {
+        let arrayTypes = ["Array<String>", "ByteArray", "ShortArray", "IntArray", "LongArray", "CharArray",
+                          "BooleanArray", "FloatArray", "DoubleArray", "UByteArray", "UShortArray", "UIntArray", "ULongArray"]
+        let source = "@file:OptIn(ExperimentalUnsignedTypes::class)\n" + arrayTypes.enumerated().map { index, array in
+            "fun copy\(index)(values: \(array)): \(array) = values.copyOf()"
+        }.joined(separator: "\n")
+        let context = try semaContext(from: source, includeStdlib: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let names = KnownCompilerNames(interner: context.interner)
+        let calls = memberCallExprIDs(named: "copyOf", in: ast, interner: context.interner)
+            .filter { isUserSourceExpr($0, in: context) }
+        try #require(calls.count == arrayTypes.count)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName == [names.kotlin, names.collections, names.copyOf])
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.receiverType != nil)
+            #expect(signature.parameterTypes.isEmpty)
         }
+    }
+
+    @Test func receiverOnlyUserCopyOfUsesOrdinaryExtensionWithoutStdlib() throws {
+        let context = try semaContext(from: """
+        fun IntArray.copyOf(): Int = 7
+        fun local(values: IntArray): Int = values.copyOf()
         """, includeStdlib: false)
-        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(memberCallExprIDs(named: "copyOf", in: ast, interner: context.interner).first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(chosen.fqName == [context.interner.intern("copyOf")])
+        #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
     }
 
     @Test func copyOfSizeRequiresADeclarationWithoutBundledExtensions() throws {
@@ -523,8 +580,6 @@ struct ArrayMemberSourceBackedValidationTests {
     @Test func copyOfInitializerRequiresADeclarationWithoutBundledExtensions() throws {
         _ = try semaContext(from: """
         fun verify(strings: Array<String>, numbers: IntArray) {
-            val genericCopy: Array<String> = strings.copyOf()
-            val primitiveCopy: IntArray = numbers.copyOf()
             val primitiveInit = numbers.copyOf(4) { index -> index + 1 }
             val genericInit = strings.copyOf(4) { _ -> "new" }
         }

@@ -5,7 +5,7 @@ and bareFullForm are fixed parameters. Output: opening/closing/initializerStart
 fixed with (name, property, binding) entry triples in the trailing array,
 or a zero status when the scan fails.
 -/
-import ParserProofs.LocalDestructuring
+import ParserProofs.LambdaAndDestructuring
 
 namespace ParserProofs.Runtime.LocalDestructuring
 

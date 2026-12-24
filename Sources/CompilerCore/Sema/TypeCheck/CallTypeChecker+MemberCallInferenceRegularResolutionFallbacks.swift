@@ -578,7 +578,6 @@ extension CallTypeChecker {
             if let fallbackType = tryCommonMemberCallFallbacks(
                 request,
                 isClassNameReceiver: isClassNameReceiver,
-                collectionFallbackFirst: true,
                 admitNominalIterableReceiver: false,
                 locals: &locals
             ) {

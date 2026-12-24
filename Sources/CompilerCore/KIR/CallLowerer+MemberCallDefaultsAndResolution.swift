@@ -336,7 +336,7 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         guard resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == knownNames.kotlinCharArrayFQName
         else { return nil }
-        return interner.intern("kk_chararray_concatToString")
+        return interner.intern("__kk_chararray_concatToString")
     }
 
     func loweredMemberCalleeName(
@@ -429,7 +429,7 @@ extension CallLowerer {
         if let rangeDispatchKey,
            !hasHOFLambdaArg,
            !hasSelectedSourceRangeExtremum,
-           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName),
+           (fallbackName == "firstOrNull" || fallbackName == "lastOrNull"),
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
@@ -465,8 +465,8 @@ extension CallLowerer {
                 switch fallbackName {
                 case "execute":
                     return interner.intern("kk_worker_execute")
-                case "executeAfter":
-                    return interner.intern("kk_worker_execute_after")
+                // executeAfter is a Kotlin wrapper: its negative-delay
+                // validation must run before the private external call.
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:

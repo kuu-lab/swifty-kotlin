@@ -44,13 +44,9 @@ struct ConstantCollectorTests {
         try Self._sharedPosCtx.get()
     }
 
-    private static let _sharedNegCtx = Result<CompilationContext, any Error> {
+    private func sharedNegCtx() throws -> CompilationContext {
         let ctx = try semaContext(from: Self.sharedNegSources, includeStdlib: true)
         return ctx
-    }
-
-    private func sharedNegCtx() throws -> CompilationContext {
-        try Self._sharedNegCtx.get()
     }
 
     private func buildSourceByFileID(ctx: CompilationContext) -> [Int32: String] {
