@@ -379,7 +379,23 @@ extension WasmRuntimeHelpers {
 
     /// The itable keyspace is disjoint from direct vtable slots, matching
     /// the native runtime's per-object dispatch tables.
+    // Nullable enum boxing leaves null in the result slot. Compiler-emitted
+    // metadata registration must not treat that sentinel as an object.
+    private static func skipNullItableRegistration(_ code: inout WasmCode) {
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
     static func emitRegisterItableMethodBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        skipNullItableRegistration(&code)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_vtable", 1)
         code.localSet(4)
@@ -423,6 +439,7 @@ extension WasmRuntimeHelpers {
     /// `[count @0][capacity @8][pairs @16+i*16]`; when full it is reallocated
     /// at double capacity so interface-rich objects never overflow the block.
     static func emitRegisterItableIfaceBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        skipNullItableRegistration(&code)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
         code.localTee(3)
         code.op(WasmOpcode.i64Eqz)
@@ -872,6 +889,25 @@ extension WasmRuntimeHelpers {
         // Enum objects use a shared storage tag, while their Kotlin class
         // ID lives in the boxed entry payload. Only the checked enum object
         // tag authorizes this load; an arbitrary scalar is not a box.
+        // An EnumEntries view shares the ordinary List storage tag, but only
+        // its own constructor sets the nominal flag. Check the storage tag
+        // before loading the list-specific flags slot.
+        code.localGet(3)
+        code.i64Const(Self.stableNominalTypeID("kotlin.enums.EnumEntries"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.listTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.i64Const(L.enumEntriesListFlag)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localTee(2)
         code.i64Const(L.enumEntryTypeID)
