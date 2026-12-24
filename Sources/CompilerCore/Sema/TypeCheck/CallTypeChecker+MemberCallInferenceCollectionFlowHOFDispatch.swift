@@ -61,7 +61,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = sema.types.anyType
             }
 
-            if ["foldRight", "foldIndexed", "foldRightIndexed", "scan", "runningFold", "runningFoldIndexed", "scanIndexed"].contains(calleeStr), args.count == 2 {
+            if ["foldRight", "foldIndexed", "foldRightIndexed"].contains(calleeStr), args.count == 2 {
                 let initialType = foldAccumulatorType ?? sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
                 if bindBundledListSourceFunction(typeArguments: [collectionElementType, initialType]) {
                     if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -212,7 +212,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             if isSyntheticSequenceReceiver,
-               ["map", "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending", "takeWhile", "dropWhile", "onEach", "onEachIndexed", "distinctBy"].contains(calleeStr)
+               ["map", "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending", "onEach", "onEachIndexed", "distinctBy"].contains(calleeStr)
             {
                 sema.bindings.markCollectionExpr(id)
             }
