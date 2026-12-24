@@ -545,20 +545,6 @@ extension CallLowerer {
             ) {
                 return result
             }
-            if let lowered = lowerLegacySingleArgStringMemberCall(
-                receiverExpr: receiverExpr,
-                calleeName: calleeName,
-                args: args,
-                sema: sema,
-                interner: interner,
-                selectedCallee: callBinding?.chosenCallee,
-                loweredReceiverID: loweredReceiverID,
-                loweredArgIDs: loweredArgIDs,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
             if let lowered = lowerLegacySingleArgArrayMemberCall(
                 receiverExpr: receiverExpr,
                 calleeNameStr: calleeNameStr,
