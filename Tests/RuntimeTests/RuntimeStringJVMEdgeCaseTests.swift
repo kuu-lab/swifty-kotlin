@@ -71,6 +71,19 @@ struct RuntimeStringJVMEdgeCaseTests {
         return raw == runtimeNullSentinelInt ? nil : Double(bitPattern: UInt64(UInt(bitPattern: kk_unbox_double(raw))))
     }
 
+    @Test func nullableFloatingParsersDistinguishNegativeZeroFromInvalidInput() throws {
+        let negativeZero = try #require(doubleOrNull("-0.0"))
+        #expect(negativeZero.bitPattern == Double(-0.0).bitPattern)
+        #expect(doubleOrNull("") == nil)
+        #expect(doubleOrNull("not-a-number") == nil)
+
+        let floatRaw = __kk_string_toFloatOrNull(makeString("-0.0"))
+        #expect(floatRaw != runtimeNullSentinelInt)
+        #expect(UInt32(truncatingIfNeeded: kk_unbox_float(floatRaw)) == Float(-0.0).bitPattern)
+        #expect(__kk_string_toFloatOrNull(makeString("")) == runtimeNullSentinelInt)
+        #expect(__kk_string_toFloatOrNull(makeString("not-a-number")) == runtimeNullSentinelInt)
+    }
+
     @Test func floatingParsersAcceptSignedNaNAndTrimOnlyControlAndSpace() {
         #expect(doubleOrNull("-NaN")?.isNaN == true)
         #expect(doubleOrNull("+NaN")?.isNaN == true)

@@ -7,9 +7,16 @@ print `[case_name]` before their output. `kotlinc` is the reference: the runner
 compares compilation, process exit code, and stdout. Catch expected exceptions
 in Kotlin and print the exception class as part of the case result.
 
+Runtime cases must exit zero on both implementations as well as match stdout.
+For a test whose purpose is to exit deliberately, use `// DIFF_EXPECT_EXIT: N`
+in the first eight lines; both implementations must exit with that exact
+status (1–123). Do not use it with `compile_fail/`, `XFAIL`, or strict JVM runtime
+parity. A matching crash or timeout is not a passing success case.
+
 `compile_fail/` contains one invalid program per file. A case passes only when
-both `kotlinc` and `kswiftc` exit nonzero; diagnostic text and locations are not
-compared.
+both `kotlinc` and `kswiftc` return their compilation-error status (1). Timeouts,
+signal terminations, tool-launch failures and other exit codes are failures,
+not expected source rejections. Diagnostic text and locations are not compared.
 
 Run the native lane or one suite:
 
@@ -25,6 +32,11 @@ header `// XFAIL: reason` allows only a successful-run stdout mismatch; matching
 output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
+
+Every strict JVM parity profile requires exactly one nonempty
+`// DIFF_JVM_RUNTIME_PARITY: <mode>` marker in the first eight lines, and
+forbids `XFAIL` anywhere in the selected source. Invalid metadata is rejected
+before downloading dependencies or building a repository runtime.
 
 Existing `repositoryStdlibRuntimeRegression` and `officialKotlinRuntimeRegression`
 fixtures can opt into `// DIFF_JVM_RUNTIME_PARITY: m22-own-class`. The candidate
@@ -82,6 +94,25 @@ the no-reflect callable-reference rendering contract; stock compilation
 uses the same stdlib-only classpath without context-parameter flags.
 
 
+For former `runM10` class-directory tests, use
+`// DIFF_JVM_RUNTIME_PARITY: official-class-with-embedded-reference`.
+KSwiftK emits `JVMTest` class files for Java 8 without an explicit classpath.
+Stock `kotlinc` builds an executable JAR with `-include-runtime`; the candidate
+runs with only the Kotlin classes extracted from that JAR, never the JAR
+itself or its reference user classes. The stock artifact runs via
+`java -jar`. The opt-in profile requires both launches to succeed with
+identical stdout and no program stderr; external flags and classpaths
+aren't permitted. It does not build or load the self-hosted stdlib.
+
+For former M22 class tests that compile without an explicit classpath and
+launch the same artifact with both runtimes, use
+`// DIFF_JVM_RUNTIME_PARITY: m22-blank-class-dual-runtime`. The candidate
+compiles `main.kt` once as `M22` (Java 8). Both launches use `MainKt` and take
+only the unmodified classes plus their respective runtime classpath. A
+stock `kotlinc` build of the same source provides the stdout reference on the
+official runtime. Keep any original fixed expectations as Kotlin checks.
+No option or classpath overrides and no `XFAIL` are allowed.
+
 ## Standalone exceptions
 
 Keep a case standalone only when combining it would change the execution
@@ -91,16 +122,62 @@ existing backend markers, and merge the case into its domain once the separate
 contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
+- `reified_captured_collection_checks_jvm.kt` and
+  `array_constructor_reified_contracts_jvm.kt` retain original source and
+  output files (only JVM diff markers added), because Swift ABI/official-runtime
+  tests compile these fixtures as exact single or split consumer inputs.
 - `collections_class_runtime_parity_jvm.kt` and
-  `collections_jar_runtime_parity_jvm.kt` are strict JVM-only suites with
-  different emission modes. They compare official and self-hosted runtimes.
+  `stdlib_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
+  coverage with official and self-hosted runtimes. Inlined grouping
+  operations and entry-to-pair output live in `collections_jvm.kt`;
+  the strict suites still cover concrete grouping destinations, collection
+  runtime overloads, backed views, and boxed and unboxed iterator entry points. The JAR lane
+  also covers stdlib calls (including File.resolve, deferred coroutine creation
+  and one-shot resume) whose original JAR/runtime pairing must not become
+  class emission.
+- `coroutines_runtime_parity_jvm.kt` groups normal-entry JVM continuation
+  cases that require owned and official class runtimes. It cannot be merged
+  into the official-only coroutine domain or suspend-entry launcher without
+  changing the producer/runtime or entrypoint contract.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
+- `suspend_entry_official_runtime_jvm.kt` groups JVM suspend-main cases
+  compiled without an explicit candidate classpath and launched with official
+  Kotlin jars. Neither a regular main nor the owned or embedded-reference
+  runtime profile preserves this launcher contract.
+- `data_objects_package_jvm.kt` uses the original package demo and adjacent
+  M22 oracle, because the data-object hash output depends on its fully
+  qualified class name. A default-package domain would change the contract.
+- `char_property_dispatch_standalone_class_jvm.kt` keeps the Char property-value
+  invocation and implicit receiver tests isolated from the user-declared
+  Char.code() and zero-argument Int.invoke() extensions in the language suite.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
+- `coroutines_flow_builder_inference.kt` is the exact shared source for Sema
+  builder inference and a distinct producer/consumer library test that splits
+  its top-level declarations from its main; retain this standalone source so
+  the import aliases and module boundary remain isolated.
+- `class_delegation_bound_overloads.kt` is the exact shared compile input for
+  the source-stdlib and split producer/consumer delegation tests. Keep this
+  source standalone so the producer declarations can be compiled separately
+  from its main; the native differential lane covers the artifact execution.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
+- `nested_object_generic_return_matrix.kt` and
+  `kuu2840_exception_thrown_in_finally.kt` remain exact-source Swift inputs for
+  the source-stdlib route. Native parity runs their cached-stdlib route without
+  duplicating the original program or changing its isolated declarations.
+- `annotation_instances.kt` retains `package annotationmethods` because
+  annotation rendering includes those fully qualified names.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
+
+- `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
+  adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
+  would change the candidate scope for other ordinary bulk-operation cases.
+- `value_classes_runtime_parity_jvm.kt` groups strict owned/official JVM
+  value-class carrier and constructor cases with observed generated simple
+  names (Box, Text, V, Wide). Keep the official-only declaration route and
+  separate observed names rather than silently changing expected output.
