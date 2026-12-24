@@ -1060,7 +1060,10 @@ extension WasmCodegenTests {
             register(it2, "kotlin.collections.Iterator", [(0, 5), (1, 6)], &body)
             var arguments = [source]
             switch index {
-            case 4: arguments.append(int(10))
+            case 4:
+                let size = arena.appendExpr(.symbolRef(SymbolID(rawValue: 104)))
+                body.append(.constValue(result: size, value: .symbolRef(SymbolID(rawValue: 104))))
+                arguments.append(size)
             case 5: arguments.append(int(1))
             case 13:
                 let size = arena.appendExpr(.symbolRef(SymbolID(rawValue: 104)))
@@ -1079,7 +1082,7 @@ extension WasmCodegenTests {
             body.append(.storeGlobal(value: thrown, symbol: lastError))
             body.append(.returnValue(result))
             let parameters = [KIRParameter(symbol: stageParam, type: type)]
-                + (index == 13 ? [KIRParameter(symbol: SymbolID(rawValue: 104), type: type)] : [])
+                + ((index == 4 || index == 13) ? [KIRParameter(symbol: SymbolID(rawValue: 104), type: type)] : [])
             function(Int32(10 + index), "probe\(index)", parameters, body)
         }
         for (index, global) in (counts + [firstError, lastError]).enumerated() {
@@ -1135,7 +1138,7 @@ extension WasmCodegenTests {
             if (mode === 13) stages.push(12);
             for (const stage of stages) {
                 const instance = await WebAssembly.instantiate(module), e = instance.exports;
-                const result = mode === 13 ? e.probe13(BigInt(stage), 2n) : e["probe" + mode](BigInt(stage));
+                const result = mode === 13 ? e.probe13(BigInt(stage), 2n) : mode === 4 ? e.probe4(BigInt(stage), 10n) : e["probe" + mode](BigInt(stage));
                 const counts = [0,1,2,3,4,5].map(i => Number(e["state" + i]()));
                 const expected = (mode === 8 ? flatten : mode === 14 ? zip : mode === 13 ? chunked : outer)[stage];
                 assert.deepEqual(counts, expected);
@@ -1176,11 +1179,29 @@ extension WasmCodegenTests {
             assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)), expected);
             ++tested;
         }
+        // Kotlin take(0) does not call even a throwing iterator factory;
+        // take(n) stops after the nth next without one more hasNext.
+        for (const [size, stage, text, counts] of [
+            [0n, 1n, "[]", [0n,0n,0n]], [0n, 2n, "[]", [0n,0n,0n]],
+            [1n, 5n, "[1]", [1n,1n,1n]], [1n, 6n, "[1]", [1n,1n,1n]],
+            [2n, 0n, "[1, 2]", [1n,2n,2n]], [3n, 0n, "[1, 2, 3]", [1n,3n,3n]],
+            [4n, 0n, "[1, 2, 3]", [1n,4n,3n]],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e.probe4(stage, size);
+            assert.equal(e.state6(), 0n);
+            assert.equal(e.state7(), 0n);
+            assert.deepEqual([e.state0(), e.state1(), e.state2()], counts);
+            const p = Number(e.render(result)), view = new DataView(e.memory.buffer);
+            const data = Number(view.getBigInt64(p, true)), length = Number(view.getBigInt64(p + 16, true));
+            assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)), text);
+            ++tested;
+        }
         console.log(tested + " collection iterator cases");
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "135 collection iterator cases\n")
+        #expect(output.stdout == "142 collection iterator cases\n")
     }
 
 }

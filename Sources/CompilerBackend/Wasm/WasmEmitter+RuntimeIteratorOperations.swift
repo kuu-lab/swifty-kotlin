@@ -52,6 +52,18 @@ extension WasmRuntimeHelpers {
                       ctorName: "__kk_illegal_argument_exception_new_message")
             code.end()
         }
+        if mode == .take {
+            // A zero count must not invoke a user iterator at all.
+            code.localGet(1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_array_list_of", 2)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "kk_iterable_iterator", 1)
         returnIfIteratorThrew()
@@ -150,6 +162,14 @@ extension WasmRuntimeHelpers {
             code.i64Const(1)
             code.op(WasmOpcode.i64Add)
             code.localSet(i)
+            if mode == .take {
+                // Stop immediately after the requested last item, before the
+                // next hasNext (which may run user code or throw).
+                code.localGet(i)
+                code.localGet(1)
+                code.op(WasmOpcode.i64Eq)
+                code.brIf(1)
+            }
         case .distinct:
             code.localGet(dst)
             code.localGet(e)
