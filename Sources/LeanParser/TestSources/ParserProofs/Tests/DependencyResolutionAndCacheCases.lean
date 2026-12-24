@@ -1,5 +1,11 @@
 import ParserProofs.Runtime.MavenRuntime
 import ParserProofs.Maven
+import ParserProofs.KlibLinkage
+import ParserProofs.ArtifactCacheLifecyclePlans
+
+section
+
+/- Original module: MavenRequestsToVersion. -/
 
 set_option warningAsError true
 
@@ -104,3 +110,52 @@ example : run ⟨⟨#[0, 58, 58, 0]⟩⟩ = ⟨false, 0, 0⟩ := by decide +kern
 example : run ⟨⟨#[0, 58, 0, 58, 0, 58, 0]⟩⟩ = ⟨false, 0, 0⟩ := by decide +kernel
 
 end ParserProofs.Tests.MavenCoordinate
+
+end
+
+section
+
+/- Original module: KlibDependencyOrder. -/
+
+open ParserProofs.KlibDependencyOrder
+
+example :
+    plan #[⟨2, #[4, 3, 0, 4, 1]⟩, ⟨3, #[2, 5]⟩, ⟨3, #[6]⟩] 0 (some 1) =
+      [3, 9, 1, 6, 0] := by
+  native_decide
+
+example :
+    plan #[⟨2, #[1, 1]⟩, ⟨1, #[3]⟩] 0 (some 1) = [4, 1, 0] := by
+  native_decide
+
+example :
+    plan #[⟨2, #[1, 0, 1]⟩] 0 none = [1, 3, 0] := by
+  native_decide
+
+end
+
+section
+
+/- Original module: ManagedCachePrune. -/
+
+namespace ParserProofs.Tests.ManagedCachePrune
+
+open ParserProofs.ManagedCachePrune
+
+example : (plan 10 8 [⟨"a", 9, 1⟩, ⟨"b", 10, 8⟩, ⟨"c", 11, 9⟩]).mandatory = [0, 2] := by
+  decide
+
+example : (plan 0 3 [⟨"b", 1, 2⟩, ⟨"a", 1, 2⟩, ⟨"c", 0, 2⟩]).lru = [2, 1, 0] := by
+  simp +decide [plan, oldestFirst, List.mergeSort]
+
+example : (plan 0 2 [⟨"a", 0, 2⟩]).lru = [] := by
+  decide
+
+example :
+    (plan 0 1 [⟨"a", 0, 0xffffffffffffffff⟩, ⟨"b", 0, 0xffffffffffffffff⟩]).reclaimBytes =
+      0x1fffffffffffffffd := by
+  decide
+
+end ParserProofs.Tests.ManagedCachePrune
+
+end
