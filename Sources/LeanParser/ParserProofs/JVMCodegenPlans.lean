@@ -1,6 +1,5 @@
 import ParserProofs.CoroutineGC
 import ParserProofs.JVMNumeric
-import Std
 
 set_option warningAsError true
 
