@@ -363,4 +363,104 @@ struct ArrayCallResolutionTests {
 private enum TestFailure: Error {
     case missingCall
 }
+@Suite
+struct ArrayDeclaredCandidateTests {
+    @Test(arguments: [false, true])
+    func primitiveFirstUsesOrdinaryExtensionScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.first(): Int = 1
+        fun IntArray.firstOrNull(predicate: (Int) -> Boolean): Int? = null
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray): Int = values.first()
+            fun safe(values: IntArray?): Int? = values?.firstOrNull(predicate = { it > 0 })
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["first", "firstOrNull"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func primitiveSearchUsesOrdinaryExtensionScope(useLocal: Bool) throws {
+        let local = useLocal ? """
+        private fun IntArray.find(predicate: (Int) -> Boolean): Int? = null
+        private fun IntArray.findLast(predicate: (Int) -> Boolean): Int? = null
+        """ : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.find(predicate: (Int) -> Boolean): Int? = null
+            fun IntArray.findLast(predicate: (Int) -> Boolean): Int? = null
+            """,
+            """
+            package witness
+            \(local)
+            fun forward(value: IntArray): Int? = value.find { it > 0 }
+            fun backward(value: IntArray?): Int? = value?.findLast(predicate = { it > 0 })
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for searchName in ["find", "findLast"] {
+            let name = ctx.interner.intern(searchName)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [searchName]).map(ctx.interner.intern)])
+        }
+    }
+
+    @Test
+    func resolvesSharedAndPrimitiveOnlyOperationsToExactArrayOverloads() throws {
+        let context = try semaContext(from: """
+            fun copyGeneric(values: Array<String>): Array<String?> = values.copyOf(3)
+            fun copyPrimitive(values: IntArray): IntArray = values.copyOf(3)
+            fun joinPrimitive(values: IntArray): String = values.joinToString(transform = { it.toString() })
+            fun window(values: IntArray): IntArray = values.copyOfRange(0, 1)
+            fun foldPrimitive(values: DoubleArray): Double = values.fold(0.5) { acc, next -> acc + next }
+            """, includeStdlib: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let keys = ["copyOf", "joinToString", "copyOfRange", "fold"]
+        var actual: [String: [String]] = [:]
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, name, _, _, range) = expr,
+                  context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let spelling = context.interner.resolve(name)
+            guard keys.contains(spelling) else { continue }
+            let call = ExprID(rawValue: Int32(index))
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let declaration = try #require(sema.symbols.symbol(callee))
+            let receiver = try #require(sema.symbols.functionSignature(for: callee)?.receiverType)
+            guard case let .classType(type) = sema.types.kind(of: sema.types.makeNonNullable(receiver)),
+                  let nominal = sema.symbols.symbol(type.classSymbol) else {
+                Issue.record("The chosen declaration lost its array receiver")
+                continue
+            }
+            #expect(declaration.fqName.map(context.interner.resolve) == ["kotlin", "collections", spelling])
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            actual[spelling, default: []].append(context.interner.resolve(nominal.name))
+        }
+        #expect(actual["copyOf"]?.sorted() == ["Array", "IntArray"])
+        #expect(actual["copyOfRange"] == ["IntArray"])
+        #expect(actual["joinToString"] == ["IntArray"])
+        #expect(actual["fold"] == ["DoubleArray"])
+    }
+}
+
 #endif
