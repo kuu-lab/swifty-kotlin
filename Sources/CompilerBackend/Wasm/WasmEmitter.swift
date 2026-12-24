@@ -108,8 +108,10 @@ final class WasmModuleContext {
 
     var stubbedCallees: [String] = []
     var notes: [String] = []
-    var monotonicClockImport: Int?
+    var clockTimeGetImport: Int?
     var randomGetImport: Int?
+    var fdCloseImport: Int?
+    var fdReadImport: Int?
     var typeEdgeEpochGlobal = -1
 
     init(kir: KIRModule, interner: StringInterner, symbols: SymbolTable?, types: TypeSystem?, isWASI: Bool) {
@@ -127,10 +129,17 @@ final class WasmModuleContext {
         static let newlineAddress: Int64 = 32
         static let typeIDOffset: Int64 = -16
         static let metaOffset: Int64 = -8
+        /// String-tagged headers only: zero is uncached; +(units + 1) is
+        /// proven ASCII; -(units + 1) is validated non-ASCII. The flat body,
+        /// including its legacy byte-length and hash slots, is unchanged.
+        static let stringUTF16CacheOffset: Int64 = metaOffset
         /// Body slot 1: the object's vtable pointer (arrays use it as
         /// element 1 — the two never collide because dispatch never runs on
         /// plain arrays).
         static let vtableSlotOffset: Int64 = 8
+        // Opaque Instant payload follows the ordinary object dispatch slots.
+        static let instantEpochSecondsOffset: Int64 = 16
+        static let instantNanoOfSecondOffset: Int64 = 24
         static let arrayTypeID: Int64 = -9_001
         static let stringTypeID: Int64 = -9_002
         static let listTypeID: Int64 = -9_010
@@ -1137,11 +1146,13 @@ final class WasmModuleContext {
             }
             return used
         }
-        let clockNames = Set(WasmRuntimeHelpers.wasiMonotonicClockBridgeArities.keys)
+        let clockNames = Set(WasmRuntimeHelpers.wasiClockBridgeArities.keys)
         let randomName = WasmRuntimeHelpers.wasiRandomSeedBridge
-        let used = usedRuntimeBridges(in: clockNames.union([randomName]))
+        let closeName = WasmRuntimeHelpers.wasiCloseBridge
+        let readName = WasmRuntimeHelpers.wasiReadBridge
+        let used = usedRuntimeBridges(in: clockNames.union([randomName, closeName, readName]))
         if !used.isDisjoint(with: clockNames) {
-            monotonicClockImport = module.addImportFunction(
+            clockTimeGetImport = module.addImportFunction(
                 module: "wasi_snapshot_preview1",
                 name: "clock_time_get",
                 type: WasmFuncType(params: [.i32, .i64, .i32], results: [.i32])
@@ -1152,6 +1163,20 @@ final class WasmModuleContext {
                 module: "wasi_snapshot_preview1",
                 name: "random_get",
                 type: WasmFuncType(params: [.i32, .i32], results: [.i32])
+            )
+        }
+        if used.contains(closeName) {
+            fdCloseImport = module.addImportFunction(
+                module: "wasi_snapshot_preview1",
+                name: "fd_close",
+                type: WasmFuncType(params: [.i32], results: [.i32])
+            )
+        }
+        if used.contains(readName) {
+            fdReadImport = module.addImportFunction(
+                module: "wasi_snapshot_preview1",
+                name: "fd_read",
+                type: WasmFuncType(params: [.i32, .i32, .i32, .i32], results: [.i32])
             )
         }
     }
@@ -1188,13 +1213,26 @@ final class WasmModuleContext {
     func emittedHelperIndex(for name: String, argumentCount: Int) -> Int {
         let key = "\(name)/\(argumentCount)"
         if let existing = helperIndexByName[key] { return existing }
-        if let arity = WasmRuntimeHelpers.wasiMonotonicClockBridgeArities[name],
-           monotonicClockImport == nil || arity != argumentCount
+        if let arity = WasmRuntimeHelpers.wasiClockBridgeArities[name],
+           clockTimeGetImport == nil || arity != argumentCount
         {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
+        if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil, !isWASI || argumentCount != 1 {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
         if name == WasmRuntimeHelpers.wasiRandomSeedBridge,
            randomGetImport == nil || argumentCount != 0
+        {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
+        if name == WasmRuntimeHelpers.wasiCloseBridge,
+           fdCloseImport == nil || argumentCount != 1
+        {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
+        if name == WasmRuntimeHelpers.wasiReadBridge,
+           fdReadImport == nil || argumentCount != 4
         {
             return stubIndex(for: name, argumentCount: argumentCount)
         }

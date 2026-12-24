@@ -95,7 +95,20 @@ func registerSyntheticFunctionStub(
             && existingSignature.parameterTypes == parameterTypes
             && (!matchReturnType || existingSignature.returnType == returnType)
     }) {
+        // Compiler-owned language members may refresh a synthetic or
+        // archive-only declaration, but must not rewrite an ordinary source
+        // declaration with the same signature.
+        if flags.contains(.compilerDefinedMember),
+           let existingInfo = symbols.symbol(existing),
+           !existingInfo.flags.contains(.synthetic),
+           existingInfo.declSite != nil
+        {
+            return existing
+        }
         symbols.setExternalLinkName(externalLinkName, for: existing)
+        if flags.contains(.compilerDefinedMember) {
+            symbols.insertFlags(.compilerDefinedMember, for: existing)
+        }
         if !annotations.isEmpty {
             symbols.setAnnotations(annotations, for: existing)
         }

@@ -610,6 +610,7 @@ extension CallTypeChecker {
                         for: argument,
                         at: index,
                         candidates: expectedTypeCandidates,
+                        receiverType: receiverType ?? ctx.implicitReceiverType,
                         ctx: ctx
                     )
                 case let .binary(op, _, _, _) where op == .elvis:
