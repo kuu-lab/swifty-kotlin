@@ -303,33 +303,4 @@ extension CallLowerer {
         return nil
     }
 
-    func lowerLegacyZeroArgArrayConversionCall(
-        receiverExpr: ExprID,
-        calleeNameStr: String,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        isSourceBackedArrayCopyCall: Bool,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        guard args.isEmpty else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
-            let runtimeCallee: String? = switch calleeNameStr {
-            case "copyOf":
-                isSourceBackedArrayCopyCall ? nil : "__kk_array_copyOf"
-            default:
-                nil
-            }
-            if let runtimeCallee {
-                instructions.append(.call(callee: interner.intern(runtimeCallee), arguments: [loweredReceiverID], result: result, canThrow: false))
-                return result
-            }
-        }
-        return nil
-    }
-
 }
