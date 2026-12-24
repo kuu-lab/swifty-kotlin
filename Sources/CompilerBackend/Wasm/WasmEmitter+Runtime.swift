@@ -513,6 +513,7 @@ enum WasmRuntimeHelpers {
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
+        "__kk_string_intern": 1,
         "kk_char_toIntOrNull": 1,
     ]
 
@@ -811,6 +812,10 @@ enum WasmRuntimeHelpers {
         case "__kk_string_literal_from_utf8":
             extraLocals = 1
             emitStringLiteralBody(&code, ctx: ctx)
+        case "__kk_string_intern":
+            extraLocals = 8
+            let pool = ctx.module.addGlobal(initialValue: 0, name: "$__kk_string_intern_pool")
+            emitStringInternBody(&code, ctx: ctx, poolGlobal: pool)
         case "__kk_println_raw":
             guard ctx.isWASI else { return nil }
             ctx.module.addDataSegment(offset: L.newlineAddress, bytes: [0x0A])
