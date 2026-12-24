@@ -2,6 +2,13 @@
 // DIFF_SKIP_NATIVE: Compare generic calling and inline dispatch in JVM class output with both stdlib implementations.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import Factories.inherited as inheritedValue
+import Factories.next as nextValue
+import Initializer.read as importedRead
+
+import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
+
 import java.io.Closeable
 
 private val outputInlineResult = mutableListOf<String>()
@@ -114,6 +121,66 @@ private fun caseLocalFunctionDefaultArguments() {
     )
 }
 
+private class ConstructorProjectionItem
+
+private fun projectedConstructors(type: KClass<in ConstructorProjectionItem>): Collection<KFunction<Any>> =
+    type.constructors
+
+private fun caseKClassNonNullUpperBound() {
+    val projected: KClass<in ConstructorProjectionItem> = ConstructorProjectionItem::class
+    println(projectedConstructors(projected).size)
+}
+
+open class FactoryBase {
+    private var inheritedCount = 0
+    fun inherited(step: Int = 2): Int { inheritedCount += step; return inheritedCount }
+}
+object Factories : FactoryBase() {
+    private var count = 10
+    fun next(step: Int = 1): Int { count += step; return count }
+}
+object Initializer {
+    private var value = 7
+    val initial = importedRead()
+    fun read(): Int = value
+}
+fun Factories?.readNullable(): Int = nextValue()
+fun Factories?.readInherited(): Int = inheritedValue()
+fun String.readImported(): Int = nextValue(3)
+class Reader { fun read(): Int = nextValue(2) }
+fun shadow(): Int { val nextValue: () -> Int = { 99 }; return nextValue() }
+private fun caseImportedSingletonReceivers() {
+    val nullable: Factories? = null
+    println(nullable.readNullable())
+    println(nullable.readInherited())
+    println(Factories.readNullable())
+    println(Factories.readInherited())
+    println("receiver".readImported())
+    println(Reader().read())
+    println(nullable?.next())
+    println(Factories.next())
+    println(shadow())
+    println(Initializer.initial)
+}
+
+typealias Count = Int
+typealias Numbers<T> = List<T>
+var ownedAliasTop: Count = 2
+class Box(var value: Count) { fun add(n: Count): Count = value + n }
+fun twice(n: Count): Count = n * 2
+private fun caseOwnedM11AliasesAndCallableReflection() {
+    println(Box::class.simpleName); println(Box::class.qualifiedName)
+    val b = Box(20); println(b::class.isInstance(b))
+    val f = ::twice; println(f.name); println(f(21)); println(f.call(3))
+    val bound = b::add; println(bound(4)); println(bound.parameters.size)
+    val p = Box::value; println(p.name); println(p.get(b)); p.set(b, 30)
+    val bp = b::value; println(bp.get()); bp.set(40); println(b.value)
+    val t = ::ownedAliasTop; println(t.get()); t.set(5); println(ownedAliasTop)
+    val ctor = ::Box; println(ctor(7).value)
+    val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
+    println(Int::class.simpleName); println(Box::class.java.name)
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -125,4 +192,10 @@ fun main() {
     caseCloseableUseControlFlow()
     println("[local_function_default_arguments]")
     caseLocalFunctionDefaultArguments()
+    println("[kclass_non_null_upper_bound]")
+    caseKClassNonNullUpperBound()
+    println("[imported_singleton_receivers]")
+    caseImportedSingletonReceivers()
+    println("[owned_m11_aliases_and_callable_reflection]")
+    caseOwnedM11AliasesAndCallableReflection()
 }

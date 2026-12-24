@@ -529,8 +529,14 @@ extension ExprLowerer {
                 } else {
                     nil
                 }
+                let directPackageStore = symInfo.kind == .property
+                    && symInfo.declSite != nil
+                    && symInfo.flags.contains(.mutable)
+                    && !symInfo.flags.contains(.importedLibrary)
+                    && sema.symbols.externalLinkNameIfKnown(for: symbol) == nil
+                    && (parentKind == nil || parentKind == .package)
                 let globalRef: KIRExprID?
-                if setterSymbol == nil && writeBackingFieldSymbol == nil {
+                if setterSymbol == nil && writeBackingFieldSymbol == nil && !directPackageStore {
                     let ref = arena.appendExpr(.symbolRef(symbol), type: propType)
                     instructions.append(.constValue(result: ref, value: .symbolRef(symbol)))
                     globalRef = ref
@@ -602,6 +608,10 @@ extension ExprLowerer {
                             into: &instructions
                         )
                         instructions.append(.storeGlobal(value: storedValue, symbol: writeBackingFieldSymbol))
+                    } else if directPackageStore {
+                        let storedValue = arena.appendTemporary(type: propType)
+                        instructions.append(.copy(from: value, to: storedValue))
+                        instructions.append(.storeGlobal(value: storedValue, symbol: symbol))
                     } else if let globalRef {
                         instructions.append(.copy(from: value, to: globalRef))
                     }

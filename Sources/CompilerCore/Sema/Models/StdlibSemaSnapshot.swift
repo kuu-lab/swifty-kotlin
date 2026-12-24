@@ -282,13 +282,27 @@ final class StdlibSemaSnapshot: @unchecked Sendable {
             diagnostics: DiagnosticEngine(),
             interner: StringInterner()
         )
-        try runFrontendSyntaxPhases(context)
+        // The source snapshot is a process-wide lazy singleton. Record its
+        // one-time build separately from each caller waiting for shared.
+        let timing = ProcessInfo.processInfo.environment["KSWIFTK_TEST_SEMA_TIMING"] == "1"
+            ? PhaseTimer() : nil
+        if let timing { context.installPhaseTimer(timing) }
+        timing?.beginPhase("TestSema.snapshotBuild")
+        defer {
+            timing?.endPhase()
+            timing?.printSummary()
+        }
+        try runFrontendSyntaxPhases(context, timing: timing)
         guard let ast = context.ast, !context.diagnostics.hasError,
-              let frontendState = IncrementalFrontendState(context: context, buildConfigurationHash: "")
+              let frontendState = withSubPhaseTiming("captureFrontendState", timer: timing, {
+                  IncrementalFrontendState(context: context, buildConfigurationHash: "")
+              })
         else { return nil }
         let syntaxDiagnostics = context.diagnostics.diagnostics
         let phase = DataFlowSemaPhase()
-        let (sema, _, predeclared) = phase.prepareModule(ctx: context, ast: ast)
+        let (sema, _, predeclared) = withSubPhaseTiming("prepareModule", timer: timing) {
+            phase.prepareModule(ctx: context, ast: ast)
+        }
         guard !context.diagnostics.hasError else { return nil }
 
         let headerContext = CompilationContext(
@@ -296,43 +310,74 @@ final class StdlibSemaSnapshot: @unchecked Sendable {
             diagnostics: DiagnosticEngine(), interner: context.interner
         )
         headerContext.storeAST(ast)
-        let collectedHeaders = cloneModule(
-            sema, diagnostics: headerContext.diagnostics, interner: context.interner, options: context.options
-        )
-        let scopes = phase.buildFileScopes(ast: ast, symbols: collectedHeaders.symbols, interner: context.interner)
-        phase.collectAllHeaders(
-            ast: ast, fileScopes: scopes,
-            symbols: collectedHeaders.symbols, types: collectedHeaders.types,
-            bindings: collectedHeaders.bindings, ctx: headerContext,
-            predeclared: predeclared, bundledIndex: sema.bundledIndex
-        )
+        if let timing { headerContext.installPhaseTimer(timing) }
+        let collectedHeaders = withSubPhaseTiming("cloneHeaderBase", timer: timing) {
+            cloneModule(
+                sema, diagnostics: headerContext.diagnostics, interner: context.interner, options: context.options
+            )
+        }
+        let scopes = withSubPhaseTiming("buildHeaderFileScopes", timer: timing) {
+            phase.buildFileScopes(ast: ast, symbols: collectedHeaders.symbols, interner: context.interner)
+        }
+        withSubPhaseTiming("collectAllHeaders", timer: timing) {
+            phase.collectAllHeaders(
+                ast: ast, fileScopes: scopes,
+                symbols: collectedHeaders.symbols, types: collectedHeaders.types,
+                bindings: collectedHeaders.bindings, ctx: headerContext,
+                predeclared: predeclared, bundledIndex: sema.bundledIndex
+            )
+        }
 
-        return StdlibSemaSnapshot(
-            context: context,
-            frontendState: frontendState,
-            syntaxDiagnostics: syntaxDiagnostics,
-            sema: sema,
-            collectedHeaders: headerContext.diagnostics.hasError ? nil : collectedHeaders,
-            predeclared: predeclared
-        )
+        return withSubPhaseTiming("freezeSnapshot", timer: timing) {
+            StdlibSemaSnapshot(
+                context: context,
+                frontendState: frontendState,
+                syntaxDiagnostics: syntaxDiagnostics,
+                sema: sema,
+                collectedHeaders: headerContext.diagnostics.hasError ? nil : collectedHeaders,
+                predeclared: predeclared
+            )
+        }
     }
 
-    static func makeContext(options: CompilerOptions) -> CompilationContext? {
-        guard options.includeStdlib, !options.stdlibOnly, options.stdlibProfile == .full,
-              options.emit == .kirDump, options.target == .hostDefault(),
-              options.effectiveLibrarySearchPaths.isEmpty, options.frontendFlags.isEmpty,
-              options.incrementalCachePath == nil, !options.inputs.isEmpty,
-              options.inputs.allSatisfy({ !$0.hasPrefix("__bundled_") }),
-              let snapshot = shared
-        else { return nil }
-        let context = CompilationContext(
-            options: options,
-            sourceManager: snapshot.sourceManager.makeSnapshotCopy(),
-            diagnostics: DiagnosticEngine(),
-            interner: snapshot.interner.makeWorkerInterner()
-        )
-        context.stdlibSemaSnapshot = snapshot
-        return context
+    // This is an eligibility check, not an artifact cache key. Keep each
+    // reason fixed and free of source paths so opt-in timing is easy to read.
+    static func eligibilityFailure(options: CompilerOptions) -> String? {
+        guard options.includeStdlib else { return "stdlib-disabled" }
+        guard !options.stdlibOnly else { return "stdlib-producer" }
+        guard options.stdlibProfile == .full else { return "profile" }
+        guard options.emit == .kirDump else { return "emit" }
+        guard options.target == .hostDefault() else { return "target" }
+        guard options.effectiveLibrarySearchPaths.isEmpty else { return "library-search-paths" }
+        guard options.frontendFlags.isEmpty else { return "frontend-flags" }
+        guard options.incrementalCachePath == nil else { return "incremental-cache" }
+        guard !options.inputs.isEmpty else { return "no-inputs" }
+        guard options.inputs.allSatisfy({ !$0.hasPrefix("__bundled_") }) else { return "bundled-inputs" }
+        return nil
+    }
+
+    static func makeContext(options: CompilerOptions, timing: PhaseTimer? = nil) -> CompilationContext? {
+        if let reason = eligibilityFailure(options: options) {
+            withSubPhaseTiming("snapshot.ineligible.\(reason)", timer: timing) {}
+            return nil
+        }
+        // First access includes build time; concurrent callers can wait for
+        // static publication. Subsequent hits only read the frozen singleton.
+        let cached = withSubPhaseTiming("snapshot.sharedLookupOrWait", timer: timing) { shared }
+        guard let snapshot = cached else {
+            withSubPhaseTiming("snapshot.unavailable", timer: timing) {}
+            return nil
+        }
+        return withSubPhaseTiming("snapshot.cloneContext", timer: timing) {
+            let context = CompilationContext(
+                options: options,
+                sourceManager: snapshot.sourceManager.makeSnapshotCopy(),
+                diagnostics: DiagnosticEngine(),
+                interner: snapshot.interner.makeWorkerInterner()
+            )
+            context.stdlibSemaSnapshot = snapshot
+            return context
+        }
     }
 
     func contains(_ file: FileID) -> Bool {
@@ -384,10 +429,14 @@ final class StdlibSemaSnapshot: @unchecked Sendable {
                 ctx.diagnostics.emit(diagnostic)
             }
         }
-        let module = Self.cloneModule(
-            base, diagnostics: ctx.diagnostics, interner: ctx.interner, options: ctx.options
-        )
-        let scopes = phase.buildFileScopes(ast: ast, symbols: module.symbols, interner: ctx.interner)
+        let module = withSubPhaseTiming("snapshot.cloneModule", timer: ctx.phaseTimer) {
+            Self.cloneModule(
+                base, diagnostics: ctx.diagnostics, interner: ctx.interner, options: ctx.options
+            )
+        }
+        let scopes = withSubPhaseTiming("snapshot.fileScopes", timer: ctx.phaseTimer) {
+            phase.buildFileScopes(ast: ast, symbols: module.symbols, interner: ctx.interner)
+        }
         return (module, scopes, reuseBundledHeaders ? [:] : predeclared)
     }
 

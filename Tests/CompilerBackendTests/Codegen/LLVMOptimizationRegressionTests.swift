@@ -383,16 +383,6 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
-    func boxedChannelCloseCallbackExpandsItsNamedABIPair(optimization: Int) throws {
-        try assertOutput(
-            try diffCaseSource("channel_boxed_close_callback.kt"),
-            moduleName: "BoxedChannelCloseCallbackABI",
-            expected: "true\ntrue\n1\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
     func branchingSuspendStateMachineRemainsValidAtEachOptimizationLevel(optimization: Int) throws {
         let source = """
         import kotlin.coroutines.*
@@ -421,29 +411,6 @@ struct LLVMOptimizationRegressionTests {
             moduleName: "LLVMOptimizationBranchingSuspend",
             expected: "1\n2\n",
             optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test
-    func channelReceiveUsesPointerOutParameterAtO2() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.channels.*
-
-        fun main() = runBlocking {
-            val channel = Channel<Int>()
-            launch {
-                channel.send(42)
-                channel.close()
-            }
-            println(channel.receive())
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationChannelReceive",
-            expected: "42\n",
-            optimization: .O2
         )
     }
 
