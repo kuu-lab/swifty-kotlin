@@ -4,6 +4,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFAggregateAndSortCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
         case knownNames.foldIndexed, knownNames.foldRight, knownNames.foldRightIndexed:
+            if checker.requiresDeclaredSequenceIndexedFoldValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
