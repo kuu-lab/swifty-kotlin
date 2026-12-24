@@ -841,7 +841,7 @@ package struct KnownCompilerNames {
     let mutableMapLikeFQNames: Set<[InternedString]>
     let mutableSetLikeFQNames: Set<[InternedString]>
     let reusableSyntheticSourceBackedFQNames: Set<[InternedString]>
-    private let coroutineContextLikeNames: Set<InternedString>
+    private let coroutineContextLikeFQNames: Set<[InternedString]>
 
     package init(interner: StringInterner) {
         self = interner.cachedCompilerNames {
@@ -2114,10 +2114,13 @@ package struct KnownCompilerNames {
         sealedSubclasses = interner.intern("sealedSubclasses")
         constructors = interner.intern("constructors")
         isInstance = interner.intern("isInstance")
-        coroutineContextLikeNames = Set([
-            "CoroutineContext", "CoroutineDispatcher", "CoroutineName",
-            "CoroutineExceptionHandler", "Job",
-        ].map(interner.intern))
+        coroutineContextLikeFQNames = [
+            kotlinCoroutinesCoroutineContextFQName,
+            kotlinxCoroutinesCoroutineDispatcherFQName,
+            kotlinxCoroutinesJobFQName,
+            ["kotlinx", "coroutines", "CoroutineName"].map(interner.intern),
+            ["kotlinx", "coroutines", "CoroutineExceptionHandler"].map(interner.intern),
+        ]
     }
 
 
@@ -2147,13 +2150,10 @@ package struct KnownCompilerNames {
         symbol.name == sequence || symbolMatches(symbol, fqName: kotlinSequenceFQName)
     }
 
-    /// The pre-existing context-composition compatibility route also accepts
-    /// names nested under either coroutine package. Preserve that scope while
-    /// classifying the symbol's interned name rather than its display text.
+    /// Only the known coroutine declarations own context composition.
+    /// A user type in a coroutine subpackage may have its own plus operator.
     func isCoroutineContextLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
-        (symbol.fqName.starts(with: kotlinCoroutinesFQName)
-            || symbol.fqName.starts(with: kotlinxCoroutinesJobFQName.dropLast()))
-            && coroutineContextLikeNames.contains(symbol.name)
+        coroutineContextLikeFQNames.contains(symbol.fqName)
     }
 
     func isCoroutineHandleSymbol(_ symbol: SemanticSymbol) -> Bool {
