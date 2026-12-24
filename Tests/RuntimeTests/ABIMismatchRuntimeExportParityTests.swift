@@ -511,6 +511,23 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testNativePointerUTFDecodersHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["kk_cpointer_toKStringFromUtf16", "kk_cpointer_toKStringFromUtf32"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        let checked = try #require(RuntimeABISpec.byName["__kk_byteArray_toKString"])
+        #expect(checked.isThrowing)
+        let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
+    @Test
     func testEmptySortedCollectionsAndDescendingViewsDoNotInvokeComparators() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in [
