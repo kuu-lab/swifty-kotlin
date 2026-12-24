@@ -600,6 +600,7 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitRangeCountBody(_ code: inout WasmCode) {
+        // Distance and step magnitude are unsigned after checking signed direction.
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
@@ -612,7 +613,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.op(WasmOpcode.i64Sub)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64DivU)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
         code.elseBranch()
@@ -633,7 +634,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.op(WasmOpcode.i64Sub)
-        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64DivU)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
         code.elseBranch()
