@@ -74,40 +74,10 @@ public fun <T> List<T>.takeLast(n: Int): List<T> {
     }
     return result
 }
-public inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        if (!predicate(element)) break
-        result.add(element)
-    }
-    return result
-}
-public inline fun <T> Iterable<T>.dropWhile(predicate: (T) -> Boolean): List<T> {
-    var dropping = true
-    val result = mutableListOf<T>()
-    for (element in this) {
-        if (dropping && predicate(element)) continue
-        dropping = false
-        result.add(element)
-    }
-    return result
-}
 public fun <T> List<T>.dropLast(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return this.toList()
     return take((size - n).coerceAtLeast(0))
-}
-public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
-    var end = size
-    while (end > 0 && predicate(this[end - 1])) end--
-    if (end == 0) return emptyList<T>()
-    val result = mutableListOf<T>()
-    var index = 0
-    while (index < end) {
-        result.add(this[index])
-        index++
-    }
-    return result
 }
 public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
 
