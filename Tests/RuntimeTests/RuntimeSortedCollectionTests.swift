@@ -232,6 +232,78 @@ struct RuntimeSortedCollectionTests {
     }
 
     @Test
+    func sortedCopyRetainsEffectiveComparatorAndDoesNotCompareElements() throws {
+        let comparator = makeCheckedBoundComparator()
+        let original = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let descending = kk_sorted_set_descending(original)
+        let reversed = kk_sorted_set_comparator(descending)
+        #expect(reversed != comparator)
+        #expect(reversed != runtimeNullSentinelInt)
+        #expect(kk_sorted_set_comparator(descending) == reversed)
+        let reverseBox = try #require(UnsafeMutableRawPointer(bitPattern: reversed).flatMap {
+            tryCast($0, to: RuntimeReverseComparatorBox.self)
+        })
+        #expect(reverseBox.childRefs == [comparator])
+        #expect(runtimeObjectTypeID(rawValue: reversed) == comparatorInterfaceTypeID)
+        let descendingBox = try #require(runtimeSetBox(from: descending))
+        #expect(descendingBox.childRefs.contains(reversed))
+        #expect(kk_sorted_set_comparator(kk_sorted_set_descending(descending)) == comparator)
+        #expect(kk_sorted_set_comparator(original) == comparator)
+        var thrown = 0
+        let bounded = kk_sorted_set_sub_set(original, 2, 5, &thrown)
+        #expect(thrown == 0)
+        let failure = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, failure, nil)
+        let rootCopy = kk_tree_set_new_sorted_set(original, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(rootCopy) == [1, 2, 3, 4, 5])
+        #expect(kk_sorted_set_comparator(rootCopy) == comparator)
+        let descendingCopy = kk_tree_set_new_sorted_set(descending, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(descendingCopy) == [5, 4, 3, 2, 1])
+        #expect(kk_sorted_set_comparator(descendingCopy) == reversed)
+        let copyBox = try #require(runtimeSetBox(from: descendingCopy))
+        #expect(copyBox.childRefs.contains(reversed))
+        // The ordinary source constructor delegates to checked addAll after
+        // obtaining the comparator; it must take the same no-recompare path.
+        let sourceConstructorCopy = kk_tree_set_new(reversed)
+        _ = kk_mutable_collection_addAll_throwing(sourceConstructorCopy, descending, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(sourceConstructorCopy) == [5, 4, 3, 2, 1])
+        _ = runtimeInvokeComparator(reversed, 2, 1, outThrown: &thrown)
+        #expect(thrown == failure)
+        #expect(kk_tree_set_new_sorted_set(bounded, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+        _ = kk_array_set(comparator, 0, 0, nil)
+        let rangeCopy = kk_tree_set_new_sorted_set(bounded, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(rangeCopy) == [2, 3, 4])
+        #expect(kk_sorted_set_comparator(rangeCopy) == comparator)
+        #expect(kk_mutable_set_add(descendingCopy, 6, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(setElements(descendingCopy) == [6, 5, 4, 3, 2, 1])
+        #expect(setElements(original) == [1, 2, 3, 4, 5])
+        #expect(runtimeInvokeComparator(reversed, 2, 1, outThrown: &thrown) < 0)
+        #expect(thrown == 0)
+
+        let natural = makeTreeSet([1, 2, 3])
+        let naturalReverse = kk_sorted_set_descending(natural)
+        let naturalComparator = kk_sorted_set_comparator(naturalReverse)
+        #expect(naturalComparator != runtimeNullSentinelInt)
+        let naturalCopy = kk_tree_set_new_sorted_set(naturalReverse, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(naturalCopy) == [3, 2, 1])
+        #expect(kk_sorted_set_comparator(naturalCopy) == naturalComparator)
+        #expect(kk_sorted_set_comparator(kk_sorted_set_descending(naturalReverse)) == runtimeNullSentinelInt)
+
+        // Internal freeze traversal uses the same RuntimeChildReferenceProviding
+        // ownership graph as retained object tracing.
+        _ = runtimeFreezeObject(descendingCopy)
+        #expect(kk_is_frozen(reversed) == 1)
+        #expect(kk_is_frozen(comparator) == 1)
+    }
+
+    @Test
     func treeSetSortsAndDedupesOnInsert() {
         let set = makeTreeSet([3, 1, 2, 1, 3])
         #expect(setElements(set) == [1, 2, 3])
