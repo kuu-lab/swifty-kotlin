@@ -100,12 +100,6 @@ public fun <T> Iterable<T>.toHashSet(): HashSet<T> {
     return result
 }
 
-@IgnorableReturnValue
-public fun <T, C : MutableCollection<in T>> Iterable<T>.toCollection(destination: C): C {
-    for (element in this) destination.add(element)
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <T, K, V> Iterable<T>.associate(transform: (T) -> Pair<K, V>): Map<K, V> {
     val result = mutableMapOf<K, V>()

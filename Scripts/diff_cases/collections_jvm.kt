@@ -2683,6 +2683,36 @@ private fun caseCollectionPrimitiveArrays() {
     println(emptyList<Long>().toLongArray().size)
 }
 
+private class ToCollectionTrace : Iterable<Int?> {
+    var steps = 0
+    override fun iterator(): Iterator<Int?> = object : Iterator<Int?> {
+        private var index = 0
+        override fun hasNext(): Boolean = index < 4
+        override fun next(): Int? {
+            index++
+            steps++
+            return if (index == 2) null else if (index == 3) 1 else index
+        }
+    }
+}
+
+private fun caseIterableToCollectionDestination() {
+    val trace = ToCollectionTrace()
+    val dest = arrayListOf<Number?>(-1)
+    val appended: java.util.ArrayList<Number?> = trace.toCollection(destination = dest)
+    println("append=$appended:${appended === dest}:${trace.steps}")
+
+    val set = linkedSetOf<Number?>(-1)
+    val trace2 = ToCollectionTrace()
+    val gathered: java.util.LinkedHashSet<Number?> = trace2.toCollection(set)
+    println("set=$gathered:${gathered === set}:${trace2.steps}")
+
+    val untouched = emptyList<Int?>().toCollection(dest)
+    println("empty=$untouched:${untouched === dest}")
+    val singleton = listOf("x").toCollection(arrayListOf<Any>())
+    println("singleton=$singleton")
+}
+
 private fun caseIterableTraversal() {
     val nested: Iterable<Iterable<String?>> = listOf(
         emptyList(), SearchInput(listOf("first", null)), listOf("last"), emptyList()
@@ -2905,6 +2935,8 @@ fun main() {
     caseArrayMapFilterDestinations()
     println("[collection_primitive_arrays]")
     caseCollectionPrimitiveArrays()
+    println("[iterable_to_collection_destination]")
+    caseIterableToCollectionDestination()
     println("[iterable_traversal]")
     caseIterableTraversal()
     println("[mutable_collection_add_all]")

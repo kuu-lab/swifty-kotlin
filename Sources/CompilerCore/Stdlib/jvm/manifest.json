@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "commonSources": [
     "kotlin/collections/ArrayFlatten/Arrays.kt",
+    "kotlin/collections/IterableToCollection.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/collections/ArrayGetOrNull/Arrays.kt",
     "kotlin/collections/ArraySortedSet.kt",
@@ -863,6 +864,13 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableToCollection.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-to-collection-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/IterableTraversal.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-traversal.kt",
       "excludeFromStdlibBuild": true,
@@ -1582,6 +1590,12 @@
     {
       "path": "kotlin/OptIn.kt",
       "virtualPath": "<kswiftk-jvm>/opt-in.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/IgnorableReturnValue.kt",
+      "virtualPath": "<kswiftk-jvm>/ignorable-return-value.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true
     },
