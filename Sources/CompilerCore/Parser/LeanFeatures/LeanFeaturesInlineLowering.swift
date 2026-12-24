@@ -309,10 +309,6 @@ extension LeanParser {
         case write = 3
     }
 
-    private static let inlineParameterRebindingEntry = featureSymbol(
-        "kswiftk_lean_batch_inline_parameter_rebinding", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func inlineReboundSymbols(in body: [KIRInstruction]) -> Set<SymbolID>? {
         var words: [UInt64] = []
         var symbolRefCount = 0
@@ -340,12 +336,12 @@ extension LeanParser {
         }
 
         guard symbolRefCount > 0 else { return [] }
-        guard case let .success(result) = LeanBatchCall.invoke(
-            inlineParameterRebindingEntry, input: words, outputCapacity: symbolRefCount
-        ) else { return nil }
+        guard let result = runScan(InlineParameterRebindingInput(words: words)), result.valid,
+              result.symbols.count <= symbolRefCount
+        else { return nil }
 
         var rebound: Set<SymbolID> = []
-        for word in result {
+        for word in result.symbols {
             guard let rawValue = UInt32(exactly: word) else { return nil }
             rebound.insert(SymbolID(rawValue: Int32(bitPattern: rawValue)))
         }

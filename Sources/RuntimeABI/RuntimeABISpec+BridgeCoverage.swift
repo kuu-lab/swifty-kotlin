@@ -149,12 +149,12 @@ public extension RuntimeABISpec {
     ]
 
     static let dispatchBridgeFunctions: [RuntimeABIFunctionSpec] = [
-        delegateABI.th("kk_itable_lookup", "receiver ifaceSlot methodSlot"),
-        delegateABI.th("kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
-        delegateABI.th("kk_vtable_lookup", "receiver slot"),
+        delegateABI.nt("kk_itable_lookup", "receiver ifaceSlot methodSlot"),
+        delegateABI.nt("kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
+        delegateABI.nt("kk_vtable_lookup", "receiver slot"),
         // KUU-3910: guarded vtable lookup for `CoroutineDispatcher.isDispatchNeeded`
         // — native dispatcher objects have no Kotlin vtable, so they resolve the
         // source default while Kotlin dispatchers keep their vtable entry.
-        delegateABI.th("kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
+        delegateABI.nt("kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
     ]
 }

@@ -525,32 +525,19 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias EmitProjectedReceiverVariance = @convention(c) (
-        UnsafeMutableRawPointer, UnsafePointer<CChar>
-    ) -> Void
+    private static let projectedReceiverVarianceSizeBinding = ProjectedReceiverVarianceSizeScalar(resolve: resolveFeatureSymbol)
 
-    private typealias LoadProjectedReceiverVariance = @convention(c) (
-        UnsafeMutableRawPointer, EmitProjectedReceiverVariance
-    ) -> Void
-
-    private static let projectedReceiverVarianceEntry = featureSymbol(
-        "kswiftk_lean_parser_projected_receiver_variance",
-        as: LoadProjectedReceiverVariance.self
-    )
-
-    // Like bindings, both caches are process-lifetime. In particular a failed
-    // lookup or a malformed policy remains unavailable, and the borrowed C
-    // string is copied and decoded before the callback returns.
+    // Cache success or failure for the process lifetime, as with generated bindings.
     private static let cachedProjectedReceiverVariance: ProjectedReceiverVariancePolicy? = {
-        guard let load = projectedReceiverVarianceEntry else { return nil }
-        var policy: ProjectedReceiverVariancePolicy?
-        withUnsafeMutablePointer(to: &policy) { state in
-            load(state) { state, rules in
-                state.assumingMemoryBound(to: ProjectedReceiverVariancePolicy?.self).pointee =
-                    ProjectedReceiverVariancePolicy(serialized: String(cString: rules))
-            }
-        }
-        return policy
+        guard let size = projectedReceiverVarianceSizeBinding?.call(
+            ProjectedReceiverVarianceSizeInput(limit: UInt64(Int32.max))
+        ), size.count > 0, let count = Int(exactly: size.count),
+            let result = runScan(ProjectedReceiverVarianceInput(expectedCount: UInt64(count)), capacityBoost: count),
+            result.bytes.count == count
+        else { return nil }
+        let bytes = result.bytes.compactMap(UInt8.init(exactly:))
+        guard bytes.count == count, let serialized = String(bytes: bytes, encoding: .utf8) else { return nil }
+        return ProjectedReceiverVariancePolicy(serialized: serialized)
     }()
 
     static func projectedReceiverVariancePolicy() -> ProjectedReceiverVariancePolicy? {
@@ -977,26 +964,11 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ExpectActualTypeShapeMatcher = @convention(c) (
-        UnsafePointer<UInt64>?, Int
-    ) -> UInt8
-
-    private static let expectActualTypeShapeEntry = featureSymbol(
-        "kswiftk_lean_parser_match_expect_actual_type_shape", as: ExpectActualTypeShapeMatcher.self
-    )
-
     static func matchExpectActualTypeShape(words: [UInt64]) -> Bool {
-        guard let match = expectActualTypeShapeEntry else {
+        guard let result = runScan(ExpectActualTypeShapeInput(words: words)) else {
             preconditionFailure("Lean expect/actual type shape matching is unavailable")
         }
-        let result = words.withUnsafeBufferPointer { buffer in
-            match(buffer.baseAddress, buffer.count)
-        }
-        switch result {
-        case 0: return false
-        case 1: return true
-        default: preconditionFailure("Lean returned an invalid expect/actual type shape decision")
-        }
+        return result.matched
     }
 }
 
