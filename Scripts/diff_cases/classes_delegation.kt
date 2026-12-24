@@ -2714,7 +2714,35 @@ private fun caseArtifactDelegatedExtensionPropertyReadWrite() {
     println(d.read(1))
 }
 
+// KUU-2580: member-extension delegates resolve inside a generic apply receiver lambda.
+class ArtifactApplyReceiverA { var x: String = "Fail" }
+
+class ArtifactApplyReceiverC {
+    var ArtifactApplyReceiverA.y: String by ArtifactApplyReceiverA::x
+
+    fun setAndRead(a: ArtifactApplyReceiverA): String {
+        a.y = "OK"
+        return a.y
+    }
+}
+
+fun artifactApplyReceiverBox(): String {
+    val a = ArtifactApplyReceiverA()
+    ArtifactApplyReceiverC().apply {
+        a.y = "OK"
+        return a.y
+    }
+}
+
+private fun caseArtifactMemberExtensionApplyReceiver() {
+    println(artifactApplyReceiverBox())
+    println(ArtifactApplyReceiverC().setAndRead(ArtifactApplyReceiverA()))
+}
+
 fun main() {
+    println("[artifact_member_extension_apply_receiver]")
+    caseArtifactMemberExtensionApplyReceiver()
+
     println("[artifact_delegated_extension_property_read_write]")
     caseArtifactDelegatedExtensionPropertyReadWrite()
 
