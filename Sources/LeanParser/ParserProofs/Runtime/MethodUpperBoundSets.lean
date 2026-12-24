@@ -3,7 +3,7 @@ Record-shaped method upper bound set matching for the generated word binding.
 The input is the flat variable-length encoding the caller already builds:
 nPairs, pairs (2 words each), nBinders, then per binder countL, ids, countR, ids.
 -/
-import ParserProofs.MethodUpperBoundSets
+import ParserProofs.OverrideResolutionPlans
 
 namespace ParserProofs.Runtime.MethodUpperBoundSets
 

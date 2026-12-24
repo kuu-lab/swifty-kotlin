@@ -6,6 +6,49 @@ import Testing
 @Suite
 struct ExtensionCallablePropertyTests {
     @Test
+    func applicableNominalGetterWinsOverTheBareGenericReceiver() throws {
+        let ctx = makeContextFromSource("""
+        import kotlin.reflect.KClass
+        class Box<T>(val item: T)
+        val <T> T.brief: T get() = this
+        val <T> Box<T>.brief: T get() = item
+        val <T : Any> T.label: String get() = "general"
+        val <T> Box<T>.label: String get() = "nominal"
+        val <T> T.marker: String get() = "general"
+        val <T : Any> KClass<T>.marker: String get() = "class token"
+        fun token(value: KClass<String>): String = value.marker
+        fun tokenFallback(value: Int): String = value.marker
+        fun specific(box: Box<String>): String = box.brief
+        fun general(value: Int): Int = value.brief
+        fun specificBounded(box: Box<String>): String = box.label
+        fun generalBounded(value: Int): String = value.label
+        fun bad(box: Box<String>): Box<String> = box.brief
+        """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0469"], "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let types = sema.types
+        for name in ["brief", "label", "marker"] {
+            let getters = sema.bindings.extensionPropertyGetterCalls.values.compactMap { call -> TypeID? in
+                guard let property = sema.symbols.parentSymbol(for: call.chosenCallee),
+                      sema.symbols.symbol(property)?.name == ctx.interner.intern(name)
+                else { return nil }
+                return sema.symbols.extensionPropertyReceiverType(for: property)
+            }
+            #expect(getters.contains { receiver in
+                if case .typeParam = types.kind(of: receiver) { return true }
+                return false
+            })
+            #expect(getters.contains { receiver in
+                switch types.kind(of: receiver) {
+                case .classType, .kClassType: return true
+                default: return false
+                }
+            })
+        }
+    }
+
+    @Test
     func interfaceMemberExtensionPropertyResolvesFromImplicitDispatchReceiver() throws {
         let ctx = try kirContext(from: """
         interface I { val Int.x: String }

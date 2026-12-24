@@ -1,0 +1,16 @@
+//@ file SignedArrayFoldIndexed Byte Short Int Long Float Double Boolean Char
+//@ header
+@file:kotlin.jvm.JvmName("ArraysKt")
+
+package kotlin.collections
+
+//@ body
+public inline fun <R> {{T}}Array.foldIndexed(initial: R, operation: (index: Int, acc: R, {{T}}) -> R): R {
+    var acc = initial
+    var i = 0
+    while (i < this.size) {
+        acc = operation(i, acc, this[i])
+        i++
+    }
+    return acc
+}
