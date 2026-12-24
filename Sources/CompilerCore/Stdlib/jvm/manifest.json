@@ -1538,9 +1538,9 @@
       "runtimeFacade": "kotlin/collections/UCollectionsKt"
     },
     {
-      "path": "declarations/Comparator.kt",
+      "path": "kotlin/TypeAliases.kt",
       "virtualPath": "<kswiftk-jvm>/comparator.kt",
-      "excludeFromStdlibBuild": false,
+      "excludeFromStdlibBuild": true,
       "onlyForStdlibBuild": false
     },
     {
