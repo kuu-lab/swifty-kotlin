@@ -1,7 +1,7 @@
 import RuntimeABI
 
 extension CallTypeChecker {
-    /// Source-backed List and nominal Set callbacks need ordinary applicability checks for
+    /// Source-backed List/Set callbacks and Sequence.forEach need ordinary applicability checks for
     /// non-lambda arguments and unusual arities. Keep lambda contextual
     /// inference and the stdlib-free compatibility path separate.
     func requiresDeclaredCollectionCallbackShape(
@@ -14,20 +14,32 @@ extension CallTypeChecker {
         let interner = ctx.interner
         let names = KnownCompilerNames(interner: interner)
         guard name == names.count || name == names.forEach else { return false }
-        let isNominalSet: Bool = {
-            guard let (classType, symbol) = resolveClassTypeSymbol(
-                sema.types.makeNonNullable(receiverType), sema: sema
-            ) else { return false }
-            return classType.args.count == 1 && symbol.fqName == names.kotlinCollectionsSetFQName
-        }()
+        let nominalReceiver = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)
+        let hasSingleElement = nominalReceiver?.classType.args.count == 1
+        let isNominalSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
+        let isNominalSequenceForEach = name == names.forEach && hasSingleElement
+            && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
-            || isNominalSet
+            || isNominalSet || isNominalSequenceForEach
         else { return false }
         if name == names.count, args.isEmpty { return false }
         if args.count == 1,
            ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
         {
             return false
+        }
+        if isNominalSequenceForEach {
+            return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+                guard sema.symbols.isSourceBackedSymbol(candidate),
+                      !sema.symbols.isSyntheticStubSymbol(candidate),
+                      let signature = sema.symbols.functionSignature(for: candidate),
+                      let receiver = signature.receiverType,
+                      resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                      signature.parameterTypes.count == 1,
+                      case .functionType = sema.types.kind(of: signature.parameterTypes[0])
+                else { return false }
+                return true
+            }
         }
         return sema.symbols.lookupAll(fqName: [
             interner.intern("kotlin"), interner.intern("collections"), name,
