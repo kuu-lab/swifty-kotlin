@@ -171,6 +171,28 @@ struct RuntimePrimitiveArrayElementTests {
         )
     }
 
+    @Test
+    func primitiveArrayListConversionsCopyStorage() throws {
+        let conversions: [(Int) -> Int] = [
+            kk_intArray_toList, kk_longArray_toList, kk_byteArray_toList,
+            kk_shortArray_toList, kk_uIntArray_toList, kk_uLongArray_toList,
+            kk_doubleArray_toList, kk_floatArray_toList, kk_booleanArray_toList,
+            kk_charArray_toList, kk_uByteArray_toList, kk_uShortArray_toList,
+        ]
+        let array = RuntimeArrayBox(length: 2)
+        let raw = registerRuntimeObject(array)
+        let empty = registerRuntimeObject(RuntimeArrayBox(length: 0))
+        for convert in conversions {
+            array.elements = [0, 1]
+            let list = try #require(runtimeListBox(from: convert(raw)))
+            let copiedElements = list.elements
+            #expect(copiedElements.count == 2)
+            array.elements[1] = 0
+            #expect(list.elements == copiedElements)
+            #expect(runtimeListBox(from: convert(empty))?.elements == [])
+        }
+    }
+
     // MARK: - Long elements
 
     @Test

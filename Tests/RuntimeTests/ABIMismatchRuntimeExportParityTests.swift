@@ -156,6 +156,33 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testPrimitiveArrayListCopiesHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_intArray_toList", "__kk_longArray_toList", "__kk_byteArray_toList",
+            "__kk_shortArray_toList", "__kk_uIntArray_toList", "__kk_uLongArray_toList",
+            "__kk_doubleArray_toList", "__kk_floatArray_toList", "__kk_booleanArray_toList",
+            "__kk_charArray_toList", "__kk_uByteArray_toList", "__kk_uShortArray_toList",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameters.map(\.type) == [.intptr])
+            #expect(spec.returnType == .intptr)
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        // Checked access and allocation retain their actual exception channels.
+        for name in ["kk_array_new_checked", "kk_array_get", "kk_array_set", "__kk_list_get"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            let specHasThrownResult = spec.parameters.contains(where: \.isThrownResult)
+            #expect(specHasThrownResult)
+        }
+    }
+
+    @Test
     func testSchedulerClockUsesWordABI() throws {
         for name in [RuntimeABISpec.testScopeCurrentTimeSpec, RuntimeABISpec.testSchedulerCurrentTimeSpec] {
             let spec = try name.requireRegistration()
