@@ -387,8 +387,6 @@ extension JVMBackendTests {
         "inheritedOnlyGenericDefaultReferenceAdapters",
         "boundedNestedGenericOverloads",
         "callableReferenceCallByExtensionContracts",
-        "reifiedCapturedCollectionChecks",
-        "arrayConstructorInlineAndReifiedContracts",
         "collectionMutableTypeChecksAndRegexGroups",
         "reflectionOverloadedDefaultsAndInheritedContracts",
         "sequenceIndependentIterators",
