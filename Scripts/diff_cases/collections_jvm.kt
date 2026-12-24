@@ -299,6 +299,34 @@ private fun casePrimitiveArrayToMutableList() {
     println(optional?.size == 1)
 }
 
+private fun escapeArrayAssociateWithDestination(values: Array<Int>, destination: MutableMap<Int, Int>): Int {
+    values.associateWithTo(destination = destination) { if (it > 0) return it; it * 2 }
+    return -1
+}
+
+private fun caseArrayAssociateWithDestination() {
+    val values: Array<out String?> = arrayOf("a", null, "a", "long")
+    val destination = linkedMapOf<Any?, Any?>("seed" to 99)
+    val trace = mutableListOf<String?>()
+    val result = values.associateWithTo(destination = destination, valueSelector = {
+        trace.add(it)
+        if (it == null) null else trace.size
+    })
+    println("${result === destination}:$destination:$trace")
+    println(emptyArray<String>().associateWithTo(destination) { error("unexpected") } === destination)
+    val mutable = arrayOf(1, 2, 3)
+    val target = linkedMapOf<Int, Int>()
+    println(mutable.associateWithTo(target) { if (it == 1) mutable[1] = 9; it * 2 })
+    val stop = linkedMapOf<String?, Int>()
+    trace.clear()
+    try {
+        values.associateWithTo(stop) { trace.add(it); if (it == null) error("stop"); 1 }
+    } catch (e: IllegalStateException) { println("$stop:$trace:${e.message}") }
+    val escaped = linkedMapOf<Int, Int>()
+    println(escapeArrayAssociateWithDestination(arrayOf(-1, 4, 8), escaped))
+    println(escaped)
+}
+
 private fun case_list_associate_with() {
     // Basic associateWith on list of integers
     val numbers = listOf(1, 2, 3, 4, 5)
@@ -3126,6 +3154,8 @@ fun main() {
     case_list_associate()
     println("[list_associate_by]")
     case_list_associate_by()
+    println("[array_associate_with_destination]")
+    caseArrayAssociateWithDestination()
     println("[list_associate_with]")
     case_list_associate_with()
     println("[array_forward_reductions]")

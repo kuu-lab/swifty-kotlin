@@ -32,6 +32,7 @@
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
+    "kotlin/collections/ArrayAssociateWithDestination.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
     "kotlin/collections/MapNullableMapping/Maps.kt",
     "kotlin/collections/MapCount/Maps.kt",
@@ -1266,6 +1267,14 @@
     {
       "path": "kotlin/collections/ArrayForEachIndexed.kt",
       "virtualPath": "<kswiftk-jvm>/array-for-each-indexed-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/collections/ArrayAssociateWithDestination.kt",
+      "virtualPath": "<kswiftk-jvm>/array-associate-with-destination-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
