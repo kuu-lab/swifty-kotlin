@@ -122,6 +122,10 @@ existing backend markers, and merge the case into its domain once the separate
 contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
+- `reified_captured_collection_checks_jvm.kt` and
+  `array_constructor_reified_contracts_jvm.kt` retain original source and
+  output files (only JVM diff markers added), because Swift ABI/official-runtime
+  tests compile these fixtures as exact single or split consumer inputs.
 - `collections_class_runtime_parity_jvm.kt` and
   `stdlib_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
   coverage with official and self-hosted runtimes. Inlined grouping
@@ -141,6 +145,9 @@ inputs into executable suites.
 - `data_objects_package_jvm.kt` uses the original package demo and adjacent
   M22 oracle, because the data-object hash output depends on its fully
   qualified class name. A default-package domain would change the contract.
+- `char_property_dispatch_standalone_class_jvm.kt` keeps the Char property-value
+  invocation and implicit receiver tests isolated from the user-declared
+  Char.code() and zero-argument Int.invoke() extensions in the language suite.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
 - `coroutines_flow_builder_inference.kt` is the exact shared source for Sema
@@ -166,3 +173,7 @@ inputs into executable suites.
 - `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
   adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
   would change the candidate scope for other ordinary bulk-operation cases.
+- `value_classes_runtime_parity_jvm.kt` groups strict owned/official JVM
+  value-class carrier and constructor cases with observed generated simple
+  names (Box, Text, V, Wide). Keep the official-only declaration route and
+  separate observed names rather than silently changing expected output.

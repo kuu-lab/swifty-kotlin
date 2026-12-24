@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve strict JVM class output and both runtime pairings.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import kotlin.reflect.KProperty
+
 private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) {
     val text = item.toString()
     results.add(text)
@@ -134,7 +136,24 @@ private fun caseEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum() {
     observeEnumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum(BoundEnumStage.values()[1].name)
 }
 
+class OwnedLazyProvider {
+    operator fun provideDelegate(thisRef: Any?, property: KProperty<*>): Lazy<Int> {
+        println(property.name); return lazy { println("initialize"); 42 }
+    }
+}
+// Mark before the original top-level provideDelegate side effect.
+private fun ownedLazyDelegateCaseLabel(): Int { println("[owned_m10_provide_delegate_returning_lazy_receives_property_token]"); return 0 }
+private val ownedLazyDelegateCaseStart: Int = ownedLazyDelegateCaseLabel()
+val top: Int by OwnedLazyProvider()
+class OwnedLazyProviderBox { val number: Int by OwnedLazyProvider() }
+private fun caseOwnedM10ProvideDelegateReturningLazyReceivesPropertyToken() {
+    println(top); println(top)
+    val box = OwnedLazyProviderBox(); println(box.number); println(box.number)
+    val local: Int by OwnedLazyProvider(); println(local); println(local)
+}
+
 fun main() {
+    caseOwnedM10ProvideDelegateReturningLazyReceivesPropertyToken()
     println("[any_identity]")
     caseAnyIdentity()
     println("[enum_entries_find]")

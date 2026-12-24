@@ -26,6 +26,10 @@ extension JVMFunctionBuilder {
         if isCompilerDefinedBooleanNot(symbolID, args: args) {
             return try emitBooleanNot(receiver)
         }
+        if args.isEmpty, signature.parameterTypes.isEmpty,
+           sema.symbols.externalLinkName(for: symbolID) == "kk_op_inv" {
+            return try emitIntegralInverse(receiver, type: program.type(signature.returnType))
+        }
         guard let op = Self.scalarBinaryOperations[context.interner.resolve(symbol.name)],
               signature.parameterTypes.count == 1, args.count == 1, !args[0].isSpread
         else { return nil }
@@ -43,6 +47,13 @@ extension JVMFunctionBuilder {
         let operand = try convert(receiver, to: .boolean)
         let result = try value(.boolean)
         instructions.append(.unary(.not, operand, result))
+        return JVMIntrinsicResult(value: result)
+    }
+
+    private func emitIntegralInverse(_ receiver: JVMValue, type: JVMValueType) throws -> JVMIntrinsicResult {
+        let source = try convert(receiver, to: type), result = try value(type)
+        let bits = try constant(type.width == 2 ? .long(-1) : .int(-1), type)
+        instructions.append(.binary(.bitwiseXor, source, bits, result))
         return JVMIntrinsicResult(value: result)
     }
 
@@ -192,9 +203,7 @@ extension JVMFunctionBuilder {
                 return JVMIntrinsicResult(value: try jdkCall(owner, unsigned ? "compareUnsigned" : "compare", [parameter, parameter], .int, arguments: [convert(source, to: type), convert(argument, to: type)]))
             }
             if name == "inv", args.isEmpty {
-                let source = try convert(requireValue(receiver), to: sourceType), result = try value(sourceType)
-                let bits = try constant(sourceType.width == 2 ? .long(-1) : .int(-1), sourceType)
-                instructions.append(.binary(.bitwiseXor, source, bits, result)); return JVMIntrinsicResult(value: result)
+                return try emitIntegralInverse(requireValue(receiver), type: sourceType)
             }
             if let op = Self.scalarBinaryOperations[name], args.count == 1 {
                 let resultType: JVMValueType

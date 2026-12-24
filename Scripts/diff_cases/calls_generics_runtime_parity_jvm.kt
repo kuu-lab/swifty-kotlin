@@ -163,6 +163,24 @@ private fun caseImportedSingletonReceivers() {
     println(Initializer.initial)
 }
 
+typealias Count = Int
+typealias Numbers<T> = List<T>
+var ownedAliasTop: Count = 2
+class Box(var value: Count) { fun add(n: Count): Count = value + n }
+fun twice(n: Count): Count = n * 2
+private fun caseOwnedM11AliasesAndCallableReflection() {
+    println(Box::class.simpleName); println(Box::class.qualifiedName)
+    val b = Box(20); println(b::class.isInstance(b))
+    val f = ::twice; println(f.name); println(f(21)); println(f.call(3))
+    val bound = b::add; println(bound(4)); println(bound.parameters.size)
+    val p = Box::value; println(p.name); println(p.get(b)); p.set(b, 30)
+    val bp = b::value; println(bp.get()); bp.set(40); println(b.value)
+    val t = ::ownedAliasTop; println(t.get()); t.set(5); println(ownedAliasTop)
+    val ctor = ::Box; println(ctor(7).value)
+    val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
+    println(Int::class.simpleName); println(Box::class.java.name)
+}
+
 fun sequence(block: () -> Int): Int = block()
 fun iterator(block: () -> Int): Int = block()
 private fun caseOwnedM21UserFunctionsShadowBuilderNames() { println(sequence { 42 }); println(iterator { 43 }) }
@@ -200,6 +218,8 @@ fun main() {
     caseKClassNonNullUpperBound()
     println("[imported_singleton_receivers]")
     caseImportedSingletonReceivers()
+    println("[owned_m11_aliases_and_callable_reflection]")
+    caseOwnedM11AliasesAndCallableReflection()
     println("[owned_m21_user_functions_shadow_builder_names]")
     caseOwnedM21UserFunctionsShadowBuilderNames()
     println("[owned_m10_lateinit_fields_locals_and_initialization_query]")
