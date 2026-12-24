@@ -27,27 +27,31 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        let experimentalTimeSymbol = ensureAnnotationClassSymbol(
-            named: "ExperimentalTime",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        ensureExperimentalTimeRequiresOptInMarker(
-            experimentalTimeSymbol,
-            symbols: symbols
-        )
-        let experimentalTimeType = types.make(.classType(ClassType(
-            classSymbol: experimentalTimeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        registerSyntheticExperimentalTimeConstructor(
-            ownerSymbol: experimentalTimeSymbol,
-            ownerType: experimentalTimeType,
-            symbols: symbols,
-            interner: interner
-        )
+        // Source metadata and the ordinary annotation constructor take precedence.
+        // The synthetic form remains exclusively for declaration-free consumers.
+        if !bundledIndex.containsNominal(fqName: kotlinTimePkg + [interner.intern("ExperimentalTime")]) {
+            let experimentalTimeSymbol = ensureAnnotationClassSymbol(
+                named: "ExperimentalTime",
+                in: kotlinTimePkg,
+                symbols: symbols,
+                interner: interner
+            )
+            ensureExperimentalTimeRequiresOptInMarker(
+                experimentalTimeSymbol,
+                symbols: symbols
+            )
+            let experimentalTimeType = types.make(.classType(ClassType(
+                classSymbol: experimentalTimeSymbol,
+                args: [],
+                nullability: .nonNull
+            )))
+            registerSyntheticExperimentalTimeConstructor(
+                ownerSymbol: experimentalTimeSymbol,
+                ownerType: experimentalTimeType,
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         let instantSymbol = ensureClassSymbol(
             named: "Instant",
