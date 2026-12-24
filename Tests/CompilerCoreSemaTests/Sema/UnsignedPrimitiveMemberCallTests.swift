@@ -656,4 +656,49 @@ struct UnsignedPrimitiveMemberCallTests {
             )
         }
     }
+
+    @Test(arguments: [false, true])
+    func implicitULongToUIntUsesBundledDeclarationWhenPresent(bundled: Bool) throws {
+        let usage = "fun ULong.narrow(): UInt = toUInt()"
+        try withTemporaryFile(contents: usage) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let bridgePath = "__bundled_native/UnsignedConversions.kt"
+            if bundled {
+                let sources = try BundledStdlib.collectBundledStdlibSources()
+                for name in ["__bundled_kotlin/internal/Annotations.kt", bridgePath] {
+                    let declaration = try #require(sources.first { $0.path == name })
+                    _ = ctx.sourceManager.addFile(
+                        path: declaration.path,
+                        contents: declaration.contents,
+                        origin: .bundledStdlib
+                    )
+                }
+            }
+
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError)
+            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let id = try #require(firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
+                if case .call = expr { return true }
+                return false
+            })
+            let binding = try #require(sema.bindings.callBindings[id])
+            let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: selected.id))
+            #expect(signature.receiverType == sema.types.ulongType)
+            #expect(signature.returnType == sema.types.uintType)
+            #expect(selected.flags.contains(.synthetic) != bundled)
+            let matchingOverloads = sema.symbols.lookupAll(fqName: selected.fqName).filter { id in
+                guard let signature = sema.symbols.functionSignature(for: id) else { return false }
+                return signature.receiverType == sema.types.ulongType && signature.parameterTypes.isEmpty
+            }
+            #expect(matchingOverloads == [selected.id])
+            let declarationPath = selected.declSite.map { ctx.sourceManager.path(of: $0.start.file) }
+            #expect(declarationPath == (bundled ? bridgePath : nil))
+            let owners = ["kotlin", "ULong"].map(ctx.interner.intern)
+            #expect(sema.bundledIndex.contains(owner: owners, name: ctx.interner.intern("toUInt"), arity: 0) == bundled)
+        }
+    }
 }
