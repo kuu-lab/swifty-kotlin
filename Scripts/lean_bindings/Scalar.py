@@ -28,6 +28,18 @@ SENTINEL = {
 # Preserve the prototype and failure value of migrated external C entry points.
 # These widths are distinct from the generated packed carrier (which reserves .max).
 LEGACY_SCALAR_EXPORTS = {
+    "ParserProofs.Runtime.KlibConstructorArgumentStorage.run": (
+        "kswiftk_lean_parser_klib_external_constructor_argument_storage",
+        (("hasCurrent", "Bool"), ("hasPre240", "Bool")),
+        ("storage", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.CollectionLiteralOfInvalidSite.run": (
+        "kswiftk_lean_parser_collection_literal_of_invalid_site",
+        (("isCompanionMember", "Bool"),),
+        ("invalid", "Bool"),
+        "uint8_t", "UINT8_MAX",
+    ),
     "ParserProofs.Runtime.JVMImplicitReceiverPlan.run": (
         "kswiftk_lean_jvm_implicit_receiver_plan",
         (("memberExtension", "Bool"),),
@@ -71,69 +83,12 @@ LEGACY_SCALAR_EXPORTS = {
         ("dispatch", "UInt8"),
         "int32_t", "-1",
     ),
-    "ParserProofs.Runtime.ParserTypeRefArgumentStep.run": (
-        "kswiftk_lean_parser_type_ref_argument_step",
-        (("phase", "UInt8"), ("kind", "UInt8")),
-        ("action", "UInt8"),
-        "int32_t", "-1",
-    ),
-    "ParserProofs.Runtime.LSPReferenceSymbol.run": (
-        "kswiftk_lean_lsp_reference_symbol",
-        (("identifier", "UInt8"), ("call", "UInt8"), ("callableTarget", "UInt8"), ("callableValue", "UInt8")),
-        ("source", "UInt8"),
-        "uint8_t", "UINT8_MAX",
-    ),
-    "ParserProofs.Runtime.CallableConflictFFI.run": (
-        "kswiftk_lean_parser_callable_conflict_comparison",
-        (("incoming", "UInt8"), ("existing", "UInt8"), ("context", "UInt8")),
-        ("comparison", "UInt8"),
-        "uint8_t", "UINT8_MAX",
-    ),
-    "ParserProofs.Runtime.WhenCoverageInputActions.run": (
-        "kswiftk_lean_parser_when_coverage_input_selection",
-        (
-            ("conditionKind", "UInt8"), ("conditionValue", "UInt8"), ("conditionTypeIsBoolean", "UInt8"),
-            ("checksSubject", "UInt8"), ("hasTargetType", "UInt8"), ("isNegated", "UInt8"),
-            ("isGuarded", "UInt8"),
-        ),
-        ("actions", "UInt8"),
-        "int32_t", "-1",
-    ),
-    "ParserProofs.Runtime.MemberTransformInferenceFFI.run": (
-        "kswiftk_lean_member_transform_inference",
-        (
-            ("operation", "UInt8"), ("expectedUseful", "UInt8"), ("expectedSequence", "UInt8"),
-            ("iterableAvailable", "UInt8"), ("sequenceAvailable", "UInt8"), ("isFallback", "UInt8"),
-            ("emittedError", "UInt8"),
-        ),
-        ("decision", "UInt32"),
-        "uint32_t", "UINT32_MAX",
-    ),
-    "ParserProofs.Runtime.LexerUnicodeEscape.run": (
-        "kswiftk_lean_parser_scan_unicode_escape",
-        (
-            ("count", "UInt8"), ("first", "UInt8"), ("second", "UInt8"),
-            ("third", "UInt8"), ("fourth", "UInt8"), ("fifth", "UInt8"),
-        ),
-        ("encoded", "UInt32"),
-        "uint64_t", "UINT64_MAX",
-    ),
-    "ParserProofs.Runtime.LexerUTF8Scalar.run": (
-        "kswiftk_lean_parser_scan_utf8_scalar",
-        (
-            ("count", "UInt8"), ("first", "UInt8"), ("second", "UInt8"),
-            ("third", "UInt8"), ("fourth", "UInt8"), ("fifth", "UInt8"),
-        ),
-        ("encoded", "UInt32"),
-        "uint64_t", "UINT64_MAX",
-    ),
 }
 
 
 LEGACY_SCALAR_RETURN_TYPES = {
     "uint8_t": (8, "UINT8_MAX"),
     "uint32_t": (32, "UINT32_MAX"),
-    "uint64_t": (64, "UINT64_MAX"),
     "int32_t": (31, "INT32_MAX"),
 }
 

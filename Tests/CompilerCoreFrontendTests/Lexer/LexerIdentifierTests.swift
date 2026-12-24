@@ -106,8 +106,7 @@ struct LexerIdentifierClassificationTests {
     }
 }
 
-@Suite
-struct LexerIdentifierLeanParityTests {
+extension LexerIdentifierClassificationTests {
 
     @Test
     func preservesDiagnosticsAndUTF8ByteBoundaries() throws {

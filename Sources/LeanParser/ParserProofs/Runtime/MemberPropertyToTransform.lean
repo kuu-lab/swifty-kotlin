@@ -87,14 +87,9 @@ end ParserProofs.Runtime.MemberSiteModifiers
 end
 
 section
-namespace ParserProofs.Runtime.MemberTransformInferenceFFI
+namespace ParserProofs.Runtime.MemberTransformInferencePlan
 
 open ParserProofs.MemberTransformInference
-
-@[export kswiftk_lean_member_transform_inference_compute]
-def compute (operation expectedUseful expectedSequence iterableAvailable sequenceAvailable isFallback emittedError : UInt8) : UInt32 :=
-  decide operation.toNat (expectedUseful != 0) (expectedSequence != 0) (iterableAvailable != 0)
-    (sequenceAvailable != 0) (isFallback != 0) (emittedError != 0)
 
 structure Input where
   operation : UInt8
@@ -106,12 +101,13 @@ structure Input where
   emittedError : UInt8
 
 structure Result where
-  decision : UInt32
+  packedPlan : UInt32
 
--- @describe scalar ParserProofs.Runtime.MemberTransformInferenceFFI.run
+-- @describe scalar ParserProofs.Runtime.MemberTransformInferencePlan.run
 def run (input : Input) : Result :=
-  ⟨compute input.operation input.expectedUseful input.expectedSequence input.iterableAvailable
-    input.sequenceAvailable input.isFallback input.emittedError⟩
+  ⟨decide input.operation.toNat (input.expectedUseful != 0) (input.expectedSequence != 0)
+    (input.iterableAvailable != 0) (input.sequenceAvailable != 0) (input.isFallback != 0)
+    (input.emittedError != 0)⟩
 
-end ParserProofs.Runtime.MemberTransformInferenceFFI
+end ParserProofs.Runtime.MemberTransformInferencePlan
 end
