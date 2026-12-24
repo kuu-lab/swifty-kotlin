@@ -42,6 +42,7 @@ extension CallTypeChecker {
         case .java:
             return nil
         case .javaClass:
+            guard !ast.arena.isExplicitCall(id) else { return nil }
             let javaTypeArgument = javaClassTypeArgument(
                 from: classRefTargetType,
                 sema: sema,
@@ -128,6 +129,7 @@ extension CallTypeChecker {
         case .java:
             return nil
         case .javaClass:
+            guard !ctx.ast.arena.isExplicitCall(id) else { return nil }
             return bindKClassJavaClassPropertyAccess(
                 id,
                 typeArgument: kClassArgumentType,
