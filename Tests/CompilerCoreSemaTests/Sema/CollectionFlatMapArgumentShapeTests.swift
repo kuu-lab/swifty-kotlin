@@ -81,4 +81,42 @@ struct CollectionFlatMapArgumentShapeTests {
         let returnOwner = try #require(resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol)
         #expect(returnOwner.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
     }
+
+    @Test(arguments: ["List", "Set"], ["Iterable", "List"])
+    func rejectsInapplicableIterableReturningFunctionValues(receiver: String, returned: String) throws {
+        for transform in ["(String)->\(returned)<Int>", "(Int)->\(returned)<Int>?"] {
+            _ = try semaContext(from: """
+                fun invalid(xs: \(receiver)<Int>, f:\(transform)) = xs.flatMap(f)
+                """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        }
+    }
+
+    @Test(arguments: ["Iterable", "List"])
+    func typedFlattenableValuesPreserveSourceAndLexicalSelection(returned: String) throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun List<Int>.flatMap(f:(String)->\(returned)<Int>): String = "list:" + f("abc").toList().size
+            fun Set<Int>.flatMap(f:(String)->\(returned)<Int>): String = "set:" + f("abc").toList().size
+            fun a(xs:List<Int>, f:(Int)->\(returned)<Int>): List<Int> = xs.flatMap(f)
+            fun b(xs:Set<Int>, f:(Int)->\(returned)<Int>): List<Int> = xs.flatMap(f)
+            fun c(xs:List<Int>, f:(String)->\(returned)<Int>): String = xs.flatMap(f)
+            fun d(xs:Set<Int>, f:(String)->\(returned)<Int>): String = xs.flatMap(f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == "flatMap"
+        }
+        var names: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(names.sorted() == [
+            "kotlin.collections.flatMap", "kotlin.collections.flatMap",
+            "probe.flatMap", "probe.flatMap",
+        ])
+    }
 }
