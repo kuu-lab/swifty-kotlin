@@ -68,6 +68,16 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
+        let index = BundledSyntheticStubRegistration.bundledIndex
+        let byteArrayOwner = [interner.intern("kotlin"), interner.intern("ByteArray")]
+        // Source extensions are indexed by receiver; imported metadata can
+        // also identify the declaration by its package. Keep the synthetic
+        // compatibility row only when that declaration is genuinely absent.
+        func hasDeclaredAccessor(_ name: String, arity: Int) -> Bool {
+            let member = interner.intern(name)
+            return index.contains(ownerFQName: byteArrayOwner, name: member, arity: arity)
+                || index.contains(ownerFQName: nativePkg, name: member, arity: arity)
+        }
         let byteArrayType = syntheticClassType(
             packagePath: ["kotlin"],
             name: "ByteArray",
@@ -89,7 +99,7 @@ extension DataFlowSemaPhase {
             ("getFloatAt", types.floatType, "kk_native_byteArray_getFloatAt", experimentalNativeApiAnnotations()),
             ("getDoubleAt", types.doubleType, "kk_native_byteArray_getDoubleAt", experimentalNativeApiAnnotations()),
         ]
-        for accessor in accessors {
+        for accessor in accessors where !hasDeclaredAccessor(accessor.name, arity: 1) {
             registerSyntheticNativeTopLevelFunction(
                 named: accessor.name,
                 packageFQName: nativePkg,
@@ -116,7 +126,7 @@ extension DataFlowSemaPhase {
             ("setFloatAt", types.floatType, "kk_native_byteArray_setFloatAt", experimentalNativeApiAnnotations()),
             ("setDoubleAt", types.doubleType, "kk_native_byteArray_setDoubleAt", experimentalNativeApiAnnotations()),
         ]
-        for setter in setters {
+        for setter in setters where !hasDeclaredAccessor(setter.name, arity: 2) {
             registerSyntheticNativeTopLevelFunction(
                 named: setter.name,
                 packageFQName: nativePkg,
