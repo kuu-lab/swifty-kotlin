@@ -1336,6 +1336,40 @@ private fun reportFixedArrayViewRemoveOrNull(list: MutableList<String>) {
     }
 }
 
+private open class SharedSortKey(val rank: Int) : Comparable<SharedSortKey> {
+    override fun compareTo(other: SharedSortKey): Int = rank.compareTo(other.rank)
+}
+private class SharedSortChild(rank: Int) : SharedSortKey(rank)
+private fun caseSharedArraySortedBy() {
+    val original = arrayOf("bb", null, "a", "cc", "d")
+    var calls = 0
+    val captured = 7
+    val sorted = original.sortedBy { value ->
+        calls += 1
+        if (value == null) null else SharedSortChild(value.length + captured)
+    }
+    println(sorted)
+    println(original.toList())
+    println(calls > 0)
+    var thrown = false
+    try { arrayOf("a", "stop").sortedBy { if (it == "stop") throw IllegalStateException("stop"); it.length } }
+    catch (e: IllegalStateException) { thrown = e.message == "stop" }
+    println(thrown)
+    val larger = Array(24) { "x".repeat(it % 4) + ":$it" }
+    val large = larger.sortedBy { it.substringBefore(":").length + captured }
+    println(large)
+    val mutable = sorted as MutableList<String?>
+    mutable[0] = "changed"
+    println(sorted)
+    try {
+        mutable.add("extra")
+        println("unexpected")
+    } catch (e: UnsupportedOperationException) {
+        println("fixed")
+    }
+    println(original.toList())
+}
+
 private fun caseFixedSizeObjectArrayView() {
     val backing = arrayOf("x", "y")
     val list = backing.asList() as MutableList<String>
@@ -6541,6 +6575,8 @@ fun main() {
     caseAsListViewsStorageWhileToMutableListCopiesIt()
     println("[fixed_size_object_array_view]")
     caseFixedSizeObjectArrayView()
+    println("[shared_array_sorted_by]")
+    caseSharedArraySortedBy()
     println("[portable_array_flat_map]")
     casePortableArrayFlatMap()
     println("[unsigned_array_take_count]")

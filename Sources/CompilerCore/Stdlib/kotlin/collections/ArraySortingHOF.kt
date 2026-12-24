@@ -36,12 +36,6 @@ public fun <T> Array<out T>.sortedWith(comparator: Comparator<in T>): List<T> {
     return result
 }
 
-public fun <T, R : Comparable<R>> Array<out T>.sortedBy(selector: (T) -> R?): List<T> {
-    val result = this.toList().toMutableList()
-    result.stableSortBySelector(selector, false)
-    return result
-}
-
 public inline fun <T, R : Comparable<R>> Array<out T>.sortedByDescending(
     crossinline selector: (T) -> R?
 ): List<T> {

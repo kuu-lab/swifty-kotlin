@@ -2611,7 +2611,30 @@ class ObservedEmptinessCollection(private val empty: Boolean) : Collection<Int> 
     override fun iterator(): Iterator<Int> = throw IllegalStateException("iterator must not run")
 }
 
+private fun caseSharedArraySortedByJvm() {
+    val original = arrayOf("aa", null, "b", "cc", "d")
+    val visits = mutableListOf<String?>()
+    val sorted = original.sortedBy { value ->
+        visits.add(value)
+        value?.length
+    }
+    println(sorted)
+    println(visits)
+    println(original.toList())
+    val mutable = sorted as MutableList<String?>
+    mutable[0] = "changed"
+    println(sorted)
+    try {
+        mutable.add("extra")
+        println("unexpected")
+    } catch (e: UnsupportedOperationException) {
+        println("fixed")
+    }
+}
+
 fun main() {
+    println("[shared_array_sorted_by_jvm]")
+    caseSharedArraySortedByJvm()
     println("[iterable_search]")
     caseIterableSearch()
     println("[collection_nullable_ends]")
