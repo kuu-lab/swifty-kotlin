@@ -86,6 +86,20 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testPinnedHandleLifecycleHasNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["kk_pin_object", "kk_pinned_get", "kk_unpin_object"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testRuntimeExportSignaturesMatchRuntimeABISpec() throws {
         let specsByName = Dictionary(uniqueKeysWithValues: RuntimeABISpec.allFunctions.map { ($0.name, $0) })
         for exported in try runtimeExportedABIs() {
