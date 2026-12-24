@@ -1728,6 +1728,12 @@ private fun caseMigratedPrelinkedDefaults() {
     println(ctx.minusKey(ContinuationInterceptor) === EmptyCoroutineContext)
 }
 
+private fun readonlyVarargArrayTransforms(vararg values: String) {
+    println(values.mapIndexed { index, text -> "$index:$text" })
+    println(values.filterIndexed { index, text -> index != 0 && text.startsWith("pre") })
+    println(values.filterNot { it == "present" })
+}
+
 fun main() {
     println("[migrated_generic_bound_checkcast]")
     caseMigratedGenericBoundCheckcast()
@@ -1751,6 +1757,8 @@ fun main() {
     caseDirectImportsCallSingletonExtensionGetters()
     println("[DirectImportsKeepSingletonReceiverInOtherReceiverScopes]")
     caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes()
+    println("[readonly_vararg_array_transforms]")
+    readonlyVarargArrayTransforms("present", "other", "present", "prefix")
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
     println("[function_typed_property_unit_return]")
