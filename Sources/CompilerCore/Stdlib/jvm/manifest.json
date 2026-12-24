@@ -1233,6 +1233,12 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/sequences/SequenceWindows.kt",
+      "virtualPath": "<kswiftk-jvm>/jvm-sequence-windows.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "kotlin/sequences/SequenceElementAccess.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-shared-access.kt",
       "excludeFromStdlibBuild": true,
