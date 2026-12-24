@@ -62,12 +62,14 @@ struct FrontendPhasesTests {
     @Test
     func testLoadSourcesSkipsDuplicatePaths() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path, path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path, path], includeStdlib: false)
             #expect(throws: Never.self) { try LoadSourcesPhase().run(ctx) }
             // File should be loaded only once — verify by loading a single file and comparing
-            let singleCtx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let singleCtx = makeCompilationContext(inputs: [path], includeStdlib: false)
             #expect(throws: Never.self) { try LoadSourcesPhase().run(singleCtx) }
-            #expect(ctx.sourceManager.fileIDs().count == singleCtx.sourceManager.fileIDs().count, "Duplicate paths should be loaded only once (+ bundled stdlib)")
+            #expect(ctx.sourceManager.fileIDs().count == singleCtx.sourceManager.fileIDs().count, "Duplicate paths should be loaded only once")
+            #expect(ctx.sourceManager.fileIDs().count == 1)
+            #expect(ctx.sourceManager.fileID(forPath: path) != nil)
         }
     }
 

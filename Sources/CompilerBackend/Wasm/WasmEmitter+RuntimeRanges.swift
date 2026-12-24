@@ -16,8 +16,26 @@ extension WasmRuntimeHelpers {
         emitLast: (inout WasmCode) -> Void,
         emitStep: (inout WasmCode) -> Void
     ) {
+        emitRangeBoxBody(
+            &code, ctx: ctx,
+            emitTypeID: { $0.i64Const(typeID) },
+            objectLocal: objectLocal, unsignedBounds: unsignedBounds,
+            emitFirst: emitFirst, emitLast: emitLast, emitStep: emitStep
+        )
+    }
+
+    private static func emitRangeBoxBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        emitTypeID: (inout WasmCode) -> Void,
+        objectLocal: Int,
+        unsignedBounds: Bool = false,
+        emitFirst: (inout WasmCode) -> Void,
+        emitLast: (inout WasmCode) -> Void,
+        emitStep: (inout WasmCode) -> Void
+    ) {
         code.i64Const(5)
-        code.i64Const(typeID)
+        emitTypeID(&code)
         emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
         code.localSet(objectLocal)
         emitAddress(&code, baseLocal: objectLocal, byteOffset: 16)
@@ -482,6 +500,38 @@ extension WasmRuntimeHelpers {
         )
     }
 
+    /// Advance a signed range traversal after consuming the current value.
+    /// The native runtime stops at the last element or on arithmetic overflow.
+    /// Both callers are inside the traversal loop nested in its exit block.
+    private static func emitSignedRangeAdvanceOrBreak(
+        _ code: inout WasmCode, current: Int, next: Int,
+        emitStep: (inout WasmCode) -> Void
+    ) {
+        code.localGet(current)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.op(WasmOpcode.i64Eq)
+        code.brIf(1)
+        code.localGet(current)
+        emitStep(&code)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(next)
+        emitStep(&code)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64GtS)
+        code.openIf(result: .i32)
+        code.localGet(next)
+        code.localGet(current)
+        code.op(WasmOpcode.i64LtS)
+        code.elseBranch()
+        code.localGet(next)
+        code.localGet(current)
+        code.op(WasmOpcode.i64GtS)
+        code.end()
+        code.brIf(1)
+        code.localGet(next)
+        code.localSet(current)
+    }
+
     static func emitRangeToListBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -493,6 +543,7 @@ extension WasmRuntimeHelpers {
         let idx = argumentCount + 3
         let listObj = argumentCount + 4
         let step = argumentCount + 5
+        let next = argumentCount + 6
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.localSet(step)
         code.localGet(step)
@@ -579,10 +630,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Add)
         code.localGet(cur)
         code.i64Store(offset: 0)
-        code.localGet(cur)
-        code.localGet(step)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(cur)
+        emitSignedRangeAdvanceOrBreak(&code, current: cur, next: next) { $0.localGet(step) }
         code.localGet(idx)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
@@ -599,6 +647,7 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitRangeCountBody(_ code: inout WasmCode) {
+        // Distance and step magnitude are unsigned after checking signed direction.
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
@@ -611,7 +660,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.op(WasmOpcode.i64Sub)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64DivU)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
         code.elseBranch()
@@ -632,7 +681,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.op(WasmOpcode.i64Sub)
-        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64DivU)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
         code.elseBranch()
@@ -670,6 +719,7 @@ extension WasmRuntimeHelpers {
     static func emitRangeSumBody(_ code: inout WasmCode) {
         let cur = 1
         let sum = 2
+        let next = 3
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.localSet(cur)
         code.i64Const(0)
@@ -701,10 +751,9 @@ extension WasmRuntimeHelpers {
         code.localGet(cur)
         code.op(WasmOpcode.i64Add)
         code.localSet(sum)
-        code.localGet(cur)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(cur)
+        emitSignedRangeAdvanceOrBreak(&code, current: cur, next: next) {
+            emitLoadAt(&$0, baseLocal: 0, byteOffset: 32)
+        }
         code.br(0)
         code.end()
         code.end()
@@ -731,10 +780,32 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         argumentCount: Int
     ) {
+        let object = argumentCount
+        let typeID = argumentCount + 1
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localSet(typeID)
+        // Match the receiver's nominal range/progression family before
+        // allocating the reversed progression. Native uses progressionKind.
+        let families = ["Long", "Char", "UInt", "ULong"]
+        for family in families {
+            code.localGet(typeID)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.\(family)Range"))
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(typeID)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.\(family)Progression"))
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
+            code.openIf(result: .i64)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.\(family)Progression"))
+            code.elseBranch()
+        }
+        code.i64Const(stableNominalTypeID("kotlin.ranges.IntProgression"))
+        for _ in families { code.end() }
+        code.localSet(typeID)
         emitRangeBoxBody(
             &code, ctx: ctx,
-            typeID: Self.stableNominalTypeID("kotlin.ranges.IntProgression"),
-            objectLocal: argumentCount,
+            emitTypeID: { $0.localGet(typeID) },
+            objectLocal: object,
             emitFirst: { code in emitLoadAt(&code, baseLocal: 0, byteOffset: 24) },
             emitLast: { code in emitLoadAt(&code, baseLocal: 0, byteOffset: 16) },
             emitStep: { code in
@@ -743,9 +814,28 @@ extension WasmRuntimeHelpers {
                 code.op(WasmOpcode.i64Sub)
             }
         )
+        // Unsigned range/progression constructors already publish the
+        // iterable table; keep that contract for their reversed values.
+        code.op(WasmOpcode.drop)
+        code.localGet(typeID)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.UIntProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(typeID)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.ULongProgression"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitIterableItableRegistration(
+            &code, ctx: ctx, objectLocal: object,
+            iteratorHelper: "__kk_uint_range_iterator",
+            interfaces: [("kotlin.collections.Iterable", Int64(L.itableBlocks - 1))]
+        )
+        code.end()
+        code.localGet(object)
     }
 
     static func emitRangeContainsBody(_ code: inout WasmCode) {
+        // Signed bounds are checked separately; the distance and step magnitude are unsigned.
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
@@ -761,7 +851,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.op(WasmOpcode.i64Sub)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.op(WasmOpcode.i64RemS)
+        code.op(WasmOpcode.i64RemU)
         code.op(WasmOpcode.i64Eqz)
         code.op(WasmOpcode.i32And)
         code.elseBranch()
@@ -782,7 +872,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.op(WasmOpcode.i64Sub)
-        code.op(WasmOpcode.i64RemS)
+        code.op(WasmOpcode.i64RemU)
         code.op(WasmOpcode.i64Eqz)
         code.op(WasmOpcode.i32And)
         code.elseBranch()

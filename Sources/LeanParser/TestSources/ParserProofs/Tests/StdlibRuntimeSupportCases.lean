@@ -1,4 +1,18 @@
+import ParserProofs.Runtime.StdlibRuntimeSupportRuntime
 import ParserProofs.StdlibRuntimeSupport
+
+section
+
+open ParserProofs.Runtime.RuntimeArrayComponentFFI
+
+#guard (run ⟨0x1ffffffff, 7⟩).element == some 0xffffffff
+#guard (run ⟨0x280000000, 7⟩).element == some 0x80000000
+#guard (run ⟨0x3ffffffff, 0xffffffff⟩).element == some 0xffffffff
+#guard (run ⟨0x4ffffffff, 7⟩).element == some 7
+#guard (run ⟨0xffffffffffffffff, 7⟩).element.isNone
+#guard (run ⟨0, 7⟩).element.isNone
+
+end
 
 section
 

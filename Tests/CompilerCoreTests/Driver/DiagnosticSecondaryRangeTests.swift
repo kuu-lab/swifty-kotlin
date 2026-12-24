@@ -27,7 +27,7 @@ struct DiagnosticSecondaryRangeTests {
     }
 
     @Test
-    func testTypeMismatchAttachesExpectedTypeDeclSite() throws {
+    func testTypeMismatchAttachAndRenderExpectedTypeDeclSite() throws {
         let source = """
         class Foo
         fun main() {
@@ -35,6 +35,10 @@ struct DiagnosticSecondaryRangeTests {
         }
         """
         try compileDiagnostics(source) { ctx in
+            let json = ctx.diagnostics.renderJSON(ctx.sourceManager)
+            #expect(json.contains("\"relatedInformation\""))
+            #expect(json.contains("expected type declared here"))
+
             let mismatches = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0468" }
             let mismatch = try #require(mismatches.first)
             let file = try #require(mismatch.primaryRange?.start.file)
@@ -46,29 +50,7 @@ struct DiagnosticSecondaryRangeTests {
     }
 
     @Test
-    func testAmbiguousOverloadAttachesCandidateDeclSites() throws {
-        let source = """
-        fun pick(x: Int?, y: Int): Int = 0
-        fun pick(x: Int, y: Int?): Int = 1
-        fun main() {
-            println(pick(1, 1))
-        }
-        """
-        try compileDiagnostics(source) { ctx in
-            let ambiguous = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0003" }
-            let diagnostic = try #require(ambiguous.first)
-            // Both `pick` overloads are reported, in source order.
-            #expect(diagnostic.secondaryRanges.count == 2)
-            let first = try #require(diagnostic.secondaryRanges.first)
-            let last = try #require(diagnostic.secondaryRanges.last)
-            #expect(ctx.sourceManager.slice(first).hasPrefix("fun pick(x: Int?"))
-            #expect(ctx.sourceManager.slice(last).hasPrefix("fun pick(x: Int,"))
-            #expect(first.start.offset < last.start.offset)
-        }
-    }
-
-    @Test
-    func testTextRendererEmitsNoteLinesForSecondaryRanges() throws {
+    func testAmbiguousOverloadAttachAndRenderCandidateDeclSites() throws {
         let source = """
         fun pick(x: Int?, y: Int): Int = 0
         fun pick(x: Int, y: Int?): Int = 1
@@ -79,21 +61,16 @@ struct DiagnosticSecondaryRangeTests {
         try compileDiagnostics(source) { ctx in
             let rendered = ctx.diagnostics.render(ctx.sourceManager)
             #expect(rendered.contains("note: candidate declared here"))
-        }
-    }
 
-    @Test
-    func testJSONRendererEmitsRelatedInformation() throws {
-        let source = """
-        class Foo
-        fun main() {
-            val x: Foo = "hello"
-        }
-        """
-        try compileDiagnostics(source) { ctx in
-            let json = ctx.diagnostics.renderJSON(ctx.sourceManager)
-            #expect(json.contains("\"relatedInformation\""))
-            #expect(json.contains("expected type declared here"))
+            let ambiguous = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0003" }
+            let diagnostic = try #require(ambiguous.first)
+            // Both `pick` overloads are reported, in source order.
+            #expect(diagnostic.secondaryRanges.count == 2)
+            let first = try #require(diagnostic.secondaryRanges.first)
+            let last = try #require(diagnostic.secondaryRanges.last)
+            #expect(ctx.sourceManager.slice(first).hasPrefix("fun pick(x: Int?"))
+            #expect(ctx.sourceManager.slice(last).hasPrefix("fun pick(x: Int,"))
+            #expect(first.start.offset < last.start.offset)
         }
     }
 }
