@@ -4,7 +4,6 @@ extension CallLowerer {
         "kk_sequence_elementAt",
         "kk_sequence_min", "kk_sequence_max",
         "kk_sequence_none",
-        "kk_sequence_onEach", "kk_sequence_onEachIndexed",
         "kk_sequence_reduceOrNull", "kk_sequence_reduce",
         "kk_sequence_reduceRight", "kk_sequence_reduceRightIndexed",
         "kk_sequence_reduceRightOrNull", "kk_sequence_reduceRightIndexedOrNull",
@@ -45,8 +44,6 @@ extension CallLowerer {
             case "max": runtimeCallee = "kk_sequence_max"
             case "none": runtimeCallee = "kk_sequence_none"
             case "requireNoNulls": runtimeCallee = "kk_sequence_requireNoNulls"
-            case "onEach": runtimeCallee = "kk_sequence_onEach"
-            case "onEachIndexed": runtimeCallee = "kk_sequence_onEachIndexed"
             case "plus":
                 if let firstArg = args.first {
                     let argType = sema.types.makeNonNullable(
