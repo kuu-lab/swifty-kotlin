@@ -62,6 +62,35 @@ struct BundledDeclarationIndexTests {
     }
 
     @Test
+    func sourceExtensionQueryRejectsOtherMatchingDeclarationForms() throws {
+        let (ast, ctx) = try buildBundledAST("""
+            package demo
+
+            interface Receiver {
+                fun member()
+                fun shared()
+            }
+            class Owner {
+                fun Receiver.memberExtension() {}
+            }
+            val Receiver.extensionProperty: Int get() = 0
+            fun Receiver.shared() {}
+            fun Receiver.extensionFunction(value: Int) {}
+            """)
+        let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
+        let owner = intern(["demo", "Receiver"], ctx.interner)
+
+        #expect(index.contains(owner: owner, name: ctx.interner.intern("member"), arity: 0))
+        #expect(index.contains(owner: owner, name: ctx.interner.intern("extensionProperty"), arity: 0))
+        #expect(index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern("shared"), arity: 0))
+        #expect(index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern("extensionFunction"), arity: 1))
+        #expect(!index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern("extensionFunction"), arity: 0))
+        for name in ["member", "memberExtension", "extensionProperty"] {
+            #expect(!index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern(name), arity: 0))
+        }
+    }
+
+    @Test
     func symbolTableBuildUsesInterfaceReceiverFQName() throws {
         let sourceManager = SourceManager()
         let fileID = sourceManager.addFile(path: "__bundled_interface.kt", contents: Data("".utf8), origin: .bundledStdlib)
@@ -505,6 +534,46 @@ struct BundledDeclarationIndexTests {
         )
         let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
         #expect(warnings.count == (shape == "equivalent" ? 0 : 1))
+    }
+
+    @Test(arguments: ["bundled-wrapper", "user-wrapper", "wrong-width", "nominal-collision", "compatibility-stub"])
+    func compilerPrimitiveMemberIsDistinctFromOnlyItsBundledPackageWrapper(shape: String) {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let sources = SourceManager()
+        let file = sources.addFile(path: "Numbers.kt", contents: Data(), origin: shape == "user-wrapper" ? .user : .bundledStdlib)
+        let location = SourceLocation(file: file, offset: 0)
+        let site = SourceRange(start: location, end: location)
+        let packageName = interner.intern("kotlin")
+        let intName = interner.intern("Int")
+        let invName = interner.intern("inv")
+        let ownerName = [packageName, intName]
+        let owner = symbols.define(kind: .class, name: intName, fqName: ownerName, declSite: nil, visibility: .public, flags: [.synthetic])
+        let member = symbols.define(
+            kind: .function, name: invName, fqName: ownerName + [invName], declSite: nil,
+            visibility: .public, flags: shape == "compatibility-stub" ? [.synthetic] : [.synthetic, .compilerDefinedMember]
+        )
+        symbols.setParentSymbol(owner, for: member)
+        let signature = FunctionSignature(receiverType: types.intType, parameterTypes: [], returnType: types.intType)
+        symbols.setFunctionSignature(signature, for: member)
+
+        let wrapper = symbols.define(kind: .function, name: invName, fqName: [packageName, invName], declSite: site, visibility: .public)
+        symbols.setFunctionSignature(FunctionSignature(
+            receiverType: types.intType, parameterTypes: [],
+            returnType: shape == "wrong-width" ? types.longType : types.intType
+        ), for: wrapper)
+        if shape == "nominal-collision" {
+            let other = symbols.define(kind: .function, name: invName, fqName: ownerName + [invName], declSite: site, visibility: .public)
+            symbols.setParentSymbol(owner, for: other)
+            symbols.setFunctionSignature(signature, for: other)
+        }
+
+        let diagnostics = DiagnosticEngine()
+        BundledDeclarationIndex(keys: [BundledMemberKey(ownerFQName: ownerName, name: invName, arity: 0)])
+            .warnSyntheticOverlaps(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner, sourceManager: sources)
+        let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
+        #expect(warnings.count == (shape == "bundled-wrapper" ? 0 : 1))
     }
 
     @Test
