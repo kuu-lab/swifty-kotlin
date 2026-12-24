@@ -74,9 +74,6 @@ public fun <T : Comparable<T>> Array<out T>.toSortedSet(): java.util.SortedSet<T
 public fun <T> Array<out T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> =
     asIterable().toSortedSet(comparator)
 
-public fun <T, C : MutableCollection<in T>> Array<out T>.toCollection(destination: C): C =
-    asIterable().toCollection(destination)
-
 public inline fun <T, R, C : MutableCollection<in R>> Array<out T>.mapTo(
     destination: C, transform: (T) -> R
 ): C {
