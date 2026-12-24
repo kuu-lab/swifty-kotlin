@@ -680,15 +680,6 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.single:
-            guard args.isEmpty else {
-                return nil
-            }
-            let singleType = receiverElementType
-            let finalType = safeCall ? sema.types.makeNullable(singleType) : singleType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
         default:
             return nil
         }

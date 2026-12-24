@@ -626,6 +626,16 @@ extension CallTypeChecker {
             originalNullability = .nonNull
             candidateArgs = arguments
         case .noCandidate:
+            // An unresolved constructor has no concrete result for the normal
+            // refinement plan to specialize. A visible generic constructor
+            // that can produce a subtype of the known bound can try that
+            // bound directly; its arguments are still checked during retry.
+            if let nestedCallExpr, let ctx,
+               nestedConstructorCanUseNominalBound(
+                   nestedCallExpr, originalType: originalArgumentType, boundType: boundType, ctx: ctx
+               ) {
+                return boundType
+            }
             return nil
         case .unavailable:
             LeanParser.reportUnavailable(sema.diagnostics, at: nil)
@@ -640,6 +650,45 @@ extension CallTypeChecker {
             return nil
         }
         return candidate
+    }
+
+    private func nestedConstructorCanUseNominalBound(
+        _ expr: ExprID,
+        originalType: TypeID,
+        boundType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        guard case let .classType(bound) = sema.types.kind(of: boundType),
+              !bound.args.isEmpty,
+              case let .call(callee, explicitTypes, arguments, range) = ctx.ast.arena.expr(expr),
+              explicitTypes.isEmpty,
+              case let .nameRef(name, _) = ctx.ast.arena.expr(callee)
+        else { return false }
+        let scopeMatches = ctx.filterByVisibility(ctx.cachedScopeLookup(name)).visible
+        let nominalTypes = scopeMatches.filter { ctx.cachedSymbol($0)?.kind == .class }
+        guard nominalTypes.count == 1, let nominal = nominalTypes.first,
+              let symbol = ctx.cachedSymbol(nominal), !symbol.flags.contains(.abstractType),
+              !scopeMatches.contains(where: { ctx.cachedSymbol($0)?.kind == .function }),
+              sema.types.isNominalSubtypeSymbol(nominal, of: bound.classSymbol)
+        else { return false }
+
+        let initializers = ctx.filterByVisibility(
+            sema.symbols.lookupAll(fqName: symbol.fqName + [ctx.interner.intern("<init>")])
+        ).visible
+        return initializers.contains { initializer in
+            guard let signature = sema.symbols.functionSignature(for: initializer),
+                  signature.classTypeParameterCount > 0
+            else { return false }
+            let nestedVariables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            guard originalType == sema.types.errorType
+                || typeContainsErrorType(originalType, sema: sema)
+                || ctx.resolver.containsTypeVariable(
+                    originalType, typeVarBySymbol: nestedVariables, typeSystem: sema.types
+                )
+            else { return false }
+            return parameterMappingForCallArguments(arguments, in: signature, callRange: range, ctx: ctx) != nil
+        }
     }
 
     func deferredArgumentExpectedType(

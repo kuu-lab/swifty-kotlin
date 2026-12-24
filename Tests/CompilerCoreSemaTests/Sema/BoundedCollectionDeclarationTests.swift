@@ -70,10 +70,14 @@ struct BoundedCollectionDeclarationTests {
         #expect(selected.filter { $0 == "Box.requireNoNulls" }.count == 1)
     }
 
-    @Test func sourceFreeNominalSequenceNarrowingStillUsesBootstrap() throws {
+    @Test func sourceFreeNominalSequenceNarrowingRequiresDeclaration() throws {
         _ = try semaContext(from: """
         fun nominal(values: Sequence<Int?>): Sequence<Int> = values.requireNoNulls()
-        """, includeStdlib: false)
+        fun safe(values: Sequence<Int?>?): Sequence<Int>? = values?.requireNoNulls()
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0024", containing: "requireNoNulls"),
+            .error("KSWIFTK-SEMA-0024", containing: "requireNoNulls"),
+        ], includeStdlib: false)
     }
 }
 

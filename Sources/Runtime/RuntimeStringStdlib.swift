@@ -282,8 +282,8 @@ public func __kk_string_codePointCount_range(
 // KUU-634: CharArray elements are UTF-16 code units, so decode them through
 // the UTF-16 helper — surrogate pairs recombine and isolated surrogates
 // survive via the marker representation (the old scalar loop dropped them).
-@_cdecl("kk_chararray_concatToString")
-public func kk_chararray_concatToString(_ arrRaw: Int) -> Int {
+@_cdecl("__kk_chararray_concatToString")
+public func __kk_chararray_concatToString(_ arrRaw: Int) -> Int {
     guard let box = runtimeArrayBox(from: arrRaw) else {
         return runtimeMakeStringRaw("")
     }

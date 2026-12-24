@@ -88,6 +88,7 @@ extension CallTypeChecker {
         lookupReceiverType: TypeID,
         memberLookupType: TypeID,
         rangeSourceMemberLookupType: TypeID?,
+        declaredRangeCandidates: [SymbolID]?,
         isSourceBackedProgressionExtremum: Bool,
         isLongRangeLiteralContainsCall: Bool,
         callableReferenceFunctionType: TypeID?,
@@ -414,7 +415,7 @@ extension CallTypeChecker {
             } ?? false
             let rangeSourceCandidates = hasScopedExactRangeExtension
                 ? []
-                : rangeSourceMemberLookupType.map {
+                : declaredRangeCandidates ?? rangeSourceMemberLookupType.map {
                     collectRangeSourceExtensionCandidates(
                         named: request.calleeName,
                         receiverType: $0,

@@ -1,4 +1,4 @@
-import ParserProofs.NativeObjectPartitions
+import ParserProofs.NativeObjectEmissionPlans
 
 namespace ParserProofs.Runtime.NativeObjectPartitionPlan
 

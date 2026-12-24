@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineLoweringPlans
+import ParserProofs.CoroutineCallLoweringPlans
 
 namespace ParserProofs.Runtime.DeferredReturnPlan
 

@@ -443,66 +443,6 @@ public inline fun <C : MutableCollection<in {{T}}>> {{T}}Array.filterIndexedTo(
 
 //@ end
 //@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
-//@ else
-public fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
-//@ end
-    val result = mutableListOf<{{T}}>()
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(i, element)) result.add(element)
-        i++
-    }
-    return result
-}
-
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
-//@ else
-public fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
-//@ end
-    val result = mutableListOf<{{T}}>()
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (!predicate(element)) result.add(element)
-        i++
-    }
-    return result
-}
-
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.reduce(operation: ({{T}}, {{T}}) -> {{T}}): {{T}} {
-//@ else
-public fun {{T}}Array.reduce(operation: ({{T}}, {{T}}) -> {{T}}): {{T}} {
-//@ end
-    if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
-    var i = 1
-    while (i < this.size) {
-        acc = operation(acc, this[i])
-        i++
-    }
-    return acc
-}
-
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.reduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}} {
-//@ else
-public fun {{T}}Array.reduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}} {
-//@ end
-    if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
-    var i = 1
-    while (i < this.size) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
-//@ only UByte UShort UInt ULong
 @SinceKotlin("1.3")
 @ExperimentalUnsignedTypes
 @kotlin.internal.InlineOnly
@@ -519,21 +459,6 @@ public inline fun {{T}}Array.reduceRight(operation: ({{T}}, acc: {{T}}) -> {{T}}
 }
 
 //@ end
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.reduceOrNull(operation: ({{T}}, {{T}}) -> {{T}}): {{T}}? {
-//@ else
-public fun {{T}}Array.reduceOrNull(operation: ({{T}}, {{T}}) -> {{T}}): {{T}}? {
-//@ end
-    if (this.size == 0) return null
-    var acc = this[0]
-    var i = 1
-    while (i < this.size) {
-        acc = operation(acc, this[i])
-        i++
-    }
-    return acc
-}
-
 //@ only UByte UShort UInt ULong
 @SinceKotlin("1.4")
 @ExperimentalUnsignedTypes
@@ -677,21 +602,6 @@ public inline fun {{T}}Array.reduceRightIndexed(operation: (index: Int, {{T}}, a
 
 //@ end
 //@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.reduceIndexedOrNull(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}}? {
-//@ else
-public fun {{T}}Array.reduceIndexedOrNull(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}}? {
-//@ end
-    if (this.size == 0) return null
-    var accumulator = this[0]
-    var i = 1
-    while (i < this.size) {
-        accumulator = operation(i, accumulator, this[i])
-        i++
-    }
-    return accumulator
-}
-
-//@ only UByte UShort UInt ULong
 @SinceKotlin("1.4")
 @ExperimentalUnsignedTypes
 @kotlin.internal.InlineOnly
@@ -739,10 +649,12 @@ public fun {{T}}Array.first(): {{T}} {
 }
 //@ end
 
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.firstOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[0]
 }
+//@ end
 
 //@ only UByte UShort UInt ULong
 @SinceKotlin("1.3")
@@ -777,10 +689,12 @@ public fun {{T}}Array.last(): {{T}} {
 }
 //@ end
 
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.lastOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[this.size - 1]
 }
+//@ end
 
 public fun {{T}}Array.single(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
@@ -875,22 +789,10 @@ public inline fun <R> {{T}}Array.foldRightIndexed(initial: R, operation: (index:
 }
 
 //@ end
+//@ only UByte UShort UInt ULong
 public fun {{T}}Array.count(): Int = this.size
 
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
-//@ else
-public fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
 //@ end
-    var count = 0
-    var i = 0
-    while (i < this.size) {
-        if (predicate(this[i])) count++
-        i++
-    }
-    return count
-}
-
 //@ only UByte UShort UInt ULong
 @SinceKotlin("1.3")
 @ExperimentalUnsignedTypes

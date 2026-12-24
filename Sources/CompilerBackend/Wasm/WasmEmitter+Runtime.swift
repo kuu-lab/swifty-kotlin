@@ -93,7 +93,7 @@ enum WasmRuntimeHelpers {
         "kk_op_safe_cast",
         "kk_array_tag_type",
         "__kk_string_literal_from_utf8",
-        "__kk_string_copy_into_chararray", "__kk_chararray_range_to_string", "kk_chararray_concatToString",
+        "__kk_string_copy_into_chararray", "__kk_chararray_range_to_string", "__kk_chararray_concatToString",
         "__kk_println_raw",
         "__kk_print_raw",
         "__kk_printStderr",
@@ -510,8 +510,11 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "kk_primitive_identity": 1,
+        "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
+        "kk_char_toIntOrNull": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
@@ -790,7 +793,7 @@ enum WasmRuntimeHelpers {
         case "__kk_chararray_range_to_string":
             extraLocals = 8
             emitCharArrayRangeToStringBody(&code, ctx: ctx)
-        case "kk_chararray_concatToString":
+        case "__kk_chararray_concatToString":
             extraLocals = 0
             code.localGet(0)
             code.op(WasmOpcode.i64Eqz)
@@ -1722,6 +1725,14 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
             emitHelperCall(&code, ctx: ctx, "kk_function_invoke_0", 1)
             code.localSet(argumentCount)
+            // Failed initializers are retried on the next read. Preserve the
+            // thrown channel and leave both cache fields unchanged.
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitStoreAt(&code, baseLocal: 0, byteOffset: 40, valueLocal: argumentCount)
             emitStoreAtConst(&code, baseLocal: 0, byteOffset: 48, value: 1)
             code.end()
@@ -1913,28 +1924,30 @@ enum WasmRuntimeHelpers {
             )
         case "__kk_op_rangeUntil", "__kk_long_rangeUntil", "__kk_char_rangeUntil":
             extraLocals = 1
+            let minimum: Int64 = name == "__kk_long_rangeUntil" ? Int64.min
+                : name == "__kk_char_rangeUntil" ? 0 : Int64(Int32.min)
+            code.localGet(1)
+            code.i64Const(minimum)
+            code.op(WasmOpcode.i64LeS)
+            code.openIf()
+            // Kotlin returns the canonical signed EMPTY (1..0) at the
+            // minimum exclusive endpoint, irrespective of the start.
+            code.i64Const(1)
+            code.localSet(0)
+            code.i64Const(0)
+            code.localSet(1)
+            code.elseBranch()
+            code.localGet(1)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.localSet(1)
+            code.end()
             emitRangeBoxBody(
                 &code, ctx: ctx,
                 typeID: Self.rangeBoxTypeID(for: name),
                 objectLocal: argumentCount,
                 emitFirst: { $0.localGet(0) },
-                emitLast: { code in
-                    // `until` end is exclusive: last = rhs - 1. Guard the
-                    // Int64.min boundary so the decrement can't wrap into a
-                    // non-empty range.
-                    code.localGet(1)
-                    code.i64Const(Int64.min)
-                    code.op(WasmOpcode.i64Eq)
-                    code.openIf(result: .i64)
-                    code.localGet(0)
-                    code.i64Const(1)
-                    code.op(WasmOpcode.i64Sub)
-                    code.elseBranch()
-                    code.localGet(1)
-                    code.i64Const(1)
-                    code.op(WasmOpcode.i64Sub)
-                    code.end()
-                },
+                emitLast: { $0.localGet(1) },
                 emitStep: { $0.i64Const(1) }
             )
         case "__kk_uint_rangeUntil", "__kk_op_ulong_rangeUntil":
@@ -2029,7 +2042,7 @@ enum WasmRuntimeHelpers {
                 &code, argumentCount: argumentCount, unsignedBounds: name != "__kk_range_for_in_next"
             )
         case "__kk_range_to_list":
-            extraLocals = 6
+            extraLocals = 7
             emitRangeToListBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_range_count":
             extraLocals = 0
@@ -2041,7 +2054,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 3
             emitRangeSumBody(&code)
         case "__kk_range_reversed":
-            extraLocals = 1
+            extraLocals = 2
             emitRangeReversedBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_range_contains":
             extraLocals = 0
@@ -2249,6 +2262,19 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f64ConvertI32S)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "kk_primitive_identity":
+            // Native ABI is a raw Int identity. Preserve the complete
+            // carrier bits, including signed/unsigned and floating payloads,
+            // for callable-reference adapters that still use this bridge.
+            extraLocals = 0
+            code.localGet(0)
+        case "kk_char_toDouble":
+            // Native bridge converts the raw UTF-16 code unit to Double.
+            // Keep the i64 bit-pattern ABI rather than returning an integer.
+            extraLocals = 0
+            code.localGet(0)
+            code.op(WasmOpcode.f64ConvertI64S)
+            code.op(WasmOpcode.i64ReinterpretF64)
         case "kk_long_to_double":
             extraLocals = 0
             code.localGet(0)
@@ -2416,10 +2442,10 @@ enum WasmRuntimeHelpers {
             extraLocals = 7
             emitStringRepeatBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_trim":
-            extraLocals = 4
+            extraLocals = 7
             emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_trim_start", "__kk_wasm_string_trim_end":
-            extraLocals = 4
+            extraLocals = 7
             emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount,
                                trimStart: name.hasSuffix("_start"),
                                trimEnd: name.hasSuffix("_end"))
@@ -2466,35 +2492,50 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_string_capitalize", "__kk_wasm_string_decapitalize":
             extraLocals = 6
             emitStringCapitalizeBody(&code, ctx: ctx, argumentCount: argumentCount,
-                                     upper: name.hasSuffix("capitalize"))
+                                     upper: name == "__kk_wasm_string_capitalize")
         case "kk_char_code":
             extraLocals = 0
             code.localGet(0)
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
+        case "kk_char_toIntOrNull":
+            // The radix helper also recognizes Latin letters; the nullable
+            // base-ten conversion accepts only decimal digits 0...9.
+            extraLocals = 1
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_char_digit_value", 1)
+            code.localTee(argumentCount)
+            code.i64Const(10)
+            code.op(WasmOpcode.i64LtU)
+            code.openIf(result: .i64)
+            code.localGet(argumentCount)
+            code.elseBranch()
+            code.i64Const(L.nullSentinel)
+            code.end()
         case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
             extraLocals = 0
             emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
-        case "__kk_wasm_char_upper", "__kk_wasm_char_lower",
-             "__kk_char_uppercase_code", "__kk_char_lowercase_code",
-             "__kk_char_titlecase_code":
+        case "__kk_wasm_char_upper", "__kk_char_uppercase_code", "__kk_char_titlecase_code":
             extraLocals = 0
-            emitCharCaseBody(&code, upper: !name.contains("lowercase"))
-        case "__kk_wasm_char_upper_str", "__kk_wasm_char_lower_str",
-             "__kk_char_uppercase_string", "__kk_char_lowercase_string",
-             "__kk_char_titlecase_string":
+            emitCharCaseBody(&code, upper: true)
+        case "__kk_wasm_char_lower", "__kk_char_lowercase_code":
+            extraLocals = 0
+            emitCharCaseBody(&code, upper: false)
+        case "__kk_wasm_char_upper_str", "__kk_char_uppercase_string", "__kk_char_titlecase_string":
             extraLocals = 5
-            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount,
-                                     upper: !name.contains("lowercase"))
+            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: true)
+        case "__kk_wasm_char_lower_str", "__kk_char_lowercase_string":
+            extraLocals = 5
+            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: false)
         case "__kk_wasm_string_is_empty", "__kk_wasm_string_is_not_empty":
             extraLocals = 3
-            emitStringIsEmptyOrBlankBody(&code, blank: false,
+            emitStringIsEmptyOrBlankBody(&code, ctx: ctx, blank: false,
                                          negate: name.hasSuffix("not_empty"),
                                          argumentCount: argumentCount)
         case "__kk_wasm_string_is_blank", "__kk_wasm_string_is_not_blank":
-            extraLocals = 3
-            emitStringIsEmptyOrBlankBody(&code, blank: true,
+            extraLocals = 5
+            emitStringIsEmptyOrBlankBody(&code, ctx: ctx, blank: true,
                                          negate: name.hasSuffix("not_blank"),
                                          argumentCount: argumentCount)
         case "__kk_wasm_string_reversed":
@@ -2741,7 +2782,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 1
             emitEntryToStringBody(&code, ctx: ctx)
         case "__kk_wasm_range_to_string":
-            extraLocals = 2
+            extraLocals = 3
             emitRangeToStringBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_indexed_value_to_string":
             extraLocals = 1

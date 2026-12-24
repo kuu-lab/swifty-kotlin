@@ -1,4 +1,4 @@
-import ParserProofs.ValueClassConversionPlans
+import ParserProofs.PhysicalValueClassPlans
 
 namespace ParserProofs.Runtime.ValueClassABIConversion
 

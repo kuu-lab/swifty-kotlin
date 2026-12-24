@@ -169,28 +169,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state, loweredBody: &loweredBody
         ) { return true }
 
-        if rewriteGroupSortFindHOF(
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, context: context,
-            state: &state, loweredBody: &loweredBody
-        ) { return true }
-
-        if rewriteAssociateToHOF(
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, context: context,
-            state: &state, loweredBody: &loweredBody
-        ) { return true }
-
         if rewriteZipAndIndexedHOF(
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module, lookup: lookup,
-            state: &state, loweredBody: &loweredBody
-        ) { return true }
-
-        if rewriteCountFirstLastFoldReduceHOF(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, origCanThrow: origCanThrow,
             origThrownResult: origThrownResult, module: module, lookup: lookup,
@@ -270,63 +249,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
         return true
     }
 
-    private func rewriteGroupSortFindHOF(
-        callee: InternedString,
-        receiver: KIRExprID,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        origCanThrow: Bool,
-        origThrownResult: KIRExprID?,
-        context: VirtualCallRewriteContext,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        let module = context.module
-        let lookup = context.lookup
-        guard callee == lookup.groupByName
-            || callee == lookup.associateByName || callee == lookup.associateWithName || callee == lookup.associateName
-        else {
-            return false
-        }
-        guard arguments.count == 1,
-              state.listExprIDs.contains(receiver.rawValue)
-        else { return false }
-
-        let kkName: InternedString = switch callee {
-        case lookup.groupByName: lookup.kkListGroupByName
-        case lookup.associateByName: lookup.kkListAssociateByName
-        case lookup.associateWithName: lookup.kkListAssociateWithName
-        case lookup.associateName: lookup.kkListAssociateName
-        default: callee
-        }
-
-        var hofArgs = arguments
-        if callee != lookup.groupByName {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            hofArgs.append(zeroExpr)
-        }
-
-        let hofResult = emitHOFCall(
-            kkName: kkName, receiver: receiver, arguments: hofArgs,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module,
-            loweredBody: &loweredBody
-        )
-
-        if callee == lookup.groupByName, let result {
-            state.mapExprIDs.insert(result.rawValue)
-            state.mapExprIDs.insert(hofResult.rawValue)
-        }
-        if callee == lookup.associateByName || callee == lookup.associateWithName || callee == lookup.associateName,
-           let result
-        {
-            state.mapExprIDs.insert(result.rawValue)
-            state.mapExprIDs.insert(hofResult.rawValue)
-        }
-        return true
-    }
-
     private func rewriteDestinationCollectionHOF(
         callee: InternedString,
         receiver: KIRExprID,
@@ -388,61 +310,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
                 state.mapExprIDs.insert(result.rawValue)
                 state.mapExprIDs.insert(hofResult.rawValue)
             }
-        }
-        return true
-    }
-
-    private func rewriteAssociateToHOF(
-        callee: InternedString,
-        receiver: KIRExprID,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        origCanThrow: Bool,
-        origThrownResult: KIRExprID?,
-        context: VirtualCallRewriteContext,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        let module = context.module
-        let lookup = context.lookup
-        guard callee == lookup.associateByToName || callee == lookup.associateWithToName
-            || callee == lookup.groupByToName
-        else {
-            return false
-        }
-        guard arguments.count == 2 || arguments.count == 3,
-              state.listExprIDs.contains(receiver.rawValue)
-        else { return false }
-
-        let destID = arguments[0]
-        let lambdaID = arguments[1]
-
-        let closureRawExpr: KIRExprID
-        if arguments.count == 3 {
-            closureRawExpr = arguments[2]
-        } else {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            closureRawExpr = zeroExpr
-        }
-
-        let kkName: InternedString = switch callee {
-        case lookup.associateByToName: lookup.kkListAssociateByToName
-        case lookup.associateWithToName: lookup.kkListAssociateWithToName
-        case lookup.groupByToName: lookup.kkListGroupByToName
-        default: callee
-        }
-
-        let hofResult = emitHOFCall(
-            kkName: kkName, receiver: receiver,
-            arguments: [destID, lambdaID, closureRawExpr],
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module,
-            loweredBody: &loweredBody
-        )
-        if let result {
-            state.mapExprIDs.insert(result.rawValue)
-            state.mapExprIDs.insert(hofResult.rawValue)
         }
         return true
     }
@@ -556,35 +423,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
                 state.listExprIDs.insert(result.rawValue)
                 state.listExprIDs.insert(hofResult.rawValue)
             }
-            return true
-        }
-
-        return false
-    }
-
-    private func rewriteCountFirstLastFoldReduceHOF(
-        callee: InternedString,
-        receiver: KIRExprID,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        origCanThrow: Bool,
-        origThrownResult: KIRExprID?,
-        module: KIRModule,
-        lookup: CollectionLiteralLookupTables,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        guard state.listExprIDs.contains(receiver.rawValue) else { return false }
-
-        if callee == lookup.partitionName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: lookup.kkListPartitionName, receiver: receiver, arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
-            )
             return true
         }
 

@@ -483,6 +483,7 @@ private fun caseObjectQualifiedCompoundAssignment() {
 }
 
 fun main() {
+    caseNonNullIdentityNullFold()
     println("[object_qualified_compound_assignment]")
     caseObjectQualifiedCompoundAssignment()
     println("[bitwise_operator_call_derived_operand]")
@@ -849,4 +850,27 @@ private fun caseUserDefinedIteratorOverInstanceFieldIntArray() {
         sum += v
     }
     println("intarray=" + sum)
+}
+
+
+private class IdentityNullFoldBox
+private var identityNullFoldCalls = 0
+private fun createIdentityNullFoldBox(): IdentityNullFoldBox { identityNullFoldCalls++; return IdentityNullFoldBox() }
+
+private fun caseNonNullIdentityNullFold() {
+    identityNullFoldCalls = 0
+    println(createIdentityNullFoldBox() !== null)
+    println(null !== createIdentityNullFoldBox())
+    println(createIdentityNullFoldBox() === null)
+    println(null === createIdentityNullFoldBox())
+    println(identityNullFoldCalls)
+    val present: IdentityNullFoldBox? = IdentityNullFoldBox()
+    val absent: IdentityNullFoldBox? = null
+    println(present !== null)
+    println(present === null)
+    println(absent !== null)
+    println(absent === null)
+    println(createIdentityNullFoldBox() != null)
+    println(createIdentityNullFoldBox() == null)
+    println(identityNullFoldCalls)
 }
