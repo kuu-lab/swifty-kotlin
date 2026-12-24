@@ -47,6 +47,7 @@
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
     "kotlin/collections/ArrayToHashSet.kt",
+    "kotlin/sequences/SequenceToHashSet.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
     "kotlin/collections/ArrayDistinctBy.kt",
     "kotlin/text/HexFormatFactory.kt",
@@ -1613,6 +1614,13 @@
       "path": "kotlin/sequences/SequenceNaturalSorting.kt",
       "virtualPath": "<kswiftk-jvm>/jvm-sequence-natural-sorting.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceToHashSet.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-to-hash-set-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
