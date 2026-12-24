@@ -552,6 +552,58 @@ private fun lexicalRangeSlice(receiver: CharSequence, range: IntRange): String {
     return receiver.substring(range)
 }
 
+private val officialCharSequenceResults = mutableListOf<String>()
+
+private fun <T> observeCharSequenceOfficial(actual: T) {
+    val text = actual.toString()
+    officialCharSequenceResults.add(text)
+    println(text)
+}
+
+class Word(private val text: String) : CharSequence {
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char = text[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+fun inspect(value: CharSequence) {
+    observeCharSequenceOfficial(value.length)
+    observeCharSequenceOfficial(value[1])
+    observeCharSequenceOfficial(value.subSequence(1, 3))
+    val slice: CharSequence = value.subSequence(1, 3)
+    observeCharSequenceOfficial(slice.length)
+    observeCharSequenceOfficial(slice[0])
+}
+private fun caseM11CharSequenceSourceImplementationDispatch() {
+    observeCharSequenceOfficial(Word("abc").length)
+    inspect(Word("abc"))
+    inspect("xyz")
+    inspect(StringBuilder("123"))
+}
+
+interface Indirect : CharSequence {
+    override val length: Int
+    override fun get(index: Int): Char
+}
+class TransitiveWord(private val text: String) : Indirect {
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char = text[index]
+    fun get(index: Long): Char = 'x'
+    fun length(offset: Int): Int = length + offset
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+fun inspectTransitive(value: CharSequence) {
+    observeCharSequenceOfficial(value.length)
+    observeCharSequenceOfficial(value[1])
+}
+private fun caseM11CharSequenceTransitiveSourceImplementationDispatch() {
+    val word = TransitiveWord("abc")
+    inspectTransitive(word)
+    observeCharSequenceOfficial(word.get(0L))
+    observeCharSequenceOfficial(word.length(2))
+}
+
 private fun selectedLocalMin(source: CharSequence, order: Comparator<Char>): Char {
     fun CharSequence.minWith(comparator: Comparator<Char>): Char = 'z'
     return source.minWith(order)
@@ -686,6 +738,20 @@ fun main() {
     caseCharSequenceRepeat()
     println("[rootStringCasing]")
     caseRootStringCasing()
+    println("[m11CharSequenceSourceImplementationDispatch]")
+    officialCharSequenceResults.clear()
+    caseM11CharSequenceSourceImplementationDispatch()
+    check(officialCharSequenceResults == listOf(
+        "3", "3", "b", "bc", "2", "b",
+        "3", "y", "yz", "2", "y", "3",
+        "2", "23", "2", "2"
+    ))
+    println("[m11CharSequenceTransitiveSourceImplementationDispatch]")
+    officialCharSequenceResults.clear()
+    caseM11CharSequenceTransitiveSourceImplementationDispatch()
+    check(officialCharSequenceResults == listOf(
+        "3", "b", "x", "5"
+    ))
 
     println("[m18_concat_templates_and_order]")
     caseM18ConcatenationTemplatesAndEvaluationOrder()
