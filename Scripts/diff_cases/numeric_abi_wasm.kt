@@ -1,15 +1,93 @@
 // DIFF_WASM
 
+import kotlin.comparisons.compareValues
+import kotlin.comparisons.naturalOrder
+import kotlin.math.hypot
+import kotlin.math.nextTowards
 import kotlin.math.nextDown
 import kotlin.math.nextUp
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+import kotlin.math.ulp
+import kotlin.math.IEEErem
+import kotlin.system.measureTimeMillis
+import kotlin.system.measureNanoTime
+import kotlin.time.measureTime
+import kotlin.time.measureTimedValue
+
+private fun caseSystemTiming() {
+    println("[system_timing]")
+    var calls = 0
+    val millis = measureTimeMillis { calls = calls * 10 + 1; println("millis") }
+    // Wall time may be adjusted by the host; do not assert a nonnegative delta.
+    println(calls)
+    val nanos = measureNanoTime { calls = calls * 10 + 2; println("nanos") }
+    println(nanos >= 0L)
+    val duration = measureTime { calls = calls * 10 + 3; println("duration") }
+    println(!duration.isNegative())
+    val timed = measureTimedValue { calls = calls * 10 + 4; 17 }
+    println(timed.value)
+    println(!timed.duration.isNegative())
+    println(calls)
+    try {
+        measureNanoTime { calls = calls * 10 + 5; throw IllegalStateException("timing block") }
+        println("missed exception")
+    } catch (e: IllegalStateException) {
+        println("caught exception")
+    }
+    println(calls)
+}
+
+
+private fun caseCurrentKotlinVersionABI() {
+    println("[kotlin_version_current_abi]")
+    val current = KotlinVersion.CURRENT
+    println(current.major)
+    println(current.minor)
+    println(current.patch)
+    println(current.isAtLeast(2, 4))
+    println(current.isAtLeast(2, 5))
+}
 
 private fun printBits(bits: Int) {
     println(Float.fromBits(bits).toRawBits())
 }
 
+private fun caseIEEEremainder() {
+    println("[floating_ieee_remainder]")
+    for (a in doubleArrayOf(0.0, -0.0, 1.0, -1.0, 3.0, -3.0, 5.0, -5.0, 7.0, Double.MIN_VALUE, -Double.MIN_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(0.0, -0.0, 2.0, -2.0, 3.0, 0.1, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(a.IEEErem(b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 5.0f, 7.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, 2.0f, -2.0f, 0.1f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(a.IEEErem(b).toBits())
+        }
+    }
+}
+
 private fun combine(first: Int, second: Int): Int = first or second
 
+private fun charCodeFromParameter(value: Char): Int = value.code
+
+private fun caseCharCodeABI() {
+    println("[char_code_abi]")
+    val chars = CharArray(5)
+    chars[0] = '\u0000'
+    chars[1] = 'A'
+    chars[2] = 'β'
+    chars[3] = '\uD800'
+    chars[4] = '\uFFFF'
+    var index = 0
+    while (index < chars.size) {
+        println(charCodeFromParameter(chars[index]))
+        index++
+    }
+}
+
 private fun caseFloatBitABI() {
+    caseCharCodeABI()
     println("[float_bit_abi]")
     printBits(Int.MIN_VALUE)
     printBits(combine(Int.MIN_VALUE, 1))
@@ -18,9 +96,111 @@ private fun caseFloatBitABI() {
     println(combine(0x0123_4500, 0x67))
 }
 
+private class NullableScalarBox(val value: Int)
+private fun optionalInt(value: Int?): Int? = value
+private fun optionalUInt(value: UInt?): UInt? = value
+private fun optionalBoolean(value: Boolean?): Boolean? = value
+private fun optionalChar(value: Char?): Char? = value
+private fun optionalBox(value: NullableScalarBox?): NullableScalarBox? = value
+private fun optionalString(value: String?): String? = value
+
+private fun caseNullableScalarLiteralEquality() {
+    println("[nullable_scalar_literal_equality]")
+    println((optionalBoolean(false) == null).toString())
+    println((null == optionalBoolean(null)).toString())
+    println((null != optionalBoolean(false)).toString())
+    println((optionalInt(0) == null).toString())
+    println((optionalInt(null) != null).toString())
+    println((null == optionalUInt(0u)).toString())
+    println((optionalUInt(null) == null).toString())
+    println((optionalChar('\u0000') != null).toString())
+    println((null != optionalChar(null)).toString())
+    println((optionalBox(NullableScalarBox(0)) != null).toString())
+    println((optionalBox(null) == null).toString())
+    println((optionalString("text") != null).toString())
+    println((optionalString(null) == null).toString())
+}
+
+private fun caseNullableScalarZeroABI() {
+    println("[nullable_scalar_zero_abi]")
+    val values = arrayOf<Int?>(0, null, 1)
+    val filled = arrayOfNulls<Int>(2)
+    filled[0] = 0
+    println(optionalInt(0) ?: -1)
+    println(optionalInt(null) ?: -1)
+    println(optionalInt(1) ?: -1)
+    println(if ((optionalUInt(0u) ?: 1u) == 0u) "uint zero" else "wrong uint zero")
+    println(if ((optionalUInt(null) ?: 1u) == 1u) "uint null" else "wrong uint null")
+    println(if ((optionalBoolean(false) ?: true) == false) "false" else "wrong false")
+    println(if (optionalBoolean(null) ?: true) "boolean null" else "wrong boolean null")
+    println(if ((optionalChar('\u0000') ?: 'x') == '\u0000') "char zero" else "wrong char zero")
+    println(if ((optionalChar(null) ?: 'x') == 'x') "char null" else "wrong char null")
+    println(values[0] ?: -1)
+    println(values[1] ?: -1)
+    println(values[2] ?: -1)
+    println(filled[0] ?: -1)
+    println(filled[1] ?: -1)
+    println(optionalBox(null)?.value ?: -1)
+    println(optionalBox(NullableScalarBox(0))?.value ?: -1)
+    println(optionalString(null)?.length ?: -1)
+    println(optionalString("")?.length ?: -1)
+}
+
+private fun caseHypot() {
+    println("[floating_hypot]")
+    for (a in doubleArrayOf(0.0, -0.0, 3.0, -3.0, 4.0, 1.0e300, 1.0e-300, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(0.0, 4.0, -4.0, 1.0e300, 1.0e-300, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(hypot(a, b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 4.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, 4.0f, -4.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(hypot(a, b).toBits())
+        }
+    }
+}
+
 private fun printShifts(value: Int, count: Int) {
     println(value shl count)
+    println(value shr count)
     println(value ushr count)
+}
+
+private fun printIntegerRounding(value: Double) {
+    println(value.roundToInt())
+    println(value.roundToLong())
+}
+private fun printIntegerRounding(value: Float) {
+    println(value.roundToInt())
+    println(value.roundToLong())
+}
+private fun printNaNFailure(value: Double) {
+    try { println(value.roundToInt()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+    try { println(value.roundToLong()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+}
+private fun printNaNFailure(value: Float) {
+    try { println(value.roundToInt()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+    try { println(value.roundToLong()) } catch (e: IllegalArgumentException) { println(e.message ?: "") }
+}
+private fun caseIntegerRoundingABI() {
+    println("[integer_rounding_abi]")
+    printIntegerRounding(0.49999999999999994)
+    printIntegerRounding(-0.5000000000000001)
+    printIntegerRounding(2.5)
+    printIntegerRounding(-2.5)
+    printIntegerRounding(2147483647.5)
+    printIntegerRounding(-2147483648.6)
+    printIntegerRounding(9223372036854774784.0)
+    printIntegerRounding(1.0 / 0.0)
+    printIntegerRounding(-1.0 / 0.0)
+    printIntegerRounding(-0.0)
+    printIntegerRounding(0.49999997f)
+    printIntegerRounding(2.5f)
+    printIntegerRounding(-2.5f)
+    printIntegerRounding(2147483648.0f)
+    printIntegerRounding(-1.0f / 0.0f)
+    printNaNFailure(0.0 / 0.0)
+    printNaNFailure(0.0f / 0.0f)
 }
 
 private fun caseIntShiftABI() {
@@ -31,27 +211,93 @@ private fun caseIntShiftABI() {
     printShifts(1, -1)
     printShifts(Int.MIN_VALUE, 1)
     printShifts(Int.MIN_VALUE, 31)
+    caseNullableScalarZeroABI()
+    caseNullableScalarLiteralEquality()
 }
 
 private fun printShifts(value: Long, count: Int) {
     println(value shl count)
+    println(value shr count)
     println(value ushr count)
 }
 
+private fun caseLongProgressionStepABI() {
+    println((4L..12L).step)
+    println(((4L..12L) step 3L).step)
+    println(((12L downTo 4L) step 3L).step)
+    println(((0L..9000000000L) step 3000000000L).step)
+    println(((9000000000L downTo 0L) step 3000000000L).step)
+}
+
 private fun caseLongShiftABI() {
+    caseLongProgressionStepABI()
     println("[long_shift_abi]")
     printShifts(-5L, 0)
     printShifts(-5L, 64)
     printShifts(-5L, 65)
     printShifts(1L, -1)
+    printShifts(4294967296L, 32)
     printShifts(Long.MIN_VALUE, 1)
     printShifts(Long.MIN_VALUE, 63)
+}
+
+private fun printIntFloorPair(a: Int, b: Int) {
+    println(a.floorDiv(b))
+    println(a.mod(b))
+}
+private fun printLongFloorPair(a: Long, b: Long) {
+    println(a.floorDiv(b))
+    println(a.mod(b))
+}
+private fun catchFloorZero(zero: Int) {
+    try {
+        println((-7).floorDiv(zero))
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+    try {
+        println((-4294967297L).mod(zero.toLong()))
+    } catch (e: ArithmeticException) {
+        println(e.message ?: "missing")
+    }
+}
+
+private fun caseSignedFloorDivModABI() {
+    println("[signed_floor_divmod_abi]")
+    printIntFloorPair(-7, 3)
+    printIntFloorPair(7, -3)
+    printIntFloorPair(-7, -3)
+    printIntFloorPair(6, -3)
+    printIntFloorPair(-2147483647 - 1, -1)
+    printLongFloorPair(-4294967297L, 2L)
+    printLongFloorPair(4294967297L, -2L)
+    printLongFloorPair(-4294967297L, -2L)
+    printLongFloorPair(-9223372036854775807L - 1L, -1L)
+    catchFloorZero(0)
 }
 
 private fun printNeighbors(bits: Int) {
     val value = Float.fromBits(bits)
     println(value.nextUp().toRawBits())
     println(value.nextDown().toRawBits())
+}
+
+private fun sqrtDouble(value: Double): Long = kotlin.math.sqrt(value).toRawBits()
+private fun sqrtFloat(value: Float): Int = kotlin.math.sqrt(value).toRawBits()
+
+private fun caseSquareRootABI() {
+    println("[square_root_abi]")
+    println(sqrtDouble(2.0))
+    println(sqrtDouble(81.0))
+    println(sqrtDouble(4.9e-324))
+    println(sqrtDouble(1.0 / 0.0))
+    println(sqrtDouble(-0.0))
+    println(kotlin.math.sqrt(-1.0).isNaN())
+    println(kotlin.math.sqrt(0.0 / 0.0).isNaN())
+    println(sqrtFloat(2.0f))
+    println(sqrtFloat(1.4e-45f))
+    println(sqrtFloat(-0.0f))
+    println(kotlin.math.sqrt(-1.0f).isNaN())
 }
 
 private fun caseFloatAdjacentValues() {
@@ -65,6 +311,29 @@ private fun caseFloatAdjacentValues() {
     )) {
         printNeighbors(bits)
     }
+}
+
+private fun xorInt(left: Int, right: Int): Int = left xor right
+private fun xorLong(left: Long, right: Long): Long = left xor right
+private fun xorUInt(left: UInt, right: UInt): Long = (left xor right).toLong()
+private fun xorULongHigh(left: ULong, right: ULong): Boolean =
+    (left xor right) > 9223372036854775807UL
+private fun xorBoolean(left: Boolean, right: Boolean): Boolean = left xor right
+
+private fun caseBitwiseXorABI() {
+    println("[bitwise_xor_abi]")
+    println(xorInt(-1, 1))
+    println(xorInt(-2147483647 - 1, 1))
+    println(xorLong(4294967296L, 1L))
+    println(xorLong(-9223372036854775807L - 1L, 1L))
+    println(xorUInt(2147483648u, 1u))
+    println(xorUInt(4294967295u, 4294967295u))
+    println(xorULongHigh(9223372036854775808UL, 1UL))
+    println(xorULongHigh(9223372036854775808UL, 9223372036854775808UL))
+    println(xorBoolean(false, false))
+    println(xorBoolean(false, true))
+    println(xorBoolean(true, false))
+    println(xorBoolean(true, true))
 }
 
 private fun caseFloatSignalingNaNPayload() {
@@ -86,7 +355,26 @@ private fun printNeighbors(bits: Long) {
     println(value.nextDown().toRawBits())
 }
 
+private fun intInv(value: Int): Int = value.inv()
+private fun longInv(value: Long): Long = value.inv()
+private fun uintInv(value: UInt): Long = value.inv().toLong()
+private fun ulongHighInv(value: ULong): Boolean = value.inv() > 9223372036854775807UL
+
+private fun caseBitwiseComplementABI() {
+    println("[bitwise_complement_abi]")
+    println(intInv(0))
+    println(intInv(-1))
+    println(intInv(-2147483647 - 1))
+    println(longInv(4294967296L))
+    println(longInv(-9223372036854775807L - 1L))
+    println(uintInv(0u))
+    println(uintInv(2147483648u))
+    println(ulongHighInv(0UL))
+    println(ulongHighInv(18446744073709551615UL))
+}
+
 private fun caseDoubleAdjacentValues() {
+    caseIntegerRoundingABI()
     println("[double_adjacent_values]")
     for (bits in longArrayOf(
         0L, Long.MIN_VALUE, 1L, Long.MIN_VALUE + 1L,
@@ -101,6 +389,24 @@ private fun caseDoubleAdjacentValues() {
     }
 }
 
+private fun invertMember(value: Boolean): Boolean = value.not()
+private fun invertOperator(value: Boolean): Boolean = !value
+private fun compareInverse(left: Int, right: Int): Boolean = !(left < right)
+private fun doubleInverse(value: Boolean): Boolean = !value.not()
+
+private fun caseBooleanNotABI() {
+    println("[boolean_not_abi]")
+    println(invertMember(false))
+    println(invertMember(true))
+    println(invertOperator(false))
+    println(invertOperator(true))
+    println(compareInverse(1, 2))
+    println(compareInverse(2, 1))
+    println(doubleInverse(false))
+    println(doubleInverse(true))
+    println(if (invertOperator(false)) 22 else 11)
+}
+
 private fun caseDoubleSignalingNaNPayload() {
     println("[double_signaling_nan_payload]")
     // The JVM and Native may quiet signaling NaNs at different points.
@@ -112,12 +418,631 @@ private fun caseDoubleSignalingNaNPayload() {
     }
 }
 
-fun main() {
+private fun caseFloatingUlp() {
+    println("[floating_ulp]")
+    for (bits in intArrayOf(0, Int.MIN_VALUE, 1, 0x0080_0000, 0x0B80_0000, 0x0C00_0000,
+        0x3F80_0000, -0x4080_0000, 0x7F7F_FFFF, 0x7F80_0000, -0x0080_0000, 0x7FC0_0000)) {
+        println(Float.fromBits(bits).ulp.toBits())
+    }
+    for (bits in longArrayOf(0L, Long.MIN_VALUE, 1L, 0x0010_0000_0000_0000L,
+        0x0340_0000_0000_0000L, 0x0350_0000_0000_0000L, 0x3FF0_0000_0000_0000L,
+        -0x4010_0000_0000_0000L, 0x7FEF_FFFF_FFFF_FFFFL, 0x7FF0_0000_0000_0000L,
+        -0x0010_0000_0000_0000L, 0x7FF8_0000_0000_0000L)) {
+        println(Double.fromBits(bits).ulp.toBits())
+    }
+}
+
+private fun caseMathScalb() {
+    println("[floating_scalb]")
+    for (value in doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE,
+        Double.fromBits(3L), Double.fromBits(5L), Double.fromBits(0x0010_0000_0000_0000L),
+        Double.fromBits(0x0010_0000_0000_0001L), 1.0, -1.5, Double.MAX_VALUE,
+        -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
+        for (scale in intArrayOf(Int.MIN_VALUE, -2098, -1075, -1074, -1023, -1022, -54, -2, -1, 0, 1, 2, 52, 1023, 1024, 2098, Int.MAX_VALUE)) {
+            println(java.lang.Math.scalb(value, scale).toBits())
+        }
+    }
+    for (value in floatArrayOf(0.0f, -0.0f, Float.MIN_VALUE, -Float.MIN_VALUE,
+        Float.fromBits(3), Float.fromBits(5), Float.fromBits(0x0080_0000),
+        Float.fromBits(0x0080_0001), 1.0f, -1.5f, Float.MAX_VALUE,
+        -Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (scale in intArrayOf(Int.MIN_VALUE, -278, -150, -149, -127, -126, -25, -2, -1, 0, 1, 2, 23, 127, 128, 278, Int.MAX_VALUE)) {
+            println(java.lang.Math.scalb(value, scale).toBits())
+        }
+    }
+}
+
+private fun printFloatFma(a: Float, b: Float, c: Float) {
+    println(java.lang.Math.fma(a, b, c).toBits())
+}
+private fun caseFloatFma() {
+    println("[floating_fma_float]")
+    // Exact product at a Float midpoint; the tiny addend decides the rounding.
+    val midpoint = Float.fromBits(0x3F80_0800)
+    printFloatFma(midpoint, midpoint, Float.MIN_VALUE)
+    printFloatFma(midpoint, midpoint, -Float.MIN_VALUE)
+    printFloatFma(-midpoint, midpoint, Float.MIN_VALUE)
+    printFloatFma(-midpoint, midpoint, -Float.MIN_VALUE)
+    printFloatFma(midpoint, midpoint, 0.0f)
+    printFloatFma(Float.MAX_VALUE, 2.0f, -Float.MAX_VALUE)
+    printFloatFma(-Float.MAX_VALUE, 2.0f, Float.MAX_VALUE)
+    printFloatFma(Float.MIN_VALUE, 0.5f, 0.0f)
+    printFloatFma(Float.MIN_VALUE, 0.5f, Float.MIN_VALUE)
+    printFloatFma(-Float.MIN_VALUE, 0.5f, -0.0f)
+    printFloatFma(Float.fromBits(0x0080_0000), 0.5f, Float.MIN_VALUE)
+    printFloatFma(Float.fromBits(0x007F_FFFF), 1.0f, Float.MIN_VALUE)
+    for (a in floatArrayOf(0.0f, -0.0f, 1.0f, -1.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, -0.0f, 1.0f, -1.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+            for (c in floatArrayOf(0.0f, -0.0f, 1.0f, -1.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+                printFloatFma(a, b, c)
+            }
+        }
+    }
+}
+
+private fun compareTypedChar(a: Char, b: Char): Int = a.compareTo(b)
+private fun charCompareOperand(marker: Int, value: Char): Char { println(marker); return value }
+private fun charCompareRow(a: Char) {
+    println(compareTypedChar(a, Char.MIN_VALUE))
+    println(compareTypedChar(a, 'a'))
+    println(compareTypedChar(a, 'z'))
+    println(compareTypedChar(a, '\u7FFF'))
+    println(compareTypedChar(a, '\u8000'))
+    println(compareTypedChar(a, '\uD800'))
+    println(compareTypedChar(a, '\uDFFF'))
+    println(compareTypedChar(a, Char.MAX_VALUE))
+}
+private fun caseStaticCharCompare() {
+    println("[static_char_compare]")
+    println(charCompareOperand(301, 'z').compareTo(charCompareOperand(302, 'a')))
+    charCompareRow(Char.MIN_VALUE)
+    charCompareRow('a')
+    charCompareRow('z')
+    charCompareRow('\u7FFF')
+    charCompareRow('\u8000')
+    charCompareRow('\uD800')
+    charCompareRow('\uDFFF')
+    charCompareRow(Char.MAX_VALUE)
+}
+
+private fun compareInt(a: Int, b: Int): Int = a.compareTo(b)
+private fun compareLong(a: Long, b: Long): Int = a.compareTo(b)
+private fun compareUInt(a: UInt, b: UInt): Int = a.compareTo(b)
+private fun compareULong(a: ULong, b: ULong): Int = a.compareTo(b)
+private fun compareBool(a: Boolean, b: Boolean): Int = a.compareTo(b)
+private fun compareFloat(a: Float, b: Float): Int = a.compareTo(b)
+private fun compareDouble(a: Double, b: Double): Int = a.compareTo(b)
+private fun compareOperand(marker: Int, value: Int): Int {
+    println(marker)
+    return value
+}
+private fun caseStaticPrimitiveCompare() {
+    println("[static_primitive_compare]")
+    println(compareOperand(101, 2).compareTo(compareOperand(102, 5)))
+    println(compareInt(Int.MIN_VALUE, Int.MAX_VALUE))
+    println(compareInt(Int.MAX_VALUE, Int.MIN_VALUE))
+    println(compareInt(-1, -1))
+    println(compareLong(Long.MIN_VALUE, Long.MAX_VALUE))
+    println(compareLong(Long.MAX_VALUE, Long.MIN_VALUE))
+    println(compareLong(Long.MIN_VALUE, Long.MIN_VALUE))
+    println(compareUInt(UInt.MAX_VALUE, 1u))
+    println(compareUInt(1u, UInt.MAX_VALUE))
+    println(compareUInt(UInt.MAX_VALUE, UInt.MAX_VALUE))
+    println(compareULong(ULong.MAX_VALUE, 1uL))
+    println(compareULong(1uL, ULong.MAX_VALUE))
+    println(compareULong(ULong.MAX_VALUE, ULong.MAX_VALUE))
+    println(compareBool(false, true))
+    println(compareBool(true, false))
+    println(compareBool(true, true))
+    println(compareFloat(Float.fromBits(Int.MIN_VALUE + 0x7FC0_0001), Float.NaN))
+    println(compareFloat(Float.fromBits(0x7F80_0001), Float.POSITIVE_INFINITY))
+    println(compareDouble(Double.fromBits(Long.MIN_VALUE + 0x7FF8_0000_0000_0001L), Double.NaN))
+    println(compareDouble(Double.fromBits(0x7FF0_0000_0000_0001L), Double.POSITIVE_INFINITY))
+    for (a in floatArrayOf(Float.NEGATIVE_INFINITY, -1.5f, -Float.MIN_VALUE, -0.0f, 0.0f, Float.MIN_VALUE, 1.5f, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(Float.NEGATIVE_INFINITY, -0.0f, 0.0f, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(compareFloat(a, b))
+        }
+    }
+    for (a in doubleArrayOf(Double.NEGATIVE_INFINITY, -1.5, -Double.MIN_VALUE, -0.0, 0.0, Double.MIN_VALUE, 1.5, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(Double.NEGATIVE_INFINITY, -0.0, 0.0, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(compareDouble(a, b))
+        }
+    }
+}
+
+private fun narrowByteOperand(marker: Int, value: Byte): Byte { println(marker); return value }
+private fun narrowShortOperand(marker: Int, value: Short): Short { println(marker); return value }
+private fun narrowUByteOperand(marker: Int, value: UByte): UByte { println(marker); return value }
+private fun narrowUShortOperand(marker: Int, value: UShort): UShort { println(marker); return value }
+
+private fun narrowByteRow(a: Byte) {
+    println(a.compareTo(Byte.MIN_VALUE))
+    println(a.compareTo((-1).toByte()))
+    println(a.compareTo(0.toByte()))
+    println(a.compareTo(1.toByte()))
+    println(a.compareTo(Byte.MAX_VALUE))
+}
+private fun narrowShortRow(a: Short) {
+    println(a.compareTo(Short.MIN_VALUE))
+    println(a.compareTo((-1).toShort()))
+    println(a.compareTo(0.toShort()))
+    println(a.compareTo(1.toShort()))
+    println(a.compareTo(Short.MAX_VALUE))
+}
+private fun narrowUByteRow(a: UByte) {
+    println(a.compareTo(UByte.MIN_VALUE))
+    println(a.compareTo(1u.toUByte()))
+    println(a.compareTo(127u.toUByte()))
+    println(a.compareTo(128u.toUByte()))
+    println(a.compareTo(UByte.MAX_VALUE))
+}
+private fun narrowUShortRow(a: UShort) {
+    println(a.compareTo(UShort.MIN_VALUE))
+    println(a.compareTo(1u.toUShort()))
+    println(a.compareTo(32767u.toUShort()))
+    println(a.compareTo(32768u.toUShort()))
+    println(a.compareTo(UShort.MAX_VALUE))
+}
+private fun caseStaticNarrowCompare() {
+    println("[static_narrow_compare]")
+    println(narrowByteOperand(201, Byte.MIN_VALUE).compareTo(narrowByteOperand(202, Byte.MAX_VALUE)))
+    println(narrowShortOperand(203, Short.MAX_VALUE).compareTo(narrowShortOperand(204, Short.MIN_VALUE)))
+    println(narrowUByteOperand(205, UByte.MAX_VALUE).compareTo(narrowUByteOperand(206, 1u.toUByte())))
+    println(narrowUShortOperand(207, UShort.MIN_VALUE).compareTo(narrowUShortOperand(208, UShort.MAX_VALUE)))
+    narrowByteRow(Byte.MIN_VALUE)
+    narrowByteRow((-1).toByte())
+    narrowByteRow(0.toByte())
+    narrowByteRow(1.toByte())
+    narrowByteRow(Byte.MAX_VALUE)
+    narrowShortRow(Short.MIN_VALUE)
+    narrowShortRow((-1).toShort())
+    narrowShortRow(0.toShort())
+    narrowShortRow(1.toShort())
+    narrowShortRow(Short.MAX_VALUE)
+    narrowUByteRow(UByte.MIN_VALUE)
+    narrowUByteRow(1u.toUByte())
+    narrowUByteRow(127u.toUByte())
+    narrowUByteRow(128u.toUByte())
+    narrowUByteRow(UByte.MAX_VALUE)
+    narrowUShortRow(UShort.MIN_VALUE)
+    narrowUShortRow(1u.toUShort())
+    narrowUShortRow(32767u.toUShort())
+    narrowUShortRow(32768u.toUShort())
+    narrowUShortRow(UShort.MAX_VALUE)
+}
+
+private fun caseNextTowards() {
+    println("[floating_next_towards]")
+    for (a in doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 1.0, -1.0, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(-1.0, -0.0, 0.0, 1.0, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, Float.MIN_VALUE, -Float.MIN_VALUE, 1.0f, -1.0f, Float.MAX_VALUE, -Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(-1.0f, -0.0f, 0.0f, 1.0f, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+}
+
+private fun printBuilderChars(chars: CharArray) {
+    for (character in chars) {
+        println(when (character) {
+            '\u0000' -> 0
+            'β' -> 946
+            'z' -> 122
+            'x' -> 120
+            else -> -1
+        })
+    }
+}
+
+private fun caseCharArrayBulkCopyABI() {
+    println("[chararray_bulk_copy_abi]")
+    val builder = StringBuilder()
+    builder.append('a')
+    builder.append('β')
+    builder.append('z')
+    val target = CharArray(4)
+    builder.toCharArray(target, 1, 1, 3)
+    printBuilderChars(target)
+    val insertion = CharArray(1)
+    insertion[0] = 'x'
+    builder.insertRange(1, insertion, 0, 1)
+    builder.deleteAt(0)
+    val overlapping = CharArray(3)
+    builder.toCharArray(overlapping, 0, 0, 3)
+    printBuilderChars(overlapping)
+    builder.toCharArray(target, 4, 0, 0)
+    printBuilderChars(target)
+}
+
+private fun mixedByteOperand(marker: Int, value: Byte): Byte { println(marker); return value }
+private fun mixedShortOperand(marker: Int, value: Short): Short { println(marker); return value }
+private fun mixedIntOperand(marker: Int, value: Int): Int { println(marker); return value }
+private fun mixedLongOperand(marker: Int, value: Long): Long { println(marker); return value }
+private fun mixedByteShortCompare(a: Byte, b: Short): Int = a.compareTo(b)
+private fun mixedByteShortRow(a: Byte) {
+    println(mixedByteShortCompare(a, Short.MIN_VALUE))
+    println(mixedByteShortCompare(a, (-1).toShort()))
+    println(mixedByteShortCompare(a, 0.toShort()))
+    println(mixedByteShortCompare(a, 1.toShort()))
+    println(mixedByteShortCompare(a, Short.MAX_VALUE))
+}
+private fun mixedByteIntCompare(a: Byte, b: Int): Int = a.compareTo(b)
+private fun mixedByteIntRow(a: Byte) {
+    println(mixedByteIntCompare(a, Int.MIN_VALUE))
+    println(mixedByteIntCompare(a, (-1)))
+    println(mixedByteIntCompare(a, 0))
+    println(mixedByteIntCompare(a, 1))
+    println(mixedByteIntCompare(a, Int.MAX_VALUE))
+}
+private fun mixedByteLongCompare(a: Byte, b: Long): Int = a.compareTo(b)
+private fun mixedByteLongRow(a: Byte) {
+    println(mixedByteLongCompare(a, Long.MIN_VALUE))
+    println(mixedByteLongCompare(a, (-1).toLong()))
+    println(mixedByteLongCompare(a, 0.toLong()))
+    println(mixedByteLongCompare(a, 1.toLong()))
+    println(mixedByteLongCompare(a, Long.MAX_VALUE))
+}
+private fun mixedShortByteCompare(a: Short, b: Byte): Int = a.compareTo(b)
+private fun mixedShortByteRow(a: Short) {
+    println(mixedShortByteCompare(a, Byte.MIN_VALUE))
+    println(mixedShortByteCompare(a, (-1).toByte()))
+    println(mixedShortByteCompare(a, 0.toByte()))
+    println(mixedShortByteCompare(a, 1.toByte()))
+    println(mixedShortByteCompare(a, Byte.MAX_VALUE))
+}
+private fun mixedShortIntCompare(a: Short, b: Int): Int = a.compareTo(b)
+private fun mixedShortIntRow(a: Short) {
+    println(mixedShortIntCompare(a, Int.MIN_VALUE))
+    println(mixedShortIntCompare(a, (-1)))
+    println(mixedShortIntCompare(a, 0))
+    println(mixedShortIntCompare(a, 1))
+    println(mixedShortIntCompare(a, Int.MAX_VALUE))
+}
+private fun mixedShortLongCompare(a: Short, b: Long): Int = a.compareTo(b)
+private fun mixedShortLongRow(a: Short) {
+    println(mixedShortLongCompare(a, Long.MIN_VALUE))
+    println(mixedShortLongCompare(a, (-1).toLong()))
+    println(mixedShortLongCompare(a, 0.toLong()))
+    println(mixedShortLongCompare(a, 1.toLong()))
+    println(mixedShortLongCompare(a, Long.MAX_VALUE))
+}
+private fun mixedIntByteCompare(a: Int, b: Byte): Int = a.compareTo(b)
+private fun mixedIntByteRow(a: Int) {
+    println(mixedIntByteCompare(a, Byte.MIN_VALUE))
+    println(mixedIntByteCompare(a, (-1).toByte()))
+    println(mixedIntByteCompare(a, 0.toByte()))
+    println(mixedIntByteCompare(a, 1.toByte()))
+    println(mixedIntByteCompare(a, Byte.MAX_VALUE))
+}
+private fun mixedIntShortCompare(a: Int, b: Short): Int = a.compareTo(b)
+private fun mixedIntShortRow(a: Int) {
+    println(mixedIntShortCompare(a, Short.MIN_VALUE))
+    println(mixedIntShortCompare(a, (-1).toShort()))
+    println(mixedIntShortCompare(a, 0.toShort()))
+    println(mixedIntShortCompare(a, 1.toShort()))
+    println(mixedIntShortCompare(a, Short.MAX_VALUE))
+}
+private fun mixedIntLongCompare(a: Int, b: Long): Int = a.compareTo(b)
+private fun mixedIntLongRow(a: Int) {
+    println(mixedIntLongCompare(a, Long.MIN_VALUE))
+    println(mixedIntLongCompare(a, (-1).toLong()))
+    println(mixedIntLongCompare(a, 0.toLong()))
+    println(mixedIntLongCompare(a, 1.toLong()))
+    println(mixedIntLongCompare(a, Long.MAX_VALUE))
+}
+private fun mixedLongByteCompare(a: Long, b: Byte): Int = a.compareTo(b)
+private fun mixedLongByteRow(a: Long) {
+    println(mixedLongByteCompare(a, Byte.MIN_VALUE))
+    println(mixedLongByteCompare(a, (-1).toByte()))
+    println(mixedLongByteCompare(a, 0.toByte()))
+    println(mixedLongByteCompare(a, 1.toByte()))
+    println(mixedLongByteCompare(a, Byte.MAX_VALUE))
+}
+private fun mixedLongShortCompare(a: Long, b: Short): Int = a.compareTo(b)
+private fun mixedLongShortRow(a: Long) {
+    println(mixedLongShortCompare(a, Short.MIN_VALUE))
+    println(mixedLongShortCompare(a, (-1).toShort()))
+    println(mixedLongShortCompare(a, 0.toShort()))
+    println(mixedLongShortCompare(a, 1.toShort()))
+    println(mixedLongShortCompare(a, Short.MAX_VALUE))
+}
+private fun mixedLongIntCompare(a: Long, b: Int): Int = a.compareTo(b)
+private fun mixedLongIntRow(a: Long) {
+    println(mixedLongIntCompare(a, Int.MIN_VALUE))
+    println(mixedLongIntCompare(a, (-1)))
+    println(mixedLongIntCompare(a, 0))
+    println(mixedLongIntCompare(a, 1))
+    println(mixedLongIntCompare(a, Int.MAX_VALUE))
+}
+private fun caseStaticMixedSignedCompare() {
+    println("[static_mixed_signed_compare]")
+    println(mixedByteOperand(401, Byte.MIN_VALUE).compareTo(mixedShortOperand(402, Short.MAX_VALUE)))
+    mixedByteShortRow(Byte.MIN_VALUE)
+    mixedByteShortRow((-1).toByte())
+    mixedByteShortRow(0.toByte())
+    mixedByteShortRow(1.toByte())
+    mixedByteShortRow(Byte.MAX_VALUE)
+    println(mixedByteOperand(403, Byte.MIN_VALUE).compareTo(mixedIntOperand(404, Int.MAX_VALUE)))
+    mixedByteIntRow(Byte.MIN_VALUE)
+    mixedByteIntRow((-1).toByte())
+    mixedByteIntRow(0.toByte())
+    mixedByteIntRow(1.toByte())
+    mixedByteIntRow(Byte.MAX_VALUE)
+    println(mixedByteOperand(405, Byte.MIN_VALUE).compareTo(mixedLongOperand(406, Long.MAX_VALUE)))
+    mixedByteLongRow(Byte.MIN_VALUE)
+    mixedByteLongRow((-1).toByte())
+    mixedByteLongRow(0.toByte())
+    mixedByteLongRow(1.toByte())
+    mixedByteLongRow(Byte.MAX_VALUE)
+    println(mixedShortOperand(407, Short.MIN_VALUE).compareTo(mixedByteOperand(408, Byte.MAX_VALUE)))
+    mixedShortByteRow(Short.MIN_VALUE)
+    mixedShortByteRow((-1).toShort())
+    mixedShortByteRow(0.toShort())
+    mixedShortByteRow(1.toShort())
+    mixedShortByteRow(Short.MAX_VALUE)
+    println(mixedShortOperand(409, Short.MIN_VALUE).compareTo(mixedIntOperand(410, Int.MAX_VALUE)))
+    mixedShortIntRow(Short.MIN_VALUE)
+    mixedShortIntRow((-1).toShort())
+    mixedShortIntRow(0.toShort())
+    mixedShortIntRow(1.toShort())
+    mixedShortIntRow(Short.MAX_VALUE)
+    println(mixedShortOperand(411, Short.MIN_VALUE).compareTo(mixedLongOperand(412, Long.MAX_VALUE)))
+    mixedShortLongRow(Short.MIN_VALUE)
+    mixedShortLongRow((-1).toShort())
+    mixedShortLongRow(0.toShort())
+    mixedShortLongRow(1.toShort())
+    mixedShortLongRow(Short.MAX_VALUE)
+    println(mixedIntOperand(413, Int.MIN_VALUE).compareTo(mixedByteOperand(414, Byte.MAX_VALUE)))
+    mixedIntByteRow(Int.MIN_VALUE)
+    mixedIntByteRow((-1))
+    mixedIntByteRow(0)
+    mixedIntByteRow(1)
+    mixedIntByteRow(Int.MAX_VALUE)
+    println(mixedIntOperand(415, Int.MIN_VALUE).compareTo(mixedShortOperand(416, Short.MAX_VALUE)))
+    mixedIntShortRow(Int.MIN_VALUE)
+    mixedIntShortRow((-1))
+    mixedIntShortRow(0)
+    mixedIntShortRow(1)
+    mixedIntShortRow(Int.MAX_VALUE)
+    println(mixedIntOperand(417, Int.MIN_VALUE).compareTo(mixedLongOperand(418, Long.MAX_VALUE)))
+    mixedIntLongRow(Int.MIN_VALUE)
+    mixedIntLongRow((-1))
+    mixedIntLongRow(0)
+    mixedIntLongRow(1)
+    mixedIntLongRow(Int.MAX_VALUE)
+    println(mixedLongOperand(419, Long.MIN_VALUE).compareTo(mixedByteOperand(420, Byte.MAX_VALUE)))
+    mixedLongByteRow(Long.MIN_VALUE)
+    mixedLongByteRow((-1).toLong())
+    mixedLongByteRow(0.toLong())
+    mixedLongByteRow(1.toLong())
+    mixedLongByteRow(Long.MAX_VALUE)
+    println(mixedLongOperand(421, Long.MIN_VALUE).compareTo(mixedShortOperand(422, Short.MAX_VALUE)))
+    mixedLongShortRow(Long.MIN_VALUE)
+    mixedLongShortRow((-1).toLong())
+    mixedLongShortRow(0.toLong())
+    mixedLongShortRow(1.toLong())
+    mixedLongShortRow(Long.MAX_VALUE)
+    println(mixedLongOperand(423, Long.MIN_VALUE).compareTo(mixedIntOperand(424, Int.MAX_VALUE)))
+    mixedLongIntRow(Long.MIN_VALUE)
+    mixedLongIntRow((-1).toLong())
+    mixedLongIntRow(0.toLong())
+    mixedLongIntRow(1.toLong())
+    mixedLongIntRow(Long.MAX_VALUE)
+}
+
+private enum class OrdinalLight { RED, GREEN }
+private enum class OrdinalMode { OFF, ON }
+
+private fun values(): Array<OrdinalLight> =
+    Array(2) { index -> OrdinalLight.valueOf(if (index == 0) "RED" else "GREEN") }
+
+private fun caseBoxedEnumArrayOrdinals() {
+    println("[boxed_enum_array_ordinals]")
+    val generated = OrdinalLight.values()
+    val generic = enumValues<OrdinalLight>()
+    val rawConstructor = values()
+    val nullableView: Array<out OrdinalLight?> = OrdinalLight.values()
+    val nulls = arrayOfNulls<OrdinalLight>(1)
+    val projected: Array<out OrdinalMode> = OrdinalMode.values()
+    val integers = arrayOf(0, 1)
+    println(OrdinalLight.RED.ordinal)
+    println(OrdinalLight.valueOf("GREEN").ordinal)
+    println(generated[0].ordinal)
+    println(generic[1].ordinal)
+    println(rawConstructor[0].ordinal)
+    println(rawConstructor[1].ordinal)
+    println(nullableView[1]?.ordinal ?: -1)
+    println(nulls[0]?.ordinal ?: -1)
+    println(projected[1].ordinal)
+    println(integers[0])
+    println(integers[1])
+    println(if (generated[1].ordinal == integers[1]) "same one" else "wrong one")
+    println(if (generic[0].ordinal == integers[0]) "same zero" else "wrong zero")
+}
+
+private fun runExistingNumericABIDomain() {
+    caseSystemTiming()
+    caseBoxedEnumArrayOrdinals()
+    caseBooleanNotABI()
+    caseNextTowards()
+    caseFloatFma()
+    caseStaticCharCompare()
+    caseStaticMixedSignedCompare()
+    caseStaticNarrowCompare()
+    caseStaticPrimitiveCompare()
+    caseMathScalb()
+    caseFloatingUlp()
     caseFloatAdjacentValues()
+    caseBitwiseXorABI()
     caseFloatSignalingNaNPayload()
+    caseCurrentKotlinVersionABI()
     caseDoubleAdjacentValues()
+    caseFloatingRoundingABI()
     caseDoubleSignalingNaNPayload()
+    caseBitwiseComplementABI()
     caseFloatBitABI()
+    caseHypot()
+    caseSignedFloorDivModABI()
     caseIntShiftABI()
+    caseSquareRootABI()
     caseLongShiftABI()
+    caseCharArrayBulkCopyABI()
+    caseIEEEremainder()
+}
+
+private fun printDoubleRounding(value: Double) {
+    println(kotlin.math.ceil(value).toRawBits())
+    println(kotlin.math.floor(value).toRawBits())
+    println(kotlin.math.round(value).toRawBits())
+    println(kotlin.math.truncate(value).toRawBits())
+}
+private fun printFloatRounding(value: Float) {
+    println(kotlin.math.ceil(value).toRawBits())
+    println(kotlin.math.floor(value).toRawBits())
+    println(kotlin.math.round(value).toRawBits())
+    println(kotlin.math.truncate(value).toRawBits())
+}
+private fun checkRoundNaN(d: Double, f: Float) {
+    println(kotlin.math.ceil(d).isNaN() && kotlin.math.floor(d).isNaN() &&
+        kotlin.math.round(d).isNaN() && kotlin.math.truncate(d).isNaN())
+    println(kotlin.math.ceil(f).isNaN() && kotlin.math.floor(f).isNaN() &&
+        kotlin.math.round(f).isNaN() && kotlin.math.truncate(f).isNaN())
+}
+private fun caseFloatingRoundingABI() {
+    println("[floating_rounding_abi]")
+    printDoubleRounding(1.5)
+    printDoubleRounding(2.5)
+    printDoubleRounding(-1.5)
+    printDoubleRounding(-0.4)
+    printDoubleRounding(1.0 / 0.0)
+    printDoubleRounding(-1.0 / 0.0)
+    printDoubleRounding(9007199254740992.0)
+    printFloatRounding(2.5f)
+    printFloatRounding(-0.4f)
+    printFloatRounding(-0.0f)
+    checkRoundNaN(0.0 / 0.0, 0.0f / 0.0f)
+}
+
+private fun runPublicTextUTF16Domain() {
+    println("[wasm_utf16_public_search_slice]")
+    val original = "Aβ😀Z"
+    val found = original.indexOf("😀")
+    println(found)
+    println(original.substring(found))
+    println(original.length)
+    println(original[3].code)
+    val firstHalf = original.substring(2, 3)
+    val secondHalf = original.substring(3, 4)
+    println(firstHalf[0].code)
+    println(secondHalf[0].code)
+    println(firstHalf + secondHalf == "😀")
+    println((firstHalf + secondHalf).hashCode())
+    println("β\uDC00\uD800γ".reversed())
+    println(original.startsWith("\uDE00", 3))
+    println(original.substringAfter('\uD83D')[0].code)
+    println(" x😀x ".trim())
+
+    println("[wasm_utf16_public_chararray]")
+    val words = charArrayOf('p', '\u0000', 'β', '\uD83D', '\uDE00', 's')
+    println(words.concatToString(1, 5).length)
+    println(words.concatToString(2, 5))
+    println(words.concatToString(4, 5)[0].code)
+    println(words.concatToString(6, 6).length)
+
+    println("[wasm_utf16_public_stringbuilder]")
+    val b = StringBuilder()
+    b.append("Aβ😀Z")
+    b.insert(1, 'Ω')
+    b.insertRange(2, charArrayOf('\uD83D', '\uDE00'), 0, 2)
+    println(b.toString())
+    println(b.length)
+    val buf = CharArray(6)
+    b.toCharArray(buf, 1, 1, 5)
+    println(buf[0].code)
+    println(buf[1].code)
+    println(buf[2].code)
+    println(buf[3].code)
+    println(buf[4].code)
+    println(buf[5].code)
+    b.deleteRange(2, 4)
+    b.setRange(0, 1, "δ")
+    println(b.toString())
+    b.reverse()
+    println(b.toString())
+    try {
+        b.toCharArray(buf, 2, 0, b.length)
+        println("unexpected no range error")
+    } catch (expected: IndexOutOfBoundsException) {
+        println("range checked")
+    }
+
+    println("[wasm_utf16_public_performance_sum]")
+    val repeated = "Aβ😀ZαΓ🦀".repeat(32)
+    var i = 0
+    var total = 0
+    while (i < 200000) {
+        val n = repeated.length
+        total += n
+        total += repeated[(i * 149) % n].code
+        i++
+    }
+    println(total)
+}
+
+private fun printStringComparison(lhs: String, rhs: String) {
+    println(lhs.compareTo(rhs))
+    println(lhs < rhs)
+    println(lhs > rhs)
+}
+
+private fun runStringCompareUTF16Domain() {
+    println("[wasm_string_compare_utf16]")
+    printStringComparison("", "")
+    printStringComparison("a", "z")
+    printStringComparison("z", "a")
+    printStringComparison("ab", "abcde")
+    printStringComparison("😀x", "😀")
+    printStringComparison("x\u0000y", "x\u0000z")
+    printStringComparison("x\u0000", "x")
+    printStringComparison("β", "γ")
+    printStringComparison("😀", "\uE000")
+    printStringComparison("😀", "😁")
+    printStringComparison("😀", "\uD83D")
+    printStringComparison("\uDE00", "\uD83D")
+    printStringComparison("😀", "\uD83D\uDE00")
+}
+
+private fun printNullableStringOrder(lhs: String?, rhs: String?) {
+    println(compareValues(lhs, rhs))
+}
+
+private fun runGenericStringOrderingDomain() {
+    println("[wasm_generic_string_ordering]")
+    printNullableStringOrder("a", "z")
+    printNullableStringOrder("z", "a")
+    printNullableStringOrder("😀", "\uE000")
+    printNullableStringOrder("\uE000", "😀")
+    printNullableStringOrder("😀x", "😀")
+    printNullableStringOrder("\uDE00", "\uD83D")
+    printNullableStringOrder(null, "")
+    printNullableStringOrder("", null)
+    printNullableStringOrder(null, null)
+    println(compareValues(11, 39))
+    println(compareValues(-0.0, 0.0))
+    println(compareValues(Double.NaN, 1.0))
+    val natural = naturalOrder<String>()
+    println(natural.compare("A", "😀"))
+    println(natural.compare("😀", "\uE000"))
+    println(natural.compare("\uE000", "😀"))
+    println(natural.compare("x\u0000", "x\u0000"))
+}
+
+fun main() {
+    runExistingNumericABIDomain()
+    runPublicTextUTF16Domain()
+    runStringCompareUTF16Domain()
+    runGenericStringOrderingDomain()
 }

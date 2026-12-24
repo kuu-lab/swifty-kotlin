@@ -532,6 +532,14 @@ struct RuntimeCharEdgeCaseTests {
     // lowercase. This differs from "Lu+Lt" / "Ll" letter sets.
 
     @Test
+    func testCasePredicatesRejectInvalidScalarsAndSurrogatesWithoutThrowing() {
+        for code in [-1, 0xD800, 0xDFFF, 0x110000, Int.max] {
+            #expect(!boolValue(__kk_char_is_uppercase(code)))
+            #expect(!boolValue(__kk_char_is_lowercase(code)))
+        }
+    }
+
+    @Test
     func testTitlecaseLetterIsNeitherUpperNorLower() {
         // U+01C5 'ǅ' (Lt) — titlecase is not upper case nor lower case.
         #expect(!boolValue(__kk_char_is_uppercase(0x01C5)))
