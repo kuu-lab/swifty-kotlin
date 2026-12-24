@@ -3,9 +3,42 @@ import CompilerCore
 extension WasmRuntimeHelpers {
   // Current Wasm memories are private. A separate tag and array length
   // (header layoutWords minus 2) preserve typed indexed storage.
-  private static let atomicIntArrayBoxTypeID: Int64 = -9_040
+  enum AtomicIntegralArrayWord {
+    case int32
+    case int64
 
-  static func emitAtomicIntArrayNewBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+    var typeID: Int64 {
+      switch self {
+      case .int32: -9_040
+      case .int64: -9_041
+      }
+    }
+
+    func normalize(_ code: inout WasmCode) {
+      if self == .int32 {
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
+      }
+    }
+
+    func add(_ code: inout WasmCode, argumentLocal: Int) {
+      switch self {
+      case .int32:
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(argumentLocal)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i32Add)
+        code.op(WasmOpcode.i64ExtendI32S)
+      case .int64:
+        code.localGet(argumentLocal)
+        code.op(WasmOpcode.i64Add)
+      }
+    }
+  }
+
+  static func emitAtomicIntegralArrayNewBody(
+    _ code: inout WasmCode, ctx: WasmModuleContext, word: AtomicIntegralArrayWord
+  ) {
     let box = 1
     // The Native raw factory clamps negative sizes to zero.
     code.localGet(0)
@@ -43,7 +76,7 @@ extension WasmRuntimeHelpers {
     code.localGet(0)
     code.i64Const(2)
     code.op(WasmOpcode.i64Add)
-    code.i64Const(atomicIntArrayBoxTypeID)
+    code.i64Const(word.typeID)
     emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
     code.localSet(box)
     // Explicitly initialize cell bytes and ensure allocation failure traps
@@ -60,8 +93,9 @@ extension WasmRuntimeHelpers {
     code.localGet(box)
   }
 
-  static func emitAtomicIntArrayAccessBody(
-    _ code: inout WasmCode, ctx: WasmModuleContext, name: String, argumentCount: Int
+  static func emitAtomicIntegralArrayAccessBody(
+    _ code: inout WasmCode, ctx: WasmModuleContext, name: String, argumentCount: Int,
+    word: AtomicIntegralArrayWord
   ) {
     // Native returns zero for an absent receiver or a different box kind.
     code.globalGet(ctx.heapGlobal)
@@ -91,7 +125,7 @@ extension WasmRuntimeHelpers {
     code.op(WasmOpcode.return)
     code.end()
     emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-    code.i64Const(atomicIntArrayBoxTypeID)
+    code.i64Const(word.typeID)
     code.op(WasmOpcode.i64Ne)
     code.openIf()
     code.i64Const(0)
@@ -132,7 +166,7 @@ extension WasmRuntimeHelpers {
     code.i64Const(2)
     code.op(WasmOpcode.i64Sub)
     code.localSet(cell)
-    if name == "kk_atomic_int_array_size" {
+    if name == "kk_atomic_int_array_size" || name == "kk_atomic_long_array_size" {
       code.localGet(cell)
       return
     }
@@ -154,8 +188,7 @@ extension WasmRuntimeHelpers {
 
     func narrow(_ value: Int) {
       code.localGet(value)
-      code.op(WasmOpcode.i32WrapI64)
-      code.op(WasmOpcode.i64ExtendI32S)
+      word.normalize(&code)
     }
     func load() {
       emitLoadAt(&code, baseLocal: cell, byteOffset: 0)
@@ -166,17 +199,17 @@ extension WasmRuntimeHelpers {
       code.i64Store(offset: 0)
     }
     switch name {
-    case "__kk_atomic_int_array_load":
+    case "__kk_atomic_int_array_load", "__kk_atomic_long_array_load":
       load()
-    case "__kk_atomic_int_array_store":
+    case "__kk_atomic_int_array_store", "__kk_atomic_long_array_store":
       store(2)
       code.i64Const(0)
-    case "__kk_atomic_int_array_exchange":
+    case "__kk_atomic_int_array_exchange", "__kk_atomic_long_array_exchange":
       load()
       code.localSet(old)
       store(2)
       code.localGet(old)
-    case "__kk_atomic_int_array_compareAndExchange":
+    case "__kk_atomic_int_array_compareAndExchange", "__kk_atomic_long_array_compareAndExchange":
       load()
       code.localTee(old)
       narrow(2)
@@ -185,19 +218,18 @@ extension WasmRuntimeHelpers {
       store(3)
       code.end()
       code.localGet(old)
-    case "__kk_atomic_int_array_fetchAndAdd", "__kk_atomic_int_array_addAndFetch":
+    case "__kk_atomic_int_array_fetchAndAdd", "__kk_atomic_long_array_fetchAndAdd",
+      "__kk_atomic_int_array_addAndFetch", "__kk_atomic_long_array_addAndFetch":
       load()
       code.localTee(old)
-      code.op(WasmOpcode.i32WrapI64)
-      code.localGet(2)
-      code.op(WasmOpcode.i32WrapI64)
-      code.op(WasmOpcode.i32Add)
-      code.op(WasmOpcode.i64ExtendI32S)
+      word.add(&code, argumentLocal: 2)
       code.localSet(updated)
       store(updated)
-      code.localGet(name == "__kk_atomic_int_array_fetchAndAdd" ? old : updated)
+      code.localGet(
+        name == "__kk_atomic_int_array_fetchAndAdd" || name == "__kk_atomic_long_array_fetchAndAdd"
+          ? old : updated)
     default:
-      preconditionFailure("Unknown AtomicIntArray helper")
+      preconditionFailure("Unknown atomic integral array helper")
     }
   }
 }
