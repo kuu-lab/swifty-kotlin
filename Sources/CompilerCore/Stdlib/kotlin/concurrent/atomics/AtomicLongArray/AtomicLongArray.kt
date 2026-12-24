@@ -60,6 +60,11 @@ public class AtomicLongArray private constructor() {
     public fun addAndFetchAt(index: Int, delta: Long): Long =
         this.fetchAndAddAt(index, delta) + delta
 
+    public fun fetchAndIncrementAt(index: Int): Long = fetchAndAddAt(index, 1L)
+    public fun incrementAndFetchAt(index: Int): Long = addAndFetchAt(index, 1L)
+    public fun fetchAndDecrementAt(index: Int): Long = fetchAndAddAt(index, -1L)
+    public fun decrementAndFetchAt(index: Int): Long = addAndFetchAt(index, -1L)
+
     public override fun toString(): String {
         val builder = StringBuilder()
         builder.append("[")
