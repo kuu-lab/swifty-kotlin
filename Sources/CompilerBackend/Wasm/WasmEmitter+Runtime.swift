@@ -514,6 +514,7 @@ enum WasmRuntimeHelpers {
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
+        "__kk_char_numeric_value": 1,
         "kk_char_toIntOrNull": 1,
     ]
 
@@ -2143,6 +2144,9 @@ enum WasmRuntimeHelpers {
         case "__kk_collection_size", "__kk_collection_size_checked":
             extraLocals = 2
             emitCollectionSizeBody(&code, ctx: ctx)
+        case "__kk_char_numeric_value":
+            extraLocals = 5
+            emitCharNumericValueBody(&code, ctx: ctx)
         case "kk_char_code":
             // The Wasm Char ABI carries a raw UTF-16 unit even through its
             // primitive boxing lane. No text decoding or heap read is needed.

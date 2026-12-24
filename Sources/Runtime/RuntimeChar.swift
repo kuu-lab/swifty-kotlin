@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 private func runtimeUnicodeScalar(_ value: Int) -> UnicodeScalar? {
     UnicodeScalar(value)
@@ -174,24 +175,10 @@ public func __kk_char_digit_value(_ code: Int) -> Int {
     charDigitValueForRadix(code)
 }
 
-/// Unicode numeric value for Java's Character.getNumericValue; returns -1
-/// when the scalar has no numeric value and -2 when its value is not a
-/// representable non-negative integer.
+/// Java Character.getNumericValue uses the pinned Unicode 15.0 numeric data.
 @_cdecl("__kk_char_numeric_value")
 public func __kk_char_numeric_value(_ code: Int) -> Int {
-    guard let scalar = runtimeUnicodeScalar(code),
-          let value = scalar.properties.numericValue
-    else {
-        return -1
-    }
-    guard value.isFinite,
-          value >= 0,
-          value == value.rounded(),
-          value <= Double(Int32.max)
-    else {
-        return -2
-    }
-    return Int(value)
+    JavaCharacterNumericData.value(at: code)
 }
 
 public func kk_char_minus(_ lhsRaw: Int, _ rhsRaw: Int) -> Int {
