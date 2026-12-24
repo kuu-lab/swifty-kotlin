@@ -1236,6 +1236,41 @@ private fun caseMapEntryToPair() {
     println(modified)
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedEndpointNonLocal(values: UIntArray): String {
+    values.first(predicate = { if (it == UInt.MAX_VALUE) return "first"; false })
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun unsignedEndpointCases() {
+    val bytes = ubyteArrayOf(0u, 1u, UByte.MAX_VALUE)
+    val shorts = ushortArrayOf(0u, 1u, UShort.MAX_VALUE)
+    val ints = uintArrayOf(0u, 1u, UInt.MAX_VALUE)
+    val longs = ulongArrayOf(0uL, 1uL, ULong.MAX_VALUE)
+    println("${bytes.first { it > 0u }}:${bytes.last { it < 2u }}:${bytes.firstOrNull { false }}:${bytes.lastOrNull { false }}")
+    println("${shorts.first { it > 0u }}:${shorts.last { it < 2u }}:${shorts.firstOrNull { false }}:${shorts.lastOrNull { false }}")
+    println("${ints.first { it > 0u }}:${ints.last { it < 2u }}:${ints.firstOrNull { false }}:${ints.lastOrNull { false }}")
+    println("${longs.first { it > 0uL }}:${longs.last { it < 2uL }}:${longs.firstOrNull { false }}:${longs.lastOrNull { false }}")
+    val front = mutableListOf<UInt>()
+    val back = mutableListOf<UInt>()
+    println(ints.firstOrNull { front.add(it); it == 1u })
+    println(ints.lastOrNull(predicate = { back.add(it); it == 1u }))
+    println(front)
+    println(back)
+    println(unsignedEndpointNonLocal(ints))
+    try {
+        println(uintArrayOf().first { true })
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    try {
+        println(longs.last { false })
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+}
+
 private fun caseOrdinaryArrayGetOrNull() {
     val ref: Array<out String?> = arrayOf("a", null, "c")
     println(ref.getOrNull(0))
@@ -1508,6 +1543,8 @@ fun main() {
     case_list_chunked_invalid_size()
     println("[list_chunked_windowed]")
     case_list_chunked_windowed()
+    println("[unsigned_array_predicate_endpoints]")
+    unsignedEndpointCases()
     println("[primitive_array_find_ends]")
     casePrimitiveArrayFindEnds()
     println("[list_destructuring]")

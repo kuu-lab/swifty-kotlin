@@ -5716,6 +5716,13 @@ private fun casePrimitiveArrayFindInlineReturns() {
     println(nativePrimitiveArrayFindLastExit(ulongArrayOf(0uL)))
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedEndpointNonLocalReturns(): String {
+    val values = ulongArrayOf(0uL, ULong.MAX_VALUE)
+    values.firstOrNull(predicate = { if (it != 0uL) return "first:$it"; false })
+    return "miss"
+}
+
 private fun caseNullableReferenceArrayEmptiness() {
     fun summarize(value: Array<out Number>?) {
         println(value.isNullOrEmpty().toString())
@@ -5768,6 +5775,8 @@ fun main() {
     caseNullableReferenceArrayEmptiness()
     println("[readonly_vararg_array_search]")
     readonlyVarargArraySearch("present", "other", "present", "prefix")
+    println("[unsigned_array_predicate_endpoint_non_local_return]")
+    println(caseUnsignedEndpointNonLocalReturns())
     println("[primitive_array_find_inline_returns]")
     casePrimitiveArrayFindInlineReturns()
     println("[array_index_of_first_short_circuit]")
