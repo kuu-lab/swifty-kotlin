@@ -405,7 +405,6 @@ extension StdlibSurfaceSpec {
 extension StdlibSurfaceSpec {
     static let listHOFMembers: [StdlibSurfaceSpec] = [
         list("forEach", 1, "kk_list_forEach", returnStrategy: .unit, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .unit)),
-        list("maxOfOrNull", 1, "kk_list_maxOfOrNull", returnStrategy: .nullableAny, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .any)),
     ]
 }
 

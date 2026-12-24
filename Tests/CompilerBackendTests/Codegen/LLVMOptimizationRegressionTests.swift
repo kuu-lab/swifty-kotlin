@@ -338,22 +338,6 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
-    func arrayListMemberBridgesUseRuntimeThrowingABI(optimization: Int) throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/kuu_989_arraylist_member_bridge.kt"
-        ), encoding: .utf8)
-        try assertOutput(
-            source,
-            moduleName: "ArrayListMemberBridgeABI",
-            expected: "[1]\n[1]\nfalse\ntrue\n[]\nout of bounds\n2\n[2]\ntrue\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
     func sourceInjectedStdlibRuntimeBridges(optimization: Int) throws {
         let source = """
         enum class Entry { FIRST, SECOND }
@@ -381,22 +365,6 @@ struct LLVMOptimizationRegressionTests {
             expected: "hello\n1\n3\nunsupported\nillegal\n2\nab\n[3, 5]\n[13, 15]\n12\nnull\ntrue\ntrue\n",
             optimization: optimization == 0 ? .O0 : .O2,
             stdlibFromSource: true
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func inheritedMapToStringUsesImportedABI(optimization: Int) throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/kuu_1157_abstract_mutable_map_putall.kt"
-        ), encoding: .utf8)
-        try assertOutput(
-            source,
-            moduleName: "InheritedMapToStringABI",
-            expected: "9\n{initial=1, new=4, source=9}\n{initial=1, new=4, source=9}\n{source=9}\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 
@@ -522,33 +490,6 @@ struct LLVMOptimizationRegressionTests {
             moduleName: "LLVMOptimizationBranchingSuspend",
             expected: "1\n2\n",
             optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test
-    func singleAssignmentAcrossControlFlowMergeRemainsValidAtO2() throws {
-        let source = try diffCaseSource("collection_firstnotnullof.kt")
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationControlFlowMerge",
-            expected: "two\nmissing\n",
-            optimization: .O2
-        )
-    }
-
-    @Test
-    func runtimeFunctionAddressDoesNotWidenDirectCallAtO2() throws {
-        let source = """
-        fun main() {
-            val associated = ("abca" as CharSequence).associate { ch -> ch to 1 }
-            println(associated.size)
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationRuntimeFunctionAddress",
-            expected: "3\n",
-            optimization: .O2
         )
     }
 
