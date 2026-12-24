@@ -1512,7 +1512,6 @@ package struct KnownCompilerNames {
             "toList",
             "toCollection",
             "reversed",
-            "asReversed",
             "sorted",
             "shuffled",
             "distinctBy",
