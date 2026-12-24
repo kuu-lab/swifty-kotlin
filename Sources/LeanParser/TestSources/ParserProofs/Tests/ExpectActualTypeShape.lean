@@ -25,6 +25,17 @@ private def intNode : Array UInt64 := node primitiveTag 1 primitiveTypeInt 0 0 0
 private def intNodeNonNull : Array UInt64 := node primitiveTag 0 primitiveTypeInt 0 0 0 0 0 0
 private def typeParameter (symbol : Nat) : Array UInt64 := node typeParameterTag 0 symbol 0 0 0 0 0 0
 
+-- Invalid edge spans must be rejected before traversing any claimed children.
+set_option maxHeartbeats 20000 in
+example : matchWords (encode
+    (node classTag 0 0 0 0 0 0 0 (UInt64.size - 1)) #[] intNode #[] #[] #[] 0 0) = false := by
+  decide +kernel
+
+set_option maxHeartbeats 20000 in
+example : matchWords (encode intNode #[]
+    (node intersectionTag 0 0 0 0 0 0 (UInt64.size - 1) 1) #[] #[] #[] 0 0) = false := by
+  decide +kernel
+
 theorem nullablePrimitiveAndProjectionShapesMatchExactly :
     matchWords (encode intNode #[] intNode #[] #[] #[] 0 0) = true ∧
     matchWords (encode intNode #[] intNodeNonNull #[] #[] #[] 0 0) = false ∧
