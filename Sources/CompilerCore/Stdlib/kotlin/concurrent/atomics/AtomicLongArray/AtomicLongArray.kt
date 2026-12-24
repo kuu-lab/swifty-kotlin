@@ -4,11 +4,17 @@ package kotlin.concurrent.atomics
 
 import kotlin.internal.KsSymbolName
 
+@KsSymbolName("__kk_atomic_long_array_store")
+private external fun __kkStoreAt(array: AtomicLongArray, index: Int, value: Long): Long
+
 @KsSymbolName("kk_atomic_long_array_size")
 private external fun __kkSize(array: AtomicLongArray): Int
 
 @KsSymbolName("__kk_atomic_long_array_load")
 private external fun __kkLoadAt(array: AtomicLongArray, index: Int): Long
+
+@KsSymbolName("__kk_atomic_long_array_exchange")
+private external fun __kkExchangeAt(array: AtomicLongArray, index: Int, newValue: Long): Long
 
 @SinceKotlin("2.1")
 @ExperimentalAtomicApi
@@ -16,12 +22,28 @@ public class AtomicLongArray private constructor() {
     public val size: Int
         get() = __kkSize(this)
 
+    public fun storeAt(index: Int, newValue: Long): Unit {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+        __kkStoreAt(this, index, newValue)
+    }
+
     public fun loadAt(index: Int): Long {
         val length = this.size
         if (index < 0 || index >= length) {
             throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
         }
         return __kkLoadAt(this, index)
+    }
+
+    public fun exchangeAt(index: Int, newValue: Long): Long {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+        return __kkExchangeAt(this, index, newValue)
     }
 
     public override fun toString(): String {
@@ -38,4 +60,20 @@ public class AtomicLongArray private constructor() {
         builder.append("]")
         return builder.toString()
     }
+
+    public fun compareAndExchangeAt(index: Int, expectedValue: Long, newValue: Long): Long {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+        return __kkCompareAndExchangeAt(this, index, expectedValue, newValue)
+    }
+    public fun compareAndSetAt(index: Int, expectedValue: Long, newValue: Long): Boolean =
+        this.compareAndExchangeAt(index, expectedValue, newValue) == expectedValue
+
 }
+
+@KsSymbolName("__kk_atomic_long_array_compareAndExchange")
+private external fun __kkCompareAndExchangeAt(
+    array: AtomicLongArray, index: Int, expectedValue: Long, newValue: Long
+): Long
