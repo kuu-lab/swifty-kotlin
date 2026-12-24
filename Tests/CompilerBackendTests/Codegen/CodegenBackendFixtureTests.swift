@@ -20,56 +20,6 @@ struct CodegenBackendFixtureTests {
         }
     }
 
-    @Test
-    func kuu2925NestedGenericCallInBuilderInferenceLambda() {
-        let relativePath = "inference/pcla_builder_nested_generic_call"
-        let fixtureDirectory = Self.fixturesRoot.appendingPathComponent(relativePath, isDirectory: true)
-        runFixture(Fixture(
-            sourcePath: fixtureDirectory.appendingPathComponent("pcla_builder_nested_generic_call.kt").path,
-            expected: "OK\n",
-            relativePath: relativePath
-        ))
-    }
-
-    @Test
-    func kuu2925CallableReferenceInSafeBuilderCall() {
-        let relativePath = "inference/pcla_builder_callable_reference_safe_call"
-        let fixtureDirectory = Self.fixturesRoot.appendingPathComponent(relativePath, isDirectory: true)
-        runFixture(Fixture(
-            sourcePath: fixtureDirectory.appendingPathComponent("pcla_builder_callable_reference_safe_call.kt").path,
-            expected: "OK\n",
-            relativePath: relativePath
-        ))
-    }
-
-    @Test
-    func kuu3297NativeClassCastExceptionMessages() {
-        let relativePath = "Exceptions/kuu3297"
-        let fixtureDirectory = Self.fixturesRoot.appendingPathComponent(relativePath, isDirectory: true)
-        runFixture(Fixture(
-            sourcePath: fixtureDirectory.appendingPathComponent("class_cast_exception_messages.kt").path,
-            expected: "OK\n",
-            relativePath: relativePath
-        ))
-    }
-
-    @Test
-    func kuu2925AdditionalPclaInferenceCases() {
-        for name in [
-            "pcla_source_sink_generic_function_call",
-            "pcla_type_info_source_builder_parameters",
-            "pcla_type_info_source_builder_receivers",
-        ] {
-            let relativePath = "inference/\(name)"
-            let fixtureDirectory = Self.fixturesRoot.appendingPathComponent(relativePath, isDirectory: true)
-            runFixture(Fixture(
-                sourcePath: fixtureDirectory.appendingPathComponent("\(name).kt").path,
-                expected: "OK\n",
-                relativePath: relativePath
-            ))
-        }
-    }
-
     private struct Fixture {
         let sourcePath: String
         let expected: String

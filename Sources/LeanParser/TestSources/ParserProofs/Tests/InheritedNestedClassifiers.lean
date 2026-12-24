@@ -1,4 +1,4 @@
-import ParserProofs.InheritedNestedClassifiers
+import ParserProofs.QualifiedClassifierPlans
 import ParserProofs.Runtime.InheritedNestedClassifiers
 
 namespace ParserProofs.Tests.InheritedNestedClassifiers
