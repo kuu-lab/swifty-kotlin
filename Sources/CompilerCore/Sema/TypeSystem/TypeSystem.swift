@@ -42,6 +42,10 @@ struct NominalSupertypeClosureCacheEntry {
 public final class TypeSystem {
     private var nextCaptureIdentity = 0
 
+    /// Fresh existential capture identities are observable in inferred
+    /// substitutions. A memoized call must not replay an allocation.
+    var captureAllocationCount: Int { nextCaptureIdentity }
+
     var attribution: TypeCheckAttribution?
 
     func makeCapturedType(
