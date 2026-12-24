@@ -319,6 +319,36 @@ private enum TestFailure: Error {
 @Suite
 struct ArrayDeclaredCandidateTests {
     @Test(arguments: [false, true])
+    func primitiveFirstUsesOrdinaryExtensionScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.first(): Int = 1
+        fun IntArray.firstOrNull(predicate: (Int) -> Boolean): Int? = null
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray): Int = values.first()
+            fun safe(values: IntArray?): Int? = values?.firstOrNull(predicate = { it > 0 })
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["first", "firstOrNull"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+
+    @Test(arguments: [false, true])
     func primitiveSearchUsesOrdinaryExtensionScope(useLocal: Bool) throws {
         let local = useLocal ? """
         private fun IntArray.find(predicate: (Int) -> Boolean): Int? = null

@@ -372,7 +372,6 @@ package struct KnownCompilerNames {
     let asSequence: InternedString
     let average: InternedString
     let binarySearch: InternedString
-    let binarySearchBy: InternedString
     let chunked: InternedString
     let coerceAtLeast: InternedString
     let coerceAtMost: InternedString
@@ -1107,7 +1106,6 @@ package struct KnownCompilerNames {
         asSequence = interner.intern("asSequence")
         average = interner.intern("average")
         binarySearch = interner.intern("binarySearch")
-        binarySearchBy = interner.intern("binarySearchBy")
         chunked = interner.intern("chunked")
         coerceAtLeast = interner.intern("coerceAtLeast")
         coerceAtMost = interner.intern("coerceAtMost")
@@ -1546,7 +1544,6 @@ package struct KnownCompilerNames {
             "get",
             "slice",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
             "firstOrNull",
@@ -1628,7 +1625,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         boolReturningMembers = Set([
             "contains",
@@ -1759,7 +1755,6 @@ package struct KnownCompilerNames {
             "sumBy",
             "sumByDouble",
             "binarySearch",
-            "binarySearchBy",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -1873,17 +1868,13 @@ package struct KnownCompilerNames {
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
-            "mapNotNull",
             "flatMap",
-            "first",
-            "firstOrNull",
             "last",
             "lastOrNull",
             "any",
             "all",
             "none",
             "count",
-            "contentEquals",
             "indices",
             "lastIndex",
             "iterator",
@@ -2122,7 +2113,6 @@ package struct KnownCompilerNames {
             "recover",
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
-            "toMutableList",
             "copyOf",
             "get",
             "concatToString",
