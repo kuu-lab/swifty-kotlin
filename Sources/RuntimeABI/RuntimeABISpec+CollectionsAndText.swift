@@ -429,7 +429,6 @@ public extension RuntimeABISpec {
         sequenceABI.nt("__kk_iterator_builder_build", "fnPtr closureRaw"),
         sequenceABI.nt("__kk_iterator_builder_build_coro", "entryPointRaw functionID closureRaw"),
         sequenceABI.th("__kk_iterator_builder_yield", "builderRaw value"),
-        sequenceABI.th("__kk_iterator_builder_hasNext", "iterRaw"),
         sequenceABI.th("__kk_iterator_builder_next", "iterRaw"),
         sequenceABI.nt("__kk_sequence_of", "arrayRaw"),
         sequenceABI.nt("kk_sequence_of_single", "element"),
