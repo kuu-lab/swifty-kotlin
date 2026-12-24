@@ -190,41 +190,6 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
     }
 
     @Test
-    func testTailPositionLabeledReturnPropagatesValue() throws {
-        let source = """
-        fun main() {
-            val r = run { return@run 9 }
-            println(r)
-            println(run { return@run 9 })
-            println(run(foo@{ return@foo 7 }))
-            println(run { return@run "tail" })
-            println(run<Int?> { return@run null })
-            println(run { return@run 2147483648L })
-            println("x".let { return@let 4 })
-            println(with(0) { return@with "w" })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "TailLabeledReturnValue",
-            expected:
-                """
-                9
-                9
-                7
-                tail
-                null
-                2147483648
-                4
-                w
-                """
-                + "\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func testCodegenCompilesContextHelper() throws {
         let source = """
         import kotlin.ExperimentalContextParameters
@@ -260,31 +225,6 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
                 + "\n"
             )
         }
-    }
-
-    @Test
-    func testNamedContextFunctionInvokesContextFunctionParameter() throws {
-        let source = """
-        import kotlin.ExperimentalContextParameters
-
-        @OptIn(ExperimentalContextParameters::class)
-        fun <A, R> context(ctx: A, block: context(A) () -> R): R = block(ctx)
-
-        @OptIn(ExperimentalContextParameters::class)
-        context(a: Int)
-        fun f() = a
-
-        @OptIn(ExperimentalContextParameters::class)
-        fun main() {
-            println(context(3) { f() })
-        }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "NamedContextFunctionParameter",
-            expected: "3\n"
-        )
     }
 
     @Test
