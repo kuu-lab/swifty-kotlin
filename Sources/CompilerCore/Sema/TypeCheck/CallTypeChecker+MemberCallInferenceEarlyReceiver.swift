@@ -153,6 +153,13 @@ extension CallTypeChecker {
                 ast: request.ast,
                 sema: request.sema
             )
+            if flatMapTransformHasKnownIncompatibleReturn(
+                lambdaArgExpr: request.args[0].expr, returnType: lambdaBodyType,
+                ast: request.ast, sema: request.sema, interner: request.interner
+            ) {
+                request.sema.bindings.unmarkCollectionHOFLambdaExpr(request.args[0].expr)
+                return nil
+            }
             let flattenedElementType = flatMapTransformElementType(
                 lambdaArgExpr: request.args[0].expr,
                 returnType: lambdaBodyType,
