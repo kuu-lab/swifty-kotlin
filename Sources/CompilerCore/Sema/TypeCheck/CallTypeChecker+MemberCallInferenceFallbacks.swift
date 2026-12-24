@@ -224,48 +224,6 @@ extension CallTypeChecker {
         return true
     }
 
-    func bindSyntheticStringMemberDirectlyIfAvailable(
-        _ id: ExprID,
-        calleeName: InternedString,
-        argumentCount: Int,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) {
-        let normalizedReceiverType = sema.types.makeNonNullable(receiverType)
-        guard isSyntheticStringLikeType(normalizedReceiverType, sema: sema) else {
-            return
-        }
-        let stringMemberFQName = [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            calleeName,
-        ]
-        guard let chosen = sema.symbols.lookupAll(fqName: stringMemberFQName).first(where: { candidate in
-                  isSyntheticStringMemberCandidate(
-                      candidate,
-                      named: calleeName,
-                      receiverType: normalizedReceiverType,
-                      sema: sema,
-                      interner: interner
-                  )
-                      && (sema.symbols.functionSignature(for: candidate)?.parameterTypes.count ?? Int.max) == argumentCount
-              })
-        else {
-            return
-        }
-        let mapping = Dictionary(uniqueKeysWithValues: (0..<argumentCount).map { ($0, $0) })
-        sema.bindings.bindCall(
-            id,
-            binding: CallBinding(
-                chosenCallee: chosen,
-                substitutedTypeArguments: [],
-                parameterMapping: mapping
-            )
-        )
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-    }
-
     func syntheticCharSequenceType(sema: SemaModule) -> TypeID? {
         guard let charSequenceSymbol = sema.types.charSequenceInterfaceSymbol else {
             return nil
@@ -655,66 +613,15 @@ extension CallTypeChecker {
             })
         }
 
+        // Comparator-valued operands and stored function values belong to
+        // ordinary overload resolution. Only the established syntactic
+        // lambda/callable-reference thenDescending path remains here.
         if args.count == 1,
-           [knownNames.then, knownNames.thenDescending].contains(calleeName),
+           calleeName == knownNames.thenDescending,
            let argumentExpr = ctx.ast.arena.expr(args[0].expr),
            !argumentExpr.isLambdaOrCallableRef
         {
-            let argumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let comparatorFQName = [
-                interner.intern("kotlin"),
-                interner.intern("Comparator"),
-            ]
-            guard let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) else {
-                return nil
-            }
-            let expectedComparatorType = sema.types.make(.classType(ClassType(
-                classSymbol: comparatorSymbol,
-                args: [.invariant(comparatorElementType)],
-                nullability: .nonNull
-            )))
-            guard sema.types.isSubtype(argumentType, expectedComparatorType) else {
-                return nil
-            }
-
-            let fqName = [
-                interner.intern("kotlin"),
-                interner.intern("comparisons"),
-                calleeName,
-            ]
-            guard let chosen = sema.symbols.lookupAll(fqName: fqName).first(where: { candidate in
-                guard let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let parameterType = signature.parameterTypes.first,
-                      resolvedComparatorElementType(
-                          of: parameterType,
-                          sema: sema,
-                          interner: interner
-                      ) != nil,
-                      let receiver = signature.receiverType,
-                      resolvedComparatorElementType(of: receiver, sema: sema, interner: interner) != nil
-                else {
-                    return false
-                }
-                return true
-            }) else {
-                return nil
-            }
-
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [comparatorElementType],
-                    parameterMapping: [0: 0]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-
-            let resultType = sema.types.makeNonNullable(receiverType)
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
+            return nil
         }
 
         if args.count == 2, [knownNames.thenBy, knownNames.thenByDescending].contains(calleeName) {
@@ -749,27 +656,6 @@ extension CallTypeChecker {
                     chosenCallee: chosen,
                     substitutedTypeArguments: [comparatorElementType, keyType],
                     parameterMapping: [0: 0, 1: 1]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-
-            let resultType = sema.types.makeNonNullable(receiverType)
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-
-        if args.count == 0, calleeName == knownNames.reversed {
-            guard let chosen = comparisonsExtension(parameterCount: 0) else {
-                return nil
-            }
-
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [],
-                    parameterMapping: [:]
                 )
             )
             sema.bindings.bindCallableTarget(id, target: .symbol(chosen))

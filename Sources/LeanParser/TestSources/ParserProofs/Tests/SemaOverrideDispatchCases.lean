@@ -96,6 +96,13 @@ example : amCallableValueOrder 3 3 #[0, 0, 2] = none := by decide +kernel
 example : amCallableValueOrder 3 3 #[0, 1, 3] = none := by decide +kernel
 example : amCallableValueOrder 0 0 #[] = none := by decide
 
+-- Generated transport preserves argument mapping status and original source order.
+#guard (ParserProofs.Runtime.ArgumentMappingFFI.run ⟨#[1, 1, 0, 0, 0, 0, 0, 0, 0, 0]⟩).words ==
+  #[2, 0, 0, 1, 0, 0]
+#guard !(ParserProofs.Runtime.ArgumentMappingFFI.run ⟨#[0xffffffffffffffff, 0, 0, 0]⟩).valid
+#guard (ParserProofs.Runtime.CallableValueOrderFFI.run ⟨#[3, 3, 2, 0, 1]⟩).order == #[1, 2, 0]
+#guard (ParserProofs.Runtime.CallableValueOrderFFI.run ⟨#[0xffffffffffffffff, 0xffffffffffffffff]⟩).order.isEmpty
+
 end ParserProofs.Tests.ArgumentMapping
 
 end
