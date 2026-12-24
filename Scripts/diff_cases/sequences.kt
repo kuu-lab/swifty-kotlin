@@ -3,6 +3,10 @@ import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.random.Random
 import kotlin.sequences.lastIndexOf
 import kotlin.sequences.lastIndexOf as sequenceLastIndexOf
+import kotlin.sequences.flatMap
+import kotlin.sequences.flatMap as expandSequence
+import kotlin.sequences.flatMapIndexed
+import kotlin.sequences.flatMapIndexed as expandSequenceIndexed
 
 private fun case_stdlib_kotlin_collections_Sequence_n() {
     val source = sequenceOf("first" to 1, "second" to 2, "first" to 3)
@@ -138,6 +142,29 @@ private fun caseSequenceFlatMapLazy() {
     println(result)
     // flatMap of first input (1) produces [1, 10]; take(2) gets them → edgeSequenceFlatMapLazyCounter == 1
     println(edgeSequenceFlatMapLazyCounter)
+
+    val source = sequenceOf(1, 2)
+    val trace = mutableListOf<String>()
+    val iterable = source.expandSequence(transform = { value ->
+        trace.add("iterable:$value")
+        listOf(value, value + 10)
+    })
+    val indexed = source.expandSequenceIndexed(transform = { index, value ->
+        trace.add("indexed:$index")
+        sequenceOf(value + index)
+    })
+    println(trace)
+    println(iterable.toList())
+    println(indexed.toList())
+    println(trace)
+    try {
+        println(source.flatMapIndexed { index, value ->
+            if (index == 1) throw IllegalStateException("indexed")
+            listOf(value)
+        }.toList())
+    } catch (failure: IllegalStateException) {
+        println(failure.message)
+    }
 }
 
 private fun caseGenerateSequenceDouble() {

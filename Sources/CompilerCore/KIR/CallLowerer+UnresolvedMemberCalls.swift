@@ -80,6 +80,13 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
+        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        if isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner),
+           memberName == interner.intern("flatMap") || memberName == interner.intern("flatMapIndexed") {
+            // No unresolved static Sequence fallback; preserve the selected declaration.
+            // Iterable compatibility is intentionally unchanged.
+            return nil
+        }
         func useIterableFallback(_ nonNullType: TypeID) -> Bool {
             (sema.bindings.isCollectionExpr(receiverExpr)
                 || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
