@@ -86,6 +86,31 @@ private fun primitiveArrayFindLastExit(values: IntArray): String {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun caseObjectArrayRangeSnapshots() {
+    for (range in listOf(0..2, 1..1, 2..1, -1..1, 1..4)) {
+        val source = arrayOf("a", null, "b")
+        try {
+            val snapshot = source.slice(indices = range)
+            source[0] = "changed"
+            println("list=$snapshot")
+        } catch (e: ArrayIndexOutOfBoundsException) {
+            println("list=bad-start:${e.message}")
+        } catch (e: IndexOutOfBoundsException) {
+            println("list=bad-end:${e.message}")
+        }
+        val other = arrayOf("a", null, "b")
+        try {
+            val snapshot: Array<String?> = other.sliceArray(indices = range)
+            other[0] = "changed"
+            println("array=" + snapshot.joinToString(","))
+        } catch (e: ArrayIndexOutOfBoundsException) {
+            println("array=bad-start:${e.message}")
+        } catch (e: IndexOutOfBoundsException) {
+            println("array=bad-end:${e.message}")
+        }
+    }
+}
+
 private fun casePrimitiveArrayFindEnds() {
     val bytes = byteArrayOf(-128, 1, 127)
     val shorts = shortArrayOf(-32768, 1, 32767)
@@ -2563,6 +2588,8 @@ fun main() {
     case_list_chunked_windowed()
     println("[unsigned_array_endpoints]")
     unsignedEndpointCases()
+    println("[object_array_range_snapshots]")
+    caseObjectArrayRangeSnapshots()
     println("[primitive_array_find_ends]")
     casePrimitiveArrayFindEnds()
     println("[list_destructuring]")

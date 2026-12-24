@@ -36,12 +36,8 @@ public inline fun <T> Array<out T>.dropWhile(predicate: (T) -> Boolean): List<T>
 // JVM `Array.slice` is `copyOfRange(start, endInclusive + 1).asList()`:
 // it materializes a copy (not a view) and its bounds errors come from the
 // copyOfRange checks.
-public fun <T> Array<out T>.slice(indices: IntRange): List<T> {
-    if (indices.isEmpty()) return emptyList()
-    @Suppress("UNCHECKED_CAST")
-    return (this as Array<T>).copyOfRange(indices.start, indices.endInclusive + 1).asList()
-}
-
+// The range overload lives in ArrayRangeSnapshots.kt. This overload uses
+// the indexed view so a custom index iterator can observe receiver mutations.
 public fun <T> Array<out T>.slice(indices: Iterable<Int>): List<T> = asList().slice(indices)
 
 public fun <T> Array<out T>.elementAt(index: Int): T = this[index]
