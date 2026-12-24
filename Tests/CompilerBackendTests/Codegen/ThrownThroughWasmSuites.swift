@@ -10,6 +10,26 @@ struct WasmLEB128Tests {
     }
 
     @Test
+    func cachedSingleByteImmediatesMatchLeanAndLeaveLargerInputsUnchanged() throws {
+        try requireLeanEncoders()
+        for value in UInt64(0) ... 127 {
+            #expect(LeanLEB128Encoder.unsigned(value) == LeanParser.unsignedLEB128(value))
+        }
+        for value in Int64(-64) ... 63 {
+            #expect(LeanLEB128Encoder.signed(value) == LeanParser.signedLEB128(value))
+        }
+        for value in [UInt64(128), 16_384, .max] {
+            #expect(LeanLEB128Encoder.unsigned(value) == LeanParser.unsignedLEB128(value))
+        }
+        for value in [Int64(-65), 64, -8_193, 8_192, .min, .max] {
+            #expect(LeanLEB128Encoder.signed(value) == LeanParser.signedLEB128(value))
+        }
+        var copy = try #require(LeanLEB128Encoder.unsigned(1))
+        copy[0] = 0xff
+        #expect(LeanLEB128Encoder.unsigned(1) == [1])
+    }
+
+    @Test
     func wasmCodeUsesCommonEncoderForInstructionImmediates() throws {
         try requireLeanEncoders()
 

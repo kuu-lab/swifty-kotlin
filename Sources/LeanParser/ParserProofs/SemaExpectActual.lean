@@ -323,7 +323,6 @@ where
   validSide (input : Input) (isExpect : Bool) : Bool := Id.run do
     let nodeCount := if isExpect then input.expectNodeCount else input.actualNodeCount
     let edgeCount := if isExpect then input.expectEdgeCount else input.actualEdgeCount
-    let mut valid := true
     for nodeIndex in [0:nodeCount] do
       let tag := nodeField input isExpect nodeIndex 0
       let nullability := nodeField input isExpect nodeIndex 1
@@ -333,29 +332,31 @@ where
       let parameterCount := nodeField input isExpect nodeIndex 6
       let edgeStart := nodeField input isExpect nodeIndex 7
       let childCount := nodeField input isExpect nodeIndex 8
+      -- Reject invalid spans before iterating over externally supplied counts.
+      -- The header has already bounded edgeCount by the actual input size.
       if tag > typeArgumentsTag || nullability > ParserProofs.GeneratedEnumCodes.nullabilityPlatformType
           || edgeStart + childCount > edgeCount then
-        valid := false
+        return false
       if tag == primitiveTag && nodeField input isExpect nodeIndex 2 > ParserProofs.GeneratedEnumCodes.primitiveTypeMax then
-        valid := false
+        return false
       if tag == functionTag && (isSuspend > 1 || receiverPresent > 1
           || childCount != contextCount + receiverPresent + parameterCount + 1) then
-        valid := false
+        return false
       if tag == kClassTag && childCount != 1 then
-        valid := false
+        return false
       if tag <= typeParameterTag && childCount != 0 then
-        valid := false
+        return false
       if tag == classTag || tag == typeArgumentsTag then
         for offset in [0:childCount] do
           if edgeField input isExpect (edgeStart + offset) 0 > 3
               || edgeField input isExpect (edgeStart + offset) 1 >= nodeCount then
-            valid := false
+            return false
       else
         for offset in [0:childCount] do
           if edgeField input isExpect (edgeStart + offset) 0 != 0
               || edgeField input isExpect (edgeStart + offset) 1 >= nodeCount then
-            valid := false
-    return valid
+            return false
+    return true
 
 private def pairExists (words : Array UInt64) (base count left right : Nat) : Bool :=
   (List.range count).any fun index =>

@@ -2,6 +2,11 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import java.nio.file.Path
+import kotlin.io.path.Path
+import kotlin.io.path.absolute
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.notExists
 import kotlin.coroutines.*
 import kotlin.text.lastIndex
 import kotlin.text.lastIndex as textLastIndex
@@ -623,6 +628,25 @@ private fun caseCharSequenceComparatorMinimum() {
     println(selectedLocalMin(source, narrow))
 }
 
+private fun describeOfficialPath(path: Path): String = "${path.absolute()}|${path.notExists()}|${path.isRegularFile()}"
+
+private fun caseOfficialPathFactoriesAndQueries() {
+    val rows = mutableListOf<String>()
+    fun observe(path: Path) {
+        val text = describeOfficialPath(path)
+        println(text)
+        rows.add(text)
+    }
+    observe(Path("/tmp"))
+    observe(Path("/etc/hosts"))
+    observe(Path("/tmp/kswiftk-kuu4529-missing"))
+    check(rows == listOf(
+        "/tmp|false|false",
+        "/etc/hosts|false|true",
+        "/tmp/kswiftk-kuu4529-missing|true|false"
+    ))
+}
+
 fun main() {
     caseDeclaredCharSequenceLastIndex()
     println("[char_sequence_range_slices]")
@@ -757,6 +781,8 @@ fun main() {
     caseM18ConcatenationTemplatesAndEvaluationOrder()
     println("[m19_regex_boundaries_and_callbacks]")
     caseM19RegexBoundariesAndCallbacks()
+    println("[jvm_path_factories_and_queries]")
+    caseOfficialPathFactoriesAndQueries()
 }
 
 private class M18ConcatText(val n: Int) {
