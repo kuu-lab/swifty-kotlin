@@ -515,6 +515,7 @@ enum WasmRuntimeHelpers {
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
+        "kk_list_is_empty": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
@@ -2079,7 +2080,7 @@ enum WasmRuntimeHelpers {
             code.i64Const(1)
             code.op(WasmOpcode.i64Sub)
             emitHelperCall(&code, ctx: ctx, "__kk_list_get", 2)
-        case "__kk_list_is_empty":
+        case "kk_list_is_empty", "__kk_list_is_empty":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
