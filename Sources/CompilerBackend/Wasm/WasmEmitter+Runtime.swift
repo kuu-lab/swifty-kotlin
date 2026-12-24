@@ -436,7 +436,6 @@ enum WasmRuntimeHelpers {
         "kk_char_code", "__kk_char_digit_value",
         "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase",
         "__kk_wasm_compare_values",
-        "__kk_wasm_string_compare",
         "__kk_wasm_invoke_comparator",
         "__kk_compare_with_comparator",
         "__kk_comparable_compareTo", "kk_comparable_compareTo",
@@ -510,11 +509,22 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_error", "__kk_wasm_todo",
     ]
 
+    private static let fixedArityHelpers = [
+        "kk_string_compareTo_flat": 2,
+        "__kk_string_compareTo_member": 2,
+    ]
+
     static func isEmittedHelperName(_ name: String) -> Bool {
-        functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
+        fixedArityHelpers[name] != nil
+            || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
             || instantAccessorOffsets[name] != nil
             || throwableHelperKind(for: name) != nil
+    }
+
+    static func isEmittedHelperName(_ name: String, argumentCount: Int) -> Bool {
+        if let arity = fixedArityHelpers[name] { return argumentCount == arity }
+        return isEmittedHelperName(name)
     }
 
     static func emittedBody(
@@ -842,6 +852,9 @@ enum WasmRuntimeHelpers {
         case "__kk_string_equals_flat":
             extraLocals = 4
             emitStringEqualsFlatBody(&code, ctx: ctx)
+        case "kk_string_compareTo_flat", "__kk_string_compareTo_member":
+            extraLocals = 5
+            emitStringCompareUTF16Body(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_list_of", "__kk_array_list_of":
             extraLocals = 1
             emitListBoxBody(
@@ -2493,9 +2506,6 @@ enum WasmRuntimeHelpers {
              "kk_compare_any":
             extraLocals = 9
             emitCompareValuesBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_wasm_string_compare":
-            extraLocals = 7
-            emitStringCompareBody(&code, argumentCount: argumentCount)
         case "__kk_wasm_invoke_comparator", "__kk_compare_with_comparator":
             extraLocals = 1
             emitInvokeComparatorBody(&code, ctx: ctx, argumentCount: argumentCount)
