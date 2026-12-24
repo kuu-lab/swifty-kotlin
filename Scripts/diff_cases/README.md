@@ -8,8 +8,9 @@ compares compilation, process exit code, and stdout. Catch expected exceptions
 in Kotlin and print the exception class as part of the case result.
 
 `compile_fail/` contains one invalid program per file. A case passes only when
-both `kotlinc` and `kswiftc` exit nonzero; diagnostic text and locations are not
-compared.
+both `kotlinc` and `kswiftc` return their compilation-error status (1). Timeouts,
+signal terminations, tool-launch failures and other exit codes are failures,
+not expected source rejections. Diagnostic text and locations are not compared.
 
 Run the native lane or one suite:
 
@@ -25,6 +26,11 @@ header `// XFAIL: reason` allows only a successful-run stdout mismatch; matching
 output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
+
+Every strict JVM parity profile requires exactly one nonempty
+`// DIFF_JVM_RUNTIME_PARITY: <mode>` marker in the first eight lines, and
+forbids `XFAIL` anywhere in the selected source. Invalid metadata is rejected
+before downloading dependencies or building a repository runtime.
 
 Existing `repositoryStdlibRuntimeRegression` and `officialKotlinRuntimeRegression`
 fixtures can opt into `// DIFF_JVM_RUNTIME_PARITY: m22-own-class`. The candidate
@@ -132,8 +138,16 @@ inputs into executable suites.
   builder inference and a distinct producer/consumer library test that splits
   its top-level declarations from its main; retain this standalone source so
   the import aliases and module boundary remain isolated.
+- `class_delegation_bound_overloads.kt` is the exact shared compile input for
+  the source-stdlib and split producer/consumer delegation tests. Keep this
+  source standalone so the producer declarations can be compiled separately
+  from its main; the native differential lane covers the artifact execution.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
+- `nested_object_generic_return_matrix.kt` and
+  `kuu2840_exception_thrown_in_finally.kt` remain exact-source Swift inputs for
+  the source-stdlib route. Native parity runs their cached-stdlib route without
+  duplicating the original program or changing its isolated declarations.
 - `annotation_instances.kt` retains `package annotationmethods` because
   annotation rendering includes those fully qualified names.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing

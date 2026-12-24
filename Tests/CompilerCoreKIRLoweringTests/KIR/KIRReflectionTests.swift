@@ -24,6 +24,26 @@ struct KClassBooleanIntrospectionTests {
         return calls.first { $0.callee == interned }
     }
 
+    @Test func constructorPropertyDoesNotReplaceSameNamedFunctionInBootstrap() throws {
+        let ctx = try kirContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        import kotlin.reflect.KFunction
+        class Box
+        fun KClass<*>.constructors(): String = "extension"
+        fun property(): Collection<KFunction<Box>> = Box::class.constructors
+        fun explicit(): String = Box::class.constructors()
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let extensionSymbol = try #require(sema.symbols.lookup(
+            fqName: ["sample", "constructors"].map(ctx.interner.intern)
+        ))
+        let explicit = try findKIRFunctionBody(named: "explicit", in: module, interner: ctx.interner)
+        #expect(kirCalls(in: explicit).contains { $0.symbol == extensionSymbol })
+    }
+
     @Test func instanceCheckUsesTheSelectedMemberRatherThanSameNamedExtensions() throws {
         let ctx = try kirContext(from: """
         package sample

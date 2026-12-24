@@ -88,6 +88,8 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     public static let localDeclSynthetic = SymbolFlags(rawValue: UInt64(1) << 33)
     static let importedCompiledKotlinBody = SymbolFlags(rawValue: UInt64(1) << 34)
     static let importedWithoutKotlinBody = SymbolFlags(rawValue: UInt64(1) << 35)
+    /// Compiler-owned read operator on a source-free builtin array shell.
+    static let arrayReadIntrinsic = SymbolFlags(rawValue: UInt64(1) << 37)
 }
 
 extension SymbolFlags {
