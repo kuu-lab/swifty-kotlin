@@ -146,6 +146,40 @@ extension WasmRuntimeHelpers {
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
 
+    /// A collection receiver is an allocated Kotlin object. Unlike the
+    /// general itable helper, this path need not admit static String boxes.
+    static func emitCollectionHeapReceiverGuard(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        missingResult: Int64,
+        missingThrowable: String? = nil
+    ) {
+        // Like the runtime nominal type check, reject non-heap carriers before
+        // reading headers. Also require both object slots used by itable lookup.
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        if let missingThrowable {
+            emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
+            code.globalSet(ctx.thrownGlobal)
+        }
+        code.i64Const(missingResult)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
     /// Dynamic source objects and boxed collections both enter here. Box
     /// itables point at the separate storage helper, never at this wrapper.
     static func emitMutableContainerDispatch(
@@ -169,25 +203,7 @@ extension WasmRuntimeHelpers {
         }
 
         let methodLocal = argumentCount
-        // Like the runtime nominal type check, reject non-heap carriers before
-        // reading headers. Also require both object slots used by itable lookup.
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.i64Const(16)
-        code.op(WasmOpcode.i64Add)
-        code.op(WasmOpcode.i64LtU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.i64Const(16)
-        code.op(WasmOpcode.i64Sub)
-        code.op(WasmOpcode.i64GtU)
-        code.op(WasmOpcode.i32Or)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64Eqz)
-        code.op(WasmOpcode.i32Or)
-        code.openIf()
-        emitMissingReceiver(&code)
-        code.end()
+        emitCollectionHeapReceiverGuard(&code, ctx: ctx, missingResult: missingResult, missingThrowable: missingThrowable)
         code.localGet(0)
         code.i64Const(stableNominalTypeID(interface))
         code.i64Const(methodSlot)
