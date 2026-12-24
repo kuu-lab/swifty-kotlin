@@ -55,8 +55,6 @@ fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
     contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     return null!!
 }
-fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int = 0
-fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int = 0
 fun Sequence<Double>.minOrNull(): Double? = null
 fun Sequence<Float>.minOrNull(): Float? = null
 fun Sequence<Double>.maxOrNull(): Double? = null

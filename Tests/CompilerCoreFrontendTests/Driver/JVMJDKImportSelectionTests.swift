@@ -1,18 +1,45 @@
 @testable import CompilerCore
+import Foundation
 import Testing
 
 struct JVMJDKImportSelectionTests {
     @Test
     func preservesDefaultExtractionWithoutReferences() {
-        let plan = JVMJDKClasspath.extractionPlan(for: ["fun main() = Unit"])
+        let plan = JVMJDKClasspath.extractionPlan(for: ["fun main() { println(1) }"])
         #expect(plan.patterns == [
             "glob:**/java/lang/*.class",
             "glob:**/java/math/*.class",
             "glob:**/java/util/Iterator.class",
             "glob:**/java/io/Closeable.class",
             "glob:**/java/net/URL.class",
+            "glob:**/java/util/RandomAccess.class",
         ])
-        #expect(plan.requiredLazyClassNames == ["java/net/URL"])
+        #expect(plan.requiredLazyClassNames == ["java/net/URL", "java/util/RandomAccess"])
+    }
+
+    @Test
+    func resolvesBundledRandomAccessWithoutUserImports() throws {
+        let input = "/virtual/RandomAccessNoImport.kt"
+        let options = CompilerOptions(
+            moduleName: "RandomAccessNoImport",
+            inputs: [input],
+            outputPath: "/virtual/random-access-no-import",
+            emit: .jvmClass,
+            target: .hostDefault(),
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        let result = CompilerDriver().runFrontend(
+            options: options,
+            inMemorySources: [input: Data("fun main() { println(1) }".utf8)]
+        )
+
+        #expect(!result.context.diagnostics.hasError, "\(result.diagnostics)")
+        let imports = try #require(result.context.jvmImports)
+        let marker = try #require(imports.classes["java/util/RandomAccess"])
+        #expect(marker.isInterface)
+        #expect(result.context.sourceManager.fileID(forPath: "<kswiftk-jvm-import>/java/util/RandomAccess.kt") != nil)
+        #expect(result.context.jvmProgram != nil)
     }
 
     @Test
@@ -46,8 +73,9 @@ struct JVMJDKImportSelectionTests {
             "glob:**/java/util/Iterator.class",
             "glob:**/java/io/Closeable.class",
             "glob:**/java/net/URL.class",
+            "glob:**/java/util/RandomAccess.class",
         ])
-        #expect(plan.requiredLazyClassNames == ["java/net/URL"])
+        #expect(plan.requiredLazyClassNames == ["java/net/URL", "java/util/RandomAccess"])
     }
 
     @Test(arguments: [
@@ -67,8 +95,9 @@ struct JVMJDKImportSelectionTests {
             "glob:**/java/util/Iterator.class",
             "glob:**/java/io/Closeable.class",
             "glob:**/java/net/URL.class",
+            "glob:**/java/util/RandomAccess.class",
         ])
-        #expect(plan.requiredLazyClassNames == ["java/net/URL", "java/nio/file/Path"])
+        #expect(plan.requiredLazyClassNames == ["java/net/URL", "java/nio/file/Path", "java/util/RandomAccess"])
     }
 
     @Test
@@ -91,7 +120,8 @@ struct JVMJDKImportSelectionTests {
             "glob:**/java/util/Iterator.class",
             "glob:**/java/io/Closeable.class",
             "glob:**/java/net/URL.class",
+            "glob:**/java/util/RandomAccess.class",
         ])
-        #expect(plan.requiredLazyClassNames == ["java/net/URL"])
+        #expect(plan.requiredLazyClassNames == ["java/net/URL", "java/util/RandomAccess"])
     }
 }
