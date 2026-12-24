@@ -513,6 +513,18 @@ enum WasmRuntimeHelpers {
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
+        "kk_atomic_long_create": 1,
+        "__kk_atomic_long_load": 1,
+        "__kk_atomic_long_store": 2,
+        "__kk_atomic_long_exchange": 2,
+        "kk_atomic_long_compareAndSet": 3,
+        "__kk_atomic_long_compareAndExchange": 3,
+        "__kk_atomic_long_fetchAndAdd": 2,
+        "__kk_atomic_long_addAndFetch": 2,
+        "__kk_atomic_long_fetchAndIncrement": 1,
+        "__kk_atomic_long_fetchAndDecrement": 1,
+        "__kk_atomic_long_incrementAndFetch": 1,
+        "__kk_atomic_long_decrementAndFetch": 1,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
     ]
@@ -1717,6 +1729,22 @@ enum WasmRuntimeHelpers {
                             valueLocal: argumentCount - 1)
                 code.localGet(argumentCount)
             }
+        case "kk_atomic_long_create":
+            extraLocals = 1
+            emitAtomicLongNewBody(&code, ctx: ctx)
+        case "__kk_atomic_long_load",
+             "__kk_atomic_long_store",
+             "__kk_atomic_long_exchange",
+             "kk_atomic_long_compareAndSet",
+             "__kk_atomic_long_compareAndExchange",
+             "__kk_atomic_long_fetchAndAdd",
+             "__kk_atomic_long_addAndFetch",
+             "__kk_atomic_long_fetchAndIncrement",
+             "__kk_atomic_long_fetchAndDecrement",
+             "__kk_atomic_long_incrementAndFetch",
+             "__kk_atomic_long_decrementAndFetch":
+            extraLocals = 2
+            emitAtomicLongAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_lazy_get_value":
             extraLocals = 1
             emitLoadAt(&code, baseLocal: 0, byteOffset: 48)
