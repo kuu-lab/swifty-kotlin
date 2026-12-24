@@ -13,7 +13,8 @@ struct RangeGenericOverloadResolutionTests {
             fun <R> IntRange.map(transform: (Int) -> R): R = transform(0)
             """,
             """
-            fun mapped(range: IntRange): String = range.map(transform = { n: Int -> "value" })
+            fun mapped(range: IntRange): String = range.map(transform = { n -> "value" })
+            fun safelyMapped(range: IntRange?): String? = range?.map(transform = { n -> "value" })
             """,
         ])
         let sema = try #require(ctx.sema)
@@ -28,6 +29,15 @@ struct RangeGenericOverloadResolutionTests {
         #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
         #expect(binding.parameterMapping == [0: 0])
         #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+        let safeIndex = try #require(ast.arena.exprs.indices.first {
+            if case let .safeMemberCall(_, callee, _, _, _) = ast.arena.exprs[$0] { return callee == name }
+            return false
+        })
+        let safeCall = ExprID(rawValue: Int32(safeIndex))
+        let safeBinding = try #require(sema.bindings.callBinding(for: safeCall))
+        #expect(safeBinding.chosenCallee == binding.chosenCallee)
+        #expect(safeBinding.parameterMapping == [0: 0])
+        #expect(sema.bindings.exprType(for: safeCall) == sema.types.makeNullable(sema.types.stringType))
     }
 
     @Test

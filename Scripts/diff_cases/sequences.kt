@@ -213,8 +213,16 @@ private fun caseSequenceDistinct() {
 }
 
 private fun caseSequenceDistinctBy() {
-    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy { it % 2 }.toList()
-    println(result)
+    var selectorCalls = 0
+    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy {
+        selectorCalls++
+        it % 2
+    }
+    println(selectorCalls)
+    println(result.toList())
+    println(selectorCalls)
+    println(result.toList())
+    println(selectorCalls)
 }
 
 private fun caseSequenceZip() {
@@ -1633,6 +1641,27 @@ private fun caseEdgeSequenceReversedEdgeCases() {
     println(emptySequence<Int>().toList().reversed())
 }
 
+private fun caseSeededSequenceRunningFoldsAreLazy() {
+    var read = 0
+    var calls = 0
+    val source = sequenceOf(1, 2, 3).map { read++; it }
+    val scan = source.scan(operation = { acc: Int, item: Int -> calls++; acc + item }, initial = 10)
+    val iterator = scan.iterator()
+    println("$read:$calls")
+    println(iterator.hasNext())
+    println(iterator.next())
+    println("$read:$calls")
+    println(iterator.hasNext())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println("$read:$calls")
+    println(scan.iterator().next())
+    println("$read:$calls")
+    println(source.runningFoldIndexed(initial = 7) { i, acc, item -> i + acc + item }.take(3).toList())
+    println(emptySequence<Int>().scanIndexed(initial = 9) { i, acc, item -> i + acc + item }.toList())
+    println(sequenceOf(2, 3).runningFold(initial = null as Int?) { acc, item -> (acc ?: 0) + item }.toList())
+}
+
 private fun caseEdgeSequenceRunningFoldEdgeCases() {
     val values = sequenceOf(1, 2, 3)
         .runningFold(10) { acc, value -> acc + value }
@@ -2959,6 +2988,7 @@ fun main() {
     caseEdgeSequenceReversedEdgeCases()
     println("[edge_sequence_running_fold_edge_cases]")
     caseEdgeSequenceRunningFoldEdgeCases()
+    caseSeededSequenceRunningFoldsAreLazy()
     println("[edge_sequence_first_not_null_of_or_null_edge_cases]")
     caseEdgeSequenceFirstNotNullOfOrNullEdgeCases()
     println("[edge_sequence_first_not_null_of]")
@@ -3240,6 +3270,13 @@ private fun caseSequencePredicateIndexTraversal() {
 }
 
 private fun caseEdgeSequenceTerminalOps() {
+    println("[sequence_signed_aggregate_boundaries]")
+    println(sequenceOf(1, 2, 3, 4).sum())
+    println(emptySequence<Int>().sum())
+    println(sequenceOf(Int.MAX_VALUE, 1).sum())
+    println(sequenceOf(Int.MAX_VALUE, Int.MAX_VALUE).average())
+    println(emptySequence<Int>().average().isNaN())
+
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
     println(seq.count())

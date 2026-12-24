@@ -237,10 +237,7 @@ extension CallTypeChecker {
             }
             return lastArgExprNode.isLambdaOrCallableRef
         }()
-        let isIterableRequireNoNullsCall =
-            memberName == "requireNoNulls"
-            && args.isEmpty
-            && receiverClassification.isIterableReceiver
+        let isReceiverOnlyNarrowingFallback = calleeName == knownNames.requireNoNulls && args.isEmpty
         let isCollectionReceiver = receiverClassification.isCollectionReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
         if calleeName == knownNames.toCollection,
@@ -261,7 +258,7 @@ extension CallTypeChecker {
                 || admitIterableReceiver
                 || isIterableWindowedTransformCall
                 || isIterableChunkedTransformCall
-                || isIterableRequireNoNullsCall
+                || (isReceiverOnlyNarrowingFallback && receiverClassification.isIterableReceiver)
         else {
             return nil
         }
@@ -340,6 +337,7 @@ extension CallTypeChecker {
         let isSupportedLegacyCollectionFallback = isSupportedCollectionFallbackMember(
             calleeName,
             isIterableReceiver: isIterableReceiver,
+            isNominalIterableReceiver: receiverClassifier.isIterableLikeType(receiverType),
             isListReceiver: isListReceiver,
             isSequenceReceiver: isSequenceReceiver,
             isMapReceiver: isMapReceiver,
@@ -374,7 +372,8 @@ extension CallTypeChecker {
 
         if hasApplicableScopedCollectionExtension(
             callID: id, named: calleeName, args: args, receiverType: receiverType,
-            safeCall: safeCall, ctx: ctx, locals: locals
+            safeCall: safeCall, ctx: ctx, locals: locals,
+            includesBundledDeclarations: isReceiverOnlyNarrowingFallback
         ) {
             // The applicable declaration must go through ordinary resolution;
             // do not let a receiver-only runtime fallback bind ahead of it.
@@ -726,7 +725,8 @@ extension CallTypeChecker {
         safeCall: Bool,
         ctx: TypeInferenceContext,
         locals: LocalBindings,
-        requiresUpperBoundReceiver: Bool = false
+        requiresUpperBoundReceiver: Bool = false,
+        includesBundledDeclarations: Bool = false
     ) -> Bool {
         let range: SourceRange
         switch ctx.ast.arena.expr(callID) {
@@ -793,16 +793,17 @@ extension CallTypeChecker {
         } else {
             false
         }
+        let acceptsBundledDeclarations = includesBundledDeclarations || prefersDeclaredReceiverOnlyCall
         func isOrdinaryDeclaration(_ candidate: SymbolID) -> Bool {
             guard let symbol = ctx.cachedSymbol(candidate) else { return false }
             if let source = symbol.declSite {
                 let origin = driver.sourceManager?.origin(of: source.start.file)
-                if origin == .user || (prefersDeclaredReceiverOnlyCall && origin?.isBundledStdlib == true) {
+                if origin == .user || (acceptsBundledDeclarations && origin?.isBundledStdlib == true) {
                     return true
                 }
             }
             return symbol.flags.contains(.importedLibrary)
-                && (!sema.symbols.isImportedStdlibSymbol(candidate) || prefersDeclaredReceiverOnlyCall)
+                && (!sema.symbols.isImportedStdlibSymbol(candidate) || acceptsBundledDeclarations)
                 && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
         }
         guard candidates.contains(where: isOrdinaryDeclaration) else { return false }

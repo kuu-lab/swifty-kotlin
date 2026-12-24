@@ -1,5 +1,7 @@
 // DIFF_WASM
 
+import kotlin.comparisons.compareValues
+import kotlin.comparisons.naturalOrder
 import kotlin.math.hypot
 import kotlin.math.nextTowards
 import kotlin.math.nextDown
@@ -831,8 +833,39 @@ private fun caseStaticMixedSignedCompare() {
     mixedLongIntRow(Long.MAX_VALUE)
 }
 
-fun main() {
+private enum class OrdinalLight { RED, GREEN }
+private enum class OrdinalMode { OFF, ON }
+
+private fun values(): Array<OrdinalLight> =
+    Array(2) { index -> OrdinalLight.valueOf(if (index == 0) "RED" else "GREEN") }
+
+private fun caseBoxedEnumArrayOrdinals() {
+    println("[boxed_enum_array_ordinals]")
+    val generated = OrdinalLight.values()
+    val generic = enumValues<OrdinalLight>()
+    val rawConstructor = values()
+    val nullableView: Array<out OrdinalLight?> = OrdinalLight.values()
+    val nulls = arrayOfNulls<OrdinalLight>(1)
+    val projected: Array<out OrdinalMode> = OrdinalMode.values()
+    val integers = arrayOf(0, 1)
+    println(OrdinalLight.RED.ordinal)
+    println(OrdinalLight.valueOf("GREEN").ordinal)
+    println(generated[0].ordinal)
+    println(generic[1].ordinal)
+    println(rawConstructor[0].ordinal)
+    println(rawConstructor[1].ordinal)
+    println(nullableView[1]?.ordinal ?: -1)
+    println(nulls[0]?.ordinal ?: -1)
+    println(projected[1].ordinal)
+    println(integers[0])
+    println(integers[1])
+    println(if (generated[1].ordinal == integers[1]) "same one" else "wrong one")
+    println(if (generic[0].ordinal == integers[0]) "same zero" else "wrong zero")
+}
+
+private fun runExistingNumericABIDomain() {
     caseSystemTiming()
+    caseBoxedEnumArrayOrdinals()
     caseBooleanNotABI()
     caseNextTowards()
     caseFloatFma()
@@ -891,4 +924,125 @@ private fun caseFloatingRoundingABI() {
     printFloatRounding(-0.4f)
     printFloatRounding(-0.0f)
     checkRoundNaN(0.0 / 0.0, 0.0f / 0.0f)
+}
+
+private fun runPublicTextUTF16Domain() {
+    println("[wasm_utf16_public_search_slice]")
+    val original = "Aβ😀Z"
+    val found = original.indexOf("😀")
+    println(found)
+    println(original.substring(found))
+    println(original.length)
+    println(original[3].code)
+    val firstHalf = original.substring(2, 3)
+    val secondHalf = original.substring(3, 4)
+    println(firstHalf[0].code)
+    println(secondHalf[0].code)
+    println(firstHalf + secondHalf == "😀")
+    println((firstHalf + secondHalf).hashCode())
+    println("β\uDC00\uD800γ".reversed())
+    println(original.startsWith("\uDE00", 3))
+    println(original.substringAfter('\uD83D')[0].code)
+    println(" x😀x ".trim())
+
+    println("[wasm_utf16_public_chararray]")
+    val words = charArrayOf('p', '\u0000', 'β', '\uD83D', '\uDE00', 's')
+    println(words.concatToString(1, 5).length)
+    println(words.concatToString(2, 5))
+    println(words.concatToString(4, 5)[0].code)
+    println(words.concatToString(6, 6).length)
+
+    println("[wasm_utf16_public_stringbuilder]")
+    val b = StringBuilder()
+    b.append("Aβ😀Z")
+    b.insert(1, 'Ω')
+    b.insertRange(2, charArrayOf('\uD83D', '\uDE00'), 0, 2)
+    println(b.toString())
+    println(b.length)
+    val buf = CharArray(6)
+    b.toCharArray(buf, 1, 1, 5)
+    println(buf[0].code)
+    println(buf[1].code)
+    println(buf[2].code)
+    println(buf[3].code)
+    println(buf[4].code)
+    println(buf[5].code)
+    b.deleteRange(2, 4)
+    b.setRange(0, 1, "δ")
+    println(b.toString())
+    b.reverse()
+    println(b.toString())
+    try {
+        b.toCharArray(buf, 2, 0, b.length)
+        println("unexpected no range error")
+    } catch (expected: IndexOutOfBoundsException) {
+        println("range checked")
+    }
+
+    println("[wasm_utf16_public_performance_sum]")
+    val repeated = "Aβ😀ZαΓ🦀".repeat(32)
+    var i = 0
+    var total = 0
+    while (i < 200000) {
+        val n = repeated.length
+        total += n
+        total += repeated[(i * 149) % n].code
+        i++
+    }
+    println(total)
+}
+
+private fun printStringComparison(lhs: String, rhs: String) {
+    println(lhs.compareTo(rhs))
+    println(lhs < rhs)
+    println(lhs > rhs)
+}
+
+private fun runStringCompareUTF16Domain() {
+    println("[wasm_string_compare_utf16]")
+    printStringComparison("", "")
+    printStringComparison("a", "z")
+    printStringComparison("z", "a")
+    printStringComparison("ab", "abcde")
+    printStringComparison("😀x", "😀")
+    printStringComparison("x\u0000y", "x\u0000z")
+    printStringComparison("x\u0000", "x")
+    printStringComparison("β", "γ")
+    printStringComparison("😀", "\uE000")
+    printStringComparison("😀", "😁")
+    printStringComparison("😀", "\uD83D")
+    printStringComparison("\uDE00", "\uD83D")
+    printStringComparison("😀", "\uD83D\uDE00")
+}
+
+private fun printNullableStringOrder(lhs: String?, rhs: String?) {
+    println(compareValues(lhs, rhs))
+}
+
+private fun runGenericStringOrderingDomain() {
+    println("[wasm_generic_string_ordering]")
+    printNullableStringOrder("a", "z")
+    printNullableStringOrder("z", "a")
+    printNullableStringOrder("😀", "\uE000")
+    printNullableStringOrder("\uE000", "😀")
+    printNullableStringOrder("😀x", "😀")
+    printNullableStringOrder("\uDE00", "\uD83D")
+    printNullableStringOrder(null, "")
+    printNullableStringOrder("", null)
+    printNullableStringOrder(null, null)
+    println(compareValues(11, 39))
+    println(compareValues(-0.0, 0.0))
+    println(compareValues(Double.NaN, 1.0))
+    val natural = naturalOrder<String>()
+    println(natural.compare("A", "😀"))
+    println(natural.compare("😀", "\uE000"))
+    println(natural.compare("\uE000", "😀"))
+    println(natural.compare("x\u0000", "x\u0000"))
+}
+
+fun main() {
+    runExistingNumericABIDomain()
+    runPublicTextUTF16Domain()
+    runStringCompareUTF16Domain()
+    runGenericStringOrderingDomain()
 }

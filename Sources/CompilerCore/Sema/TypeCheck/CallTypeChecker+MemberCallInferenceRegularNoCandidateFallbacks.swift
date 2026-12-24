@@ -581,7 +581,6 @@ extension CallTypeChecker {
         if let fallbackType = tryCommonMemberCallFallbacks(
             request,
             isClassNameReceiver: isClassNameReceiver,
-            collectionFallbackFirst: false,
             admitNominalIterableReceiver: true,
             locals: &locals
         ) {
@@ -596,8 +595,7 @@ extension CallTypeChecker {
                     return resultType
                 }
                 if acceptsArity,
-                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect ||
-                   request.calleeName == knownNames.catchName || request.calleeName == knownNames.retryWhen
+                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect
                 {
                     let expectsLambdaTypeConstraint = switch request.ast.arena.expr(request.args[0].expr) {
                     case .callableRef:
@@ -605,22 +603,15 @@ extension CallTypeChecker {
                     default:
                         true
                     }
-                    let lambdaReturnType: TypeID = if request.calleeName == knownNames.filter || request.calleeName == knownNames.retryWhen {
+                    let lambdaReturnType: TypeID = if request.calleeName == knownNames.filter {
                         request.sema.types.booleanType
-                    } else if request.calleeName == knownNames.collect || request.calleeName == knownNames.catchName {
+                    } else if request.calleeName == knownNames.collect {
                         request.sema.types.unitType
                     } else {
                         request.sema.types.anyType
                     }
-                    let lambdaParameterTypes: [TypeID] = if request.calleeName == knownNames.catchName {
-                        [request.sema.types.anyType]
-                    } else if request.calleeName == knownNames.retryWhen {
-                        [request.sema.types.anyType, request.sema.types.longType]
-                    } else {
-                        [flowElementType]
-                    }
                     let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: lambdaParameterTypes,
+                        params: [flowElementType],
                         returnType: lambdaReturnType,
                         isSuspend: request.calleeName == knownNames.collect,
                         nullability: .nonNull
@@ -633,8 +624,7 @@ extension CallTypeChecker {
                 }
 
                 if acceptsArity {
-                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take ||
-                        request.calleeName == knownNames.catchName || request.calleeName == knownNames.retryWhen
+                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take
                     {
                         request.sema.bindings.markFlowExpr(request.id)
                         let resultElementType: TypeID

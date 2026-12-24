@@ -882,6 +882,102 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func wasiFileWriteDrainsShortWritesAndPreservesTypedErrors() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let stderr = interner.intern("$__kk_println_stderr")
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let out = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: out,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return out
+        }
+        func report(_ value: KIRExprID) {
+            body.append(println(stderr, call("kk_any_to_string", [value, int(1)])))
+        }
+        func write(_ fd: Int64, _ array: KIRExprID, _ offset: Int64, _ count: Int64) -> KIRExprID {
+            let error = arena.appendExpr(.unit)
+            _ = call("__kk_io_fs_write", [int(fd), array, int(offset), int(count)], thrown: error)
+            return error
+        }
+        func reportError(_ error: KIRExprID, _ name: String) {
+            let type = WasmRuntimeHelpers.stableNominalTypeID(name)
+            report(call("kk_op_is", [error, int(Int64(bitPattern: UInt64(type) << 9 | 6))]))
+            body.append(println(stderr, call("__kk_throwable_message", [error])))
+        }
+
+        let array = call("kk_array_new", [int(6)])
+        let bytes = call("kk_array_tag_type", [array, int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.ByteArray"))])
+        for (i, value) in [Int64(44), 0, -128, -1, 127, 44].enumerated() {
+            _ = call("kk_array_set", [bytes, int(Int64(i)), int(value)])
+        }
+        report(write(1, int(0), 999, 0))
+        report(write(1, bytes, 1, 4))
+        report(call("kk_array_get_inbounds", [bytes, int(2)]))
+        reportError(write(1, bytes, 6, 1), "kotlin.IllegalArgumentException")
+        reportError(write(1, bytes, 0, -1), "kotlin.IllegalArgumentException")
+        reportError(write(-1, bytes, 0, 1), "kotlinx.io.IOException")
+        reportError(write(Int64(Int32.max) + 1, bytes, 0, 1), "kotlinx.io.IOException")
+        reportError(write(30, bytes, 1, 1), "java.io.IOException")
+        reportError(write(1, bytes, 1, 1), "kotlinx.io.IOException")
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let script = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        const data = new URL("guest-data.bin", import.meta.url);
+        const reports = new URL("guest-reports.txt", import.meta.url);
+        const stdout = fs.openSync(data, "w");
+        const stderr = fs.openSync(reports, "w");
+        try {
+          const wasi = new WASI({ version: "preview1", args: [], env: {}, stdout, stderr });
+          const sizes = [];
+          const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), {
+            wasi_snapshot_preview1: { ...wasi.wasiImport, fd_write(fd, iov, count, result) {
+              if (fd !== 1) return wasi.wasiImport.fd_write(fd, iov, count, result);
+              const memory = new DataView(instance.exports.memory.buffer);
+              const length = memory.getUint32(iov + 4, true);
+              sizes.push(length);
+              if (sizes.length === 1) return 27; // Interrupted before any output.
+              if (sizes.length === 4) return 0; // Successful host status, but no progress.
+              if (sizes.length === 2) memory.setUint32(iov + 4, 2, true);
+              return wasi.wasiImport.fd_write(fd, iov, count, result);
+            } },
+          });
+          wasi.start(instance);
+          if (sizes.join(",") !== "4,4,2,1") throw new Error("unexpected fd_write chunk sequence");
+        } finally { fs.closeSync(stdout); fs.closeSync(stderr); }
+        console.log(fs.readFileSync(data).toString("hex"));
+        process.stdout.write(fs.readFileSync(reports));
+        """
+        let run = try runUnderNode(wasm.bytes, script: script)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == [
+            "0080ff7f", "0", "0", "-128", "1", "Source range [6, 7) is out of bounds.",
+            "1", "byteCount (-1) < 0", "1", "Stream Closed", "1", "Write failed: Bad file descriptor",
+            "1", "Write failed: Bad file descriptor", "1", "Write failed: Input/output error",
+        ].joined(separator: "\n") + "\n")
+
+        let js = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmJS, diagnostics: nil
+        )
+        #expect(js.stubbedCallees.contains("__kk_io_fs_write"))
+        #expect(!String(decoding: js.bytes, as: UTF8.self).contains("wasi_snapshot_preview1"))
+    }
+
+    @Test
     func runsSourceUppercaseHelperUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -2228,6 +2324,61 @@ struct WasmCodegenTests {
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
         #expect(run?.stdout == "1\n1\n0\n0\n0\n1\n1\n0\n1\n0\n0\n1\n1\n[2, 1]\n3\n1\n3.5\n1\n42\n1\nb=c\na=b\n3\nkotlin.NotImplementedError: An operation is not implemented: later\nkotlin.IllegalStateException: boom\n")
+    }
+
+    @Test
+    func throwableRenderingDistinguishesNullRepresentationsFromEmptyMessage() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.constValue(result: result, value: .intLiteral(value)))
+            return result
+        }
+        func text(_ value: String) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.constValue(result: result, value: .stringLiteral(interner.intern(value))))
+            return result
+        }
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+
+        for (factory, noArgFactory, message) in [
+            ("__kk_throwable_new", "__kk_throwable_new", "é🙂"),
+            ("kk_negative_array_size_exception_new_message", "kk_negative_array_size_exception_new", "-1"),
+            ("__kk_illegal_state_exception_new_message", "__kk_illegal_state_exception_new", "boom"),
+        ] {
+            let messages = [int(0), int(Int64.min), text(""), text(message)]
+            let absent = call(noArgFactory, factory == noArgFactory ? [messages[0]] : [])
+            let values = [absent] + messages.dropFirst().map { call(factory, [$0]) }
+            for value in values {
+                let rendered = call("__kk_throwable_toString", [value])
+                body.append(println(interner.intern("__kk_println_raw"), rendered))
+            }
+        }
+        body.append(.returnUnit)
+        let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
+        let decl = arena.appendDecl(.function(main))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: mainSymbol,
+            target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!diagnostics.hasError)
+        try #require(wasm.stubbedCallees.isEmpty)
+        let run = try runUnderNode(wasm.bytes)
+        #expect(run?.status == 0)
+        let expected = [("Throwable", "é🙂"), ("NegativeArraySizeException", "-1"), ("IllegalStateException", "boom")].flatMap { name, message in
+            let qualifiedName = "kotlin." + name
+            return [qualifiedName, qualifiedName, qualifiedName + ": ", qualifiedName + ": " + message]
+        }.joined(separator: "\n") + "\n"
+        #expect(run?.stdout == expected)
     }
 
     @Test
