@@ -3,7 +3,6 @@ private enum NativeConcurrentRegistrationStep: CaseIterable {
     case topLevelNominalAnchors
     case continuationTypes
     case freezingException
-    case invalidMutabilityException
     case worker
     case future
     case markerAnnotations
@@ -92,14 +91,6 @@ extension DataFlowSemaPhase {
             )
         case .freezingException:
             registerNativeConcurrentFreezingException(
-                packageFQName: packageFQName,
-                pkgSymbol: pkgSymbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        case .invalidMutabilityException:
-            registerNativeConcurrentInvalidMutabilityException(
                 packageFQName: packageFQName,
                 pkgSymbol: pkgSymbol,
                 symbols: symbols,
@@ -576,41 +567,6 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
-    }
-
-
-    func registerNativeConcurrentInvalidMutabilityException(
-        packageFQName: [InternedString],
-        pkgSymbol: SymbolID?,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let (exceptionSymbol, exceptionType, exceptionFQName) = registerNativeConcurrentExceptionClass(
-            named: "InvalidMutabilityException",
-            packageFQName: packageFQName,
-            pkgSymbol: pkgSymbol,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        appendNativeConcurrentMetadataAnnotations(
-            [MetadataAnnotationRecord(annotationFQName: "kotlin.experimental.ExperimentalNativeApi")],
-            to: exceptionSymbol,
-            symbols: symbols
-        )
-
-        if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(fqName: exceptionFQName) {
-            registerNativeConcurrentConstructor(
-                ownerSymbol: exceptionSymbol,
-                ownerType: exceptionType,
-                externalLinkName: "__kk_invalid_mutability_exception_new_message",
-                parameters: [(name: "message", type: types.stringType)],
-                defaultValues: [false],
-                symbols: symbols,
-                interner: interner
-            )
-        }
     }
 }
 
