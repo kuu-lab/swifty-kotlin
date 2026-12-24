@@ -3,6 +3,7 @@ import ParserProofs.Runtime.LeanBatch
 import ParserProofs.SemaOverrideDispatch
 import Std.Data.HashMap
 import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 
@@ -358,7 +359,7 @@ private theorem nextIndexDecreases (index count : USize) (inRange : index < coun
   rw [Nat.mod_eq_of_lt nextWithin]
   omega
 
--- Argument rows have a finite count; only descent into child types is partial.
+-- Argument rows have a finite count; descent uses the checked pair path below.
 @[specialize childMatches] private def functionListMatch
     (childMatches : USize → Bool → UInt32 → UInt32 → Bool)
     (ctx : USize) (wildcards : Bool) (lhs rhs group : UInt32)
@@ -392,7 +393,64 @@ decreasing_by exact nextIndexDecreases index count inRange
 termination_by count.toNat - index.toNat
 decreasing_by exact nextIndexDecreases index count inRange
 
-partial def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
+-- Pair IDs, rather than either ID alone: a malformed cycle in one graph
+-- must not reject a finite comparison with a different peer. Each sibling
+-- starts with the same ancestor path so repeated DAG visits remain observable.
+private def pairKey (lhs rhs : UInt32) : Nat :=
+  lhs.toNat * UInt32.size + rhs.toNat
+
+private theorem pairKeyBound (lhs rhs : UInt32) :
+    pairKey lhs rhs < UInt32.size * UInt32.size := by
+  have hl := UInt32.toNat_lt_size lhs
+  have hr := UInt32.toNat_lt_size rhs
+  unfold pairKey
+  change lhs.toNat < 4294967296 at hl
+  change rhs.toNat < 4294967296 at hr
+  change lhs.toNat * 4294967296 + rhs.toNat < 4294967296 * 4294967296
+  omega
+
+private theorem pairKeyInjective (lhs rhs otherLhs otherRhs : UInt32)
+    (equal : pairKey lhs rhs = pairKey otherLhs otherRhs) :
+    lhs = otherLhs ∧ rhs = otherRhs := by
+  have hr := UInt32.toNat_lt_size rhs
+  have ho := UInt32.toNat_lt_size otherRhs
+  unfold pairKey at equal
+  change rhs.toNat < 4294967296 at hr
+  change otherRhs.toNat < 4294967296 at ho
+  change lhs.toNat * 4294967296 + rhs.toNat =
+    otherLhs.toNat * 4294967296 + otherRhs.toNat at equal
+  exact ⟨UInt32.toNat_inj.mp (by omega), UInt32.toNat_inj.mp (by omega)⟩
+
+private abbrev PairPath := { ids : List Nat //
+  ids.Nodup ∧ ∀ id ∈ ids, id < UInt32.size * UInt32.size }
+
+private def emptyPairPath : PairPath := ⟨[], by simp⟩
+
+private def extendPairPath (path : PairPath) (lhs rhs : UInt32)
+    (fresh : pairKey lhs rhs ∉ path.val) : PairPath :=
+  ⟨pairKey lhs rhs :: path.val, by
+    refine ⟨List.nodup_cons.mpr ⟨fresh, path.property.1⟩, ?_⟩
+    intro id member
+    rcases List.mem_cons.mp member with same | existing
+    · subst id; exact pairKeyBound lhs rhs
+    · exact path.property.2 id existing⟩
+
+private theorem pairPathBound (path : PairPath) :
+    path.val.length ≤ UInt32.size * UInt32.size := by
+  have subset : path.val ⊆ List.range (UInt32.size * UInt32.size) :=
+    fun id present => List.mem_range.mpr (path.property.2 id present)
+  simpa using path.property.1.length_le_of_subset subset
+
+private theorem extendPairPathDecreases (path : PairPath) (lhs rhs : UInt32)
+    (fresh : pairKey lhs rhs ∉ path.val) :
+    UInt32.size * UInt32.size - (extendPairPath path lhs rhs fresh).val.length <
+      UInt32.size * UInt32.size - path.val.length := by
+  have bound := pairPathBound (extendPairPath path lhs rhs fresh)
+  simp only [extendPairPath, List.length_cons] at bound ⊢
+  omega
+
+private def typesMatchOnPath (path : PairPath) (ctx : USize) (wildcards : Bool)
+    (lhs rhs : UInt32) : Bool :=
   if lhs == rhs then true
   else
     let right := shape ctx rhs
@@ -405,21 +463,34 @@ partial def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Boo
         | 1 => unitMatch left right
         | 2 | 6 => sameIdentity ctx lhs rhs && nullableMatch left right
         | 3 | 4 | 5 => nullableMatch left right
-        | 7 =>
-          -- The upper shape bits encode suspend and receiver presence.
-          (left >>> 10) == (right >>> 10) && nullableMatch left right &&
-            functionGroupMatch typesMatch ctx wildcards lhs rhs 0 &&
-            ((left &&& 2048) == 0 || typesMatch ctx wildcards (functionChild ctx lhs 1) (functionChild ctx rhs 1)) &&
-            functionGroupMatch typesMatch ctx wildcards lhs rhs 2 &&
-            typesMatch ctx wildcards (functionChild ctx lhs 3) (functionChild ctx rhs 3) &&
-            functionGroupMatch typesMatch ctx wildcards lhs rhs 4
-        | 8 =>
-          sameIdentity ctx lhs rhs && nullableMatch left right &&
-            (let count := nominalCount ctx lhs
-             count == nominalCount ctx rhs && nominalArgsMatch typesMatch ctx wildcards lhs rhs 0 count)
-        | 9 => nullableMatch left right &&
-            typesMatch ctx wildcards (kClassChild ctx lhs) (kClassChild ctx rhs)
+        | 7 | 8 | 9 =>
+          if cycle : pairKey lhs rhs ∈ path.val then false
+          else
+            let next := extendPairPath path lhs rhs cycle
+            let childMatches := fun ctx wildcards childLhs childRhs =>
+              typesMatchOnPath next ctx wildcards childLhs childRhs
+            match tag left with
+            | 7 =>
+              -- The upper shape bits encode suspend and receiver presence.
+              (left >>> 10) == (right >>> 10) && nullableMatch left right &&
+                functionGroupMatch childMatches ctx wildcards lhs rhs 0 &&
+                ((left &&& 2048) == 0 || childMatches ctx wildcards (functionChild ctx lhs 1) (functionChild ctx rhs 1)) &&
+                functionGroupMatch childMatches ctx wildcards lhs rhs 2 &&
+                childMatches ctx wildcards (functionChild ctx lhs 3) (functionChild ctx rhs 3) &&
+                functionGroupMatch childMatches ctx wildcards lhs rhs 4
+            | 8 =>
+              sameIdentity ctx lhs rhs && nullableMatch left right &&
+                (let count := nominalCount ctx lhs
+                 count == nominalCount ctx rhs && nominalArgsMatch childMatches ctx wildcards lhs rhs 0 count)
+            | 9 => nullableMatch left right &&
+                childMatches ctx wildcards (kClassChild ctx lhs) (kClassChild ctx rhs)
+            | _ => false
         | _ => false
+termination_by UInt32.size * UInt32.size - path.val.length
+decreasing_by exact extendPairPathDecreases path lhs rhs cycle
+
+def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
+  typesMatchOnPath emptyPairPath ctx wildcards lhs rhs
 
 @[export kswiftk_lean_method_identity_compute]
 def compute (context : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
@@ -449,10 +520,20 @@ def selectTier (context : USize) : IO UInt64 := do
     | _ => throw (IO.userError "Invalid nominal invoke tier status")
   return selected.map (fun tier => UInt64.ofNat (tierCode tier).toNat) |>.getD 3
 
-@[export kswiftk_lean_nominal_invoke_lambda_matches_arity]
-def matchLambda (arity expected : UInt64) (hasExpected acceptsUnknown : UInt8) : UInt8 :=
-  let expectedArity := if hasExpected == 0 then none else some expected.toNat
-  if lambdaMatchesArity arity.toNat expectedArity (acceptsUnknown != 0) then 1 else 0
+structure Input where
+  arity : UInt64
+  expected : UInt64
+  hasExpected : UInt8
+  acceptsUnknown : UInt8
+
+structure Result where
+  isMatch : Bool
+
+-- Keep the raw nonzero flag semantics at the generated boundary.
+-- @describe scalar ParserProofs.Runtime.NominalInvokeApplicabilityFFI.run
+def run (input : Input) : Result :=
+  let expectedArity := if input.hasExpected == 0 then none else some input.expected.toNat
+  ⟨lambdaMatchesArity input.arity.toNat expectedArity (input.acceptsUnknown != 0)⟩
 
 end ParserProofs.Runtime.NominalInvokeApplicabilityFFI
 

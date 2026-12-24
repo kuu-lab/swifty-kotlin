@@ -97,7 +97,7 @@ jobs:
           bash Scripts/build_lean.sh --generate-enum-codes
       - name: Build Lean proof and test modules
         working-directory: Sources/LeanParser
-        run: lake build ParserProofs BackendProofs ParserProofsTests
+        run: lake build ParserProofs BackendProofs SemaProofs KIRProofs ParserProofsTests
       - name: Show toolchain versions
         run: swift --version
       - name: Check Runtime ABI snapshots and link fixture
@@ -184,7 +184,7 @@ jobs:
           python3 Scripts/check_action_pins.py
           bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
           bash Scripts/build_lean.sh --generate-enum-codes
-          (cd Sources/LeanParser && lake build ParserProofs BackendProofs ParserProofsTests)
+          (cd Sources/LeanParser && lake build ParserProofs BackendProofs SemaProofs KIRProofs ParserProofsTests)
           bash Scripts/check_runtime_abi_snapshot.sh
           bash Scripts/test_all.sh
           export KSWIFTK_CI_FAST_BUILD=1
