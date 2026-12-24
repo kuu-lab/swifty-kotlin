@@ -784,6 +784,31 @@ private fun escapeFindLast(source: Sequence<Int>, visits: MutableList<Int>): Str
     }
     return "unexpected"
 }
+private fun escapeSequenceReduce(values: Sequence<Int>): Int {
+    values.reduce { acc, value -> if (value > 0) return value; acc + value }
+    return -1
+}
+
+private fun caseSequenceReductions() {
+    val values = sequenceOf(2, 3, 4)
+    var trace = ""
+    val actual: Number = values.reduce<Number, Int> { acc, v -> trace += "$acc:$v;"; acc.toInt() * 10 + v }
+    println("reduce=$actual:$trace")
+    val nullable: Sequence<Int?> = sequenceOf(null, 2, 3)
+    trace = ""
+    val reduced = nullable.reduceOrNull { acc, v -> trace += "$acc:$v;"; (acc ?: 0) + (v ?: 0) }
+    println("nullable=$reduced:$trace")
+    val single = sequenceOf(7)
+    val empty = emptySequence<Int>()
+    println("single=${single.reduce { _, _ -> error("unexpected") }}:empty=${empty.reduceOrNull { _, _ -> error("unexpected") }}")
+    try { empty.reduce { _, _ -> error("unexpected") } } catch (e: UnsupportedOperationException) { println("error=${e.message}") }
+    trace = ""
+    val folded = values.foldIndexed("seed") { i, acc, v -> trace += "$i:$acc:$v;"; "$acc|$i:$v" }
+    println("folded=$folded:$trace")
+    println("emptyFold=${empty.foldIndexed("init") { _, _, _ -> error("unexpected") }}")
+    println("escape=${escapeSequenceReduce(sequenceOf(-1, -2, 3, 4))}")
+}
+
 private fun case_sequence_inline_find_last() {
     val visits = mutableListOf<Int>()
     val values = sequenceOf(1, 2, 3, 4)
@@ -1151,6 +1176,8 @@ fun main() {
     case_sequence_sumby()
     println("[sequence_inline_aggregates]")
     case_sequence_inline_aggregates()
+    println("[sequence_reductions]")
+    caseSequenceReductions()
     println("[sequence_inline_find_last]")
     case_sequence_inline_find_last()
     println("[sequence_take]")
