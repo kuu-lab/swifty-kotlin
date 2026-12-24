@@ -964,6 +964,13 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/collections/CollectionCount.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-count.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "commonSource": true
+    },
+    {
       "path": "kotlin/collections/SignedArrayCount.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/signed-array-count.kt",
       "excludeFromStdlibBuild": true,
