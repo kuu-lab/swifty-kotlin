@@ -74,4 +74,57 @@ extension JVMBackendTests {
     }
 }
 
+
+extension JVMBackendTests {
+    @Test
+    func numericToDurationUsesLongCarrierWithOnlyDependencyClasspath() throws {
+        let own = try ownStdlibLibrary()
+        let official = try m11Runtime()
+        try withWorkspace { root in
+            try "public class Helper {}".write(to: root.appendingPathComponent("Helper.java"), atomically: true, encoding: .utf8)
+            let dependency = root.appendingPathComponent("deps").path
+            let javac = try jvmTool("javac", ["--release", "8", "-d", dependency, "Helper.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+            let source = """
+            import kotlin.time.Duration
+            import kotlin.time.DurationUnit
+            import kotlin.time.toDuration
+            fun main() {
+                val a = 30.toDuration(DurationUnit.SECONDS)
+                val b = 1_234_567_890_123L.toDuration(DurationUnit.NANOSECONDS)
+                val c = 1.25.toDuration(DurationUnit.SECONDS)
+                println(a.inWholeSeconds)
+                println(b.inWholeNanoseconds)
+                println(c.inWholeMilliseconds)
+                println((-2).toDuration(DurationUnit.MINUTES).inWholeSeconds)
+                println(Double.POSITIVE_INFINITY.toDuration(DurationUnit.SECONDS).isInfinite())
+                val nullable: Duration? = 7.toDuration(DurationUnit.SECONDS)
+                println(nullable?.inWholeSeconds)
+                val aggregate = listOf(1.toDuration(DurationUnit.SECONDS), 2L.toDuration(DurationUnit.SECONDS), 0.5.toDuration(DurationUnit.SECONDS))
+                println(aggregate.map { it.inWholeMilliseconds })
+                try {
+                    Double.NaN.toDuration(DurationUnit.SECONDS)
+                    println("wrong")
+                } catch (_: IllegalArgumentException) {
+                    println("nan rejected")
+                }
+            }
+            """
+            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "duration-classes", mode: .jvmClass, classpath: [dependency])
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let abi = try jvmTool("javap", ["-c", "-p", "-classpath", app.path, "MainKt"], root: root)
+            try #require(abi.exitCode == 0, "\(abi.stderr)")
+            for parameter in ["I", "J", "D"] {
+                #expect(abi.stdout.contains("kotlin/time/DurationKt.toDuration:(\(parameter)Lkotlin/time/DurationUnit;)J"))
+                #expect(!abi.stdout.contains("kotlin/time/DurationKt.toDuration:(\(parameter)Lkotlin/time/DurationUnit;)Lkotlin/time/Duration;"))
+            }
+            for runtime in [official, own.path] {
+                let run = try java(["-Xverify:all", "-cp", [app.path, dependency, runtime].joined(separator: ":"), "MainKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stderr.isEmpty)
+                #expect(run.stdout == "30\n1234567890123\n1250\n-120\ntrue\n7\n[1000, 2000, 500]\nnan rejected\n")
+            }
+        }
+    }
+}
 #endif

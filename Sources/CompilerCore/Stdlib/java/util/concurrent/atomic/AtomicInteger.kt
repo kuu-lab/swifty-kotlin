@@ -1,0 +1,71 @@
+package java.util.concurrent.atomic
+
+import kotlin.internal.KsSymbolName
+
+// Native compatibility for the JDK atomic integer. The JVM uses its platform
+// class. Keep the existing compatibility members and runtime-backed storage;
+// the legacy runtime-linked value property remains separately registered.
+public class AtomicInteger {
+    @KsSymbolName("kk_atomic_int_create")
+    public constructor(size: Int)
+
+    @KsSymbolName("__kk_atomic_int_load")
+    public external fun load(): Int
+
+    @KsSymbolName("__kk_atomic_int_store")
+    public external fun store(value: Int): Unit
+
+    @KsSymbolName("__kk_atomic_int_exchange")
+    public external fun exchange(new: Int): Int
+
+    @KsSymbolName("__kk_atomic_int_load")
+    public external fun get(): Int
+
+    @KsSymbolName("__kk_atomic_int_store")
+    public external fun set(value: Int): Unit
+
+    @KsSymbolName("__kk_atomic_int_exchange")
+    public external fun getAndSet(newValue: Int): Int
+
+    @KsSymbolName("kk_atomic_int_compareAndSet")
+    public external fun compareAndSet(expect: Int, update: Int): Boolean
+
+    @KsSymbolName("__kk_atomic_int_compareAndExchange")
+    public external fun compareAndExchange(expect: Int, update: Int): Int
+
+    @KsSymbolName("__kk_atomic_int_fetchAndAdd")
+    public external fun fetchAndAdd(delta: Int): Int
+
+    @KsSymbolName("__kk_atomic_int_fetchAndAdd")
+    public external fun getAndAdd(delta: Int): Int
+
+    @KsSymbolName("__kk_atomic_int_addAndFetch")
+    public external fun addAndFetch(delta: Int): Int
+
+    @KsSymbolName("__kk_atomic_int_addAndFetch")
+    public external fun addAndGet(delta: Int): Int
+
+    @KsSymbolName("__kk_atomic_int_fetchAndIncrement")
+    public external fun fetchAndIncrement(): Int
+
+    @KsSymbolName("__kk_atomic_int_fetchAndIncrement")
+    public external fun getAndIncrement(): Int
+
+    @KsSymbolName("__kk_atomic_int_fetchAndDecrement")
+    public external fun fetchAndDecrement(): Int
+
+    @KsSymbolName("__kk_atomic_int_fetchAndDecrement")
+    public external fun getAndDecrement(): Int
+
+    @KsSymbolName("__kk_atomic_int_incrementAndFetch")
+    public external fun incrementAndFetch(): Int
+
+    @KsSymbolName("__kk_atomic_int_incrementAndFetch")
+    public external fun incrementAndGet(): Int
+
+    @KsSymbolName("__kk_atomic_int_decrementAndFetch")
+    public external fun decrementAndFetch(): Int
+
+    @KsSymbolName("__kk_atomic_int_decrementAndFetch")
+    public external fun decrementAndGet(): Int
+}

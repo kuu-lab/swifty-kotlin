@@ -429,14 +429,14 @@ struct RuntimeDurationTests {
     }
 
     @Test func testToStringCombinesHoursAndMinutes() {
-        let handle = kk_duration_plus(durationFromHours(2), durationFromMinutes(5))
+        let handle = runtimeDurationAddingFiniteOffset(durationFromHours(2), durationFromMinutes(5))
         #expect(stringFromHandle(kk_duration_toString(handle)) == "2h 5m")
     }
 
     @Test func testToStringSecondsComponentCarriesSubsecondFraction() {
         // 1h + 30m + 340ms -> seconds component is 0 but nanoseconds carry the fraction: "1h 30m 0.34s"
-        let handle = kk_duration_plus(
-            kk_duration_plus(durationFromHours(1), durationFromMinutes(30)),
+        let handle = runtimeDurationAddingFiniteOffset(
+            runtimeDurationAddingFiniteOffset(durationFromHours(1), durationFromMinutes(30)),
             durationFromMilliseconds(340)
         )
         #expect(stringFromHandle(kk_duration_toString(handle)) == "1h 30m 0.34s")
@@ -450,13 +450,13 @@ struct RuntimeDurationTests {
 
     @Test func testToStringKeepsIntermediateZeroComponent() {
         // 1 day + 5 minutes -> hours stays visible between nonzero days and minutes: "1d 0h 5m"
-        let handle = kk_duration_plus(durationFromDays(1), durationFromMinutes(5))
+        let handle = runtimeDurationAddingFiniteOffset(durationFromDays(1), durationFromMinutes(5))
         #expect(stringFromHandle(kk_duration_toString(handle)) == "1d 0h 5m")
     }
 
     @Test func testToStringNegativeMultiComponentIsParenthesized() {
         let handle = kk_duration_unary_minus(
-            kk_duration_plus(durationFromHours(1), durationFromMinutes(30))
+            runtimeDurationAddingFiniteOffset(durationFromHours(1), durationFromMinutes(30))
         )
         #expect(stringFromHandle(kk_duration_toString(handle)) == "-(1h 30m)")
     }
@@ -472,19 +472,19 @@ struct RuntimeDurationTests {
 
     @Test func testToStringFractionalSecondsPadsToNineDigits() {
         // 1s + 4500ns -> 7 significant fractional digits round up to 9: "1.000004500s"
-        let handle = kk_duration_plus(durationFromSeconds(1), durationFromNanoseconds(4_500))
+        let handle = runtimeDurationAddingFiniteOffset(durationFromSeconds(1), durationFromNanoseconds(4_500))
         #expect(stringFromHandle(kk_duration_toString(handle)) == "1.000004500s")
     }
 
     @Test func testToStringFractionalSecondsPadsToSixDigits() {
         // 1s + 500_000ns -> 4 significant fractional digits round up to 6: "1.000500s"
-        let handle = kk_duration_plus(durationFromSeconds(1), durationFromNanoseconds(500_000))
+        let handle = runtimeDurationAddingFiniteOffset(durationFromSeconds(1), durationFromNanoseconds(500_000))
         #expect(stringFromHandle(kk_duration_toString(handle)) == "1.000500s")
     }
 
     @Test func testToStringFractionalSecondsKeepsTwoDigitsAsIs() {
         // 30s + 340ms -> 2 significant fractional digits stay untrimmed: "30.34s"
-        let handle = kk_duration_plus(durationFromSeconds(30), durationFromMilliseconds(340))
+        let handle = runtimeDurationAddingFiniteOffset(durationFromSeconds(30), durationFromMilliseconds(340))
         #expect(stringFromHandle(kk_duration_toString(handle)) == "30.34s")
     }
 
@@ -555,15 +555,23 @@ struct RuntimeDurationTests {
         #expect(kk_duration_inWholeNanoseconds(nanos) == maxNanos)
         #expect(kk_duration_inWholeNanoseconds(millis) == maxNanos + 1)
         #expect(kk_duration_toDuration_long(maxNanos + 999_999, 0) == millis)
-        #expect(kk_duration_plus(nanos, durationFromNanoseconds(1)) == millis)
-        #expect(kk_duration_minus(millis, durationFromNanoseconds(1)) == millis)
-        #expect(kk_duration_minus(millis, durationFromMilliseconds(1)) == durationFromNanoseconds(maxNanos - 999_999))
+        #expect(runtimeDurationAddingFiniteOffset(nanos, durationFromNanoseconds(1)) == millis)
+        #expect(runtimeDurationAddingFiniteOffset(millis, durationFromNanoseconds(-1)) == millis)
+        #expect(runtimeDurationAddingFiniteOffset(millis, durationFromMilliseconds(-1)) == durationFromNanoseconds(maxNanos - 999_999))
         #expect(kk_duration_compareTo(nanos, millis) < 0)
         #expect(kk_duration_compareTo(kk_duration_unary_minus(nanos), kk_duration_unary_minus(millis)) > 0)
         let doubled = kk_duration_times_int(kk_duration_toDuration_long(Int.max, 0), 2)
         #expect(kk_duration_isInfinite(doubled) == 0)
         #expect(kk_duration_inWholeNanoseconds(doubled) == Int.max)
         #expect(kk_duration_div_int(doubled, 2) == kk_duration_toDuration_long(Int.max, 0))
+    }
+
+    @Test func testFiniteInstantOffsetKeepsSaturatedDurationInfinity() {
+        let positive = kk_duration_infinite()
+        let negative = kk_duration_unary_minus(positive)
+        let offset = durationFromNanoseconds(1)
+        #expect(runtimeDurationAddingFiniteOffset(positive, offset) == positive)
+        #expect(runtimeDurationAddingFiniteOffset(negative, offset) == negative)
     }
 
     @Test func testCoroutineMillisecondConversionDecodesStorage() {
@@ -577,7 +585,7 @@ struct RuntimeDurationTests {
 
     @Test func testBoxedMillisecondEqualityPreservesDistinctFiniteValues() {
         let firstRaw = kk_duration_toDuration_long(10_000_000_000_000, 2)
-        let secondRaw = kk_duration_plus(firstRaw, durationFromMilliseconds(1))
+        let secondRaw = runtimeDurationAddingFiniteOffset(firstRaw, durationFromMilliseconds(1))
         let first = registerRuntimeObject(RuntimeDurationBox(rawValue: Int64(firstRaw)))
         let equal = registerRuntimeObject(RuntimeDurationBox(rawValue: Int64(firstRaw)))
         let second = registerRuntimeObject(RuntimeDurationBox(rawValue: Int64(secondRaw)))

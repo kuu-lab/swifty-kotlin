@@ -354,7 +354,7 @@ private let minMaxFloatDoubleBridgeFunctions: [RuntimeABIFunctionSpec] = [
 
 private let coroutineOnlyBridgeFunctions: [RuntimeABIFunctionSpec] = [
     coroutineABI.nt("__kk_flow_stopped"),
-    coroutineABI.th("kk_supervisor_scope_new"),
+    coroutineABI.nt("kk_supervisor_scope_new"),
 ]
 
 public extension RuntimeABISpec {
