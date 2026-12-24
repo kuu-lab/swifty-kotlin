@@ -863,6 +863,11 @@ private fun case_list_binary_search() {
     println(list.binarySearch(toIndex = 2, element = 5, fromIndex = 0))
     val comparator = Comparator<Int> { left, right -> left - right }
     println(list.binarySearch(comparator = comparator, element = 5, toIndex = 2))
+    println(list.binarySearch(fromIndex = 1, toIndex = 4) { it - 3 })
+    val compareToFour: (Int) -> Int = { it - 4 }
+    println(list.binarySearch(comparison = compareToFour))
+    val nullable: List<Int>? = null
+    println(nullable?.binarySearch { it - 3 })
 }
 
 // KUU-1306: source-backed selectors use the erased function-value ABI.
@@ -5953,6 +5958,17 @@ private fun caseArrayListRuntimeBacking() {
     sub.add(9)
     println(sub)
     println(list)
+
+    val items = arrayListOf(0, 7)
+    val cursor = items.listIterator()
+    try { println(cursor.previous()) } catch (_: NoSuchElementException) { println("start") }
+    println(cursor.next())
+    println(cursor.next())
+    println(cursor.previous())
+    items.add(9)
+    try { println(cursor.previous()) } catch (_: ConcurrentModificationException) { println("modified") }
+    val empty = arrayListOf<Int>().listIterator()
+    try { println(empty.previous()) } catch (_: NoSuchElementException) { println("empty") }
 }
 
 private fun caseMutableListIteratorSetAddRemove() {

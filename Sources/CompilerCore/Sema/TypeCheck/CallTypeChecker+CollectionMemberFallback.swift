@@ -380,7 +380,6 @@ extension CallTypeChecker {
 
         if memberName == knownNames.getValue
             || memberName == knownNames.getOrPut
-            || (memberName == knownNames.getOrElse && isMapReceiver)
         {
             if case let .classType(classType) = sema.types.kind(of: receiverElementType),
                classType.args.count >= 2
@@ -1106,7 +1105,7 @@ extension CallTypeChecker {
             return (argumentIndex: 0, expectedType: expectedType)
         }
 
-        if argCount == 2, (memberName == knownNames.getOrPut && isMutableMapReceiver) || (memberName == knownNames.getOrElse && isMapReceiver) {
+        if argCount == 2, memberName == knownNames.getOrPut, isMutableMapReceiver {
             let valueType: TypeID = if case let .classType(classType) = sema.types.kind(of: receiverElementType),
                                        classType.args.count >= 2
             {
