@@ -1,7 +1,7 @@
 import ParserProofs.FrontendLiterals
 import ParserProofs.ConstantFloatingPointComparison
 import ParserProofs.PlatformInterop
-import ParserProofs.PrefixUnaryDispatch
+import ParserProofs.FrontendOperators
 
 section
 

@@ -1,4 +1,4 @@
-import ParserProofs.TypeVarianceBounds
+import SemaProofs.TypeVarianceBounds
 import ParserProofs.Runtime.LeanBatch
 import Std.Data.HashSet
 

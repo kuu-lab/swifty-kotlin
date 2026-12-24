@@ -178,17 +178,11 @@ extension LeanParser {
         UnsafeMutableRawPointer, ReadToken, Int
     ) -> UInt64
 
-    private typealias CompoundAssignmentPlanner = @convention(c) (
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
-    ) -> UInt8
-
     private static let compoundAssignmentScanEntry = featureSymbol(
         "kswiftk_lean_parser_scan_compound_assignment", as: CompoundAssignmentScan.self
     )
 
-    private static let compoundAssignmentPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_plan_compound_assignment", as: CompoundAssignmentPlanner.self
-    )
+    private static let compoundAssignmentPlanEntry = CompoundAssignmentFFIScalar(resolve: resolveFeatureSymbol)
 
     private static let readCompoundAssignmentToken: ReadToken = { state, offset in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
@@ -240,11 +234,14 @@ extension LeanParser {
         diagnostics: DiagnosticEngine?,
         at range: SourceRange
     ) -> CompoundAssignmentPlan? {
-        guard let plan = compoundAssignmentPlanEntry,
-              let result = CompoundAssignmentPlan(rawValue: plan(
-                  lhs.rawValue, allowMemberAssign ? 1 : 0, explicitCall ? 1 : 0,
-                  hasTypeArguments ? 1 : 0, hasArguments ? 1 : 0, hasIndexedOperand ? 1 : 0
-              ))
+        guard let plan = compoundAssignmentPlanEntry?.call(CompoundAssignmentFFIInput(
+            lhs: lhs.rawValue,
+            allowMemberAssign: allowMemberAssign ? 1 : 0,
+            explicitCall: explicitCall ? 1 : 0,
+            hasTypeArguments: hasTypeArguments ? 1 : 0,
+            hasArguments: hasArguments ? 1 : 0,
+            hasIndexedOperand: hasIndexedOperand ? 1 : 0
+        )), let result = CompoundAssignmentPlan(rawValue: plan.plan)
         else {
             reportUnavailable(diagnostics, at: range)
             return nil

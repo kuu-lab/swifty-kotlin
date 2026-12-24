@@ -400,7 +400,24 @@ extension WasmRuntimeHelpers {
         let i = argumentCount + 4, buf = argumentCount + 5
         let j = argumentCount + 6, padB = argumentCount + 7
         let sB = argumentCount + 8, sD = argumentCount + 9
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Desired length ")
+        code.localGet(1)
+        code.i64Const(14) // Int
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, " is less than zero.")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+        code.end()
+        // The logical UTF-16 count can differ from the legacy header's
+        // length word (for example, after slicing a non-ASCII String).
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "kk_string_length", 1)
+        code.localTee(need)
         code.localGet(1)
         code.op(WasmOpcode.i64GeS)
         code.openIf()
@@ -408,7 +425,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.return)
         code.end()
         code.localGet(1)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
+        code.localGet(need)
         code.op(WasmOpcode.i64Sub)
         code.localSet(need)
         code.localGet(2)
