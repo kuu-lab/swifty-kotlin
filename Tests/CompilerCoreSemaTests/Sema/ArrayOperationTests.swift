@@ -597,4 +597,120 @@ struct PrimitiveArrayMappingResolutionTests {
     }
 }
 
+@Suite
+struct PrimitiveArrayNullableMappingResolutionTests {
+    @Test(arguments: [false, true])
+    func choosesDeclaredNullableMappingsInOrdinaryScope(useLocal: Bool) throws {
+        let declarations = """
+        fun UIntArray.mapNotNull(transform: (UInt) -> String?): String = "unsigned"
+        fun IntArray.mapNotNull(transform: (Int) -> String?): String = "existing signed extension"
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: UIntArray): String = values.mapNotNull(transform = { null })
+            fun safe(values: IntArray?): String? = values?.mapNotNull { if (it > 0) "x" else null }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        do {
+            let member = "mapNotNull"
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == Array(repeating: (prefix + [member]).map(ctx.interner.intern), count: 2))
+        }
+    }
+}
+
+@Suite
+struct PrimitiveArrayIteratorResolutionTests {
+    @Test(arguments: [false, true])
+    func choosesDeclaredIteratorsInOrdinaryScope(useLocal: Bool) throws {
+        let declarations = """
+        fun UIntArray.iterator(): String = "unsigned"
+        fun IntArray.iterator(): String = "signed"
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: UIntArray): String = values.iterator()
+            fun safe(values: IntArray?): String? = values?.iterator()
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        let name = ctx.interner.intern("iterator")
+        let selected = sema.bindings.callBindings.values.compactMap {
+            sema.symbols.symbol($0.chosenCallee)
+        }.filter { $0.name == name }
+        #expect(selected.map(\.fqName) == Array(repeating: (prefix + ["iterator"]).map(ctx.interner.intern), count: 2))
+    }
+
+    @Test
+    func forLoopsStillTypeCheckWithoutStdlib() throws {
+        let ctx = try semaContext(from: [
+            """
+            fun signed(values: IntArray): Int {
+                var sum = 0
+                for (value in values) sum += value
+                return sum
+            }
+            fun unsigned(values: ULongArray): ULong {
+                var sum = 0uL
+                for (value in values) sum += value
+                return sum
+            }
+            """,
+        ], includeStdlib: false)
+        _ = try #require(ctx.sema)
+    }
+}
+
+
+@Suite
+struct PrimitiveArrayWithIndexResolutionTests {
+    @Test(arguments: [false, true])
+    func choosesDeclaredWithIndexInOrdinaryScope(useLocal: Bool) throws {
+        let declarations = """
+        fun UIntArray.withIndex(): String = "unsigned"
+        fun IntArray.withIndex(): String = "signed"
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: UIntArray): String = values.withIndex()
+            fun safe(values: IntArray?): String? = values?.withIndex()
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        let name = ctx.interner.intern("withIndex")
+        let selected = sema.bindings.callBindings.values.compactMap {
+            sema.symbols.symbol($0.chosenCallee)
+        }.filter { $0.name == name }
+        #expect(selected.map(\.fqName) == Array(repeating: (prefix + ["withIndex"]).map(ctx.interner.intern), count: 2))
+    }
+}
+
 #endif

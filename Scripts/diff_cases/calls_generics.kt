@@ -1,3 +1,5 @@
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.Int.Companion.MAX_VALUE
 import kotlin.Long.Companion.MIN_VALUE as longMin
 import kotlin.time.Duration
@@ -249,6 +251,11 @@ fun genericLambdaUseStringCompanion() = (String).genericLambdaCompanionExtension
 
 private fun case_migrated_generic_companion_extension_lambda() {
     println(genericLambdaUseStringCompanion())
+}
+
+private fun casePairStringFirstProperty() {
+    val pair = Pair("left", "right")
+    println(pair.first)
 }
 
 private fun caseGenericFunctionValuePairFieldString() {
@@ -1065,6 +1072,21 @@ private fun caseIdenticalFunInterfaceConstructorReferencesCompareEqual() {
 
 open class Parent<T>(val value: T)
 class Child<T>(value: T) : Parent<T>(value)
+class ExpectedTypeSameNamedMember {
+    val x: Int = 1
+    fun x(): String = "OK"
+}
+
+private fun caseExpectedTypeSameNamedPropertyAndFunction() {
+    val property: KProperty1<ExpectedTypeSameNamedMember, Int> = ExpectedTypeSameNamedMember::x
+    val propertyFunction: (ExpectedTypeSameNamedMember) -> Int = ExpectedTypeSameNamedMember::x
+    val function: (ExpectedTypeSameNamedMember) -> String = ExpectedTypeSameNamedMember::x
+    val value = ExpectedTypeSameNamedMember()
+    println(property.get(value))
+    println(propertyFunction(value))
+    println(function(value))
+}
+
 private fun caseInheritedGenericPropertyReferenceReadsStoredValue() {
     val ref = Child<Int>::value
     println(ref.get(Child(42)))
@@ -1656,7 +1678,137 @@ private fun caseMigratedNoninlineRecursiveCallback() {
     }
 }
 
+// KUU-3786: an unchecked cast into a generic superclass erases the type
+// argument, so a `T`-bounded member used inside the callee can receive an
+// object that violates the bound. Kotlin/JVM inserts `checkcast` on the
+// member's declaring type for the erased receiver, producing a catchable
+// ClassCastException — without it the native vtable/itable lookup indexed
+// a foreign layout and trapped (`Virtual dispatch failed`).
+// Mirrors kotlin/testData/codegen/box/casts/uncheckedCast8.kt.
+interface I1
+interface I2 { val z: Int }
+interface I3 { var w: Int }
+open class Bound { open fun member(): Int = 7 }
+open class MigratedCheckcastBase<T : I1> { open fun call(x: T): I1 = x }
+open class Contra<in T : I1> { open fun call(x: T): I1 = x }
+open class NullableBase<T : I1> { open fun call(x: T?): I1? = x }
+
+class IfaceGet<T> : MigratedCheckcastBase<T>() where T : I1, T : I2 {
+    override fun call(x: T): I1 { println(x.z); return x }
+}
+class IfaceSet<T> : MigratedCheckcastBase<T>() where T : I1, T : I3 {
+    override fun call(x: T): I1 { x.w = 9; println(x.w); return x }
+}
+class ClassBound<T> : MigratedCheckcastBase<T>() where T : I1, T : Bound {
+    override fun call(x: T): I1 { println(x.member()); return x }
+}
+class ContraBound<in T> : Contra<T>() where T : I1, T : I2 {
+    override fun call(x: T): I1 { println(x.z); return x }
+}
+class SafeBound<T> : NullableBase<T>() where T : I1, T : I2 {
+    override fun call(x: T?): I1? { println(x?.z); return x }
+}
+
+class Wrong : I1
+class GetD : I1, I2 { override val z = 42 }
+class SetD : I1, I3 { override var w = 5 }
+class ClassD : I1, Bound()
+
+private fun caseMigratedGenericBoundCheckcast() {
+    println(try { (IfaceGet<GetD>() as MigratedCheckcastBase<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "iface-get OK" })
+    println(try { (IfaceSet<SetD>() as MigratedCheckcastBase<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "iface-set OK" })
+    println(try { (ClassBound<ClassD>() as MigratedCheckcastBase<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "class-bound OK" })
+    println(try { (ContraBound<GetD>() as Contra<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "contra-bound OK" })
+    println(try { (SafeBound<GetD>() as NullableBase<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "safe-bound OK" })
+    // Valid receivers still dispatch through the same erased boundary.
+    (IfaceGet<GetD>() as MigratedCheckcastBase<GetD>).call(GetD())
+    (ClassBound<ClassD>() as MigratedCheckcastBase<ClassD>).call(ClassD())
+    (IfaceSet<SetD>() as MigratedCheckcastBase<SetD>).call(SetD())
+}
+
+fun <T : List<String>> dynamicIndexOf(list: T, target: String): Int = list.indexOf(target)
+fun <T : List<String>> dynamicLastIndexOf(list: T, target: String): Int = list.lastIndexOf(target)
+
+private fun caseMigratedPrelinkedDefaults() {
+    val items = listOf("a", "b", "a")
+    println(dynamicIndexOf(items, "a"))
+    println(dynamicLastIndexOf(items, "a"))
+    val ctx = EmptyCoroutineContext
+    println(ctx[ContinuationInterceptor] == null)
+    println(ctx.minusKey(ContinuationInterceptor) === EmptyCoroutineContext)
+}
+
+private fun readonlyVarargArrayTransforms(vararg values: String) {
+    println(values.mapIndexed { index, text -> "$index:$text" })
+    println(values.filterIndexed { index, text -> index != 0 && text.startsWith("pre") })
+    println(values.filterNot { it == "present" })
+}
+
+private fun caseMigratedBoundMapSizePropertyReference() {
+    val map = mapOf(1 to "a")
+    println(map.size)
+    val reference = map::size
+    println(reference.get())
+}
+
+private class extraRefA {
+    fun text(): String = "member"
+    fun number(): Int = 42
+}
+private fun extraRefTopLevel(): String = "top"
+private val extraRefGlobalMember: (extraRefA) -> String = extraRefA::text
+private val extraRefGlobalTop: () -> String = ::extraRefTopLevel
+private val extraRefGlobalBound: () -> String = extraRefA()::text
+private val extraRefGlobalNumber: (extraRefA) -> Int = extraRefA::number
+private fun caseMigratedTopLevelStringReferences() {
+    print(extraRefGlobalMember(extraRefA())); print("|")
+    print(extraRefGlobalTop()); print("|")
+    print(extraRefGlobalBound()); print("|")
+    print(extraRefGlobalNumber(extraRefA())); print("|\n")
+    val localMember: (extraRefA) -> String = extraRefA::text
+    val localTop: () -> String = ::extraRefTopLevel
+    val localBound: () -> String = extraRefA()::text
+    val localNumber: (extraRefA) -> Int = extraRefA::number
+    print(localMember(extraRefA())); print("|")
+    print(localTop()); print("|")
+    print(localBound()); print("|")
+    print(localNumber(extraRefA())); print("|\n")
+}
+
+private fun extraRefFoo(): String = "foo1"
+private fun extraRefFoo(i: Int): String = "foo2"
+private val extraRefF1: () -> String = ::extraRefFoo
+private val extraRefF2: (Int) -> String = ::extraRefFoo
+private fun extraRefFoo1() {}
+private fun extraRefFoo2(i: Int) {}
+private fun extraRefBar(f: () -> Unit): String = "bar1"
+private fun extraRefBar(f: (Int) -> Unit): String = "bar2"
+private fun extraRefBox(): String {
+    val x1 = extraRefF1()
+    if (x1 != "foo1") return "Fail 1: $x1"
+    val x2 = extraRefF2(0)
+    if (x2 != "foo2") return "Fail 2: $x2"
+    val y1 = extraRefBar(::extraRefFoo1)
+    if (y1 != "bar1") return "Fail 3: $y1"
+    val y2 = extraRefBar(::extraRefFoo2)
+    if (y2 != "bar2") return "Fail 4: $y2"
+    return "OK"
+}
+private fun caseMigratedTopLevelOverloadedReferences() { print(extraRefBox()) }
+
 fun main() {
+    println("[migrated_bound_map_size_property_reference]")
+    caseMigratedBoundMapSizePropertyReference()
+    println("[migrated_generic_bound_checkcast]")
+    caseMigratedGenericBoundCheckcast()
+    println("[migrated_prelinked_defaults]")
+    caseMigratedPrelinkedDefaults()
+
     println("[migrated_noninline_recursive_callback]")
     caseMigratedNoninlineRecursiveCallback()
 
@@ -1674,6 +1826,8 @@ fun main() {
     caseDirectImportsCallSingletonExtensionGetters()
     println("[DirectImportsKeepSingletonReceiverInOtherReceiverScopes]")
     caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes()
+    println("[readonly_vararg_array_transforms]")
+    readonlyVarargArrayTransforms("present", "other", "present", "prefix")
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
     println("[function_typed_property_unit_return]")
@@ -1732,6 +1886,8 @@ fun main() {
     caseIdenticalFunInterfaceConstructorReferencesCompareEqual()
     println("[inherited_generic_property_reference_reads_stored_value]")
     caseInheritedGenericPropertyReferenceReadsStoredValue()
+    println("[expected_type_same_named_property_and_function]")
+    caseExpectedTypeSameNamedPropertyAndFunction()
     println("[primitive_to_string_references_in_sequences]")
     casePrimitiveToStringReferencesInSequences()
     println("[vararg_k_parameter_types_use_corresponding_array_types]")
@@ -1767,6 +1923,8 @@ fun main() {
     case_migrated_generic_higher_order_function_values()
     println("[migrated_generic_companion_extension_lambda]")
     case_migrated_generic_companion_extension_lambda()
+    println("[pair_string_first_property]")
+    casePairStringFirstProperty()
     println("[generic_function_value_pair_field_string]")
     caseGenericFunctionValuePairFieldString()
     println("[generic_function_value_pair_field_int]")
@@ -1838,4 +1996,48 @@ fun main() {
     println("[primary_ctor_default_value_constructor_call] ${casePrimaryCtorDefaultValueConstructorCall()}")
     println("[secondary_ctor_default_value_constructor_call] ${caseSecondaryCtorDefaultValueConstructorCall()}")
     println("[default_value_references_earlier_parameter] ${caseDefaultValueReferencesEarlierParameter()}")
+    println("[llvm_string_vararg_three_args]")
+    caseLLVMStringVarargThreeArgs()
+    println("[llvm_string_varargs_reflection]")
+    caseLLVMStringVarargsReflection()
+    println("[llvm_jvm_overloads_default_stub]")
+    caseLLVMJvmOverloadsDefaultStub()
+    println("[top_level_reduced]")
+    caseMigratedTopLevelStringReferences()
+    println("[top_level_overloaded]")
+    caseMigratedTopLevelOverloadedReferences()
+}
+
+
+private fun caseLLVMStringVarargThreeArgs() {
+    println(TextBundle("a", "b", "c").count)
+}
+
+
+annotation class LLVMVarargNames(val label: String, vararg val values: String)
+fun llvmVarargCollect(vararg values: String): Int = values.size
+fun llvmVarargSum(vararg values: Int): Int = values.sum()
+
+private fun caseLLVMStringVarargsReflection() {
+    val constructor = LLVMVarargNames::class.constructors.single()
+    val names = constructor.call("label", arrayOf("a", "b"))
+    println(names.label)
+    println(names.values.size)
+    println(names.values[1])
+    println(::llvmVarargCollect.call(arrayOf("x", "y", "z")))
+    println(::llvmVarargSum.call(intArrayOf(2, 3)))
+}
+
+class LLVMOverloadsGreeter {
+    @JvmName("helloForJava")
+    @JvmOverloads
+    fun greet(prefix: String = "Hello", suffix: String = "!"): String {
+        return prefix + suffix
+    }
+}
+
+private fun caseLLVMJvmOverloadsDefaultStub() {
+    val greeter = LLVMOverloadsGreeter()
+    println(greeter.greet())
+    println(greeter.greet("Hi"))
 }

@@ -29,6 +29,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.*
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.channels.*
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.TimeoutCancellationException
@@ -561,6 +563,31 @@ private fun caseCoroutineExecutorAdapters() {
     })
 }
 
+
+private suspend fun artifactSetterSuspendHere(): String = suspendCoroutineUninterceptedOrReturn { continuation ->
+    continuation.resume("OK")
+    COROUTINE_SUSPENDED
+}
+
+private fun artifactSetterBuilder(block: suspend () -> Unit) {
+    block.startCoroutine(Continuation(EmptyCoroutineContext) {})
+}
+
+private var artifactSetterCalls = 0
+private var artifactSetterProperty: String = ""
+    set(value) {
+        artifactSetterCalls++
+        field = value
+    }
+
+private fun caseArtifactFinalSuspendLambdaSetter() {
+    artifactSetterBuilder {
+        if (artifactSetterSuspendHere() != "OK") println("fail5")
+        artifactSetterProperty = "OK"
+    }
+    println("$artifactSetterProperty:$artifactSetterCalls")
+}
+
 private fun caseMigratedDurationFactoryTimeout() = runBlocking {
     println(1.milliseconds.inWholeNanoseconds)
     println(1L.milliseconds.inWholeNanoseconds)
@@ -655,11 +682,40 @@ private fun caseGeneratedCoroutineInterception() {
     println("ordinary-calls=${interceptor.calls}")
 }
 
+private class InterceptedSourceBodyProbe : Continuation<String> {
+    override val context: CoroutineContext
+        get() = throw IllegalStateException("context must not be read")
+    override fun resumeWith(result: Result<String>) {
+        println(result.getOrThrow())
+    }
+}
+
+private suspend fun interceptedSourceBodyValue(): Int = 42
+
+private fun caseInterceptedSourceBodyIdentity() {
+    val source: Continuation<String> = InterceptedSourceBodyProbe()
+    println(source.intercepted() === source)
+    source.intercepted().resume("ok")
+    val completion = Continuation<Int>(EmptyCoroutineContext) { result ->
+        println(result.getOrThrow())
+    }
+    println(completion.intercepted() === completion)
+    val pending = (::interceptedSourceBodyValue).createCoroutineUnintercepted(completion)
+    println(pending.intercepted() === pending)
+    println(pending.intercepted() === pending.intercepted())
+    pending.intercepted().resume(Unit)
+}
+
 fun main() {
+    println("[intercepted_source_body_identity]")
+    caseInterceptedSourceBodyIdentity()
     println("[generated_coroutine_interception]")
     caseGeneratedCoroutineInterception()
     println("[migrated_duration_factory_timeout]")
     caseMigratedDurationFactoryTimeout()
+
+    println("[artifact_final_suspend_lambda_setter]")
+    caseArtifactFinalSuspendLambdaSetter()
 
     println("[nested_dispatcher_results]")
     caseNestedDispatcherResults()
@@ -690,4 +746,30 @@ fun main() {
     caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
     println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
     caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
+    println("[llvm_boxed_channel_close_callback]")
+    caseLLVMBoxedChannelCloseCallback()
+    println("[llvm_channel_receive_pointer]")
+    caseLLVMChannelReceivePointer()
+}
+
+
+private fun caseLLVMBoxedChannelCloseCallback() {
+    val channel = Channel<Int>(1)
+    var calls = 0
+    val callback: (Throwable?) -> Unit = { cause ->
+        calls++
+        println(cause == null)
+    }
+    channel.invokeOnClose(callback)
+    println(channel.close())
+    println(calls)
+}
+
+private fun caseLLVMChannelReceivePointer() = runBlocking {
+    val channel = Channel<Int>()
+    launch {
+        channel.send(42)
+        channel.close()
+    }
+    println(channel.receive())
 }

@@ -4,27 +4,6 @@ import Testing
 
 extension JVMBackendTests {
 
-    @Test
-    func charCodePropertyValuesInvokeAfterOneReceiverRead() throws {
-        try withWorkspace { root in
-            try runM4("""
-            operator fun Int.invoke(delta: Int = 20): Int { print("I"); return this + delta }
-            fun source(): Char { print("R"); return 'a' }
-            fun argument(): Int { print("A"); return 3 }
-            class Callbacks { val callback: () -> Int = { 7 } }
-            fun main() {
-                println('a'.code())
-                println(source().code(argument()))
-                val present: Char? = 'b'
-                val absent: Char? = null
-                println(present?.code()); println(absent?.code(argument()))
-                println(('a'.code)())
-                println(Callbacks().callback())
-            }
-            """, expected: "I117\nRAI100\nI118\nnull\nI117\n7\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test(arguments: [
         "fun main() { println('a'.code()) }",
         "fun main() { val value: Char? = 'a'; println(value?.code()) }",

@@ -3,7 +3,7 @@
 # Scopes: ffi (representative FFI ABI smoke in PR gate + nightly), sema (domain regressions in nightly / LEAN_CHECK_SCOPE=all|sema)
 ffi	^CompilerCoreSemaTests\.LeanFFITests/
 sema	^CompilerBackendTests\.(GCRootFramePlannerTests|GCShadowFrameCodegenTests)/
-sema	^CompilerBackendTests\.BundledStdlibExecutionTests/localKClassCastNamesAcrossFiles
+sema	^CompilerBackendTests\.LocalKClassCastNameTests/localKClassCastNamesAcrossFiles
 sema	^CompilerBackendTests\.ChannelReceiveCallPlanTests/
 sema	^CompilerBackendTests\.CodegenBackendIncrementExpressionPositionTests/testOperatorCallPlanMatchesArgumentLayoutAndDispatch
 sema	^CompilerBackendTests\.CodegenPhaseTimingTests/reflectionUsesUpdatedSignaturesAndLegacyFallback
@@ -139,7 +139,7 @@ sema	^CompilerCoreKIRLoweringTests\.InlineTypeSubstitutionTests/
 sema	^CompilerCoreKIRLoweringTests\.IteratorBridgePlanTests/
 sema	^CompilerCoreKIRLoweringTests\.ObjectSuperConstructorLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.ReifiedCallTokenPlanKIRTests/
-sema	^CompilerCoreKIRLoweringTests\.(SequenceProvenanceFactsParityTests|CollectionRewriteStateTests)/
+sema	^CompilerCoreKIRLoweringTests\.(SequenceProvenanceFactsTests|CollectionRewriteStateTests)/
 sema	^CompilerCoreKIRLoweringTests\.BuildKIRRegressionTests/testBuildKIRKeepsCustomRangeToCallInIntRangeForLoop
 sema	^CompilerCoreKIRLoweringTests\.BuildKIRRegressionTests/testIndexedBuiltinCompoundOperationsEmitPlannedCalls
 sema	^CompilerCoreKIRLoweringTests\.CallableInvokeABILeanTests/
