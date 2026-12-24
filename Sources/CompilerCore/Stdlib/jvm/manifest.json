@@ -10,6 +10,7 @@
     "kotlin/collections/IterableUnzip.kt",
     "kotlin/collections/IterableFilterDestinations.kt",
     "kotlin/sequences/SequenceUnzip.kt",
+    "kotlin/sequences/SequenceJoinTo.kt",
     "kotlin/sequences/SequenceFilterDestinations.kt",
     "kotlin/Function.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
@@ -1659,6 +1660,13 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
       "commonSource": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceJoinTo.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-join-to-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceConcatJoin.kt",
