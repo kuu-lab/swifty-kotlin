@@ -751,22 +751,6 @@ final class JVMClasspathIndex {
         return false
     }
 
-    /// Kotlin metadata owns facade classification. Keep the historical
-    /// metadata-free Java utility shim only for a static class shape; an
-    /// ordinary Java class with a nominal instance contract is never a
-    /// Kotlin file facade merely because its name ends in Kt.
-    private func projectsFileFacade(_ info: JVMClassInfo) -> Bool {
-        if let isFacade = info.isKotlinFileFacade { return isFacade }
-        guard info.name.hasSuffix("Kt"), !info.isAnnotation, !info.isInterface else { return false }
-        let declared = hierarchyClasses[info.name] ?? info
-        guard declared.superclass == nil || declared.superclass == "java/lang/Object",
-              declared.interfaces.isEmpty,
-              !declared.fields.contains(where: { !$0.isStatic }),
-              !declared.methods.contains(where: { !$0.isStatic && (!$0.isConstructor || !$0.parameters.isEmpty) })
-        else { return false }
-        return true
-    }
-
     private func memberSourceName(for method: JVMForeignMethod) -> String {
         kotlinFunction(method)?.name ?? method.sourceName
     }
@@ -1800,7 +1784,7 @@ final class JVMClasspathIndex {
             }
             let metadata = kotlinMetadata(info)
             let typeAliases = metadata?.typeAliases ?? []
-            let isFileFacade = projectsFileFacade(info)
+            let isFileFacade = info.isKotlinFileFacade == true
             if info.flags & 0x4000 != 0 {
                 source += enumDeclaration(info, name: short)
             } else if isComposer {
@@ -1842,16 +1826,7 @@ final class JVMClasspathIndex {
                         || info.isKotlinFileFacade == true && defaultArgumentMethod(for: method, in: info) != nil
                     let annotation = composeABI == nil ? "" : "@androidx.compose.runtime.Composable "
                     source += annotation + "external " + functionDeclaration(method, acceptsDefaults: defaults) + "\n"
-                    // Preserve extension syntax for Java-authored facade
-                    // shims, where there is no Kotlin receiver metadata.
-                    if info.isKotlinFileFacade == nil, method.kotlinFunction == nil,
-                       kotlinFunction(method) == nil, let receiver = method.parameters.first,
-                       case .reference = receiver, receiver.referenceName?.hasPrefix("[") != true {
-                        let rest = method.parameters.dropFirst().enumerated().map {
-                            "p\($0.offset): " + kotlinType($0.element)
-                        }.joined(separator: ", ")
-                        source += "external fun \(kotlinType(receiver)).`\(method.name)`(\(rest)): \(kotlinType(method.result))\n"
-                    }
+
                 }
                 for field in info.fields {
                     if let name = info.kotlinTopLevelConstants[field.name],
@@ -2767,7 +2742,7 @@ final class JVMClasspathIndex {
             let short = parts.last!
             if !name.contains("$") {
                 lazyTopLevelByPackage[package, default: []].append((short, name))
-                if let info = classes[name], projectsFileFacade(info) {
+                if let info = classes[name], info.isKotlinFileFacade == true {
                     for method in info.methods where method.isStatic && isExposed(method) {
                         lazyTopLevelFunctionsByPackage[package, default: []].append((method.sourceName, name))
                     }

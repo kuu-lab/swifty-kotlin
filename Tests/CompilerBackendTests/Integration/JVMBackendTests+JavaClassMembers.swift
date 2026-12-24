@@ -244,6 +244,7 @@ extension JVMBackendTests {
             try """
             package interop;
             public class LegacyKt {
+                public static int counter = 7;
                 public static String decorate(String input) { return "["+input+"]"; }
             }
             """.write(to: root.appendingPathComponent("LegacyKt.java"), atomically: true, encoding: .utf8)
@@ -268,11 +269,26 @@ extension JVMBackendTests {
                 println(counter.increment())
                 val second = CounterKt.create(7)
                 println(second.increment())
+                val utility = LegacyKt()
+                println(utility != null)
+                println(LegacyKt.counter)
+                LegacyKt.counter = 9
+                println(LegacyKt.counter)
                 println(LegacyKt.decorate("java"))
                 println(metadataFunction(13))
             }
             """
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [dependency.path, runtime], expected: "11\n42\n8\n[java]\nmetadata:13\n", expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [dependency.path, runtime], expected: "11\n42\n8\ntrue\n7\n9\n[java]\nmetadata:13\n", expectEmptyStderr: true)
+
+            // A Java static method is not a package-level Kotlin extension
+            // merely because its class name ends in Kt.
+            let rejected = """
+            import interop.decorate
+            fun invalid() = "legacy".decorate()
+            """
+            let (_, failure, errors) = try m22Build(root: root, sources: [("Reject.kt", rejected)], name: "reject.jar", classpath: [dependency.path, runtime])
+            #expect(failure != 0)
+            #expect(errors.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
         }
     }
 }
