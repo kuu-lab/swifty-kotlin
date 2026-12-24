@@ -1734,7 +1734,6 @@ package struct KnownCompilerNames {
             "sortedArrayWith",
             "distinctBy",
             "zipWithNext",
-            "asSequence",
             "sum",
             "average",
             "reversed",
