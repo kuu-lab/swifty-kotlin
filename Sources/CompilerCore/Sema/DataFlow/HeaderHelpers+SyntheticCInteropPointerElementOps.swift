@@ -51,10 +51,11 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        var elementKinds: [(pointee: TypeID, value: TypeID, setLinkName: String)] = []
+        var elementKinds: [(pointee: TypeID, value: TypeID, nominal: BundledLinkedNominalType, valueNominal: BundledLinkedNominalType, setLinkName: String)] = []
         func appendElementKind(
             className: String,
             genericArgument: TypeID?,
+            valueName: String,
             valueType: TypeID,
             setLinkName: String
         ) {
@@ -67,20 +68,28 @@ extension DataFlowSemaPhase {
                 args: args,
                 nullability: .nonNull
             )))
-            elementKinds.append((pointeeType, valueType, setLinkName))
+            let valueNominal = BundledLinkedNominalType([interner.intern("kotlin"), interner.intern(valueName)])
+            let pointeeNominal = BundledLinkedNominalType(
+                cinteropPkg + [interner.intern(className)],
+                arguments: genericArgument == nil ? [] : [valueNominal]
+            )
+            elementKinds.append((pointeeType, valueType, pointeeNominal, valueNominal, setLinkName))
         }
-        appendElementKind(className: "BooleanVarOf", genericArgument: types.booleanType, valueType: types.booleanType, setLinkName: "kk_cpointer_set_bool")
-        appendElementKind(className: "ByteVarOf", genericArgument: types.byteType, valueType: types.byteType, setLinkName: "kk_cpointer_set_byte")
-        appendElementKind(className: "ShortVar", genericArgument: nil, valueType: types.shortType, setLinkName: "kk_cpointer_set_short")
-        appendElementKind(className: "IntVar", genericArgument: nil, valueType: types.intType, setLinkName: "kk_cpointer_set_int")
-        appendElementKind(className: "LongVar", genericArgument: nil, valueType: types.longType, setLinkName: "kk_cpointer_set_long")
-        appendElementKind(className: "UByteVar", genericArgument: nil, valueType: types.ubyteType, setLinkName: "kk_cpointer_set_ubyte")
-        appendElementKind(className: "UShortVar", genericArgument: nil, valueType: types.ushortType, setLinkName: "kk_cpointer_set_ushort")
-        appendElementKind(className: "UIntVar", genericArgument: nil, valueType: types.uintType, setLinkName: "kk_cpointer_set_uint")
-        appendElementKind(className: "ULongVar", genericArgument: nil, valueType: types.ulongType, setLinkName: "kk_cpointer_set_ulong")
-        appendElementKind(className: "FloatVar", genericArgument: nil, valueType: types.floatType, setLinkName: "kk_cpointer_set_float")
-        appendElementKind(className: "DoubleVar", genericArgument: nil, valueType: types.doubleType, setLinkName: "kk_cpointer_set_double")
+        appendElementKind(className: "BooleanVarOf", genericArgument: types.booleanType, valueName: "Boolean", valueType: types.booleanType, setLinkName: "kk_cpointer_set_bool")
+        appendElementKind(className: "ByteVarOf", genericArgument: types.byteType, valueName: "Byte", valueType: types.byteType, setLinkName: "kk_cpointer_set_byte")
+        appendElementKind(className: "ShortVar", genericArgument: nil, valueName: "Short", valueType: types.shortType, setLinkName: "kk_cpointer_set_short")
+        appendElementKind(className: "IntVar", genericArgument: nil, valueName: "Int", valueType: types.intType, setLinkName: "kk_cpointer_set_int")
+        appendElementKind(className: "LongVar", genericArgument: nil, valueName: "Long", valueType: types.longType, setLinkName: "kk_cpointer_set_long")
+        appendElementKind(className: "UByteVar", genericArgument: nil, valueName: "UByte", valueType: types.ubyteType, setLinkName: "kk_cpointer_set_ubyte")
+        appendElementKind(className: "UShortVar", genericArgument: nil, valueName: "UShort", valueType: types.ushortType, setLinkName: "kk_cpointer_set_ushort")
+        appendElementKind(className: "UIntVar", genericArgument: nil, valueName: "UInt", valueType: types.uintType, setLinkName: "kk_cpointer_set_uint")
+        appendElementKind(className: "ULongVar", genericArgument: nil, valueName: "ULong", valueType: types.ulongType, setLinkName: "kk_cpointer_set_ulong")
+        appendElementKind(className: "FloatVar", genericArgument: nil, valueName: "Float", valueType: types.floatType, setLinkName: "kk_cpointer_set_float")
+        appendElementKind(className: "DoubleVar", genericArgument: nil, valueName: "Double", valueType: types.doubleType, setLinkName: "kk_cpointer_set_double")
 
+        let index = BundledSyntheticStubRegistration.bundledIndex
+        let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
+        let kotlinPkg = [interner.intern("kotlin")]
         for kind in elementKinds {
             let nullableReceiverType = types.make(.classType(ClassType(
                 classSymbol: cPointerSymbol,
@@ -92,7 +101,7 @@ extension DataFlowSemaPhase {
                 args: [.invariant(kind.pointee)],
                 nullability: .nonNull
             )))
-            for indexType in [types.intType, types.longType] {
+            for (indexName, indexType) in [("Int", types.intType), ("Long", types.longType)] {
                 registerSyntheticNativeTopLevelFunction(
                     named: "plus",
                     packageFQName: cinteropPkg,
@@ -104,19 +113,22 @@ extension DataFlowSemaPhase {
                     symbols: symbols,
                     interner: interner
                 )
-                registerSyntheticNativeTopLevelFunction(
-                    named: "set",
-                    packageFQName: cinteropPkg,
-                    receiverType: nonNullReceiverType,
+                let signature = BundledLinkedConcreteExtensionSignature(
+                    packageFQName: cinteropPkg, name: interner.intern("set"),
+                    receiver: BundledLinkedNominalType(pointerOwner, arguments: [kind.nominal]),
                     parameters: [
-                        (name: "index", type: indexType),
-                        (name: "value", type: kind.value),
+                        BundledLinkedExtensionParameter(name: interner.intern("index"),
+                            type: BundledLinkedNominalType(kotlinPkg + [interner.intern(indexName)])),
+                        BundledLinkedExtensionParameter(name: interner.intern("value"), type: kind.valueNominal),
                     ],
-                    returnType: types.unitType,
-                    externalLinkName: kind.setLinkName,
-                    flags: [.synthetic, .operatorFunction],
-                    symbols: symbols,
-                    interner: interner
+                    isOperator: true,
+                    result: BundledLinkedNominalType(kotlinPkg + [interner.intern("Unit")]),
+                    link: kind.setLinkName
+                )
+                registerLinkedConcreteExtensionFallback(
+                    signature, receiverType: nonNullReceiverType,
+                    parameterTypes: [indexType, kind.value], resultType: types.unitType,
+                    bundledIndex: index, symbols: symbols, interner: interner
                 )
             }
         }

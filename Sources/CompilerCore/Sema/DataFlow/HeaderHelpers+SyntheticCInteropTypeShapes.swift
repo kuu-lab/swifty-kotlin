@@ -305,7 +305,7 @@ extension DataFlowSemaPhase {
             cinteropPkg + [interner.intern("ByteVarOf")],
             arguments: [BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("Byte")])]
         )
-        let byteArraySignature = BundledLinkedZeroArgExtensionSignature(
+        let byteArraySignature = BundledLinkedConcreteExtensionSignature(
             packageFQName: cinteropPkg, name: interner.intern("toCValues"),
             receiver: BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("ByteArray")]),
             result: BundledLinkedNominalType(
@@ -316,7 +316,7 @@ extension DataFlowSemaPhase {
         )
         // ByteVar is the existing alias for ByteVarOf<Byte>; claim only an
         // exact linked return shape, not an arbitrary same-name extension.
-        registerLinkedZeroArgExtensionFallback(
+        registerLinkedConcreteExtensionFallback(
             byteArraySignature, receiverType: byteArrayReceiverType,
             resultType: byteArrayToCValuesReturnType,
             bundledIndex: BundledSyntheticStubRegistration.bundledIndex,

@@ -23,6 +23,12 @@ struct BundledLinkedExtensionSignatureTests {
             public external fun Ref<First>.unqualified(): kotlin.String
             @kotlin.internal.KsSymbolName("wrong_arity")
             public external fun example.Ref<example.First>.arity(value: Int): kotlin.String
+            @kotlin.internal.KsSymbolName("set_link")
+            public external operator fun example.Ref<example.First>.set(index: kotlin.Int, value: kotlin.String): kotlin.Unit
+            @kotlin.internal.KsSymbolName("default_link")
+            public external fun example.Ref<example.First>.defaulted(value: kotlin.Int = 0): kotlin.String
+            @kotlin.internal.KsSymbolName("vararg_link")
+            public external fun example.Ref<example.First>.spread(vararg value: kotlin.Int): kotlin.String
             """
         _ = ctx.sourceManager.addFile(path: "__bundled_linked_owner.kt", contents: Data(source.utf8), origin: .bundledStdlib)
         _ = ctx.sourceManager.addFile(path: "user-link.kt", contents: Data("""
@@ -46,8 +52,8 @@ struct BundledLinkedExtensionSignatureTests {
             ], nullable: nullable)
         }
         func signature(_ name: String, _ receiver: BundledLinkedNominalType, _ link: String,
-                       result: BundledLinkedNominalType? = nil) -> BundledLinkedZeroArgExtensionSignature {
-            BundledLinkedZeroArgExtensionSignature(
+                       result: BundledLinkedNominalType? = nil) -> BundledLinkedConcreteExtensionSignature {
+            BundledLinkedConcreteExtensionSignature(
                 packageFQName: pkg, name: i.intern(name), receiver: receiver,
                 result: result ?? string, link: link
             )
@@ -57,19 +63,44 @@ struct BundledLinkedExtensionSignatureTests {
             sourceManager: ctx.sourceManager, interner: i, includeUserSources: true
         )
         #expect(index.contains(owner: owner, name: i.intern("decode"), arity: 0))
-        #expect(index.containsSourceLinkedZeroArgExtension(signature("decode", receiver("First"), "same_link")))
-        #expect(index.containsSourceLinkedZeroArgExtension(signature("decode", receiver("Second"), "second_link")))
-        #expect(!index.containsSourceLinkedZeroArgExtension(signature("decode", receiver("Second"), "same_link")))
-        #expect(!index.containsSourceLinkedZeroArgExtension(signature("decode", receiver("First"), "second_link")))
-        #expect(!index.containsSourceLinkedZeroArgExtension(signature("decode", receiver("First", nullable: true), "same_link")))
-        #expect(!index.containsSourceLinkedZeroArgExtension(signature("decode", receiver("First"), "same_link", result: int)))
-        #expect(!index.containsSourceLinkedZeroArgExtension(signature("projected", receiver("First"), "projected")))
-        #expect(!index.containsSourceLinkedZeroArgExtension(signature("unqualified", receiver("First"), "unqualified")))
-        #expect(!index.containsSourceLinkedZeroArgExtension(signature("arity", receiver("First"), "wrong_arity")))
-        #expect(!index.containsSourceLinkedZeroArgExtension(signature("userDecode", receiver("First"), "user_link")))
+        #expect(index.containsSourceLinkedConcreteExtension(signature("decode", receiver("First"), "same_link")))
+        #expect(index.containsSourceLinkedConcreteExtension(signature("decode", receiver("Second"), "second_link")))
+        #expect(!index.containsSourceLinkedConcreteExtension(signature("decode", receiver("Second"), "same_link")))
+        #expect(!index.containsSourceLinkedConcreteExtension(signature("decode", receiver("First"), "second_link")))
+        #expect(!index.containsSourceLinkedConcreteExtension(signature("decode", receiver("First", nullable: true), "same_link")))
+        #expect(!index.containsSourceLinkedConcreteExtension(signature("decode", receiver("First"), "same_link", result: int)))
+        #expect(!index.containsSourceLinkedConcreteExtension(signature("projected", receiver("First"), "projected")))
+        #expect(!index.containsSourceLinkedConcreteExtension(signature("unqualified", receiver("First"), "unqualified")))
+        #expect(!index.containsSourceLinkedConcreteExtension(signature("arity", receiver("First"), "wrong_arity")))
+        #expect(!index.containsSourceLinkedConcreteExtension(signature("userDecode", receiver("First"), "user_link")))
+        let unit = BundledLinkedNominalType(["kotlin", "Unit"].map(i.intern))
+        let exactIndex = BundledLinkedExtensionParameter(name: i.intern("index"), type: int)
+        let exactValue = BundledLinkedExtensionParameter(name: i.intern("value"), type: string)
+        func setter(_ parameters: [BundledLinkedExtensionParameter], operatorFlag: Bool = true) -> BundledLinkedConcreteExtensionSignature {
+            BundledLinkedConcreteExtensionSignature(
+                packageFQName: pkg, name: i.intern("set"), receiver: receiver("First"),
+                parameters: parameters, isOperator: operatorFlag, result: unit, link: "set_link"
+            )
+        }
+        #expect(index.containsSourceLinkedConcreteExtension(setter([exactIndex, exactValue])))
+        #expect(!index.containsSourceLinkedConcreteExtension(setter([exactIndex, exactValue], operatorFlag: false)))
+        #expect(!index.containsSourceLinkedConcreteExtension(setter([exactValue, exactIndex])))
+        #expect(!index.containsSourceLinkedConcreteExtension(setter([
+            BundledLinkedExtensionParameter(name: i.intern("position"), type: int), exactValue,
+        ])))
+        #expect(!index.containsSourceLinkedConcreteExtension(setter([
+            exactIndex, BundledLinkedExtensionParameter(name: i.intern("value"), type: int),
+        ])))
+        for (name, link) in [("defaulted", "default_link"), ("spread", "vararg_link")] {
+            #expect(!index.containsSourceLinkedConcreteExtension(BundledLinkedConcreteExtensionSignature(
+                packageFQName: pkg, name: i.intern(name), receiver: receiver("First"),
+                parameters: [BundledLinkedExtensionParameter(name: i.intern("value"), type: int)],
+                result: string, link: link
+            )))
+        }
         index.insert(BundledMemberKey(ownerFQName: owner, name: i.intern("other"), arity: 0))
         index.insertImportedStdlibSymbols(keys: [], interner: i)
-        #expect(index.containsSourceLinkedZeroArgExtension(signature("decode", receiver("Second"), "second_link")))
+        #expect(index.containsSourceLinkedConcreteExtension(signature("decode", receiver("Second"), "second_link")))
     }
 
     @Test(arguments: [false, true])
@@ -86,7 +117,7 @@ struct BundledLinkedExtensionSignatureTests {
         )
         let expectedReceiver = types.intType
         let importedReceiver = sameReceiver ? expectedReceiver : types.longType
-        let key = BundledLinkedZeroArgExtensionSignature(
+        let key = BundledLinkedConcreteExtensionSignature(
             packageFQName: pkg, name: name,
             receiver: BundledLinkedNominalType(["kotlin", "Int"].map(interner.intern)),
             result: BundledLinkedNominalType(["kotlin", "String"].map(interner.intern)),
@@ -105,7 +136,7 @@ struct BundledLinkedExtensionSignatureTests {
             symbols.drainPendingShellWorkAfterMaterialization(for: id)
         }
         defer { symbols.setLazyImportedMetadataLoader(nil) }
-        DataFlowSemaPhase().registerLinkedZeroArgExtensionFallback(
+        DataFlowSemaPhase().registerLinkedConcreteExtensionFallback(
             key, receiverType: expectedReceiver, resultType: types.stringType,
             bundledIndex: .empty, symbols: symbols, interner: interner
         )
