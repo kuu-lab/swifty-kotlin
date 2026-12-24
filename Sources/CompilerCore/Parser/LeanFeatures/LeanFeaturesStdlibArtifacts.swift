@@ -30,41 +30,28 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias EmitKeyMaterial = @convention(c) (
-        UnsafeMutableRawPointer, UnsafePointer<UInt8>, Int
-    ) -> Void
-
-    private typealias EncodeKeyMaterial = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafePointer<Int>?, Int, UnsafeMutableRawPointer, EmitKeyMaterial
-    ) -> Int32
-
-    private static let encodeKeyMaterial = featureSymbol(
-        "kswiftk_lean_parser_content_addressed_key_material", as: EncodeKeyMaterial.self
-    )
-
     static func contentAddressedKeyMaterial(_ parts: [String]) -> Data {
-        let encode = requireLeanResult(encodeKeyMaterial)
         var input: [UInt8] = []
-        var offsets = [0]
-        offsets.reserveCapacity(parts.count + 1)
         for var part in parts {
-            part.withUTF8 { input.append(contentsOf: $0) }
-            offsets.append(input.count)
-        }
-
-        var material = Data()
-        let success = withUnsafeMutablePointer(to: &material) { output in
-            input.withUnsafeBufferPointer { bytes in
-                offsets.withUnsafeBufferPointer { boundaries in
-                    encode(bytes.baseAddress, bytes.count, boundaries.baseAddress, boundaries.count, output) {
-                        context, contents, count in
-                        context.assumingMemoryBound(to: Data.self).pointee = Data(bytes: contents, count: count)
-                    }
-                }
+            part.withUTF8 { bytes in
+                var length = UInt64(bytes.count).littleEndian
+                withUnsafeBytes(of: &length) { input.append(contentsOf: $0) }
+                input.append(contentsOf: bytes)
             }
         }
-        precondition(success == 1, "Lean could not encode content-addressed key material")
-        return material
+        // Each part's decimal length + colon needs no more than 21 bytes.
+        // The typed input includes an eight-byte length, so three extra words
+        // per part conservatively cover the output's prefix expansion.
+        let result = requireLeanResult(runScan(ContentAddressedKeyInput(
+            bytes: input, partCount: UInt64(parts.count)
+        ), capacityBoost: parts.count * 3))
+        guard result.valid, let count = Int(exactly: result.byteCount), count <= Int.max - 7,
+              result.packedBytes.count == (count + 7) / 8
+        else { preconditionFailure("Lean could not encode content-addressed key material") }
+
+        return Data((0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
+        })
     }
 }
 
@@ -186,22 +173,15 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ManifestMergePlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
-    private static let manifestMergeEntry = featureSymbol("kswiftk_lean_parser_manifest_merge", as: ManifestMergePlan.self)
-
     /// Runs the Lean manifest merge. Input per the FFI layout; returns the
     /// merged tree words (pre-order encoding) or nil when unavailable.
     static func manifestMerge(_ input: [UInt64]) -> [UInt64]? {
-        guard let call = manifestMergeEntry, input.count >= 8 else { return nil }
-        var output = Array(repeating: UInt64.max, count: input.count * 2 + 64)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count >= 4, count <= output.count, count != UInt64.max else { return nil }
-        return Array(output[0 ..< Int(count)])
+        guard input.count >= 8,
+              let result = runScan(ManifestMergeFFIInput(words: input), capacityBoost: input.count),
+              result.valid, result.output.count >= 4,
+              result.output.count <= input.count * 2 + 64
+        else { return nil }
+        return result.output
     }
 }
 

@@ -27,14 +27,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        registerSyntheticAnnotationClass(
-            named: "Metadata",
-            packageFQName: kotlinPkg,
-            packageSymbol: kotlinPkgSymbol,
-            symbols: symbols,
-            interner: interner
-        )
-
         let kotlinAnnotationPkg = ensurePackage(
             path: ["kotlin", "annotation"],
             symbols: symbols,

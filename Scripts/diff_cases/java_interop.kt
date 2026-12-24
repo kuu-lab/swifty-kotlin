@@ -1,3 +1,5 @@
+import java.io.Reader
+import java.io.BufferedReader
 import java.util.ArrayDeque
 import java.lang.IllegalArgumentException as JavaIllegalArgumentException
 import java.lang.IllegalArgumentException
@@ -574,6 +576,49 @@ private fun caseMessageDigestIsEqualComparisonContract() {
     println(java.security.MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
 }
 
+class TrackingReader : Reader() {
+    private var next = 0
+    var closed = false
+        private set
+
+    override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+        check(!closed)
+        if (length == 0) return 0
+        val text = "one\r\ntwo\n"
+        if (next >= text.length) return -1
+        val count = minOf(length, text.length - next)
+        for (i in 0 until count) buffer[offset + i] = text[next + i]
+        next += count
+        return count
+    }
+
+    override fun close() { closed = true }
+}
+
+private fun caseReaderUseLinesContracts() {
+    val success = TrackingReader()
+    val raw: Reader = success
+    val lines = raw.useLines { values: Sequence<String> -> values.toList().joinToString("|") }
+    println("$lines/${success.closed}")
+    val failure = TrackingReader()
+    val buffered = BufferedReader(failure)
+    try {
+        buffered.useLines<Unit> { values ->
+            println(values.first())
+            throw IllegalArgumentException("callback")
+        }
+    } catch (problem: IllegalArgumentException) { println("${problem.message}/${failure.closed}") }
+    val once = TrackingReader()
+    println(once.useLines { values ->
+        val first = values.first()
+        val second = try { values.first(); "reused" } catch (_: IllegalStateException) { "once" }
+        "$first/$second"
+    })
+    val absent: Reader? = null
+    println(absent?.useLines { println("unexpected") })
+    println(once.closed)
+}
+
 fun main() {
     println("[checked_sorted_navigation]")
     caseCheckedSortedNavigation()
@@ -626,6 +671,8 @@ fun main() {
     caseArtifactJavaArrayDeque()
     println("[message_digest_is_equal]")
     caseMessageDigestIsEqualComparisonContract()
+    println("[reader_use_lines_contracts]")
+    caseReaderUseLinesContracts()
 }
 
 private fun caseJavaUtilRandomMembers() {

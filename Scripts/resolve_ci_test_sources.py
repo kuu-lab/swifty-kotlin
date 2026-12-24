@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Select whole Swift files for the PR Lean FFI test bundle."""
+"""Select whole Swift files for PR Lean FFI and optional Runtime ABI checks."""
 
 from __future__ import annotations
 
+import argparse
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 import json
@@ -15,6 +16,50 @@ import sys
 from check_lean import DEFAULT_MANIFEST, MODULE_RE, REPO_ROOT, LeanCheck, parse_manifest, select_checks
 
 ENV_KEY = "KSWIFTK_CI_TEST_SOURCES_JSON"
+# Keep Runtime ABI parity separate from the Lean FFI manifest. Both checks
+# share the same selected SwiftPM bundle and production objects.
+RUNTIME_ABI_CHECKS = [
+    LeanCheck("runtime-abi", r"^RuntimeTests\.ABIMismatchRuntimeExportParityTests/", "RuntimeTests"),
+    LeanCheck("runtime-abi", r"^RuntimeTests\.ABIMismatchTests/", "RuntimeTests"),
+]
+RUNTIME_ABI_CI_PATHS = {
+    "Package.swift", "Package.resolved", ".github/workflows/ci.yml",
+    "Scripts/resolve_ci_test_sources.py", "Scripts/test_resolve_ci_test_sources.sh",
+    "Scripts/build_swift_tests.sh", "Scripts/swift_test.sh", "Scripts/lib/common.sh",
+    "Tests/RuntimeTests/RuntimeStringHOFTests.swift",
+    "Tests/RuntimeTests/RuntimeTestValueHelpers.swift",
+    "Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift",
+}
+
+
+def requires_runtime_abi_parity(paths: list[str]) -> bool:
+    return any(
+        path in RUNTIME_ABI_CI_PATHS
+        or path.startswith(("Sources/RuntimeABI/", "Sources/Runtime/",
+                            "Sources/RuntimeCAtomics/", "Sources/CSQLite/",
+                            "Tests/RuntimeTests/ABIMismatch"))
+        for path in paths
+    )
+
+
+def runtime_abi_parity_for_comparison(root: Path, base: str) -> bool:
+    """Fail closed on missing/invalid comparison; do not silently omit parity."""
+    if not re.fullmatch(r"[0-9a-f]{40}", base) or base == "0" * 40:
+        print("PR CI: comparison base unavailable; include Runtime ABI parity", file=sys.stderr)
+        return True
+    try:
+        changed = subprocess.check_output(
+            ["git", "diff", "--name-only", "-z", "--no-renames", base, "HEAD", "--"],
+            cwd=root,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        print("PR CI: comparison failed; include Runtime ABI parity", file=sys.stderr)
+        return True
+    return requires_runtime_abi_parity([
+        os.fsdecode(path) for path in changed.split(b"\0") if path
+    ])
+
+
 TOKEN = re.compile(r'//[^\n]*|/\*|#*"""|#*"|#+/|@Test\b|\x60?[A-Za-z_]\w*\x60?|[{}:,\S]')
 COMMENT_TOKEN = re.compile(r"/\*|\*/")
 IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*")
@@ -338,10 +383,18 @@ def package_targets(root: Path) -> list[dict]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--comparison-base", help="git base SHA for path-triggered Runtime ABI parity")
+    parser.add_argument("--runtime-abi-parity", action="store_true", help="include Runtime ABI parity unconditionally")
+    args = parser.parse_args()
     try:
         checks = select_checks(parse_manifest(DEFAULT_MANIFEST), scope="ffi")
         if not checks:
             raise ValueError("No Lean FFI filters in Scripts/lean_checks.tsv")
+        if args.runtime_abi_parity or (
+            args.comparison_base is not None and runtime_abi_parity_for_comparison(REPO_ROOT, args.comparison_base)
+        ):
+            checks = [*checks, *RUNTIME_ABI_CHECKS]
         result = resolve(REPO_ROOT, package_targets(REPO_ROOT), checks)
     except (OSError, ValueError, re.error, subprocess.CalledProcessError) as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -755,6 +755,7 @@ func runtimeSequenceSourceValuesOrThrow(
                 return true
             }
         ) {
+            if let outThrown, outThrown.pointee != 0 { return nil }
             return values
         }
     }
