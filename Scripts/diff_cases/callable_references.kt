@@ -13,6 +13,31 @@ import kotlin.reflect.typeOf
 import kotlin.reflect.KType
 import kotlin.reflect.KParameter
 
+private fun kFunctionMetadataCollisionProbe(): Int = 1
+private fun caseKFunctionSelectedExtension() {
+    fun KFunction<*>.name(): String = "custom-name"
+    fun KFunction<*>.isSuspend(): String = "custom-suspend"
+    val fn: KFunction<*> = ::kFunctionMetadataCollisionProbe
+    println(fn.name())
+    println(fn.isSuspend())
+    println(fn.name)
+    println(fn.isSuspend)
+}
+
+private fun caseOrdinaryReflectionLookalikeClasses() {
+    class KFunction {
+        fun name(): String = "user-name"
+        fun isSuspend(): String = "user-suspend"
+    }
+    class KCallable {
+        fun name(): String = "user-callable"
+    }
+    val f = KFunction()
+    println(f.name())
+    println(f.isSuspend())
+    println(KCallable().name())
+}
+
 private class PrimitiveReferenceLabel {
     override fun toString(): String = "label"
 }
@@ -1256,6 +1281,9 @@ private fun caseMigratedExplicitCallableReference() {
 }
 
 fun main() {
+    println("[kfunction_selected_extension]")
+    caseKFunctionSelectedExtension()
+    caseOrdinaryReflectionLookalikeClasses()
     println("[migrated_explicit_callable_reference]")
     caseMigratedExplicitCallableReference()
 
