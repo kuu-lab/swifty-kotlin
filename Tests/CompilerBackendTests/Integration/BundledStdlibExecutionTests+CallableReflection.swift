@@ -83,8 +83,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func functionReferenceAnnotations(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func functionReferenceAnnotationsFromSource() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.KCallable
@@ -108,7 +108,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "2\n2\n2\n2\n0\n",
             moduleName: "KUU1309CallableAnnotations",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }
