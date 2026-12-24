@@ -75,18 +75,6 @@ public fun <T> Iterable<T>.toMutableList(): MutableList<T> {
     return result
 }
 
-public fun <T, R> Iterable<Pair<T, R>>.unzip(): Pair<List<T>, List<R>> {
-    val first = mutableListOf<T>()
-    val second = mutableListOf<R>()
-    val iterator = iterator()
-    while (iterator.hasNext()) {
-        val pair = iterator.next()
-        first.add(pair.first)
-        second.add(pair.second)
-    }
-    return Pair(first, second)
-}
-
 public fun <T> Iterable<T>.shuffled(): List<T> {
     val result = this.toMutableList()
     var i = result.size - 1
@@ -1532,32 +1520,6 @@ public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? {
     return minValue
 }
 
-@SinceKotlin("1.7")
-@kotlin.jvm.JvmName("minWithOrThrow")
-@Suppress("CONFLICTING_OVERLOADS")
-public fun <T> Iterable<T>.minWith(comparator: Comparator<in T>): T {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var minValue = iterator.next()
-    while (iterator.hasNext()) {
-        val value = iterator.next()
-        if (comparator.compare(minValue, value) > 0) minValue = value
-    }
-    return minValue
-}
-
-@SinceKotlin("1.4")
-public fun <T> Iterable<T>.minWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var minValue = iterator.next()
-    while (iterator.hasNext()) {
-        val value = iterator.next()
-        if (comparator.compare(minValue, value) > 0) minValue = value
-    }
-    return minValue
-}
-
 public inline fun <T, R> Iterable<T>.fold(initial: R, operation: (acc: R, T) -> R): R {
     var accumulator = initial
     for (element in this) accumulator = operation(accumulator, element)
@@ -1807,32 +1769,6 @@ public fun <T : Comparable<T>> Iterable<T>.maxOrNull(): T? {
     while (iterator.hasNext()) {
         val e = iterator.next()
         if (max < e) max = e
-    }
-    return max
-}
-
-@SinceKotlin("1.7")
-@kotlin.jvm.JvmName("maxWithOrThrow")
-@Suppress("CONFLICTING_OVERLOADS")
-public fun <T> Iterable<T>.maxWith(comparator: Comparator<in T>): T {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var max = iterator.next()
-    while (iterator.hasNext()) {
-        val e = iterator.next()
-        if (comparator.compare(max, e) < 0) max = e
-    }
-    return max
-}
-
-@SinceKotlin("1.4")
-public fun <T> Iterable<T>.maxWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var max = iterator.next()
-    while (iterator.hasNext()) {
-        val e = iterator.next()
-        if (comparator.compare(max, e) < 0) max = e
     }
     return max
 }

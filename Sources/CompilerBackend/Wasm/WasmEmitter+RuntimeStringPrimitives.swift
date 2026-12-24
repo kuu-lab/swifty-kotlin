@@ -9,6 +9,7 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(2)
         emitStoreAtConst(&code, baseLocal: 2, byteOffset: L.typeIDOffset, value: L.stringTypeID)
+        emitStoreAtConst(&code, baseLocal: 2, byteOffset: L.stringUTF16CacheOffset, value: 0)
         emitStoreAt(&code, baseLocal: 2, byteOffset: 0, valueLocal: 0)
         emitStoreAt(&code, baseLocal: 2, byteOffset: 8, valueLocal: 1)
         emitStoreAt(&code, baseLocal: 2, byteOffset: 16, valueLocal: 1)
@@ -49,6 +50,9 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.op(WasmOpcode.return)
         code.end()
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_console_printable_string", 1)
+        code.localSet(0)
         // iovec = { data, byteCount } — stores pop [addr, val].
         code.i32Const(Int32(L.iovecAddress))
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
@@ -71,20 +75,6 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
-    static func emitStringLengthBody(_ code: inout WasmCode) {
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
-    }
-
-    static func emitStringGetBody(_ code: inout WasmCode) {
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(1)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i32Add)
-        code.i32Load8U()
-        code.i64ExtendFromComparison()
-    }
-
     static func emitLiteralString(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -94,6 +84,96 @@ extension WasmRuntimeHelpers {
         code.i64Const(offset)
         code.i64Const(Int64(Array(string.utf8).count))
         emitHelperCall(&code, ctx: ctx, "__kk_string_literal_from_utf8", 2)
+    }
+
+    /// Canonicalize a pair created at the join of two otherwise valid WTF-8
+    /// buffers. Valid independent surrogate halves are encoded in three bytes
+    /// each; a new adjacent pair is encoded as one four-byte scalar.
+    private static func emitCanonicalizeConcatBoundary(
+        _ code: inout WasmCode, ctx: WasmModuleContext,
+        buffer: Int, leftBytes: Int, rightBytes: Int, total: Int,
+        cursor: Int, high: Int, low: Int, scalar: Int
+    ) {
+        code.openBlock()
+        for count in [leftBytes, rightBytes] {
+            code.localGet(count)
+            code.i64Const(3)
+            code.op(WasmOpcode.i64LtU)
+            code.brIf(0)
+        }
+        code.localGet(leftBytes)
+        code.i64Const(3)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(cursor)
+
+        for (offset, result, base) in [(cursor, high, 0xD800 as Int64), (leftBytes, low, 0xDC00 as Int64)] {
+            code.localGet(buffer)
+            code.localGet(total)
+            code.localGet(offset)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_read_wtf8_scalar", 3)
+            code.i64Const((3 << 32) | base)
+            code.op(WasmOpcode.i64Sub)
+            code.localTee(result)
+            code.i64Const(0x3FF)
+            code.op(WasmOpcode.i64GtU)
+            code.brIf(0)
+        }
+        code.localGet(high)
+        code.i64Const(10)
+        code.op(WasmOpcode.i64Shl)
+        code.localGet(low)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(0x1_0000)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(scalar)
+
+        // Shift the suffix after the two three-byte code units down by two;
+        // the new four-byte payload begins at cursor.
+        for increment in [1, 3] {
+            code.localGet(buffer)
+            code.localGet(leftBytes)
+            code.op(WasmOpcode.i64Add)
+            code.i64Const(Int64(increment))
+            code.op(WasmOpcode.i64Add)
+            code.op(WasmOpcode.i32WrapI64)
+        }
+        code.localGet(rightBytes)
+        code.i64Const(3)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryCopySubopcode)
+        code.u(0)
+        code.u(0)
+
+        emitFourByteUTF8Scalar(&code, buffer: buffer, byteOffset: cursor, scalar: scalar)
+        code.localGet(total)
+        code.i64Const(2)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(total)
+        code.end()
+    }
+
+    static func emitFourByteUTF8Scalar(
+        _ code: inout WasmCode, buffer: Int, byteOffset: Int, scalar: Int
+    ) {
+        for (index, shift) in [18, 12, 6, 0].enumerated() {
+            code.localGet(buffer)
+            code.localGet(byteOffset)
+            code.op(WasmOpcode.i64Add)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(scalar)
+            if shift > 0 {
+                code.i64Const(Int64(shift))
+                code.op(WasmOpcode.i64ShrU)
+            }
+            code.i64Const(index == 0 ? 7 : 0x3F)
+            code.op(WasmOpcode.i64And)
+            code.i64Const(index == 0 ? 0xF0 : 0x80)
+            code.op(WasmOpcode.i64Or)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Store8(offset: UInt64(index))
+        }
     }
 
     static func emitConcatFlatBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
@@ -175,21 +255,24 @@ extension WasmRuntimeHelpers {
         code.br(0)
         code.end()
         code.end()
+        code.localGet(4)
+        code.localGet(5)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(10)
+        emitCanonicalizeConcatBoundary(
+            &code, ctx: ctx, buffer: 2, leftBytes: 4, rightBytes: 5, total: 10,
+            cursor: 3, high: 7, low: 8, scalar: 9
+        )
         code.i64Const(48)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(6)
         emitStoreAtConst(&code, baseLocal: 6, byteOffset: L.typeIDOffset, value: L.stringTypeID)
+        emitStoreAtConst(&code, baseLocal: 6, byteOffset: L.stringUTF16CacheOffset, value: 0)
         emitStoreAt(&code, baseLocal: 6, byteOffset: 0, valueLocal: 2)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
-        emitLoadAt(&code, baseLocal: 1, byteOffset: 8)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(3)
-        emitStoreAt(&code, baseLocal: 6, byteOffset: 8, valueLocal: 3)
-        code.localGet(4)
-        code.localGet(5)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(3)
-        emitStoreAt(&code, baseLocal: 6, byteOffset: 16, valueLocal: 3)
+        // Slot +8 remains in its old byte-length representation for internal
+        // users. The public UTF-16 length getter uses the separate cursor.
+        emitStoreAt(&code, baseLocal: 6, byteOffset: 8, valueLocal: 10)
+        emitStoreAt(&code, baseLocal: 6, byteOffset: 16, valueLocal: 10)
         emitStoreAtConst(&code, baseLocal: 6, byteOffset: 24, value: 0)
         code.localGet(6)
     }
@@ -268,6 +351,29 @@ extension WasmRuntimeHelpers {
         code.end()
         code.end()
         code.i64Const(1)
+    }
+
+    static func emitCheckedAnyToStringBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.i64Const(0)
+        code.globalSet(ctx.thrownGlobal)
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        code.localSet(2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "")
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(2)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLiteralString(&code, ctx: ctx, "null")
+        code.elseBranch()
+        code.localGet(2)
+        code.end()
     }
 
     /// `value, tag -> i64`: `toString` for boxed scalars. Tag 3 = String
