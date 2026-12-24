@@ -2186,8 +2186,7 @@ package struct KnownCompilerNames {
     }
 
     func isCoroutineHandleSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == job || symbol.name == deferred
-            || symbolMatches(symbol, fqName: kotlinxCoroutinesJobFQName)
+        symbolMatches(symbol, fqName: kotlinxCoroutinesJobFQName)
             || symbolMatches(symbol, fqName: kotlinxCoroutinesDeferredFQName)
     }
 

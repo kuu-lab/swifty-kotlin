@@ -8,6 +8,54 @@ fun caseBuilderMutation(): String {
     return changed.joinToString(",")
 }
 
+// KUU-1893: preserve a private nested Set element through both predicate lambdas.
+class MigratedFoldSolver {
+    private data class Range(val start: Long) {
+        operator fun contains(n: Long) = n == start
+        fun translate(n: Long) = n + 10L
+    }
+
+    private val maps = listOf(setOf(Range(3L)))
+
+    fun solve(): Long = maps.fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+
+    fun empty(): Long = listOf(emptySet<Range>()).fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+
+    fun missing(): Long = maps.fold(4L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+
+    fun chained(): Long = listOf(setOf(Range(3L)), setOf(Range(13L))).fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+}
+
+private data class MigratedFoldTopLevelRange(val start: Long) {
+    operator fun contains(n: Long) = n == start
+    fun translate(n: Long) = n + 10L
+}
+
+class MigratedFoldTopLevelSolver {
+    private val maps = listOf(setOf(MigratedFoldTopLevelRange(3L)))
+
+    fun solve(): Long = maps.fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+}
+
+private fun casePrivateNestedContainsInFold() {
+    val solver = MigratedFoldSolver()
+    println(solver.solve())
+    println(MigratedFoldTopLevelSolver().solve())
+    println(solver.empty())
+    println(solver.missing())
+    println(solver.chained())
+}
+
 fun caseGenericCollectionHof(): String {
     val grouped = listOf("a1", "b2", "a3", "b4").groupBy { it.first() }
     return grouped.mapValues { (_, values) -> values.map { it.last().digitToInt() }.sum() }
@@ -6760,6 +6808,8 @@ private fun caseDeclaredSetIterator() {
 }
 
 fun main() {
+    println("[private_nested_contains_fold]")
+    casePrivateNestedContainsInFold()
     println("[migrated_deferred_stdlib_inline]")
     caseMigratedDeferredStdlibInline()
 
