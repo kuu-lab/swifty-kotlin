@@ -108,6 +108,16 @@ private fun casePrimitiveArrayFindEnds() {
     println(lastWide(ulongArrayOf(1uL, ULong.MAX_VALUE)) { it > 0uL })
 }
 
+private fun caseDeclaredMutableMapPutAllMember(): String {
+    val input = linkedMapOf<Number, Any?>(7 to "seven", 2 to null)
+    val projected: MutableMap<in Int, in String?> = input
+    projected.putAll(from = mapOf(2 to "updated", 9 to "nine"))
+    projected.putAll(pairs = listOf(5 to "five", 7 to "changed"))
+    projected.putAll(pairs = sequenceOf(8 to null))
+    projected.putAll(pairs = arrayOf(3 to "three"))
+    return input.entries.joinToString(",") { "${it.key}:${it.value}" }
+}
+
 private fun casePrimitiveMapBoxing(): String {
     val doubles: MutableMap<String, Double> = mutableMapOf()
     doubles["d"] = 1.5
@@ -2207,6 +2217,60 @@ private fun caseIterableMinusOverloads() {
     println(source.toList())
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+fun caseUnsignedArrayCollectionMembers() {
+    val a=ubyteArrayOf(0u,255u)
+    val b=ushortArrayOf(2u,65535u)
+    val c=uintArrayOf(0u,4294967295u)
+    val d=ulongArrayOf(1uL,18446744073709551615uL)
+    println(a.size); println(a.isEmpty()); println(a.contains(255u)); println(a.containsAll(listOf(0u.toUByte(),255u.toUByte()))); println(a.iterator().next())
+    println(b.size); println(b.isEmpty()); println(b.contains(65535u)); println(b.containsAll(listOf(2u.toUShort(),65535u.toUShort()))); println(b.iterator().next())
+    println(c.size); println(c.isEmpty()); println(c.contains(4294967295u)); println(c.containsAll(listOf(0u,4294967295u))); println(c.iterator().next())
+    println(d.size); println(d.isEmpty()); println(d.contains(18446744073709551615uL)); println(d.containsAll(listOf(1uL,18446744073709551615uL))); println(d.iterator().next())
+    println(unsignedArrayCollectionCount(a)); println(unsignedArrayCollectionCount(b)); println(unsignedArrayCollectionCount(c)); println(unsignedArrayCollectionCount(d))
+}
+fun <T> unsignedArrayCollectionCount(values: Collection<T>): Int = values.count()
+
+@OptIn(ExperimentalUnsignedTypes::class)
+fun caseUnsignedArrayCollectionEdges() {
+    val a: UByteArray? = ubyteArrayOf(255u)
+    val b: UShortArray? = null
+    val c: UIntArray? = uintArrayOf(4294967295u)
+    val d: ULongArray? = ulongArrayOf(18446744073709551615uL)
+    println(a?.contains(255u)); println(a?.contains(0u)); println(b?.contains(3u))
+    println(c?.iterator()?.next()); println(d?.count()); println(b?.count())
+    println(255u.toUByte() in a!!); println(0u.toUByte() !in a)
+    println(uintArrayOf().isEmpty()); println(ulongArrayOf().containsAll(emptyList()))
+    val collection: Collection<UInt> = c!!
+    println(collection.contains(4294967295u))
+    println(collection.count())
+    println(collection.isEmpty())
+    val emptyCollection: Collection<UInt> = uintArrayOf()
+    println(emptyCollection.isEmpty())
+    println(unsignedArrayCollectionReceiver().contains(unsignedArrayCollectionElement()))
+    println(unsignedArrayCollectionReceiver().iterator().next())
+    val it = uintArrayOf().iterator()
+    println(it.hasNext())
+    try { it.next(); println("wrong") } catch (e: NoSuchElementException) { println("exhausted") }
+}
+@OptIn(ExperimentalUnsignedTypes::class)
+fun unsignedArrayCollectionReceiver(): UIntArray { println("receiver"); return uintArrayOf(3u) }
+fun unsignedArrayCollectionElement(): UInt { println("argument"); return 3u }
+
+@OptIn(ExperimentalUnsignedTypes::class)
+fun caseUnsignedArrayScalarCount() {
+    println(ubyteArrayOf(0u,255u).count())
+    println(ushortArrayOf(65535u).count())
+    println(uintArrayOf(0u,4294967295u,2u).count())
+    println(ulongArrayOf(18446744073709551615uL).count())
+    println(uintArrayOf().count())
+    val missing: UByteArray? = null
+    println(missing?.count())
+    println(unsignedArrayScalarCount(uintArrayOf(1u,2u)))
+    println(listOf(1,2,3,4).count())
+}
+fun <T> unsignedArrayScalarCount(values: Collection<T>): Int = values.count()
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -2254,6 +2318,7 @@ fun main() {
     caseMapEntryToPair()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
     println("[primitive_map_boxing] ${casePrimitiveMapBoxing()}")
+    println("[jvm_declared_mutable_map_put_all_member] ${caseDeclaredMutableMapPutAllMember()}")
     println("[declared_map_entry_map]")
     caseDeclaredMapEntryMapOnJVM()
     println(firstNegativeMapKeyFromInlineMap())
@@ -2396,6 +2461,12 @@ fun main() {
     casePrimitiveArrayCount()
     println("[collection_scalar_count]")
     caseCollectionScalarCount()
+    println("[unsigned_array_collection_members]")
+    caseUnsignedArrayCollectionMembers()
+    println("[unsigned_array_collection_edges]")
+    caseUnsignedArrayCollectionEdges()
+    println("[unsigned_array_scalar_count]")
+    caseUnsignedArrayScalarCount()
     println("[list_zip]")
     case_list_zip()
 }

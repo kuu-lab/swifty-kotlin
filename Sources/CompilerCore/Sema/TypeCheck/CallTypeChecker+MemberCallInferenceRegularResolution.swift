@@ -56,14 +56,6 @@ extension CallTypeChecker {
                 interner: request.interner
             ) == .ulongRange
             && driver.callChecker.isContextualizableUnsignedIntegerLiteral(request.args[0].expr, ast: request.ast)
-        let isLongBitwiseOperator: Bool = switch request.calleeName {
-        case request.knownNames.and, request.knownNames.or, request.knownNames.xor: true
-        default: false
-        }
-        let isLongBitwiseLiteralCall = isLongBitwiseOperator
-            && request.args.count == 1
-            && request.sema.types.makeNonNullable(receiverType) == request.sema.types.longType
-            && driver.callChecker.isContextualizableIntegerLiteral(request.args[0].expr, ast: request.ast)
         let ulongRangeLiteralMember = isULongRangeLiteralContainsCall
             ? applicableULongRangeContainsMember(request, receiverType: receiverType) : nil
         // Skip lambda literals and callable refs so that their first inference
@@ -163,14 +155,6 @@ extension CallTypeChecker {
                     ctx: memberArgumentCtx,
                     locals: &locals,
                     expectedType: request.sema.types.ulongType
-                )
-            }
-            if isLongBitwiseLiteralCall {
-                return driver.inferExpr(
-                    arg.expr,
-                    ctx: memberArgumentCtx,
-                    locals: &locals,
-                    expectedType: request.sema.types.longType
                 )
             }
             let inferredType: TypeID
