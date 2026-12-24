@@ -390,7 +390,6 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
-        "boundedNestedGenericOverloads",
         "collectionMutableTypeChecksAndRegexGroups",
         "reflectionOverloadedDefaultsAndInheritedContracts",
         "m10LazyInitializationAndRetry",
@@ -419,7 +418,6 @@ extension JVMBackendTests {
         "m21CaptureGenericHelpersAndReceiverFunctions",
         "m21RestrictedReceiverTypesAndFunctionValues",
         "genericClassesAndFunctionsExecute",
-        "deferredLocalInitialization",
         "exceptionsCatchFinallyAndEscapingControlFlow",
         "genericInterfaceBridgesAndBounds",
         "finallyLexicalScopesOverridesAndPendingConstructors",
