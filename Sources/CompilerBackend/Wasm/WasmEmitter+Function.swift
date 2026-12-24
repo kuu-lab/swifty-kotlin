@@ -828,6 +828,44 @@ final class WasmFunctionEmission {
         }
     }
 
+    /// The Char ABI also has callers routed from Comparable and boxed
+    /// values. Only the resolved Char extension with concrete non-null
+    /// scalar operands can use the unsigned code-unit comparison directly.
+    private func emitStaticallyTypedCharCompare(
+        symbol: SymbolID?, arguments: [KIRExprID], result: KIRExprID?
+    ) -> Bool {
+        guard arguments.count == 2, let symbol, let result,
+              let types = ctx.types, let symbols = ctx.symbols,
+              let declaration = symbols.symbol(symbol), declaration.kind == .function,
+              declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "text", "compareTo"],
+              symbols.externalLinkNameIfKnown(for: symbol) == "kk_char_compareTo",
+              let signature = symbols.functionSignature(for: symbol),
+              signature.receiverType == types.charType,
+              signature.parameterTypes == [types.charType], signature.returnType == types.intType,
+              arena.exprType(arguments[0]) == types.charType,
+              arena.exprType(arguments[1]) == types.charType,
+              arena.exprType(result) == types.intType
+        else { return false }
+
+        func emitCodeUnit(_ operand: KIRExprID) {
+            resolveValue(operand)
+            code.i64Const(0xFFFF)
+            code.op(WasmOpcode.i64And)
+        }
+        emitCodeUnit(arguments[0])
+        emitCodeUnit(arguments[1])
+        code.op(WasmOpcode.i64LtU)
+        code.openIf(result: .i64)
+        code.i64Const(-1)
+        code.elseBranch()
+        emitCodeUnit(arguments[0])
+        emitCodeUnit(arguments[1])
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.end()
+        return true
+    }
+
     private func emitCall(
         symbol: SymbolID?,
         callee: InternedString,
@@ -837,6 +875,13 @@ final class WasmFunctionEmission {
         thrownResult: KIRExprID?
     ) {
         let name = ctx.interner.resolve(callee)
+
+        if name == "kk_char_compareTo", !canThrow, thrownResult == nil,
+           emitStaticallyTypedCharCompare(symbol: symbol, arguments: arguments, result: result)
+        {
+            emitCallResult(result: result, canThrow: false, thrownResult: nil)
+            return
+        }
 
         if arguments.count == 1, let constant = ctx.primitiveCompanionGetterConstant(for: symbol) {
             emitExprValue(constant, for: result ?? arguments[0])
