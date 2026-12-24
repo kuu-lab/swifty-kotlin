@@ -201,6 +201,18 @@ extension CallTypeChecker {
         guard !nestedArgumentIndices.isEmpty else {
             return nil
         }
+        // Some recovery paths return a concrete-looking type while reporting
+        // an error in a nested argument (for example, a generic factory whose
+        // callback lacks context). Such a result is not evidence for solving
+        // the enclosing call's type variables. Retry it using the receiver,
+        // explicit type arguments and the other, successfully inferred slots.
+        let provisionalErrorRanges = ctx.sema.diagnostics.diagnostics.compactMap { diagnostic -> SourceRange? in
+            diagnostic.severity == .error ? diagnostic.primaryRange : nil
+        }
+        let erroneousNestedArgumentIndices = Set(nestedArgumentIndices.filter { index in
+            guard let range = ctx.ast.arena.exprRange(args[index].expr) else { return false }
+            return provisionalErrorRanges.contains(where: range.contains)
+        })
         var expectedTypesByCandidate: [SymbolID: [Int: TypeID]] = [:]
         var erasedExpectedIndicesByCandidate: [SymbolID: Set<Int>] = [:]
         var inapplicableCandidates: Set<SymbolID> = []
@@ -227,7 +239,8 @@ extension CallTypeChecker {
             var parameterIndexByArgumentIndex: [Int: Int] = [:]
             for index in args.indices
             where !lambdaLiteralIndices.contains(index) && !callableReferenceIndices.contains(index) {
-                guard originalArgumentTypes.indices.contains(index),
+                guard !erroneousNestedArgumentIndices.contains(index),
+                      originalArgumentTypes.indices.contains(index),
                       let parameterIndex = candidateParameterIndex(at: index)
                 else {
                     continue
@@ -286,7 +299,12 @@ extension CallTypeChecker {
                 let rawParameterType = contextualCallArgumentType(
                     args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
                 )
-                if parameterIndex == provisionalParameterIndex(at: index),
+                // First-pass contextual hints can still contain the
+                // candidate's uninferred variables. If that attempt emitted
+                // an error, prefer the selected candidate's actual parameter
+                // specialized from the successfully inferred sibling slots.
+                if !erroneousNestedArgumentIndices.contains(index),
+                   parameterIndex == provisionalParameterIndex(at: index),
                    let existingOverride = originalExpectedTypeOverrides[index] {
                     expectedType = existingOverride
                 } else if let parameterType = rawParameterType {
@@ -404,7 +422,8 @@ extension CallTypeChecker {
         let unresolvedNestedArgumentIndices = Set(nestedArgumentIndices.filter { index in
             guard originalArgumentTypes.indices.contains(index) else { return false }
             let argumentType = originalArgumentTypes[index]
-            return argumentType == ctx.sema.types.errorType
+            return erroneousNestedArgumentIndices.contains(index)
+                || argumentType == ctx.sema.types.errorType
                 || typeContainsErrorType(argumentType, sema: ctx.sema)
                 || typeContainsNothingType(argumentType, sema: ctx.sema)
                 || typeContainsLeakedTypeParameterArgument(argumentType, sema: ctx.sema)
@@ -471,6 +490,13 @@ extension CallTypeChecker {
                     }
                     return nil
                 }
+                // Remove the first-pass errors before measuring this
+                // candidate: diagnostic deduplication otherwise hides an
+                // identical error emitted by the speculative re-inference.
+                // Restore them after rolling back the speculative diagnostics.
+                let removedDiagnostics = ctx.ast.arena.exprRange(args[index].expr).map {
+                    ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: $0)
+                } ?? []
                 let checkpoint = ctx.sema.diagnostics.checkpoint()
                 var candidateLocals = locals
                 var probeContext = ctx
@@ -488,6 +514,7 @@ extension CallTypeChecker {
                     $0.severity == .error
                 }
                 ctx.sema.diagnostics.rollback(to: checkpoint)
+                removedDiagnostics.forEach { ctx.sema.diagnostics.emit($0) }
                 guard !emittedError,
                       argumentType != ctx.sema.types.errorType,
                       !typeContainsErrorType(argumentType, sema: ctx.sema)
@@ -1136,11 +1163,12 @@ extension CallTypeChecker {
         else {
             return false
         }
-        switch ctx.interner.resolve(calleeName) {
-        case "emptyList", "listOf", "listOfNotNull", "mutableListOf", "arrayListOf",
-             "emptySet", "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf",
-             "emptyMap", "mapOf", "mutableMapOf", "hashMapOf", "linkedMapOf",
-             "emptyArray":
+        let knownNames = KnownCompilerNames(interner: ctx.interner)
+        switch calleeName {
+        case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf,
+             knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf,
+             knownNames.emptyMap, knownNames.mapOf, knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf,
+             knownNames.emptyArray:
             return true
         default:
             return false

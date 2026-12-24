@@ -10,6 +10,30 @@ import Testing
 /// naturalOrder() / reverseOrder(), nullsFirst() / nullsLast() wrapping.
 @Suite
 struct ComparatorOverloadResolutionTests {
+    @Test func userComparatorLookalikeNamesUseOrdinaryResolution() throws {
+        let ctx = try semaContext(from: """
+        package custom
+        fun compareBy(selector: (Int) -> Int): Int = selector(1)
+        fun compareByDescending(selector: (Int) -> Int): Int = selector(2)
+        fun test(): Int = compareBy { it } + compareByDescending { it }
+        """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        for name in [names.compareBy, names.compareByDescending] {
+            let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+                guard case let .call(callee, _, _, _) = expr,
+                      case let .nameRef(calleeName, _) = ast.arena.expr(callee)
+                else { return false }
+                return calleeName == name
+            })
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName == [ctx.interner.intern("custom"), name])
+            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        }
+    }
+
 
     // MARK: - Helpers
 
