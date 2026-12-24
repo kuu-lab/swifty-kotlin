@@ -7,6 +7,39 @@ extension JVMFunctionBuilder {
         "toUByte": .ubyte, "toUShort": .ushort, "toUInt": .uint, "toULong": .ulong,
     ]
 
+    private static let scalarBinaryOperations: [String: BinaryOp] = [
+        "plus": .add, "minus": .subtract, "times": .multiply, "div": .divide, "rem": .modulo,
+        "and": .bitwiseAnd, "or": .bitwiseOr, "xor": .bitwiseXor, "shl": .shl, "shr": .shr, "ushr": .ushr,
+    ]
+
+    func implicitCompilerDefinedScalarCall(
+        _ symbolID: SymbolID, args: [CallArgument], id: ExprID
+    ) throws -> JVMIntrinsicResult? {
+        let sema = program.sema
+        guard let symbol = sema.symbols.symbol(symbolID),
+              symbol.flags.contains(.compilerDefinedMember),
+              let signature = sema.symbols.functionSignature(for: symbolID),
+              let receiverType = signature.receiverType,
+              case .primitive = sema.types.kind(of: receiverType),
+              let op = Self.scalarBinaryOperations[context.interner.resolve(symbol.name)],
+              signature.parameterTypes.count == 1,
+              args.count == 1, !args[0].isSpread,
+              let receiver = implicitExtensionReceiver(id)
+        else { return nil }
+        return try emitScalarBinaryMember(op, receiver: receiver, argument: args[0].expr, resultType: program.expressionType(id))
+    }
+
+    private func emitScalarBinaryMember(
+        _ op: BinaryOp, receiver: JVMValue, argument: ExprID, resultType: JVMValueType
+    ) throws -> JVMIntrinsicResult {
+        let result = try value(resultType)
+        let source = try convert(receiver, to: resultType)
+        let argumentType: JVMValueType = [.shl, .shr, .ushr].contains(op) ? .int : resultType
+        let operand = try convert(requireValue(argument), to: argumentType)
+        instructions.append(.binary(op, source, operand, result))
+        return JVMIntrinsicResult(value: result)
+    }
+
     func charNumericConversionTarget(_ symbolID: SymbolID, args: [CallArgument]) throws -> JVMValueType? {
         guard args.isEmpty,
               let symbol = program.sema.symbols.symbol(symbolID),
@@ -142,14 +175,12 @@ extension JVMFunctionBuilder {
                 let bits = try constant(sourceType.width == 2 ? .long(-1) : .int(-1), sourceType)
                 instructions.append(.binary(.bitwiseXor, source, bits, result)); return JVMIntrinsicResult(value: result)
             }
-            let binaryOps: [String: BinaryOp] = ["plus": .add, "minus": .subtract, "times": .multiply, "div": .divide, "rem": .modulo, "and": .bitwiseAnd, "or": .bitwiseOr, "xor": .bitwiseXor, "shl": .shl, "shr": .shr, "ushr": .ushr]
-            if let op = binaryOps[name], args.count == 1 {
+            if let op = Self.scalarBinaryOperations[name], args.count == 1 {
                 let resultType: JVMValueType
                 if case .safeMemberCall = arena.expr(id), let semantic = program.sema.bindings.exprType(for: id) {
                     resultType = try program.type(program.sema.types.makeNonNullable(semantic))
                 } else { resultType = try program.expressionType(id) }
-                let result = try value(resultType), source = try convert(requireValue(receiver), to: result.type), argument = try convert(requireValue(args[0].expr), to: [.shl, .shr, .ushr].contains(op) ? .int : result.type)
-                instructions.append(.binary(op, source, argument, result)); return JVMIntrinsicResult(value: result)
+                return try emitScalarBinaryMember(op, receiver: requireValue(receiver), argument: args[0].expr, resultType: resultType)
             }
         }
         return nil

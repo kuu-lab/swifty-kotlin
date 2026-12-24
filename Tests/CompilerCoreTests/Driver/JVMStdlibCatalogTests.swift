@@ -106,7 +106,7 @@ struct JVMStdlibCatalogTests {
             try JVMPreparationPhase().run(context)
             #expect(!context.diagnostics.hasError)
             let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
-            #expect(paths.contains("<kswiftk-jvm>/string-count-slices.kt") == !stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/string-slices.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/stdlib-bridges.kt") == stdlib)
             #expect(paths.contains("<kswiftk-jvm>/console.kt") == !stdlib)
             #expect(paths.contains("<kswiftk-jvm>/string-nullable-floating-parsers.kt") == !stdlib)
@@ -146,6 +146,10 @@ struct JVMStdlibCatalogTests {
             JVMStdlibCatalog.Manifest.self,
             from: Data(contentsOf: manifestURL)
         )
+        let characterTrimming = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/string-trim-characters.kt" })
+        #expect(characterTrimming.path == "kotlin/text/StringsTrimCharacters.kt")
+        #expect(characterTrimming.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(characterTrimming.excludeFromStdlibBuild)
         let paths = manifest.declarations.map(\.virtualPath)
         #expect(paths.count == Set(paths).count)
     }
