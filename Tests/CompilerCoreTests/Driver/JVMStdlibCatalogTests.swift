@@ -123,6 +123,7 @@ struct JVMStdlibCatalogTests {
                 #expect(!paths.contains("<kswiftk-jvm>/path-predicates.kt"))
             }
             #expect(paths.contains { $0.hasSuffix("/Stdlib/kotlin/Unit.kt") } == stdlib)
+            #expect(paths.contains("<kswiftk-jvm>/char-sequence-endpoints.kt") == !stdlib)
         }
     }
 
@@ -145,6 +146,10 @@ struct JVMStdlibCatalogTests {
             JVMStdlibCatalog.Manifest.self,
             from: Data(contentsOf: manifestURL)
         )
+        let characterTrimming = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/string-trim-characters.kt" })
+        #expect(characterTrimming.path == "kotlin/text/StringsTrimCharacters.kt")
+        #expect(characterTrimming.runtimeFacade == "kotlin/text/StringsKt")
+        #expect(characterTrimming.excludeFromStdlibBuild)
         let paths = manifest.declarations.map(\.virtualPath)
         #expect(paths.count == Set(paths).count)
     }
