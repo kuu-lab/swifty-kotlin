@@ -213,6 +213,15 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testDurationArithmeticUsesBundledDeclarationRatherThanLegacyExport() throws {
+        #expect(RuntimeABISpec.byName["kk_duration_plus"] == nil)
+        let exports = try runtimeExportedABIs()
+        #expect(!exports.contains { $0.name == "kk_duration_plus" })
+        let instantUntil = try #require(RuntimeABISpec.byName["kk_instant_until"])
+        #expect(!instantUntil.isThrowing)
+    }
+
+    @Test
     func testSchedulerClockUsesWordABI() throws {
         for name in [RuntimeABISpec.testScopeCurrentTimeSpec, RuntimeABISpec.testSchedulerCurrentTimeSpec] {
             let spec = try name.requireRegistration()

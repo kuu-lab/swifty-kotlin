@@ -105,7 +105,6 @@ public extension RuntimeABISpec {
         durationABI.nt("kk_duration_inWholeMilliseconds", "durationRaw"),
         durationABI.th("kk_duration_inWholeNanoseconds", "durationRaw"),
         durationABI.th("kk_duration_toDuration_long", "value unitOrdinal"),
-        durationABI.th("kk_duration_plus", "lhsRaw rhsRaw"),
         durationABI.nt("__kk_time_source_mark_now_boxed", "receiver"),
         durationABI.nt("__kk_time_source_monotonic_mark_now_boxed", "receiver"),
         durationABI.nt("__kk_time_mark_now_reading_nanos"),
