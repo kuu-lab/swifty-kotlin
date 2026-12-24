@@ -778,6 +778,7 @@ fun main() {
     caseLLVMBoxedChannelCloseCallback()
     println("[llvm_channel_receive_pointer]")
     caseLLVMChannelReceivePointer()
+    caseSelectedSafeContextCancellation()
 }
 
 
@@ -800,4 +801,24 @@ private fun caseLLVMChannelReceivePointer() = runBlocking {
         channel.close()
     }
     println(channel.receive())
+}
+
+private fun caseSelectedSafeContextCancellation() {
+    println("[selected_safe_context_cancellation]")
+    val job = Job()
+    val standard: CoroutineContext? = job
+    standard?.cancel()
+    println(job.isCancelled)
+
+    fun CoroutineContext.cancel(): String = "custom-cancel"
+    fun CoroutineContext.cancel(reason: String): String = "custom:$reason"
+    fun probe(ctx: CoroutineContext?) {
+        println(ctx?.cancel())
+        println(ctx?.cancel("reason"))
+        var count = 0
+        println(ctx?.cancel(run { count++; "arg" }))
+        println(count)
+    }
+    probe(EmptyCoroutineContext)
+    probe(null)
 }

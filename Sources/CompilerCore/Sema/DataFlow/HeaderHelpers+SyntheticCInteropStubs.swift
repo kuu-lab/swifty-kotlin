@@ -39,38 +39,6 @@ extension DataFlowSemaPhase {
             symbols: symbols
         )
 
-        let betaInteropApiSymbol = ensureAnnotationClassSymbol(
-            named: "BetaInteropApi",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        if let cinteropPkgSymbol {
-            symbols.setParentSymbol(cinteropPkgSymbol, for: betaInteropApiSymbol)
-        }
-        appendStandardAnnotationMetadata(
-            to: betaInteropApiSymbol,
-            targets: [
-                "AnnotationTarget.TYPEALIAS",
-                "AnnotationTarget.FUNCTION",
-                "AnnotationTarget.PROPERTY",
-                "AnnotationTarget.ANNOTATION_CLASS",
-                "AnnotationTarget.CLASS",
-            ],
-            retention: "AnnotationRetention.BINARY",
-            symbols: symbols
-        )
-        appendMetadataAnnotations(
-            [
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.RequiresOptIn",
-                    arguments: ["level=RequiresOptIn.Level.WARNING"]
-                ),
-            ],
-            to: betaInteropApiSymbol,
-            symbols: symbols
-        )
-
         let nativePointedSymbol = ensureClassSymbol(
             named: "NativePointed",
             in: cinteropPkg,

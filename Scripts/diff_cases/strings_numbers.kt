@@ -1054,6 +1054,12 @@ private fun case_string_numeric_parse() {
     println("NaN".toFloat())
     println("Infinity".toFloat())
     println("abc".toFloatOrNull())
+    println("3.5".toDouble())
+    println("abc".toDoubleOrNull())
+    println("4.5".toDoubleOrNull())
+    println("5.5".toFloatOrNull())
+
+    case_string_numeric_shadowed_extensions()
 
     println("true".toBoolean())
     println("TRUE".toBoolean())
@@ -1062,6 +1068,16 @@ private fun case_string_numeric_parse() {
     println("false".toBooleanStrict())
     println("True".toBooleanStrictOrNull())
     println("false".toBooleanStrictOrNull())
+}
+
+// Local extensions shadow the stdlib parsers, and may return another type.
+private fun case_string_numeric_shadowed_extensions() {
+    fun String.toDouble(): String = "double:$this"
+    fun String.toDoubleOrNull(): String = "nullable-double:$this"
+    fun String.toFloatOrNull(): String = "nullable-float:$this"
+    println("3".toDouble())
+    println("4".toDoubleOrNull())
+    println("5".toFloatOrNull())
 }
 
 private fun case_string_oneach() {
