@@ -13,6 +13,19 @@ fun defaultStep(): Int {
     return 2
 }
 
+private fun caseArrayRequireNoNulls() {
+    val nullable: Array<Int?> = arrayOf(1, 2)
+    val nonNull: Array<Int> = nullable.requireNoNulls()
+    println(nonNull.contentToString())
+
+    try {
+        arrayOf<Int?>(1, null).requireNoNulls()
+        println("unexpected")
+    } catch (e: IllegalArgumentException) {
+        println("null rejected")
+    }
+}
+
 class Counter(val value: Int)
 operator fun Counter.inc(step: Int = defaultStep()): Counter = Counter(value + step)
 operator fun Counter.dec(step: Int = defaultStep()): Counter = Counter(value - step)
@@ -5986,6 +5999,8 @@ private fun caseFixtureStdlibKsp912UshortConstructor() {
 }
 
 fun main() {
+    println("[array_require_no_nulls]")
+    caseArrayRequireNoNulls()
     println("[stdlib_ksp848_floatarray_constructor]")
     caseFixtureStdlibKsp848FloatarrayConstructor()
     println("[stdlib_ksp912_ushort_constructor]")
