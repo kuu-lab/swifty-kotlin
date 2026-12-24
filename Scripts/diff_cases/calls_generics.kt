@@ -33,6 +33,138 @@ private fun caseCallableReferenceUnitCoercionEquality() {
     println(firstUnitReference.hashCode() == secondUnitReference.hashCode())
 }
 
+// KUU-3743: erased results must be checked at their actual value boundary.
+@Suppress("UNCHECKED_CAST")
+private fun <T> Any?.CachedErasedUncheckedCast(): T = this as T
+
+private open class CachedErasedParent
+private class CachedErasedMarker : CachedErasedParent() {
+    override fun toString(): String = "marker"
+}
+private class CachedErasedTarget : CachedErasedParent()
+private class CachedErasedAnyBox(var value: Any? = null)
+private class CachedErasedGenericBox<T>(var value: T)
+
+private fun CachedErasedReturnsAny(): Any? = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+private fun CachedErasedReturnsAnyBlock(): Any? { return CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+private fun CachedErasedReturnsParent(): CachedErasedParent? = CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>()
+private fun CachedErasedReturnsTarget(): CachedErasedTarget? = CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>()
+private fun CachedErasedConditionIsTrue(): Boolean = true
+private fun <T> CachedErasedInvokeBlock(block: () -> T): T = block()
+@JvmInline
+private value class CachedErasedErasedChar(val value: Char)
+private fun <A, R> CachedErasedInvokeSecond(first: A, block: () -> R): R = block()
+private fun CachedErasedAcceptsAny(value: Any?): Boolean = value is CachedErasedMarker
+private fun CachedErasedAcceptsParent(value: CachedErasedParent?): Boolean = value is CachedErasedMarker
+private fun <T> CachedErasedIdentity(value: T): T = value
+private fun <T> CachedErasedWrongString(): T = Any() as T
+
+private fun caseCachedErasedGenericValueDestinations() {
+    try { println(CachedErasedMarker().CachedErasedUncheckedCast<Int?>()) }
+    catch (e: ClassCastException) { println("print:CCE") }
+    try {
+        val value: Any? = CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>()
+        println("direct-any:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("direct-any:CCE") }
+    try { println("direct-arg:" + CachedErasedAcceptsAny(CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>())) }
+    catch (e: ClassCastException) { println("direct-arg:CCE") }
+    try {
+        val value: CachedErasedParent? = CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>()
+        println("direct-parent:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("direct-parent:CCE") }
+    try { println("direct-parent-arg:" + CachedErasedAcceptsParent(CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>())) }
+    catch (e: ClassCastException) { println("direct-parent-arg:CCE") }
+    try {
+        val value: Any? = CachedErasedIdentity(CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>())
+        println("direct-generic:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("direct-generic:CCE") }
+    try { println("wrong-string:" + CachedErasedWrongString<String>().length) }
+    catch (e: ClassCastException) { println("wrong-string:CCE") }
+    try {
+        val value: Any? = CachedErasedMarker().CachedErasedUncheckedCast<Int>()
+        println("nonnull-any:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("nonnull-any:CCE") }
+    try {
+        val value: Int? = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+        println("typed-int:" + value)
+    } catch (e: ClassCastException) { println("typed-int:CCE") }
+
+    try { println("return-any:" + (CachedErasedReturnsAny() is CachedErasedMarker)) }
+    catch (e: ClassCastException) { println("return-any:CCE") }
+    try { println("return-block:" + (CachedErasedReturnsAnyBlock() is CachedErasedMarker)) }
+    catch (e: ClassCastException) { println("return-block:CCE") }
+    try { println("return-parent:" + (CachedErasedReturnsParent() is CachedErasedMarker)) }
+    catch (e: ClassCastException) { println("return-parent:CCE") }
+    try { println("return-target:" + (CachedErasedReturnsTarget() != null)) }
+    catch (e: ClassCastException) { println("return-target:CCE") }
+
+    var local: Any? = null
+    try {
+        local = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+        println("assign-local:" + (local is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("assign-local:CCE") }
+
+    val box = CachedErasedAnyBox()
+    try {
+        box.value = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+        println("assign-property:" + (box.value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("assign-property:CCE") }
+
+    val genericBox = CachedErasedGenericBox<Int?>(null)
+    try {
+        genericBox.value = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+        println("generic-write:ok")
+    } catch (e: ClassCastException) { println("generic-write:CCE") }
+    try {
+        val typed: Int? = genericBox.value
+        println("generic-read:" + typed)
+    } catch (e: ClassCastException) { println("generic-read:CCE") }
+
+    try {
+        val branch: Any? = if (CachedErasedConditionIsTrue()) CachedErasedMarker().CachedErasedUncheckedCast<Int?>() else null
+        println("branch-any:" + (branch is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("branch-any:CCE") }
+    try {
+        val branch: Any? = if (CachedErasedConditionIsTrue()) { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() } else { null }
+        println("branch-block:" + (branch is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("branch-block:CCE") }
+
+    try {
+        val supplier: () -> Any? = { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+        println("lambda-any:" + (supplier() is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("lambda-any:CCE") }
+    try {
+        val supplier: () -> Any? = {
+            if (CachedErasedConditionIsTrue()) CachedErasedMarker().CachedErasedUncheckedCast<Int?>() else null
+        }
+        println("lambda-branch:" + (supplier() is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("lambda-branch:CCE") }
+    try {
+        val inferred = { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+        val value: Any? = inferred()
+        println("lambda-inferred:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("lambda-inferred:CCE") }
+    try {
+        val value: Any? = CachedErasedInvokeBlock { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+        println("lambda-generic:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("lambda-generic:CCE") }
+    println("named-char:" + CachedErasedInvokeSecond<String, Char>(block = { 'n' }, first = "ignored"))
+    println("trailing-char:" + CachedErasedInvokeSecond<String, Char>("ignored") { 't' })
+    println("named-value-class:" + CachedErasedInvokeSecond<String, CachedErasedErasedChar>(block = { CachedErasedErasedChar('v') }, first = "ignored").value)
+    println("trailing-value-class:" + CachedErasedInvokeSecond<String, CachedErasedErasedChar>("ignored") { CachedErasedErasedChar('w') }.value)
+    try {
+        val supplier: () -> Int? = { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+        println("lambda-typed:" + supplier())
+    } catch (e: ClassCastException) { println("lambda-typed:CCE") }
+
+    val nullAsAny: Any? = null.CachedErasedUncheckedCast<Int>()
+    val nullAsInt: Int? = null.CachedErasedUncheckedCast<Int?>()
+    val validInt: Int? = 42.CachedErasedUncheckedCast<Int?>()
+    println("null-any:" + (nullAsAny == null))
+    println("null-int:" + (nullAsInt == null))
+    println("valid-int:" + validInt)
+}
+
 // KUU-1231: inferred function references expose KCallable metadata and call.
 fun topFn(a: Int) = a + 1
 
@@ -1952,6 +2084,8 @@ private fun caseAsWithGenericBox() {
 fun main() {
     println("[migrated_bound_map_size_property_reference]")
     caseMigratedBoundMapSizePropertyReference()
+    println("[erased_generic_value_boundaries]")
+    caseCachedErasedGenericValueDestinations()
     println("[migrated_generic_bound_checkcast]")
     caseMigratedGenericBoundCheckcast()
     println("[migrated_prelinked_defaults]")
