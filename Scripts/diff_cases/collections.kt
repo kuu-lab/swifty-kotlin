@@ -857,6 +857,12 @@ private fun case_list_binary_search() {
     println(list.binarySearch(3))
     println(list.binarySearch(1))
     println(list.binarySearch(5))
+    println(list.binarySearch { it - 4 })
+    fun comparison(value: Int): Int = value - 2
+    println(list.binarySearch(comparison = ::comparison))
+    println(list.binarySearch(toIndex = 2, element = 5, fromIndex = 0))
+    val comparator = Comparator<Int> { left, right -> left - right }
+    println(list.binarySearch(comparator = comparator, element = 5, toIndex = 2))
 }
 
 // KUU-1306: source-backed selectors use the erased function-value ABI.
@@ -1380,6 +1386,11 @@ private fun case_list_flat_map_indexed() {
     val values = listOf(10, 20, 30)
     val result = values.flatMapIndexed { index, value -> listOf(index, value) }
     println(result)
+    println(values.flatMapIndexed(transform = { index, value -> sequenceOf(index, value) }))
+    val absent: List<Int>? = null
+    println(absent?.flatMapIndexed { index, value -> sequenceOf(index, value) })
+    val sequenceTransform: (Int, Int) -> Sequence<Int> = { index, value -> sequenceOf(index, value) }
+    println(values.flatMapIndexed(sequenceTransform))
 }
 
 private fun case_list_flat_map_non_list_transforms() {
@@ -2037,6 +2048,16 @@ private fun caseIterableRunningReduceGenericOverloads() {
 
     println(listOf(1, 2, 3).runningReduce { acc, value -> acc + value })
     println(listOf(1, 2, 3).asSequence().runningReduce { acc, value -> acc + value }.toList())
+}
+
+private fun caseIterableRunningReductionsUseDeclaredOverloads() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+    val nullableValues: Iterable<Int?> = listOf(null, 2, 3)
+    println(values.runningReduce(operation = { acc: Number, item: Int -> acc.toDouble() + item }))
+    println(values.runningReduce<Number, Int>(operation = { acc, item -> acc.toDouble() + item }))
+    println(nullableValues.runningReduceIndexed<Int?, Int?>(operation = { i, acc, item ->
+        i + (acc ?: 0) + (item ?: 0)
+    }))
 }
 
 private fun printScans(values: List<Int>) {
@@ -4255,6 +4276,20 @@ private fun caseMapMapNotNullFiltersNulls() {
     val map = mapOf("a" to 1, "b" to 2, "c" to 3)
     val result = map.mapNotNull { if (it.value > 1) "${it.key}:${it.value}" else null }
     println(result)
+}
+
+private fun case_projected_map_nullable_mapping() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight", 9 to "n")
+    val order = mutableListOf<Number>()
+    val mapped: List<Int> = source.mapNotNull(transform = { order.add(it.key); it.value?.length })
+    println(mapped)
+    println(order)
+    println(exit_map_nullable_mapping(source))
+}
+
+private fun exit_map_nullable_mapping(source: Map<out Number, String?>): String {
+    source.mapNotNull { if (it.value == null) return "nonlocal:${it.key}"; it.value?.length }
+    return "ordinary"
 }
 
 private fun caseMapMapNotNullEmptyMap() {
@@ -7091,6 +7126,8 @@ fun main() {
     caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameterReceiver()
     println("[iterable_running_reduce_generic_overloads]")
     caseIterableRunningReduceGenericOverloads()
+    println("[iterable_running_reductions_use_declared_overloads]")
+    caseIterableRunningReductionsUseDeclaredOverloads()
     println("[codegen_collection_scan_uses_list_runtime_for_parameter_receiver]")
     caseCodegenCollectionScanUsesListRuntimeForParameterReceiver()
     println("[codegen_collection_scan_indexed_uses_list_runtime]")
@@ -7341,6 +7378,8 @@ fun main() {
     caseDeclaredMapAsIterable()
     println("[MapMapNotNullFiltersNulls]")
     caseMapMapNotNullFiltersNulls()
+    println("[projected_map_nullable_mapping]")
+    case_projected_map_nullable_mapping()
     println("[MapMapNotNullEmptyMap]")
     caseMapMapNotNullEmptyMap()
     println("[declared_map_contains]")

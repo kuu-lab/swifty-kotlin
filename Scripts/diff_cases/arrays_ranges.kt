@@ -5683,6 +5683,14 @@ private fun caseEdgeProgressionConstructorsPureKotlin() {
     }
 }
 
+private fun primitiveArrayQuantifierNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).all { element ->
+        if (element == 4) return "found:$element"
+        true
+    }
+    return "miss"
+}
+
 private fun caseCollectionMemberRewriteRanges() {
     val empty = 4..1
     val nonEmpty = 1..4
@@ -5723,6 +5731,14 @@ private fun caseBundledUnsignedMemberCompareToAndUIntArrayMax() {
     println(1u < 2u)
     println(uintArrayOf(1u, 2u).max())
     println(uintArrayOf(1u, 2u).min())
+}
+
+private fun primitiveArrayIndexedFilterNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).filterIndexed { index, element ->
+        if (element == 4) return "$index:$element"
+        true
+    }
+    return "miss"
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -5948,6 +5964,14 @@ private fun caseUnsignedEndpointNonLocalReturns(): String {
     return "miss"
 }
 
+private fun primitiveArrayIndexedFoldNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).foldIndexed("") { index, acc, element ->
+        if (element == 4) return "$index:$acc"
+        "$acc$element"
+    }
+    return "miss"
+}
+
 private fun caseNullableReferenceArrayEmptiness() {
     fun summarize(value: Array<out Number>?) {
         println(value.isNullOrEmpty().toString())
@@ -6042,7 +6066,22 @@ private fun caseFixtureStdlibKsp912UshortConstructor() {
     println("inferred=$inferred typed=$typed")
 }
 
+private fun caseArrayGroupByTo() {
+    val xs: Array<out String?> = arrayOf("aa", null, "b", "ac")
+    val d = linkedMapOf<Int?, MutableList<String?>>(2 to mutableListOf("seed"))
+    val key: (String?) -> Int? = { it?.length }
+    val same = xs.groupByTo(destination = d, keySelector = key)
+    println(same === d)
+    println(same)
+    println(xs.groupByTo(mutableMapOf(), key))
+    println(xs.groupByTo(destination = mutableMapOf<Any?, MutableList<Int?>>(), keySelector = key) { it?.length })
+    val absent: Array<out String?>? = null
+    println(absent?.groupByTo(mutableMapOf(), key))
+}
+
 fun main() {
+    println("[array_group_by_to]")
+    caseArrayGroupByTo()
     println("[stdlib_ksp848_floatarray_constructor]")
     caseFixtureStdlibKsp848FloatarrayConstructor()
     println("[stdlib_ksp912_ushort_constructor]")
@@ -6058,6 +6097,8 @@ fun main() {
     readonlyVarargArraySearch("present", "other", "present", "prefix")
     println("[unsigned_array_predicate_endpoint_non_local_return]")
     println(caseUnsignedEndpointNonLocalReturns())
+    println("[primitive_array_indexed_fold_inline_return]")
+    println(primitiveArrayIndexedFoldNonLocalReturn())
     println("[primitive_array_find_inline_returns]")
     casePrimitiveArrayFindInlineReturns()
     println("[array_index_of_first_short_circuit]")
@@ -6068,12 +6109,18 @@ fun main() {
     caseBundledUnsignedInfixCompareTo()
     println("[bundled_unsigned_member]")
     caseBundledUnsignedMemberCompareToAndUIntArrayMax()
+    println("[primitive_array_indexed_filter_inline_return]")
+    println(primitiveArrayIndexedFilterNonLocalReturn())
     println("[collection_member_rewrite_ranges]")
     caseCollectionMemberRewriteRanges()
+    println("[primitive_array_quantifier_inline_return]")
+    println(primitiveArrayQuantifierNonLocalReturn())
     println("[unsigned_array_drop_last_while]")
     unsignedArrayDropLastWhile()
     println("[migrated_uint_range_hof_execution]")
     caseMigratedUIntRangeHOFExecution()
+    println("[primitive_array_reduce_inline_return]")
+    println(primitiveArrayReduceNonLocalReturn())
     println("[unsigned_array_take_while]")
     unsignedArrayTakeWhile()
     println("[migrated_ulong_range_hof_execution]")
@@ -6522,4 +6569,12 @@ fun main() {
     println("[unsigned_array_by_or_null]")
     caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
+}
+
+private fun primitiveArrayReduceNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).reduceIndexed { index, accumulator, element ->
+        if (element == 4) return "$index:$accumulator"
+        element
+    }
+    return "miss"
 }

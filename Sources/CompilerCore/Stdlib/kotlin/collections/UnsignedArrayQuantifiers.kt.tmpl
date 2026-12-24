@@ -1,0 +1,63 @@
+//@ file UnsignedArrayQuantifiers UByte UShort UInt ULong
+//@ header
+package kotlin.collections
+
+//@ body
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.any(): Boolean = this.size != 0
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.none(): Boolean = this.size == 0
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.any(predicate: ({{T}}) -> Boolean): Boolean {
+    var i = 0
+    while (i < this.size) {
+        if (predicate(this[i])) return true
+        i++
+    }
+    return false
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.all(predicate: ({{T}}) -> Boolean): Boolean {
+    var i = 0
+    while (i < this.size) {
+        if (!predicate(this[i])) return false
+        i++
+    }
+    return true
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.none(predicate: ({{T}}) -> Boolean): Boolean {
+    var i = 0
+    while (i < this.size) {
+        if (predicate(this[i])) return false
+        i++
+    }
+    return true
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
+    var count = 0
+    var i = 0
+    while (i < this.size) {
+        if (predicate(this[i])) count++
+        i++
+    }
+    return count
+}
