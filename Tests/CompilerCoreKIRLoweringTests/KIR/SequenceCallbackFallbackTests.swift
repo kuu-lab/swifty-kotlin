@@ -4,9 +4,9 @@ import Testing
 
 @Suite
 struct SequenceCallbackFallbackTests {
-    @Test(arguments: ["firstNotNullOf", "firstNotNullOfOrNull", "indexOfFirst", "indexOfLast"])
+    @Test(arguments: ["indexOfFirst", "indexOfLast"])
     func unresolvedMemberPreservesCapturingCallbackAndThrowingABI(_ member: String) throws {
-        let lambda = member.hasPrefix("indexOf") ? "value >= cutoff" : "if (value >= cutoff) value else null"
+        let lambda = "value >= cutoff"
         let context = makeContextFromSource("""
         fun probe(values: Sequence<Int>, cutoff: Int) = values.\(member) { value -> \(lambda) }
         """, includeStdlib: false)
@@ -32,6 +32,32 @@ struct SequenceCallbackFallbackTests {
             return
         }
         #expect(module.arena.expr(arguments[2]) != .intLiteral(0))
+    }
+
+    @Test(arguments: ["firstNotNullOf", "firstNotNullOfOrNull"])
+    func firstNotNullRequiresOrdinaryDeclaration(_ member: String) throws {
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, cutoff: Int) =
+                values.\(member) { value -> if (value >= cutoff) value else null }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)],
+            includeStdlib: false
+        )
+        let context = makeContextFromSource("""
+        fun Sequence<Int>.\(member)(transform: (Int) -> Int?): Int = transform(7) ?: 19
+        fun probe(values: Sequence<Int>, cutoff: Int) =
+            values.\(member)(transform = { value -> if (value >= cutoff) value else null })
+        """, includeStdlib: false)
+        try runToKIR(context)
+        #expect(!context.diagnostics.hasError)
+        let module = try #require(context.kir)
+        let source = try findKIRFunction(named: member, in: module, interner: context.interner)
+        let probe = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
+        #expect(probe.contains {
+            guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+            return symbol == source.symbol
+        })
     }
 
     @Test

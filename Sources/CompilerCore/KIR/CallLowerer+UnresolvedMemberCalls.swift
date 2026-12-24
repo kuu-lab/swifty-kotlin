@@ -52,8 +52,6 @@ extension CallLowerer {
             case interner.intern("contains"): interner.intern("kk_sequence_contains")
             case interner.intern("indexOfLast"): interner.intern("kk_sequence_indexOfLast")
             case interner.intern("indexOfFirst"): interner.intern("kk_sequence_indexOfFirst")
-            case interner.intern("firstNotNullOfOrNull"): interner.intern("kk_sequence_firstNotNullOfOrNull")
-            case interner.intern("firstNotNullOf"): interner.intern("kk_sequence_firstNotNullOf")
             case interner.intern("indexOf"): interner.intern("kk_sequence_indexOf")
             case interner.intern("lastIndexOf"): interner.intern("kk_sequence_lastIndexOf")
             case interner.intern("map"): interner.intern("kk_sequence_map")
