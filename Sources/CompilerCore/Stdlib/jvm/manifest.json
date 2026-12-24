@@ -36,6 +36,7 @@
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
+    "kotlin/collections/IterableIndexedTransforms.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
@@ -1579,6 +1580,14 @@
       "virtualPath": "<kswiftk-jvm>/map-factories.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableIndexedTransforms.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-indexed-transforms.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/collections/MapSequenceView/Maps.kt",

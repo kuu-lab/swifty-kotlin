@@ -2137,6 +2137,24 @@ private fun caseIterableTraversal() {
     println(emptyList<Int>().asSequence().iterator().hasNext())
 }
 
+private fun escapeIterableIndexedFold(values: Iterable<Int>): Int {
+    values.foldIndexed(10) { i, acc, value -> if (value > 0) return i; acc + value }
+    return -1
+}
+
+private fun caseIterableIndexedTransforms() {
+    val values: Iterable<String?> = listOf("ab", null, "c")
+    var trace = ""
+    val mapped = values.mapIndexedNotNull { i, v -> trace += "$i:$v;"; if (v == null) null else "$i:$v" }
+    println("mapped=$mapped:$trace")
+    trace = ""
+    val folded = values.foldIndexed("seed") { i, acc, v -> trace += "$i:$acc:$v;"; "$acc|$i:$v" }
+    println("folded=$folded:$trace")
+    val empty: Iterable<String?> = emptyList()
+    println("empty=${empty.mapIndexedNotNull { _, _ -> error("unexpected") }}:${empty.foldIndexed("init") { _, _, _ -> error("unexpected") }}")
+    println("escape=${escapeIterableIndexedFold(listOf(-1, 2, 4))}")
+}
+
 private fun caseMutableCollectionAddAll() {
     val values: MutableCollection<Int?> = linkedSetOf(1, null)
     val fastPath: Iterable<Int?> = listOf(null, 2)
@@ -2303,6 +2321,8 @@ fun main() {
     caseCollectionPrimitiveArrays()
     println("[iterable_traversal]")
     caseIterableTraversal()
+    println("[iterable_indexed_transforms]")
+    caseIterableIndexedTransforms()
     println("[mutable_collection_add_all]")
     caseMutableCollectionAddAll()
     println("[mutable_collection_bulk_filtering]")
