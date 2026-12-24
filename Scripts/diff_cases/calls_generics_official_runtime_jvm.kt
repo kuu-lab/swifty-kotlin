@@ -499,6 +499,8 @@ private fun caseM16ReifiedReferencesSpecializeAndEscape() {
 }
 
 fun main() {
+    caseInheritedGenericDefaultReferenceAdapters()
+    caseInheritedOnlyGenericDefaultReferenceAdapters()
     println("[m16_reified_references_specialize_and_escape]")
     caseM16ReifiedReferencesSpecializeAndEscape()
     println("[m16_generic_capture_layout]")
@@ -637,4 +639,47 @@ fun outputRegressionAnalyze(run: Boolean): OutputRegressionOutcome {
 private fun caseOutputRegressionResultMapInference() {
     println(outputRegressionAnalyze(true).message)
     println(outputRegressionAnalyze(false).message)
+}
+
+interface DefaultAdapterOverrideApi<T> { fun number(input: T, suffix: String = "!"): String }
+open class DefaultAdapterOverrideIntBase { open fun number(input: Int, suffix: String): String = "$input$suffix" }
+// Declared overrides isolate adapter boxing from inherited bridge generation.
+class DefaultAdapterOverrideIntLeaf: DefaultAdapterOverrideIntBase(), DefaultAdapterOverrideApi<Int> {
+    override fun number(input: Int, suffix: String): String = super.number(input, suffix)
+}
+open class DefaultAdapterOverrideLongBase { open fun number(input: Long, suffix: String): String = "$input$suffix" }
+class DefaultAdapterOverrideLongLeaf: DefaultAdapterOverrideLongBase(), DefaultAdapterOverrideApi<Long> {
+    override fun number(input: Long, suffix: String): String = super.number(input, suffix)
+}
+open class DefaultAdapterOverrideDoubleBase { open fun number(input: Double, suffix: String): String = "$input$suffix" }
+class DefaultAdapterOverrideDoubleLeaf: DefaultAdapterOverrideDoubleBase(), DefaultAdapterOverrideApi<Double> {
+    override fun number(input: Double, suffix: String): String = super.number(input, suffix)
+}
+private fun caseInheritedGenericDefaultReferenceAdapters() {
+    val leaf = DefaultAdapterOverrideIntLeaf()
+    val bound: (Int) -> String = leaf::number
+    println(bound(9))
+    val unbound: (DefaultAdapterOverrideIntLeaf, Int) -> String = DefaultAdapterOverrideIntLeaf::number
+    println(unbound(leaf, 10))
+    val api: DefaultAdapterOverrideApi<Int> = leaf
+    val throughInterface: (Int) -> String = api::number
+    println(throughInterface(11))
+    val full: (Int, String) -> String = leaf::number
+    println(full(12, "?"))
+    val wideLong: (Long) -> String = DefaultAdapterOverrideLongLeaf()::number
+    println(wideLong(21L))
+    val wideDouble: (Double) -> String = DefaultAdapterOverrideDoubleLeaf()::number
+    println(wideDouble(1.5))
+}
+
+interface DefaultAdapterInheritedApi<T> { fun number(input: T, suffix: String = "!"): String }
+open class DefaultAdapterInheritedIntBase { fun number(input: Int, suffix: String): String = "$input$suffix" }
+class DefaultAdapterInheritedIntLeaf: DefaultAdapterInheritedIntBase(), DefaultAdapterInheritedApi<Int>
+private fun caseInheritedOnlyGenericDefaultReferenceAdapters() {
+    val bound: (Int) -> String = DefaultAdapterInheritedIntLeaf()::number
+    println(bound(9))
+    val unbound: (DefaultAdapterInheritedIntLeaf, Int) -> String = DefaultAdapterInheritedIntLeaf::number
+    println(unbound(DefaultAdapterInheritedIntLeaf(), 10))
+    val full: (Int, String) -> String = DefaultAdapterInheritedIntBase()::number
+    println(full(12, "?"))
 }

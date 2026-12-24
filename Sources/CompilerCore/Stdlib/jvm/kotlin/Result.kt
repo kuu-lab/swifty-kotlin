@@ -18,14 +18,17 @@ value class Result<out T>(val value: Any?) {
     @Deprecated("Binary compatibility bridge; use kotlin.mapCatching", level = DeprecationLevel.HIDDEN)
     inline fun <R> mapCatching(transform: (T) -> R): Result<R> =
         if (isSuccess) runCatching { transform(getOrThrow()) } else this as Result<R>
+    @Deprecated("Binary compatibility bridge; use kotlin.fold", level = DeprecationLevel.HIDDEN)
     inline fun <R> fold(onSuccess: (T) -> R, onFailure: (Throwable) -> R): R {
         val exception = exceptionOrNull()
         return if (exception == null) onSuccess(getOrThrow()) else onFailure(exception)
     }
+    @Deprecated("Binary compatibility bridge; use kotlin.onSuccess", level = DeprecationLevel.HIDDEN)
     inline fun onSuccess(action: (T) -> Unit): Result<T> {
         if (isSuccess) action(getOrThrow())
         return this
     }
+    @Deprecated("Binary compatibility bridge; use kotlin.onFailure", level = DeprecationLevel.HIDDEN)
     inline fun onFailure(action: (Throwable) -> Unit): Result<T> {
         val exception = exceptionOrNull()
         if (exception != null) action(exception)
