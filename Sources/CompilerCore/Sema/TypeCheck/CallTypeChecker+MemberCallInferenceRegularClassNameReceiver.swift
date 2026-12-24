@@ -170,6 +170,17 @@ extension CallTypeChecker {
                         ctx: request.sema
                     )
                     if let diagnostic = resolved.diagnostic {
+                        // An inapplicable static overload is not a competing
+                        // callable at this call site. Let the ordinary companion
+                        // tier resolve it, but only when that tier has a viable
+                        // direct member (or an ambiguity to report). Keep the
+                        // original static diagnostic otherwise.
+                        if companionMemberCanFollowInapplicableStaticMethod(
+                            diagnosticCode: diagnostic.code, owner: ownerSymbol,
+                            call: call, request: request
+                        ) {
+                            return nil
+                        }
                         request.ctx.sema.diagnostics.emit(diagnostic)
                         return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
                     }
