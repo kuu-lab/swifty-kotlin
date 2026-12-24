@@ -515,6 +515,7 @@ enum WasmRuntimeHelpers {
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
+        "__kk_kclass_nested_classes": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
@@ -1566,9 +1567,18 @@ enum WasmRuntimeHelpers {
         case "__kk_kclass_register_sealed_subclass":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 3, argumentCount: argumentCount)
+        case "__kk_kclass_nested_classes":
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 6
+            emitNestedKClassListBody(&code, ctx: ctx)
         case "__kk_kclass_register_nested_class":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 4, argumentCount: argumentCount)
+            if argumentCount == 3 {
+                extraLocals = 2
+                emitRegisterNestedKClassBody(&code, ctx: ctx)
+            } else {
+                extraLocals = 0
+                emitTokenRegisterBody(&code, ctx: ctx, kind: 4, argumentCount: argumentCount)
+            }
         case "__kk_kclass_register_companion":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 5, argumentCount: argumentCount)
