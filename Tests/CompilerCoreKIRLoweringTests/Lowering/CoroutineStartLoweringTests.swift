@@ -33,6 +33,16 @@ struct AsyncStartModeLoweringTests {
             """
         )
 
+        let sema = try #require(ctx.sema)
+        let asyncFQName = ["kotlinx", "coroutines", "async"].map(ctx.interner.intern)
+        let owners = sema.symbols.lookupAll(fqName: asyncFQName).filter {
+            sema.symbols.symbol($0)?.kind == .function
+        }
+        let owner = try #require(owners.count == 1 ? owners.first : nil)
+        #expect(sema.symbols.isSourceBackedSymbol(owner))
+        let signature = try #require(sema.symbols.functionSignature(for: owner))
+        #expect(signature.receiverType != nil)
+        #expect(signature.valueParameterHasDefaultValues == [true, true, false])
         let module = try #require(ctx.kir)
         return try LoweringTestRuntime.coroutineStartModes(
             for: "coroutine_scope_async_with_cont",
