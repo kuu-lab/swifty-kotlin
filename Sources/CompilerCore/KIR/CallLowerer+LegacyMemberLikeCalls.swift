@@ -567,21 +567,6 @@ extension CallLowerer {
             ) {
                 return lowered
             }
-            if let lowered = lowerLegacySingleArgArrayMemberCall(
-                receiverExpr: receiverExpr,
-                calleeNameStr: calleeNameStr,
-                args: args,
-                chosenCallee: chosenBase64Callee,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                loweredReceiverID: loweredReceiverID,
-                normalizedArgIDs: normalizedArgIDs,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
             if let lowered = lowerLegacySequenceIterableSingleArgFallback(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
