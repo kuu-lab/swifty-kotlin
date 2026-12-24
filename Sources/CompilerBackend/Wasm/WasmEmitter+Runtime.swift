@@ -516,6 +516,7 @@ enum WasmRuntimeHelpers {
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
+        "__kk_singleton_list_of": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
@@ -868,6 +869,21 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: 1, objectLocal: argumentCount
             )
             code.localGet(argumentCount)
+        case "__kk_singleton_list_of":
+            // Preserve the element's erased carrier (including null) and
+            // reuse the ordinary read-only List representation.
+            extraLocals = 1
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.localSet(1)
+            code.localGet(1)
+            code.i64Const(0)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_set", 3)
+            code.op(WasmOpcode.drop)
+            code.localGet(1)
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "__kk_list_of", 2)
         case "__kk_emptyList":
             extraLocals = 2
             code.i64Const(0)
