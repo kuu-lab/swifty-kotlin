@@ -9,6 +9,24 @@ import Testing
 @Suite
 struct RuntimePrimitiveArrayElementTests {
 
+    @Test
+    func primitiveArraySizeReadersPreserveLengthAndNullSentinel() {
+        // All primitive arrays use the same RuntimeArrayBox representation.
+        let readers: [(Int) -> Int] = [
+            kk_intArray_size, kk_longArray_size, kk_byteArray_size,
+            kk_shortArray_size, kk_uIntArray_size, kk_uLongArray_size,
+            kk_doubleArray_size, kk_floatArray_size, kk_booleanArray_size,
+            kk_charArray_size, kk_uByteArray_size, kk_uShortArray_size,
+        ]
+        let empty = kk_array_new(0)
+        let populated = kk_array_new(3)
+        for read in readers {
+            #expect(read(empty) == 0)
+            #expect(read(populated) == 3)
+            #expect(read(0) == 0)
+        }
+    }
+
     // MARK: - Int elements
 
     @Test

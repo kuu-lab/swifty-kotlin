@@ -9,6 +9,32 @@ import Testing
 struct ABIMismatchRuntimeExportParityTests {
     private typealias Symbol = RuntimeABISpecTestSymbol
 
+    @Test
+    func testPrimitiveArraySizesHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_intArray_size", "__kk_longArray_size", "__kk_byteArray_size",
+            "__kk_shortArray_size", "__kk_uIntArray_size", "__kk_uLongArray_size",
+            "__kk_doubleArray_size", "__kk_floatArray_size", "__kk_booleanArray_size",
+            "__kk_charArray_size", "__kk_uByteArray_size", "__kk_uShortArray_size",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnType == .intptr)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        // Size reads do not relax checked indexing or allocation.
+        for name in ["kk_array_new_checked", "kk_array_of_nulls", "kk_array_get", "kk_array_set"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(spec.parameters.contains(where: \.isThrownResult))
+        }
+    }
+
     /// The String/Regex/Locale ABI surface is governed by the branch's flat-only
     /// contract, so it is reconciled by the dedicated flat-string tests rather than
     /// the cross-section export/spec parity checks here.
