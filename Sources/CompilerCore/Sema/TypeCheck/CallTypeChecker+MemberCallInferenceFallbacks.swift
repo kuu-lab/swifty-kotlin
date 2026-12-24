@@ -53,32 +53,6 @@ extension CallTypeChecker {
         return signature.receiverType == sema.types.stringType
     }
 
-    func tryBindSyntheticStringFormatFallback(
-        _ id: ExprID,
-        calleeName: InternedString,
-        receiverType: TypeID,
-        args: [CallArgument],
-        argTypes: [TypeID],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        expectedType: TypeID?,
-        explicitTypeArgs: [TypeID],
-        safeCall: Bool
-    ) -> TypeID? {
-        tryBindSyntheticStringMemberFallback(
-            id,
-            calleeName: calleeName,
-            receiverType: receiverType,
-            args: args,
-            argTypes: argTypes,
-            range: range,
-            ctx: ctx,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            safeCall: safeCall
-        )
-    }
-
     func tryBindSyntheticStringMemberFallback(
         _ id: ExprID,
         calleeName: InternedString,
@@ -948,50 +922,4 @@ extension CallTypeChecker {
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
     }
-
-    func bindKClassFindAssociatedObjectCall(
-        _ id: ExprID,
-        args: [CallArgument],
-        explicitTypeArgs: [TypeID],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID {
-        let sema = ctx.sema
-        let interner = ctx.interner
-
-        for arg in args {
-            _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals)
-        }
-
-        let functionFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("reflect"),
-            interner.intern("findAssociatedObject"),
-        ]
-        if let chosen = sema.symbols.lookupAll(fqName: functionFQName).first(where: { candidate in
-            sema.symbols.symbol(candidate)?.kind == .function
-        }) {
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: explicitTypeArgs,
-                    parameterMapping: [:]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-            driver.helpers.checkOptIn(
-                for: chosen,
-                ctx: ctx,
-                range: range,
-                diagnostics: ctx.sema.diagnostics
-            )
-        }
-
-        let nullableAnyType = sema.types.makeNullable(sema.types.anyType)
-        sema.bindings.bindExprType(id, type: nullableAnyType)
-        return nullableAnyType
-    }
-
 }
