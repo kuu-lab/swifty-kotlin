@@ -10,3 +10,22 @@ inline fun <T, R> T.runCatching(block: T.() -> R): Result<R> =
 @Suppress("UNCHECKED_CAST")
 inline fun <R, T : R> Result<T>.getOrDefault(defaultValue: R): R =
     if (this.isFailure) defaultValue else this.getOrNull() as T
+
+inline fun <R, T : R> Result<T>.getOrElse(onFailure: (exception: Throwable) -> R): R {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) this.getOrThrow() else onFailure(exception)
+}
+
+public inline fun <R, T : R> Result<T>.recover(transform: (exception: Throwable) -> R): Result<R> {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) this else Result.success(transform(exception))
+}
+
+public inline fun <R, T : R> Result<T>.recoverCatching(transform: (exception: Throwable) -> R): Result<R> {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) this else runCatching { transform(exception) }
+}
+
+@Suppress("UNCHECKED_CAST")
+public inline fun <R, T> Result<T>.mapCatching(transform: (value: T) -> R): Result<R> =
+    if (this.isSuccess) runCatching { transform(this.getOrThrow()) } else this as Result<R>

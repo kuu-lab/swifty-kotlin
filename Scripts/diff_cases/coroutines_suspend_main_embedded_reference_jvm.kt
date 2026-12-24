@@ -22,6 +22,8 @@ suspend fun main() {
     caseConstructorArgumentsCanSuspendAndResumeInSourceOrder()
     println("[suspend_default_continuation_before_masks]")
     caseM9SuspendDefaultCallsUseContinuationBeforeMasks()
+    println("[labeled_super_suspend_lambda]")
+    caseLabeledSuperCallInsideSuspendLambda()
 }
 
 class Box(val value: Int)
@@ -68,4 +70,15 @@ suspend fun Int.add(n: Int = 2): Int = suspended(a = this, b = n)
 private suspend fun caseM9SuspendDefaultCallsUseContinuationBeforeMasks() {
     println(suspended()); println(suspended(b = 22)); println(40.add())
     val v: Value = Impl(); println(v.result())
+}
+
+interface Dao {
+    suspend fun upsert(value: Int): Int = value + 1
+}
+class LabeledSuperImplementation : Dao {
+    override suspend fun upsert(value: Int): Int = transaction { super@LabeledSuperImplementation.upsert(value) }
+    suspend fun transaction(block: suspend () -> Int): Int = block()
+}
+private suspend fun caseLabeledSuperCallInsideSuspendLambda() {
+    println(LabeledSuperImplementation().upsert(41))
 }

@@ -543,6 +543,20 @@ public struct CompilerOptions: Equatable {
         return Self.defaultFrontendJobs
     }
 
+    /// Maximum Native function-body workers when parallel Codegen is explicitly
+    /// enabled. The cap never increases the frontend worker count or enables
+    /// parallel Codegen on its own. Partitioned object emission retains its
+    /// separate primary-globals task; the cap is not a total-context limit.
+    public var codegenWorkers: Int {
+        guard frontendFlags.contains("codegen-parallel") else { return 1 }
+        for flag in frontendFlags where flag.hasPrefix("codegen-jobs=") {
+            if let n = Int(flag.dropFirst("codegen-jobs=".count)), n >= 1 {
+                return min(frontendJobs, n)
+            }
+        }
+        return frontendJobs
+    }
+
     public static let defaultCodegenPartitionInstructions = 131_072
 
     public var codegenPartitionInstructions: Int {

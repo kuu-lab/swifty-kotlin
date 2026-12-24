@@ -68,12 +68,13 @@ extension CallTypeChecker {
             return nil
         }
 
-        // Concrete range windows have real declarations. Let regular member
-        // resolution own applicability, named/default arguments and diagnostics
-        // instead of inventing a result or manually binding the first overload.
-        // The transform overload belongs to the separate collection HOF path.
-        if calleeName == knownNames.chunked || calleeName == knownNames.windowed,
-           !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
+        let hasPredicateExtremum = args.count == 1 && ctx.ast.arena.isExplicitCall(id)
+            && knownNames.progressionFirstLastMemberNames.contains(calleeName)
+        // A declared predicate overload, window or explicit step call belongs
+        // to ordinary resolution. Keep property reads and collection transforms.
+        if hasPredicateExtremum || calleeName == knownNames.chunked || calleeName == knownNames.windowed
+            || (calleeName == knownNames.step && args.count == 1),
+           hasPredicateExtremum || !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
            ctx.builderInference == nil,
            let receiverType,
            let lookupType = sourceLevelRangeMemberLookupType(
@@ -104,17 +105,11 @@ extension CallTypeChecker {
         if calleeName == knownNames.take || calleeName == knownNames.drop,
            eligibility.sourceLookup, let rangeKind = typedReceiver
         {
-            let candidates = sourceRangeHOFCandidates(
+            if !sourceRangeHOFCandidates(
                 calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
                 ctx: ctx, sema: sema, interner: interner
-            )
-            if !candidates.isEmpty {
-                // Don't fall back to a fabricated collection result when a declared
-                // overload requires ordinary applicability or ambiguity diagnostics.
-                return bindDeclaredRangeCountCall(
-                    id, calleeName: calleeName, receiverID: receiverID, receiverType: receiverType, args: args,
-                    safeCall: safeCall, candidates: candidates, ctx: ctx, locals: &locals
-                )
+            ).isEmpty {
+                return nil
             }
         }
 
@@ -311,58 +306,6 @@ extension CallTypeChecker {
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
-    }
-
-    private func bindDeclaredRangeCountCall(
-        _ id: ExprID,
-        calleeName: InternedString,
-        receiverID: ExprID,
-        receiverType: TypeID?,
-        args: [CallArgument],
-        safeCall: Bool,
-        candidates: [SymbolID],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        let sema = ctx.sema
-        guard let receiverType, safeCall || sema.types.nullability(of: receiverType) == .nonNull,
-              let receiver = sourceLevelRangeMemberLookupType(
-                  receiverExpr: receiverID, receiverType: receiverType,
-                  sema: sema, interner: ctx.interner, allowSyntacticRangeExpression: true
-              ),
-              let range = ctx.ast.arena.exprRange(id),
-              let argument = args.first, args.count == 1,
-              ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef != true
-        else { return nil }
-
-        let candidateSet = Set(candidates)
-        let nearest = ctx.scope.lookup(calleeName, matching: candidateSet.contains)
-        // If this is only a subset, normal member/extension collection owns
-        // scope-tier applicability and declared-member precedence.
-        guard nearest.isEmpty || Set(nearest) == candidateSet else { return nil }
-
-        let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-        let literal = integerArgumentValues(argument.expr, ctx: ctx)
-        let resolved = ctx.resolver.resolveCall(
-            candidates: candidates,
-            call: CallExpr(range: range, calleeName: calleeName, args: [
-                CallArg.source(
-                    argument, type: argumentType, callRange: range, ast: ctx.ast,
-                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
-                ),
-            ]),
-            expectedType: nil,
-            implicitReceiverType: sema.types.makeNonNullable(receiver),
-            ctx: sema
-        )
-        guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else { return nil }
-        let returnType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
-        if isBundledRangePackageExtension(chosen, sema: sema) {
-            sema.bindings.markCollectionExpr(id)
-        }
-        let result = safeCall ? sema.types.makeNullable(returnType) : returnType
-        sema.bindings.bindExprType(id, type: result)
-        return result
     }
 
     private func bindSourceOpenEndRangeContainsCall(
@@ -897,26 +840,12 @@ extension CallTypeChecker {
             isULongRange: rangeKind.isULongRangeLike
         )
 
-        // Use the same declared parameter slots for expected types and call
-        // binding, including reordered named arguments and omitted defaults.
-        var parameterMapping: [Int: Int] = [:]
-        var nextPositionalParameter = 0
-        for (index, arg) in args.enumerated() {
-            if let label = arg.label,
-               let namedIndex = signature.valueParameterSymbols.firstIndex(where: {
-                   sema.symbols.symbol($0)?.name == label
-               })
-            {
-                parameterMapping[index] = namedIndex
-                // Resume positional arguments after the named parameter.
-                nextPositionalParameter = namedIndex + 1
-            } else {
-                parameterMapping[index] = nextPositionalParameter
-                nextPositionalParameter += 1
-            }
-        }
+        guard let callRange = ctx.ast.arena.exprRange(id),
+              let parameterMapping = parameterMappingForCallArguments(
+                  args, in: signature, callRange: callRange, ctx: ctx
+              )
+        else { return nil }
 
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         var rConcrete: TypeID?
 
         for (index, arg) in args.enumerated() {
@@ -950,20 +879,6 @@ extension CallTypeChecker {
                 if ctx.ast.arena.expr(arg.expr)?.isLambdaOrCallableRef == true {
                     sema.bindings.markCollectionHOFLambdaExpr(arg.expr)
                 }
-
-                if rConcrete == nil,
-                   let lambdaExpr = ctx.ast.arena.expr(arg.expr),
-                   case let .lambdaLiteral(_, bodyExpr, _, _) = lambdaExpr {
-                    let bodyType = sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
-                    switch calleeName {
-                    case knownNames.mapMember, knownNames.mapIndexed:
-                        rConcrete = bodyType
-                    case knownNames.mapNotNull:
-                        rConcrete = sema.types.makeNonNullable(bodyType)
-                    default:
-                        break
-                    }
-                }
             } else {
                 let expectedType: TypeID?
                 if calleeName == knownNames.fold || calleeName == knownNames.foldIndexed {
@@ -982,18 +897,24 @@ extension CallTypeChecker {
             }
         }
 
-        let concreteR = rConcrete ?? sema.types.anyType
-        var substitutions: [TypeVarID: TypeID] = [:]
-        for (_, typeVar) in typeVarBySymbol {
-            substitutions[typeVar] = concreteR
+        // Keep early callback context, but let the resolver validate the call
+        // and infer its type arguments from the actual source signature.
+        let callArgs = args.map { argument in
+            let literal = integerArgumentValues(argument.expr, ctx: ctx)
+            return CallArg.source(
+                argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                callRange: callRange, ast: ctx.ast, signedIntegerLiteral: literal.signed,
+                unsignedIntegerLiteral: literal.unsigned
+            )
         }
-
-        let resolved = ResolvedCall(
-            chosenCallee: sourceSymbol,
-            substitutedTypeArguments: substitutions,
-            parameterMapping: parameterMapping,
-            diagnostic: nil
+        let resolved = ctx.resolver.resolveCall(
+            candidates: [sourceSymbol],
+            call: CallExpr(range: callRange, calleeName: calleeName, args: callArgs),
+            expectedType: nil,
+            implicitReceiverType: sourceLookupReceiverType,
+            ctx: sema
         )
+        guard resolved.diagnostic == nil, resolved.chosenCallee == sourceSymbol else { return nil }
 
         let returnType = bindCallAndResolveReturnType(id, chosen: sourceSymbol, resolved: resolved, sema: sema)
         if isRangeMemberReturningCollection(calleeName, knownNames: knownNames) {

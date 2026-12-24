@@ -141,30 +141,34 @@ extension DataFlowSemaPhase {
         kotlinPkg: [InternedString]
     ) {
         let booleanSymbol = ensureClassSymbol(named: "Boolean", in: kotlinPkg, symbols: symbols, interner: interner)
-        let operations: [(String, String, SymbolFlags, Bool)] = [
-            ("not", "kk_op_not", .operatorFunction, false),
-            ("and", "kk_bitwise_and", .infixFunction, true),
-            ("or", "kk_bitwise_or", .infixFunction, true),
-            ("xor", "kk_bitwise_xor", .infixFunction, true),
-        ]
-        for (name, externalLinkName, fixity, takesOperand) in operations {
-            registerSyntheticFunctionStub(
-                named: name,
-                ownerFQName: kotlinPkg + [interner.intern("Boolean")],
-                parentSymbol: booleanSymbol,
-                receiverType: types.booleanType,
-                parameters: takesOperand ? [(name: "other", type: types.booleanType, hasDefault: false, isVararg: false)] : [],
-                returnType: types.booleanType,
-                externalLinkName: externalLinkName,
-                flags: [.synthetic, fixity, .compilerDefinedMember],
-                matchReturnType: true,
-                requireSyntheticOrNoDeclSiteForExisting: true,
-                existingFlagsToInsert: [.compilerDefinedMember],
-                types: types,
-                symbols: symbols,
-                interner: interner
-            )
-        }
+        let context = SyntheticStubRegistrationContext(
+            ownerFQName: kotlinPkg + [interner.intern("Boolean")],
+            parentSymbol: booleanSymbol
+        )
+        let binaryOperations = [("and", "kk_bitwise_and"), ("or", "kk_bitwise_or"), ("xor", "kk_bitwise_xor")]
+        registerSyntheticFunctionStubs(
+            [SyntheticFunctionStubSpec(
+                name: "not",
+                externalLinkName: "kk_op_not",
+                receiverType: .boolean,
+                parameters: [],
+                returnType: .boolean,
+                flags: [.synthetic, .operatorFunction, .compilerDefinedMember]
+            )] + binaryOperations.map { name, externalLinkName in
+                SyntheticFunctionStubSpec(
+                    name: name,
+                    externalLinkName: externalLinkName,
+                    receiverType: .boolean,
+                    parameters: [SyntheticStubParameterSpec(name: "other", type: .boolean)],
+                    returnType: .boolean,
+                    flags: [.synthetic, .infixFunction, .compilerDefinedMember]
+                )
+            },
+            context: context,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
     }
 
     func setupPrimitiveComparableImplementations(
@@ -932,6 +936,24 @@ extension DataFlowSemaPhase {
             )
         }
     }
+    func registerNativeBootstrapStringComparison(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let stringClass = types.stringClassSymbol,
+              let owner = symbols.symbol(stringClass)
+        else { return }
+        // Only Native bootstrap needs this member. When source or an archive
+        // supplies it, leave that declaration in control.
+        registerSyntheticFunctionStub(
+            named: "compareTo", ownerFQName: owner.fqName, parentSymbol: stringClass,
+            receiverType: types.stringType,
+            parameters: [("other", types.stringType, false, false)],
+            returnType: types.intType, externalLinkName: "__kk_string_compareTo_member",
+            flags: [.synthetic, .operatorFunction],
+            types: types, symbols: symbols, interner: interner
+        )
+    }
+
     private func ensureKotlinTextPackage(
         symbols: SymbolTable,
         interner: StringInterner
