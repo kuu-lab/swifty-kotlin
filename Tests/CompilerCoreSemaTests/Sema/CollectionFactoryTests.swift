@@ -427,34 +427,153 @@ struct ArrayMemberSourceBackedValidationTests {
         )
     }
 
-    @Test func fallbackCopyOfAndRangePreserveGenericAndPrimitiveArrayTypes() {
+    @Test func fallbackCopyOfPreservesGenericAndPrimitiveArrayTypes() {
         let ctx = runSemaOn("""
         fun verify(strings: Array<String>, numbers: IntArray) {
             val genericCopy: Array<String> = strings.copyOf()
-            val genericRange: Array<String> = strings.copyOfRange(0, 1)
             val primitiveCopy: IntArray = numbers.copyOf()
-            val primitiveRange: IntArray = numbers.copyOfRange(0, 1)
         }
         """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test func fallbackRejectsCopyOfSizeTypeMismatchWithoutBundledExtensions() {
-        let ctx = runSemaOn("""
-        fun verify(strings: Array<String>) {
-            strings.copyOf("x")
-        }
-        """, includeStdlib: false)
-        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    @Test func copyOfSizeRequiresADeclarationWithoutBundledExtensions() throws {
+        _ = try semaContext(from: """
+        fun generic(values: Array<String>): Array<String?> = values.copyOf(newSize = 2)
+        fun primitive(values: IntArray): IntArray = values.copyOf(2)
+        fun wrongSize(values: Array<String>) = values.copyOf("x")
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "'copyOf'", count: 3)], includeStdlib: false)
     }
 
-    @Test func fallbackRejectsCopyOfRangeBoundTypeMismatchWithoutBundledExtensions() {
-        let ctx = runSemaOn("""
-        fun verify(strings: Array<String>) {
-            strings.copyOfRange("x", 1)
+    @Test func declaredCopyOfSizeKeepsNullableGenericElements() throws {
+        let context = try semaContext(from: """
+        @OptIn(ExperimentalUnsignedTypes::class)
+        fun verify(values: Array<String>, signed: IntArray, unsigned: ULongArray) {
+            val padded: Array<String?> = values.copyOf(newSize = 3)
+            val signedCopy: IntArray = signed.copyOf(3)
+            val unsignedCopy: ULongArray = unsigned.copyOf(3)
+        }
+        """, includeStdlib: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let calls = memberCallExprIDs(
+            named: "copyOf", in: ast, path: context.inputPath(), ctx: context, interner: context.interner
+        )
+        let fqName = ["kotlin", "collections", "copyOf"].map(context.interner.intern)
+        #expect(calls.count == 3)
+        for call in calls {
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(callee)?.fqName == fqName)
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+        }
+    }
+
+    @Test func lexicalCopyOfSizeWorksWithoutBundledExtensions() throws {
+        _ = try semaContext(from: """
+        fun lexical(values: Array<String>): Int {
+            fun Array<String>.copyOf(newSize: Int): Int = newSize
+            return values.copyOf(newSize = 3)
         }
         """, includeStdlib: false)
-        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func copyOfRangeRequiresADeclarationWithoutBundledExtensions() throws {
+        _ = try semaContext(from: """
+        fun generic(values: Array<String>): Array<String> = values.copyOfRange(fromIndex = 0, toIndex = 1)
+        fun primitive(values: IntArray): IntArray = values.copyOfRange(0, 1)
+        fun safe(values: LongArray?): LongArray? = values?.copyOfRange(0, 1)
+        fun wrongBound(values: Array<String>) = values.copyOfRange("x", 1)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "'copyOfRange'", count: 4)], includeStdlib: false)
+    }
+
+    @Test func declaredCopyOfRangeBindsAllArrayFamilies() throws {
+        let arrays = [
+            "Array<String>", "BooleanArray", "ByteArray", "CharArray",
+            "DoubleArray", "FloatArray", "IntArray", "LongArray", "ShortArray",
+            "UByteArray", "UShortArray", "UIntArray", "ULongArray",
+        ]
+        let source = arrays.enumerated().map { index, array in
+            "fun copy\(index)(values: \(array)): \(array) = values.copyOfRange(toIndex = 1, fromIndex = 0)"
+        }.joined(separator: "\n")
+        let context = try semaContext(from: source, includeStdlib: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let calls = memberCallExprIDs(
+            named: "copyOfRange", in: ast, path: context.inputPath(), ctx: context, interner: context.interner
+        )
+        #expect(calls.count == arrays.count)
+        let fqName = ["kotlin", "collections", "copyOfRange"].map(context.interner.intern)
+        for call in calls {
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(callee)?.fqName == fqName)
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(callee))
+        }
+    }
+
+    @Test func lexicalCopyOfRangeWorksWithoutBundledExtensions() throws {
+        _ = try semaContext(from: """
+        fun lexical(values: Array<String>): String {
+            fun Array<String>.copyOfRange(label: String): String = label
+            return values.copyOfRange("lexical")
+        }
+        """, includeStdlib: false)
+    }
+
+    @Test func copyOfInitializerRequiresADeclarationWithoutBundledExtensions() throws {
+        _ = try semaContext(from: """
+        fun verify(strings: Array<String>, numbers: IntArray) {
+            val genericCopy: Array<String> = strings.copyOf()
+            val primitiveCopy: IntArray = numbers.copyOf()
+            val primitiveInit = numbers.copyOf(4) { index -> index + 1 }
+            val genericInit = strings.copyOf(4) { _ -> "new" }
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "copyOf", count: 2)], includeStdlib: false)
+    }
+
+    @Test func declaredCopyOfInitializerStillBindsItsCallback() throws {
+        let context = try semaContext(from: """
+        @OptIn(ExperimentalStdlibApi::class, ExperimentalUnsignedTypes::class)
+        fun arrays(strings: Array<String>, numbers: IntArray, unsigned: UIntArray) {
+            val generic: Array<String> = strings.copyOf(newSize = 4, init = { _ -> "new" })
+            val primitive: IntArray = numbers.copyOf(4) { index -> index + 1 }
+            val unsignedCopy: UIntArray = unsigned.copyOf(4) { index -> index.toUInt() }
+        }
+        """, includeStdlib: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let names = KnownCompilerNames(interner: context.interner)
+        let calls = memberCallExprIDs(named: "copyOf", in: ast, interner: context.interner)
+            .filter { isUserSourceExpr($0, in: context) }
+        try #require(calls.count == 3)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName == [names.kotlin, names.collections, names.copyOf])
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            guard case let .memberCall(_, _, _, args, _) = ast.arena.expr(call),
+                  let initializer = args.last,
+                  let type = sema.bindings.exprType(for: initializer.expr),
+                  case let .functionType(function) = sema.types.kind(of: type)
+            else {
+                Issue.record("Expected an ordinary declared copyOf initializer")
+                continue
+            }
+            #expect(function.params == [sema.types.intType])
+        }
+    }
+
+    @Test func userDefinedCopyOfInitializerWorksWithoutBundledExtensions() throws {
+        let context = try semaContext(from: """
+        fun IntArray.copyOf(newSize: Int, init: (Int) -> Int): IntArray = this
+        fun verify(numbers: IntArray): IntArray = numbers.copyOf(4) { index -> index + 1 }
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(memberCallExprIDs(named: "copyOf", in: ast, interner: context.interner).first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(chosen.fqName == [context.interner.intern("copyOf")])
     }
 
     @Test func userDefinedCopyOfExtensionWinsOverArrayFallback() {
@@ -463,5 +582,48 @@ struct ArrayMemberSourceBackedValidationTests {
         fun verify(strings: Array<String>): String = strings.copyOf("user")
         """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct ArrayDeclaredCopyIntoTests {
+    @Test
+    func copyIntoBindsDeclaredDestinationForProjectedAndPrimitiveArrays() throws {
+        let context = try semaContext(from: """
+            fun projected(source: Array<out String>, destination: Array<Any?>): Array<Any?> =
+                source.copyInto(destination, 0, 0, 1)
+            fun primitive(source: IntArray, destination: IntArray): IntArray =
+                source.copyInto(destination)
+            """, includeStdlib: true)
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let name = context.interner.intern("copyInto")
+        let fqName = ["kotlin", "collections", "copyInto"].map(context.interner.intern)
+        var count = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, callee, _, _, range) = expr, callee == name,
+                  context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let call = ExprID(rawValue: Int32(index))
+            let declaration = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(declaration)?.fqName == fqName)
+            #expect(sema.symbols.isSourceBackedSymbol(declaration))
+            count += 1
+        }
+        #expect(count == 2)
+    }
+
+    @Test
+    func missingCopyIntoDeclarationIsDiagnosedBeforeLowering() throws {
+        let context = makeContextFromSource("""
+            fun copy(source: IntArray, destination: IntArray) {
+                source.copyInto(destination)
+            }
+            """, includeStdlib: false)
+        try runSema(context)
+        #expect(context.errorDiagnostics.contains {
+            $0.message.contains("copyInto") && $0.primaryRange.map {
+                context.sourceManager.lineColumn(of: $0.start).line == 2
+            } == true
+        })
     }
 }
