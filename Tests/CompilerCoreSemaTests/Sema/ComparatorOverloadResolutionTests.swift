@@ -35,6 +35,99 @@ struct ComparatorOverloadResolutionTests {
     }
 
 
+    private static let comparatorDeclaration = """
+    package kotlin
+    fun interface Comparator<in T> { fun compare(a: T, b: T): Int }
+    """
+
+    private static let reversedDeclaration = """
+    package kotlin.comparisons
+    fun <T> Comparator<T>.reversed(): Comparator<T> = this
+    """
+
+    @Test
+    func reversedUsesOrdinaryGenericReceiverSubstitution() throws {
+        let ctx = makeContextFromSources([
+            Self.comparatorDeclaration, Self.reversedDeclaration,
+            """
+            fun concrete(c: Comparator<String>): Comparator<String> = c.reversed()
+            fun safe(c: Comparator<String>?): Comparator<String>? = c?.reversed()
+            fun <T> generic(c: Comparator<T>): Comparator<T> = c.reversed()
+            """,
+        ], includeStdlib: false)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("reversed")
+        var count = 0
+        for offset in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(offset))
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, callee, _, _, _)?,
+                 let .safeMemberCall(_, callee, _, _, _)?:
+                guard callee == name else { continue }
+            default: continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName.map(ctx.interner.resolve) == ["kotlin", "comparisons", "reversed"])
+            #expect(binding.substitutedTypeArguments.count == 1)
+            #expect(binding.parameterMapping.isEmpty)
+            count += 1
+        }
+        #expect(count == 3)
+    }
+
+    @Test
+    func reversedRespectsNearerSourceDeclaration() throws {
+        let ctx = makeContextFromSources([
+            Self.comparatorDeclaration, Self.reversedDeclaration,
+            """
+            package user
+            fun Comparator<String>.reversed(): String = "local"
+            fun read(c: Comparator<String>): String = c.reversed()
+            """,
+        ], includeStdlib: false)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
+            return ctx.interner.resolve(callee) == "reversed"
+        })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(chosen.fqName.map(ctx.interner.resolve) == ["user", "reversed"])
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+    }
+
+    @Test
+    func reversedCannotRecoverFilePrivatePackageDeclaration() throws {
+        try withTemporaryFiles(contents: [
+            Self.comparatorDeclaration,
+            Self.reversedDeclaration.replacingOccurrences(of: "fun <T>", with: "private fun <T>") + """
+
+            fun owner(c: Comparator<String>): Comparator<String> = c.reversed()
+            """,
+            """
+            package reader
+            fun read(c: Comparator<String>): Comparator<String> = c.reversed()
+            """,
+        ]) { paths in
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            try? runSema(ctx)
+            let ownerErrors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
+            let readerErrors = diagnosticsForPath(paths[2], in: ctx).filter { $0.severity == .error }
+            #expect(ownerErrors.isEmpty)
+            #expect(readerErrors.count == 1)
+            #expect(readerErrors.contains {
+                $0.code == "KSWIFTK-SEMA-0024" && $0.message.contains("reversed")
+            })
+        }
+    }
+
     // MARK: - Helpers
 
     private func sourceBackedComparatorExtension(

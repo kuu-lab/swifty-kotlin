@@ -814,27 +814,6 @@ extension CallTypeChecker {
             return finalType
         }
 
-        if args.count == 0, calleeName == knownNames.reversed {
-            guard let chosen = comparisonsExtension(parameterCount: 0) else {
-                return nil
-            }
-
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [],
-                    parameterMapping: [:]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-
-            let resultType = sema.types.makeNonNullable(receiverType)
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-
         guard args.count == 1 else {
             return nil
         }
