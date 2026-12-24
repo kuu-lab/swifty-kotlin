@@ -6,6 +6,52 @@ import Testing
 
 extension WasmCodegenTests {
     @Test
+    func specializesReifiedEnumValuesWithoutInvalidWasmTemplateCalls() throws {
+        let source = """
+        enum class Entry { ZERO, ONE }
+        enum class Other { FIRST, SECOND, THIRD }
+        inline fun <reified T : Enum<T>> entriesFromTemplate(): Array<T> = enumValues<T>()
+        inline fun <reified T : Enum<T>> nestedTemplate(): Array<T> = entriesFromTemplate<T>()
+        fun main(): Int = entriesFromTemplate<Entry>().size + nestedTemplate<Other>().size
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-reified-enum-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmReifiedEnum", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            _ = context.sourceManager.addFile(path: "/wasm-enum-test/kotlin/EnumValues.kt", contents: Data("""
+                package kotlin
+                public inline fun <reified T : Enum<T>> enumValues(): Array<T> = null!!
+                """.utf8), origin: .bundledStdlib)
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let wasm = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let script = """
+            import { WASI } from "node:wasi";
+            import fs from "node:fs";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            console.log(instance.exports.main().toString());
+            """
+            if let run = try runUnderNode(Array(wasm), script: script) {
+                #expect(run.status == 0, Comment(rawValue: run.stderr))
+                #expect(run.stdout == "5\n")
+            }
+        }
+    }
+
+    @Test
     func memberThunkSelectsHelperAndChecksArity() {
         let symbols = SymbolTable()
         let context = WasmModuleContext(
