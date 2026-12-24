@@ -608,10 +608,6 @@ extension LeanParser {
 // MARK: - InlineTypeSubstitution
 
 extension LeanParser {
-    private static let inlineTypeSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_batch_inline_type_substitution", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func inlineTypeSubstitutions(
         _ pairs: [(TypeID, TypeID)],
         types: TypeSystem,
@@ -677,14 +673,16 @@ extension LeanParser {
         }
         input[0] = UInt64(nodes.count)
 
-        guard case let .success(output) = LeanBatchCall.invoke(
-            inlineTypeSubstitutionEntry, input: input, outputCapacity: variableCount
-        ), output.count == variableCount else { return nil }
+        guard let result = runScan(InlineTypeSubstitutionInput(words: input)),
+              result.valid, result.pairs.count.isMultiple(of: 2) else { return nil }
 
         var substitution: [TypeVarID: TypeID] = [:]
-        for (variable, node) in output.enumerated() where node != .max {
-            guard node < UInt64(nodes.count) else { return nil }
-            substitution[TypeVarID(rawValue: Int32(variable))] = nodes[Int(node)]
+        for offset in stride(from: 0, to: result.pairs.count, by: 2) {
+            let variable = result.pairs[offset]
+            let node = result.pairs[offset + 1]
+            guard variable < UInt64(variableCount), let id = Int32(exactly: variable),
+                  node < UInt64(nodes.count) else { return nil }
+            substitution[TypeVarID(rawValue: id)] = nodes[Int(node)]
         }
         return substitution
     }
