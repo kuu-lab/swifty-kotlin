@@ -51,4 +51,36 @@ struct SequenceCallbackFallbackTests {
         })
         #expect(!extractCallees(from: probe, interner: context.interner).contains("kk_sequence_indexOfFirst"))
     }
+    @Test(arguments: ["onEach", "onEachIndexed"])
+    func sideEffectTransformsRequireAndPreserveOrdinaryDeclarations(_ member: String) throws {
+        let (callbackType, invokeAction, lambda) = switch member {
+        case "onEach":
+            ("(Int) -> Unit", "action(7)", "value -> observe(value + cutoff)")
+        default:
+            ("(Int, Int) -> Unit", "action(0, 7)", "index, value -> observe(index + value + cutoff)")
+        }
+        _ = try semaContext(
+            from: """
+            fun observe(value: Int): Unit {}
+            fun probe(xs: Sequence<Int>, cutoff: Int) = xs.\(member) { \(lambda) }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)],
+            includeStdlib: false
+        )
+        let context = makeContextFromSource("""
+        fun observe(value: Int): Unit {}
+        fun Sequence<Int>.\(member)(action: \(callbackType)): Int { \(invokeAction); return 72 }
+        fun probe(xs: Sequence<Int>, cutoff: Int): Int = xs.\(member)(action = { \(lambda) })
+        """, includeStdlib: false)
+        try runToKIR(context)
+        #expect(!context.diagnostics.hasError)
+        let module = try #require(context.kir)
+        let source = try findKIRFunction(named: member, in: module, interner: context.interner)
+        let probe = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
+        #expect(probe.contains {
+            guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+            return symbol == source.symbol
+        })
+    }
+
 }

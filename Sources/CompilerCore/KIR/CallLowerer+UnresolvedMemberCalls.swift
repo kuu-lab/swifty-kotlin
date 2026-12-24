@@ -712,10 +712,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_none")
             case interner.intern("filterNot"):
                 return interner.intern("kk_sequence_filterNot")
-            case interner.intern("onEach"):
-                return interner.intern("kk_sequence_onEach")
-            case interner.intern("onEachIndexed"):
-                return interner.intern("kk_sequence_onEachIndexed")
             case interner.intern("plus"):
                 return interner.intern("kk_sequence_plus_element")
             case firstName:
