@@ -398,10 +398,6 @@ extension JVMBackendTests {
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
         "samConstructorsConversionsGenericsAndDefaultMethods",
-        "singletonAndEnumInitializationFailuresAreCachedByJVM",
-        "objectsInheritClassesAndInterfaces",
-        "objectsCompanionsInitializationAndPrivateAccess",
-        "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
     ]
 
     @Test
