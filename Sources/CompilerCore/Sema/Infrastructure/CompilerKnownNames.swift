@@ -1956,7 +1956,6 @@ package struct KnownCompilerNames {
             "map",
             "filter",
             "collect",
-            "first",
             "flatMapConcat",
             "flatMapMerge",
         ].map { interner.intern($0) })

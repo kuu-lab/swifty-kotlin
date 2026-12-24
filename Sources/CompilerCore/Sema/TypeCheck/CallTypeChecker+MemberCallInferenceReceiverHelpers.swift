@@ -671,15 +671,6 @@ extension CallTypeChecker {
         }
 
         switch calleeName {
-        case knownNames.first:
-            guard args.isEmpty else {
-                return nil
-            }
-            let firstType = receiverElementType
-            let finalType = safeCall ? sema.types.makeNullable(firstType) : firstType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
         case knownNames.mapMember, knownNames.filter, knownNames.collect,
              knownNames.flatMapConcat, knownNames.flatMapMerge:
             let lambdaArgIndex: Int
