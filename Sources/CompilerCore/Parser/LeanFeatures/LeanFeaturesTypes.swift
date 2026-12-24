@@ -538,10 +538,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let liftedTypeArgumentSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_batch_lifted_type_argument_substitution", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func liftedTypeArgumentSubstitution(
         variables: [TypeVarID?],
         arguments: [TypeArg]
@@ -557,11 +553,11 @@ extension LeanParser {
             case .star: 3 << 32
             }
         }
-        guard case let .success(output) = LeanBatchCall.invoke(
-            liftedTypeArgumentSubstitutionEntry,
-            input: [UInt64(variables.count)] + variableWords + argumentWords,
-            outputCapacity: 2 * min(variables.count, arguments.count)
-        ), output.count.isMultiple(of: 2) else { return nil }
+        guard let result = runScan(LiftedTypeArgumentSubstitutionFFIInput(
+            words: [UInt64(variables.count)] + variableWords + argumentWords
+        )), result.valid, result.pairs.count.isMultiple(of: 2),
+            result.pairs.count <= 2 * min(variables.count, arguments.count) else { return nil }
+        let output = result.pairs
 
         var substitution: [TypeVarID: TypeID] = [:]
         for index in stride(from: 0, to: output.count, by: 2) {
