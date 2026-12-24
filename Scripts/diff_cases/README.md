@@ -8,8 +8,9 @@ compares compilation, process exit code, and stdout. Catch expected exceptions
 in Kotlin and print the exception class as part of the case result.
 
 `compile_fail/` contains one invalid program per file. A case passes only when
-both `kotlinc` and `kswiftc` exit nonzero; diagnostic text and locations are not
-compared.
+both `kotlinc` and `kswiftc` return their compilation-error status (1). Timeouts,
+signal terminations, tool-launch failures and other exit codes are failures,
+not expected source rejections. Diagnostic text and locations are not compared.
 
 Run the native lane or one suite:
 
