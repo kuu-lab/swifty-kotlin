@@ -94,6 +94,41 @@ struct PrimitiveBitFunctionTypeTests {
     }
 
     @Test
+    func compilerDefinedBooleanRegistrationPreservesSourceDeclarationAndUpgradesArchiveStub() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let owner = ["kotlin", "Boolean"].map(interner.intern)
+        let name = interner.intern("xor")
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        for sourceDeclared in [false, true] {
+            let symbols = SymbolTable()
+            let original = symbols.define(
+                kind: .function, name: name, fqName: owner + [name],
+                declSite: sourceDeclared ? range : nil,
+                visibility: .public, flags: sourceDeclared ? [] : [.synthetic, .infixFunction]
+            )
+            symbols.setFunctionSignature(
+                FunctionSignature(receiverType: types.booleanType, parameterTypes: [types.booleanType], returnType: types.booleanType),
+                for: original
+            )
+            symbols.setExternalLinkName("existing_xor", for: original)
+            let registered = registerSyntheticFunctionStub(
+                named: "xor", ownerFQName: owner, parentSymbol: nil,
+                receiverType: types.booleanType,
+                parameters: [(name: "other", type: types.booleanType, hasDefault: false, isVararg: false)],
+                returnType: types.booleanType, externalLinkName: "kk_bitwise_xor",
+                flags: [.synthetic, .infixFunction, .compilerDefinedMember],
+                matchReturnType: true, types: types, symbols: symbols, interner: interner
+            )
+            #expect(registered == original)
+            let flags = try #require(symbols.symbol(original)?.flags)
+            #expect(flags.contains(.compilerDefinedMember) == !sourceDeclared)
+            #expect(symbols.externalLinkName(for: original) == (sourceDeclared ? "existing_xor" : "kk_bitwise_xor"))
+        }
+    }
+
+    @Test
     func compilerDefinedMemberFlagIsSeparateFromImportedCallableProvenance() {
         let compilerMember = SymbolFlags.compilerDefinedMember
         #expect(compilerMember.rawValue == UInt64(1) << 38)

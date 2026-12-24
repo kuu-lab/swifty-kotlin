@@ -3,8 +3,23 @@ import Testing
 
 @Suite
 struct SequenceConversionVirtualCallTests {
-    @Test(arguments: ["toList", "toSet"])
-    func conversionNameDoesNotRewriteVirtualDispatch(name: String) {
+    enum CallShape: String, CaseIterable {
+        case toList, toSet, toMap, max, maxOrNull, minOrNull
+        case constrainOnce, flatten, shuffled, shuffledWithRandom
+        case map, filter, flatMap, flatMapIndexed
+
+        var name: String { self == .shuffledWithRandom ? "shuffled" : rawValue }
+
+        var takesArgument: Bool {
+            switch self {
+            case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed: true
+            default: false
+            }
+        }
+    }
+
+    @Test(arguments: CallShape.allCases)
+    func extensionNameDoesNotRewriteVirtualDispatch(shape: CallShape) {
         let interner = StringInterner()
         let arena = KIRArena()
         let module = KIRModule(files: [], arena: arena)
@@ -20,15 +35,18 @@ struct SequenceConversionVirtualCallTests {
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
         state.sequenceExprIDs.insert(receiver.rawValue)
+        let arguments = shape.takesArgument ? [arena.appendTemporary(type: nil)] : []
         var emitted = KIRLoweringEmitContext()
 
         #expect(!pass.rewriteVirtualCallInstruction(
-            symbol: nil, callee: interner.intern(name), receiver: receiver,
-            arguments: [], result: result, origCanThrow: true, origThrownResult: thrown,
+            symbol: nil, callee: interner.intern(shape.name), receiver: receiver,
+            arguments: arguments, result: result, origCanThrow: true, origThrownResult: thrown,
             context: context, state: &state, loweredBody: &emitted
         ))
         #expect(emitted.isEmpty)
         #expect(!state.listExprIDs.contains(result.rawValue))
         #expect(!state.setExprIDs.contains(result.rawValue))
+        #expect(!state.mapExprIDs.contains(result.rawValue))
+        #expect(!state.sequenceExprIDs.contains(result.rawValue))
     }
 }

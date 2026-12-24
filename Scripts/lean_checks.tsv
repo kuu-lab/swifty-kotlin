@@ -3,7 +3,7 @@
 # Scopes: ffi (representative FFI ABI smoke in PR gate + nightly), sema (domain regressions in nightly / LEAN_CHECK_SCOPE=all|sema)
 ffi	^CompilerCoreSemaTests\.LeanFFITests/
 sema	^CompilerBackendTests\.(GCRootFramePlannerTests|GCShadowFrameCodegenTests)/
-sema	^CompilerBackendTests\.BundledStdlibExecutionTests/localKClassCastNamesAcrossFiles
+sema	^CompilerBackendTests\.LocalKClassCastNameTests/localKClassCastNamesAcrossFiles
 sema	^CompilerBackendTests\.ChannelReceiveCallPlanTests/
 sema	^CompilerBackendTests\.CodegenBackendIncrementExpressionPositionTests/testOperatorCallPlanMatchesArgumentLayoutAndDispatch
 sema	^CompilerBackendTests\.CodegenPhaseTimingTests/reflectionUsesUpdatedSignaturesAndLegacyFallback
@@ -94,14 +94,12 @@ sema	^CompilerCoreFrontendTests\.AnnotationArgumentListLeanTests/
 sema	^CompilerCoreFrontendTests\.AnnotationHeadLeanTests/
 sema	^CompilerCoreFrontendTests\.AnnotationStringMetadataTests/
 sema	^CompilerCoreFrontendTests\.BacktickedIdentifierLeanTests/
-sema	^CompilerCoreFrontendTests\.BinaryOperatorLeanMigrationTests/
+sema	^CompilerCoreFrontendTests\.ASTExpressionParsingTests/
 sema	^CompilerCoreFrontendTests\.ClassBodyInitOrderTests/
 sema	^CompilerCoreFrontendTests\.EnumEntryFallbackTests/
-sema	^CompilerCoreFrontendTests\.ExpressionStartLeanMigrationTests/
 sema	^CompilerCoreFrontendTests\.FunctionAndLambdaParameterSyntaxTests/
 sema	^CompilerCoreFrontendTests\.FunctionTypeCallableReceiverLeanTests/
 sema	^CompilerCoreFrontendTests\.IncrementDecrementDesugaringTests/
-sema	^CompilerCoreFrontendTests\.IndexedAccessControlLeanMigrationTests/
 sema	^CompilerCoreFrontendTests\.IntegerLiteralASTTests/
 sema	^CompilerCoreFrontendTests\.JVMInlineBodyDeferralTests/
 sema	^CompilerCoreFrontendTests\.JVMJDKImportSelectionTests/
@@ -141,7 +139,7 @@ sema	^CompilerCoreKIRLoweringTests\.InlineTypeSubstitutionTests/
 sema	^CompilerCoreKIRLoweringTests\.IteratorBridgePlanTests/
 sema	^CompilerCoreKIRLoweringTests\.ObjectSuperConstructorLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.ReifiedCallTokenPlanKIRTests/
-sema	^CompilerCoreKIRLoweringTests\.(SequenceProvenanceFactsParityTests|CollectionRewriteStateTests)/
+sema	^CompilerCoreKIRLoweringTests\.(SequenceProvenanceFactsTests|CollectionRewriteStateTests)/
 sema	^CompilerCoreKIRLoweringTests\.BuildKIRRegressionTests/testBuildKIRKeepsCustomRangeToCallInIntRangeForLoop
 sema	^CompilerCoreKIRLoweringTests\.BuildKIRRegressionTests/testIndexedBuiltinCompoundOperationsEmitPlannedCalls
 sema	^CompilerCoreKIRLoweringTests\.CallableInvokeABILeanTests/

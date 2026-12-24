@@ -214,6 +214,15 @@ final class DataFlowSemaPhase: CompilerPhase {
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
                 )
+                if !ctx.options.emit.isJVM, !ctx.options.target.isWasm,
+                   !ctx.options.includeStdlib, ctx.options.stdlibLibraryPath == nil,
+                   !ctx.sourceManager.fileIDs().contains(where: {
+                       ctx.sourceManager.origin(of: $0) == .bundledStdlib
+                   }) {
+                    registerNativeBootstrapStringComparison(
+                        symbols: symbols, types: types, interner: ctx.interner
+                    )
+                }
             }
         }
         // Genuine primitive operators are compiler-owned even when a previously
@@ -263,7 +272,16 @@ final class DataFlowSemaPhase: CompilerPhase {
         let snapshot = ctx.stdlibSemaSnapshot.flatMap { $0.canRestoreSema(in: ast) ? $0 : nil }
         let reuseBundledHeaders = snapshot?.canRestoreHeaders(in: ast) == true
         let (sema, fileScopes, predeclaredEarlyHeaders) = if let snapshot {
-            snapshot.restoreSema(phase: self, ctx: ctx, ast: ast, reuseBundledHeaders: reuseBundledHeaders)
+            withSubPhaseTiming(
+                reuseBundledHeaders ? "snapshot.restoreHeaders" : "snapshot.restorePredeclared",
+                timer: ctx.phaseTimer
+            ) {
+                snapshot.restoreSema(phase: self, ctx: ctx, ast: ast, reuseBundledHeaders: reuseBundledHeaders)
+            }
+        } else if ctx.stdlibSemaSnapshot != nil {
+            withSubPhaseTiming("snapshot.rejectedNamespace", timer: ctx.phaseTimer) {
+                prepareModule(ctx: ctx, ast: ast)
+            }
         } else {
             prepareModule(ctx: ctx, ast: ast)
         }
@@ -292,7 +310,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
-        registerMissingCInteropPointerGetFallbacks(
+        registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
         // Validate before normalization erases projections in function aliases.
@@ -313,11 +331,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols,
             interner: ctx.interner,
             bundledIndex: bundledIndex
-        )
-        patchKTypeParameterUpperBoundsType(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner
         )
         initializeSourceBackedCloseableTypes(
             symbols: symbols,

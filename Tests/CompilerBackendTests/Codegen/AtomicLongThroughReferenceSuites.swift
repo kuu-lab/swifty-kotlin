@@ -203,6 +203,7 @@ struct AtomicLongArraySourceMigrationCodegenTests {
 
 @Suite
 struct AtomicReferenceAliasCastTests {
+    // Cached-stdlib execution is covered by caseAtomicNominalNullableLoad in bug_regressions.kt.
     @Test
     func nominalLoadPreservesNullableGenericRepresentation() throws {
         let source = """
@@ -233,16 +234,15 @@ struct AtomicReferenceAliasCastTests {
         }
         """
         let expected = "null\nnull\n7\nnull\nnull\nnull\nnull\nnull\nnull\ntrue\nfalse\n"
-        for useArtifact in [false, true] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "AtomicReferenceNominalLoad",
-                expected: expected,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "AtomicReferenceNominalLoad",
+            expected: expected,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
+    // Cached-stdlib execution is covered by caseAtomicDynamicStringReferenceIdentity in bug_regressions.kt.
     @Test
     func dynamicStringCASRequiresReferenceIdentity() throws {
         let source = """
@@ -267,16 +267,15 @@ struct AtomicReferenceAliasCastTests {
         }
         """
         let expected = "false\ntrue\ntrue\ntrue\ncorrect\nfalse\ntrue\ntrue\ntrue\ncorrect\n"
-        for useArtifact in [false, true] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "AtomicDynamicStringIdentity",
-                expected: expected,
-                allowDefaultStdlibLibrary: useArtifact
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "AtomicDynamicStringIdentity",
+            expected: expected,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
+    // Cached-stdlib execution is covered by caseAtomicArrayNamedStoreAt in bug_regressions.kt.
     @Test
     func canonicalAtomicArrayStoreAtUsesNewValueLabel() throws {
         let source = """
@@ -294,14 +293,12 @@ struct AtomicReferenceAliasCastTests {
             println(array.loadAt(0))
         }
         """
-        for useArtifact in [false, true] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "AtomicArrayNamedStoreAt",
-                expected: "true\nitem\nnull\n",
-                allowDefaultStdlibLibrary: useArtifact
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "AtomicArrayNamedStoreAt",
+            expected: "true\nitem\nnull\n",
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test

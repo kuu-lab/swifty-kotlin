@@ -9,7 +9,6 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID {
-        defer { markResolvedCloseableUse(request) }
         if request.calleeName == request.knownNames.async,
            isCoroutineScopeType(receiverType, sema: request.sema, interner: request.interner)
         {
@@ -110,8 +109,25 @@ extension CallTypeChecker {
             }
         }
         var memberArgumentCtx = request.ctx
+        var conditionalProbeErrors: [ExprID: Set<Diagnostic>] = [:]
         let argTypes = request.args.enumerated().map { index, arg -> TypeID in
             memberArgumentCtx.callArgumentExprBeingInferred = arg.expr
+            // Nested retries can remove earlier diagnostics, so use identity
+            // rather than their ordinal position to isolate this probe's errors.
+            let preProbeErrors: Set<Diagnostic>? = if case .ifExpr = request.ast.arena.expr(arg.expr) {
+                Set(request.sema.diagnostics.diagnostics.filter { $0.severity == .error })
+            } else {
+                nil
+            }
+            defer {
+                if let preProbeErrors {
+                    let errors = Set(request.sema.diagnostics.diagnostics.filter { $0.severity == .error })
+                        .subtracting(preProbeErrors)
+                    if !errors.isEmpty {
+                        conditionalProbeErrors[arg.expr] = errors
+                    }
+                }
+            }
             if let expected = nestedSAMExpectedTypes[index],
                samConstructorLambdaArgument(arg.expr, ctx: request.ctx) != nil {
                 let checkpoint = request.sema.diagnostics.checkpoint()
@@ -213,6 +229,16 @@ extension CallTypeChecker {
             } else {
                 lookupReceiverType = baseLookupReceiverType
             }
+        } else if case let .kClassType(classReference) = request.sema.types.kind(of: baseLookupReceiverType),
+                  let kClassSymbol = request.sema.types.kClassInterfaceSymbol
+        {
+            // Keep the structural class-literal type for lowering and use its
+            // declared KClass<T> view for member and extension resolution.
+            lookupReceiverType = request.sema.types.make(.classType(ClassType(
+                classSymbol: kClassSymbol,
+                args: [.invariant(classReference.argument)],
+                nullability: classReference.nullability
+            )))
         } else {
             lookupReceiverType = driver.helpers.actualImplementationType(
                 of: baseLookupReceiverType,
@@ -673,6 +699,7 @@ extension CallTypeChecker {
             request,
             candidates: candidates,
             argTypes: argTypes,
+            conditionalProbeErrors: conditionalProbeErrors,
             effectiveReceiverType: effectiveReceiverType,
             callableReferenceFunctionType: callableReferenceFunctionType,
             isClassNameReceiver: isClassNameReceiver,
