@@ -57,5 +57,27 @@ extension JVMBackendTests {
     }
 }
 
+extension JVMBackendTests {
+    @Test
+    func referenceArrayAsIterableUsesRepositoryStdlib() throws {
+        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsIterable")
+    }
 
+    @Test
+    func referenceArrayAsIterableRunsOfficialKotlinConsumer() throws {
+        try officialKotlinRuntimeRegression(name: "referenceArrayAsIterable")
+    }
+}
+
+extension JVMBackendTests {
+    @Test
+    func referenceArrayAsListUsesRepositoryStdlib() throws {
+        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsList")
+    }
+
+    @Test
+    func referenceArrayAsListRunsOfficialKotlinConsumer() throws {
+        try officialKotlinRuntimeRegression(name: "referenceArrayAsList")
+    }
+}
 #endif
