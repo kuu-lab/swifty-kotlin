@@ -153,7 +153,10 @@ extension CallTypeChecker {
                 ast: request.ast,
                 sema: request.sema
             )
-            if flatMapTransformHasKnownIncompatibleReturn(
+            if requiresDeclaredSequenceFlatMapValue(
+                calleeName: request.calleeName, argExpr: request.args[0].expr,
+                receiverType: receiverType, ctx: request.ctx
+            ) || flatMapTransformHasKnownIncompatibleReturn(
                 lambdaArgExpr: request.args[0].expr, returnType: lambdaBodyType,
                 ast: request.ast, sema: request.sema, interner: request.interner
             ) {
@@ -534,6 +537,35 @@ extension CallTypeChecker {
             return true
         }
         return receiverClassifier(sema: sema, interner: interner).isIterableLikeType(returnType)
+    }
+
+    /// Named typed Sequence transforms already carry parameter and result
+    /// constraints. Let real source declarations check applicability.
+    func requiresDeclaredSequenceFlatMapValue(
+        calleeName: InternedString, argExpr: ExprID, receiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        let sequenceFQName = [interner.intern("kotlin"), interner.intern("sequences"), interner.intern("Sequence")]
+        guard case .nameRef = ctx.ast.arena.expr(argExpr),
+              let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+              receiver.args.count == 1, owner.fqName == sequenceFQName,
+              let actual = sema.bindings.exprType(for: argExpr),
+              case let .functionType(transform) = sema.types.kind(of: sema.types.makeNonNullable(actual)),
+              resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName == sequenceFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: Array(sequenceFQName.dropLast()) + [calleeName]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiverType = signature.receiverType,
+                  resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == sequenceFQName,
+                  signature.parameterTypes.count == 1,
+                  case let .functionType(parameter) = sema.types.kind(of: signature.parameterTypes[0])
+            else { return false }
+            return resolveClassTypeSymbol(parameter.returnType, sema: sema)?.symbol.fqName == sequenceFQName
+        }
     }
 
     private func flatMapTransformElementType(

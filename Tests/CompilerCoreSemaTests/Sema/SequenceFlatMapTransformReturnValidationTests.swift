@@ -66,4 +66,42 @@ struct SequenceFlatMapTransformReturnValidationTests {
         }
         #expect(count == 7)
     }
+
+    @Test(arguments: [
+        "fun invalid(xs:Sequence<Int>, f:(String)->Sequence<Int>) = xs.flatMap(f)",
+        "fun invalid(xs:Sequence<Int>, f:(Int)->Sequence<Int>?) = xs.flatMap(f)",
+        "fun invalid(xs:Sequence<Int>, f:(String,Int)->Sequence<Int>) = xs.flatMapIndexed(f)",
+        "fun invalid(xs:Sequence<Int>, f:(Int,Int)->Sequence<Int>?) = xs.flatMapIndexed(f)",
+    ])
+    func namedSequenceTransformValueRequiresApplicableSignature(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func typedSequenceTransformValuesPreserveSourceAndLexicalSelection() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun Sequence<Int>.flatMap(f:(String)->Sequence<Int>):String = "own:" + f("abc").toList().size
+            fun Sequence<Int>.flatMapIndexed(f:(String,Int)->Sequence<Int>):String = "idx:" + f("abc",3).toList().size
+            fun a(xs:Sequence<Int>, f:(Int)->Sequence<Int>): Sequence<Int> = xs.flatMap(f)
+            fun b(xs:Sequence<Int>, f:(Int,Int)->Sequence<Int>): Sequence<Int> = xs.flatMapIndexed(f)
+            fun c(xs:Sequence<Int>, f:(String)->Sequence<Int>): String = xs.flatMap(f)
+            fun d(xs:Sequence<Int>, f:(String,Int)->Sequence<Int>): String = xs.flatMapIndexed(f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ["flatMap", "flatMapIndexed"].contains(ctx.interner.resolve(name))
+        }
+        var names: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(names.sorted() == [
+            "kotlin.sequences.flatMap", "kotlin.sequences.flatMapIndexed",
+            "probe.flatMap", "probe.flatMapIndexed",
+        ])
+    }
 }

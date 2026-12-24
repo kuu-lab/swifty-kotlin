@@ -133,7 +133,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         argExpr: args[0].expr, ast: ast, sema: sema
                     )
                     if isSequenceReceiver || receiverClassifier.isConcreteListLikeType(receiverType),
-                       checker.flatMapTransformHasKnownIncompatibleReturn(
+                       checker.requiresDeclaredSequenceFlatMapValue(
+                           calleeName: calleeName, argExpr: args[0].expr,
+                           receiverType: receiverType, ctx: ctx
+                       ) || checker.flatMapTransformHasKnownIncompatibleReturn(
                            lambdaArgExpr: args[0].expr, returnType: lambdaBodyType,
                            ast: ast, sema: sema, interner: interner
                        )
@@ -193,7 +196,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         argExpr: args[0].expr, ast: ast, sema: sema
                     )
                     if isSequenceReceiver,
-                       checker.flatMapTransformHasKnownIncompatibleReturn(
+                       checker.requiresDeclaredSequenceFlatMapValue(
+                           calleeName: calleeName, argExpr: args[0].expr,
+                           receiverType: receiverType, ctx: ctx
+                       ) || checker.flatMapTransformHasKnownIncompatibleReturn(
                            lambdaArgExpr: args[0].expr, returnType: lambdaBodyType,
                            ast: ast, sema: sema, interner: interner
                        )
