@@ -251,6 +251,52 @@ struct ArrayCallResolutionTests {
     }
 
     @Test
+    func exactTwoArgumentArrayExtensionUsesOrdinaryScope() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.copyOfRange(fromIndex: Int, toIndex: Int): IntArray = this
+            """,
+            """
+            package test.shadow
+            private fun IntArray.copyOfRange(fromIndex: Int, toIndex: Int): IntArray = this
+            fun positional(a: IntArray) = a.copyOfRange(0, 2)
+            fun named(a: IntArray) = a.copyOfRange(fromIndex = 0, toIndex = 2)
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let calls = memberCallExprIDs(named: "copyOfRange", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let sema = try #require(ctx.sema)
+        #expect(calls.count == 2)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(selected.fqName == ["test", "shadow", "copyOfRange"].map(ctx.interner.intern))
+        }
+    }
+
+    @Test
+    func equallyRankedTwoArgumentArrayExtensionsStayAmbiguous() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.copyOfRange(fromIndex: Int, toIndex: Int): IntArray = this
+            """,
+            """
+            package alternatives
+            fun IntArray.copyOfRange(fromIndex: Int, toIndex: Int): IntArray = this
+            """,
+            """
+            package test.shadow
+            import alternatives.copyOfRange
+            import kotlin.collections.copyOfRange
+            fun sameTier(a: IntArray) = a.copyOfRange(fromIndex = 0, toIndex = 2)
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+    }
+
+    @Test
     func suspendMismatchKeepsTheStandardLibraryCandidate() throws {
         _ = try arrayCandidateContext(
             """
@@ -318,6 +364,36 @@ private enum TestFailure: Error {
 }
 @Suite
 struct ArrayDeclaredCandidateTests {
+    @Test(arguments: [false, true])
+    func primitiveLastUsesOrdinaryExtensionScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.last(): Int = 1
+        fun IntArray.lastOrNull(predicate: (Int) -> Boolean): Int? = null
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray): Int = values.last()
+            fun safe(values: IntArray?): Int? = values?.lastOrNull(predicate = { it > 0 })
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["last", "lastOrNull"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+
     @Test(arguments: [false, true])
     func primitiveFirstUsesOrdinaryExtensionScope(useLocal: Bool) throws {
         let declarations = """

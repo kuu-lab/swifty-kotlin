@@ -57,26 +57,6 @@ public inline fun <K, V> Map<K, V>.none(predicate: (Map.Entry<K, V>) -> Boolean)
     return true
 }
 
-public inline fun <K, V, R : Any> Map<out K, V>.firstNotNullOf(
-    transform: (Map.Entry<K, V>) -> R?
-): R {
-    for (entry in this.entries) {
-        val result = transform(entry)
-        if (result != null) return result
-    }
-    throw NoSuchElementException("No element of the map was transformed to a non-null value.")
-}
-
-public inline fun <K, V, R : Any> Map<out K, V>.firstNotNullOfOrNull(
-    transform: (Map.Entry<K, V>) -> R?
-): R? {
-    for (entry in this.entries) {
-        val result = transform(entry)
-        if (result != null) return result
-    }
-    return null
-}
-
 public inline fun <K, V, R> Map<K, V>.map(transform: (Map.Entry<K, V>) -> R): List<R> {
     val result = mutableListOf<R>()
     for (entry in this.entries) {

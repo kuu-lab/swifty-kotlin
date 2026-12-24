@@ -1,5 +1,6 @@
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -552,6 +553,93 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func wasiRealtimeReturnsAnInstantWithNormalizedEpochComponents() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        func exported(_ name: String, callee: String, receiver: Bool = false, more: [KIRExprID] = []) -> KIRDeclID {
+            let symbol = SymbolID(rawValue: 100 + Int32(arena.declarations.count))
+            let input = SymbolID(rawValue: 200 + symbol.rawValue)
+            let params = receiver ? [KIRParameter(symbol: input, type: TypeID(rawValue: 0))] : []
+            let result = arena.appendExpr(.unit)
+            let args = (receiver ? [arena.appendExpr(.symbolRef(input))] : []) + more
+            let body: [KIRInstruction] = [
+                .call(callee: interner.intern(callee), arguments: args, result: result, canThrow: false),
+                .returnValue(result),
+            ]
+            return arena.appendDecl(.function(makeFunction(symbol: symbol, name: name, params: params, body: body)))
+        }
+        let instant = WasmRuntimeHelpers.stableNominalTypeID("kotlin.time.Instant")
+        let token = arena.appendExpr(.intLiteral(Int64(bitPattern: UInt64(instant) << 9 | 6)))
+        let functions = [
+            exported("systemNow", callee: "kk_clock_system_now"),
+            exported("seconds", callee: "kk_instant_epoch_seconds", receiver: true),
+            exported("nanos", callee: "kk_instant_nano_of_second", receiver: true),
+            exported("isInstant", callee: "kk_op_is", receiver: true, more: [token]),
+            exported("monotonic", callee: "__kk_time_mark_now_reading_nanos"),
+        ]
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: functions)], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let runner = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        const binary = fs.readFileSync(process.argv[2]);
+        const wasi = new WASI({ version: "preview1", args: [], env: {} });
+        const { instance: live } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: wasi.wasiImport });
+        wasi.initialize(live);
+        const before = BigInt(Date.now()) - 60000n;
+        const h = live.exports.systemNow();
+        const now = live.exports.seconds(h) * 1000n + live.exports.nanos(h) / 1000000n;
+        const after = BigInt(Date.now()) + 60000n;
+        console.log(live.exports.isInstant(h) === 1n && now >= before && now <= after);
+        console.log(live.exports.nanos(h) >= 0n && live.exports.nanos(h) < 1000000000n);
+        const imports = WebAssembly.Module.imports(new WebAssembly.Module(binary));
+        console.log(imports.filter(i => i.name === "clock_time_get").length === 1);
+
+        let memory, current = 0n, failing = false;
+        const ids = [];
+        const { instance: fixed } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: {
+          ...wasi.wasiImport, clock_time_get(id, precision, ptr) {
+            if (precision !== 1n || ptr % 8 !== 0) throw new Error("clock contract");
+            ids.push(id);
+            if (failing) return 1;
+            new DataView(memory.buffer).setBigUint64(ptr, current, true);
+            return 0;
+          },
+        }});
+        memory = fixed.exports.memory;
+        for (const value of [0n, 999999999n, 1000000000n, 0xffffffffffffffffn]) {
+          current = value;
+          const instant = fixed.exports.systemNow();
+          console.log(fixed.exports.seconds(instant) === value / 1000000000n &&
+                      fixed.exports.nanos(instant) === value % 1000000000n);
+        }
+        console.log(fixed.exports.monotonic() === 0x7fffffffffffffffn);
+        failing = true;
+        try { fixed.exports.systemNow(); console.log("missed failure"); }
+        catch (error) { console.log(error instanceof WebAssembly.RuntimeError); }
+        console.log(ids.join(",") === "0,0,0,0,1,0");
+        """
+        let output = try runUnderNode(wasm.bytes, script: runner)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == String(repeating: "true\n", count: 10))
+
+        let js = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmJS, diagnostics: nil
+        )
+        #expect(Set(js.stubbedCallees) == [
+            "kk_clock_system_now", "kk_instant_epoch_seconds",
+            "kk_instant_nano_of_second", "__kk_time_mark_now_reading_nanos",
+        ])
+        #expect(!String(decoding: js.bytes, as: UTF8.self).contains("clock_time_get"))
+    }
+
+    @Test
     func runsSourceUppercaseHelperUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -832,6 +920,53 @@ struct WasmCodegenTests {
         let run = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
         #expect(run.status == 0)
         #expect(run.stdout == "hello\n")
+    }
+
+    @Test
+    func handlesNullableEnumItableRegistrationFromKotlinSource() throws {
+        let source = """
+        enum class Entry { ZERO, ONE }
+        fun none(): Entry? = null
+        fun typed(): Entry = Entry.ONE
+
+        fun main(): Int {
+            var observed = 0
+            if (none() === null) observed += 1
+            if (typed().ordinal == 1) observed += 2
+            return observed
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wasm-enum-singletons-\(UUID().uuidString)").path
+            let wasmPath = output + ".wasm"
+            defer { try? FileManager.default.removeItem(atPath: wasmPath) }
+            let options = CompilerOptions(
+                moduleName: "WasmEnumSingletons", inputs: [input], outputPath: output,
+                emit: .executable, target: .wasmWASI, includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
+            let context = CompilationContext(
+                options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            try runToLowering(context)
+            try CodegenPhase().run(context)
+            try #require(!context.diagnostics.hasError)
+            let wasm = try Data(contentsOf: URL(fileURLWithPath: wasmPath))
+            let script = """
+            import { WASI } from "node:wasi";
+            import fs from "node:fs";
+            const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            console.log(instance.exports.main().toString());
+            """
+            if let run = try runUnderNode(Array(wasm), script: script) {
+                #expect(run.status == 0, Comment(rawValue: run.stderr))
+                #expect(run.stdout == "3\n")
+            }
+        }
     }
 
     @Test

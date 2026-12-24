@@ -202,7 +202,7 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
-    func testUnsignedArrayPredicateEndpointsShareNativeAndConsumerDeclarationsOnly() throws {
+    func testUnsignedArrayInlineEndpointsShareNativeAndConsumerDeclarationsOnly() throws {
         let path = "kotlin/collections/UnsignedArrayInlineEndpoints.kt.tmpl"
         let manifest = try JVMStdlibCatalog.manifest()
         let declaration = try #require(manifest.declarations.first { $0.path == path })
@@ -221,7 +221,8 @@ struct BundledStdlibTemplateTests {
             for name in ["first", "firstOrNull", "last", "lastOrNull"] {
                 let prefix = "@kotlin.internal.InlineOnly\npublic inline fun \(type)Array.\(name)("
                 #expect(text.components(separatedBy: prefix + "predicate:").count == 2)
-                #expect(!text.contains(prefix + ")"))
+                let scalarCount = (name == "first" || name == "last") ? 2 : 1
+                #expect(text.components(separatedBy: prefix + ")").count == scalarCount)
             }
         }
     }
