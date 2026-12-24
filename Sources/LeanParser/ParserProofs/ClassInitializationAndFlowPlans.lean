@@ -1,4 +1,11 @@
 import Init.Data.Array.Lemmas
+import Init.Data.Float.Float32
+import Init.Data.UInt.Bitwise
+import Std.Data.HashMap.Lemmas
+
+section
+
+/- Original module: ClassInitializationPlans. -/
 
 /-! Source order and companion initialization plans for class construction. -/
 
@@ -210,4 +217,118 @@ theorem plan_empty (any : Nat) : plan #[] any = [] := by
   simp at marked
 
 end ParserProofs.SupertypeCompanionInit
+end
+
+end
+
+section
+
+/- Original module: KIRDefaultFieldInitializer. -/
+
+namespace ParserProofs.KIRDefaultFieldInitializer
+
+inductive FieldKind where
+  | other | unit | reference | boolean | char | signedInteger | unsignedInteger | float | double
+  deriving DecidableEq
+
+inductive Nullability where
+  | nonNull | nullable | platform
+  deriving DecidableEq
+
+inductive LiteralKind where
+  | other | null | boolean | char | signedInteger | unsignedInteger | float | double
+  deriving DecidableEq
+
+def isDefaultValue (field : FieldKind) (nullability : Nullability)
+    (literal : LiteralKind) (bits : UInt64) : Bool :=
+  match literal with
+  | .null => field != .other && (nullability == .nullable || (field == .unit && nullability == .platform))
+  | _ =>
+    if nullability != .nonNull then false else
+      match field, literal with
+      | .boolean, .boolean | .char, .char | .signedInteger, .signedInteger
+      | .unsignedInteger, .signedInteger | .unsignedInteger, .unsignedInteger
+      | .double, .double => bits == 0
+      | .float, .float | .float, .double => (Float.ofBits bits).toFloat32.toBits == 0
+      | .double, .float => (Float.ofBits bits).toFloat32.toFloat.toBits == 0
+      | _, _ => false
+
+theorem platformNullOnlyForUnit (field : FieldKind) (bits : UInt64) :
+    isDefaultValue field .platform .null bits = (field == .unit) := by
+  cases field <;> rfl
+
+theorem nullableFieldsOnlyOmitNull (field : FieldKind) (literal : LiteralKind) (bits : UInt64) :
+    isDefaultValue field .nullable literal bits = (field != .other && literal == .null) := by
+  cases field <;> cases literal <;> rfl
+
+theorem nonNullNeverOmitsNull (field : FieldKind) (bits : UInt64) :
+    isDefaultValue field .nonNull .null bits = false := by
+  cases field <;> rfl
+
+theorem doubleLiteralOmittedForDoubleExactlyWhenPositiveZero (bits : UInt64) :
+    isDefaultValue .double .nonNull .double bits = (bits == 0) := rfl
+
+end ParserProofs.KIRDefaultFieldInitializer
+
+end
+
+section
+
+/- Original module: InitializationFlow. -/
+
+namespace ParserProofs.InitializationFlow
+
+open Std
+
+abbrev Fields := HashMap UInt64 UInt64
+
+structure State where
+  possible : Fields
+  definite : Fields
+
+abbrev Paths := HashMap UInt64 State
+
+private def possibleMask (left right : UInt64) : UInt64 := left ||| right
+private def definiteMask (left right : UInt64) : UInt64 := left &&& right
+
+theorem possibleMask_bit (left right : UInt64) (bit : Nat) :
+    (possibleMask left right).toBitVec.getLsbD bit =
+      (left.toBitVec.getLsbD bit || right.toBitVec.getLsbD bit) := by
+  simp [possibleMask]
+
+theorem definiteMask_bit (left right : UInt64) (bit : Nat) :
+    (definiteMask left right).toBitVec.getLsbD bit =
+      (left.toBitVec.getLsbD bit && right.toBitVec.getLsbD bit) := by
+  simp [definiteMask]
+
+def joinPossible (left right : Fields) : Fields :=
+  right.fold (init := left) fun fields block mask =>
+    fields.insert block (possibleMask (fields.getD block 0) mask)
+
+private def joinDefinite (left right : Fields) : Fields :=
+  left.fold (init := ∅) fun fields block mask =>
+    let both := definiteMask mask (right.getD block 0)
+    if both == 0 then fields else fields.insert block both
+
+def join (left right : State) : State :=
+  ⟨joinPossible left.possible right.possible, joinDefinite left.definite right.definite⟩
+
+def joinAt (paths : Paths) (exit : UInt64) (incoming : State) : State :=
+  (paths[exit]?).elim incoming (fun existing => join existing incoming)
+
+theorem joinAt_unreachable {paths : Paths} {exit : UInt64} (incoming : State)
+    (h : paths[exit]? = none) : joinAt paths exit incoming = incoming := by
+  simp [joinAt, h]
+
+theorem joinAt_reachable {paths : Paths} {exit : UInt64} (existing incoming : State)
+    (h : paths[exit]? = some existing) : joinAt paths exit incoming = join existing incoming := by
+  simp [joinAt, h]
+
+theorem joinAt_other_exit (paths : Paths) (existing incoming : State) {exit other : UInt64}
+    (distinct : other ≠ exit) :
+    joinAt (paths.insert other existing) exit incoming = joinAt paths exit incoming := by
+  simp [joinAt, HashMap.getElem?_insert, distinct]
+
+end ParserProofs.InitializationFlow
+
 end
