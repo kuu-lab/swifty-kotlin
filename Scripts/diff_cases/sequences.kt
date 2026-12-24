@@ -2762,6 +2762,8 @@ private fun caseFixtureSequencesTerminalAndCollectionOperations() {
 }
 
 fun main() {
+    println("[checked_sequence_materializers]")
+    caseCheckedSequenceMaterializers()
     println("[sequences_terminal_and_collection_operations]")
     caseFixtureSequencesTerminalAndCollectionOperations()
     println("[migrated_sequence_builder_rewrite]")
@@ -3333,4 +3335,28 @@ private fun caseSequenceMapTakeLazy() {
         .toList()
     println(result)
     println(edgeSequenceMapTakeLazyCounter)
+}
+
+private class MaterializationFailureSequence : Sequence<Pair<Int, Int>> {
+    var advances = 0
+    override fun iterator(): Iterator<Pair<Int, Int>> = object : Iterator<Pair<Int, Int>> {
+        override fun hasNext(): Boolean = true
+        override fun next(): Pair<Int, Int> {
+            advances++
+            if (advances > 1) throw IllegalStateException("sequence materialization")
+            return Pair(7, 9)
+        }
+    }
+}
+
+private fun caseCheckedSequenceMaterializers() {
+    val list = MaterializationFailureSequence()
+    try { println(list.toMutableList()) } catch (e: IllegalStateException) { println(e.message) }
+    println(list.advances)
+    val unzip = MaterializationFailureSequence()
+    try { println(unzip.unzip()) } catch (e: IllegalStateException) { println(e.message) }
+    println(unzip.advances)
+    val copy = sequenceOf(Pair(7, 9), Pair(8, 10)).toMutableList()
+    println(copy.joinToString())
+    println(sequenceOf(Pair(7, 9), Pair(8, 10)).unzip())
 }

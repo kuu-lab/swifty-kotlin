@@ -64,6 +64,8 @@ extension CallLowerer {
         "__kk_regex_replace_lambda",
         "__kk_sequence_builder_yieldAll_checked",
         "kk_sequence_elementAt",
+        "kk_sequence_toMutableList",
+        "kk_sequence_unzip",
         "kk_iterable_iterator",
         // KUU-1404: channel send/receive surface terminal status
         // (closed/cancelled) through the outThrown channel as Kotlin
