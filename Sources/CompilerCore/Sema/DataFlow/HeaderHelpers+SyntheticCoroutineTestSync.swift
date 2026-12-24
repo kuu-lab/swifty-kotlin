@@ -116,12 +116,19 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(mutexType, for: mutexSymbol)
 
         let mutexMembers = coroutineMemberRows(of: mutexSymbol, type: mutexType, symbols: symbols, interner: interner)
-        mutexMembers.fn("lock", "kk_mutex_lock", ret: types.unitType, isSuspend: true)
-
-        mutexMembers.fn("lock", "__kk_mutex_lock_owner", [(name: "owner", type: types.nullableAnyType)], ret: types.unitType, isSuspend: true)
-        mutexMembers.fn("unlock", "kk_mutex_unlock", ret: types.unitType)
-
-        mutexMembers.fn("unlock", "__kk_mutex_unlock_owner", [(name: "owner", type: types.nullableAnyType)], ret: types.unitType)
+        let mutexFQName = syncPkg + [interner.intern("Mutex")]
+        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 0) {
+            mutexMembers.fn("lock", "kk_mutex_lock", ret: types.unitType, isSuspend: true)
+        }
+        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 1) {
+            mutexMembers.fn("lock", "__kk_mutex_lock_owner", [(name: "owner", type: types.nullableAnyType)], ret: types.unitType, isSuspend: true)
+        }
+        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 0) {
+            mutexMembers.fn("unlock", "kk_mutex_unlock", ret: types.unitType)
+        }
+        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 1) {
+            mutexMembers.fn("unlock", "__kk_mutex_unlock_owner", [(name: "owner", type: types.nullableAnyType)], ret: types.unitType)
+        }
 
         let semaphoreSymbol = ensureInterfaceSymbol(
             named: "Semaphore",
@@ -137,8 +144,13 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(semaphoreType, for: semaphoreSymbol)
 
         let semaphoreMembers = coroutineMemberRows(of: semaphoreSymbol, type: semaphoreType, symbols: symbols, interner: interner)
-        semaphoreMembers.fn("acquire", "kk_semaphore_acquire", ret: types.unitType, isSuspend: true)
-        semaphoreMembers.fn("release", "kk_semaphore_release", ret: types.unitType)
+        let semaphoreFQName = syncPkg + [interner.intern("Semaphore")]
+        if !context.bundledIndex.contains(ownerFQName: semaphoreFQName, name: interner.intern("acquire"), arity: 0) {
+            semaphoreMembers.fn("acquire", "kk_semaphore_acquire", ret: types.unitType, isSuspend: true)
+        }
+        if !context.bundledIndex.contains(ownerFQName: semaphoreFQName, name: interner.intern("release"), arity: 0) {
+            semaphoreMembers.fn("release", "kk_semaphore_release", ret: types.unitType)
+        }
 
     }
 }

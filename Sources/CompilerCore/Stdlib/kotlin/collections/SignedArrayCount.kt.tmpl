@@ -1,0 +1,7 @@
+//@ file SignedArrayCount Byte Short Int Long Float Double Boolean Char
+//@ header
+package kotlin.collections
+
+//@ body
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.count(): Int = this.size
