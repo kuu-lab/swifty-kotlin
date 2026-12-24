@@ -6,6 +6,7 @@ value class Result<out T>(val value: Any?) {
     fun getOrThrow(): T { kotlin.throwOnFailure(value); return value as T }
     fun getOrNull(): T? = if (value is Failure) null else value as T?
     fun getOrDefault(defaultValue: @UnsafeVariance T): T = if (isSuccess) getOrThrow() else defaultValue
+    @Deprecated("Binary compatibility bridge; use kotlin.getOrElse", level = DeprecationLevel.HIDDEN)
     inline fun getOrElse(failureTransform: (Throwable) -> @UnsafeVariance T): T {
         val exception = exceptionOrNull()
         return if (exception == null) getOrThrow() else failureTransform(exception)
@@ -13,6 +14,7 @@ value class Result<out T>(val value: Any?) {
     fun exceptionOrNull(): Throwable? = if (value is Failure) value.exception else null
     inline fun <R> map(transform: (T) -> R): Result<R> =
         if (isSuccess) Result.success(transform(getOrThrow())) else this as Result<R>
+    @Deprecated("Binary compatibility bridge; use kotlin.mapCatching", level = DeprecationLevel.HIDDEN)
     inline fun <R> mapCatching(transform: (T) -> R): Result<R> =
         if (isSuccess) runCatching { transform(getOrThrow()) } else this as Result<R>
     inline fun <R> fold(onSuccess: (T) -> R, onFailure: (Throwable) -> R): R {
@@ -28,10 +30,12 @@ value class Result<out T>(val value: Any?) {
         if (exception != null) action(exception)
         return this
     }
+    @Deprecated("Binary compatibility bridge; use kotlin.recover", level = DeprecationLevel.HIDDEN)
     inline fun <R> recover(transform: (Throwable) -> R): Result<R> {
         val exception = exceptionOrNull()
         return if (exception == null) this as Result<R> else Result.success(transform(exception))
     }
+    @Deprecated("Binary compatibility bridge; use kotlin.recoverCatching", level = DeprecationLevel.HIDDEN)
     inline fun <R> recoverCatching(transform: (Throwable) -> R): Result<R> {
         val exception = exceptionOrNull()
         return if (exception == null) this as Result<R> else runCatching { transform(exception) }

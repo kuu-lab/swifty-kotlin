@@ -6,6 +6,64 @@ import Testing
 
 @Suite
 struct ArrayCallResolutionTests {
+    @Test func rightReductionBindsConcreteArrayCallbackParameters() throws {
+        let ctx = try semaContext(from: """
+        fun concrete(values: Array<Double>): Double =
+            values.reduceRight { value, accumulator -> value - accumulator }
+
+        fun widened(values: Array<Int>): Any =
+            values.reduceRight { value: Int, accumulator: Any ->
+                if (value == 2) accumulator else "wide"
+            }
+
+        fun nullable(values: Array<Double?>): Double? =
+            values.reduceRight { value, accumulator ->
+                if (value == null) accumulator else value - (accumulator ?: 0.0)
+            }
+
+        fun primitive(values: DoubleArray): Double =
+            values.reduceRight { value, accumulator -> value - accumulator }
+
+        fun indexed(values: DoubleArray): Double =
+            values.foldIndexed(0.5) { index, accumulator, value -> value - accumulator + index }
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let double = sema.types.doubleType
+        let int = sema.types.intType
+        let nullableDouble = sema.types.makeNullable(double)
+        let expected: [[TypeID]] = [
+            [double, double],
+            [int, sema.types.anyType],
+            [nullableDouble, nullableDouble],
+            [double, double],
+            [int, double, double],
+        ]
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> (ExprID, InternedString, ExprID)? in
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .memberCall(_, name, _, args, _) = expr,
+                  name == names.reduceRight || name == names.foldIndexed,
+                  let last = args.last
+            else { return nil }
+            return (id, name, last.expr)
+        }
+        try #require(calls.count == expected.count)
+        for ((call, name, lambda), params) in zip(calls, expected) {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName == [names.kotlin, names.collections, name])
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            let lambdaType = try #require(sema.bindings.exprType(for: lambda))
+            guard case let .functionType(function) = sema.types.kind(of: lambdaType) else {
+                Issue.record("Expected array reduction to bind a Kotlin callback")
+                continue
+            }
+            #expect(function.params == params)
+        }
+    }
+
     @Test(arguments: [
         "class IntArray(val label: String)",
         "class LocalArray(val label: String)\ntypealias IntArray = LocalArray",
@@ -480,5 +538,170 @@ struct ArrayCallResolutionTests {
 
 private enum TestFailure: Error {
     case missingCall
+}
+@Suite
+struct ArrayDeclaredCandidateTests {
+    @Test(arguments: [false, true])
+    func primitiveLastUsesOrdinaryExtensionScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.last(): Int = 1
+        fun IntArray.lastOrNull(predicate: (Int) -> Boolean): Int? = null
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray): Int = values.last()
+            fun safe(values: IntArray?): Int? = values?.lastOrNull(predicate = { it > 0 })
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["last", "lastOrNull"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func primitiveFirstUsesOrdinaryExtensionScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.first(): Int = 1
+        fun IntArray.firstOrNull(predicate: (Int) -> Boolean): Int? = null
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun direct(values: IntArray): Int = values.first()
+            fun safe(values: IntArray?): Int? = values?.firstOrNull(predicate = { it > 0 })
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["first", "firstOrNull"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func primitiveSearchUsesOrdinaryExtensionScope(useLocal: Bool) throws {
+        let local = useLocal ? """
+        private fun IntArray.find(predicate: (Int) -> Boolean): Int? = null
+        private fun IntArray.findLast(predicate: (Int) -> Boolean): Int? = null
+        """ : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.find(predicate: (Int) -> Boolean): Int? = null
+            fun IntArray.findLast(predicate: (Int) -> Boolean): Int? = null
+            """,
+            """
+            package witness
+            \(local)
+            fun forward(value: IntArray): Int? = value.find { it > 0 }
+            fun backward(value: IntArray?): Int? = value?.findLast(predicate = { it > 0 })
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for searchName in ["find", "findLast"] {
+            let name = ctx.interner.intern(searchName)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [searchName]).map(ctx.interner.intern)])
+        }
+    }
+
+    @Test
+    func resolvesSharedAndPrimitiveOnlyOperationsToExactArrayOverloads() throws {
+        let context = try semaContext(from: """
+            fun copyGeneric(values: Array<String>): Array<String?> = values.copyOf(3)
+            fun copyPrimitive(values: IntArray): IntArray = values.copyOf(3)
+            fun joinPrimitive(values: IntArray): String = values.joinToString(transform = { it.toString() })
+            fun window(values: IntArray): IntArray = values.copyOfRange(0, 1)
+            fun foldPrimitive(values: DoubleArray): Double = values.fold(0.5) { acc, next -> acc + next }
+            """, includeStdlib: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let keys = ["copyOf", "joinToString", "copyOfRange", "fold"]
+        var actual: [String: [String]] = [:]
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, name, _, _, range) = expr,
+                  context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let spelling = context.interner.resolve(name)
+            guard keys.contains(spelling) else { continue }
+            let call = ExprID(rawValue: Int32(index))
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let declaration = try #require(sema.symbols.symbol(callee))
+            let receiver = try #require(sema.symbols.functionSignature(for: callee)?.receiverType)
+            guard case let .classType(type) = sema.types.kind(of: sema.types.makeNonNullable(receiver)),
+                  let nominal = sema.symbols.symbol(type.classSymbol) else {
+                Issue.record("The chosen declaration lost its array receiver")
+                continue
+            }
+            #expect(declaration.fqName.map(context.interner.resolve) == ["kotlin", "collections", spelling])
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            actual[spelling, default: []].append(context.interner.resolve(nominal.name))
+        }
+        #expect(actual["copyOf"]?.sorted() == ["Array", "IntArray"])
+        #expect(actual["copyOfRange"] == ["IntArray"])
+        #expect(actual["joinToString"] == ["IntArray"])
+        #expect(actual["fold"] == ["DoubleArray"])
+    }
+}
+
+extension ArrayDeclaredCandidateTests {
+    @Test(arguments: [false, true])
+    func primitiveQuantifiersUseOrdinaryExtensionScope(useLocal: Bool) throws {
+        let declarations = """
+        fun IntArray.any(): Boolean = true
+        fun IntArray.all(predicate: (Int) -> Boolean): Boolean = true
+        fun IntArray.none(predicate: (Int) -> Boolean): Boolean = false
+        fun IntArray.count(predicate: (Int) -> Boolean): Int = 0
+        """
+        let local = useLocal ? declarations : ""
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            \(declarations)
+            """,
+            """
+            package witness
+            \(local)
+            fun nonempty(values: IntArray?): Boolean? = values?.any()
+            fun every(values: IntArray): Boolean = values.all { it > 0 }
+            fun empty(values: IntArray): Boolean = values.none(predicate = { it < 0 })
+            fun tally(values: IntArray): Int = values.count { it > 0 }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = useLocal ? ["witness"] : ["kotlin", "collections"]
+        for member in ["any", "all", "none", "count"] {
+            let name = ctx.interner.intern(member)
+            let selected = sema.bindings.callBindings.values.compactMap {
+                sema.symbols.symbol($0.chosenCallee)
+            }.filter { $0.name == name }
+            #expect(selected.map(\.fqName) == [(prefix + [member]).map(ctx.interner.intern)])
+        }
+    }
 }
 #endif
