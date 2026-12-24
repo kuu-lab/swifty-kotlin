@@ -510,6 +510,7 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "__kk_ktypeprojection_star": 0,
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
@@ -1495,8 +1496,18 @@ enum WasmRuntimeHelpers {
         case "__kk_ktype_create":
             extraLocals = 1
             emitKTypeCreateBody(&code, ctx: ctx)
+        case "__kk_ktypeprojection_star":
+            extraLocals = 1
+            emitKTypeProjectionStarBody(&code, ctx: ctx)
         case "__kk_ktypeprojection_create":
             extraLocals = 1
+            code.localGet(1)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            emitHelperCall(&code, ctx: ctx, "__kk_ktypeprojection_star", 0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitSmallBoxBody(
                 &code, ctx: ctx, typeID: L.ktypeProjectionTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
