@@ -1,3 +1,7 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: Keep exact JVM source for separately compiled ABI consumer tests.
+// DIFF_JVM_RUNTIME_PARITY: class
+
 import kotlin.coroutines.*
 
 inline fun forwarded(init: (Int) -> Int): IntArray = IntArray(2) { init(it) }

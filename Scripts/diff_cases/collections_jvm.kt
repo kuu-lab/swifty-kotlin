@@ -1092,6 +1092,26 @@ private fun case_map_scalar_quantifiers() {
     val populated: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
     println("${empty.any()}:${empty.none()}")
     println("${populated.any()}:${populated.none()}")
+
+    val visited = mutableListOf<Number>()
+    println(populated.any { visited.add(it.key); it.value == null })
+    println(visited)
+    visited.clear()
+    println(populated.all { visited.add(it.key); it.value != null })
+    println(visited)
+    visited.clear()
+    println(populated.none { visited.add(it.key); it.key == 8 })
+    println(visited)
+
+    println(empty.any { error("unexpected callback") })
+    println(empty.all { error("unexpected callback") })
+    println(empty.none { error("unexpected callback") })
+    println(mapPredicateQuantifierNonlocalReturn(populated))
+}
+
+private fun mapPredicateQuantifierNonlocalReturn(map: Map<out Number, String?>): String {
+    map.any { if (it.value == null) return "nonlocal:${it.key}"; false }
+    return "unreached"
 }
 
 private fun caseMapOperatorShadowing() {

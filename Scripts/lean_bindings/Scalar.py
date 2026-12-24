@@ -83,6 +83,12 @@ LEGACY_SCALAR_EXPORTS = {
         ("dispatch", "UInt8"),
         "int32_t", "-1",
     ),
+    "ParserProofs.Runtime.CallableConflictFFI.run": (
+        "kswiftk_lean_parser_callable_conflict_comparison",
+        (("incoming", "UInt8"), ("existing", "UInt8"), ("context", "UInt8")),
+        ("comparison", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
     "ParserProofs.Runtime.LSPReferenceSymbol.run": (
         "kswiftk_lean_lsp_reference_symbol",
         (("identifier", "UInt8"), ("call", "UInt8"), ("callableTarget", "UInt8"), ("callableValue", "UInt8")),
