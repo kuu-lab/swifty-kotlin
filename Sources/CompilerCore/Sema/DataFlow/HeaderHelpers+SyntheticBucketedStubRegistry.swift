@@ -84,7 +84,13 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Exception") { phase, symbols, types, interner, context in
-            phase.registerSyntheticExceptionStubs(symbols: symbols, types: types, interner: interner, kotlinPkg: context.kotlinPkg)
+            phase.registerSyntheticExceptionStubs(
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                kotlinPkg: context.kotlinPkg,
+                nativeSourceIndex: context.nativeSourceIndex
+            )
         },
         SyntheticDelegateStubRegistryEntry(name: "Duration") { phase, symbols, types, interner, _ in
             phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)

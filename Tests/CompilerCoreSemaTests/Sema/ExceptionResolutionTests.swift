@@ -366,3 +366,53 @@ struct KotlinTestAnnotationTests {
         )
     }
 }
+
+@Suite
+struct NegativeArraySizeExceptionConstructorSourceTests {
+    enum Mode: CaseIterable {
+        case bare, source, artifact
+    }
+
+    @Test(arguments: Mode.allCases)
+    func constructorsHaveOneOwnerAndRetainTheirPublicShape(mode: Mode) throws {
+        if mode == .artifact { TestStdlibCache.shared.prepare() }
+        let ctx = try semaContext(
+            from: """
+            fun empty(): NegativeArraySizeException = NegativeArraySizeException()
+            fun text(): NegativeArraySizeException = NegativeArraySizeException("message")
+            fun nullable(): NegativeArraySizeException = NegativeArraySizeException(null)
+            """,
+            emit: mode == .artifact ? .executable : .kirDump,
+            includeStdlib: mode != .bare,
+            allowDefaultStdlibLibrary: mode == .artifact
+        )
+        #expect((ctx.options.stdlibLibraryPath != nil) == (mode == .artifact))
+        let sema = try #require(ctx.sema)
+        let owner = try #require(ctx.symbol("kotlin.NegativeArraySizeException"))
+        let base = try #require(ctx.symbol("kotlin.RuntimeException"))
+        #expect(sema.symbols.symbol(owner)?.flags.contains(.openType) == true)
+        #expect(sema.symbols.directSupertypes(for: owner).contains(base))
+        let constructors = sema.symbols.lookupAll(
+            fqName: ["kotlin", "NegativeArraySizeException", "<init>"].map(ctx.interner.intern)
+        ).filter { sema.symbols.symbol($0)?.kind == .constructor }
+        #expect(constructors.count == 2)
+        var parameterShapes: Set<[TypeID]> = []
+        for constructor in constructors {
+            let signature = try #require(sema.symbols.functionSignature(for: constructor))
+            parameterShapes.insert(signature.parameterTypes)
+            #expect(sema.symbols.parentSymbol(for: constructor) == owner)
+            #expect(sema.symbols.symbol(constructor)?.visibility == .public)
+            #expect(sema.symbols.isSyntheticStubSymbol(constructor) == (mode == .bare))
+            if mode == .source {
+                #expect(sema.symbols.isSourceBackedSymbol(constructor))
+            } else if mode == .artifact {
+                #expect(sema.symbols.isImportedStdlibSymbol(constructor))
+            }
+        }
+        #expect(parameterShapes == [[], [sema.types.makeNullable(sema.types.stringType)]])
+        let selected = sema.bindings.callBindings.filter { isUserSourceExpr($0.key, in: ctx) }
+            .map { $0.value.chosenCallee }
+        #expect(selected.count == 3)
+        #expect(Set(selected) == Set(constructors))
+    }
+}
