@@ -2327,6 +2327,88 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func emptyStringSplitProducesUTF16FieldsAndBoundaryEmpties() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let interner = StringInterner()
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let params = (0..<2).map { KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type) }
+        for (idx, method) in ["__kk_string_split","__kk_wasm_string_split","__kk_list_get","__kk_string_concat_flat"].enumerated() {
+            let args=params.map {arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map {.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            let result=call(method,args,&body)
+            body.append(.returnValue(result));function(Int32(idx+1),"binary"+String(idx),params,body)
+        }
+        for (idx, method) in ["__kk_list_size","__kk_wasm_char_to_string"].enumerated() {
+            let arg=arena.appendExpr(.symbolRef(params[0].symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(params[0].symbol))]
+            let result=call(method,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+6),"unary"+String(idx),[params[0]],body)
+        }
+        let value=arena.appendExpr(.stringLiteral(interner.intern("")))
+        function(10,"empty",[],[.constValue(result:value,value:.stringLiteral(interner.intern(""))),.returnValue(value)])
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        // Official Kotlin 2.4.20, UTF-16 code units for each split field.
+        const cases = [[[], [], [[], []]], [[65], [], [[], [65], []]], [[65, 66, 67], [], [[], [65], [66], [67], []]], [[0], [], [[], [0], []]], [[233], [], [[], [233], []]], [[160, 12288], [], [[], [160], [12288], []]], [[55357, 56832], [], [[], [55357], [56832], []]], [[55296], [], [[], [55296], []]], [[57343], [], [[], [57343], []]], [[55296, 65, 57343], [], [[], [55296], [65], [57343], []]], [[65, 233, 55357, 56832, 66], [], [[], [65], [233], [55357], [56832], [66], []]], [[55296, 55296, 56320, 56320], [], [[], [55296], [55296], [56320], [56320], []]], [[97, 44, 98], [44], [[97], [98]]], [[44, 97, 44], [44], [[], [97], []]], [[44, 44], [44], [[], [], []]], [[], [44], [[]]], [[97, 98], [44], [[97, 98]]], [[233, 97, 233], [233], [[], [97], []]], [[55357, 56832, 97, 55357, 56832], [55357, 56832], [[], [97], []]], [[0, 65, 0], [0], [[], [65], []]]];
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function make(e, units) {
+            let v=e.empty();
+            for(const c of units) v=e.binary3(v,e.unary1(BigInt(c)));
+            return v;
+        }
+        function read(e, ptr) {
+            const v=new DataView(e.memory.buffer), p=Number(ptr);
+            const data=Number(v.getBigInt64(p,true)), len=Number(v.getBigInt64(p+16,true));
+            const b=new Uint8Array(e.memory.buffer,data,len), units=[];
+            for(let i=0;i<len;) {
+                let cp=b[i++], width=1;
+                if(cp>=0xF0){width=4;cp&=7;}
+                else if(cp>=0xE0){width=3;cp&=15;}
+                else if(cp>=0xC0){width=2;cp&=31;}
+                else if(cp>=0x80) throw Error("invalid leading byte");
+                for(let j=1;j<width;++j){if(i>=len||(b[i]&0xC0)!==0x80)throw Error("invalid continuation");cp=(cp<<6)|(b[i++]&63);}
+                if(cp>0xFFFF){cp-=0x10000;units.push(0xD800+(cp>>10),0xDC00+(cp&1023));}
+                else units.push(cp);
+            }
+            return units;
+        }
+        let failures=0;
+        for(const [source,delimiter,expected] of cases){
+            for(let m=0;m<2;++m){
+                const e=(await WebAssembly.instantiate(module)).exports;
+                const result=e["binary"+m](make(e,source),make(e,delimiter));
+                try {
+                    const fields=[];
+                    for(let i=0n;i<e.unary0(result);++i)fields.push(read(e,e.binary2(result,i)));
+                    assert.deepEqual(fields,expected);
+                } catch(err){++failures;console.log(JSON.stringify([source,delimiter,m,String(err)]));}
+            }
+        }
+        console.log(cases.length*2+" cases, "+failures+" mismatches");
+        assert.equal(failures,0);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "40 cases, 0 mismatches\n")
+    }
+
+    @Test
     func throwableRenderingDistinguishesNullRepresentationsFromEmptyMessage() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
