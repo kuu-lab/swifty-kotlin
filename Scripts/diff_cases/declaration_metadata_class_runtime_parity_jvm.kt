@@ -7,6 +7,8 @@ import kotlin.experimental.ExperimentalTypeInference
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
+import kotlin.properties.Delegates
+import kotlin.reflect.KMutableProperty
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
@@ -207,6 +209,55 @@ private fun caseOwnedM10DelegatedPropertiesAndProvideDelegate() {
     println(change()); println(change())
 }
 
+private lateinit var ownedM10PrivateTop: String
+interface A { fun a(): Int }
+interface B { fun b(): Int }
+class OwnedM10PrivateImpl: A, B { override fun a(): Int = 1; override fun b(): Int = 2 }
+fun makeA(): A { println(10); return OwnedM10PrivateImpl() }
+fun makeB(): B { println(20); return OwnedM10PrivateImpl() }
+class Multiple: B by makeB(), A by makeA() {
+    fun ready(): Boolean = ::ownedM10PrivateTop.isInitialized
+}
+class Value {
+    var token: KProperty<*>? = null
+    operator fun provideDelegate(thisRef: Any?, p: KProperty<*>): Value { token = p; return this }
+    operator fun getValue(thisRef: Any?, p: KProperty<*>): Int {
+        println(p == token); println(p is KMutableProperty<*>); println(thisRef == null); return 42
+    }
+    operator fun setValue(thisRef: Any?, p: KProperty<*>, value: Int) { println(p == token) }
+}
+class OwnedM10PrivateOwner { var number: Int by Value() }
+private fun caseOwnedM10PrivateFieldsDelegateOrderAndMutableTokens() {
+    val multiple = Multiple(); println(multiple.a() + multiple.b()); println(multiple.ready())
+    ownedM10PrivateTop = "ok"; println(multiple.ready())
+    val owner = OwnedM10PrivateOwner(); println(owner.number); owner.number = 1
+    var local: Int by Value(); println(local); local = 1
+}
+
+@JvmInline value class Token(val n: Int)
+abstract class OwnedM11CallableBase { abstract fun echo(v: Token): Token }
+class OwnedM11CallableImpl: OwnedM11CallableBase() { override fun echo(v: Token): Token = v }
+class Cold { companion object { init { println("INIT") } } }
+fun ownedM11TokenEcho(v: Token): Token = v
+fun Token.many(p0: Int = 0, p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4, p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8, p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12, p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16, p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20, p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24, p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28, p29: Int = 29, p30: Int = 30, p31: Int = 31): Token = Token(n + p31)
+@JvmName("renamed") fun named(n: Int): Int = n + 1
+private fun caseOwnedM11LoweredCallableSignaturesAndClassInitialization() {
+    println(Cold::class.simpleName)
+    val f = ::ownedM11TokenEcho; println(f(Token(3))); println(f.call(Token(4)))
+    val ctor = ::Token; println(ctor.name); println(ctor(5)); println(ctor.call(6))
+    val renamed = ::named; println(renamed(8)); println(renamed.name)
+    val base: OwnedM11CallableBase = OwnedM11CallableImpl(); println(base.echo(Token(7))); println(Token(1).many())
+}
+
+@Retention(AnnotationRetention.RUNTIME)
+annotation class Narrow(val c: Char = '界', val b: Byte = -128, val s: Short = 32767, val chars: CharArray = ['A', '界'])
+@Narrow class OwnedNarrowSample
+const val LETTER: Char = '界'
+private fun caseOwnedM17NarrowAnnotationConstants() {
+    val a = OwnedNarrowSample::class.annotations[0] as Narrow
+    println(a.c); println(a.b); println(a.s); println(a.chars[1]); println(LETTER)
+}
+
 @Retention(AnnotationRetention.RUNTIME)
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.VALUE_PARAMETER)
 annotation class OwnedReflectionLabel(val text: String, val count: Int = 2 * 3)
@@ -272,6 +323,167 @@ private fun caseOwnedM12ExplicitRepeatableContainer() {
     println(tags.size); println(tags[0].value); println(tags[1].value)
     val javaTags = OwnedExplicitMarked::class.java.getAnnotationsByType(OwnedExplicitTag::class.java)
     println(javaTags.size); println(javaTags[1].value)
+}
+
+interface Named {
+    val name: String
+    fun label(): String = name
+}
+open class OwnedM4Base(val start: Int) {
+    protected fun adjusted(value: Int): Int = value + start
+    open fun score(): Int = start
+}
+class OwnedM4Counter(var count: Int): OwnedM4Base(count), Named {
+    override val name: String = "counter"
+    val doubled: Int get() = count * 2
+    init { count += 1 }
+    constructor(): this(10) { count += 2 }
+    override fun score(): Int = super.score() + count
+    fun add(n: Int): Int { count += n; return count }
+    fun protectedCall(): Int = adjusted(count)
+    private fun secret(): Int = 3
+    fun privateCall(): Int = secret()
+}
+fun show(x: Named): String = x.label()
+private fun caseOwnedClassesConstructorsPropertiesAndDynamicDispatch() {
+    val c = OwnedM4Counter()
+    println(c.count)
+    c.count = 20
+    println(c.add(2))
+    println(c.doubled)
+    println(c.score())
+    println(show(c))
+    val b: OwnedM4Base = c
+    println(b.score())
+    println(c.protectedCall())
+    println(c.privateCall())
+}
+
+fun trace(n: Int): Int { println(n); return n }
+open class Parent(open val number: Int) {
+    val copied = number
+    init { println(copied) }
+}
+class Child(override val number: Int): Parent(number)
+class Storage {
+    var value = trace(1)
+        get() { field += 1; return field }
+        set(v) { field = v * 2 }
+    init { value = 5; println(2) }
+    val fixed: Int
+    init { this.fixed = trace(3) }
+    var raw: Int
+        get() = field
+    init { raw = 4 }
+    constructor(n: Int) { value = n }
+    constructor(): this(6) { value = 7 }
+    fun readRaw(): Int = raw
+}
+private fun caseOwnedInitializationOrderCustomAccessorsAndConstructorChains() {
+    val child = Child(7)
+    println(child.number)
+    println(child.copied)
+    val store = Storage()
+    println(store.value)
+    println(store.fixed)
+    println(store.readRaw())
+    store.value += 1
+    println(store.value)
+}
+
+open class Item { open fun number(): Int = 1 }
+class ChildItem: Item() { override fun number(): Int = 2 }
+interface Factory { fun create(): Item; val current: Item }
+abstract class AbstractFactory: Factory {
+    abstract override fun create(): ChildItem
+    abstract override val current: ChildItem
+}
+class Maker: AbstractFactory() {
+    override fun create(): ChildItem = ChildItem()
+    override val current: ChildItem get() = ChildItem()
+}
+open class InheritedFactoryBase {
+    fun create(): ChildItem = ChildItem()
+    val current: ChildItem = ChildItem()
+}
+class InheritedMaker: InheritedFactoryBase(), Factory
+interface OwnedM4A { val amount: Int get() = 3; fun score(): Int = 4 }
+interface OwnedM4B: OwnedM4A
+class C: OwnedM4B {
+    override val amount: Int get() = super<OwnedM4B>.amount + 1
+    override fun score(): Int = super<OwnedM4B>.score() + 1
+}
+private fun caseOwnedAbstractClassesCovariantBridgesAndInterfaceSuper() {
+    val factory: Factory = Maker()
+    println(factory.create().number())
+    println(factory.current.number())
+    val abstractFactory: AbstractFactory = Maker()
+    println(abstractFactory.create().number())
+    val c: OwnedM4A = C()
+    println(c.amount)
+    println(c.score())
+    val inherited: Factory = InheritedMaker()
+    println(inherited.create().number())
+    println(inherited.current.number())
+}
+
+interface Counter { var value: Int; fun next(step: Int = 1): Int; fun twice(): Int = next(2) }
+class Store(override var value: Int): Counter { override fun next(step: Int): Int { value += step; return value } }
+class OwnedM10CounterForward(var target: Counter): Counter by target
+class Override(target: Counter): Counter by target { override fun next(step: Int): Int = step * 10 }
+object Global: Counter by Store(20)
+class AnonymousDelegate: Counter by (object: Counter by Store(50) {}) { fun read(): Int = value }
+private fun caseOwnedM10ClassDelegationAndOverrides() {
+    val store = Store(10)
+    val forward = OwnedM10CounterForward(store)
+    println(forward.next()); forward.value = 30; println(store.value)
+    forward.target = Store(100)
+    println(forward.twice()); println(forward.value)
+    val override = Override(store)
+    println(override.next(3)); println(override.twice())
+    println(Global.next())
+    val anonymous: Counter = object: Counter by Store(40) {}
+    println(anonymous.next())
+    val captured: Counter = object: Counter by store {}
+    println(captured.next()); println(AnonymousDelegate().read())
+}
+
+fun mark(n: Int): Int { println(n); return n }
+interface I { fun read(): Int }
+class Impl(val n: Int): I { override fun read(): Int = n }
+open class Base { init { println(1) } }
+class Wrapper: Base(), I by Impl(mark(2)) {
+    val value: Int by lazy { mark(5) }
+    val initial = mark(3)
+    init { println(4) }
+}
+private fun caseOwnedM10StandardDelegatesAndInitializationOrder() {
+    val wrapper = Wrapper(); println(wrapper.read()); println(wrapper.value); println(wrapper.value)
+    var observed: Int by Delegates.observable(1) { p, old, new -> println(p.name); println(old); println(new) }
+    observed = 2; println(observed)
+    var accepted: Int by Delegates.vetoable(10) { p, old, new -> new > old }
+    accepted = 5; println(accepted); accepted = 20; println(accepted)
+    var required: String by Delegates.notNull()
+    try { println(required) } catch (e: IllegalStateException) { println("missing") }
+    required = "ready"; println(required)
+}
+
+interface Operation { operator fun invoke(n: Int = 21): Int }
+class OwnedM10OperationImplementation: Operation { override fun invoke(n: Int): Int = n * 2 }
+class OwnedM10OperationForward(delegate: Operation): Operation by delegate
+class Immediate: Lazy<Int> {
+    override val value: Int get() = 42
+    override fun isInitialized(): Boolean = true
+}
+class LazyForward(delegate: Lazy<Int>): Lazy<Int> by delegate
+private fun caseOwnedM10DelegatedInvokeAndLazyInterfaceBridges() {
+    val operation = OwnedM10OperationForward(OwnedM10OperationImplementation())
+    println(operation()); println(OwnedM10OperationForward(OwnedM10OperationImplementation())(20))
+    val direct: Lazy<Int> = Immediate()
+    println(direct.value)
+    val forwarded: Lazy<Int> = LazyForward(direct)
+    println(forwarded.value); println(forwarded.isInitialized())
+    val delegated: Int by Immediate(); println(delegated)
 }
 
 var creations = 0
@@ -353,6 +565,12 @@ fun main() {
     caseSealedSubclasses()
     println("[owned_m10_delegated_properties_and_provide_delegate]")
     caseOwnedM10DelegatedPropertiesAndProvideDelegate()
+    println("[owned_m10_private_fields_delegate_order_and_mutable_tokens]")
+    caseOwnedM10PrivateFieldsDelegateOrderAndMutableTokens()
+    println("[owned_m11_lowered_callable_signatures_and_class_initialization]")
+    caseOwnedM11LoweredCallableSignaturesAndClassInitialization()
+    println("[owned_m17_narrow_annotation_constants]")
+    caseOwnedM17NarrowAnnotationConstants()
     println("[owned_m11_annotation_constants_and_reflection]")
     caseOwnedM11AnnotationConstantsAndReflection()
     println("[owned_m11_property_annotations_and_varargs]")
@@ -361,6 +579,18 @@ fun main() {
     caseOwnedM12RepeatableAnnotationsAndReflection()
     println("[owned_m12_explicit_repeatable_container]")
     caseOwnedM12ExplicitRepeatableContainer()
+    println("[owned_classes_constructors_properties_and_dynamic_dispatch]")
+    caseOwnedClassesConstructorsPropertiesAndDynamicDispatch()
+    println("[owned_initialization_order_custom_accessors_and_constructor_chains]")
+    caseOwnedInitializationOrderCustomAccessorsAndConstructorChains()
+    println("[owned_abstract_classes_covariant_bridges_and_interface_super]")
+    caseOwnedAbstractClassesCovariantBridgesAndInterfaceSuper()
+    println("[owned_m10_class_delegation_and_overrides]")
+    caseOwnedM10ClassDelegationAndOverrides()
+    println("[owned_m10_standard_delegates_and_initialization_order]")
+    caseOwnedM10StandardDelegatesAndInitializationOrder()
+    println("[owned_m10_delegated_invoke_and_lazy_interface_bridges]")
+    caseOwnedM10DelegatedInvokeAndLazyInterfaceBridges()
     println("[owned_m11_value_classes_boxing_dispatch_and_defaults]")
     caseOwnedM11ValueClassesBoxingDispatchAndDefaults()
     println("[owned_m11_reference_and_wide_value_classes]")

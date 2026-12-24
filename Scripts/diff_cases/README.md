@@ -135,6 +135,10 @@ inputs into executable suites.
   also covers stdlib calls (including File.resolve, deferred coroutine creation
   and one-shot resume) whose original JAR/runtime pairing must not become
   class emission.
+- `coroutines_runtime_parity_jvm.kt` groups normal-entry JVM continuation
+  cases that require owned and official class runtimes. It cannot be merged
+  into the official-only coroutine domain or suspend-entry launcher without
+  changing the producer/runtime or entrypoint contract.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
