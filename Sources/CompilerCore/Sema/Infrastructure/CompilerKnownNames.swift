@@ -849,7 +849,6 @@ package struct KnownCompilerNames {
     let kotlinxCoroutinesAsyncFQName: [InternedString]
     let kotlinRangesPackageFQName: [InternedString]
     package let kotlinResultFQName: [InternedString]
-    let sourceBackedArrayCopyFQNames: Set<[InternedString]>
     let atomicScalarFactoryFQNames: Set<[InternedString]>
     let atomicMigrationReceiverFQNames: Set<[InternedString]>
     let mutableMapLikeFQNames: Set<[InternedString]>
@@ -1003,10 +1002,6 @@ package struct KnownCompilerNames {
         kotlinCollectionsMutableCollectionFQName = [kotlin, collections, mutableCollection]
         kotlinCollectionsIterableFQName = [kotlin, collections, interner.intern("Iterable")]
         kotlinCoroutinesCoroutineContextFQName = [kotlin, kotlinCoroutines, interner.intern("CoroutineContext")]
-        sourceBackedArrayCopyFQNames = [
-            [kotlin, collections, interner.intern("copyOf")],
-            [kotlin, collections, interner.intern("copyOfRange")],
-        ]
         kotlinEnumsEnumEntriesFQName = [kotlin, interner.intern("enums"), interner.intern("EnumEntries")]
         kotlinxCoroutinesJobFQName = [kotlinx, coroutines, job]
         kotlinxCoroutinesDeferredFQName = [kotlinx, coroutines, deferred]
@@ -2047,7 +2042,6 @@ package struct KnownCompilerNames {
             "recover",
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
-            "copyOf",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([
