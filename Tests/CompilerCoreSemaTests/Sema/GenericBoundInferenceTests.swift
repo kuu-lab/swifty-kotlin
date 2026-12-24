@@ -51,7 +51,7 @@ struct MethodTypeParameterBoundsTests {
 }
 
 @Suite
-struct KUU4735DependentBoundInferenceTests {
+struct DependentBoundInferenceTests {
     @Test func nullableDestinationConstrainsDependentTypeParameterBeforeLambda() throws {
         let ctx = try semaContext(from: """
         interface Box<T>
