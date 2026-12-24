@@ -579,6 +579,22 @@ struct ABIMismatchRuntimeExportParityTests {
         }
     }
 
+    @Test
+    func testContinuationResumeReservationDoesNotDispatchOrThrow() throws {
+        let name = "__kk_cancellable_continuation_try_resume"
+        let spec = try #require(RuntimeABISpec.byName[name])
+        let export = try #require(try runtimeExportedABIs().first { $0.name == name })
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue, RuntimeABICType.intptr.rawValue, RuntimeABICType.intptr.rawValue])
+        #expect(spec.parameterTypeStrings == export.parameterTypes)
+        #expect(spec.returnTypeString == export.returnType)
+        let completion = try #require(RuntimeABISpec.byName["__kk_cancellable_continuation_complete_resume"])
+        #expect(completion.isThrowing)
+        let hasThrownResult = completion.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
     private func packageRootForRuntimeTests(file: StaticString = #filePath) -> URL {
         URL(fileURLWithPath: "\(file)")
             .deletingLastPathComponent()
