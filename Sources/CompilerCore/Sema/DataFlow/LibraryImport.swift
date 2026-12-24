@@ -48,6 +48,35 @@ extension DataFlowSemaPhase {
             self.importedSymbolsByFQName = importedSymbolsByFQName
         }
 
+        func containsStdlibTopLevelFunctionExtension(_ key: BundledMemberKey) -> Bool {
+            guard stdlibModuleName != nil else { return false }
+            if let source = lazyLoaderState?.stdlibIndexSource {
+                return source.containsTopLevelFunctionExtension(
+                    receiverOwnerFQName: key.ownerFQName, name: key.name, arity: key.arity
+                )
+            }
+            // Older artifacts may only have eagerly retained declaration records.
+            // Missing receiver information is not evidence of an extension.
+            let records = importedBindings
+            return records.contains { binding in
+                let record = binding.record
+                guard binding.isStdlibArtifact,
+                      record.kind == .function, !record.isMemberExtension,
+                      record.fqName.last == key.name, record.arity == key.arity,
+                      record.receiverOwnerFQName == key.ownerFQName
+                else { return false }
+                let owner = Array(record.fqName.dropLast())
+                guard owner != key.ownerFQName else { return false }
+                return !records.contains { candidate in
+                    guard candidate.isStdlibArtifact, candidate.record.fqName == owner else { return false }
+                    switch candidate.record.kind {
+                    case .class, .interface, .object, .enumClass, .annotationClass: return true
+                    default: return false
+                    }
+                }
+            }
+        }
+
         var importedBindings: [ImportedLibraryBinding] {
             lazyLoaderState?.allImportedBindings ?? importTimeBindings
         }
