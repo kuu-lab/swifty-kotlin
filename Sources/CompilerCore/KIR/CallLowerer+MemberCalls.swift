@@ -432,7 +432,18 @@ extension CallLowerer {
             }
         }
 
-        if callee == "cancel",
+        // CoroutineContext.cancel has an ordinary Kotlin declaration, and
+        // user extensions can also shadow it with different signatures.
+        // Only an unresolved or synthetic compatibility call uses the raw ABI.
+        let hasSelectedContextCancelDeclaration = callee == "cancel" && (
+            sema.bindings.callBindings[exprID].map { binding in
+                let selected = binding.chosenCallee
+                return sema.symbols.isSourceBackedSymbol(selected)
+                    && !sema.symbols.isSyntheticStubSymbol(selected)
+                    && sema.symbols.functionSignature(for: selected)?.receiverType != nil
+            } ?? false
+        )
+        if callee == "cancel", !hasSelectedContextCancelDeclaration,
            let receiverType = sema.bindings.exprTypes[receiverExpr],
            isCoroutineContextReceiverType(receiverType, sema: sema, interner: interner)
         {

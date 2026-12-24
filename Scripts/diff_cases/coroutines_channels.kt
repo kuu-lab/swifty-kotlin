@@ -730,7 +730,29 @@ private fun caseInterceptedSourceBodyIdentity() {
     pending.intercepted().resume(Unit)
 }
 
+private fun caseCoroutineContextSelectedCancel() {
+    val job = Job()
+    val context: CoroutineContext = job
+    context.cancel()
+    println(job.isCancelled)
+    val jobWithCause = Job()
+    val contextWithCause: CoroutineContext = jobWithCause
+    contextWithCause.cancel(CancellationException("cause"))
+    println(jobWithCause.isCancelled)
+}
+
+private fun caseCoroutineContextUserCancel() {
+    fun CoroutineContext.cancel(): String = "custom-cancel"
+    fun CoroutineContext.cancel(reason: String): String = "custom:$reason"
+    val context: CoroutineContext = EmptyCoroutineContext
+    println(context.cancel())
+    println(context.cancel("reason"))
+}
+
 fun main() {
+    println("[coroutine_context_selected_cancel]")
+    caseCoroutineContextSelectedCancel()
+    caseCoroutineContextUserCancel()
     println("[intercepted_source_body_identity]")
     caseInterceptedSourceBodyIdentity()
     println("[generated_coroutine_interception]")
