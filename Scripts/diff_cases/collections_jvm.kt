@@ -2699,6 +2699,22 @@ private fun caseJvmImportedGenericNullability() {
     println(requireNotNull("non-null"))
 }
 
+fun visitingNonlocal(source: Iterable<String>): String {
+    source.forEach(action = { if (it == "stop") return "visited" })
+    return "missing"
+}
+
+fun case_iterable_visiting() {
+    val source: Iterable<String> = listOf("a", "stop", "bbb")
+    source.forEachIndexed(action = { index, item -> println("$index:$item") })
+    println(source.fold(initial = "") { acc, item -> acc + item })
+    println(visitingNonlocal(source))
+    val empty: Iterable<String> = listOf()
+    empty.forEach { println("unexpected:$it") }
+    empty.forEachIndexed { index, item -> println("unexpected:$index:$item") }
+    println(empty.fold(initial = "seed") { acc, item -> acc + item })
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 fun caseUnsignedArrayCollectionEmptiness() {
     println(ubyteArrayOf(0u).isNotEmpty())
@@ -2970,6 +2986,8 @@ fun main() {
     caseUnsignedArrayCollectionEmptiness()
     println("[list_zip]")
     case_list_zip()
+    println("[iterable_visiting]")
+    case_iterable_visiting()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
