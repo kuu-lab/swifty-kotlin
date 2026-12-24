@@ -870,8 +870,6 @@ public fun <T> Array<T>.reverse() {
     }
 }
 
-public fun <T> Array<out T>.reversed(): List<T> = this.toList().reversed()
-
 public fun IntArray.reverse() {
     var left = 0
     var right = this.size - 1

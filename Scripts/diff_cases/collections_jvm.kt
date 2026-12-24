@@ -1125,6 +1125,16 @@ private fun case_list_plus_minus() {
     println(list)
 }
 
+private fun caseObjectArrayReversedSnapshot() {
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", null, "bb"), arrayOf<String?>("a", "b", "c", "d"))) {
+        val projected: Array<out String?> = values
+        val snapshot = projected.reversed()
+        println("$snapshot:${values.toList()}")
+        if (values.isNotEmpty()) values[0] = "changed"
+        println("$snapshot:${values.toList()}")
+    }
+}
+
 private fun case_list_sublist() {
     val list = listOf(1, 2, 3, 4, 5)
 
@@ -2695,6 +2705,8 @@ fun main() {
     case_list_reversed_view()
     println("[list_sublist]")
     case_list_sublist()
+    println("[object_array_reversed_snapshot]")
+    caseObjectArrayReversedSnapshot()
     println("[iterable_named_scalar_slices]")
     case_iterable_named_scalar_slices()
     println("[list_take_drop_last]")
