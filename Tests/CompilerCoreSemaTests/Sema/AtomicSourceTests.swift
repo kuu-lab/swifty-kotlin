@@ -666,8 +666,16 @@ struct AtomicReferenceSourceMigrationTests {
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
             import kotlin.concurrent.atomics.AtomicReference
 
-            fun nullableValue(ref: AtomicReference<Int?>): Int? = ref.load()
-            fun <T> erasedValue(ref: AtomicReference<T>): T = ref.load()
+            fun nullableValue(ref: AtomicReference<Int?>): Int? {
+                ref.store(newValue = null)
+                ref.exchange(newValue = 7)
+                return ref.load()
+            }
+            fun <T> erasedValue(ref: AtomicReference<T>, replacement: T): T {
+                ref.store(newValue = replacement)
+                ref.exchange(newValue = replacement)
+                return ref.load()
+            }
             """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(ctx.errorDiagnostics.isEmpty)
         let sema = try #require(ctx.sema)
@@ -675,27 +683,68 @@ struct AtomicReferenceSourceMigrationTests {
         let owner = try #require(sema.symbols.lookupAll(
             fqName: ["kotlin", "concurrent", "atomics", "AtomicReference"].map(ctx.interner.intern)
         ).first { sema.symbols.symbol($0)?.kind == .class })
-        let loadName = ctx.interner.intern("load")
-        let loadCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
-                  name == loadName, ctx.sourceManager.origin(of: range.start.file) == .user
-            else { return nil }
-            return id
-        }
-        #expect(loadCalls.count == 2)
-        for call in loadCalls {
-            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-            let signature = try #require(sema.symbols.functionSignature(for: callee))
-            #expect(sema.symbols.parentSymbol(for: callee) == owner)
-            #expect(sema.symbols.isSourceBackedSymbol(callee))
+        let classTypeParameters = sema.types.allTypeParameterSymbols(for: owner)
+        let typeParameter = try #require(classTypeParameters.first)
+        for name in ["load", "store", "exchange"] {
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            let members = sema.symbols.lookupAll(
+                fqName: ["kotlin", "concurrent", "atomics", "AtomicReference", name].map(ctx.interner.intern)
+            ).filter { sema.symbols.symbol($0)?.kind == .function }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(sema.symbols.externalLinkName(for: member) == "__kk_atomic_ref_\(name)")
             #expect(signature.classTypeParameterCount == 1)
-            #expect(signature.typeParameterSymbols == sema.types.allTypeParameterSymbols(for: owner))
-            guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
-                Issue.record("AtomicReference.load must return the class type parameter")
-                continue
+            #expect(signature.typeParameterSymbols == classTypeParameters)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+            if name == "load" {
+                #expect(signature.parameterTypes.isEmpty)
+            } else {
+                let parameter = try #require(signature.valueParameterSymbols.first)
+                #expect(sema.symbols.symbol(parameter)?.name == ctx.interner.intern("newValue"))
+                let parameterType = try #require(signature.parameterTypes.first)
+                guard case let .typeParam(type) = sema.types.kind(of: parameterType) else {
+                    Issue.record("\(name) must accept the class type parameter")
+                    continue
+                }
+                #expect(type.symbol == typeParameter)
             }
-            #expect(result.symbol == signature.typeParameterSymbols.first)
+            if name == "store" {
+                #expect(signature.returnType == sema.types.unitType)
+            } else {
+                guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("AtomicReference.\(name) must return the class type parameter")
+                    continue
+                }
+                #expect(result.symbol == typeParameter)
+            }
+        }
+    }
+
+    @Test
+    func testCanonicalReferenceBareCompatibilityLabelsAndWireRemain() throws {
+        let ctx = try loweringContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicReference
+
+            fun <T> oldNames(ref: AtomicReference<T>, value: T): T {
+                ref.store(value = value)
+                return ref.exchange(new = value)
+            }
+            fun nullable(ref: AtomicReference<Int?>): Int? {
+                ref.store(value = null)
+                return ref.exchange(new = 7)
+            }
+            """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        for name in ["oldNames", "nullable"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let callees = extractCallees(from: body, interner: ctx.interner)
+            #expect(callees.contains("__kk_atomic_ref_store"))
+            #expect(callees.contains("__kk_atomic_ref_exchange"))
         }
     }
 
