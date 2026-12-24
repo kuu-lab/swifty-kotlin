@@ -5,6 +5,46 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
+private class ReceiverBuilder { var value: Int = 0 }
+private fun build(vararg values: Int, action: ReceiverBuilder.() -> Unit = {}): Int {
+    val builder = ReceiverBuilder()
+    builder.action()
+    return builder.value + values.size
+}
+private fun named(vararg values: Int, tag: String, option: Int = 0, action: ReceiverBuilder.() -> Unit = {}): Int {
+    val builder = ReceiverBuilder()
+    builder.action()
+    return builder.value + values.size + option
+}
+private class ReceiverHost {
+    fun build(vararg values: Int, action: ReceiverBuilder.() -> Unit = {}): Int {
+        val builder = ReceiverBuilder()
+        builder.action()
+        return builder.value + values.size
+    }
+}
+private fun pick(vararg values: Int, action: ReceiverBuilder.(Int) -> Unit = {}): Int {
+    val builder = ReceiverBuilder()
+    builder.action(41)
+    return builder.value + values.size
+}
+private fun pick(vararg values: String, action: ReceiverBuilder.(String) -> Unit = {}): Int {
+    val builder = ReceiverBuilder()
+    builder.action("string")
+    return builder.value + values.size
+}
+private fun caseVarargTrailingReceiverLambda() {
+    println(build { value = 17 })
+    println(build(1) { value = 23 })
+    println(build(1, 2, 3) { value = 31 })
+    println(build(action = { value = 37 }))
+    println(named(1, tag = "x") { value = 43 })
+    println(ReceiverHost().build { value = 47 })
+    val host: ReceiverHost? = ReceiverHost()
+    println(host?.build(1, 2, 3) { value = 53 })
+    println(pick(1, 2, 3) { n: Int -> value = n })
+}
+
 private class ScopePropertyProbeA {
     fun test(): Boolean {
         val foo: String.() -> Boolean = { false }
@@ -1768,6 +1808,8 @@ fun main() {
     caseScopeLocalReceiverPropertyPrecedesSameNamedExtension()
     println("[implicit_receiver_callable_property_precedes_extension]")
     caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension()
+    println("[vararg_trailing_receiver_lambda]")
+    caseVarargTrailingReceiverLambda()
     println("[local_function_captures_boxed_function_value]")
     caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox()
     println("[unbraced_if_assignments]")
