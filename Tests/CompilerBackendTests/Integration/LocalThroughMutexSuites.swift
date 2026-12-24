@@ -4,10 +4,6 @@ import TestStdlibCache
 import Testing
 
 @Suite(.serialized)
-struct LocalClassOuterPropertyReferenceExecutionTests {
-}
-
-@Suite(.serialized)
 struct LocalFunctionLocalClassChainTests {
     @Test(arguments: [0, 2])
     func localFunctionForwardsLocalClassCaptures(optimization: Int) throws {

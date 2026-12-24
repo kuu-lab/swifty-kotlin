@@ -14,6 +14,35 @@ struct TypeRefParserLeanTypeArgumentTests {
     }
 
     @Test
+    func generatedTypeArgumentActionsPreserveParserTransitions() throws {
+        let name = StringInterner().intern("T")
+        let cases: [(LeanParser.TypeRefArgumentPhase, TokenKind, LeanParser.TypeRefArgumentAction)] = [
+            (.opening, .symbol(.lessThan), .opened),
+            (.opening, .eof, .reject),
+            (.firstArgument, .symbol(.greaterThan), .reject),
+            (.firstArgument, .symbol(.star), .star),
+            (.firstArgument, .keyword(.in), .inProjection),
+            (.afterComma, .softKeyword(.out), .outProjection),
+            (.afterComma, .identifier(name), .invariant),
+            (.afterComma, .symbol(.greaterThan), .close),
+            (.afterArgument, .symbol(.comma), .comma),
+            (.afterArgument, .identifier(name), .reject),
+        ]
+        for (phase, token, expected) in cases {
+            let action = try #require(LeanParser.typeRefArgumentAction(
+                for: token, phase: phase, diagnostics: nil, range: nil
+            ))
+            #expect(action == expected)
+        }
+        let scalar = try #require(TypeRefArgumentPlanScalar(resolve: LeanParser.resolveFeatureSymbol))
+        for phase: UInt8 in [4, 127, 255] {
+            let rejected = scalar.call(.init(phase: phase, kind: 0))
+            #expect(rejected?.action == .reject)
+        }
+        #expect(TypeRefArgumentPlanScalar(resolve: { _ in nil }) == nil)
+    }
+
+    @Test
     func nestedProjectedArgumentsKeepTheirASTAndTrailingComma() throws {
         let fixture = parse("List<out Map<in K, V>, *, in T,>")
         let parsed = try #require(fixture.result)
