@@ -433,6 +433,78 @@ private fun caseStringFormattingAndCaseHelpers() {
     println(calls)
 }
 
+private fun caseArrayListFactoryABI() {
+    val values = arrayListOf("a", "b")
+    values.add("c")
+    println(values)
+    println(values.removeAt(1))
+    println(values[1])
+    values[0] = "z"
+    println(values[0])
+    println(arrayListOf<String>().size)
+    println(arrayListOf<String?>(null))
+    val source = arrayOf("x", "y")
+    val copy = arrayListOf(*source)
+    source[0] = "changed"
+    println(copy)
+    println(mutableListOf(1, 2))
+}
+
+private fun caseIntArrayToList() {
+    val source = intArrayOf(-2147483648, 0, 2147483647)
+    val copy = source.toList()
+    source[0] = 7
+    println(copy)
+    println(intArrayOf().toList())
+    println(intArrayOf(1).toList())
+    println(arrayOf("control").toList())
+}
+
+fun last(values: IntArray): Int = values.lastIndex
+private fun caseIntArrayLastIndex() {
+    println(intArrayOf().lastIndex)
+    println(intArrayOf(7).lastIndex)
+    println(last(intArrayOf(1, 2, 3)))
+    val values = intArrayOf(8, 9)
+    println(values[values.lastIndex])
+    println(values.size)
+}
+
+private fun caseReferenceAndIntArrayIndices() {
+    val strings = arrayOf("a", "b")
+    for (index in strings.indices) println(strings[index])
+    val ints = intArrayOf(7, 8)
+    for (index in ints.indices) println(ints[index])
+    val empty = emptyArray<String>().indices
+    println(empty.first)
+    println(empty.last)
+    println(empty.isEmpty())
+    for (index in emptyArray<String>().indices) println("unexpected")
+    for (index in intArrayOf().indices) println("unexpected")
+    println(strings.size)
+    println(ints[1])
+}
+
+fun empty(values: Array<out Any?>): Boolean = values.isEmpty()
+private fun caseReferenceArrayIsEmpty() {
+    println(emptyArray<String>().isEmpty())
+    println(arrayOf<String?>(null).isEmpty())
+    println(empty(arrayOf("x")))
+    println(empty(emptyArray<Any?>()))
+    println(listOf(1).isEmpty())
+}
+
+private fun caseReferenceArrayToList() {
+    val source = arrayOf<String?>("a", null, "b")
+    val copy = source.toList()
+    source[0] = "changed"
+    println(copy)
+    println(arrayOf("one").toList())
+    println(emptyArray<String>().toList())
+    println(arrayOf(arrayOf("nested")).toList()[0][0])
+    println(listOf(1, 2).toList())
+}
+
 data class OwnBooleanRow(val visible: Boolean)
 class OwnBooleanCustom { fun not(): String = "custom" }
 fun ownBooleanNegate(value: Boolean?): Boolean? = value?.not()
@@ -476,7 +548,22 @@ private fun caseOwnCharSurrogatePredicates() {
     println('\uE000'.isLowSurrogate())
 }
 
+private fun caseM22BundledArraySortByFunctionReferences() {
+    val values = arrayOf(1, 2)
+    val sort: ((Int) -> Int?) -> Unit = values::sortBy
+    sort { -it }
+    println(values.toList())
+
+    val sorted: ((Int) -> Int?) -> List<Int> = arrayOf(2, 1)::sortedByDescending
+    println(sorted { it })
+
+    val nullable: ((String) -> Int?) -> List<String> = arrayOf("a", "bb", "c")::sortedByDescending
+    println(nullable { if (it.length == 1) null else it.length })
+}
+
 fun main() {
+    println("[m22_bundled_array_sort_by_function_references]")
+    caseM22BundledArraySortByFunctionReferences()
     println("[own_char_surrogate_predicates]")
     caseOwnCharSurrogatePredicates()
     println("[own_boolean_not_member_matches_unary_not]")
@@ -523,6 +610,18 @@ fun main() {
     caseCallableReferenceToString()
     println("[string_formatting_and_case_helpers]")
     caseStringFormattingAndCaseHelpers()
+    println("[array_list_factory_a_b_i]")
+    caseArrayListFactoryABI()
+    println("[int_array_to_list]")
+    caseIntArrayToList()
+    println("[int_array_last_index]")
+    caseIntArrayLastIndex()
+    println("[reference_and_int_array_indices]")
+    caseReferenceAndIntArrayIndices()
+    println("[reference_array_is_empty]")
+    caseReferenceArrayIsEmpty()
+    println("[reference_array_to_list]")
+    caseReferenceArrayToList()
     println("[own_numeric_radix_conversions]")
     caseOwnNumericRadixConversions()
     println("[own_collection_numeric_aggregates]")

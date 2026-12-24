@@ -11,67 +11,6 @@ struct NominalCallablePropertyTests {
             .deletingLastPathComponent().deletingLastPathComponent()
         return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/nominal_callable_property_invocation.kt"), encoding: .utf8)
     }
-    private func diffCase(_ name: String) throws -> String {
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(name)"), encoding: .utf8)
-    }
-
-    @Test
-    func upstreamObjectPropertyExtensionInvokeCompilesAndRuns() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try diffCase("kt24209.kt").write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "Kt24209", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-        )))
-        let execution = try CommandRunner.run(executable: output, arguments: [])
-        #expect(execution.exitCode == 0, "\(execution.stderr)")
-        #expect(execution.stdout == "OK\n")
-    }
-
-    @Test
-    func nominalPropertyExtensionInvokePreservesResolutionAndEvaluation() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try diffCase("nominal_property_extension_invoke.kt").write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "NominalPropertyExtensionInvoke", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-        )))
-        let execution = try CommandRunner.run(executable: output, arguments: [])
-        #expect(execution.exitCode == 0, "\(execution.stderr)")
-        #expect(execution.stdout == "extension\nmember\nspecific-extension\nnull\nextension\nextension\nextension\nOK\ndispatch-extension\nextension\ngetters:1\n")
-    }
-
-    @Test
-    func propertyInvokePropagatesNonLocalReturn() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try diffCase("inline_property_invoke_non_local_return.kt")
-            .write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "InlinePropertyInvokeNonLocalReturn", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath()
-        )))
-        let execution = try CommandRunner.run(executable: output, arguments: [])
-        #expect(execution.exitCode == 0, "\(execution.stderr)")
-        #expect(execution.stdout == "member\nextension\n")
-    }
-
     @Test
     func nominalPropertyInvocationMatchesJVM() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -15,3 +15,8 @@ inline fun <R, T : R> Result<T>.getOrElse(onFailure: (exception: Throwable) -> R
     val exception = this.exceptionOrNull()
     return if (exception == null) this.getOrThrow() else onFailure(exception)
 }
+
+public inline fun <R, T : R> Result<T>.recover(transform: (exception: Throwable) -> R): Result<R> {
+    val exception = this.exceptionOrNull()
+    return if (exception == null) this else Result.success(transform(exception))
+}
