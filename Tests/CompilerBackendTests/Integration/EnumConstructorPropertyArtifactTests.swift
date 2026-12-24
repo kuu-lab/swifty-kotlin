@@ -56,6 +56,7 @@ struct EnumConstructorPropertyArtifactTests {
             emit: .executable,
             outputPath: consumerOutput,
             searchPaths: [producerOutput + ".kklib"],
+            includeStdlib: true,
             stdlibLibraryPath: stdlib
         )
         try runToLowering(consumer)

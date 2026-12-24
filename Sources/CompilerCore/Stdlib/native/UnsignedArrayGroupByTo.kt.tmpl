@@ -1,0 +1,49 @@
+//@ file UnsignedArrayGroupByTo UByte UShort UInt ULong
+//@ header
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
+package kotlin.collections
+
+//@ body
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+public inline fun <K, M : MutableMap<in K, MutableList<{{T}}>>> {{T}}Array.groupByTo(
+    destination: M,
+    keySelector: ({{T}}) -> K
+): M {
+    var i = 0
+    while (i < this.size) {
+        val element = this[i]
+        val key = keySelector(element)
+        var bucket = destination[key]
+        if (bucket == null) {
+            bucket = mutableListOf<{{T}}>()
+            destination[key] = bucket
+        }
+        bucket.add(element)
+        i++
+    }
+    return destination
+}
+
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+public inline fun <K, V, M : MutableMap<in K, MutableList<V>>> {{T}}Array.groupByTo(
+    destination: M,
+    keySelector: ({{T}}) -> K,
+    valueTransform: ({{T}}) -> V
+): M {
+    var i = 0
+    while (i < this.size) {
+        val element = this[i]
+        val key = keySelector(element)
+        var bucket = destination[key]
+        if (bucket == null) {
+            bucket = mutableListOf<V>()
+            destination[key] = bucket
+        }
+        bucket.add(valueTransform(element))
+        i++
+    }
+    return destination
+}

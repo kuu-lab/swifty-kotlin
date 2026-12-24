@@ -128,6 +128,33 @@ except ValueError:
 else:
     raise AssertionError("expected Swift enum path collision error")
 
+# Nullary legacy table export must keep its two-argument C ABI even though
+# the generated typed caller has a one-field request.
+table_op = {
+    "module": "ParserProofs.Runtime.DeflateRuntime",
+    "signature": {
+        "abi": "word",
+        "function": "ParserProofs.Runtime.DeflateBackReferenceFFI.run",
+        "input": {"name": "ParserProofs.Runtime.DeflateBackReferenceFFI.Input", "fields": [["distance", "Bool"]]},
+        "output": {"name": "ParserProofs.Runtime.DeflateBackReferenceFFI.Result", "fields": [["words", "Array UInt64"]]},
+    },
+}
+Generate.generate([table_op], out)
+table_c = (out / "TypedDispatch.c").read_text()
+assert table_c.count("uint64_t kswiftk_lean_parser_deflate_back_reference_tables(uint64_t *output, size_t capacity)") == 1
+assert "kswiftk_lean_bridge_run_word_plan(NULL, 0, output, capacity," in table_c
+assert "kswiftk_lean_deflate_back_reference_tables_compute);" in table_c
+table_swift = (out / "Generated.swift").read_text()
+assert "let distance: Bool" in table_swift and "let words: [UInt64]" in table_swift
+bad_table = json.loads(json.dumps(table_op))
+bad_table["signature"]["input"]["fields"][0][1] = "UInt8"
+try:
+    Generate.generate([bad_table], out)
+except ValueError as error:
+    assert "legacy nullary word-plan export shape changed" in str(error)
+else:
+    raise AssertionError("legacy nullary word-plan ABI shape silently changed")
+
 print("PASS: Python binding generator unit tests")
 PY
 

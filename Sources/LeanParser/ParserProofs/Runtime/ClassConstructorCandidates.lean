@@ -1,4 +1,4 @@
-import ParserProofs.ClassConstructorCandidates
+import ParserProofs.ConstructorCallPlans
 
 namespace ParserProofs.Runtime.ClassConstructorCandidates
 

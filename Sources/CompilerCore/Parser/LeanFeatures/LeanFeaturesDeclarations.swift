@@ -383,37 +383,18 @@ extension LeanParser {
 // MARK: - DeclarationInheritanceSupport
 
 extension LeanParser {
-    private typealias CapturedUpperBoundEntry = @convention(c) (UnsafePointer<UInt8>?, Int, UInt8) -> UInt8
-
-    private static let capturedUpperBoundEntry = featureSymbol(
-        "kswiftk_lean_parser_captured_upper_bound",
-        as: CapturedUpperBoundEntry.self
-    )
-
     static func capturedUpperBoundApproximation(_ input: [UInt8], position: UInt8) -> Bool? {
-        guard let call = capturedUpperBoundEntry else { return nil }
-        return input.withUnsafeBufferPointer { buffer in
-            switch call(buffer.baseAddress, buffer.count, position) {
-            case 0: false
-            case 1: true
-            default: nil
-            }
+        switch runScan(CapturedUpperBoundInput(bytes: input, position: position))?.code {
+        case 0: false
+        case 1: true
+        default: nil
         }
     }
 }
 
 extension LeanParser {
-    private typealias DiagnoseMissingActual = @convention(c) (UInt8, UInt8, UInt8) -> UInt64
-
-    private static let expectOrderEntry = featureSymbol(
-        "kswiftk_lean_batch_expect_actual_order", as: LeanBatchCall.EntryPoint.self
-    )
-    private static let actualCandidatesEntry = featureSymbol(
-        "kswiftk_lean_batch_expect_actual_candidates", as: LeanBatchCall.EntryPoint.self
-    )
-    private static let missingActualEntry = featureSymbol(
-        "kswiftk_lean_parser_expect_actual_missing", as: DiagnoseMissingActual.self
-    )
+    private static let missingActualBinding =
+        ExpectActualMissingDiagnosticScalar(resolve: resolveFeatureSymbol)
 
     static func orderExpectDeclarations(
         _ expects: [(symbol: SemanticSymbol, nestingDepth: Int)]
@@ -425,12 +406,11 @@ extension LeanParser {
             input.append(UInt64(depth))
             input.append(expectActualOrderKey(symbol.id))
         }
-        guard case let .success(indices) = LeanBatchCall.invoke(
-            expectOrderEntry, input: input, outputCapacity: expects.count
-        ), indices.count == expects.count,
-            indices.allSatisfy({ $0 < expects.count })
+        guard let result = runScan(ExpectActualOrderInput(words: input)), result.valid,
+              result.indices.count == expects.count,
+              result.indices.allSatisfy({ $0 < expects.count })
         else { return nil }
-        return indices.map { expects[Int($0)].symbol }
+        return result.indices.map { expects[Int($0)].symbol }
     }
 
     static func planActualCandidates(
@@ -455,22 +435,21 @@ extension LeanParser {
             )
         }
 
-        guard case let .success(output) = LeanBatchCall.invoke(
-            actualCandidatesEntry, input: input, outputCapacity: candidates.count + 1
-        ), let hasDirectActual = output.first, hasDirectActual <= 1
+        guard let result = runScan(ExpectActualCandidatePlanInput(words: input)), result.valid,
+              result.indices.count <= candidates.count,
+              result.indices.allSatisfy({ $0 < candidates.count })
         else { return nil }
-        let indices = output.dropFirst()
-        guard indices.allSatisfy({ $0 < candidates.count }) else { return nil }
-        return (indices.map { candidates[Int($0)] }, hasDirectActual == 1)
+        return (result.indices.map { candidates[Int($0)] }, result.hasDirectActual)
     }
 
     static func shouldDiagnoseMissingActual(
         commonModule: Bool, hasDirectActual: Bool, optionalExpectation: Bool
     ) -> Bool? {
-        guard let result = missingActualEntry?(
-            commonModule ? 1 : 0, hasDirectActual ? 1 : 0, optionalExpectation ? 1 : 0
-        ), result <= 1 else { return nil }
-        return result == 1
+        missingActualBinding?.call(ExpectActualMissingDiagnosticInput(
+            commonModule: commonModule,
+            hasDirectActual: hasDirectActual,
+            optionalExpectation: optionalExpectation
+        ))?.shouldDiagnose
     }
 
     private static func expectActualOrderKey(_ id: SymbolID) -> UInt64 {
@@ -1243,10 +1222,6 @@ enum LeanDiamondOverride {
         let providerIDs: [SymbolID]
     }
 
-    private static let entryPoint = LeanParser.featureSymbol(
-        "kswiftk_lean_batch_diamond_override", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func decide(
         buckets: [Bucket], inheritedInterfaces: [SymbolID: Set<SymbolID>]
     ) -> [Conflict?] {
@@ -1279,9 +1254,9 @@ enum LeanDiamondOverride {
             outputCapacity += 2 + bucket.superclassMembers.count + bucket.providers.count
         }
 
-        let output = LeanBatchCall.invoke(entryPoint, input: input, outputCapacity: outputCapacity)
-        let words = requireLeanResult(try? output.get())
-        return requireLeanResult(decode(words, bucketCount: buckets.count))
+        let result = requireLeanResult(LeanParser.runScan(DiamondOverrideFFIInput(words: input)))
+        precondition(result.valid && result.conflicts.count <= outputCapacity, "Invalid Lean diamond override result")
+        return requireLeanResult(decode(result.conflicts, bucketCount: buckets.count))
     }
 
     private static func encode(_ id: SymbolID) -> UInt64 {
@@ -1529,70 +1504,5 @@ extension LeanParser {
             preconditionFailure("Lean object owner position is unavailable")
         }
         return result.rejected == 1
-    }
-}
-
-// MARK: - ResolvedSupertypeDiagnostics
-
-struct ResolvedSupertypeDiagnosticPlan: Equatable {
-    let candidateIndex: Int
-    let diagnosticKind: UInt8
-    let rangeStart: Int
-    let rangeEnd: Int
-}
-
-extension LeanParser {
-    static func resolvedSupertypeDiagnostics(
-        declarationKind: UInt8,
-        bytes: [UInt8],
-        candidateCount: Int
-    ) -> [ResolvedSupertypeDiagnosticPlan]? {
-        guard candidateCount >= 0,
-              candidateCount <= 4_096,
-              candidateCount <= Int.max / 17,
-              bytes.count == candidateCount * 17,
-              let result = runScan(ResolvedSupertypeDiagnosticsInput(
-                  bytes: bytes,
-                  declarationKind: UInt64(declarationKind),
-                  candidateCount: UInt64(candidateCount)
-              ), capacityBoost: candidateCount * 4)
-        else {
-            return nil
-        }
-        guard result.valid,
-              result.diagnosticCount <= UInt64(candidateCount),
-              result.words.count == Int(result.diagnosticCount) * 4
-        else {
-            return nil
-        }
-
-        var plan: [ResolvedSupertypeDiagnosticPlan] = []
-        plan.reserveCapacity(Int(result.diagnosticCount))
-        var previousIndex: UInt64?
-        for offset in 0 ..< Int(result.diagnosticCount) {
-            let base = offset * 4
-            let indexWord = result.words[base]
-            let kindWord = result.words[base + 1]
-            let startWord = result.words[base + 2]
-            let endWord = result.words[base + 3]
-            guard indexWord < UInt64(candidateCount),
-                  previousIndex.map({ indexWord > $0 }) ?? true,
-                  kindWord == 1 || kindWord == 2,
-                  startWord <= UInt64(Int.max),
-                  endWord <= UInt64(Int.max),
-                  startWord <= endWord
-            else {
-                return nil
-            }
-            let candidateIndex = Int(indexWord)
-            plan.append(ResolvedSupertypeDiagnosticPlan(
-                candidateIndex: candidateIndex,
-                diagnosticKind: UInt8(kindWord),
-                rangeStart: Int(startWord),
-                rangeEnd: Int(endWord)
-            ))
-            previousIndex = indexWord
-        }
-        return plan
     }
 }

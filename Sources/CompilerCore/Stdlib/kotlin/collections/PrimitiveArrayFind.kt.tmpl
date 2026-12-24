@@ -1,0 +1,26 @@
+//@ file PrimitiveArrayFind Int Long Byte Short Double Float Boolean Char UByte UShort UInt ULong
+//@ header
+package kotlin.collections
+
+//@ body
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.find(predicate: ({{T}}) -> Boolean): {{T}}? {
+    var i = 0
+    while (i < this.size) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i++
+    }
+    return null
+}
+
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.findLast(predicate: ({{T}}) -> Boolean): {{T}}? {
+    var i = this.size - 1
+    while (i >= 0) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i--
+    }
+    return null
+}

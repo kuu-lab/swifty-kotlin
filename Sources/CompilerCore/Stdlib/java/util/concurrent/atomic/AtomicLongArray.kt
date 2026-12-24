@@ -65,7 +65,10 @@ public fun AtomicLongArray.fetchAndDecrementAt(index: Int): Long = fetchAndAddAt
 
 public fun AtomicLongArray.decrementAndFetchAt(index: Int): Long = addAndFetchAt(index, -1L)
 
-public class AtomicLongArray private constructor() {
+public class AtomicLongArray {
+    @KsSymbolName("kk_atomic_long_array_create")
+    public constructor(size: Int)
+
     public fun length(): Int = size
 
     public operator fun get(index: Int): Long = loadAt(index)

@@ -42,7 +42,7 @@ public suspend fun <T> Mutex.withLock(action: suspend () -> T): T {
 }
 
 @KsSymbolName("__kk_semaphore_create")
-internal external fun __kkSemaphoreCreate(permits: Int): Semaphore
+private external fun __kkSemaphoreCreate(permits: Int): Semaphore
 
 @KsSymbolName("__kk_semaphore_availablePermits")
 internal external fun __kkSemaphoreAvailablePermits(semaphore: Semaphore): Int
@@ -50,7 +50,7 @@ internal external fun __kkSemaphoreAvailablePermits(semaphore: Semaphore): Int
 @KsSymbolName("__kk_semaphore_tryAcquire")
 internal external fun __kkSemaphoreTryAcquire(semaphore: Semaphore): Boolean
 
-public fun Semaphore(permits: Int): Semaphore = __kkSemaphoreCreate(permits)
+public fun Semaphore(permits: Int): Semaphore = Semaphore(permits, acquiredPermits = 0)
 
 public fun Semaphore(permits: Int, acquiredPermits: Int): Semaphore {
     require(permits > 0) { "Semaphore should have at least 1 permit, but had $permits" }

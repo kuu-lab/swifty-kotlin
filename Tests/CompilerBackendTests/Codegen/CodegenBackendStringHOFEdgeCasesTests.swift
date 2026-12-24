@@ -33,15 +33,14 @@ struct CodegenBackendStringHOFEdgeCasesTests {
         }
         """
         let expected = "12\n12\n142\n281\n"
-        for allowDefaultStdlibLibrary in [true, false] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "StringHOFFirstLastInTemplate",
-                expected: expected,
-                optLevel: OptimizationLevel.O0,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-        }
+        // Cached-stdlib output is covered by caseEdgeStringHOFFirstLastSingle in strings_native.kt.
+        try assertKotlinOutput(
+            source,
+            moduleName: "StringHOFFirstLastInTemplate",
+            expected: expected,
+            optLevel: OptimizationLevel.O0,
+            allowDefaultStdlibLibrary: false
+        )
     }
 }
 #endif

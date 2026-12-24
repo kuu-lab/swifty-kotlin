@@ -64,6 +64,7 @@ struct CompilerOptionsTests {
             frontendFlags: ["jobs=4"],
             irFlags: ["opt-passes"],
             runtimeFlags: ["gc=conservative"],
+            includeStdlib: false,
             incrementalCachePath: "/cache"
         )
         #expect(opts.moduleName == "MyMod")
@@ -88,7 +89,8 @@ struct CompilerOptionsTests {
             outputPath: "/out/bin",
             emit: .object,
             target: defaultTargetTriple(),
-            runtimeFlags: ["reflection-metadata=all"]
+            runtimeFlags: ["reflection-metadata=all"],
+            includeStdlib: false
         )
 
         #expect(opts.includeNonPublicReflectionMetadata)
@@ -100,21 +102,24 @@ struct CompilerOptionsTests {
             inputs: ["/a.kt"],
             outputPath: "/out",
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         let opts2 = CompilerOptions(
             moduleName: "A",
             inputs: ["/a.kt"],
             outputPath: "/out",
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         let opts3 = CompilerOptions(
             moduleName: "B",
             inputs: ["/a.kt"],
             outputPath: "/out",
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         #expect(opts1 == opts2)
         #expect(opts1 != opts3)
@@ -128,7 +133,8 @@ struct CompilerOptionsTests {
             inputs: [],
             outputPath: "/out",
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         #expect(opts.frontendJobs == CompilerOptions.defaultFrontendJobs)
     }
@@ -140,7 +146,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["jobs=8"]
+            frontendFlags: ["jobs=8"],
+            includeStdlib: false
         )
         #expect(opts.frontendJobs == 8)
     }
@@ -152,7 +159,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["jobs=0"]
+            frontendFlags: ["jobs=0"],
+            includeStdlib: false
         )
         // jobs=0 is < 1, so should fall back to the default worker count.
         #expect(opts.frontendJobs == CompilerOptions.defaultFrontendJobs)
@@ -165,7 +173,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["jobs=abc"]
+            frontendFlags: ["jobs=abc"],
+            includeStdlib: false
         )
         #expect(opts.frontendJobs == CompilerOptions.defaultFrontendJobs)
     }
@@ -177,7 +186,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["sema-cache", "debug-mode"]
+            frontendFlags: ["sema-cache", "debug-mode"],
+            includeStdlib: false
         )
         #expect(opts.frontendJobs == CompilerOptions.defaultFrontendJobs)
     }
@@ -189,7 +199,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["jobs=4", "jobs=8"]
+            frontendFlags: ["jobs=4", "jobs=8"],
+            includeStdlib: false
         )
         #expect(opts.frontendJobs == 4)
     }
@@ -204,7 +215,8 @@ struct CompilerOptionsTests {
                 outputPath: "/out",
                 emit: .kirDump,
                 target: defaultTargetTriple(),
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: false
             )
         }
         #expect(options(["jobs=4"]).semaParallelEnabled)
@@ -221,7 +233,8 @@ struct CompilerOptionsTests {
             inputs: [],
             outputPath: "/out",
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         #expect(opts.lazyThreadSafetyMode == .synchronized)
     }
@@ -233,7 +246,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=NONE"]
+            frontendFlags: ["lazy-thread-safety=NONE"],
+            includeStdlib: false
         )
         #expect(opts.lazyThreadSafetyMode == .none)
     }
@@ -245,7 +259,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=SYNCHRONIZED"]
+            frontendFlags: ["lazy-thread-safety=SYNCHRONIZED"],
+            includeStdlib: false
         )
         #expect(opts.lazyThreadSafetyMode == .synchronized)
     }
@@ -257,7 +272,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=PUBLICATION"]
+            frontendFlags: ["lazy-thread-safety=PUBLICATION"],
+            includeStdlib: false
         )
         #expect(opts.lazyThreadSafetyMode == .publication)
     }
@@ -269,7 +285,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=none"]
+            frontendFlags: ["lazy-thread-safety=none"],
+            includeStdlib: false
         )
         #expect(opts.lazyThreadSafetyMode == .none)
     }
@@ -281,7 +298,8 @@ struct CompilerOptionsTests {
             outputPath: "/out",
             emit: .kirDump,
             target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=UNKNOWN"]
+            frontendFlags: ["lazy-thread-safety=UNKNOWN"],
+            includeStdlib: false
         )
         #expect(opts.lazyThreadSafetyMode == .synchronized)
     }
@@ -297,7 +315,8 @@ struct CompilerOptionsTests {
                 "new-inference",
                 "unrestricted-builder-inference",
                 "ProperTypeInferenceConstraintsProcessing",
-            ]
+            ],
+            includeStdlib: false
         )
 
         #expect(opts.useNewInference)
@@ -328,7 +347,8 @@ struct CompilerOptionsTests {
             emit: .executable,
             searchPaths: [directory.path],
             linkLibraries: ["tiny", "plain", "sqlite3"],
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         #expect(opts.nativeLinkLibraries == ["sqlite3"])
     }
@@ -346,7 +366,8 @@ struct CompilerOptionsTests {
             emit: .executable,
             searchPaths: [bundle.path],
             linkLibraries: ["tiny"],
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         #expect(opts.nativeLinkLibraries.isEmpty)
     }
@@ -366,7 +387,8 @@ struct CompilerOptionsTests {
             emit: .executable,
             searchPaths: [directory.path],
             linkLibraries: ["runtime", "dir/nested"],
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         #expect(opts.nativeLinkLibraries == ["runtime", "dir/nested"])
     }
@@ -419,7 +441,8 @@ struct CompilerTypesTests {
             outputPath: "out",
             emit: .object,
             target: target,
-            debugInfo: false
+            debugInfo: false,
+            includeStdlib: false
         )
         #expect(!(options.debugInfo))
         options.debugInfo = true
@@ -441,7 +464,8 @@ struct CompilerTypesTests {
             debugInfo: true,
             frontendFlags: ["-Xf"],
             irFlags: ["-Xi"],
-            runtimeFlags: ["-Xr"]
+            runtimeFlags: ["-Xr"],
+            includeStdlib: false
         )
         #expect(options.moduleName == "ModuleWithDebug")
         #expect(options.inputs == ["b.kt"])

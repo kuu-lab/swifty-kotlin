@@ -712,6 +712,19 @@ final class TypeCheckDriver {
 
         let independentBodies = try checkIndependentBodies(files: files, fileScopes: fileScopes, frontendJobs: frontendJobs)
 
+        // A normal JVM consumer uses the declared facade for these accessors.
+        // Its catalog does not include producer-only implementation dependencies.
+        let externalJVMFacadePaths: Set<String>
+        if let compilationContext, !compilationContext.options.stdlibOnly,
+           !compilationContext.jvmStdlibDeclarationFiles.isEmpty
+        {
+            externalJVMFacadePaths = Set(try JVMStdlibCatalog.manifest().declarations.compactMap {
+                $0.runtimeFacade != nil ? $0.virtualPath : nil
+            })
+        } else {
+            externalJVMFacadePaths = []
+        }
+
         var deferredJVMInlineBodies: [SymbolID: (declaration: DeclID, function: FunDecl, context: TypeInferenceContext)] = [:]
         isCheckingSourceOrderBodies = true
         for file in files {
@@ -721,6 +734,10 @@ final class TypeCheckDriver {
                     && $0.sourceManager.origin(of: file.fileID) == .residualStdlib
                     && !$0.jvmConsumerEmittedStdlibFiles.contains(file.fileID)
             } ?? false
+            let usesExternalJVMFacade = skipResidualStdlibBodies && compilationContext.map {
+                $0.jvmStdlibDeclarationFiles.contains(file.fileID)
+                    && externalJVMFacadePaths.contains($0.sourceManager.path(of: file.fileID))
+            } == true
             for declID in file.topLevelDecls {
                 guard let decl = ast.arena.decl(declID),
                       let declSymbol = sema.bindings.declSymbols[declID]
@@ -785,13 +802,19 @@ final class TypeCheckDriver {
                     )
 
                 case let .propertyDecl(property):
+                    let accessorBodyOwnedByFacade = usesExternalJVMFacade
+                        && property.type != nil && property.receiverType != nil
+                        && property.initializer == nil && property.delegateExpression == nil
+                        && !property.modifiers.contains(.inline)
+                        && property.getter?.isInline != true && property.setter?.isInline != true
                     declChecker.typeCheckBoundPropertyDecl(
                         property,
                         declID: declID,
                         symbol: declSymbol,
                         ctx: inferCtx.with(currentDeclSymbol: declSymbol),
                         solver: solver,
-                        diagnostics: diagnostics
+                        diagnostics: diagnostics,
+                        checkAccessorBodies: !accessorBodyOwnedByFacade
                     )
 
                 case let .objectDecl(objectDecl):

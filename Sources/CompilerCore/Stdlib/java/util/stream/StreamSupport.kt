@@ -2,9 +2,13 @@ package java.util.stream
 
 import java.util.Optional
 
+// A selected element (or reduce result) of null is an error in the JDK;
+// only streams with no elements yield an empty Optional.
 @Suppress("UNCHECKED_CAST")
-internal fun <T> streamOptionalOf(value: T?): Optional<T> =
-    (if (value == null) Optional.empty<Any>() else Optional.of(value as Any)) as Optional<T>
+internal fun <T> streamOptionalOf(value: T?): Optional<T> {
+    if (value == null) throw NullPointerException()
+    return Optional.of(value as Any) as Optional<T>
+}
 
 internal fun <T> streamSequence(iteratorFactory: () -> Iterator<T>): Sequence<T> =
     Sequence(iteratorFactory)
