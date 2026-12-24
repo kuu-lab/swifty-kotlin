@@ -1,5 +1,6 @@
 package kotlin.sequences
 
+import kotlin.collections.stableSortBySelector
 import kotlin.comparisons.naturalOrder
 import kotlin.comparisons.reverseOrder
 import kotlin.internal.mergeSortWith
@@ -27,31 +28,29 @@ private fun <T> Sequence<T>.sortedSequenceWith(comparator: Comparator<in T>): Se
 public fun <T : Comparable<T>> Sequence<T>.sorted(): Sequence<T> =
     sortedSequenceWith(naturalOrder())
 
-public fun <T, R : Comparable<R>> Sequence<T>.sortedBy(selector: (T) -> R): Sequence<T> {
-    val decorated = mutableListOf<Pair<R, T>>()
-    for (element in this) {
-        decorated.add(Pair(selector(element), element))
+// Keep the selector as an ordinary function value, not an extra SAM wrapper.
+// The shared stable selector sort already handles nullable keys and preserves
+// the order of equal elements. Each iterator must sort the current source.
+@PublishedApi
+internal fun <T, R : Comparable<R>> Sequence<T>.sortedSequenceBySelector(
+    descending: Boolean,
+    selector: (T) -> R?
+): Sequence<T> {
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> {
+            val result = source.toMutableList()
+            result.stableSortBySelector(selector, descending)
+            return result.iterator()
+        }
     }
-    decorated.mergeSortWith(Comparator<Pair<R, T>> { a, b -> a.first.compareTo(b.first) })
-    val result = mutableListOf<T>()
-    for (pair in decorated) {
-        result.add(pair.second)
-    }
-    return result.asSequence()
 }
 
-public fun <T, R : Comparable<R>> Sequence<T>.sortedByDescending(selector: (T) -> R): Sequence<T> {
-    val decorated = mutableListOf<Pair<R, T>>()
-    for (element in this) {
-        decorated.add(Pair(selector(element), element))
-    }
-    decorated.mergeSortWith(Comparator<Pair<R, T>> { a, b -> b.first.compareTo(a.first) })
-    val result = mutableListOf<T>()
-    for (pair in decorated) {
-        result.add(pair.second)
-    }
-    return result.asSequence()
-}
+public inline fun <T, R : Comparable<R>> Sequence<T>.sortedBy(crossinline selector: (T) -> R?): Sequence<T> =
+    sortedSequenceBySelector(false) { value -> selector(value) }
+
+public inline fun <T, R : Comparable<R>> Sequence<T>.sortedByDescending(crossinline selector: (T) -> R?): Sequence<T> =
+    sortedSequenceBySelector(true) { value -> selector(value) }
 
 public fun <T : Comparable<T>> Sequence<T>.sortedDescending(): Sequence<T> =
     sortedSequenceWith(reverseOrder())

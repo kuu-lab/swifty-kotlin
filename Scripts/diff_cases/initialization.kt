@@ -1,4 +1,6 @@
 import java.nio.charset.Charset
+import kotlin.enumValueOf
+import kotlin.enumValueOf as namedEnumValue
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
 
@@ -11,8 +13,16 @@ private fun caseUserArrayListConstructor() {
 
 enum class Color { RED, GREEN, BLUE }
 
+private inline fun <reified T : Enum<T>> reifiedValue(name: String): T = namedEnumValue<T>(name)
+
 private fun caseEnumValueOfAndValues() {
-    println(enumValueOf<Color>("GREEN"))
+    println(enumValueOf<Color>(name = "GREEN").name)
+    println(reifiedValue<Color>("BLUE").name)
+    try {
+        reifiedValue<Color>("MISSING")
+    } catch (e: IllegalArgumentException) {
+        println(e.message ?: "null")
+    }
     val values = enumValues<Color>()
     println(values.size)
     println(values.get(0))
