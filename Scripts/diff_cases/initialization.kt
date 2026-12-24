@@ -1317,6 +1317,7 @@ private fun casePackagePropertyStores(): String {
 }
 
 fun main() {
+    caseNestedSingletonScope()
     println("[basic_hello]")
     caseFixtureBasicHello()
     println("[package_property_stores] ${casePackagePropertyStores()}")
@@ -1417,4 +1418,72 @@ fun main() {
     caseEnumValuesForInConstructorProperty()
     println("[native_nullable_zero]")
     caseNativeNullableZero()
+}
+
+
+// Source port of JetBrains Kotlin compiler/testData/diagnostics/tests/inner/nestedClassInObject.kt
+// at commit 679366a83f99851b42f64795f10ed803ff011c73, with execution controls.
+object NestedSingletonScopeObject {
+    class NestedClass {
+        fun test() {
+            outerFun()
+            outerVal
+            OuterObject
+            OuterClass()
+        }
+    }
+
+    fun outerFun() {}
+    val outerVal = 4
+    object OuterObject
+    class OuterClass
+}
+
+object NestedSingletonScopeOwner {
+    fun answer(): Int = 1
+    fun answerFromBody(): Int = answer()
+
+    class Nested {
+        fun answerFromOwner(): Int = answer()
+        fun inferredAnswerFromOwner() = answer()
+        fun qualifiedAnswer(): Int = NestedSingletonScopeOwner.answer()
+        val answerAtInitialization: Int = answer()
+    }
+}
+
+class NestedSingletonScopeRegularOwner {
+    fun answer(): Int = 2
+
+    class Nested {
+        fun qualifiedAnswer(owner: NestedSingletonScopeRegularOwner): Int = owner.answer()
+    }
+}
+
+class NestedSingletonScopeInstanceOwner {
+    fun answer(): Int = 3
+
+    inner class Nested {
+        fun answerFromOwner(): Int = answer()
+    }
+}
+
+fun nestedSingletonScopeBox(): String {
+    NestedSingletonScopeObject.NestedClass().test()
+    val nested = NestedSingletonScopeOwner.Nested()
+    val inner = NestedSingletonScopeInstanceOwner().Nested()
+    return if (
+        nested.answerFromOwner() == 1 &&
+        nested.inferredAnswerFromOwner() == 1 &&
+        nested.answerAtInitialization == 1 &&
+        nested.qualifiedAnswer() == 1 &&
+        NestedSingletonScopeOwner.answer() == 1 &&
+        NestedSingletonScopeOwner.answerFromBody() == 1 &&
+        NestedSingletonScopeRegularOwner.Nested().qualifiedAnswer(NestedSingletonScopeRegularOwner()) == 2 &&
+        inner.answerFromOwner() == 3
+    ) "OK" else "FAIL"
+}
+
+private fun caseNestedSingletonScope() {
+    println(nestedSingletonScopeBox())
+    println(NestedSingletonScopeOwner.Nested().answerFromOwner())
 }
