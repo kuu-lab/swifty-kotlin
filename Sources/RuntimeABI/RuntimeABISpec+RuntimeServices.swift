@@ -162,12 +162,12 @@ public extension RuntimeABISpec {
         coroutineABI.nt("__kk_flow_to_list", "flowHandle continuation"),
         coroutineABI.nt("__kk_flow_first", "flowHandle continuation"),
         coroutineABI.th("__kk_flow_single", "flowHandle continuation outThrown"),
-        coroutineABI.th("__kk_flow_zip", "lhsHandle rhsHandle transformFnPtr continuation"),
-        coroutineABI.th("__kk_flow_combine", "lhsHandle rhsHandle transformFnPtr continuation"),
-        coroutineABI.th("__kk_flow_merge", "lhsHandle rhsHandle continuation"),
-        coroutineABI.th("__kk_flow_flat_map_concat", "flowHandle transformFnPtr continuation"),
-        coroutineABI.th("__kk_flow_flat_map_merge", "flowHandle transformFnPtr continuation"),
-        coroutineABI.th("__kk_flow_flat_map_latest", "flowHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_zip", "lhsHandle rhsHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_combine", "lhsHandle rhsHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_merge", "lhsHandle rhsHandle continuation"),
+        coroutineABI.nt("__kk_flow_flat_map_concat", "flowHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_flat_map_merge", "flowHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_flat_map_latest", "flowHandle transformFnPtr continuation"),
         // flatMapLatestRuntime forwards the suspend transform as a single boxed
         // function value (resolved through runtimeFunctionValueBox /
         // runtimeInvokeSuspendFunction) — no (fnPtr, env) pair is emitted, so
