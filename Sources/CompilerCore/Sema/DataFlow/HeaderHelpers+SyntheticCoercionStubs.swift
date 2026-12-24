@@ -18,10 +18,7 @@ extension DataFlowSemaPhase {
                 coercions.fn("toShort", "kk_int_to_short", on: types.intType, ret: types.shortType)
             }
             coercions.fn("toInt", "kk_primitive_identity", on: types.intType, ret: types.intType)
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Int")],
-                name: interner.intern("toLong"), arity: 0
-            ) {
+            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toLong"), arity: 0) {
                 coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
             }
             if !nativeSourceIndex.contains(
@@ -62,10 +59,7 @@ extension DataFlowSemaPhase {
             if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toShort"), arity: 0) {
                 coercions.fn("toShort", "kk_long_to_short", on: types.longType, ret: types.shortType)
             }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Long")],
-                name: interner.intern("toInt"), arity: 0
-            ) {
+            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toInt"), arity: 0) {
                 coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
             }
             if !nativeSourceIndex.contains(

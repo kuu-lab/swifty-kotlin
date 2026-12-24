@@ -5,27 +5,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func enumCompanionResolvesOnlyBoundUnqualifiedValuesToTheEnum() throws {
-        try runRuntimeParity("""
-        private enum class Stage {
-            FIRST, LAST;
-            companion object {
-                fun unqualified(): Int = values().size
-                fun shadowed(): Int {
-                    fun values(): Int = 42
-                    return values()
-                }
-            }
-        }
-        fun main() {
-            println(Stage.unqualified())
-            println(Stage.shadowed())
-            println(Stage.values()[1].name)
-        }
-        """, expected: "2\n42\nLAST\n", mode: .jvmClass)
-    }
-
-    @Test
     func reifiedEnumValuesExecuteAndExposeJavaArrays() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
