@@ -73,3 +73,48 @@ public fun Iterable<Float>.min(): Float = minOrNull() ?: throw NoSuchElementExce
 
 @kotlin.jvm.JvmName("minOrThrow")
 public fun <T : Comparable<T>> Iterable<T>.min(): T = minOrNull() ?: throw NoSuchElementException()
+
+public inline fun <T, R : Comparable<R>> Iterable<T>.maxByOrNull(selector: (T) -> R): T? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    return iterator.selectIterableExtreme(selector, preferLarge = true)
+}
+
+public inline fun <T, R : Comparable<R>> Iterable<T>.minByOrNull(selector: (T) -> R): T? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    return iterator.selectIterableExtreme(selector, preferLarge = false)
+}
+
+@kotlin.jvm.JvmName("maxByOrThrow")
+public inline fun <T, R : Comparable<R>> Iterable<T>.maxBy(selector: (T) -> R): T {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    return iterator.selectIterableExtreme(selector, preferLarge = true)
+}
+
+@kotlin.jvm.JvmName("minByOrThrow")
+public inline fun <T, R : Comparable<R>> Iterable<T>.minBy(selector: (T) -> R): T {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    return iterator.selectIterableExtreme(selector, preferLarge = false)
+}
+
+@PublishedApi
+internal inline fun <T, R : Comparable<R>> Iterator<T>.selectIterableExtreme(
+    selector: (T) -> R,
+    preferLarge: Boolean,
+): T {
+    var best = next()
+    if (!hasNext()) return best
+    var bestKey = selector(best)
+    do {
+        val candidate = next()
+        val key = selector(candidate)
+        if (if (preferLarge) bestKey < key else key < bestKey) {
+            best = candidate
+            bestKey = key
+        }
+    } while (hasNext())
+    return best
+}
