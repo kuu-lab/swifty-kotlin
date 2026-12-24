@@ -506,6 +506,87 @@ struct AtomicLongSourceMigrationTests {
 
 @Suite(.serialized)
 struct AtomicReferenceSourceMigrationTests {
+
+    @Test(arguments: [false, true])
+    func legacyReferenceCoreUsesClassGenericMembers(hasBundledSource: Bool) throws {
+        let path = "legacy-atomic-reference.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            import kotlin.concurrent.AtomicReference
+
+            fun <T> probe(ref: AtomicReference<T>, value: T): T {
+                ref.store(value = value)
+                ref.set(value = value)
+                ref.load()
+                return ref.exchange(new = ref.get())
+            }
+
+            fun nullable(ref: AtomicReference<Int?>): Int? {
+                ref.store(value = null)
+                ref.set(value = 7)
+                return ref.exchange(new = ref.get())
+            }
+            """.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            let source = try Data(contentsOf: root.appendingPathComponent(
+                "Sources/CompilerCore/Stdlib/kotlin/concurrent/AtomicReference/AtomicReference.kt"
+            ))
+            _ = ctx.sourceManager.addFile(path: "legacy-atomic-reference-bundled.kt", contents: source, origin: .bundledStdlib)
+        }
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let fqName = ["kotlin", "concurrent", "AtomicReference"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        let typeParameter = try #require(sema.types.allTypeParameterSymbols(for: owner).first)
+        for (name, link) in [
+            ("load", "__kk_atomic_ref_load"), ("get", "__kk_atomic_ref_load"),
+            ("store", "__kk_atomic_ref_store"), ("set", "__kk_atomic_ref_store"),
+            ("exchange", "__kk_atomic_ref_exchange"),
+        ] {
+            let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)]).filter {
+                sema.symbols.symbol($0)?.kind == .function
+            }
+            let member = try #require(members.count == 1 ? members.first : nil, "\(name)")
+            #expect(sema.symbols.isSourceBackedSymbol(member) == hasBundledSource)
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.externalLinkName(for: member) == link)
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [typeParameter])
+            for parameter in signature.parameterTypes {
+                guard case let .typeParam(type) = sema.types.kind(of: parameter) else {
+                    Issue.record("\(name) must accept the class type parameter")
+                    continue
+                }
+                #expect(type.symbol == typeParameter)
+            }
+            if name == "store" || name == "set" {
+                #expect(signature.returnType == sema.types.unitType)
+            } else {
+                guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("\(name) must return the class type parameter")
+                    continue
+                }
+                #expect(result.symbol == typeParameter)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(!calls.isEmpty)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        for link in ["__kk_atomic_ref_load", "__kk_atomic_ref_store", "__kk_atomic_ref_exchange"] {
+            #expect(callees.contains(link))
+        }
+    }
+
     @Test
     func testCanonicalAtomicReferenceLoadUsesClassGenericMember() throws {
         let ctx = try semaContext(from: """
