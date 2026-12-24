@@ -4,6 +4,8 @@ import CompilerCore
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
 
+    static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
+
     static let wasiMonotonicClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
         "__kk_time_mark_now_reading_nanos": 0,
@@ -476,7 +478,7 @@ enum WasmRuntimeHelpers {
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         functionCalleeNames.contains(name) || wasiMonotonicClockBridgeArities[name] != nil
-            || throwableHelperKind(for: name) != nil
+            || name == wasiRandomSeedBridge || throwableHelperKind(for: name) != nil
     }
 
     static func emittedBody(
@@ -1146,6 +1148,25 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_reglist_add":
             extraLocals = 1
             emitReglistAddBody(&code, ctx: ctx)
+        case wasiRandomSeedBridge:
+            guard let randomGetImport = ctx.randomGetImport, argumentCount == 0 else { return nil }
+            extraLocals = 1
+            // Preview 1 accepts an unaligned byte buffer and fills exactly eight bytes.
+            let address = Int32(truncatingIfNeeded: ctx.dataOffset(for: Array(repeating: 0, count: 8)))
+            code.i32Const(address)
+            code.i32Const(8)
+            code.call(randomGetImport)
+            code.openIf()
+            // This nonthrowing ABI must never substitute a predictable seed on host error.
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            code.i32Const(address)
+            code.i64Load(offset: 0)
+            code.localSet(0)
+            code.i32Const(address)
+            code.i64Const(0)
+            code.i64Store(offset: 0)
+            code.localGet(0)
         case let name where wasiMonotonicClockBridgeArities[name] != nil:
             guard ctx.monotonicClockImport != nil,
                   wasiMonotonicClockBridgeArities[name] == argumentCount
