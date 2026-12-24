@@ -34,3 +34,31 @@ public inline fun <S, T : S> Sequence<T>.reduceOrNull(operation: (acc: S, T) -> 
     }
     return accumulator
 }
+
+public inline fun <S, T : S> Sequence<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
+    val iterator = this.iterator()
+    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty sequence can't be reduced.")
+    var index = 1
+    var accumulator: S = iterator.next()
+    while (iterator.hasNext()) {
+        val current = index
+        index += 1
+        if (current < 0) throw ArithmeticException("Index overflow has happened.")
+        accumulator = operation(current, accumulator, iterator.next())
+    }
+    return accumulator
+}
+
+public inline fun <S, T : S> Sequence<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
+    val iterator = this.iterator()
+    if (!iterator.hasNext()) return null
+    var index = 1
+    var accumulator: S = iterator.next()
+    while (iterator.hasNext()) {
+        val current = index
+        index += 1
+        if (current < 0) throw ArithmeticException("Index overflow has happened.")
+        accumulator = operation(current, accumulator, iterator.next())
+    }
+    return accumulator
+}
