@@ -2746,6 +2746,19 @@ fun case_iterable_numeric_aggregates() {
     println(empty.average())
 }
 
+fun case_unsigned_iterable_sums() {
+    val bytes: Iterable<UByte> = listOf<UByte>(255u, 2u)
+    val shorts: Iterable<UShort> = listOf<UShort>(65535u, 2u)
+    val ints: Iterable<UInt> = listOf(4294967295u, 3u)
+    val longs: Iterable<ULong> = listOf(18446744073709551615uL, 5uL)
+    val empty: Iterable<ULong> = listOf()
+    println(bytes.sum().toInt())
+    println(shorts.sum().toInt())
+    println(ints.sum().toInt())
+    println(longs.sum().toLong())
+    println(empty.sum().toLong())
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 fun caseUnsignedArrayCollectionEmptiness() {
     println(ubyteArrayOf(0u).isNotEmpty())
@@ -3023,6 +3036,8 @@ fun main() {
     case_nullable_predicate_endpoints()
     println("[iterable_numeric_aggregates]")
     case_iterable_numeric_aggregates()
+    println("[unsigned_iterable_sums]")
+    case_unsigned_iterable_sums()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
