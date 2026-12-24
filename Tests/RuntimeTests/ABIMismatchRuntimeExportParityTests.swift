@@ -483,6 +483,30 @@ struct ABIMismatchRuntimeExportParityTests {
         }
     }
 
+    @Test
+    func testEmptyFactoriesHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_emptyList", "__kk_emptySet", "__kk_emptyMap", "kk_empty_array"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameters.isEmpty)
+            #expect(spec.returnType == .intptr)
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        // Allocation with a user-supplied negative size remains a real Kotlin
+        // exception. These nullary factories do not relax its contract.
+        for name in ["kk_array_new_checked", "kk_array_of_nulls"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            let specHasThrownResult = spec.parameters.contains(where: \.isThrownResult)
+            #expect(specHasThrownResult)
+        }
+    }
+
     private func packageRootForRuntimeTests(file: StaticString = #filePath) -> URL {
         URL(fileURLWithPath: "\(file)")
             .deletingLastPathComponent()
