@@ -71,4 +71,56 @@ struct BundledLinkedExtensionSignatureTests {
         index.insertImportedStdlibSymbols(keys: [], interner: i)
         #expect(index.containsSourceLinkedZeroArgExtension(signature("decode", receiver("Second"), "second_link")))
     }
+
+    @Test(arguments: [false, true])
+    func deferredFallbackRechecksMaterializedImportedOwnership(sameReceiver: Bool) throws {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let pkg = ["example"].map(interner.intern)
+        let name = interner.intern("decode")
+        let fqName = pkg + [name]
+        let imported = symbols.define(
+            kind: .function, name: name, fqName: fqName, declSite: nil,
+            visibility: .public, flags: [.importedLibrary]
+        )
+        let expectedReceiver = types.intType
+        let importedReceiver = sameReceiver ? expectedReceiver : types.longType
+        let key = BundledLinkedZeroArgExtensionSignature(
+            packageFQName: pkg, name: name,
+            receiver: BundledLinkedNominalType(["kotlin", "Int"].map(interner.intern)),
+            result: BundledLinkedNominalType(["kotlin", "String"].map(interner.intern)),
+            link: "example_decode"
+        )
+        var loaded = false
+        symbols.setLazyImportedMetadataLoader(lazyShells: [imported]) { id in
+            guard id == imported else { return }
+            loaded = true
+            symbols.markImportedStdlibSymbol(id)
+            symbols.setExternalLinkName("example_decode", for: id)
+            symbols.setFunctionSignature(
+                FunctionSignature(receiverType: importedReceiver, parameterTypes: [], returnType: types.stringType),
+                for: id
+            )
+            symbols.drainPendingShellWorkAfterMaterialization(for: id)
+        }
+        defer { symbols.setLazyImportedMetadataLoader(nil) }
+        DataFlowSemaPhase().registerLinkedZeroArgExtensionFallback(
+            key, receiverType: expectedReceiver, resultType: types.stringType,
+            bundledIndex: .empty, symbols: symbols, interner: interner
+        )
+        #expect(!loaded)
+        #expect(symbols.lookupAll(fqName: fqName) == [imported])
+        _ = symbols.functionSignature(for: imported)
+        #expect(loaded)
+        #expect(!symbols.isSyntheticStubSymbol(imported))
+        #expect(symbols.symbol(imported)?.flags.contains(.synthetic) == false)
+        let candidates = symbols.lookupAll(fqName: fqName)
+        #expect(candidates.count == (sameReceiver ? 1 : 2))
+        let matched = try #require(candidates.first {
+            symbols.functionSignature(for: $0)?.receiverType == expectedReceiver
+        })
+        #expect(symbols.isSyntheticStubSymbol(matched) == !sameReceiver)
+        #expect(symbols.externalLinkName(for: matched) == "example_decode")
+    }
 }

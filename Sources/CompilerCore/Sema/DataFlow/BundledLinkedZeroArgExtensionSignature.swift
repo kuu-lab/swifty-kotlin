@@ -106,3 +106,41 @@ extension BundledDeclarationIndex {
         }
     }
 }
+
+
+extension DataFlowSemaPhase {
+    /// Re-check ownership after every imported shell has materialized. The
+    /// old registration helper also defers but then decorates a matching
+    /// declaration as synthetic; it must only run after this exact check.
+    func registerLinkedZeroArgExtensionFallback(
+        _ signature: BundledLinkedZeroArgExtensionSignature,
+        receiverType: TypeID,
+        resultType: TypeID,
+        bundledIndex: BundledDeclarationIndex,
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) {
+        guard !bundledIndex.containsSourceLinkedZeroArgExtension(signature) else { return }
+        if symbols.deferWorkUntilImportedMemberMaterializes(
+            at: signature.packageFQName + [signature.name],
+            work: { [self] in
+                registerLinkedZeroArgExtensionFallback(
+                    signature, receiverType: receiverType, resultType: resultType,
+                    bundledIndex: bundledIndex, symbols: symbols, interner: interner
+                )
+            }
+        ) {
+            return
+        }
+        guard !bundledIndex.containsLinkedZeroArgExtension(
+            signature, receiverType: receiverType, resultType: resultType,
+            canThrow: false, symbols: symbols
+        ) else { return }
+        registerSyntheticNativeTopLevelFunction(
+            named: interner.resolve(signature.name),
+            packageFQName: signature.packageFQName,
+            receiverType: receiverType, parameters: [], returnType: resultType,
+            externalLinkName: signature.link, symbols: symbols, interner: interner
+        )
+    }
+}
