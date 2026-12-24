@@ -109,14 +109,15 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKUU2840InlineFinallyExceptionsSkipExitedTryHandlers(allowDefaultStdlibLibrary: Bool) throws {
-        let source = try CompilerTestSupport.diffCaseSource("kuu2840_exception_thrown_in_finally.kt")
+    // Cached-stdlib execution uses the same exact Kotlin source in the Native diff lane.
+    @Test
+    func testKUU2840InlineFinallyExceptionsSkipExitedTryHandlers() throws {
+        let source = try CompilerTestSupport.repositoryFileSource("Scripts/diff_cases/kuu2840_exception_thrown_in_finally.kt")
         try assertKotlinOutput(
             source,
             moduleName: "KUU2840FinallyExceptionRouting",
             expected: "break finally\ncontinue finally\nreturn finally\nouter finally outer-catch\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
@@ -241,8 +242,9 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testCodegenRegexReplaceLambdaPassesMatchResult(useArtifact: Bool) throws {
+    // Cached-stdlib output is covered by caseEdgeRegexReplaceTransformEdgeCases in strings_native.kt.
+    @Test
+    func testCodegenRegexReplaceLambdaPassesMatchResult() throws {
         let source = """
         fun main() {
             println(Regex("a").replace("aaa") { "X" })
@@ -258,7 +260,7 @@ struct StdlibArtifactParitySmokeTests {
             source,
             moduleName: "RegexReplaceLambda",
             expected: "XXX\na!a!a!\n1+2 3+4\nX X\nHELLO WORLD\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 

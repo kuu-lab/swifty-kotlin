@@ -612,6 +612,70 @@ struct ArrayOfTypeSafetyTests {
     }
 
     @Test
+    func bootstrapArrayGetBindsToAnOperatorMember() throws {
+        let path = "bootstrap-array-operator.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: path, contents: Data("""
+        fun generic(values: Array<Int>): Int = values.get(index = 0)
+        fun projected(values: Array<out CharSequence>): CharSequence = values.get(0)
+        fun star(values: Array<*>): Any? = values.get(0)
+        fun contra(values: Array<in String>): Any? = values.get(0)
+        fun safe(values: Array<String>?): String? = values?.get(0)
+        fun safePrimitive(values: IntArray?): Int? = values?.get(index = 0)
+        fun small(values: ByteArray): Byte = values.get(0)
+        fun narrow(values: ShortArray): Short = values.get(0)
+        fun <T> param(values: Array<T>): T = values.get(0)
+        fun lexical(values: Array<Int>): Int {
+            fun Array<Int>.get(key: String): Int = 42
+            return values.get("a")
+        }
+        """.utf8))
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "BootstrapArrayGet", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runFrontendSyntaxPhases(context)
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+
+        let sema = try #require(context.sema)
+        let kotlin = context.interner.intern("kotlin")
+        let get = context.interner.intern("get")
+        let bindings = sema.bindings.callBindings.values.compactMap(\.chosenCallee)
+        let owners = ["Array", "ByteArray", "ShortArray", "IntArray"]
+        let members = try owners.map { owner in
+            try #require(sema.symbols.lookup(fqName: [kotlin, context.interner.intern(owner), get]))
+        }
+        for member in members {
+            let symbol = try #require(sema.symbols.symbol(member))
+            #expect(symbol.flags.contains(.operatorFunction))
+            #expect(sema.symbols.externalLinkName(for: member) == nil)
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.parameterTypes == [sema.types.intType])
+        }
+        #expect(bindings.filter { $0 == members[0] }.count == 6)
+        #expect(bindings.filter { $0 == members[1] }.count == 1)
+        #expect(bindings.filter { $0 == members[2] }.count == 1)
+        #expect(bindings.filter { $0 == members[3] }.count == 1)
+        let intrinsicNames = Set(owners.flatMap { ["kotlin.\($0).get", "kotlin.\($0).get.index"] })
+        for (includeSynthetic, reflectionOnly) in [(false, false), (true, true)] {
+            let metadata = MetadataEncoder().buildRecords(
+                symbols: sema.symbols, types: sema.types, moduleName: "BootstrapArrayGet",
+                interner: context.interner, functionLinkNames: [:], includeNonPublic: true,
+                includeSynthetic: includeSynthetic, runtimeReflectionOnly: reflectionOnly
+            )
+            #expect(intrinsicNames.isDisjoint(with: metadata.map(\.fqName)))
+            #expect(metadata.contains { $0.kind == .function && $0.fqName == "generic" })
+        }
+        #expect(bindings.contains { binding in
+            guard !members.contains(binding), let symbol = sema.symbols.symbol(binding) else { return false }
+            return symbol.name == get && symbol.declSite != nil
+        })
+    }
+
+    @Test
     func bootstrapArrayGetRequiresValidIndexArgument() throws {
         let path = "bootstrap-array-get.kt"
         let manager = SourceManager()

@@ -240,6 +240,7 @@ extension WasmRuntimeHelpers {
         reg("kotlin.collections.MutableList", slot: 4)
         method(4, 1, "__kk_wasm_mutable_list_set_storage", arity: 3)
         method(4, 2, "__kk_wasm_mutable_list_add_storage", arity: 2)
+        method(4, 6, "__kk_wasm_mutable_list_remove_at_storage", arity: 2)
     }
 
     static func emitIterableItableRegistration(
@@ -420,6 +421,74 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32WrapI64)
         code.localGet(2)
         code.i64Store(offset: 0)
+    }
+
+    static func emitMutableListRemoveAtBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        let count = argumentCount, address = count + 1, removed = address + 1, tailBytes = removed + 1
+        emitEffectiveListReadOnly(&code)
+        code.i64Truthy()
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+        code.localSet(count)
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(1)
+        code.localGet(count)
+        code.op(WasmOpcode.i64GeS)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_index_out_of_bounds_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitViewMutationGuard(&code, ctx: ctx)
+
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
+        code.localGet(1)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(address)
+        emitLoadAt(&code, baseLocal: address, byteOffset: 0)
+        code.localSet(removed)
+        code.localGet(count)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.localTee(count)
+        code.localGet(1)
+        code.op(WasmOpcode.i64Sub)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.localSet(tailBytes)
+
+        emitAddress(&code, baseLocal: address, byteOffset: 0)
+        emitAddress(&code, baseLocal: address, byteOffset: 8)
+        code.localGet(tailBytes)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryCopySubopcode)
+        code.u(0)
+        code.u(0)
+        code.localGet(address)
+        code.localGet(tailBytes)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Const(0)
+        code.i64Store(offset: 0)
+        emitStoreAt(&code, baseLocal: 0, byteOffset: L.listCountOffset, valueLocal: count)
+        emitBumpModCount(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.localGet(removed)
     }
 
     static func emitMutableListAddBody(

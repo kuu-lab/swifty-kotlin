@@ -3965,6 +3965,61 @@ private fun caseUnsignedArrayGroupByTo() {
     println(out)
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayReverseRange() {
+    println("[unsigned_array_reverse_range]")
+    val a = ubyteArrayOf(1u, 255u, 3u, 2u, 0u)
+    val b = ushortArrayOf(1u, 65535u, 3u, 2u, 0u)
+    val c = uintArrayOf(1u, UInt.MAX_VALUE, 3u, 2u, 0u)
+    val d = ulongArrayOf(1u, ULong.MAX_VALUE, 3u, 2u, 0u)
+    a.reverse(fromIndex = 1, toIndex = 4)
+    b.reverse(1, 4)
+    c.reverse(1, 4)
+    d.reverse(1, 4)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    a.reverse(0, 0); b.reverse(5, 5); c.reverse(2, 3); d.reverse(1, 2)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    a.reverse(0,5); b.reverse(0,5); c.reverse(0,5); d.reverse(0,5)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    try { a.reverse(-1,-2) } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { b.reverse(8,6) } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { c.reverse(4,2) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { d.reverse(0,6) } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { ubyteArrayOf().reverse(0,-1) } catch (e: IllegalArgumentException) { println(e.message) }
+    ulongArrayOf().reverse(0,0)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+}
+
+private class UnsignedShuffleRandom : Random() {
+    var trace = ""
+    override fun nextBits(bitCount: Int): Int = error("unexpected nextBits")
+    override fun nextInt(until: Int): Int {
+        trace += "$until;"
+        return 0
+    }
+}
+
+private fun caseUnsignedArrayShuffle() {
+    println("[unsigned_array_shuffle]")
+    val r = UnsignedShuffleRandom()
+    val a = ubyteArrayOf(255u, 2u, 3u)
+    val b = ushortArrayOf(65535u, 2u, 3u)
+    val c = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val d = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    a.shuffle(r); b.shuffle(r); c.shuffle(r); d.shuffle(r)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    println(r.trace)
+    ubyteArrayOf().shuffle(r); ushortArrayOf(1u).shuffle(r)
+    uintArrayOf().shuffle(r); ulongArrayOf(1uL).shuffle(r)
+    println(r.trace)
+    val aa = ubyteArrayOf(255u, 2u, 3u)
+    val bb = ushortArrayOf(65535u, 2u, 3u)
+    val cc = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val dd = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    aa.shuffle(); bb.shuffle(); cc.shuffle(); dd.shuffle()
+    println(aa.sorted()); println(bb.sorted()); println(cc.sorted()); println(dd.sorted())
+}
+
 private fun unsignedInlineUByteAll(): String {
     ubyteArrayOf(255u, 2u).all { it -> return "UByte:all:$it" }
     return "fell-through"
@@ -5878,7 +5933,63 @@ private fun caseMigratedComparableCoercion() {
     println(catchesIllegalArgument { 9.9f.coerceIn(10.0f..1.0f) })
 }
 
+private fun caseFixtureStdlibKsp848FloatarrayConstructor() {
+    val sizeOnly = FloatArray(3)
+    println(sizeOnly.size)
+    println(sizeOnly[0])
+
+    val initialized = FloatArray(4) { index ->
+        when (index) {
+            0 -> 1.5f
+            1 -> 2.5f
+            2 -> -3.5f
+            else -> 4.5f
+        }
+    }
+    println(initialized.size)
+    println(initialized[0])
+    println(initialized[3])
+    println(FloatArray(0) { 42.0f }.size)
+
+    try {
+        FloatArray(-1)
+        println("no throw")
+    } catch (e: NegativeArraySizeException) {
+        println("negative-size=${e.message}")
+    }
+
+    try {
+        FloatArray(-2) { it * 1.0f }
+        println("no throw")
+    } catch (e: NegativeArraySizeException) {
+        println("negative-init-size=${e.message}")
+    }
+}
+
+private fun fixtureUShortShow(label: String, value: UShort) {
+    println("$label=$value")
+    val boxed: Any = value
+    println("$label-is=${boxed is UShort}")
+    println("$label-boxed=${(boxed as UShort).toInt()}")
+}
+
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+private fun caseFixtureStdlibKsp912UshortConstructor() {
+    fixtureUShortShow("zero", UShort(0.toShort()))
+    fixtureUShortShow("max", UShort(Short.MAX_VALUE.toShort()))
+    fixtureUShortShow("minusOne", UShort((-1).toShort()))
+    fixtureUShortShow("min", UShort(Short.MIN_VALUE.toShort()))
+
+    val inferred = UShort(0.toShort())
+    val typed: UShort = UShort((-1).toShort())
+    println("inferred=$inferred typed=$typed")
+}
+
 fun main() {
+    println("[stdlib_ksp848_floatarray_constructor]")
+    caseFixtureStdlibKsp848FloatarrayConstructor()
+    println("[stdlib_ksp912_ushort_constructor]")
+    caseFixtureStdlibKsp912UshortConstructor()
     println("[migrated_comparable_coercion]")
     caseMigratedComparableCoercion()
 
@@ -6042,9 +6153,11 @@ fun main() {
     caseEdgeUnsignedPrimitiveArrayAsListView()
     println("[edge_unsigned_primitive_array_to_typed_array]")
     caseEdgeUnsignedPrimitiveArrayToTypedArray()
+    caseUnsignedArrayReverseRange()
     caseUnsignedArrayGroupByTo()
     println("[unsigned_array_selector_sum]")
     caseUnsignedArraySelectorSum()
+    caseUnsignedArrayShuffle()
     println("[unsigned_array_on_each]")
     caseUnsignedArrayInlineContracts()
     caseUnsignedArrayOnEach()

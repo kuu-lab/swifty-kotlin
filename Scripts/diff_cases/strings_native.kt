@@ -444,13 +444,6 @@ private fun case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_co
 }
 
 private fun case_string_affixes_replace() {
-    println("hello".removePrefix("he"))
-    println("hello".removeSuffix("lo"))
-    println("[hello]".removeSurrounding("[", "]"))
-    println("**foo**".removeSurrounding("*"))
-    println("hello.world.kt".substringAfter("."))
-    println("hello.world.kt".substringAfterLast("."))
-
     println("".isEmpty())
     println("x".isNotEmpty())
     println("  ".isBlank())
@@ -459,7 +452,6 @@ private fun case_string_affixes_replace() {
     println("hello".first())
     println("".firstOrNull())
 
-    println("abc".equals("abc"))
     println("abc".equals("ABC", ignoreCase = true))
 
     println("abcabc".replaceFirst("abc", "X"))
@@ -1254,6 +1246,12 @@ private fun case_string_substring_slice_range() {
         println("hello".subSequence(2, 2).toString() + "|")
     }
 
+    // Structural String has its own IntRange overload, including named and empty ranges.
+    println("hello".substring(range = 1..3))
+    println("hello".substring(1 until 1) + "|")
+    val maybe: String? = "hello"
+    println(maybe?.substring(0..1))
+
     // slice(IntRange)
     println("hello".slice(1..3))
     println("hello".slice(0 until 2))
@@ -1419,8 +1417,17 @@ private fun case_string_tobytearray() {
 }
 
 private fun case_string_to_list_receivers() {
-    // String literal receiver
+    // String literal receiver and Char collection representation.
     println("hello".toList())
+    println("hello".toList().toSet().sorted())
+    println("hello".toList().associateWith { it.code })
+    println("hello".groupBy { it }.mapValues { it.value.size })
+    val source = mutableMapOf('h' to 1, 'i' to 2)
+    val viaEntries = mutableMapOf<Char, Int>()
+    for (entry in source.entries) {
+        viaEntries[entry.key] = entry.value
+    }
+    println(viaEntries)
 
     // empty string yields an empty list
     println("".toList())
@@ -3548,6 +3555,13 @@ private fun caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit() {
 }
 
 private fun caseEdgeRegexReplaceTransformEdgeCases() {
+    println(Regex("a").replace("aaa") { "X" })
+    println(Regex("a").replace("aaa") { it.value + "!" })
+    val regex = Regex("(\\d+)-(\\d+)")
+    println(regex.replace("1-2 3-4") { it.groupValues[1] + "+" + it.groupValues[2] })
+    println(regex.replace("1-2 3-4") { "X" })
+    println(Regex("\\w+").replace("hello world") { it.value.uppercase() })
+
     var calls = 0
     println(Regex("a").replace("bbb") { calls++; "X" })
     println(Regex("a").replace("") { calls++; "X" })

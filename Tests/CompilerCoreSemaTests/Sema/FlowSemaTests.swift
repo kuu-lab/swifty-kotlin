@@ -120,6 +120,7 @@ struct FlowSemaTests {
         """,
         """
         package sample10
+        import kotlinx.coroutines.flow.toList
         fun failOnTwo(value: Int): Int {
             if (value == 2) throw RuntimeException("boom")
             return value
@@ -170,6 +171,7 @@ struct FlowSemaTests {
         import kotlinx.coroutines.flow.fold
         import kotlinx.coroutines.flow.reduce
         import kotlinx.coroutines.flow.take
+        import kotlinx.coroutines.flow.toList
 
         fun main() {
             runBlocking {

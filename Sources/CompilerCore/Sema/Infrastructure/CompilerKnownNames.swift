@@ -1524,7 +1524,6 @@ package struct KnownCompilerNames {
             "asSequence",
             "toList",
             "toCollection",
-            "toByteArray",
             "reversed",
             "asReversed",
             "sorted",
@@ -1536,12 +1535,9 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "joinToString",
             "toMutableList",
-            "sum",
-            "average",
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
-            "slice",
             "binarySearch",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
@@ -1604,7 +1600,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "toCollection",
-            "slice",
             "scan",
             "scanIndexed",
             "runningFold",
@@ -1781,8 +1776,6 @@ package struct KnownCompilerNames {
         mapCollectionHOFNames = Set([
             "map",
             "mapNotNull",
-            "mapKeys",
-            "mapValues",
             "filterKeys",
             "filterValues",
             "flatMap",
@@ -1861,15 +1854,8 @@ package struct KnownCompilerNames {
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
             "flatMap",
-            "last",
-            "lastOrNull",
-            "any",
-            "all",
-            "none",
-            "count",
             "indices",
             "lastIndex",
-            "iterator",
             "withIndex",
             "maxOf",
         ].map { interner.intern($0) })
@@ -2065,7 +2051,6 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "collectLatest",
-            "toList",
             "first",
             "single",
             "transform",
@@ -2105,7 +2090,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
             "copyOf",
-            "get",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([
