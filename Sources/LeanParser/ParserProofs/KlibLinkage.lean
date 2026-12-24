@@ -1,6 +1,6 @@
 import Init.Omega
 import ParserProofs.NominalLayoutOrder
-import ParserProofs.OverrideDefaultProvider
+import ParserProofs.OverrideResolutionPlans
 
 set_option warningAsError true
 

@@ -4,7 +4,7 @@ Input layout `[keyCount, ownerCount, cells...]` with row-major key rows.
 Malformed input reports valid = 0. The selection is emitted one word per key
 (owner index, or all-ones for none) in the trailing array.
 -/
-import ParserProofs.InterfaceMethodSelection
+import ParserProofs.VirtualCallPlanning
 
 namespace ParserProofs.Runtime.InterfaceMethodSelection
 
