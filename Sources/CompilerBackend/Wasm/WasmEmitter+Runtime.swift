@@ -1724,6 +1724,14 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
             emitHelperCall(&code, ctx: ctx, "kk_function_invoke_0", 1)
             code.localSet(argumentCount)
+            // Failed initializers are retried on the next read. Preserve the
+            // thrown channel and leave both cache fields unchanged.
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitStoreAt(&code, baseLocal: 0, byteOffset: 40, valueLocal: argumentCount)
             emitStoreAtConst(&code, baseLocal: 0, byteOffset: 48, value: 1)
             code.end()

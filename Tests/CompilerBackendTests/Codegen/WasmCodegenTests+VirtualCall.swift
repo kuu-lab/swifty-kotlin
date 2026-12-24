@@ -339,6 +339,117 @@ extension WasmCodegenTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func lazyHelperRetriesFailedInitializerWithoutCommittingCache(viaVirtualCall: Bool) throws {
+        let arena = KIRArena()
+        let initialize = SymbolID(rawValue: 1)
+        let attempts = SymbolID(rawValue: 30)
+        let expectedError = SymbolID(rawValue: 31)
+        let lastError = SymbolID(rawValue: 32)
+        let type = TypeSystem().anyType
+        var declarations = [attempts, expectedError, lastError].map {
+            arena.appendDecl(.global(KIRGlobal(symbol: $0, type: type)))
+        }
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        let count = arena.appendExpr(.unit)
+        let next = arena.appendExpr(.unit)
+        let error = arena.appendExpr(.unit)
+        function(1, "initialize", [], [
+            .loadGlobal(result: count, symbol: attempts),
+            .call(callee: interner.intern("kk_op_add"), arguments: [count, int(1)],
+                  result: next, canThrow: false),
+            .storeGlobal(value: next, symbol: attempts),
+            .jumpIfEqual(lhs: next, rhs: int(1), target: 10),
+            .returnValue(int(42)),
+            .label(10),
+            .call(callee: interner.intern("__kk_illegal_state_exception_new"), arguments: [],
+                  result: error, canThrow: false),
+            .storeGlobal(value: error, symbol: expectedError),
+            .rethrow(value: error),
+        ])
+        let lazy = arena.appendExpr(.unit)
+        function(2, "makeLazy", [], [
+            .call(callee: interner.intern("kk_lazy_new"),
+                  arguments: [arena.appendExpr(.symbolRef(initialize))],
+                  result: lazy, canThrow: false),
+            .returnValue(lazy),
+        ])
+        let parameter = SymbolID(rawValue: 100)
+        let param = KIRParameter(symbol: parameter, type: type)
+        let object = arena.appendExpr(.symbolRef(parameter))
+        let result = arena.appendExpr(.unit)
+        let thrown = arena.appendExpr(.unit)
+        let getter: KIRInstruction = if viaVirtualCall {
+            .virtualCall(symbol: nil, callee: interner.intern("get"), receiver: object, arguments: [],
+                         result: result, canThrow: true, thrownResult: thrown,
+                         dispatch: .itableDynamic(
+                             interfaceTypeID: WasmRuntimeHelpers.stableNominalTypeID("kotlin.Lazy"),
+                             methodSlot: 1
+                         ))
+        } else {
+            .call(callee: interner.intern("kk_lazy_get_value"), arguments: [object],
+                  result: result, canThrow: true, thrownResult: thrown)
+        }
+        function(3, "getValue", [param], [
+            .constValue(result: object, value: .symbolRef(parameter)),
+            getter,
+            .storeGlobal(value: thrown, symbol: lastError),
+            .returnValue(result),
+        ])
+        let object2 = arena.appendExpr(.symbolRef(parameter))
+        let initialized = arena.appendExpr(.unit)
+        function(4, "isInitialized", [param], [
+            .constValue(result: object2, value: .symbolRef(parameter)),
+            .call(callee: interner.intern("kk_lazy_is_initialized"), arguments: [object2],
+                  result: initialized, canThrow: false),
+            .returnValue(initialized),
+        ])
+        for (index, item) in [("attempts", attempts), ("expectedError", expectedError),
+                              ("lastError", lastError)].enumerated() {
+            let value = arena.appendExpr(.unit)
+            function(Int32(5 + index), item.0, [], [
+                .loadGlobal(result: value, symbol: item.1), .returnValue(value),
+            ])
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]));
+        const e = instance.exports, lazy = e.makeLazy();
+        assert.equal(e.isInitialized(lazy), 0n);
+        assert.equal(e.attempts(), 0n);
+        assert.equal(e.getValue(lazy), 0n);
+        const error = e.lastError();
+        assert.notEqual(error, 0n);
+        assert.equal(error, e.expectedError());
+        assert.equal(e.isInitialized(lazy), 0n);
+        assert.equal(e.attempts(), 1n);
+        assert.equal(e.getValue(lazy), 42n);
+        assert.equal(e.lastError(), 0n);
+        assert.equal(e.isInitialized(lazy), 1n);
+        assert.equal(e.attempts(), 2n);
+        assert.equal(e.getValue(lazy), 42n);
+        assert.equal(e.lastError(), 0n);
+        assert.equal(e.attempts(), 2n);
+        console.log("retry preserved exception and cache");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "retry preserved exception and cache\n")
+    }
+
     @Test
     func virtualCallLazyUsesHelpersWithoutAnItable() throws {
         guard nodePath() != nil else { return }
