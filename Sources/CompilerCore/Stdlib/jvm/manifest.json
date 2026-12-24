@@ -40,6 +40,7 @@
     "kotlin/collections/IterableShuffled.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
+    "kotlin/collections/ArrayIterableSlice.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
     "kotlin/collections/ArraySetAlgebra.kt",
@@ -972,6 +973,13 @@
       "path": "declarations/ArrayFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-runtime.kt",
       "excludeFromStdlibBuild": false
+    },
+    {
+      "path": "kotlin/collections/ArrayIterableSlice.kt",
+      "virtualPath": "<kswiftk-jvm>/array-iterable-slice-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/ArrayUtilities.kt",
