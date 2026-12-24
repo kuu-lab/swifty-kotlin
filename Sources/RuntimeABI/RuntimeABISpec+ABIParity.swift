@@ -128,7 +128,6 @@ public extension RuntimeABISpec {
         abiParity.nt("kk_native_null_ptr"),
         abiParity.nt("kk_cinterop_sizeof", "typeToken"),
         abiParity.nt("kk_cinterop_alignof", "typeToken"),
-        abiParity.th("kk_freeze_object", "objectRaw"),
         abiParity.th("kk_future_complete", "futureHandle valueRaw"),
         abiParity.th("kk_future_consume", "futureHandle"),
         abiParity.th("kk_future_new"),
