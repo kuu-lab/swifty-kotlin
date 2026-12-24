@@ -1,4 +1,5 @@
 import Foundation
+import CompilerCore
 
 enum JVMBuiltins {
     private final class Fragment {
@@ -42,8 +43,40 @@ enum JVMBuiltins {
         func property(_ name: String, _ type: Data) -> Data {
             var p = Proto(); p.int(11, 550); p.int(2, index(name)); p.data(3, type); p.int(7, 38); return p.bytes
         }
-        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, nestedClasses: [String] = []) {
+        /// Encode the existing producer's const field, not a second table of
+        /// numeric limits. These are the Kotlin built-ins property/constant
+        /// schema flags (public final const, getter, compile-time value).
+        func companionConstant(_ property: JVMProperty) throws -> Data {
+            guard let field = property.field, let constant = field.constantValue else {
+                throw JVMEmissionError.limit("Missing JVM primitive companion constant: " + property.name)
+            }
+            var value = Proto()
+            let name: String
+            switch (field.type.descriptor, constant) {
+            case ("B", let .int(n)): name = "Byte"; value.int(1, 0); value.sint(2, Int64(n))
+            case ("C", let .int(n)): name = "Char"; value.int(1, 1); value.sint(2, Int64(n))
+            case ("S", let .int(n)): name = "Short"; value.int(1, 2); value.sint(2, Int64(n))
+            case ("I", let .int(n)): name = "Int"; value.int(1, 3); value.sint(2, Int64(n))
+            case ("J", let .long(n)): name = "Long"; value.int(1, 4); value.sint(2, n)
+            case ("F", let .float(n)): name = "Float"; value.int(1, 5); value.fixed32(3, n.bitPattern)
+            case ("D", let .double(n)): name = "Double"; value.int(1, 6); value.fixed64(4, n.bitPattern)
+            case ("Z", let .boolean(n)): name = "Boolean"; value.int(1, 7); value.sint(2, n ? 1 : 0)
+            case ("Ljava/lang/String;", let .string(n)): name = "String"; value.int(1, 8); value.int(5, index(n))
+            default:
+                throw JVMEmissionError.limit("Unsupported JVM primitive companion constant: " + property.name)
+            }
+            var p = Proto()
+            p.int(11, 141830)
+            p.int(2, index(property.name))
+            p.data(3, type("kotlin/" + name))
+            // BuiltInsProtoBuf.compileTimeValue.
+            p.data(151, value.bytes)
+            return p.bytes
+        }
+
+        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, nestedClasses: [String] = [], companion: String? = nil) {
             var p = Proto(); p.int(1, flags); p.int(3, qualified(name))
+            if let companion { p.int(4, index(companion)) }
             for (i, pair) in parameters.enumerated() {
                 var t = Proto(); t.int(1, i); t.int(2, index(pair.0)); t.int(4, pair.1); t.data(5, type("kotlin/Any", nullable: true)); p.data(5, t.bytes)
             }
@@ -79,8 +112,23 @@ enum JVMBuiltins {
         }
     }
 
-    static func resources() -> [(String, Data)] {
+    static func resources(for program: JVMProgram) throws -> [(String, Data)] {
         let root = Fragment("kotlin")
+        // The producer compiles these objects from PrimitiveCompanionObjects.kt.
+        // Expose their existing, evaluated public const fields through the
+        // Kotlin built-in companion class identities used by an external compiler.
+        func companion(_ name: String) throws -> String? {
+            guard let source = program.classes.first(where: {
+                $0.name == "kotlin/jvm/internal/" + name + "CompanionObject"
+            }) else { return nil }
+            let constants = source.properties.filter {
+                $0.modifiers.contains(.public) && $0.modifiers.contains(.const)
+            }
+            root.declaration("kotlin/" + name + ".Companion", flags: 390,
+                             supertypes: [root.type("kotlin/Any")],
+                             properties: try constants.map(root.companionConstant))
+            return "Companion"
+        }
         let any = root.type("kotlin/Any"), int = root.type("kotlin/Int"), boolean = root.type("kotlin/Boolean")
         root.declaration("kotlin/Any", flags: 22, functions: [root.function("equals", boolean, [("other", root.type("kotlin/Any", nullable: true))], flags: 278), root.function("hashCode", int, flags: 22), root.function("toString", root.type("kotlin/String"), flags: 22)], constructor: [])
         root.declaration("kotlin/Nothing", supertypes: [any])
@@ -119,14 +167,18 @@ enum JVMBuiltins {
             }
             if conversions.contains(name) { functions += conversions.map { root.function("to" + $0, root.type("kotlin/" + $0), flags: 6) } }
             let parents = conversions.contains(name) ? [root.type("kotlin/Number"), root.type("kotlin/Comparable", [own])] : [any, root.type("kotlin/Comparable", [own])]
-            root.declaration("kotlin/" + name, supertypes: parents, functions: functions)
+            let companionName = try companion(name)
+            root.declaration("kotlin/" + name, supertypes: parents, functions: functions,
+                             nestedClasses: companionName.map { [$0] } ?? [], companion: companionName)
             root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: [
                 root.function("get", own, [("index", int)], flags: 262),
                 root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", own)], flags: 262),
             ], properties: [root.property("size", int)], constructor: [("size", int)])
         }
         root.declaration("kotlin/CharSequence", flags: 102, supertypes: [any], functions: [root.function("get", root.type("kotlin/Char"), [("index", int)], flags: 294)], properties: [root.property("length", int)])
-        root.declaration("kotlin/String", supertypes: [root.type("kotlin/CharSequence"), root.type("kotlin/Comparable", [root.type("kotlin/String")])], functions: [root.function("plus", root.type("kotlin/String"), [("other", root.type("kotlin/Any", nullable: true))], flags: 262)])
+        let stringCompanion = try companion("String")
+        root.declaration("kotlin/String", supertypes: [root.type("kotlin/CharSequence"), root.type("kotlin/Comparable", [root.type("kotlin/String")])], functions: [root.function("plus", root.type("kotlin/String"), [("other", root.type("kotlin/Any", nullable: true))], flags: 262)],
+                         nestedClasses: stringCompanion.map { [$0] } ?? [], companion: stringCompanion)
         root.declaration("kotlin/Array", parameters: [("T", 2)], supertypes: [any], functions: [root.function("get", root.parameterType(0), [("index", int)], flags: 294), root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", root.parameterType(0))], flags: 294)], properties: [root.property("size", int)])
 
         let c = Fragment("kotlin/collections")
