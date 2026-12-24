@@ -25,6 +25,7 @@
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
+    "kotlin/sequences/SequenceAssociateWithDestination.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
     "kotlin/collections/MapNullableMapping/Maps.kt",
     "kotlin/collections/MapCount/Maps.kt",
@@ -919,6 +920,14 @@
       "path": "declarations/SequenceBuilder.kt",
       "virtualPath": "<kswiftk-jvm>/m21-sequence-builder.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceAssociateWithDestination.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-associate-with-destination-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceViews.kt",
