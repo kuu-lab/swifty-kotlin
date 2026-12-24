@@ -5,9 +5,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         switch calleeName {
         case knownNames.zipWithNext:
             if args.isEmpty {
+                // The declared pair overload has one receiver type parameter.
+                // Resolve explicit arguments against that declaration rather
+                // than silently yielding Any and losing the selected symbol.
                 guard explicitTypeArgs.isEmpty else {
-                    sema.bindings.bindExprType(id, type: sema.types.anyType)
-                    return sema.types.anyType
+                    didReturnNil = true
+                    return nil
                 }
                 if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first {
                     let pairType = sema.types.make(.classType(ClassType(
@@ -48,9 +51,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     )
                 }
             } else {
+                // Neither stdlib overload takes multiple value arguments.
+                // A lexical overload may, so ordinary resolution must decide.
                 guard args.count == 1 else {
-                    sema.bindings.bindExprType(id, type: sema.types.anyType)
-                    return sema.types.anyType
+                    didReturnNil = true
+                    return nil
                 }
                 guard explicitTypeArgs.count <= 1 else {
                     sema.bindings.bindExprType(id, type: sema.types.anyType)
