@@ -96,6 +96,8 @@ extension WasmRuntimeHelpers {
 
     static func throwableHelperKind(for name: String) -> ThrowableHelperKind? {
         switch name {
+        case "$__kk_wasm_io_exception_new_message":
+            return .ctor(fqName: "kotlinx.io.IOException", messageArg: 0, causeArg: nil)
         case "__kk_throwable_message", "__kkThrowableMessage": return .message
         case "__kk_throwable_setMessage", "__kkThrowableSetMessage": return .setMessage
         case "__kk_throwable_cause", "__kkThrowableCause": return .cause
@@ -145,7 +147,11 @@ extension WasmRuntimeHelpers {
                 for: "kk_type_register_super",
                 argumentCount: 2
             )
-            for (child, parent) in throwableHierarchyEdges {
+            let ioEdges = fqName == "kotlinx.io.IOException" ? [
+                ("kotlinx.io.IOException", "java.io.IOException"),
+                ("java.io.IOException", "kotlin.Exception"),
+            ] : []
+            for (child, parent) in throwableHierarchyEdges + ioEdges {
                 code.i64Const(stableNominalTypeID(child))
                 code.i64Const(stableNominalTypeID(parent))
                 code.call(edgeHelper)

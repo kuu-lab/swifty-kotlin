@@ -7,6 +7,8 @@ import kotlin.text.lastIndex
 import kotlin.text.lastIndex as textLastIndex
 import kotlin.text.compareTo
 import kotlin.text.compareTo as compareText
+import kotlin.text.lowercase
+import kotlin.text.lowercase as rootLowercase
 
 private fun caseStringComparisonThroughAlias() {
     println("É".compareText("é", ignoreCase = true))
@@ -15,8 +17,6 @@ private fun caseStringComparisonThroughAlias() {
     println("a".compareTo("b"))
     println("a" < "b")
 }
-import kotlin.text.lowercase
-import kotlin.text.lowercase as rootLowercase
 
 private var m18TextOfficialOutput = ""
 private fun observeM18TextOfficial(value: Any?) {
@@ -408,6 +408,16 @@ private fun caseJvmCharSurrogatesAndCaseMapping() {
     println('İ'.lowercase())
 }
 
+private fun caseIndexedTextSlices() {
+    val text = "A🌙界!"
+    val sequence: CharSequence = StringBuilder("abcδ")
+    println(text.slice(indices = 1..3))
+    println(text.substring(range = 1..2))
+    println(text.slice(indices = 12..11).length)
+    println(sequence.slice(indices = listOf(3, 0, 3, 2)))
+    println(sequence.slice(indices = emptyList()).length)
+}
+
 private fun caseKuu2911StringSliceAndCodePointAt() {
     checkTextOfficial("kotlin".slice(0..2), "kot")
     checkTextOfficial("kotlin".slice(listOf(0, 2)), "kt")
@@ -542,6 +552,58 @@ private fun lexicalRangeSlice(receiver: CharSequence, range: IntRange): String {
     return receiver.substring(range)
 }
 
+private val officialCharSequenceResults = mutableListOf<String>()
+
+private fun <T> observeCharSequenceOfficial(actual: T) {
+    val text = actual.toString()
+    officialCharSequenceResults.add(text)
+    println(text)
+}
+
+class Word(private val text: String) : CharSequence {
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char = text[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+fun inspect(value: CharSequence) {
+    observeCharSequenceOfficial(value.length)
+    observeCharSequenceOfficial(value[1])
+    observeCharSequenceOfficial(value.subSequence(1, 3))
+    val slice: CharSequence = value.subSequence(1, 3)
+    observeCharSequenceOfficial(slice.length)
+    observeCharSequenceOfficial(slice[0])
+}
+private fun caseM11CharSequenceSourceImplementationDispatch() {
+    observeCharSequenceOfficial(Word("abc").length)
+    inspect(Word("abc"))
+    inspect("xyz")
+    inspect(StringBuilder("123"))
+}
+
+interface Indirect : CharSequence {
+    override val length: Int
+    override fun get(index: Int): Char
+}
+class TransitiveWord(private val text: String) : Indirect {
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char = text[index]
+    fun get(index: Long): Char = 'x'
+    fun length(offset: Int): Int = length + offset
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+fun inspectTransitive(value: CharSequence) {
+    observeCharSequenceOfficial(value.length)
+    observeCharSequenceOfficial(value[1])
+}
+private fun caseM11CharSequenceTransitiveSourceImplementationDispatch() {
+    val word = TransitiveWord("abc")
+    inspectTransitive(word)
+    observeCharSequenceOfficial(word.get(0L))
+    observeCharSequenceOfficial(word.length(2))
+}
+
 private fun selectedLocalMin(source: CharSequence, order: Comparator<Char>): Char {
     fun CharSequence.minWith(comparator: Comparator<Char>): Char = 'z'
     return source.minWith(order)
@@ -664,6 +726,8 @@ fun main() {
     caseKuu2911StringSliceAndCodePointAt()
     println("[jvm_char_surrogates_and_case_mapping]")
     caseJvmCharSurrogatesAndCaseMapping()
+    println("[indexedTextSlices]")
+    caseIndexedTextSlices()
     println("[stringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments]")
     caseStringCompanionFormatSnapshotsSpreadArraysBeforeLaterArguments()
     println("[stringCompanionFormatDoesNotCaptureUserFormatFunctions]")
@@ -674,6 +738,20 @@ fun main() {
     caseCharSequenceRepeat()
     println("[rootStringCasing]")
     caseRootStringCasing()
+    println("[m11CharSequenceSourceImplementationDispatch]")
+    officialCharSequenceResults.clear()
+    caseM11CharSequenceSourceImplementationDispatch()
+    check(officialCharSequenceResults == listOf(
+        "3", "3", "b", "bc", "2", "b",
+        "3", "y", "yz", "2", "y", "3",
+        "2", "23", "2", "2"
+    ))
+    println("[m11CharSequenceTransitiveSourceImplementationDispatch]")
+    officialCharSequenceResults.clear()
+    caseM11CharSequenceTransitiveSourceImplementationDispatch()
+    check(officialCharSequenceResults == listOf(
+        "3", "b", "x", "5"
+    ))
 
     println("[m18_concat_templates_and_order]")
     caseM18ConcatenationTemplatesAndEvaluationOrder()

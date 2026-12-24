@@ -746,4 +746,30 @@ fun main() {
     caseMigratedMutexUnlockOnUnlockedMutexIsCatchableIllegalStateException()
     println("[migrated_semaphore_release_beyond_permits_is_catchable_illegal_state_exception]")
     caseMigratedSemaphoreReleaseBeyondPermitsIsCatchableIllegalStateException()
+    println("[llvm_boxed_channel_close_callback]")
+    caseLLVMBoxedChannelCloseCallback()
+    println("[llvm_channel_receive_pointer]")
+    caseLLVMChannelReceivePointer()
+}
+
+
+private fun caseLLVMBoxedChannelCloseCallback() {
+    val channel = Channel<Int>(1)
+    var calls = 0
+    val callback: (Throwable?) -> Unit = { cause ->
+        calls++
+        println(cause == null)
+    }
+    channel.invokeOnClose(callback)
+    println(channel.close())
+    println(calls)
+}
+
+private fun caseLLVMChannelReceivePointer() = runBlocking {
+    val channel = Channel<Int>()
+    launch {
+        channel.send(42)
+        channel.close()
+    }
+    println(channel.receive())
 }
