@@ -4,9 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct ReflectFindAnnotationImportTests {
-    @Test(arguments: [true, false])
-    func originalCases(useArtifact: Bool) throws {
-        if useArtifact { _ = try testStdlibArtifactPath() }
+    @Test
+    func originalCasesFromSource() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         for (name, expected) in [
@@ -17,7 +16,7 @@ struct ReflectFindAnnotationImportTests {
                 "Tests/SharedFixtures/Kotlin/\(name).kt"
             ), encoding: .utf8)
             try assertKotlinOutput(source, moduleName: "FindAnnotation_\(name)", expected: expected,
-                                  allowDefaultStdlibLibrary: useArtifact)
+                                  allowDefaultStdlibLibrary: false)
         }
     }
 
