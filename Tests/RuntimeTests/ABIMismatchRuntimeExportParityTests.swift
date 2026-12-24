@@ -134,7 +134,8 @@ struct ABIMismatchRuntimeExportParityTests {
         for name in ["kk_char_sequence_get", "__kk_char_progression_fromClosedRange"] {
             let spec = try #require(RuntimeABISpec.byName[name])
             #expect(spec.isThrowing)
-            #expect(spec.parameters.contains(where: \.isThrownResult))
+            let specHasThrownResult = spec.parameters.contains(where: \.isThrownResult)
+            #expect(specHasThrownResult)
             #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
         }
     }
