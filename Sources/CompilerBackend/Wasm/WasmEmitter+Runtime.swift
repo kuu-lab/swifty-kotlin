@@ -29,6 +29,12 @@ enum WasmRuntimeHelpers {
         "$__kk_wasm_clock_timestamp",
         "$__kk_wasm_alloc",
         "$__kk_wasm_string_slice_bytes",
+        "$__kk_wasm_string_read_wtf8_scalar",
+        "$__kk_wasm_string_utf16_cursor",
+        "$__kk_wasm_string_utf16_step", "$__kk_wasm_string_utf16_matches",
+        "$__kk_wasm_string_index_of_bytes", "$__kk_wasm_string_index_of_bytes_char",
+        "$__kk_wasm_string_last_index_of_bytes",
+        "$__kk_wasm_console_printable_string",
         "$__kk_wasm_vtable",
         "$__kk_wasm_is_assignable",
         "__kk_wasm_itable_lookup",
@@ -86,6 +92,7 @@ enum WasmRuntimeHelpers {
         "kk_op_safe_cast",
         "kk_array_tag_type",
         "__kk_string_literal_from_utf8",
+        "__kk_string_copy_into_chararray", "__kk_chararray_range_to_string", "kk_chararray_concatToString",
         "__kk_println_raw",
         "__kk_print_raw",
         "__kk_printStderr",
@@ -113,6 +120,7 @@ enum WasmRuntimeHelpers {
         "__kk_mutable_list_add", "__kk_wasm_mutable_list_add_storage",
         "__kk_mutable_list_add_at", "__kk_wasm_mutable_list_add_at_storage",
         "__kk_mutable_list_set", "__kk_wasm_mutable_list_set_storage",
+        "__kk_mutable_list_addAll_checked", "__kk_wasm_mutable_list_add_all_storage",
         "__kk_mutable_list_removeAt", "__kk_wasm_mutable_list_remove_at_storage",
         "__kk_mutable_list_clear_checked", "__kk_wasm_mutable_list_clear_storage",
         "__kk_list_to_list",
@@ -247,6 +255,7 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register_annotation_factory",
         "kk_enum_box_ordinal",
         "kk_enum_register_values",
+        "kk_enum_values_for_token",
         "kk_enum_make_values_array",
         "kk_enum_make_entries_list_cached",
         "kk_enum_valueOf_throw",
@@ -762,6 +771,28 @@ enum WasmRuntimeHelpers {
         case "kk_array_tag_type":
             extraLocals = 0
             emitArrayTagTypeBody(&code)
+        case "__kk_string_copy_into_chararray":
+            extraLocals = 4
+            emitStringCopyIntoCharArrayBody(&code, ctx: ctx)
+        case "__kk_chararray_range_to_string":
+            extraLocals = 8
+            emitCharArrayRangeToStringBody(&code, ctx: ctx)
+        case "kk_chararray_concatToString":
+            extraLocals = 0
+            code.localGet(0)
+            code.op(WasmOpcode.i64Eqz)
+            code.localGet(0)
+            code.i64Const(L.nullSentinel)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "")
+            code.op(WasmOpcode.return)
+            code.end()
+            code.localGet(0)
+            code.i64Const(0)
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+            emitHelperCall(&code, ctx: ctx, "__kk_chararray_range_to_string", 3)
         case "__kk_string_literal_from_utf8":
             extraLocals = 1
             emitStringLiteralBody(&code, ctx: ctx)
@@ -796,12 +827,14 @@ enum WasmRuntimeHelpers {
             code.i64Const(0)
         case "kk_string_length", "__kk_string_struct_get_length":
             extraLocals = 0
-            emitStringLengthBody(&code)
+            code.localGet(0)
+            code.i64Const(-1)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
         case "kk_string_get", "__kk_string_get_flat":
-            extraLocals = 0
-            emitStringGetBody(&code)
+            extraLocals = 2
+            emitStringUTF16GetBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_string_concat_flat":
-            extraLocals = 5
+            extraLocals = 9
             emitConcatFlatBody(&code, ctx: ctx)
         case "__kk_string_equals_flat":
             extraLocals = 4
@@ -881,6 +914,17 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_mutable_list_add_at_storage":
             extraLocals = 5
             emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount, indexed: true)
+        case "__kk_mutable_list_addAll_checked":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 4,
+                storageHelper: "__kk_wasm_mutable_list_add_all_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
+            )
+        case "__kk_wasm_mutable_list_add_all_storage":
+            extraLocals = 8
+            emitMutableListAddAllBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_list_removeAt":
             extraLocals = 1
             emitMutableContainerDispatch(
@@ -1540,6 +1584,9 @@ enum WasmRuntimeHelpers {
         case "kk_enum_register_values":
             extraLocals = 1
             emitEnumRegisterValuesBody(&code, ctx: ctx)
+        case "kk_enum_values_for_token":
+            extraLocals = 1
+            emitEnumValuesForTokenBody(&code, ctx: ctx)
         case "kk_enum_make_values_array":
             extraLocals = 3
             emitEnumMakeValuesArrayBody(&code, ctx: ctx)
@@ -2308,8 +2355,23 @@ enum WasmRuntimeHelpers {
             emitStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount,
                                upper: name == "__kk_wasm_string_upper" || name == "kk_string_uppercase")
         case "__kk_wasm_string_substring", "__kk_wasm_string_substring_to":
-            extraLocals = 3
-            emitStringByteSliceBody(&code, ctx: ctx, argumentCount: argumentCount)
+            extraLocals = 8
+            emitStringUTF16SubstringBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "$__kk_wasm_console_printable_string":
+            extraLocals = 8
+            emitConsolePrintableStringBody(&code, ctx: ctx)
+        case "$__kk_wasm_string_utf16_step":
+            extraLocals = 4
+            emitStringUTF16StepBody(&code, ctx: ctx)
+        case "$__kk_wasm_string_utf16_matches":
+            extraLocals = 5
+            emitStringUTF16MatchesBody(&code, ctx: ctx)
+        case "$__kk_wasm_string_utf16_cursor":
+            extraLocals = 5
+            emitStringUTF16CursorBody(&code, ctx: ctx)
+        case "$__kk_wasm_string_read_wtf8_scalar":
+            extraLocals = 6
+            emitStringReadWTF8ScalarBody(&code)
         case "$__kk_wasm_string_slice_bytes":
             extraLocals = 3
             emitStringByteSliceBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -2324,19 +2386,25 @@ enum WasmRuntimeHelpers {
             emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount,
                                trimStart: name.hasSuffix("_start"),
                                trimEnd: name.hasSuffix("_end"))
-        case "__kk_wasm_string_index_of", "__kk_wasm_string_index_of_char":
+        case "$__kk_wasm_string_index_of_bytes", "$__kk_wasm_string_index_of_bytes_char":
             extraLocals = 9
             emitStringIndexOfBody(&code, ctx: ctx, argumentCount: argumentCount,
                                   charNeedle: name.hasSuffix("_char"))
+        case "$__kk_wasm_string_last_index_of_bytes":
+            extraLocals = 9
+            emitStringLastIndexOfBody(&code, ctx: ctx, argumentCount: argumentCount,
+                                      hasStart: false, charNeedle: false)
+        case "__kk_wasm_string_index_of", "__kk_wasm_string_index_of_char":
+            extraLocals = 5
+            emitStringUTF16IndexBody(&code, ctx: ctx, argumentCount: argumentCount,
+                                     backwards: false, hasStart: true, charNeedle: name.hasSuffix("_char"))
         case "__kk_wasm_string_last_index_of", "__kk_wasm_string_last_index_of_char",
              "__kk_wasm_string_last_index_of_nostart",
              "__kk_wasm_string_last_index_of_char_nostart":
-            extraLocals = 9
-            emitStringLastIndexOfBody(
-                &code, ctx: ctx, argumentCount: argumentCount,
-                hasStart: !name.hasSuffix("_nostart"),
-                charNeedle: name.contains("_char")
-            )
+            extraLocals = 5
+            emitStringUTF16IndexBody(&code, ctx: ctx, argumentCount: argumentCount,
+                                     backwards: true, hasStart: !name.hasSuffix("_nostart"),
+                                     charNeedle: name.contains("_char"))
         case "__kk_wasm_string_contains", "__kk_wasm_string_contains_ic",
              "__kk_wasm_string_contains_char", "__kk_wasm_string_contains_char_ic":
             extraLocals = 0
@@ -2344,7 +2412,7 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_string_starts_with", "__kk_wasm_string_starts_with_at",
              "__kk_wasm_string_ends_with", "__kk_wasm_string_ends_with_char",
              "__kk_wasm_string_starts_with_char":
-            extraLocals = 9
+            extraLocals = 1
             emitStringPrefixSuffixBody(&code, ctx: ctx, argumentCount: argumentCount, name: name)
         case "__kk_wasm_string_replace", "__kk_wasm_string_replace_char":
             extraLocals = 15
@@ -2393,7 +2461,7 @@ enum WasmRuntimeHelpers {
                                          negate: name.hasSuffix("not_blank"),
                                          argumentCount: argumentCount)
         case "__kk_wasm_string_reversed":
-            extraLocals = 7
+            extraLocals = 10
             emitStringReversedBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_compare_values",
              "compareNullable", "compareValues", "compareValuesUnchecked",
