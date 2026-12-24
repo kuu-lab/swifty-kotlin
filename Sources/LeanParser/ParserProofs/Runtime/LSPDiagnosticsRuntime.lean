@@ -1,4 +1,4 @@
-import ParserProofs.LSPDiagnostics
+import ParserProofs.LSPProtocolPlans
 
 namespace ParserProofs.Runtime.DiagnosticJSONQuote
 

@@ -1,4 +1,4 @@
-import ParserProofs.LSPRequestPlans
+import ParserProofs.LSPProtocolPlans
 
 set_option warningAsError true
 
