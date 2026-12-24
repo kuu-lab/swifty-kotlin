@@ -48,27 +48,11 @@ extension CallTypeChecker {
         enforceInfixEligibility: Bool = true
     ) -> TypeID? {
         if enforceInfixEligibility, request.ctx.ast.arena.isInfixCall(request.id),
-           !isInfixPrimitiveIntrinsic(request.calleeName, receiverType: lookupReceiverType, ctx: request.ctx)
+           (request.calleeName != request.knownNames.compareTo
+                || !isLegacyUnsignedCompareToInfixReceiver(lookupReceiverType, types: request.sema.types))
         {
             return nil
         }
-        if request.calleeName == request.knownNames.inv,
-           request.args.isEmpty
-        {
-            let intType = request.sema.types.make(.primitive(.int, .nonNull))
-            let longType = request.sema.types.make(.primitive(.long, .nonNull))
-            let uintType = request.sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = request.sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = request.sema.types.make(.primitive(.ubyte, .nonNull))
-            let ushortType = request.sema.types.make(.primitive(.ushort, .nonNull))
-            if lookupReceiverType == intType || lookupReceiverType == longType || lookupReceiverType == uintType || lookupReceiverType == ulongType || lookupReceiverType == ubyteType || lookupReceiverType == ushortType {
-                let resultType = lookupReceiverType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
         if request.args.count == 1 {
             let intType = request.sema.types.make(.primitive(.int, .nonNull))
             let longType = request.sema.types.make(.primitive(.long, .nonNull))
@@ -109,8 +93,6 @@ extension CallTypeChecker {
             let rawRhsType = argTypes[0]
             let isPrimitiveReceiver = !isRangeReceiver
                 && (receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
-            let isShiftReceiver = receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType
-            let isBitwiseReceiver = isShiftReceiver || receiverForCheck == ubyteType || receiverForCheck == ushortType
             let isSmallUnsigned = { (t: TypeID) -> Bool in t == ubyteType || t == ushortType }
             let isUnsignedInteger = { (t: TypeID) -> Bool in
                 t == uintType || t == ulongType || isSmallUnsigned(t)
@@ -175,12 +157,12 @@ extension CallTypeChecker {
                     nil
                 }
             }
-            let arithmeticOp: BinaryOp? = switch request.interner.resolve(request.calleeName) {
-            case "plus": .add
-            case "minus": .subtract
-            case "times": .multiply
-            case "div": .divide
-            case "rem": .modulo
+            let arithmeticOp: BinaryOp? = switch request.calleeName {
+            case request.knownNames.plus: .add
+            case request.knownNames.minus: .subtract
+            case request.knownNames.times: .multiply
+            case request.knownNames.div: .divide
+            case request.knownNames.rem: .modulo
             default: nil
             }
             if let arithmeticOp,
@@ -194,8 +176,8 @@ extension CallTypeChecker {
                 || receiverForCheck == floatType
                 || receiverForCheck == doubleType
                 || receiverForCheck == charType
-            switch request.interner.resolve(request.calleeName) {
-            case "plus":
+            switch request.calleeName {
+            case request.knownNames.plus:
                 let resultType: TypeID? = if !isNumericReceiver {
                     nil
                 } else if receiverForCheck == charType && rawRhsType == intType {
@@ -230,7 +212,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
-            case "minus":
+            case request.knownNames.minus:
                 let resultType: TypeID? = if !isNumericReceiver {
                     nil
                 } else if receiverForCheck == charType && rawRhsType == charType {
@@ -260,7 +242,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
-            case "times", "div", "rem":
+            case request.knownNames.times, request.knownNames.div, request.knownNames.rem:
                 let resultType: TypeID? = if rejectsArithmeticOperand(rawRhsType) {
                     nil
                 } else if isUnsignedInteger(receiverForCheck) {
@@ -285,7 +267,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
-            case "floorDiv":
+            case request.knownNames.floorDiv:
                 if hasUserFloorDivExtension(
                     request, lookupReceiverType: lookupReceiverType, argTypes: argTypes, locals: locals
                 ) {
@@ -320,7 +302,7 @@ extension CallTypeChecker {
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
-            case "mod":
+            case request.knownNames.mod:
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType
@@ -342,31 +324,6 @@ extension CallTypeChecker {
                 }
                 if let resultType {
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            case "and", "or", "xor":
-                if isBitwiseReceiver,
-                   rawRhsType == receiverForCheck || isNonNullNothingOperand
-                {
-                    let resultType = receiverForCheck
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            case "shl", "shr":
-                if isShiftReceiver,
-                   rawRhsType == intType || isNonNullNothingOperand
-                {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(receiverForCheck) : receiverForCheck
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            case "ushr":
-                if (receiverForCheck == intType || receiverForCheck == longType),
-                   rawRhsType == intType || isNonNullNothingOperand
-                {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(receiverForCheck) : receiverForCheck
                     request.sema.bindings.bindExprType(request.id, type: finalType)
                     return finalType
                 }
@@ -450,19 +407,18 @@ extension CallTypeChecker {
             let receiverForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
-            let calleeStr = request.interner.resolve(request.calleeName)
-            let (targetType, matches): (TypeID, Bool) = switch calleeStr {
-            case "toInt": (intType, receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == floatType || receiverForCheck == doubleType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toUInt": (uintType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toLong": (longType, receiverForCheck == intType || receiverForCheck == uintType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == longType || receiverForCheck == ulongType || receiverForCheck == floatType || receiverForCheck == doubleType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toULong": (ulongType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toFloat": (floatType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == doubleType || receiverForCheck == floatType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toDouble": (doubleType, receiverForCheck == longType || receiverForCheck == floatType || receiverForCheck == doubleType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toByte": (byteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toShort": (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toUByte": (request.sema.types.ubyteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toUShort": (request.sema.types.ushortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case "toChar": (request.sema.types.charType, receiverForCheck == byteType || receiverForCheck == shortType)
+            let (targetType, matches): (TypeID, Bool) = switch request.calleeName {
+            case request.knownNames.toInt: (intType, receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == floatType || receiverForCheck == doubleType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toUInt: (uintType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toLong: (longType, receiverForCheck == intType || receiverForCheck == uintType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == longType || receiverForCheck == ulongType || receiverForCheck == floatType || receiverForCheck == doubleType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toULong: (ulongType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toFloat: (floatType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == doubleType || receiverForCheck == floatType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toDouble: (doubleType, receiverForCheck == longType || receiverForCheck == floatType || receiverForCheck == doubleType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toByte: (byteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toShort: (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toUByte: (request.sema.types.ubyteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toUShort: (request.sema.types.ushortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toChar: (request.sema.types.charType, receiverForCheck == byteType || receiverForCheck == shortType)
             default: (request.sema.types.errorType, false)
             }
             if matches {
