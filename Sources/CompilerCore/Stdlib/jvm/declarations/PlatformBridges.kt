@@ -247,6 +247,6 @@ fun <T> __jvmCollectionClear(collection: Collection<T>) {}
 fun <T> __jvmCollectionAddAll(collection: Collection<T>, elements: Collection<T>): Boolean = false
 fun <T> __jvmCollectionRemoveAll(collection: Collection<T>, elements: Collection<T>): Boolean = false
 fun <T> __jvmCollectionRetainAll(collection: Collection<T>, elements: Collection<T>): Boolean = false
-fun <K, V> __jvmMapPutAll(map: MutableMap<K, V>, values: Map<K, V>) {}
+fun <K, V> __jvmMapPutAll(map: MutableMap<K, V>, values: Map<out K, V>) {}
 fun __jvmBuilderSerializationFailure(message: String): Throwable = null!!
 fun __jvmBuilderConcurrentModificationFailure(message: String?): Throwable = null!!
