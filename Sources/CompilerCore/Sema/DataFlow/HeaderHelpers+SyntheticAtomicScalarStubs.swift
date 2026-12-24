@@ -75,7 +75,15 @@ extension DataFlowSemaPhase {
            !hasBundledJavaBooleanValue,
            !hasBundledLegacyAtomicValueProperty(
                 in: packageFQName, className: className, interner: interner
-           ) {
+           ),
+           // Native Java AtomicLong supplies ordinary value accessors.
+           !(className == "AtomicLong"
+             && packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern)
+             && BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: packageFQName + [interner.intern(className)],
+                name: interner.intern("value"),
+                arity: 0
+             )) {
             registerAtomicValueProperty(
                 ownerSymbol: symbol,
                 valueType: valueType,
