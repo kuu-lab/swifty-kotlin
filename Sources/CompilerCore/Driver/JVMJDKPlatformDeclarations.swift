@@ -108,6 +108,8 @@ extension JVMClasspathIndex {
                     external fun format(format: kotlin.String, vararg args: Any?): String
                     external fun format(locale: java.util.Locale, format: kotlin.String, vararg args: Any?): String
                 }
+                external fun toUpperCase(locale: java.util.Locale): kotlin.String
+                external fun toLowerCase(locale: java.util.Locale): kotlin.String
                 external fun getBytes(charset: java.nio.charset.Charset): ByteArray
                 external fun getChars(srcBegin: Int, srcEnd: Int, dst: CharArray, dstBegin: Int)
                 external fun contentEquals(other: kotlin.CharSequence): Boolean
@@ -131,6 +133,8 @@ extension JVMClasspathIndex {
                 method("java/lang/String", "copyValueOf", [.reference("[C", nullable: false), .int, .int], .reference("java/lang/String", nullable: false), staticMember: true),
                 method("java/lang/String", "format", [.string, .reference("[Ljava/lang/Object;", nullable: false)], .reference("java/lang/String", nullable: false), staticMember: true, varargs: true),
                 method("java/lang/String", "format", [.reference("java/util/Locale", nullable: false), .string, .reference("[Ljava/lang/Object;", nullable: false)], .reference("java/lang/String", nullable: false), staticMember: true, varargs: true),
+                method("java/lang/String", "toUpperCase", [.reference("java/util/Locale", nullable: false)], .string),
+                method("java/lang/String", "toLowerCase", [.reference("java/util/Locale", nullable: false)], .string),
                 method("java/lang/String", "getBytes", [.reference("java/nio/charset/Charset", nullable: false)], .reference("[B", nullable: false)),
                 method("java/lang/String", "getChars", [.int, .int, .reference("[C", nullable: false), .int], .unit),
                 method("java/lang/String", "contentEquals", [.reference("java/lang/CharSequence", nullable: false)], .boolean),

@@ -290,9 +290,6 @@ public final class CodegenPhase: CompilerPhase {
     }
 
     private func makeBackend(ctx: CompilationContext) throws -> LLVMBackend {
-        let parallelJobs = ctx.options.frontendFlags.contains("codegen-parallel")
-            ? ctx.frontendJobs
-            : 1
         return try LLVMBackend(
             target: ctx.options.target,
             optLevel: ctx.options.optLevel,
@@ -300,7 +297,7 @@ public final class CodegenPhase: CompilerPhase {
             diagnostics: ctx.diagnostics,
             moduleName: ctx.options.moduleName,
             phaseTimer: ctx.phaseTimer,
-            parallelJobs: parallelJobs,
+            parallelJobs: ctx.options.codegenWorkers,
             maxInstructionsPerObjectPartition: ctx.options.codegenPartitionInstructions,
             session: session ?? LLVMBackendSession()
         )
