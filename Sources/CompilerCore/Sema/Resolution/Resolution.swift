@@ -43,7 +43,7 @@ extension OverloadResolver {
         ctx: SemaModule
     ) -> ProbedCallResult {
         ctx.types.attribution?.increment(.probeCallAttempts)
-        let (viable, failures) = withAttributionTiming(.resolveCall, attribution: ctx.types.attribution) {
+        let evaluation = withAttributionTiming(.resolveCall, attribution: ctx.types.attribution) {
             evaluateCandidates(
                 candidates,
                 call: call,
@@ -55,12 +55,30 @@ extension OverloadResolver {
                 ctx: ctx
             )
         }
+        let viable = evaluation.viable
         // A selector result that mentions a candidate type parameter must
         // not rank that candidate using the inferred call-site substitution.
         // The fixed-result case can use ordinary specificity directly; an
         // unresolved generic result instead stays open for refinement.
         let mostSpecificCandidate: SymbolID?
-        if compareSpecificityBeforeLambdaRefinement,
+        if ignoringLambdaReturnTypeArgumentIndices.count == 1,
+           viable.count > 1,
+           let winner = viable.first(where: { lhs in
+               isExtension(lhs, typeSystem: ctx.types) && viable.allSatisfy { rhs in
+                   lhs.symbol == rhs.symbol || (
+                       isExtension(rhs, typeSystem: ctx.types)
+                           && lhs.parameterMapping == rhs.parameterMapping
+                           && lhs.contextParameterArgumentMapping == rhs.contextParameterArgumentMapping
+                           && lhs.effectiveDefaultValues == rhs.effectiveDefaultValues
+                           && lhs.usesVararg == rhs.usesVararg
+                           && lhs.isLowPriorityInOverloadResolution == rhs.isLowPriorityInOverloadResolution
+                           && hasMoreSpecificTypeParameterBounds(lhs.signature, than: rhs.signature, typeSystem: ctx.types)
+                   )
+               }
+           })
+        {
+            mostSpecificCandidate = winner.symbol
+        } else if compareSpecificityBeforeLambdaRefinement,
            viable.count > 1,
            ignoringLambdaReturnTypeArgumentIndices.count == 1,
            let lambdaIndex = ignoringLambdaReturnTypeArgumentIndices.first,
@@ -75,10 +93,9 @@ extension OverloadResolver {
            })
         {
             mostSpecificCandidate = selectResult(
-                from: viable,
+                from: evaluation,
                 call: call,
                 typeSystem: ctx.types,
-                candidateFailures: failures,
                 preserveMemberExtensionAmbiguity: false,
                 preferInferredArguments: false
             ).chosenCallee
@@ -87,7 +104,7 @@ extension OverloadResolver {
         }
         return ProbedCallResult(
             viableCandidates: viable.map { $0.toProbedCallCandidate() },
-            failureDiagnostics: failures,
+            failureDiagnostics: evaluation.failures,
             mostSpecificCandidate: mostSpecificCandidate
         )
     }
@@ -105,7 +122,7 @@ extension OverloadResolver {
         requiresUnconstrainedNullaryGenericLambda: Bool = false,
         ctx: SemaModule
     ) -> SymbolID? {
-        let (viable, failures) = evaluateCandidates(
+        let evaluation = evaluateCandidates(
             candidates,
             call: call,
             expectedType: nil,
@@ -115,6 +132,7 @@ extension OverloadResolver {
             resultIsDiscarded: resultIsDiscarded,
             ctx: ctx
         )
+        let viable = evaluation.viable
         if requiresUnconstrainedNullaryGenericLambda,
            !viable.allSatisfy({ candidate in
                hasUnconstrainedNullaryGenericLambda(
@@ -137,10 +155,9 @@ extension OverloadResolver {
               selectorResults.dropFirst().allSatisfy({ $0 == resultType })
         else { return nil }
         return selectResult(
-            from: viable,
+            from: evaluation,
             call: call,
             typeSystem: ctx.types,
-            candidateFailures: failures,
             preserveMemberExtensionAmbiguity: false,
             preferInferredArguments: true
         ).chosenCallee
@@ -311,11 +328,7 @@ extension OverloadResolver {
                 else {
                     continue
                 }
-                let signatureBounds = index < signature.typeParameterUpperBoundsList.count
-                    ? signature.typeParameterUpperBoundsList[index]
-                    : []
-                let symbolBounds = symbolTable?.typeParameterUpperBounds(for: typeParamSymbol) ?? []
-                let upperBounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+                let upperBounds = inferenceUpperBounds(in: signature, at: index, symbols: symbolTable)
                 for upperBound in upperBounds {
                     // A partial solution is not a fixed assignment. Keep
                     // inference variables in the bound symbolic so the
@@ -389,6 +402,20 @@ extension OverloadResolver {
         }
     }
 
+
+    /// Preserve declaration order and supplement signature bounds with
+    /// symbol-table bounds from the same binder. Probing and committed
+    /// inference must see the same sources, even when an imported signature
+    /// did not encode every bound directly.
+    private func inferenceUpperBounds(
+        in signature: FunctionSignature, at index: Int, symbols: SymbolTable?
+    ) -> [TypeID] {
+        let declared = index < signature.typeParameterUpperBoundsList.count
+            ? signature.typeParameterUpperBoundsList[index] : []
+        let stored = symbols?.typeParameterUpperBounds(for: signature.typeParameterSymbols[index]) ?? []
+        return declared + stored.filter { !declared.contains($0) }
+    }
+
     public func resolveCall(
         candidates: [SymbolID],
         call: CallExpr,
@@ -435,6 +462,13 @@ extension OverloadResolver {
               !resultIsDiscarded,
               candidateArgumentTypes.isEmpty,
               call.typeAliasConstructor == nil,
+              // Bound singleton dispatch can choose a different inherited
+              // default owner than the explicit receiver used by the key.
+              call.boundObjectDispatchReceiverCandidates.isEmpty,
+              // Nested resolution must contribute its reads to the outer memo
+              // instead of starting an independent recording or skipping reads.
+              !ctx.symbols.isRecordingOverloadReads,
+              ctx.types.symbolTable == nil || ctx.types.symbolTable === ctx.symbols,
               let cache = cacheContext
         else {
             return resolveCallUncached(
@@ -449,6 +483,12 @@ extension OverloadResolver {
                 ctx: ctx
             )
         }
+        cache.prepareCallResolution(in: ctx)
+        // Start before key construction: obtaining lazy signatures/default
+        // owners can itself allocate captures. Never replay a call that
+        // allocated a fresh identity, even if the final result erased it.
+        let captureCount = ctx.types.captureAllocationCount
+        let materializationCount = ctx.symbols.overloadMaterializationCount
         let defaultArgumentOwners = Dictionary(uniqueKeysWithValues: Set(candidates).compactMap { candidate in
             let inheritedOwner = implicitReceiverType.flatMap {
                 ctx.symbols.inheritedDefaultsOwner(for: candidate, receiver: ctx.types.makeNonNullable($0))
@@ -461,26 +501,44 @@ extension OverloadResolver {
             call: call,
             expectedType: expectedType,
             implicitReceiverType: implicitReceiverType,
-            symbols: ctx.symbols,
+            ctx: ctx,
             defaultArgumentOwners: defaultArgumentOwners
         )
-        if let cached = cache.cachedCallResolution(for: key) {
+        if captureCount == ctx.types.captureAllocationCount,
+           materializationCount == ctx.symbols.overloadMaterializationCount,
+           let cached = cache.cachedCallResolution(for: key, ctx: ctx),
+           captureCount == ctx.types.captureAllocationCount,
+           materializationCount == ctx.symbols.overloadMaterializationCount
+        {
             cache.recordCallResolutionHit()
+            ctx.types.attribution?.increment(.overloadMemoHits)
             return cached
         }
         cache.recordCallResolutionMiss()
-        let result = resolveCallUncached(
-            candidates: candidates,
-            call: call,
-            expectedType: expectedType,
-            implicitReceiverType: implicitReceiverType,
-            candidateArgumentTypes: [:],
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
-            preferInferredArguments: preferInferredArguments,
-            resultIsDiscarded: false,
-            ctx: ctx
-        )
-        cache.cacheCallResolution(result, for: key)
+        ctx.types.attribution?.increment(.overloadMemoMisses)
+        let (result, reads) = ctx.symbols.collectOverloadReads {
+            resolveCallUncached(
+                candidates: candidates,
+                call: call,
+                expectedType: expectedType,
+                implicitReceiverType: implicitReceiverType,
+                candidateArgumentTypes: [:],
+                preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+                preferInferredArguments: preferInferredArguments,
+                resultIsDiscarded: false,
+                ctx: ctx
+            )
+        }
+        if captureCount == ctx.types.captureAllocationCount,
+           materializationCount == ctx.symbols.overloadMaterializationCount,
+           key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
+           key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion,
+           key.nominalGenericMetadataVersion == ctx.types.nominalGenericMetadataVersion,
+           key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion,
+           key.bindingDependencyVersions == ctx.symbols.overloadBindingVersions(for: key.bindingDependencySymbols)
+        {
+            cache.cacheCallResolution(result, for: key, reads: reads, ctx: ctx)
+        }
         return result
     }
 
@@ -495,7 +553,7 @@ extension OverloadResolver {
         resultIsDiscarded: Bool,
         ctx: SemaModule
     ) -> ResolvedCall {
-        let (viable, candidateFailures) = evaluateCandidates(
+        let evaluation = evaluateCandidates(
             candidates,
             call: call,
             expectedType: expectedType,
@@ -506,10 +564,9 @@ extension OverloadResolver {
             ctx: ctx
         )
         let resolved = selectResult(
-            from: viable,
+            from: evaluation,
             call: call,
             typeSystem: ctx.types,
-            candidateFailures: candidateFailures,
             preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
             preferInferredArguments: preferInferredArguments
         )
@@ -528,7 +585,7 @@ extension OverloadResolver {
             return resolved
         }
         let recoveredCall = call.replacingArgumentTypes(errorArgumentTypes)
-        let (recoveredViable, recoveredFailures) = evaluateCandidates(
+        let recovery = evaluateCandidates(
             candidates,
             call: recoveredCall,
             expectedType: expectedType,
@@ -539,10 +596,9 @@ extension OverloadResolver {
             ctx: ctx
         )
         let recovered = selectResult(
-            from: recoveredViable,
+            from: recovery,
             call: recoveredCall,
             typeSystem: ctx.types,
-            candidateFailures: recoveredFailures,
             preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
             preferInferredArguments: preferInferredArguments
         )
@@ -558,7 +614,7 @@ extension OverloadResolver {
         ignoredLambdaReturnTypeArgumentIndices: Set<Int>,
         resultIsDiscarded: Bool,
         ctx: SemaModule
-    ) -> (viable: [ViableCandidate], failures: [Diagnostic]) {
+    ) -> CandidateEvaluationBatch {
         ctx.types.attribution?.increment(.candidatesEvaluated, by: candidates.count)
         let solver = ConstraintSolver()
         var viable: [ViableCandidate] = []
@@ -598,7 +654,7 @@ extension OverloadResolver {
             }
         }
         ctx.types.attribution?.increment(.viableCandidates, by: viable.count)
-        return (viable, failures)
+        return CandidateEvaluationBatch(viable: viable, failures: failures)
     }
 
     private func evaluateCandidate(
@@ -834,9 +890,33 @@ extension OverloadResolver {
                 }
             }
         } else {
+            let constraintReceiver: TypeID?
+            let nullableReceiverRequirements: [VariableConstraint]
+            if let actualReceiver = candidateImplicitReceiverType,
+               let declaredReceiver = signature.receiverType,
+               !isNominalMemberFunction(candidate, typeSystem: ctx.types)
+                   || ctx.symbols.memberExtensionOwnerSymbol(for: candidate) != nil
+            {
+                constraintReceiver = captureInvariantExtensionReceiver(
+                    actualReceiver,
+                    declaredReceiver: declaredReceiver,
+                    typeVarBySymbol: typeVarBySymbol,
+                    typeSystem: ctx.types
+                )
+                nullableReceiverRequirements = nullableInvariantExtensionReceiverRequirements(
+                    constraintReceiver ?? actualReceiver,
+                    declaredReceiver: declaredReceiver,
+                    typeVarBySymbol: typeVarBySymbol,
+                    typeSystem: ctx.types,
+                    blameRange: call.range
+                )
+            } else {
+                constraintReceiver = candidateImplicitReceiverType
+                nullableReceiverRequirements = []
+            }
             guard let receiverConstraints = buildReceiverConstraints(
                 signature: signature,
-                implicitReceiverType: candidateImplicitReceiverType,
+                implicitReceiverType: constraintReceiver,
                 explicitTypeArgs: call.explicitTypeArgs,
                 typeVarBySymbol: typeVarBySymbol,
                 range: call.range,
@@ -844,7 +924,7 @@ extension OverloadResolver {
             ) else {
                 return .rejected
             }
-            constraints = receiverConstraints
+            constraints = receiverConstraints + nullableReceiverRequirements
         }
 
         // An alias may use type parameters from the enclosing class even though
@@ -1195,10 +1275,7 @@ extension OverloadResolver {
                           let typeParameterIndex = signature.typeParameterSymbols.firstIndex(of: parameter.symbol)
                     else { continue }
 
-                    let signatureBounds = typeParameterIndex < signature.typeParameterUpperBoundsList.count
-                        ? signature.typeParameterUpperBoundsList[typeParameterIndex] : []
-                    let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: parameter.symbol)
-                    let upperBounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+                    let upperBounds = inferenceUpperBounds(in: signature, at: typeParameterIndex, symbols: ctx.symbols)
                     var integerPrimitiveBounds: [TypeID] = []
                     for upperBound in upperBounds {
                         let substitutedBound = ctx.types.makeNonNullable(ctx.types.substituteTypeParameters(
@@ -1270,10 +1347,7 @@ extension OverloadResolver {
                 guard let variable = typeVarBySymbol[symbol],
                       let inputBounds = callbackInputUpperBounds[variable]
                 else { continue }
-                let signatureBounds = index < signature.typeParameterUpperBoundsList.count
-                    ? signature.typeParameterUpperBoundsList[index] : []
-                let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: symbol)
-                for bound in signatureBounds + symbolBounds.filter({ !signatureBounds.contains($0) }) {
+                for bound in inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols) {
                     guard !containsTypeVariable(bound, typeVarBySymbol: typeVarBySymbol, typeSystem: ctx.types),
                           !inputBounds.contains(where: { ctx.types.isSubtype($0, bound) })
                     else { continue }
@@ -1304,9 +1378,7 @@ extension OverloadResolver {
             guard index < signature.typeParameterUpperBoundsList.count else {
                 continue
             }
-            let signatureBounds = signature.typeParameterUpperBoundsList[index]
-            let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: typeParamSymbol)
-            let upperBounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+            let upperBounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
             for upperBound in upperBounds {
                 guard case let .typeParam(boundTypeParam) = ctx.types.kind(of: upperBound),
                       let typeParamVariable = typeVarBySymbol[typeParamSymbol],
@@ -1357,11 +1429,7 @@ extension OverloadResolver {
                     continue
                 }
 
-                var defaultUpperBounds = index < signature.typeParameterUpperBoundsList.count
-                    ? signature.typeParameterUpperBoundsList[index]
-                    : []
-                defaultUpperBounds.append(contentsOf: ctx.symbols.typeParameterUpperBounds(for: typeParamSymbol)
-                    .filter { !defaultUpperBounds.contains($0) })
+                var defaultUpperBounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
                 if defaultUpperBounds.isEmpty {
                     defaultUpperBounds = [ctx.types.nullableAnyType]
                 }
@@ -1394,11 +1462,7 @@ extension OverloadResolver {
                 return false
             }
 
-            let signatureBounds = index < signature.typeParameterUpperBoundsList.count
-                ? signature.typeParameterUpperBoundsList[index]
-                : []
-            let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: returnParameter.symbol)
-            let upperBounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+            let upperBounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
             return upperBounds.contains(where: ctx.types.isDefinitelyNonNull)
         }
 
@@ -1682,10 +1746,7 @@ extension OverloadResolver {
                       let inferred = partial[variable],
                       inferred != ctx.types.errorType
                 else { continue }
-                let signatureBounds = index < signature.typeParameterUpperBoundsList.count
-                    ? signature.typeParameterUpperBoundsList[index] : []
-                let symbolBounds = ctx.symbols.typeParameterUpperBounds(for: symbol)
-                let bounds = signatureBounds + symbolBounds.filter { !signatureBounds.contains($0) }
+                let bounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
                 let dependentVariables = typeVarBySymbol.filter { $0.key != symbol }
                 for bound in bounds where containsTypeVariable(
                     bound, typeVarBySymbol: dependentVariables, typeSystem: ctx.types
@@ -1756,10 +1817,7 @@ extension OverloadResolver {
             else {
                 continue
             }
-            let signatureBounds = signature.typeParameterUpperBoundsList.indices.contains(index)
-                ? signature.typeParameterUpperBoundsList[index] : []
-            let upperBounds = signatureBounds + ctx.symbols.typeParameterUpperBounds(for: typeParamSymbol)
-                .filter { !signatureBounds.contains($0) }
+            let upperBounds = inferenceUpperBounds(in: signature, at: index, symbols: ctx.symbols)
             let violatesUpperBound = upperBounds.contains { bound in
                 let substitutedBound = ctx.types.substituteTypeParameters(
                     in: bound,
@@ -1914,6 +1972,18 @@ extension OverloadResolver {
                 substitution: substitution,
                 typeVarBySymbol: typeVarBySymbol
             )
+        }
+
+        if let actualReceiver = candidateImplicitReceiverType,
+           let instantiatedReceiverType,
+           !typeVarBySymbol.isEmpty,
+           !isNominalMemberFunction(candidate, typeSystem: ctx.types)
+               || ctx.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+           !matchesNestedInvariantReceiverProjections(
+               actualReceiver, instantiatedReceiverType: instantiatedReceiverType, typeSystem: ctx.types
+           )
+        {
+            return .rejected
         }
 
         return .viable(ViableCandidate(
@@ -2078,6 +2148,161 @@ extension OverloadResolver {
             typeSystem: typeSystem,
             blameRange: range
         )
+    }
+
+    // Opening a projected receiver for an invariant extension gives its
+    // argument an existential identity. Using only the readable upper bound
+    // would let an invariant result such as Box<T> escape as Box<String>.
+    private func captureInvariantExtensionReceiver(
+        _ receiver: TypeID,
+        declaredReceiver: TypeID,
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        typeSystem: TypeSystem
+    ) -> TypeID {
+        guard case let .classType(actual) = typeSystem.kind(of: receiver),
+              case let .classType(declared) = typeSystem.kind(of: declaredReceiver)
+        else { return receiver }
+
+        let actualArgs = typeSystem.allTypeArguments(for: actual)
+        guard actualArgs.contains(where: { argument in
+            if case .invariant = argument { return false }
+            return true
+        }) else { return receiver }
+        let declaredArgs = typeSystem.allTypeArguments(for: declared)
+        let declaredVariances = typeSystem.allTypeParameterVariances(for: declared.classSymbol)
+        let inferredSlots = declaredArgs.indices.filter { index in
+            guard declaredVariances.indices.contains(index), declaredVariances[index] == .invariant,
+                  case let .invariant(declaredArg) = declaredArgs[index]
+            else { return false }
+            // Invariance also matters when a type variable is inside this
+            // slot (for example Box<Nested<T>>). The capture must not be
+            // flattened to Nested<T> merely because its upper bound is.
+            return containsTypeVariable(
+                declaredArg, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem
+            )
+        }
+        guard !inferredSlots.isEmpty else { return receiver }
+        let isDirectReceiver = actual.classSymbol == declared.classSymbol
+        guard isDirectReceiver || typeSystem.isNominalSubtypeSymbol(actual.classSymbol, of: declared.classSymbol)
+        else { return receiver }
+
+        let parameters = typeSystem.allTypeParameterSymbols(for: actual.classSymbol)
+        let variances = typeSystem.allTypeParameterVariances(for: actual.classSymbol)
+        var arguments = actualArgs
+        for index in actualArgs.indices {
+            // An inherited receiver may carry a child argument into a different
+            // or nested slot. Capture it before the nominal lift substitutes
+            // the supertype template, not after its projection has widened.
+            guard !isDirectReceiver || inferredSlots.contains(index),
+                  parameters.indices.contains(index),
+                  variances.indices.contains(index), variances[index] == .invariant
+            else { continue }
+
+            let lower: TypeID
+            let upper: TypeID
+            let writeForbidden: Bool
+            switch actualArgs[index] {
+            case .invariant:
+                continue
+            case let .out(type):
+                lower = typeSystem.nothingType
+                upper = type
+                writeForbidden = true
+            case .in, .star:
+                let bounds = typeSystem.declaredUpperBounds(for: parameters[index])
+                guard !bounds.contains(where: { bound in
+                    parameters.contains { typeSystem.typeContainsTypeParam(bound, symbol: $0) }
+                }) else { continue }
+                if case let .in(type) = actualArgs[index] {
+                    lower = type
+                    writeForbidden = false
+                } else {
+                    lower = typeSystem.nothingType
+                    writeForbidden = true
+                }
+                upper = switch bounds.count {
+                case 0: typeSystem.nullableAnyType
+                case 1: bounds[0]
+                default: typeSystem.make(.intersection(bounds))
+                }
+            }
+            // The extension call opens this particular receiver. Do not
+            // reuse another receiver's capture just because its type matches.
+            arguments[index] = .invariant(typeSystem.makeCapturedType(
+                parameter: parameters[index],
+                lower: lower,
+                upper: upper,
+                writeForbidden: writeForbidden
+            ))
+        }
+        guard arguments != actualArgs else { return receiver }
+        return typeSystem.make(.classType(typeSystem.classType(
+            for: actual.classSymbol, arguments: arguments, nullability: actual.nullability
+        )))
+    }
+
+    // Receiver capture is shallow. Within an invariant slot, the resolved
+    // nested types must remain equivalent, not just have equal readable
+    // bounds after decomposing the type variables.
+    private func matchesNestedInvariantReceiverProjections(
+        _ receiver: TypeID,
+        instantiatedReceiverType: TypeID,
+        typeSystem: TypeSystem
+    ) -> Bool {
+        guard case let .classType(actual) = typeSystem.kind(of: receiver),
+              case let .classType(instantiated) = typeSystem.kind(of: instantiatedReceiverType),
+              let actualArgs = typeSystem.liftedNominalSupertypeArgs(from: actual, to: instantiated.classSymbol)
+        else { return true }
+
+        let declaredVariances = typeSystem.allTypeParameterVariances(for: instantiated.classSymbol)
+        let instantiatedArgs = typeSystem.allTypeArguments(for: instantiated)
+        for (index, (actualArg, instantiatedArg)) in zip(actualArgs, instantiatedArgs).enumerated() {
+            guard declaredVariances.indices.contains(index), declaredVariances[index] == .invariant,
+                  case let .invariant(actualType) = actualArg,
+                  case let .invariant(instantiatedType) = instantiatedArg,
+                  actualType != instantiatedType,
+                  containsUseSiteProjection(in: [actualType, instantiatedType], typeSystem: typeSystem)
+            else { continue }
+
+            if !typeSystem.isSubtype(actualType, instantiatedType)
+                || !typeSystem.isSubtype(instantiatedType, actualType)
+            {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func containsUseSiteProjection(in roots: [TypeID], typeSystem: TypeSystem) -> Bool {
+        var pending = roots
+        var visited: Set<TypeID> = []
+        while let next = pending.popLast() {
+            guard visited.insert(next).inserted else { continue }
+            switch typeSystem.kind(of: next) {
+            case let .classType(classType):
+                for argument in typeSystem.allTypeArguments(for: classType) {
+                    switch argument {
+                    case let .invariant(type):
+                        pending.append(type)
+                    case .in, .out, .star:
+                        return true
+                    }
+                }
+            case let .functionType(function):
+                pending.append(contentsOf: function.contextReceivers)
+                pending.append(contentsOf: function.params)
+                pending.append(contentsOf: function.throws)
+                if let receiver = function.receiver { pending.append(receiver) }
+                pending.append(function.returnType)
+            case let .intersection(parts):
+                pending.append(contentsOf: parts)
+            case let .kClassType(kClassType):
+                pending.append(kClassType.argument)
+            default:
+                continue
+            }
+        }
+        return false
     }
 
     private func receiverBoundMatches(
@@ -2649,13 +2874,13 @@ extension OverloadResolver {
     }
 
     private func selectResult(
-        from viable: [ViableCandidate],
+        from evaluation: CandidateEvaluationBatch,
         call: CallExpr,
         typeSystem: TypeSystem,
-        candidateFailures: [Diagnostic],
         preserveMemberExtensionAmbiguity: Bool,
         preferInferredArguments: Bool
     ) -> ResolvedCall {
+        let viable = evaluation.viable
         let context = OverloadSelectionContext(
             resolver: self,
             candidates: viable,
@@ -2677,7 +2902,7 @@ extension OverloadResolver {
         }
         switch decision {
         case .noCandidates:
-            if let diagnostic = candidateFailures.first {
+            if let diagnostic = evaluation.failures.first {
                 return ResolvedCall(
                     chosenCallee: nil,
                     substitutedTypeArguments: [:],
@@ -2761,6 +2986,13 @@ extension OverloadResolver {
         func toProbedCallCandidate() -> ProbedCallCandidate {
             ProbedCallCandidate(symbol: symbol)
         }
+    }
+
+    /// The ordered outcomes of one evaluation pass. Selection must read viable
+    /// candidates and their diagnostics from the same pass, including recovery.
+    private struct CandidateEvaluationBatch {
+        let viable: [ViableCandidate]
+        let failures: [Diagnostic]
     }
 
     private enum CandidateEvaluation {
@@ -3129,13 +3361,11 @@ extension OverloadResolver {
         // Compare bounds only for alpha-equivalent declaration shapes; concrete
         // instantiations alone lose the distinction between T : Any and Comparable<T>.
         guard lhs.parameterTypes == rhs.parameterTypes.map(renamed),
-              lhs.receiverType == rhs.receiverType.map(renamed)
+              lhs.receiverType == rhs.receiverType.map(renamed),
+              lhs.contextParameterTypes == rhs.contextParameterTypes.map(renamed)
         else { return false }
         func bounds(_ signature: FunctionSignature, _ index: Int) -> [TypeID] {
-            let declared = index < signature.typeParameterUpperBoundsList.count
-                ? signature.typeParameterUpperBoundsList[index] : []
-            let stored = symbols.typeParameterUpperBounds(for: signature.typeParameterSymbols[index])
-            let result = declared + stored.filter { !declared.contains($0) }
+            let result = inferenceUpperBounds(in: signature, at: index, symbols: symbols)
             return result.isEmpty ? [typeSystem.nullableAnyType] : result
         }
         var strictlyMoreSpecific = false

@@ -148,6 +148,8 @@ extension CompilationContext {
     }
 }
 
+private let testSemaTimingEnabled = ProcessInfo.processInfo.environment["KSWIFTK_TEST_SEMA_TIMING"] == "1"
+
 private enum CompileThrough {
     case sema
     case kir
@@ -171,6 +173,11 @@ private func compileContext(
     let fakePaths = sources.indices.map {
         directory.appendingPathComponent("input\($0).kt").path
     }
+    // Do not add a frontend flag: flags would make the source snapshot
+    // ineligible and change the very behavior being measured.
+    let timing = testSemaTimingEnabled ? PhaseTimer() : nil
+    timing?.beginPhase("TestSema.context")
+    defer { timing?.printSummary() }
     let ctx = makeCompilationContext(
         inputs: fakePaths,
         moduleName: moduleName,
@@ -179,18 +186,20 @@ private func compileContext(
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-        reuseBundledStdlib: true
+        reuseBundledStdlib: true,
+        timing: timing
     )
     for (path, source) in zip(fakePaths, sources) {
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
     }
+    timing?.endPhase()
     switch phase {
     case .sema:
-        try runSema(ctx)
+        try runSema(ctx, timing: timing)
     case .kir:
-        try runToKIR(ctx)
+        try runToKIR(ctx, timing: timing)
     case .lowering:
-        try runToLowering(ctx)
+        try runToLowering(ctx, timing: timing)
     }
     assertExpectedDiagnostics(expected, in: ctx, sourceLocation: sourceLocation)
     return ctx
