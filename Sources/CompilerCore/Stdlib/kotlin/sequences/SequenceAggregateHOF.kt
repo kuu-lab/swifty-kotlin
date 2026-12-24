@@ -68,36 +68,6 @@ public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): S
 public fun <T, R> Sequence<T>.runningFoldIndexed(initial: R, operation: (Int, R, T) -> R): Sequence<R> =
     scanIndexed(initial, operation)
 
-public fun <T> Sequence<T>.runningReduce(operation: (T, T) -> T): Sequence<T> {
-    val elements = this.toList()
-    val result = mutableListOf<T>()
-    if (elements.isEmpty()) return result.asSequence()
-    var accumulator = elements[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < elements.size) {
-        accumulator = operation(accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
-public fun <T> Sequence<T>.runningReduceIndexed(operation: (Int, T, T) -> T): Sequence<T> {
-    val elements = this.toList()
-    val result = mutableListOf<T>()
-    if (elements.isEmpty()) return result.asSequence()
-    var accumulator = elements[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < elements.size) {
-        accumulator = operation(i, accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> {
     val result = mutableMapOf<K, V>()

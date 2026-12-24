@@ -351,6 +351,41 @@ private fun case_list_drop_last_while() {
     println(emptyList<Int>().dropLastWhile { it > 0 })
 }
 
+private fun predicateNonlocal(values: IntArray): String {
+    values.first(predicate = { if (it == 1) return "nonlocal:$it"; false })
+    return "miss"
+}
+
+private fun caseSignedArrayPredicateEndpoints() {
+    val bytes = byteArrayOf(-128, 1, 127)
+    println("${bytes.first { it > 0 }}:${bytes.last { it > 0 }}:${bytes.firstOrNull { false }}:${bytes.lastOrNull { false }}")
+    val shorts = shortArrayOf(-32768, 1, 32767)
+    println("${shorts.first { it > 0 }}:${shorts.last { it > 0 }}:${shorts.firstOrNull { false }}:${shorts.lastOrNull { false }}")
+    val ints = intArrayOf(-2147483648, 1, 2147483647)
+    println("${ints.first { it > 0 }}:${ints.last { it > 0 }}:${ints.firstOrNull { false }}:${ints.lastOrNull { false }}")
+    val longs = longArrayOf(Long.MIN_VALUE, 1L, Long.MAX_VALUE)
+    println("${longs.first { it > 0L }}:${longs.last { it > 0L }}:${longs.firstOrNull { false }}:${longs.lastOrNull { false }}")
+    val floats = floatArrayOf(-0.0f, 1f, 2f)
+    println("${floats.first { it >= 0f }}:${floats.last { it >= 0f }}:${floats.firstOrNull { false }}:${floats.lastOrNull { false }}")
+    val doubles = doubleArrayOf(-0.0, 1.0, 2.0)
+    println("${doubles.first { it >= 0.0 }}:${doubles.last { it >= 0.0 }}:${doubles.firstOrNull { false }}:${doubles.lastOrNull { false }}")
+    val booleans = booleanArrayOf(true, false, true)
+    println("${booleans.first { !it }}:${booleans.last { !it }}:${booleans.firstOrNull { false }}:${booleans.lastOrNull { false }}")
+    val chars = charArrayOf('a', 'm', 'z')
+    println("${chars.first { it > 'a' }}:${chars.last { it > 'a' }}:${chars.firstOrNull { false }}:${chars.lastOrNull { false }}")
+    val front = mutableListOf<Int>()
+    val back = mutableListOf<Int>()
+    println(ints.firstOrNull(predicate = { front.add(it); it == 1 }))
+    println(ints.lastOrNull { back.add(it); it == 1 })
+    println(front)
+    println(back)
+    println(predicateNonlocal(ints))
+    try { println(byteArrayOf().first { true }) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(longArrayOf(4L).last { false }) } catch (e: NoSuchElementException) { println(e.message) }
+    val n: ShortArray? = null
+    println(n?.lastOrNull { true })
+}
+
 private fun <T> List<T>.readFromReceiver(index: Int, fallback: T): T = getOrElse(index) { fallback }
 private fun exitGet(values: List<Int>): Int {
     values.getOrElse(-1) { return 42 }
@@ -1087,11 +1122,45 @@ operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
 operator fun java.util.HashMap<String, Int>.iterator(): Iterator<Int> =
     listOf(10, 20).iterator()
 
+private fun case_map_entry_traversal() {
+    val empty: Map<Int, String?> = emptyMap()
+    empty.forEach { _ -> error("unexpected callback") }
+
+    val projected: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
+    projected.forEach(action = { entry -> println("${entry.key}:${entry.value}") })
+    println(firstMissingMapValue(projected))
+}
+
+private fun firstMissingMapValue(map: Map<out Number, String?>): Number? {
+    map.forEach { (key, value) -> if (value == null) return key }
+    return null
+}
+
 private fun case_map_scalar_quantifiers() {
     val empty: Map<Int, String?> = emptyMap()
     val populated: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight")
     println("${empty.any()}:${empty.none()}")
     println("${populated.any()}:${populated.none()}")
+
+    val visited = mutableListOf<Number>()
+    println(populated.any { visited.add(it.key); it.value == null })
+    println(visited)
+    visited.clear()
+    println(populated.all { visited.add(it.key); it.value != null })
+    println(visited)
+    visited.clear()
+    println(populated.none { visited.add(it.key); it.key == 8 })
+    println(visited)
+
+    println(empty.any { error("unexpected callback") })
+    println(empty.all { error("unexpected callback") })
+    println(empty.none { error("unexpected callback") })
+    println(mapPredicateQuantifierNonlocalReturn(populated))
+}
+
+private fun mapPredicateQuantifierNonlocalReturn(map: Map<out Number, String?>): String {
+    map.any { if (it.value == null) return "nonlocal:${it.key}"; false }
+    return "unreached"
 }
 
 private fun caseMapOperatorShadowing() {
@@ -1682,9 +1751,51 @@ private fun caseIterableSearch() {
     println(list.indexOf("b"))
 }
 
+private fun caseCollectionNullableEnds() {
+    val list: List<String?> = listOf(null, "middle", "last")
+    val asIterable: Iterable<String?> = list
+    val onlyIterator: Iterable<String?> = SearchInput(list)
+    val noValues: List<String?> = emptyList()
+    val single: Iterable<String?> = SearchInput(listOf("single"))
+    println(list.firstOrNull())
+    println(list.lastOrNull())
+    println(asIterable.firstOrNull())
+    println(asIterable.lastOrNull())
+    println(onlyIterator.firstOrNull())
+    println(onlyIterator.lastOrNull())
+    println(noValues.firstOrNull())
+    println(noValues.lastOrNull())
+    println(SearchInput(noValues).firstOrNull())
+    println(SearchInput(noValues).lastOrNull())
+    println(single.firstOrNull())
+    println(single.lastOrNull())
+}
+
+private fun caseCollectionRequiredEnds() {
+    val list: List<String?> = listOf(null, "middle", "last")
+    val asIterable: Iterable<String?> = list
+    val onlyIterator: Iterable<String?> = SearchInput(list)
+    val empty: List<String?> = emptyList()
+    val emptyIterable: Iterable<String?> = SearchInput(empty)
+    println(list.first())
+    println(list.last())
+    println(asIterable.first())
+    println(asIterable.last())
+    println(onlyIterator.first())
+    println(onlyIterator.last())
+    try { println(empty.first()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(empty.last()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptyIterable.first()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptyIterable.last()) } catch (e: NoSuchElementException) { println(e.message) }
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
+    println("[collection_nullable_ends]")
+    caseCollectionNullableEnds()
+    println("[collection_required_ends]")
+    caseCollectionRequiredEnds()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[sequence_minus_operators]")
@@ -1741,10 +1852,14 @@ fun main() {
     case_list_destructuring()
     println("[list_drop_last_while]")
     case_list_drop_last_while()
+    println("[signed_array_predicate_endpoints]")
+    caseSignedArrayPredicateEndpoints()
     println("[list_inline_default_index]")
     caseListInlineDefaultIndex()
     println("[list_element_at]")
     case_list_element_at()
+    println("[map_entry_traversal]")
+    case_map_entry_traversal()
     println("[map_scalar_quantifiers]")
     case_map_scalar_quantifiers()
     println("[mutable_collection_retain_predicates]")

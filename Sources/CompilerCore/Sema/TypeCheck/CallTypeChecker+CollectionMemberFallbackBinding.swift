@@ -274,6 +274,11 @@ extension CallTypeChecker {
         let isMutableSetReceiver = receiverClassification.isMutableSetReceiver
         let isMutableMapReceiver = receiverClassification.isMutableMapReceiver
         let isListReceiver = receiverClassification.isListReceiver
+        // Only the List and Array bootstrap paths have callable runtime
+        // implementations. Keep the separately migrated Map path intact.
+        if calleeName == knownNames.asSequence, !isListReceiver, !isArrayReceiver, !isMapReceiver {
+            return nil
+        }
         if memberName == "average", isIterableReceiver, !isSequenceReceiver, !isArrayReceiver {
             let receiverElementType = collectionFallbackElementType(
                 receiverID: receiverID,
@@ -720,7 +725,8 @@ extension CallTypeChecker {
         receiverType: TypeID,
         safeCall: Bool,
         ctx: TypeInferenceContext,
-        locals: LocalBindings
+        locals: LocalBindings,
+        requiresUpperBoundReceiver: Bool = false
     ) -> Bool {
         let range: SourceRange
         switch ctx.ast.arena.expr(callID) {
@@ -779,22 +785,43 @@ extension CallTypeChecker {
                 && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
                 && isScopeExtensionCandidate(candidate, ctx: ctx)
         }
+        // The catalog can classify a bounded receiver from its upper bound,
+        // but it cannot apply the chosen declaration's generic constraints.
+        // Leave applicable receiver-only calls on such receivers to the resolver.
+        let prefersDeclaredReceiverOnlyCall = if case .typeParam = sema.types.kind(of: receiverType) {
+            args.isEmpty
+        } else {
+            false
+        }
         func isOrdinaryDeclaration(_ candidate: SymbolID) -> Bool {
             guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-            if let source = symbol.declSite, driver.sourceManager?.origin(of: source.start.file) == .user {
-                return true
+            if let source = symbol.declSite {
+                let origin = driver.sourceManager?.origin(of: source.start.file)
+                if origin == .user || (prefersDeclaredReceiverOnlyCall && origin?.isBundledStdlib == true) {
+                    return true
+                }
             }
             return symbol.flags.contains(.importedLibrary)
-                && !sema.symbols.isImportedStdlibSymbol(candidate)
+                && (!sema.symbols.isImportedStdlibSymbol(candidate) || prefersDeclaredReceiverOnlyCall)
                 && sema.symbols.externalLinkName(for: candidate)?.isEmpty == false
         }
         guard candidates.contains(where: isOrdinaryDeclaration) else { return false }
         let call = CallExpr(range: range, calleeName: name, args: inputs, explicitTypeArgs: [])
+        let probeReceiverBounds = safeCall && prefersDeclaredReceiverOnlyCall
+            ? nonNullReceiverBoundsForCall(receiverType, sema: sema)
+            : receiverType
+        let probeReceiverType = safeCall ? sema.types.makeNonNullable(probeReceiverBounds) : probeReceiverBounds
         let viable = Set(ctx.resolver.probeCall(
             candidates: candidates, call: call, expectedType: nil,
-            implicitReceiverType: safeCall ? sema.types.makeNonNullable(receiverType) : receiverType, ctx: sema
+            implicitReceiverType: probeReceiverType, ctx: sema
         ).viableCandidates.map(\.symbol))
         let nearest = ctx.valueScopeLookup(name, matching: viable.contains).matches
+        if requiresUpperBoundReceiver,
+           isSoleOwnGenericReceiverExtension(nearest, sema: sema) {
+            // Preserve a selected extension's actual generic receiver; its
+            // return can depend on T rather than the upper bound.
+            return false
+        }
         return !nearest.isEmpty && nearest.allSatisfy(isOrdinaryDeclaration)
     }
 
@@ -811,32 +838,6 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
-        // MutableMap contributes both the delegated `getValue` accessor and
-        // the read-only Map `getValue(key)` extension. Resolve the latter
-        // before the collection fallback's owner walk can select the delegate
-        // accessor by short name.
-        if memberName == knownNames.getValue,
-           argCount == 1,
-           receiverClassifier.isMutableMapType(receiverType)
-        {
-            let mapGetValueFQName = knownNames.kotlinCollectionsPackage + [memberName]
-            if let chosen = sema.symbols.lookupAll(fqName: mapGetValueFQName).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      (!symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: sema.types),
-                      let receiverInfo = sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
-                return receiverInfo.fqName == knownNames.kotlinCollectionsMapFQName
-            }) {
-                return chosen
-            }
-        }
         if memberName == knownNames.putAll,
            argCount == 1,
            receiverClassifier.isMutableMapType(receiverType),

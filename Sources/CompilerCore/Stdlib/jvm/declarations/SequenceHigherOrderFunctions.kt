@@ -1,6 +1,15 @@
 package kotlin.sequences
+inline fun <T, K, V, M : MutableMap<in K, in V>> Sequence<T>.associateTo(
+    destination: M,
+    transform: (T) -> Pair<K, V>
+): M {
+    for (item in this) {
+        val pair = transform(item)
+        destination[pair.first] = pair.second
+    }
+    return destination
+}
 
-inline fun <T> Sequence<T>.findLast(predicate: (T) -> Boolean): T? { var last: T? = null; for (item in this) if (predicate(item)) last = item; return last }
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 public inline fun <T> Sequence<T>.maxOf(selector: (T) -> Double): Double {

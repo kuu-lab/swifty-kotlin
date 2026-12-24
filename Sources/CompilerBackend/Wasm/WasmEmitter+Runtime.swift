@@ -118,7 +118,9 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_view_check",
         "__kk_list_get",
         "__kk_mutable_list_add", "__kk_wasm_mutable_list_add_storage",
+        "__kk_mutable_list_add_at", "__kk_wasm_mutable_list_add_at_storage",
         "__kk_mutable_list_set", "__kk_wasm_mutable_list_set_storage",
+        "__kk_mutable_list_addAll_checked", "__kk_wasm_mutable_list_add_all_storage",
         "__kk_mutable_list_removeAt", "__kk_wasm_mutable_list_remove_at_storage",
         "__kk_mutable_list_clear_checked", "__kk_wasm_mutable_list_clear_storage",
         "__kk_list_to_list",
@@ -138,6 +140,7 @@ enum WasmRuntimeHelpers {
         "__kk_uLongArray_asList",
         "__kk_wasm_prim_array_to_mutable_list",
         "__kk_wasm_prim_array_copy",
+        "__kk_chararray_copy_range",
         "kk_list_iterator",
         "__kk_set_iterator_checked",
         "kk_list_iterator_hasNext",
@@ -252,6 +255,7 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register_annotation_factory",
         "kk_enum_box_ordinal",
         "kk_enum_register_values",
+        "kk_enum_values_for_token",
         "kk_enum_make_values_array",
         "kk_enum_make_entries_list_cached",
         "kk_enum_valueOf_throw",
@@ -383,6 +387,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_bits", "kk_bits_to_double",
         "__kk_math_fma_float",
         "__kk_math_hypot",
+        "__kk_math_nextTowards", "__kk_math_nextTowards_float",
         "__kk_math_scalb", "__kk_math_scalb_float",
         "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate",
         "__kk_double_ulp", "__kk_float_ulp",
@@ -910,6 +915,29 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_mutable_list_add_storage":
             extraLocals = 5
             emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_mutable_list_add_at":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 3,
+                storageHelper: "__kk_wasm_mutable_list_add_at_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+                missingThrowable: "__kk_throwable_new"
+            )
+        case "__kk_wasm_mutable_list_add_at_storage":
+            extraLocals = 5
+            emitMutableListAddBody(&code, ctx: ctx, argumentCount: argumentCount, indexed: true)
+        case "__kk_mutable_list_addAll_checked":
+            extraLocals = 1
+            emitMutableContainerDispatch(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                interface: "kotlin.collections.MutableList", methodSlot: 4,
+                storageHelper: "__kk_wasm_mutable_list_add_all_storage", missingResult: 0,
+                unregisteredStorageTypes: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
+            )
+        case "__kk_wasm_mutable_list_add_all_storage":
+            extraLocals = 8
+            emitMutableListAddAllBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_list_removeAt":
             extraLocals = 1
             emitMutableContainerDispatch(
@@ -991,6 +1019,63 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_prim_array_copy":
             extraLocals = 4
             emitPrimArrayCopyBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_chararray_copy_range":
+            extraLocals = 0
+            // StringBuilder validates these spans before calling this
+            // non-throwing CharArray ABI. Treat null/empty/invalid spans as
+            // no-ops without computing a Wasm address outside the array.
+            code.localGet(4)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LeS)
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+            for (array, offset) in [(0, 1), (2, 3)] {
+                code.localGet(array)
+                code.op(WasmOpcode.i64Eqz)
+                code.localGet(array)
+                code.i64Const(L.nullSentinel)
+                code.op(WasmOpcode.i64Eq)
+                code.op(WasmOpcode.i32Or)
+                code.localGet(offset)
+                code.i64Const(0)
+                code.op(WasmOpcode.i64LtS)
+                code.op(WasmOpcode.i32Or)
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+                emitLoadAt(&code, baseLocal: array, byteOffset: L.metaOffset)
+                code.localGet(offset)
+                code.op(WasmOpcode.i64Sub)
+                code.localGet(4)
+                code.op(WasmOpcode.i64LtS)
+                code.openIf()
+                code.i64Const(0)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
+
+            // Each CharArray element occupies one i64 word. memory.copy is
+            // overlap-safe for in-place insertion and deletion in the buffer.
+            for (array, offset) in [(2, 3), (0, 1)] {
+                code.localGet(array)
+                code.localGet(offset)
+                code.i64Const(8)
+                code.op(WasmOpcode.i64Mul)
+                code.op(WasmOpcode.i64Add)
+                code.op(WasmOpcode.i32WrapI64)
+            }
+            code.localGet(4)
+            code.i64Const(8)
+            code.op(WasmOpcode.i64Mul)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.truncSatPrefix)
+            code.u(WasmOpcode.memoryCopySubopcode)
+            code.u(0)
+            code.u(0)
+            code.i64Const(0)
         case "__kk_set_iterator_checked":
             extraLocals = 1
             emitCheckedSetIteratorBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -1512,6 +1597,9 @@ enum WasmRuntimeHelpers {
         case "kk_enum_register_values":
             extraLocals = 1
             emitEnumRegisterValuesBody(&code, ctx: ctx)
+        case "kk_enum_values_for_token":
+            extraLocals = 1
+            emitEnumValuesForTokenBody(&code, ctx: ctx)
         case "kk_enum_make_values_array":
             extraLocals = 3
             emitEnumMakeValuesArrayBody(&code, ctx: ctx)
@@ -2190,6 +2278,9 @@ enum WasmRuntimeHelpers {
         case "__kk_math_hypot":
             extraLocals = 13
             emitHypotBody(&code, firstLocal: argumentCount)
+        case "__kk_math_nextTowards", "__kk_math_nextTowards_float":
+            extraLocals = 0
+            emitNextTowardsBody(&code, isFloat: name == "__kk_math_nextTowards_float")
         case "__kk_math_scalb", "__kk_math_scalb_float":
             extraLocals = 7
             emitScalbBody(&code, localBase: argumentCount, fractionBits: name == "__kk_math_scalb_float" ? 23 : 52)
@@ -3459,6 +3550,88 @@ extension WasmRuntimeHelpers {
         value(&code, backscale)
         code.op(WasmOpcode.f64Mul)
         code.op(WasmOpcode.i64ReinterpretF64)
+    }
+
+    /// IEEE nextafter: compare values, then adjust the magnitude by one ULP.
+    static func emitNextTowardsBody(_ code: inout WasmCode, isFloat: Bool) {
+        let signBit: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        let magnitudeMask: Int64 = isFloat ? 0x7FFF_FFFF : Int64.max
+        let infinity: Int64 = isFloat ? 0x7F80_0000 : 0x7FF0_0000_0000_0000
+        let nan: Int64 = isFloat ? 0x7FC0_0000 : 0x7FF8_0000_0000_0000
+
+        // NaN inputs produce NaN.
+        for index in 0..<2 {
+            code.localGet(index)
+            code.i64Const(magnitudeMask)
+            code.op(WasmOpcode.i64And)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64GtU)
+        }
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(nan)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        func emitValue(_ code: inout WasmCode, local: Int) {
+            code.localGet(local)
+            if isFloat {
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.f32ReinterpretI32)
+            } else {
+                code.op(WasmOpcode.f64ReinterpretI64)
+            }
+        }
+        // Equal values include opposite signed zeros: return the target bits.
+        emitValue(&code, local: 0)
+        emitValue(&code, local: 1)
+        code.op(isFloat ? WasmOpcode.f32Eq : WasmOpcode.f64Eq)
+        code.openIf()
+        code.localGet(1)
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // From either zero, take the least subnormal in the target direction.
+        code.localGet(0)
+        code.i64Const(magnitudeMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.localGet(1)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Or)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // The raw representation increases with positive numbers, decreases
+        // with negative numbers. XOR "towards greater" with the sign bit.
+        emitValue(&code, local: 0)
+        emitValue(&code, local: 1)
+        code.op(isFloat ? WasmOpcode.f32Lt : WasmOpcode.f64Lt)
+        code.localGet(0)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Eq)
+        code.openIf(result: .i64)
+        code.localGet(0)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.elseBranch()
+        code.localGet(0)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.end()
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
     }
 
     /// Math.scalb uses one correctly rounded power-of-two scaling. Normalize

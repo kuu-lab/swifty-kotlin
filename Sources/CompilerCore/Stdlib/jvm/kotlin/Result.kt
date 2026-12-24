@@ -12,11 +12,13 @@ value class Result<out T>(val value: Any?) {
         return if (exception == null) getOrThrow() else failureTransform(exception)
     }
     fun exceptionOrNull(): Throwable? = if (value is Failure) value.exception else null
+    @Deprecated("Binary compatibility bridge; use kotlin.map", level = DeprecationLevel.HIDDEN)
     inline fun <R> map(transform: (T) -> R): Result<R> =
         if (isSuccess) Result.success(transform(getOrThrow())) else this as Result<R>
     @Deprecated("Binary compatibility bridge; use kotlin.mapCatching", level = DeprecationLevel.HIDDEN)
     inline fun <R> mapCatching(transform: (T) -> R): Result<R> =
         if (isSuccess) runCatching { transform(getOrThrow()) } else this as Result<R>
+    @Deprecated("Binary compatibility bridge; use kotlin.fold", level = DeprecationLevel.HIDDEN)
     inline fun <R> fold(onSuccess: (T) -> R, onFailure: (Throwable) -> R): R {
         val exception = exceptionOrNull()
         return if (exception == null) onSuccess(getOrThrow()) else onFailure(exception)
