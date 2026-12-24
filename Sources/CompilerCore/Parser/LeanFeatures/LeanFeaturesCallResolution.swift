@@ -116,11 +116,7 @@ extension LeanParser {
         }
     }
 
-    private typealias CallableConflictEntry = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
-
-    private static let callableConflictEntry = featureSymbol(
-        "kswiftk_lean_parser_callable_conflict_comparison", as: CallableConflictEntry.self
-    )
+    private static let callableConflictScalar = CallableConflictFFIScalar(resolve: resolveFeatureSymbol)
 
     static func callableConflictComparison(
         incoming: CallableConflictDeclaration,
@@ -129,9 +125,11 @@ extension LeanParser {
         importedStub: Bool,
         differentFiles: Bool
     ) -> CallableConflictComparison? {
-        guard let compare = callableConflictEntry else { return nil }
         let context: UInt8 = (isJVM ? 1 : 0) | (importedStub ? 2 : 0) | (differentFiles ? 4 : 0)
-        return CallableConflictComparison(rawValue: compare(incoming.bits, existing.bits, context))
+        guard let result = callableConflictScalar?.call(CallableConflictFFIInput(
+            incoming: incoming.bits, existing: existing.bits, context: context
+        )) else { return nil }
+        return CallableConflictComparison(rawValue: result.comparison)
     }
 }
 
@@ -768,10 +766,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let externalCalleeMaxArgumentCountsEntry = featureSymbol(
-        "kswiftk_lean_parser_callee_max_argument_counts", as: WordPlan.self
-    )
-
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
     private static let externalCalleeNamesScalarBinding: ExternalCalleeNamesScalar? = {
@@ -788,15 +782,12 @@ extension LeanParser {
     }
 
     static func externalCalleeMaxArgumentCounts(_ input: [UInt64], outputCapacity: Int) -> ArraySlice<UInt64>? {
-        guard let entry = externalCalleeMaxArgumentCountsEntry else { return nil }
-        var output = Array(repeating: UInt64(0), count: outputCapacity)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written <= UInt64(outputCapacity), written.isMultiple(of: 2) else { return nil }
-        return output.prefix(Int(written))
+        guard wordTransport != nil else { return nil }
+        precondition(outputCapacity >= 0, "Can't construct Array with count < 0")
+        guard let result = runScan(ExternalCalleeNamesFFIInput(words: input)),
+              result.valid, result.pairs.count <= outputCapacity,
+              result.pairs.count.isMultiple(of: 2) else { return nil }
+        return result.pairs[...]
     }
 }
 

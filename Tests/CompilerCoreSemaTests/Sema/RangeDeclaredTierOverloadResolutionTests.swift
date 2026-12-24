@@ -1,0 +1,47 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct RangeDeclaredTierOverloadResolutionTests {
+    private let declarations = """
+    package kotlin.ranges
+    class IntRange
+    fun IntRange.map(transform: (Int) -> Int): Int = transform(0)
+    fun IntRange.map(marker: (String) -> String): String = marker("x")
+    """
+
+    @Test
+    func contextualizesEachVisibleDeclaredOverloadWithoutLeakingDiagnostics() throws {
+        let ctx = try semaContext(from: [
+            declarations,
+            """
+            private fun IntRange.map(own: (Boolean) -> Boolean): Boolean = own(true)
+            fun numeric(range: IntRange): Int = range.map(transform = { it + 2 })
+            fun lexical(range: IntRange?): Boolean? = range?.map(own = { !it })
+            fun text(range: IntRange?): String? = range?.map(marker = { it + "y" })
+            """,
+        ])
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let name = ctx.interner.intern("map")
+        var labels: Set<String> = []
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            let callee: InternedString
+            switch expression {
+            case let .memberCall(_, candidate, _, _, _), let .safeMemberCall(_, candidate, _, _, _):
+                callee = candidate
+            default:
+                continue
+            }
+            guard callee == name else { continue }
+            let call = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let parameter = try #require(signature.valueParameterSymbols.first.flatMap(sema.symbols.symbol))
+            #expect(binding.parameterMapping == [0: 0])
+            labels.insert(ctx.interner.resolve(parameter.name))
+        }
+        #expect(labels == ["transform", "own", "marker"])
+    }
+}
