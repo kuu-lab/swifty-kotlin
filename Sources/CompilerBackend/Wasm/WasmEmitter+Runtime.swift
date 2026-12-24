@@ -511,6 +511,10 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers = [
         "kk_primitive_identity": 1,
+        "kk_atomic_ref_create": 1,
+        "__kk_atomic_ref_load": 1,
+        "__kk_atomic_ref_store": 2,
+        "__kk_atomic_ref_exchange": 2,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
@@ -1717,6 +1721,12 @@ enum WasmRuntimeHelpers {
                             valueLocal: argumentCount - 1)
                 code.localGet(argumentCount)
             }
+        case "kk_atomic_ref_create":
+            extraLocals = 1
+            emitAtomicReferenceNewBody(&code, ctx: ctx)
+        case "__kk_atomic_ref_load", "__kk_atomic_ref_store", "__kk_atomic_ref_exchange":
+            extraLocals = 1
+            emitAtomicReferenceAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_lazy_get_value":
             extraLocals = 1
             emitLoadAt(&code, baseLocal: 0, byteOffset: 48)
