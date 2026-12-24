@@ -45,7 +45,8 @@
                         inputs: [appPath],
                         moduleName: "JsExportMetadataClient",
                         emit: .kirDump,
-                        searchPaths: [libraryPath]
+                        searchPaths: [libraryPath],
+                        includeStdlib: true
                     )
                     try runSema(imported)
 

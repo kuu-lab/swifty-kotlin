@@ -4,12 +4,6 @@ package kotlin.collections
 public fun <T> Collection<T>.random(): T = null!!
 public fun <T> Collection<T>.random(random: kotlin.random.Random): T = null!!
 
-operator fun <T> List<T>.component1(): T = null!!
-operator fun <T> List<T>.component2(): T = null!!
-operator fun <T> List<T>.component3(): T = null!!
-operator fun <T> List<T>.component4(): T = null!!
-operator fun <T> List<T>.component5(): T = null!!
-
 fun <T> Iterable<T>.first(): T = null!!
 fun <T> List<T>.first(): T = null!!
 fun <T> Iterable<T>.last(): T = null!!
@@ -23,6 +17,7 @@ fun <T> List<T>.firstOrNull(): T? = null!!
 fun <T> List<T>.getOrNull(index: Int): T? = null!!
 operator fun <T> Iterable<T>.contains(element: T): Boolean = null!!
 fun Collection<Boolean>.toBooleanArray(): BooleanArray = null!!
+fun Collection<Byte>.toByteArray(): ByteArray = null!!
 fun Collection<Int>.toIntArray(): IntArray = null!!
 fun <T> Iterable<T>.lastOrNull(): T? = null!!
 fun <T> List<T>.lastOrNull(): T? = null!!
@@ -93,3 +88,4 @@ fun <T> Iterable<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T = n
 fun <T> Iterable<T>.elementAtOrNull(index: Int): T? = null!!
 
 fun <T> List<T>.slice(indices: IntRange): List<T> = null!!
+fun <T> List<T>.slice(indices: Iterable<Int>): List<T> = null!!
