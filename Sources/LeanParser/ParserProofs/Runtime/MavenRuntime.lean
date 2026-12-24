@@ -252,27 +252,53 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.MavenPOMExpansion
 
-namespace ParserProofs.Runtime.MavenRepositoryFetchFFI
+namespace ParserProofs.Runtime.MavenRepositoryCache
 
 open ParserProofs.MavenRepositoryFetch
 
-@[export kswiftk_lean_maven_repository_cache_decision]
-def cacheDecision (hasArtifact hasMarker offline : Bool) : IO UInt64 :=
-  pure <| match decideCache hasArtifact hasMarker offline with
-  | .returnCached => 0
-  | .returnMissing => 1
-  | .rejectOffline => 2
-  | .searchRepositories => 3
+structure Input where
+  hasArtifact : Bool
+  hasMarker : Bool
+  offline : Bool
 
-@[export kswiftk_lean_maven_repository_search_decision]
-def searchDecision (found hasNext : Bool) (suffix : String) : IO UInt64 :=
-  pure <| match decideSearch found hasNext suffix with
-  | .tryRepository => 0
-  | .storeArtifact => 1
-  | .markMissing => 2
-  | .returnMissing => 3
+structure Result where
+  code : UInt8
 
-end ParserProofs.Runtime.MavenRepositoryFetchFFI
+-- @describe scalar ParserProofs.Runtime.MavenRepositoryCache.run
+def run (input : Input) : Result :=
+  ⟨match decideCache input.hasArtifact input.hasMarker input.offline with
+   | .returnCached => 0
+   | .returnMissing => 1
+   | .rejectOffline => 2
+   | .searchRepositories => 3⟩
+
+end ParserProofs.Runtime.MavenRepositoryCache
+
+namespace ParserProofs.Runtime.MavenRepositorySearch
+
+open ParserProofs.MavenRepositoryFetch
+
+structure Input where
+  bytes : ByteArray
+  found : Bool
+  hasNext : Bool
+
+structure Result where
+  code : UInt8
+
+-- An invalid UTF-8 byte sequence cannot equal the literal ".module".
+-- Use an empty representative in that case, preserving all decision outcomes
+-- without constructing an invalid Lean String from external bytes.
+-- @describe word ParserProofs.Runtime.MavenRepositorySearch.run
+def run (input : Input) : Result :=
+  let suffix := (String.fromUTF8? input.bytes).getD ""
+  ⟨match decideSearch input.found input.hasNext suffix with
+   | .tryRepository => 0
+   | .storeArtifact => 1
+   | .markMissing => 2
+   | .returnMissing => 3⟩
+
+end ParserProofs.Runtime.MavenRepositorySearch
 
 /-
 Record-shaped Maven request selection for the generated scan binding. Input is

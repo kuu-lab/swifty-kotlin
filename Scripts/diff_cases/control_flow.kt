@@ -1098,6 +1098,7 @@ private fun caseWhenTypedSubjects() {
 }
 
 fun main() {
+    caseLongRangeForEachNonLocalReturn()
     println("[typed_when_subjects]")
     caseWhenTypedSubjects()
     println("[list_for_each_non_local_return_with_default_stdlib]")
@@ -1208,4 +1209,37 @@ private fun nonLocalFilteredForEachSearch(values: List<Int>): Int {
 private fun caseListForEachNonLocalReturnWithDefaultStdlib() {
     println(nonLocalForEachSearch(listOf(1, 2, 3)))
     println(nonLocalFilteredForEachSearch(listOf(1, 2, 3)))
+}
+
+// KUU-1892: LongRange.forEach returns leave the enclosing function.
+private fun findLongRangeNonLocal(): Long {
+    (1L..3L).forEach { n -> if (n == 2L) return n }
+    return -1L
+}
+
+private fun nestedFindLongRangeNonLocal(): Long {
+    val range = 1L..3L
+    while (true) {
+        range.forEach { x ->
+            range.forEach { y ->
+                if (x == 2L && y == 2L) {
+                    range.forEach { z ->
+                        if (z == 2L) return x * 100L + y * 10L + z
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun normalCompletionLongRangeNonLocal(): Long {
+    var total = 0L
+    (1L..3L).forEach { total += it }
+    return total
+}
+
+private fun caseLongRangeForEachNonLocalReturn() {
+    println(findLongRangeNonLocal())
+    println(nestedFindLongRangeNonLocal())
+    println(normalCompletionLongRangeNonLocal())
 }
