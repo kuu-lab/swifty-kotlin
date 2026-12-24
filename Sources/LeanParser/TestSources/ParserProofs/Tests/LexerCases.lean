@@ -1,3 +1,5 @@
+import ParserProofs.Runtime.TypeArgumentsFFI
+import ParserProofs.Runtime.FrontendLiteralsRuntime
 import ParserProofs.FrontendLexer
 import ParserProofs.NumericLiteralScan
 import ParserProofs.StringTemplateLexing
@@ -208,5 +210,42 @@ theorem asciiRules (scalar : UInt32) (ascii : scalar < 0x80) (isStart : Bool) :
   simpa [UInt32.ofNat_toNat] using h
 
 end TemplateIdentifier
+
+end
+
+section
+
+/-! ## MultiDollarScan -/
+
+set_option warningAsError true
+
+namespace ParserProofs.Tests.MultiDollarScan
+
+open ParserProofs.Runtime.MultiDollarScan
+
+example : (run ⟨3, 2, 0⟩).kind = .literal := by decide
+example : (run ⟨2, 2, 0⟩).kind = .expression := by decide
+example : (run ⟨2, 5, 1⟩).kind = .simpleName := by decide
+example : (run ⟨2, 5, 2⟩).kind = .simpleName := by decide
+example : (run ⟨2, 5, 255⟩).kind = .literal := by decide
+example : (run ⟨0, 5, 0⟩).kind = .literal := by decide
+
+end ParserProofs.Tests.MultiDollarScan
+
+end
+
+section
+
+/-! ## LongBranchLiteralScan -/
+
+open ParserProofs.Runtime.LongBranchLiteralScan
+
+#guard (run ⟨#[], 0⟩).valid
+#guard (run ⟨#[], 0⟩).indices.isEmpty
+#guard !(run ⟨#[0], 2⟩).valid
+#guard !(run ⟨#[4], 0⟩).valid
+#guard (run ⟨#[0, 2, 1], 3⟩).indices == #[1]
+#guard (run ⟨#[0, 2, 3], 3⟩).indices.isEmpty
+#guard (run ⟨#[0, 2, 3], 2⟩).indices == #[1]
 
 end
