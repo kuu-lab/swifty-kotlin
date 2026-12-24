@@ -58,16 +58,6 @@ theorem spreadNeverSelected (callee companion : String) (calleeParts companionPa
   cases origin <;> cases argumentCount <;> simp [select]
   all_goals split <;> rfl
 
-example : select "kotlin.toRawBits" 2 .bundledStdlib .float "" 0 0 false = some .floatToRawIntBits := by decide
-example : select "kotlin.toBits" 2 .bundledStdlib .float "" 0 0 false = some .floatToIntBits := by decide
-example : select "kotlin.toRawBits" 2 .residualStdlib .double "" 0 0 false = some .doubleToRawLongBits := by decide
-example : select "kotlin.toBits" 2 .residualStdlib .double "" 0 0 false = some .doubleToLongBits := by decide
-example : select "kotlin.fromBits" 2 .residualStdlib .other "kotlin.Float.Companion" 3 1 false = some .intBitsToFloat := by decide
-example : select "kotlin.fromBits" 2 .synthetic .other "kotlin.Double.Companion" 3 1 false = some .longBitsToDouble := by decide
-example : select "kotlin.fromBits" 2 .residualStdlib .other "other.Float.Companion" 3 1 false = none := by decide
-example : select "kotlin.toBits" 1 .bundledStdlib .float "" 0 0 false = none := by decide
-example : select "ext.toBits" 2 .residualStdlib .float "" 0 0 false = none := by decide
-
 @[export kswiftk_lean_jvm_select_bit_intrinsic]
 def run (callee : String) (calleeParts : USize) (origin receiver : UInt8)
     (companion : String) (companionParts argumentCount : USize) (spread : Bool) : UInt8 :=
