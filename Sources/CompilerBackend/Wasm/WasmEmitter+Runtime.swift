@@ -512,6 +512,11 @@ enum WasmRuntimeHelpers {
     private static let fixedArityHelpers = [
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
+        "kk_instant_from_epoch_seconds": 2,
+        "kk_instant_from_epoch_millis": 1,
+        "kk_instant_compare": 2,
+        "kk_instant_is_distant_past": 1,
+        "kk_instant_is_distant_future": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
@@ -527,6 +532,7 @@ enum WasmRuntimeHelpers {
 
     static func isEmittedHelperName(_ name: String, argumentCount: Int) -> Bool {
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
+        if instantAccessorOffsets[name] != nil { return argumentCount == 1 }
         return isEmittedHelperName(name)
     }
 
@@ -1451,9 +1457,24 @@ enum WasmRuntimeHelpers {
                 }
             }
         case let name where instantAccessorOffsets[name] != nil:
-            guard ctx.isWASI, argumentCount == 1, let offset = instantAccessorOffsets[name] else { return nil }
+            guard argumentCount == 1, let offset = instantAccessorOffsets[name] else { return nil }
             extraLocals = 0
+            emitInstantReceiverGuard(&code, ctx: ctx, receiver: 0)
             emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+        case "kk_instant_from_epoch_seconds":
+            extraLocals = 3
+            emitInstantFromEpochSecondsBody(&code, ctx: ctx)
+        case "kk_instant_from_epoch_millis":
+            extraLocals = 0
+            emitInstantFromEpochMillisBody(&code, ctx: ctx)
+        case "kk_instant_compare":
+            extraLocals = 0
+            emitInstantCompareBody(&code, ctx: ctx)
+        case "kk_instant_is_distant_past", "kk_instant_is_distant_future":
+            extraLocals = 0
+            emitInstantDistantPredicateBody(
+                &code, ctx: ctx, distantPast: name == "kk_instant_is_distant_past"
+            )
         case "$__kk_wasm_clock_timestamp":
             guard let clockImport = ctx.clockTimeGetImport, argumentCount == 1 else { return nil }
             extraLocals = 0

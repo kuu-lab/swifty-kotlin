@@ -1219,7 +1219,7 @@ final class WasmModuleContext {
         {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
-        if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil, !isWASI || argumentCount != 1 {
+        if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil, argumentCount != 1 {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
         if name == WasmRuntimeHelpers.wasiRandomSeedBridge,
