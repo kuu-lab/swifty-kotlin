@@ -64,57 +64,6 @@ extension CallTypeChecker {
             ?? callableReferenceExtensionReceiverType
             ?? channelBoundReceiverType
             ?? resolvedLookupReceiverType
-        // STDLIB-pipeline §5: take/drop/chunked/windowed have real require()
-        // validation in SequenceWindowChunk.kt as of MIGRATION-SEQ-005. When
-        // normal candidate lookup already resolved one of these names to that
-        // source declaration, the synthetic collection-member fallback below
-        // must not discard it — Kotlin-source candidates take priority over
-        // the synthetic shortcut so chosenCallee binds to the real
-        // declaration and its require() executes.
-        //
-        // Excludes calls with a trailing HOF lambda (chunked(size) { ... },
-        // windowed(size, step) { ... }): tryCollectionMemberFallback below
-        // derives the transform overload's result element type from the
-        // lambda body's inferred return type (see
-        // CallTypeChecker+CollectionMemberFallback.swift), which the generic
-        // overload resolver cannot reproduce and fails with conflicting type
-        // variable bounds. Those overloads keep going through the synthetic
-        // fallback and their require() bypass is tracked separately.
-        let hasTrailingLambdaArg = request.args.last.map { request.ast.arena.expr($0.expr)?.isLambdaOrCallableRef ?? false } ?? false
-        let memberNameText = request.interner.resolve(request.calleeName)
-        let isMutableMapIteratorSource = memberNameText == "iterator"
-            && ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType)
-        let isUniqueIteratorSource = memberNameText == "iterator" && candidates.count == 1
-        let isListSourceBackedMember: Bool = {
-            guard ["get", "indexOf", "lastIndexOf", "subList"].contains(memberNameText),
-                  let listOwner = request.sema.symbols.lookupNominal(fqName: request.knownNames.kotlinCollectionsListFQName)
-            else { return false }
-            return driver.helpers.allNominalSymbols(of: memberLookupType, types: request.sema.types, symbols: request.sema.symbols).contains {
-                request.sema.types.isNominalSubtypeSymbol($0, of: listOwner)
-            }
-        }()
-        // KSP-687 resolves Array.joinToString through the dedicated primitive
-        // and generic-array source candidates. KSP-429's broad trailing-lambda
-        // gate is for List/Iterable source calls; applying it to Array receivers
-        // prevents the array resolver from binding the source overload.
-        let isArrayJoinToString = memberNameText == "joinToString"
-            && isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
-        let isArraySourceBackedMember = isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
-            && !collectArraySourceBackedCandidates(
-                named: request.calleeName,
-                receiverType: memberLookupType,
-                ctx: request.ctx,
-                sema: request.sema,
-                interner: request.interner
-            ).isEmpty
-        let isSourceBackedMemberName = (request.calleeName == request.knownNames.zip
-            && isSequenceLikeType(lookupReceiverType, sema: request.sema, interner: request.interner))
-            || request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName)
-            || (request.knownNames.sourceBackedTrailingLambdaMemberNames.contains(request.calleeName) && !isArrayJoinToString)
-            || isArraySourceBackedMember
-            || isMutableMapIteratorSource
-            || isUniqueIteratorSource
-            || isListSourceBackedMember
         let bulkReceiverFQName = request.sema.requiresResolvedLibraryCalls
             ? request.knownNames.kotlinCollectionsMutableCollectionFQName : request.knownNames.kotlinCollectionsMutableSetFQName
         let isMutableBulkCall = (request.calleeName == request.knownNames.addAll || request.sema.requiresResolvedLibraryCalls && request.calleeName == request.knownNames.removeAll)
@@ -154,11 +103,10 @@ extension CallTypeChecker {
                 }
             }
         }
-        let hasSourceBackedCandidate = hasUserBulkCandidate || isSourceBackedMemberName
-            && (isArraySourceBackedMember || !request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName) || !hasTrailingLambdaArg)
-            && candidates.contains { candidateID in
-                request.sema.symbols.isSourceBackedSymbol(candidateID)
-            }
+        let hasSourceBackedCandidate = hasUserBulkCandidate || collectionDeclarationPrecedesFallback(
+            candidates: candidates, request: request, lookupReceiverType: lookupReceiverType,
+            memberLookupType: memberLookupType, includesNominalListMembers: true
+        )
         if !hasSourceBackedCandidate, let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,
@@ -206,6 +154,7 @@ extension CallTypeChecker {
         candidates: [SymbolID],
         argTypes: [TypeID],
         effectiveReceiverType: TypeID,
+        callableReferenceFunctionType: TypeID?,
         isClassNameReceiver: Bool,
         isSuperCall: Bool,
         companionReceiverType: TypeID?,
@@ -228,6 +177,21 @@ extension CallTypeChecker {
         }
         let receiverTypeForResolution: TypeID = {
             guard request.safeCall || hasNonNullFlowFact else { return effectiveReceiverType }
+
+            // A sole generic extension binds its own receiver type parameter
+            // to the actual non-null receiver, not to that receiver's upper
+            // bound. Widening here can incorrectly turn C<T>? into C<Bound>?.
+            if request.safeCall,
+               case .typeParam = request.sema.types.kind(of: effectiveReceiverType),
+               candidates.count == 1,
+               let signature = request.sema.symbols.functionSignature(for: candidates[0]),
+               signature.classTypeParameterCount == 0,
+               let receiver = signature.receiverType,
+               case let .typeParam(parameter) = request.sema.types.kind(of: receiver),
+               signature.typeParameterSymbols.contains(parameter.symbol)
+            {
+                return request.sema.types.makeNonNullable(effectiveReceiverType)
+            }
 
             let upperBounds: [TypeID] = switch request.sema.types.kind(of: effectiveReceiverType) {
             case let .typeParam(parameter):
@@ -345,6 +309,7 @@ extension CallTypeChecker {
             originalExpectedTypeOverrides: argumentExpectedTypeOverrides,
             explicitTypeArgs: resolutionTypeArgs,
             implicitReceiverType: receiverTypeForResolution,
+            callRange: request.range,
             lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
             ctx: request.ctx,
             locals: locals
@@ -355,6 +320,11 @@ extension CallTypeChecker {
             }
         }
         var selectedNestedCallTypes = candidateSpecificNestedCallTypes
+        func usesArraySortByScopeTiers(_ extensions: [SymbolID]) -> Bool {
+            request.calleeName == request.knownNames.sortBy
+                && isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
+                && extensions.allSatisfy { request.sema.symbols.functionSignature(for: $0)?.receiverType != nil }
+        }
         var resolved = resolveCallRespectingLambdaReturnType(
             candidates: candidates,
             args: request.args,
@@ -370,6 +340,7 @@ extension CallTypeChecker {
             inputOnlyLambdaIndices: preparedArgs.inputOnlyLambdaIndices,
             blockedLambdaRefinement: preparedArgs.blockedLambdaRefinement,
             hasUnresolvableImplicitLambdaParameter: preparedArgs.hasUnresolvableImplicitLambdaParameter,
+            respectCallableScopeTiers: usesArraySortByScopeTiers(candidates),
             ctx: request.ctx
         )
         if let diagnostic = resolved.diagnostic,
@@ -391,7 +362,12 @@ extension CallTypeChecker {
            !request.args.contains(where: { request.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
            hasCandidatesBeforeNestedFiltering
         {
-            let receiverForExtensionLookup = request.sema.types.makeNonNullable(effectiveReceiverType)
+            // A callable reference is projected to KFunction for nominal
+            // member lookup, but it is still a function value when trying
+            // a scoped extension after the member proves inapplicable.
+            let receiverForExtensionLookup = request.sema.types.makeNonNullable(
+                callableReferenceFunctionType ?? effectiveReceiverType
+            )
             func receiverMatchingExtensions(_ scopeCandidates: [SymbolID]) -> [SymbolID] {
                 scopeCandidates.filter { candidate in
                     guard let symbol = request.ctx.cachedSymbol(candidate),
@@ -456,7 +432,7 @@ extension CallTypeChecker {
                     contextualCallResultType: request.ctx.isCallResultDiscarded && request.ctx.isUnitCoercionContext
                         ? request.sema.types.unitType : request.expectedType,
                     explicitTypeArgs: request.explicitTypeArgs,
-                    receiverType: effectiveReceiverType,
+                    receiverType: callableReferenceFunctionType ?? effectiveReceiverType,
                     isSafeMemberCall: request.safeCall,
                     ctx: request.ctx,
                     locals: &locals
@@ -467,7 +443,8 @@ extension CallTypeChecker {
                     originalArgumentTypes: extensionArgs.argTypes,
                     originalExpectedTypeOverrides: extensionExpectedTypeOverrides,
                     explicitTypeArgs: request.explicitTypeArgs,
-                    implicitReceiverType: receiverTypeForResolution,
+                    implicitReceiverType: callableReferenceFunctionType ?? receiverTypeForResolution,
+                    callRange: request.range,
                     lambdaLiteralIndices: extensionArgs.lambdaLiteralIndices,
                     ctx: request.ctx,
                     locals: locals
@@ -485,14 +462,22 @@ extension CallTypeChecker {
                     calleeName: request.calleeName,
                     explicitTypeArgs: request.explicitTypeArgs,
                     expectedType: request.expectedType,
-                    implicitReceiverType: receiverTypeForResolution,
+                    implicitReceiverType: callableReferenceFunctionType ?? receiverTypeForResolution,
                     candidateArgumentTypes: extensionNestedCallTypes?.argumentTypesByCandidate ?? [:],
                     lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
                     inputOnlyLambdaIndices: preparedArgs.inputOnlyLambdaIndices,
                     blockedLambdaRefinement: preparedArgs.blockedLambdaRefinement,
                     hasUnresolvableImplicitLambdaParameter: preparedArgs.hasUnresolvableImplicitLambdaParameter,
+                    respectCallableScopeTiers: usesArraySortByScopeTiers(extensionCandidates),
                     ctx: request.ctx
                 )
+                if callableReferenceFunctionType != nil,
+                   let diagnostic = retried.diagnostic, diagnostic.code == "KSWIFTK-SEMA-0003"
+                {
+                    request.sema.diagnostics.emit(diagnostic)
+                    return (extensionCandidates, extensionArgs, retried,
+                            driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema))
+                }
                 if retried.diagnostic == nil {
                     candidates = extensionCandidates
                     resolved = retried

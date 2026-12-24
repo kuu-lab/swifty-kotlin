@@ -1,4 +1,8 @@
 package kotlin.sequences
+
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
+
 public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): Sequence<R> = null!!
 fun <T> emptySequence(): Sequence<T> = null!!
 fun <T> sequenceOf(element: T): Sequence<T> = null!!
@@ -6,9 +10,6 @@ fun <T> sequenceOf(vararg elements: T): Sequence<T> = null!!
 fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = null!!
 fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequence<T> = null!!
 fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = null!!
-fun <T> Iterator<T>.asSequence(): Sequence<T> = null!!
-fun <T> Sequence<T>.asIterable(): Iterable<T> = null!!
-fun <T> Sequence<T>.constrainOnce(): Sequence<T> = null!!
 operator fun <T> Sequence<T>.plus(element: T): Sequence<T> = null!!
 operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> = null!!
 operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> = null!!
@@ -50,10 +51,6 @@ fun <T> Sequence<T>.chunked(size: Int): Sequence<List<T>> = null!!
 fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Sequence<R> = null!!
 fun <T> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): Sequence<List<T>> = null!!
 fun <T, R> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false, transform: (List<T>) -> R): Sequence<R> = null!!
-fun <T> Sequence<T>.toList(): List<T> = null!!
-fun <T> Sequence<T>.toMutableList(): MutableList<T> = null!!
-fun <T> Sequence<T>.toSet(): Set<T> = null!!
-fun <T> Sequence<T>.toMutableSet(): MutableSet<T> = null!!
 fun <T> Sequence<T>.count(): Int = 0
 fun <T> Sequence<T>.any(): Boolean = false
 fun <T> Sequence<T>.none(): Boolean = false
@@ -64,8 +61,13 @@ fun <T> Sequence<T>.lastOrNull(): T? = null
 fun <T> Sequence<T>.single(): T = null!!
 fun <T> Sequence<T>.singleOrNull(): T? = null
 fun <T> Sequence<T>.elementAt(index: Int): T = null!!
+fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return null!!
+}
 fun <T> Sequence<T>.elementAtOrNull(index: Int): T? = null
-operator fun <T> Sequence<T>.contains(element: T): Boolean = false
+fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int = 0
+fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int = 0
 fun Sequence<Double>.minOrNull(): Double? = null
 fun Sequence<Float>.minOrNull(): Float? = null
 fun Sequence<Double>.maxOrNull(): Double? = null

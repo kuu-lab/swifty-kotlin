@@ -142,10 +142,6 @@ extension LeanParser {
         case rebindTarget
     }
 
-    private static let inlineCopyTargetTypeUpdateEntry = featureSymbol(
-        "kswiftk_lean_parser_inline_copy_target_type_update", as: WordPlan.self
-    )
-
     static func inlineCopyTargetTypeUpdate(
         isUnitPlaceholder: Bool,
         sourceIsUnit: Bool,
@@ -154,23 +150,16 @@ extension LeanParser {
         targetHasType: Bool,
         targetTypeMatchesSource: Bool
     ) -> InlineCopyTargetTypeDecision? {
-        guard let entry = inlineCopyTargetTypeUpdateEntry else { return nil }
-        let input: [UInt64] = [
-            isUnitPlaceholder ? 1 : 0,
-            sourceIsUnit ? 1 : 0,
-            sourceMatchesInlineReturn ? 1 : 0,
-            targetHasExpression ? 1 : 0,
-            targetHasType ? 1 : 0,
-            targetTypeMatchesSource ? 1 : 0,
-        ]
-        var output: [UInt64] = [UInt64.max]
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written == 1 else { return nil }
-        switch output[0] {
+        let row = InlineCopyTargetTypeUpdateFFIInput(
+            isUnitPlaceholder: isUnitPlaceholder,
+            sourceIsUnit: sourceIsUnit,
+            sourceMatchesInlineReturn: sourceMatchesInlineReturn,
+            targetHasExpression: targetHasExpression,
+            targetHasType: targetHasType,
+            targetTypeMatchesSource: targetTypeMatchesSource
+        )
+        guard let result = try? wordTransport?.call(row) else { return nil }
+        switch result.decision {
         case 0: return .keep
         case 1: return .setTargetType
         case 2: return .rebindTarget
@@ -369,10 +358,6 @@ extension LeanParser {
         case constant, copy, redefine, call, virtualCall
     }
 
-    private static let inlinePrimitiveInvokeResultsEntry = featureSymbol(
-        "kswiftk_lean_parser_inline_primitive_invoke_results", as: WordPlan.self
-    )
-
     private static let callbackInvokeNames: Set<String> = Set([
         "kk_function_invoke",
         "kk_function_invoke_0",
@@ -445,26 +430,42 @@ extension LeanParser {
         }
 
         guard callCount > 0 else { return [:] }
-        guard let entry = inlinePrimitiveInvokeResultsEntry else {
-            preconditionFailure("Lean imported inline invoke result inference is unavailable")
-        }
-        var output = [UInt64](repeating: 0, count: callCount * 2)
-        let count = input.withUnsafeBufferPointer { input in
-            output.withUnsafeMutableBufferPointer { output in
-                entry(input.baseAddress!, input.count, output.baseAddress!, output.count)
-            }
-        }
-        guard count <= UInt64(output.count), count.isMultiple(of: 2) else {
-            preconditionFailure("Lean imported inline invoke result inference returned an invalid plan")
-        }
+        let output = inlinePrimitiveInvokeResultWords(input, callCount: callCount)
         var result: [KIRExprID: TypeID] = [:]
-        for index in stride(from: 0, to: Int(count), by: 2) {
+        for index in stride(from: 0, to: output.count, by: 2) {
             let expression = KIRExprID(rawValue: Int32(bitPattern: UInt32(output[index])))
             let type = TypeID(rawValue: Int32(bitPattern: UInt32(output[index + 1])))
             result[expression] = type
         }
         return result
     }
+
+    private static func inlinePrimitiveInvokeResultWords(_ words: [UInt64], callCount: Int) -> [UInt64] {
+        guard let invoke = wordTransport?.invoke else {
+            preconditionFailure("Lean imported inline invoke result inference is unavailable")
+        }
+
+        // Use the generated framing, but keep the output buffer bounded by
+        // the number of calls, rather than by the size of the instruction stream.
+        typealias Request = InlinePrimitiveInvokeResultsFFIInput
+        let input = Request(words: words).encodeInvocationWords()
+        let (pairWords, pairOverflow) = callCount.multipliedReportingOverflow(by: 2)
+        let (capacity, capacityOverflow) = pairWords.addingReportingOverflow(Request.fixedOutputWidth)
+        guard !pairOverflow, !capacityOverflow, capacity <= Int.max / MemoryLayout<UInt64>.stride else {
+            preconditionFailure("Lean imported inline invoke result inference returned an invalid plan")
+        }
+        return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: capacity) { output in
+            output.initialize(repeating: 0)
+            let written = input.withUnsafeBufferPointer { invoke($0.baseAddress, $0.count, output.baseAddress, capacity) }
+            guard written >= UInt64(Request.fixedOutputWidth), written <= UInt64(capacity),
+                  let result = Request.decode(UnsafeBufferPointer(output), at: 0, written: Int(written)),
+                  result.valid == 1, result.words.count.isMultiple(of: 2) else {
+                preconditionFailure("Lean imported inline invoke result inference returned an invalid plan")
+            }
+            return result.words
+        }
+    }
+
 }
 
 extension LeanParser {
