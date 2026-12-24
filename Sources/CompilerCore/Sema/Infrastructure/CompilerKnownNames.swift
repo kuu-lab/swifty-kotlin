@@ -1524,7 +1524,6 @@ package struct KnownCompilerNames {
             "asSequence",
             "toList",
             "toCollection",
-            "toByteArray",
             "reversed",
             "asReversed",
             "sorted",
