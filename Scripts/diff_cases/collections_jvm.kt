@@ -2841,6 +2841,27 @@ fun case_iterable_selector_contract() {
     println(withNull.minBy { if (it == null) -1 else it.length })
 }
 
+private fun escapePredicateCardinality(values: Iterable<String>, nullable: Boolean): String {
+    if (nullable) values.singleOrNull { if (it == "go") return "escaped nullable"; false }
+    else values.single { if (it == "go") return "escaped required"; false }
+    return "unexpected"
+}
+
+fun case_predicate_cardinality() {
+    val values = listOf("yes", "no", "go", "stop")
+    val iterable: Iterable<String> = values
+    println(iterable.single(predicate = { it == "yes" }))
+    println(values.singleOrNull { it == "no" })
+    println(iterable.singleOrNull { print(it + " "); it.length == 2 })
+    try { values.single { it.length == 2 }; println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    try { iterable.single { false }; println("unexpected") } catch (e: NoSuchElementException) { println(e.message) }
+    val withNull: Iterable<String?> = listOf(null, "present")
+    println(withNull.single { it == null })
+    println(withNull.singleOrNull { it == null })
+    println(escapePredicateCardinality(values, false))
+    println(escapePredicateCardinality(values, true))
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 fun caseUnsignedArrayCollectionEmptiness() {
     println(ubyteArrayOf(0u).isNotEmpty())
@@ -3128,6 +3149,8 @@ fun main() {
     case_iterable_selector_extrema()
     println("[iterable_selector_contract]")
     case_iterable_selector_contract()
+    println("[predicate_cardinality]")
+    case_predicate_cardinality()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)

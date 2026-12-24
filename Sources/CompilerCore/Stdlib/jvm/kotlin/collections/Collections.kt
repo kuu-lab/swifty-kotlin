@@ -113,64 +113,6 @@ public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIter
 
 public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
 
-public inline fun <T> Iterable<T>.single(predicate: (T) -> Boolean): T {
-    if (this is List<*>) return (this as List<T>).single(predicate)
-    var result: T? = null
-    var found = false
-    for (element in this) {
-        if (predicate(element)) {
-            if (found) throw IllegalArgumentException("Collection contains more than one matching element.")
-            result = element
-            found = true
-        }
-    }
-    if (!found) throw NoSuchElementException("Collection contains no element matching the predicate.")
-    @Suppress("UNCHECKED_CAST")
-    return result as T
-}
-
-public inline fun <T> List<T>.single(predicate: (T) -> Boolean): T {
-    var result: T? = null
-    var found = false
-    for (element in this) {
-        if (predicate(element)) {
-            if (found) throw IllegalArgumentException("Collection contains more than one matching element.")
-            result = element
-            found = true
-        }
-    }
-    if (!found) throw NoSuchElementException("Collection contains no element matching the predicate.")
-    @Suppress("UNCHECKED_CAST")
-    return result as T
-}
-
-public inline fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T? {
-    if (this is List<*>) return (this as List<T>).singleOrNull(predicate)
-    var result: T? = null
-    var found = false
-    for (element in this) {
-        if (predicate(element)) {
-            if (found) return null
-            result = element
-            found = true
-        }
-    }
-    return if (found) result else null
-}
-
-public inline fun <T> List<T>.singleOrNull(predicate: (T) -> Boolean): T? {
-    var result: T? = null
-    var found = false
-    for (element in this) {
-        if (predicate(element)) {
-            if (found) return null
-            result = element
-            found = true
-        }
-    }
-    return if (found) result else null
-}
-
 fun <T> collectionSizeOrDefault(value: Iterable<T>, defaultValue: Int): Int = if (value is Collection<*>) value.size else defaultValue
 fun <T> collectionSizeOrNull(value: Iterable<T>): Int? = if (value is Collection<*>) value.size else null
 
