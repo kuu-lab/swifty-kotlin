@@ -15,7 +15,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.__kkEnsureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.yield
@@ -461,14 +461,14 @@ public fun <T> Flow<T>.flowWith(flowContext: kotlin.coroutines.CoroutineContext)
     flowOn(flowContext)
 
 // `cancellable` is the exception to the pass-throughs above: it composes the
-// retained collect/emit core with `ensureActive`, so a collector running in a
-// cancelled coroutine stops between elements instead of draining the upstream
-// sequence (KSP-1577).
+// retained collect/emit core with the ambient cancellation check, so a
+// collector running in a cancelled coroutine stops between elements instead
+// of draining the upstream sequence (KSP-1577).
 public fun <T> Flow<T>.cancellable(): Flow<T> {
     val source = this
     return flow {
         source.collect { value ->
-            ensureActive()
+            __kkEnsureActive()
             emit(value)
         }
     }

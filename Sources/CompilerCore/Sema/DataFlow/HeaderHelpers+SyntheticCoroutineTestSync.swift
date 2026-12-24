@@ -39,14 +39,21 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(testSchedulerType, for: testSchedulerSymbol)
-        registerSyntheticCoroutineConstructor(
-            ownerSymbol: testSchedulerSymbol,
-            ownerType: testSchedulerType,
-            externalLinkName: "kk_test_scheduler_new",
-            parameters: [],
-            symbols: symbols,
-            interner: interner
-        )
+        // The source constructor returns the same opaque RuntimeTestScheduler
+        // handle. TestScope's synthetic property still needs this nominal
+        // before headers are collected; bare mode also needs the old ctor.
+        let schedulerFQName = testPkg + [interner.intern("TestCoroutineScheduler")]
+        if !(context.bundledIndex.containsNominal(fqName: schedulerFQName) &&
+            context.bundledIndex.contains(owner: schedulerFQName, name: interner.intern("<init>"), arity: 0)) {
+            registerSyntheticCoroutineConstructor(
+                ownerSymbol: testSchedulerSymbol,
+                ownerType: testSchedulerType,
+                externalLinkName: "kk_test_scheduler_new",
+                parameters: [],
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         let testScopeSymbol = ensureClassSymbol(
             named: "TestScope",

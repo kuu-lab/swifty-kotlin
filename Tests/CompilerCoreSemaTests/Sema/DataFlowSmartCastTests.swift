@@ -146,19 +146,14 @@ extension DataFlowAndSemaRegressionTests {
         """,
     ]
 
-    private static nonisolated(unsafe) var _localClassOuterSmartCastCtx: (CompilationContext, [String])?
-
     private func localClassOuterSmartCastCtx() throws -> (CompilationContext, [String]) {
-        if let cached = Self._localClassOuterSmartCastCtx { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.localClassOuterSmartCastSources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
-        let ctx = try #require(result)
-        Self._localClassOuterSmartCastCtx = ctx
-        return ctx
+        return try #require(result)
     }
 
     @Test
@@ -320,19 +315,14 @@ extension DataFlowAndSemaRegressionTests {
         """,
     ]
 
-    private static nonisolated(unsafe) var _smartCastPersistenceCtx: (CompilationContext, [String])?
-
     private func smartCastPersistenceCtx() throws -> (CompilationContext, [String]) {
-        if let cached = Self._smartCastPersistenceCtx { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.smartCastPersistenceSources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
-        let ctx = try #require(result)
-        Self._smartCastPersistenceCtx = ctx
-        return ctx
+        return try #require(result)
     }
 
     @Test
@@ -397,19 +387,14 @@ extension DataFlowAndSemaRegressionTests {
         """
     ]
 
-    private static nonisolated(unsafe) var _sharedCtx: (CompilationContext, [String])?
-
     private func sharedCtx() throws -> (CompilationContext, [String]) {
-        if let cached = Self._sharedCtx { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.sharedSources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
-        let ctx = try #require(result)
-        Self._sharedCtx = ctx
-        return ctx
+        return try #require(result)
     }
     // DEBT-DIFF-006: a named `object`'s member function taking a lambda
     // parameter (e.g. `(Foo) -> Foo`) failed to infer the lambda's parameter

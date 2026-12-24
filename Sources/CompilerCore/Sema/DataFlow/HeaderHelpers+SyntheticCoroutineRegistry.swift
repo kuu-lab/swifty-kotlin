@@ -102,9 +102,6 @@ struct SyntheticCoroutineRegistryContext {
     var coroutineContextElementSymbol: SymbolID!
     var coroutineContextKeySymbol: SymbolID!
 
-    var coroutineNameSymbol: SymbolID!
-    var coroutineNameType: TypeID!
-    var hasBundledCoroutineName = false
     var coroutineExceptionHandlerSymbol: SymbolID!
     var coroutineExceptionHandlerType: TypeID!
     var flowBuilderLambdaType: TypeID!

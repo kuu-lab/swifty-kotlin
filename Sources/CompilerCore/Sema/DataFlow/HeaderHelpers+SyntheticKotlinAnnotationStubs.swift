@@ -12,13 +12,19 @@ extension DataFlowSemaPhase {
         )
         let kotlinPkgSymbol = symbols.lookup(fqName: kotlinPkg) ?? .invalid
 
-        registerSyntheticAnnotationClass(
-            named: "WasExperimental",
-            packageFQName: kotlinPkg,
-            packageSymbol: kotlinPkgSymbol,
-            symbols: symbols,
-            interner: interner
-        )
+        // Source-backed builds use the actual internal stdlib annotation.
+        // Preserve the declaration-free metadata bootstrap for bare Sema.
+        if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
+            fqName: kotlinPkg + [interner.intern("WasExperimental")]
+        ) {
+            registerSyntheticAnnotationClass(
+                named: "WasExperimental",
+                packageFQName: kotlinPkg,
+                packageSymbol: kotlinPkgSymbol,
+                symbols: symbols,
+                interner: interner
+            )
+        }
         // The ordinary bundled declaration owns IntroducedAt; retain its
         // existing bootstrap only for declaration-free compiler invocations.
         let introducedAtFQName = kotlinPkg + [interner.intern("IntroducedAt")]
@@ -34,14 +40,6 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-
-        registerSyntheticAnnotationClass(
-            named: "Metadata",
-            packageFQName: kotlinPkg,
-            packageSymbol: kotlinPkgSymbol,
-            symbols: symbols,
-            interner: interner
-        )
 
         let kotlinAnnotationPkg = ensurePackage(
             path: ["kotlin", "annotation"],
