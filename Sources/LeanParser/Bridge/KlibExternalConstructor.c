@@ -21,13 +21,6 @@ uint8_t kswiftk_lean_klib_external_constructor_read_compatibility(
     return facts->compatibility(facts->state, candidate, argument);
 }
 
-uint8_t kswiftk_lean_parser_klib_external_constructor_argument_storage(
-    uint8_t has_current, uint8_t has_pre240
-) {
-    if (!kswiftk_lean_bridge_prepare_thread()) return UINT8_MAX;
-    return kswiftk_lean_klib_external_constructor_argument_storage(has_current, has_pre240);
-}
-
 uint64_t kswiftk_lean_parser_klib_external_constructor_select(
     uint64_t argument_count, uint64_t candidate_count, void *state,
     read_arity_fn arity, read_compatibility_fn compatibility

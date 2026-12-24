@@ -76,49 +76,6 @@ extension CallTypeChecker {
         )
     }
 
-    func inferFirstNotNullTransformArgument(
-        _ argumentExpr: ExprID,
-        parameterTypes: [TypeID],
-        expectedCallResultType: TypeID?,
-        fallbackReturnType: TypeID,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        var expectedCandidate: TypeID?
-        if let expectedCallResultType {
-            let seeded = sema.types.makeNullable(sema.types.makeNonNullable(expectedCallResultType))
-            if seeded != sema.types.anyType,
-               seeded != sema.types.nullableAnyType,
-               seeded != fallbackReturnType
-            {
-                expectedCandidate = seeded
-            }
-        }
-        let candidates = LeanMemberTransformInference.firstNotNullCandidates(
-            expectedUseful: expectedCandidate != nil
-        ).map { candidate -> (type: TypeID, isFallback: Bool) in
-            switch candidate {
-            case .firstNotNullNullableExpected:
-                guard let expectedCandidate else {
-                    preconditionFailure("Lean selected an unavailable nullable expected candidate")
-                }
-                return (expectedCandidate, false)
-            case .firstNotNullFallback:
-                return (fallbackReturnType, true)
-            case .flatMapSequenceNonNull, .flatMapIterableNonNull, .flatMapAny:
-                preconditionFailure("Lean returned a flatMap candidate for firstNotNull")
-            }
-        }
-        inferTransformArgument(
-            argumentExpr,
-            parameterTypes: parameterTypes,
-            candidates: candidates,
-            ctx: ctx,
-            locals: &locals
-        )
-    }
-
     private func inferTransformArgument(
         _ argumentExpr: ExprID,
         parameterTypes: [TypeID],
@@ -260,7 +217,7 @@ extension CallTypeChecker {
             request.sema.bindings.bindExprType(request.id, type: finalType)
             return finalType
         }
-        if (flatMapMemberName == "flatMap" || flatMapMemberName == "flatMapIndexed"),
+        if flatMapMemberName == "flatMap",
            request.args.count == 1,
            !isSequenceLikeType(receiverType, sema: request.sema, interner: request.interner)
         {
@@ -295,9 +252,7 @@ extension CallTypeChecker {
                 } else {
                     request.sema.types.anyType
                 }
-                let lambdaParameterTypes: [TypeID] = flatMapMemberName == "flatMapIndexed"
-                    ? [request.sema.types.intType, receiverElementType]
-                    : [receiverElementType]
+                let lambdaParameterTypes = [receiverElementType]
                 if let lambdaExpr = request.ast.arena.expr(request.args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
                 }
@@ -375,21 +330,9 @@ extension CallTypeChecker {
                 }
             }
         }
-        if let boundContinuationCall = tryContinuationSyntheticMemberCall(
-            request.id,
-            calleeName: request.calleeName,
-            receiverType: receiverType,
-            args: request.args,
-            range: request.range,
-            ctx: request.ctx,
-            locals: &locals
-        ) {
-            return boundContinuationCall
-        }
-
         if let result = tryInferKClassReceiverMemberCall(
             request.id, receiverType: receiverType, calleeName: request.calleeName, args: request.args,
-            explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx,
+            range: request.range, ctx: request.ctx,
             expectedType: request.expectedType, locals: &locals
         ) {
             return result

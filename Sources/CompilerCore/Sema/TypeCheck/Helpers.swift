@@ -723,9 +723,6 @@ struct TypeCheckHelpers {
                 sema: sema,
                 interner: interner
             ) ?? sema.types.anyType
-        case interner.intern("delay"):
-            guard argumentCount == 1 else { return nil }
-            return sema.types.unitType
         case interner.intern("kk_array_new"),
              knownNames.intArray,
              knownNames.longArray,
@@ -751,17 +748,17 @@ struct TypeCheckHelpers {
         case knownNames.emit:
             guard argumentCount == 1 else { return nil }
             return sema.types.unitType
-        case interner.intern("collect"):
+        case knownNames.collect:
             guard argumentCount >= 1 else { return nil }
             return sema.types.unitType
-        case interner.intern("take"),
-             interner.intern("transform"), interner.intern("takeWhile"), interner.intern("dropWhile"),
-             interner.intern("buffer"), interner.intern("conflate"), interner.intern("flowOn"),
-             interner.intern("debounce"), interner.intern("sample"),
-             interner.intern("zip"), interner.intern("combine"), interner.intern("merge"):
+        case knownNames.take,
+             knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
+             knownNames.buffer, knownNames.conflate, knownNames.flowOn,
+             knownNames.debounce, knownNames.sample,
+             knownNames.zip, knownNames.combine, knownNames.merge:
             guard argumentCount == 1 || argumentCount == 2 else { return nil }
             return sema.types.nullableAnyType
-        case interner.intern("toList"), interner.intern("first"), interner.intern("single"):
+        case knownNames.toList, knownNames.first, knownNames.single:
             guard argumentCount == 0 || argumentCount == 1 else { return nil }
             return sema.types.anyType
         default:
