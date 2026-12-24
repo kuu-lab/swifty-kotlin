@@ -8,4 +8,3 @@ fun <T> List<T>.dropLast(n: Int): List<T> = null!!
 inline fun <T> Iterable<T>.dropWhile(predicate: (T) -> Boolean): List<T> = null!!
 fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> = null!!
 fun <K, V> Iterable<Pair<K, V>>.toMap(): Map<K, V> = null!!
-fun <T> Iterable<T>.asSequence(): kotlin.sequences.Sequence<T> = null!!
