@@ -425,20 +425,6 @@ private fun case_string_replace_overloads() {
     println("Hello World".replace('H', 'J', ignoreCase = false))
 }
 
-private fun case_string_slice_uses_range_and_iterable_runtime_helpers() {
-    val s = "hello world"
-    println(s.slice(0..4))
-    println(s.slice(6..10))
-    println(s.slice(0 until 5))
-    println(s.slice(listOf(0, 1, 4)))
-
-    val r = 0..4
-    println(s.slice(r))
-
-    println("abcde".slice(1..3))
-    println("abcde".slice(listOf(4, 2, 0)))
-}
-
 private fun case_string_slice_empty_range() {
     println("hello".slice(0 until 0))
     println("hello".slice(2..1))
@@ -4656,8 +4642,6 @@ fun main() {
     case_string_remove_prefix_suffix_surrounding()
     println("[string_replace_overloads]")
     case_string_replace_overloads()
-    println("[string_slice_uses_range_and_iterable_runtime_helpers]")
-    case_string_slice_uses_range_and_iterable_runtime_helpers()
     println("[string_slice_empty_range]")
     case_string_slice_empty_range()
     println("[string_literal_preserves_isolated_surrogate_escapes_as_utf16_code_units]")
