@@ -53,6 +53,20 @@ extension DataFlowSemaPhase {
             let key = String(line[..<separatorIndex])
             let value = String(line[line.index(after: separatorIndex)...])
             switch key {
+            case "version":
+                // Keep the historical headerless reader and both existing text
+                // schemas. A future physical ABI schema must never be decoded
+                // under the legacy implicit representation.
+                guard value == "1" || value == "2" else {
+                    // Not every inline function has a callable library body
+                    // (for example reified-only functions).
+                    diagnostics.error(
+                        "KSWIFTK-LIB-0037",
+                        "Unsupported inline KIR format version '\(value)' in '\(path)'; rebuild the library with a compatible compiler",
+                        range: nil
+                    )
+                    return nil
+                }
             case "nameB64":
                 if let decoded = decodeBase64String(value) {
                     functionName = interner.intern(decoded)

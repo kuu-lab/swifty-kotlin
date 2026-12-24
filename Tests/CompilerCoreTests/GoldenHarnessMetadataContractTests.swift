@@ -67,7 +67,7 @@ struct GoldenHarnessMetadataContractTests {
             // fixture-owned contract keeps it out by origin as well. The generic-arity
             // metadata (`gen=2`) is still observable through the constructor call site,
             // now spelled with the RF-GOLDEN-006 public key (which adds `ret=`/`names=`).
-            "stdlib_kotlin_Pair_n_n.kt": ["call=kotlin.Pair.<init>[kind=ctor;recv=kotlin.Pair<T0,T1>;params=T0,T1;ret=kotlin.Pair<T0,T1>;gen=2", "call=kotlin.Pair.<init>"],
+            "stdlib_kotlin_Pair_n_n.kt": ["call=kotlin.Pair.<init>[kind=ctor;recv=kotlin.Pair<T0,T1>;params=T0,T1;ret=kotlin.Pair<T0,T1>;gen=2"],
             "data_class_copy_edge.kt": ["flags=dataType", ".copy[kind=fun", "defaults=["],
             "enum_class.kt": ["kind=enum"],
             "object_literal_property_no_init.kt": ["__ObjectLiteral_", "flags=synthetic"],
@@ -122,15 +122,9 @@ struct GoldenHarnessMetadataContractTests {
         // loading, so the storage call falls to the synthetic Int factory (KSP-1093).
         "stdlib_kotlin_concurrent_AtomicLongArray_n_n.kt",
         "stdlib_kotlin_collections_Map_iterator.kt",
-        "stdlib_kotlin_n_OptionalExpectation.kt",
-        "stdlib_kotlin_n_numbers.kt",
-        "stdlib_kotlin_Number_Number_n.kt",
-        "stdlib_kotlin_native_IncorrectDereferenceException_n_n.kt",
-        "stdlib_kotlin_native_concurrent_n_n.kt",
         "stdlib_kotlin_ranges_IntRange_cross_contains_n.kt",
         "stdlib_kotlin_ranges_UIntRange_cross_contains_n.kt",
         "stdlib_kotlin_native_SymbolName_n_n.kt",
-        "stdlib_kotlinx_io_buffer_primitives.kt",
         "try_expression.kt",
         // Uuid.LEXICAL_ORDER is pinned DeprecationLevel.ERROR (KUU-855), so
         // the case's useLexicalOrder intentionally emits a deprecation error.

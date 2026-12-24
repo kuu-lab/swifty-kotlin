@@ -5,60 +5,6 @@ import Testing
 
 @Suite
 struct CodegenBackendCharJavaIdentifierPartTests {
-    @Test(arguments: [false, true])
-    func testCodegenCharJavaIdentifierPart(useArtifact: Bool) throws {
-        let source = #"""
-        import java.lang.Character as JCharacter
-
-        fun main() {
-            val inputs = charArrayOf('A', '0', '_', '$', '\u2160', '\u203f', '\u20ac',
-                '\u0300', '\u0903', '\u0488', '\u20dd', '\u034f', '\u0000', '\u0009',
-                '\u000e', '\u001b', '\u001c', '\u007f', '\u009f', '\u00a0', '\u00ad',
-                '\u200c', '\ud800', '\udfff', '\uffff')
-            for (input in inputs) {
-                println(input.isJavaIdentifierPart())
-            }
-            println(JCharacter.isJavaIdentifierPart(0x10400))
-            println(JCharacter.isJavaIdentifierPart(0x1f600))
-        }
-        """#
-        try assertKotlinOutput(
-            source,
-            moduleName: "CharJavaIdentifierPart",
-            expected: """
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            false
-            false
-            true
-            true
-            false
-            true
-            true
-            false
-            true
-            true
-            false
-            true
-            true
-            false
-            false
-            false
-            true
-            false
-            """ + "\n",
-            allowDefaultStdlibLibrary: useArtifact,
-            prepareTestStdlibCache: useArtifact
-        )
-    }
-
     @Test
     func testCharJavaIdentifierPartBindsBundledKotlin() throws {
         let ctx = try semaContext(

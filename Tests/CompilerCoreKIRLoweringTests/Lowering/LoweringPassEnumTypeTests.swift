@@ -1,9 +1,121 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Testing
+import Foundation
 @testable import CompilerTestSupport
 
 extension LoweringPassRegressionTests {
+    @Test(arguments: ["Any", "Any?"])
+    func deferredArrayInitializerStoresNominalBoxInErasedSlot(_ elementType: String) throws {
+        let source = """
+        enum class Entry { FIRST, SECOND }
+        fun select(index: Int): Entry = Entry.valueOf(if (index == 0) "FIRST" else "SECOND")
+        fun populate(): Array<\(elementType)> = Array<\(elementType)>(2) { select(it) }
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: false)
+        let body = try findKIRFunctionBody(named: "populate", in: try #require(ctx.kir), interner: ctx.interner)
+        let boxedEntries = Set(body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "kk_enum_box_ordinal"
+            else { return nil }
+            return result
+        })
+        let storedEntries = body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "kk_array_set",
+                  arguments.count == 3
+            else { return nil }
+            return arguments[2]
+        }
+        try #require(storedEntries.count == 1)
+        #expect(boxedEntries.contains(storedEntries[0]))
+    }
+
+    @Test
+    func enumOrdinalsAreWrittenToEntryGlobals() throws {
+        let ctx = try loweringContext(
+            from: "enum class Entry { FIRST, SECOND }; fun entry(): Entry = Entry.SECOND",
+            moduleName: "EnumOrdinalGlobals", includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let functions = findAllKIRFunctions(in: module)
+        for (index, name) in ["FIRST", "SECOND"].enumerated() {
+            let entry = try #require(sema.symbols.lookupAll(
+                fqName: [ctx.interner.intern("Entry"), ctx.interner.intern(name)]
+            ).first)
+            #expect(functions.contains { function in
+                function.body.contains { instruction in
+                    guard case let .storeGlobal(value, symbol) = instruction, symbol == entry,
+                          case let .intLiteral(ordinal) = module.arena.expr(value)
+                    else { return false }
+                    return ordinal == Int64(index)
+                }
+            })
+        }
+    }
+
+    @Test
+    func reifiedEnumValuesKeepsDeclarationOrderAndExcludesDelegationStorage() throws {
+        let ctx = makeContextFromSource(
+            """
+            interface Payload { fun payload(): Int }
+            object Impl : Payload { override fun payload(): Int = 7 }
+            enum class Choice : Payload by Impl { ZULU, ALPHA }
+            fun valuesFromIntrinsic(): Array<Choice> = enumValues<Choice>()
+            """,
+            moduleName: "DelegatedEnumEntryOrder", includeStdlib: false
+        )
+        // Supply only the intrinsic declaration, not the bundled stdlib.
+        // Its origin is required because a user declaration with the same
+        // name intentionally does not get the intrinsic lowering.
+        _ = ctx.sourceManager.addFile(path: "/enum-entry-test/kotlin/EnumValues.kt", contents: Data("""
+            package kotlin
+            public inline fun <reified T : Enum<T>> enumValues(): Array<T> = null!!
+            """.utf8), origin: .bundledStdlib)
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "valuesFromIntrinsic", in: module, interner: ctx.interner)
+        let namesByValue = Dictionary(body.compactMap { instruction -> (KIRExprID, String)? in
+            guard case let .constValue(value, .stringLiteral(name)) = instruction else { return nil }
+            return (value, ctx.interner.resolve(name))
+        }, uniquingKeysWith: { lhs, _ in lhs })
+        let boxedNames = body.compactMap { instruction -> String? in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "kk_enum_box_ordinal", arguments.count == 3
+            else { return nil }
+            return namesByValue[arguments[1]]
+        }
+        #expect(boxedNames == ["ZULU", "ALPHA"])
+    }
+
+    @Test
+    func enumOrdinalsAreWrittenToEntryGlobals() throws {
+        let ctx = try loweringContext(
+            from: "enum class Entry { FIRST, SECOND }; fun entry(): Entry = Entry.SECOND",
+            moduleName: "EnumOrdinalGlobals", includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let functions = findAllKIRFunctions(in: module)
+        for (index, name) in ["FIRST", "SECOND"].enumerated() {
+            let entry = try #require(sema.symbols.lookupAll(
+                fqName: [ctx.interner.intern("Entry"), ctx.interner.intern(name)]
+            ).first)
+            #expect(functions.contains { function in
+                function.body.contains { instruction in
+                    guard case let .storeGlobal(value, symbol) = instruction, symbol == entry,
+                          case let .intLiteral(ordinal) = module.arena.expr(value)
+                    else { return false }
+                    return ordinal == Int64(index)
+                }
+            })
+        }
+    }
+
     @Test
     func testEnumEntryBodyOverridesResolveAndLowerThroughOrdinalDispatch() throws {
         let source = """

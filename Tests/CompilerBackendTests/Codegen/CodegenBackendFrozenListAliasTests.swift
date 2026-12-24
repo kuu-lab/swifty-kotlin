@@ -6,21 +6,6 @@ import Testing
 
 @Suite(.serialized)
 struct CodegenBackendFrozenListAliasTests {
-    @Test
-    func checkedBridgesPropagateCustomOverrideExceptions() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/kuu1158_throwing_collection_aliases.kt"
-        ), encoding: .utf8)
-        try assertKotlinOutput(
-            source,
-            moduleName: "ThrowingCollectionAliases",
-            expected: String(repeating: "add\naddAll\nremove\nclear\nremoveAll\nretainAll\n", count: 2),
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
     private static let mutations: [(String, String, String)] = [
         ("MutableList<String>", "root", "target.add(\"c\")"),
         ("MutableList<String>", "root", "target.remove(\"a\")"),

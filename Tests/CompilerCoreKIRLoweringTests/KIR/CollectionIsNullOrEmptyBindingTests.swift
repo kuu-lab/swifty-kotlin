@@ -4,14 +4,15 @@ import Testing
 
 @Suite
 struct CollectionIsNullOrEmptyBindingTests {
-    @Test(arguments: ["Collection", "List", "Set", "Map"])
+    @Test(arguments: ["Collection", "List", "Set", "Map", "Array"])
     func selectedCollectionExtensionUsesOrdinaryCallAndUnboundProbeKeepsBridge(_ family: String) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let interner = fixture.interner
         let range = makeRange()
         func nullableCollection(_ name: String) -> TypeID {
             let typeSymbol = defineSemanticSymbol(
-                in: fixture, kind: .interface, fqName: ["kotlin", "collections", name]
+                in: fixture, kind: name == "Array" ? .class : .interface,
+                fqName: name == "Array" ? ["kotlin", name] : ["kotlin", "collections", name]
             )
             let genericArgs: [TypeArg] = name == "Map"
                 ? [.invariant(fixture.types.stringType), .invariant(fixture.types.intType)]
@@ -21,7 +22,7 @@ struct CollectionIsNullOrEmptyBindingTests {
             )
         }
         let receiverType = nullableCollection(family)
-        let declarationReceiver = family == "Map" || family == "Collection"
+        let declarationReceiver = ["Map", "Collection", "Array"].contains(family)
             ? receiverType : nullableCollection("Collection")
         let calleeName = interner.intern("isNullOrEmpty")
         let receiver = appendTypedExpr(.intLiteral(0, range), type: receiverType, fixture: fixture)
@@ -66,6 +67,7 @@ struct CollectionIsNullOrEmptyBindingTests {
         case "List": "kk_list_is_empty"
         case "Set": "__kk_set_is_empty"
         case "Map": "__kk_map_is_empty"
+        case "Array": "kk_array_is_empty"
         default: "__kk_collection_isEmpty"
         }
         #expect(fallbackSymbol == nil)
@@ -73,7 +75,9 @@ struct CollectionIsNullOrEmptyBindingTests {
 
         let source = fixture.symbols.define(
             kind: .function, name: calleeName,
-            fqName: [interner.intern("kotlin"), interner.intern("collections"), calleeName],
+            fqName: family == "Array"
+                ? [interner.intern("kotlin"), calleeName]
+                : [interner.intern("kotlin"), interner.intern("collections"), calleeName],
             declSite: range, visibility: .public
         )
         fixture.symbols.setFunctionSignature(

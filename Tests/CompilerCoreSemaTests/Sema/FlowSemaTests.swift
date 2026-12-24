@@ -96,6 +96,8 @@ struct FlowSemaTests {
         """,
         """
         package sample8
+        import kotlinx.coroutines.flow.collect
+        import kotlinx.coroutines.flow.take
         fun main() {
             runBlocking {
                 val taken = flow { emit(1); emit(2); emit(3) }.take(2)
@@ -118,6 +120,11 @@ struct FlowSemaTests {
         """,
         """
         package sample10
+        import kotlinx.coroutines.flow.catch
+        import kotlinx.coroutines.flow.collect
+        import kotlinx.coroutines.flow.retry
+        import kotlinx.coroutines.flow.retryWhen
+        import kotlinx.coroutines.flow.toList
         fun failOnTwo(value: Int): Int {
             if (value == 2) throw RuntimeException("boom")
             return value
@@ -167,6 +174,8 @@ struct FlowSemaTests {
         package sample12
         import kotlinx.coroutines.flow.fold
         import kotlinx.coroutines.flow.reduce
+        import kotlinx.coroutines.flow.take
+        import kotlinx.coroutines.flow.toList
 
         fun main() {
             runBlocking {

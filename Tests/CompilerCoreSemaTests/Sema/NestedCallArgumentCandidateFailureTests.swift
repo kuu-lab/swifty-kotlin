@@ -557,6 +557,52 @@ struct NestedCallArgumentCandidateFailureTests {
         }
     }
 
+    @Test(arguments: ["Long", "Double", "Int", "String"])
+    func nullableNestedComparatorGetsContextFromSelectedOverload(element: String) throws {
+        // Both overloads are user declarations. The generic nested call must
+        // receive context from the applicable overload, not a receiver-name
+        // or sorting-API specific rescue.
+        let context = makeContext("""
+        class Bag<T>
+        fun <T> Bag<T>.pick(comparator: Comparator<in T>): Bag<T> = this
+        fun <T> Bag<T>.pick(comparison: (T, T) -> Int): Bag<T> = this
+        fun test(values: Bag<\(element)?>): Bag<\(element)?> =
+            values.pick(compareBy { it })
+        """)
+
+        try runSema(context)
+        try #require(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let comparatorCall = try #require(nameRefCallExprID(named: "compareBy", in: ast, interner: context.interner))
+        let comparatorBinding = try #require(sema.bindings.callBinding(for: comparatorCall))
+        let typeArgument = try #require(comparatorBinding.substitutedTypeArguments.first)
+        #expect(sema.types.nullability(of: typeArgument) == .nullable)
+        let outer = try #require(firstMemberCall(named: "pick", in: ast, interner: context.interner))
+        let outerBinding = try #require(sema.bindings.callBinding(for: outer))
+        let signature = try #require(sema.symbols.functionSignature(for: outerBinding.chosenCallee))
+        let parameter = try #require(signature.parameterTypes.first)
+        guard case .classType = sema.types.kind(of: parameter) else {
+            Issue.record("Expected the comparator-valued overload, not the function-valued overload")
+            return
+        }
+    }
+
+    @Test
+    func nullableNestedComparatorDoesNotHideInvalidSelector() throws {
+        let context = makeContext("""
+        class Bag<T>
+        fun <T> Bag<T>.pick(comparator: Comparator<in T>): Bag<T> = this
+        fun <T> Bag<T>.pick(comparison: (T, T) -> Int): Bag<T> = this
+        class NotComparable
+        fun test(values: Bag<Long?>): Bag<Long?> =
+            values.pick(compareBy { NotComparable() })
+        """)
+
+        try runSema(context)
+        #expect(context.diagnostics.hasError)
+    }
+
     private func makeContext(_ source: String) -> CompilationContext {
         TestStdlibCache.shared.prepare()
         return makeContextFromSource(source, includeStdlib: true, allowDefaultStdlibLibrary: true)

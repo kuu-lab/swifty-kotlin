@@ -5,6 +5,45 @@ import Testing
 @testable import CompilerTestSupport
 
 extension BuildKIRRegressionTests {
+    @Test(arguments: ["Int", "Int?", "Long", "Long?"])
+    func integralMemberToStringUsesTheSameTaggedRendererAsInterpolation(_ type: String) throws {
+        let nullable = type.hasSuffix("?")
+        let ctx = try kirContext(from: """
+        fun direct(value: \(type)): String\(nullable ? "?" : "") = value\(nullable ? "?" : "").toString()
+        fun shared(value: \(type)): String = "$value"
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+
+        func renderingCall(_ name: String) throws -> (InternedString, KIRExprID) {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls: [(InternedString, KIRExprID)] = body.compactMap { instruction in
+                guard case let .call(_, callee, arguments, _, false, _, _, _) = instruction,
+                      arguments.count == 2 else { return nil }
+                return (callee, arguments[1])
+            }
+            try #require(calls.count == 1)
+            return try #require(calls.first)
+        }
+
+        let direct = try renderingCall("direct")
+        let shared = try renderingCall("shared")
+        #expect(direct.0 == shared.0)
+        let expectedTag: Int64 = type.hasPrefix("Int") ? 14 : (nullable ? 8 : 1)
+        #expect(module.arena.expr(direct.1) == .intLiteral(expectedTag))
+        #expect(module.arena.expr(shared.1) == .intLiteral(expectedTag))
+        if nullable {
+            let directBody = try findKIRFunctionBody(named: "direct", in: module, interner: ctx.interner)
+            #expect(directBody.contains {
+                if case .jumpIfNotNull = $0 { return true }
+                return false
+            })
+            #expect(directBody.contains {
+                if case .constValue(_, .null) = $0 { return true }
+                return false
+            })
+        }
+    }
+
     @Test
     func testCharSequenceAsFamilyRemainsSourceBacked() throws {
         let source = """
@@ -58,7 +97,8 @@ extension BuildKIRRegressionTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let incrementExprID = try #require(ast.arena.exprs.indices.first(where: { index in
-            ast.arena.isIncrementDecrement(ExprID(rawValue: Int32(index)))
+            let id = ExprID(rawValue: Int32(index))
+            return isUserSourceExpr(id, in: ctx) && ast.arena.isIncrementDecrement(id)
         }).map { ExprID(rawValue: Int32($0)) })
         let binding = try #require(sema.bindings.callBindings[incrementExprID])
         let chosenSymbol = binding.chosenCallee
@@ -196,7 +236,13 @@ extension BuildKIRRegressionTests {
         let reader = try #require(ctx.symbol("reader"))
         let receiverSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: reader)
         let receiverType = try #require(sema.symbols.functionSignature(for: reader)?.receiverType)
-        let getCall = try #require(nameRefCallExprID(named: "get", in: ast, interner: ctx.interner))
+        let getCall = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == ctx.interner.intern("get")
+        })
         #expect(sema.bindings.implicitReceiverOuterReceiver(for: getCall) == receiverSymbol)
 
         let capturingObjects = sema.symbols.allSymbols().filter {

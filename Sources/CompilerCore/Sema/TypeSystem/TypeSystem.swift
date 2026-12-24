@@ -42,6 +42,10 @@ struct NominalSupertypeClosureCacheEntry {
 public final class TypeSystem {
     private var nextCaptureIdentity = 0
 
+    /// Fresh existential capture identities are observable in inferred
+    /// substitutions. A memoized call must not replay an allocation.
+    var captureAllocationCount: Int { nextCaptureIdentity }
+
     var attribution: TypeCheckAttribution?
 
     func makeCapturedType(
@@ -115,32 +119,57 @@ public final class TypeSystem {
     private var nominalTypeParameterSymbolsMap: [SymbolID: [SymbolID]] = [:]
     private var nominalTypeParameterOwnerMap: [SymbolID: (owner: SymbolID, index: Int)] = [:]
     private var nominalSupertypeTypeArgsMap: [SymbolID: [SymbolID: [TypeArg]]] = [:]
-    private var nominalDirectSupertypesVersion: UInt64 = 0
+    private(set) var nominalDirectSupertypesVersion: UInt64 = 0
+    // Generic metadata and builtin nominal roles affect subtype/inference decisions even if the nominal
+    // graph itself is unchanged. Keep its version separate from graph caches.
+    private(set) var nominalGenericMetadataVersion: UInt64 = 0
     private var nominalSupertypeClosures: [SymbolID: NominalSupertypeClosureCacheEntry] = [:]
     private var nominalForwardLinksCache: [SymbolID: (targets: Set<SymbolID>, linkVersion: UInt64)] = [:]
     var activeNominalLUBInputs: Set<Set<TypeID>> = []
     static let maxNominalLUBDepth = 16
 
-    public internal(set) var comparableInterfaceSymbol: SymbolID?
+    public internal(set) var comparableInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != comparableInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var serializableInterfaceSymbol: SymbolID?
+    public internal(set) var serializableInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != serializableInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var annotationInterfaceSymbol: SymbolID?
+    public internal(set) var annotationInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != annotationInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var closeableInterfaceSymbol: SymbolID?
+    public internal(set) var closeableInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != closeableInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var ioCloseableInterfaceSymbol: SymbolID?
+    public internal(set) var ioCloseableInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != ioCloseableInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var charSequenceInterfaceSymbol: SymbolID?
+    public internal(set) var charSequenceInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != charSequenceInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var closeableTypeID: TypeID?
+    public internal(set) var closeableTypeID: TypeID? {
+        didSet { if oldValue != closeableTypeID { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var kFunctionInterfaceSymbol: SymbolID?
-    public internal(set) var kCallableInterfaceSymbol: SymbolID?
+    public internal(set) var kFunctionInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != kFunctionInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
+    public internal(set) var kCallableInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != kCallableInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var functionInterfaceSymbol: SymbolID?
+    public internal(set) var functionInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != functionInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var functionNInterfaceSymbols: [Int: SymbolID] = [:]
+    public internal(set) var functionNInterfaceSymbols: [Int: SymbolID] = [:] {
+        didSet { if oldValue != functionNInterfaceSymbols { nominalGenericMetadataVersion &+= 1 } }
+    }
 
     func functionNInterfaceArity(named path: [InternedString], interner: StringInterner) -> Int? {
         guard let name = path.last else { return nil }
@@ -157,21 +186,37 @@ public final class TypeSystem {
         return arity
     }
 
-    public internal(set) var suspendFunctionNInterfaceSymbols: [Int: SymbolID] = [:]
+    public internal(set) var suspendFunctionNInterfaceSymbols: [Int: SymbolID] = [:] {
+        didSet { if oldValue != suspendFunctionNInterfaceSymbols { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var kClassInterfaceSymbol: SymbolID?
+    public internal(set) var kClassInterfaceSymbol: SymbolID? {
+        didSet { if oldValue != kClassInterfaceSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var numberClassSymbol: SymbolID?
+    public internal(set) var numberClassSymbol: SymbolID? {
+        didSet { if oldValue != numberClassSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var stringClassSymbol: SymbolID?
+    public internal(set) var stringClassSymbol: SymbolID? {
+        didSet { if oldValue != stringClassSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var charClassSymbol: SymbolID?
+    public internal(set) var charClassSymbol: SymbolID? {
+        didSet { if oldValue != charClassSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var anyClassSymbol: SymbolID?
+    public internal(set) var anyClassSymbol: SymbolID? {
+        didSet { if oldValue != anyClassSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var arrayClassSymbol: SymbolID?
+    public internal(set) var arrayClassSymbol: SymbolID? {
+        didSet { if oldValue != arrayClassSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
-    public internal(set) var unitClassSymbol: SymbolID?
+    public internal(set) var unitClassSymbol: SymbolID? {
+        didSet { if oldValue != unitClassSymbol { nominalGenericMetadataVersion &+= 1 } }
+    }
 
 
     public weak var symbolTable: SymbolTable?
@@ -229,6 +274,7 @@ public final class TypeSystem {
         worker.anyClassSymbol = anyClassSymbol
         worker.arrayClassSymbol = arrayClassSymbol
         worker.unitClassSymbol = unitClassSymbol
+        worker.nominalGenericMetadataVersion = nominalGenericMetadataVersion
         worker.symbolTable = symbolTable
         return worker
     }
@@ -611,7 +657,9 @@ public final class TypeSystem {
             return
         }
         ensureImportedNominalMetadataLoaded(for: symbol)
+        guard nominalTypeParameterVariancesMap[symbol] != variances else { return }
         nominalTypeParameterVariancesMap[symbol] = variances
+        nominalGenericMetadataVersion &+= 1
     }
 
     public func nominalTypeParameterVariances(for symbol: SymbolID) -> [TypeVariance] {
@@ -620,7 +668,9 @@ public final class TypeSystem {
     }
 
     public func setNominalTypeParameterUpperBounds(_ bounds: [[TypeID]], for symbol: SymbolID) {
+        guard nominalTypeParameterUpperBoundsMap[symbol] != bounds else { return }
         nominalTypeParameterUpperBoundsMap[symbol] = bounds
+        nominalGenericMetadataVersion &+= 1
     }
 
     public func nominalTypeParameterUpperBounds(for symbol: SymbolID) -> [[TypeID]]? {
@@ -636,9 +686,17 @@ public final class TypeSystem {
             return
         }
         ensureImportedNominalMetadataLoaded(for: nominal)
+        var changed = nominalTypeParameterSymbolsMap[nominal] != symbols
         nominalTypeParameterSymbolsMap[nominal] = symbols
         for (index, parameter) in symbols.enumerated() {
-            nominalTypeParameterOwnerMap[parameter] = (nominal, index)
+            let previous = nominalTypeParameterOwnerMap[parameter]
+            if previous?.owner != nominal || previous?.index != index {
+                changed = true
+                nominalTypeParameterOwnerMap[parameter] = (nominal, index)
+            }
+        }
+        if changed {
+            nominalGenericMetadataVersion &+= 1
         }
     }
 
@@ -849,7 +907,9 @@ public final class TypeSystem {
             return
         }
         ensureImportedNominalMetadataLoaded(for: child)
+        guard nominalSupertypeTypeArgsMap[child]?[parent] != args else { return }
         nominalSupertypeTypeArgsMap[child, default: [:]][parent] = args
+        nominalGenericMetadataVersion &+= 1
     }
 
     public func nominalSupertypeTypeArgs(for child: SymbolID, supertype parent: SymbolID) -> [TypeArg] {

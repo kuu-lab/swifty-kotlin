@@ -2,6 +2,19 @@ import Foundation
 
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
+private extension ASTFile {
+    func importsExtension(
+        _ symbol: SemanticSymbol, from package: [InternedString], as visibleName: InternedString
+    ) -> Bool {
+        imports.contains { declaration in
+            if declaration.isWildcard {
+                return declaration.path == package
+            }
+            return declaration.path == symbol.fqName && (declaration.alias ?? symbol.name) == visibleName
+        }
+    }
+}
+
 extension CallTypeChecker {
 
     func collectExtensionCallCandidates(
@@ -87,13 +100,13 @@ extension CallTypeChecker {
             }
             return [local.symbol]
         }
-        var scopeCandidates = ctx.scope.lookup(calleeName, matching: receiverMatches)
+        var scopeCandidates = ctx.valueScopeLookup(calleeName, matching: receiverMatches).matches
         if let callShapeMatches {
             // Walk outward only when the nearer tier has no potentially
             // applicable visible extension. Never merge tiers before comparing
             // receiver specificity: an applicable local Iterable extension
             // still takes precedence over an outer List extension.
-            let applicableScopeCandidates = ctx.scope.lookup(calleeName, matching: { candidate in
+            let applicableScopeCandidates = ctx.valueScopeLookup(calleeName, matching: { candidate in
                 guard receiverMatches(candidate),
                       let symbol = ctx.cachedSymbol(candidate),
                       !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
@@ -102,7 +115,7 @@ extension CallTypeChecker {
                       )
                 else { return false }
                 return callShapeMatches(candidate)
-            })
+            }).matches
             if !applicableScopeCandidates.isEmpty {
                 scopeCandidates = applicableScopeCandidates
             }
@@ -157,9 +170,10 @@ extension CallTypeChecker {
                 guard isUnsignedRandomExtensionVisible(symbol, named: calleeName, ctx: ctx) else {
                     return false
                 }
+                let candidatePackage = Array(symbol.fqName.dropLast())
                 let kotlinMathPackage = knownNames.kotlinMathPackage
                 let isExplicitlyImportedKotlinMath = {
-                    guard Array(symbol.fqName.dropLast()) == kotlinMathPackage,
+                    guard candidatePackage == kotlinMathPackage,
                           let sourceFile = ctx.currentASTFile
                     else {
                         return false
@@ -172,6 +186,10 @@ extension CallTypeChecker {
                             || importDecl.path == symbol.fqName
                     }
                 }()
+                if symbol.flags.contains(.requiresLexicalExtensionScope),
+                   !scopedCandidates.contains(candidate) {
+                    return false
+                }
                 let isSourceBackedExtension = sema.symbols.isSourceBackedSymbol(candidate)
                 // kotlin.reflect.full is not a Kotlin default import: its
                 // extensions are visible only through an explicit import or
@@ -179,13 +197,11 @@ extension CallTypeChecker {
                 // must not surface them unqualified — this package check
                 // subsumes the earlier findAnnotation-only special case.
                 let reflectFullPackage = knownNames.kotlinReflectFullPackage
-                if Array(symbol.fqName.dropLast()) == reflectFullPackage,                   !scopedCandidates.contains(candidate) {
+                if candidatePackage == reflectFullPackage, !scopedCandidates.contains(candidate) {
                     guard let file = ctx.currentASTFile,
-                          file.packageFQName == reflectFullPackage || file.imports.contains(where: { importDecl in
-                              if importDecl.isWildcard { return importDecl.path == reflectFullPackage }
-                              return importDecl.path == symbol.fqName
-                                  && (importDecl.alias ?? symbol.name) == calleeName
-                          }) else { return false }
+                          file.packageFQName == reflectFullPackage
+                          || file.importsExtension(symbol, from: candidatePackage, as: calleeName)
+                    else { return false }
                 }
                 // Bundled source-backed extensions obey Kotlin's package
                 // visibility: without an explicit import they are only
@@ -221,17 +237,13 @@ extension CallTypeChecker {
                    let file = ctx.currentASTFile,
                    driver.sourceManager?.origin(of: ctx.currentFileID) == .user
                 {
-                    let candidatePackage = Array(symbol.fqName.dropLast())
                     let visibleWithoutImport = candidatePackage == file.packageFQName
                         || candidatePackage == knownNames.kotlinReflectPackage
                         || TypeCheckScopeBuilder().makeDefaultImportPackages(interner: interner)
                             .contains(candidatePackage)
-                    let explicitlyImported = file.imports.contains { importDecl in
-                        if importDecl.isWildcard { return importDecl.path == candidatePackage }
-                        return importDecl.path == symbol.fqName
-                            && (importDecl.alias ?? symbol.name) == calleeName
-                    }
-                    guard visibleWithoutImport || explicitlyImported else { return false }
+                    guard visibleWithoutImport
+                        || file.importsExtension(symbol, from: candidatePackage, as: calleeName)
+                    else { return false }
                 }
                 guard !symbol.flags.contains(.localFunction),
                       symbol.flags.contains(.synthetic) || isSourceBackedExtension else {
@@ -269,7 +281,7 @@ extension CallTypeChecker {
                 // kotlin.math is not a Kotlin default import. Do not let this
                 // member fallback bypass an explicit import for either the
                 // bundled source declarations or their imported-library forms.
-                guard Array(symbol.fqName.dropLast()) != kotlinMathPackage
+                guard candidatePackage != kotlinMathPackage
                     || isExplicitlyImportedKotlinMath
                 else {
                     return false
@@ -325,6 +337,7 @@ extension CallTypeChecker {
                 interner: interner
             ).filter {
                 notShadowedBySource($0)
+                    && sema.symbols.symbol($0)?.flags.contains(.requiresLexicalExtensionScope) != true
                     && (!requiresInfix || sema.symbols.symbol($0)?.flags.contains(.infixFunction) == true)
             }
         }
@@ -517,22 +530,6 @@ extension CallTypeChecker {
                 interner: request.interner
             )
         }
-        if request.calleeName == request.knownNames.take {
-            candidates = preferListTakeCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
-        if request.calleeName == request.knownNames.unzip {
-            candidates = preferListUnzipCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
         if isNullLiteralReceiver,
            request.args.isEmpty,
            request.calleeName == request.knownNames.isNullOrEmpty,
@@ -549,44 +546,14 @@ extension CallTypeChecker {
             request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
             return request.sema.types.errorType
         }
-        let hasLeadingLocaleArgument = request.calleeName == request.knownNames.format
-            && argTypes.first.map { isJavaUtilLocaleType($0, sema: request.sema, interner: request.interner) } == true
-        if hasLeadingLocaleArgument {
-            candidates.removeAll { candidate in
-                isSyntheticStringFormatCandidate(candidate, sema: request.sema, interner: request.interner)
-            }
-        }
         guard !candidates.isEmpty else {
             return nil
         }
 
-        let hasTrailingLambdaArg = request.args.last.map { request.ast.arena.expr($0.expr)?.isLambdaOrCallableRef ?? false } ?? false
-        let memberNameText = memberName
-        let isMutableMapIteratorSource = memberNameText == "iterator"
-            && ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType)
-        let isUniqueIteratorSource = memberNameText == "iterator" && candidates.count == 1
-        let isArrayJoinToString = memberNameText == "joinToString"
-            && isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
-        let isArraySourceBackedMember = isArrayLikeReceiver(receiverID: request.receiverID, sema: request.sema, interner: request.interner)
-            && !collectArraySourceBackedCandidates(
-                named: request.calleeName,
-                receiverType: memberLookupType,
-                ctx: request.ctx,
-                sema: request.sema,
-                interner: request.interner
-            ).isEmpty
-        let isSourceBackedMemberName = (request.calleeName == request.knownNames.zip
-            && isSequenceLikeType(lookupReceiverType, sema: request.sema, interner: request.interner))
-            || request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName)
-            || (request.knownNames.sourceBackedTrailingLambdaMemberNames.contains(request.calleeName) && !isArrayJoinToString)
-            || isArraySourceBackedMember
-            || isMutableMapIteratorSource
-            || isUniqueIteratorSource
-        let hasSourceBackedCandidate = isSourceBackedMemberName
-            && (isArraySourceBackedMember || !request.knownNames.sourceBackedCollectionMemberNames.contains(request.calleeName) || !hasTrailingLambdaArg)
-            && candidates.contains { candidateID in
-                request.sema.symbols.isSourceBackedSymbol(candidateID)
-            }
+        let hasSourceBackedCandidate = collectionDeclarationPrecedesFallback(
+            candidates: candidates, request: request, lookupReceiverType: lookupReceiverType,
+            memberLookupType: memberLookupType
+        )
         if !hasSourceBackedCandidate, let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,
@@ -625,11 +592,12 @@ extension CallTypeChecker {
             }
         }
         defer {
-            // An argument still bound to the error type was not recovered by
-            // the retry, so its removed diagnostics remain genuine failures
-            // that nothing re-emitted (KUU-3750).
+            // A concrete-looking recovered type does not prove a nested
+            // call's own arguments were valid. Only a selected contextual
+            // recheck below may discard its original diagnostics.
             for (argumentExpr, diagnostic) in removedArgumentDiagnostics
-            where request.sema.bindings.exprType(for: argumentExpr) == request.sema.types.errorType {
+            where request.sema.bindings.exprType(for: argumentExpr) == request.sema.types.errorType
+                || isInferableNestedCallExpr(argumentExpr, ast: request.ast) {
                 request.sema.diagnostics.emit(diagnostic)
             }
         }
@@ -672,7 +640,7 @@ extension CallTypeChecker {
             ctx: request.ctx,
             locals: &locals
         )
-        if memberNameText == "replace",
+        if memberName == "replace",
            request.args.count == 2,
            request.sema.types.makeNonNullable(argTypes[0]) == request.sema.types.stringType,
            preparedArgs.lambdaLiteralIndices.contains(1),
@@ -725,6 +693,42 @@ extension CallTypeChecker {
         }
         guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else {
             return nil
+        }
+        if let signature = request.sema.symbols.functionSignature(for: chosen) {
+            let sema = request.sema
+            let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            for (index, argument) in request.args.enumerated() {
+                guard isInferableNestedCallExpr(argument.expr, ast: request.ast),
+                      let parameterIndex = resolved.parameterMapping[index],
+                      let rawParameterType = contextualCallArgumentType(
+                          argument, parameterIndex: parameterIndex, in: signature, ctx: request.ctx
+                      )
+                else { continue }
+                let originalDiagnostics = removedArgumentDiagnostics.filter { $0.0 == argument.expr }
+                guard !originalDiagnostics.isEmpty else { continue }
+                let expectedType = sema.types.substituteTypeParameters(
+                    in: rawParameterType, substitution: resolved.substitutedTypeArguments,
+                    typeVarBySymbol: typeVarBySymbol
+                )
+                guard !request.ctx.resolver.containsTypeVariable(
+                    expectedType, typeVarBySymbol: typeVarBySymbol, typeSystem: sema.types
+                ) else { continue }
+                // Give the selected candidate ownership of the diagnostics,
+                // rather than relying on the provisional argument type alone.
+                originalDiagnostics.forEach { sema.diagnostics.emit($0.1) }
+                removedArgumentDiagnostics.removeAll { $0.0 == argument.expr }
+                var argumentContext = request.ctx
+                argumentContext.callArgumentExprBeingInferred = argument.expr
+                recheckSelectedNestedArgumentDiagnostics(
+                    in: request.ast.arena.exprRange(argument.expr), sema: sema
+                ) {
+                    let type = driver.inferExpr(
+                        argument.expr, ctx: argumentContext, locals: &locals,
+                        expectedType: expectedType
+                    )
+                    return sema.types.isSubtype(type, expectedType) ? type : sema.types.errorType
+                }
+            }
         }
         if request.sema.symbols.symbol(chosen)?.flags.contains(.localFunction) == true {
             request.sema.bindings.bindIdentifier(request.id, symbol: chosen)
@@ -808,7 +812,6 @@ extension CallTypeChecker {
             return finalType
         }
 
-        contextualizeArrayReduceRightLambda(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         contextualizeResolvedIntegerArguments(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         let returnType = bindCallAndResolveReturnType(request.id, chosen: chosen, resolved: resolved, sema: request.sema)
         applyContractEffects(

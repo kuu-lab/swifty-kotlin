@@ -37,7 +37,7 @@ struct RuntimeCharArrayConcatToStringTests {
             _ = kk_array_set(array, index, kk_box_char(unit), &thrown)
             #expect(thrown == 0)
         }
-        let raw = kk_chararray_concatToString(array)
+        let raw = __kk_chararray_concatToString(array)
         return extractString(from: UnsafeMutableRawPointer(bitPattern: raw)) ?? "<invalid>"
     }
 }
