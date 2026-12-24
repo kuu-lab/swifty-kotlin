@@ -509,7 +509,7 @@ public extension RuntimeABISpec {
         rangeABI.th("__kk_uint_range_windowed", "rangeRaw size step partialWindows outThrown"),
         rangeABI.th("__kk_ulong_range_first_orThrow", "rangeRaw outThrown"),
         rangeABI.th("__kk_ulong_range_last_orThrow", "rangeRaw outThrown"),
-        rangeABI.th("__kk_ulong_range_step", "rangeRaw"),
+        rangeABI.nt("__kk_ulong_range_step", "rangeRaw"),
         rangeABI.th("__kk_ulong_range_forEach", "rangeRaw lambdaRaw captureRaw outThrown"),
         rangeABI.th("__kk_ulong_range_randomOrNull", "rangeRaw"),
         rangeABI.th("__kk_ulong_range_randomOrNull_random", "rangeRaw randomRaw"),

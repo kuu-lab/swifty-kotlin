@@ -370,6 +370,26 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testULongProgressionStepGetterHasNoThrownResultChannel() throws {
+        let name = "__kk_ulong_range_step"
+        let spec = try #require(RuntimeABISpec.byName[name])
+        let export = try #require(try runtimeExportedABIs().first { $0.name == name })
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+        #expect(spec.parameterTypeStrings == export.parameterTypes)
+        #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+        #expect(spec.returnTypeString == export.returnType)
+
+        for checkedName in ["__kk_ulong_progression_fromClosedRange", "__kk_ulong_range_first_orThrow", "__kk_ulong_range_last_orThrow"] {
+            let checked = try #require(RuntimeABISpec.byName[checkedName])
+            #expect(checked.isThrowing)
+            #expect(checked.parameters.contains(where: \.isThrownResult))
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(checkedName))
+        }
+    }
+
+    @Test
     func testCharCategoryReadersAreNonthrowingWithUnchangedExportSignatures() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["__kk_char_unicode_category", "kk_char_category"] {
