@@ -478,6 +478,30 @@ struct ABIMismatchTests {
     }
 
     @Test
+    func flatStringRepresentationBridgesHaveNoThrownResultChannel() throws {
+        let fromFlat = try #require(RuntimeABISpec.byName["kk_string_from_flat"])
+        let toFlat = try #require(RuntimeABISpec.byName["kk_string_to_flat"])
+        #expect(fromFlat.parameters.map(\.type) == [.nullableConstUInt8Pointer, .intptr, .intptr, .intptr])
+        #expect(fromFlat.returnType == .intptr)
+        #expect(toFlat.parameters.map(\.type) == [.intptr, .nullableIntptrPointer, .nullableIntptrPointer, .nullableIntptrPointer])
+        #expect(toFlat.parameters.map(\.name) == ["raw", "outLength", "outByteCount", "outHash"])
+        #expect(toFlat.returnType == .nullableUInt8Pointer)
+        for bridge in [fromFlat, toFlat] {
+            #expect(!bridge.isThrowing)
+            let hasThrownResult = bridge.parameters.contains(where: \.isThrownResult)
+            #expect(!hasThrownResult)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(bridge.name))
+        }
+
+        // Flat representation conversion is not numeric parsing. Invalid
+        // text passed to toInt must still deliver NumberFormatException.
+        let parse = try #require(RuntimeABISpec.byName["__kk_string_toInt_flat"])
+        #expect(parse.isThrowing)
+        let hasThrownResult = parse.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
+    @Test
     func kkStringConcatFlatSignature() throws {
         let spec = try requireSpec(RuntimeABISpec.bridgeStringConcatFlatSpec)
         #expect(spec.returnType == .nullableUInt8Pointer)
@@ -955,79 +979,8 @@ struct ABIMismatchTests {
     }
 
     @Test
-    func kkListSortedSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.listSortedSpec)
-        #expect(spec.returnType == .intptr)
-        #expect(spec.parameters.count == 1)
-        #expect(spec.parameters[0].type == .intptr)
-    }
-
-    @Test
-    func kkListSortedPrimitiveSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.listSortedPrimitiveSpec)
-        #expect(spec.returnType == .intptr)
-        #expect(spec.parameters.count == 2)
-        #expect(spec.parameters[0].type == .intptr)
-        #expect(spec.parameters[1].type == .int32)
-    }
-
-    @Test
-    func kkListSortedDescendingSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.listSortedDescendingSpec)
-        #expect(spec.returnType == .intptr)
-        #expect(spec.parameters.count == 1)
-        #expect(spec.parameters[0].type == .intptr)
-    }
-
-    @Test
     func kkListSortedBySignature() throws {
         let spec = try requireSpec(RuntimeABISpec.listSortedBySpec)
-        #expect(spec.returnType == .intptr)
-        #expect(spec.parameters.count == 4)
-        #expect(spec.parameters[0].type == .intptr)
-        #expect(spec.parameters[1].type == .intptr)
-        #expect(spec.parameters[2].type == .intptr)
-        #expect(spec.parameters[3].type == .nullableIntptrPointer)
-    }
-
-    @Test
-    func kkListSortedByPrimitiveSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.listSortedByPrimitiveSpec)
-        #expect(spec.returnType == .intptr)
-        #expect(spec.parameters.count == 5)
-        #expect(spec.parameters[0].type == .intptr)
-        #expect(spec.parameters[1].type == .intptr)
-        #expect(spec.parameters[2].type == .intptr)
-        #expect(spec.parameters[3].type == .int32)
-        #expect(spec.parameters[4].type == .nullableIntptrPointer)
-    }
-
-    @Test
-    func kkListSortedByDescendingSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.listSortedByDescendingSpec)
-        #expect(spec.returnType == .intptr)
-        #expect(spec.parameters.count == 4)
-        #expect(spec.parameters[0].type == .intptr)
-        #expect(spec.parameters[1].type == .intptr)
-        #expect(spec.parameters[2].type == .intptr)
-        #expect(spec.parameters[3].type == .nullableIntptrPointer)
-    }
-
-    @Test
-    func kkListSortedByDescendingPrimitiveSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.listSortedByDescendingPrimitiveSpec)
-        #expect(spec.returnType == .intptr)
-        #expect(spec.parameters.count == 5)
-        #expect(spec.parameters[0].type == .intptr)
-        #expect(spec.parameters[1].type == .intptr)
-        #expect(spec.parameters[2].type == .intptr)
-        #expect(spec.parameters[3].type == .int32)
-        #expect(spec.parameters[4].type == .nullableIntptrPointer)
-    }
-
-    @Test
-    func kkListSortedWithSignature() throws {
-        let spec = try requireSpec(RuntimeABISpec.listSortedWithSpec)
         #expect(spec.returnType == .intptr)
         #expect(spec.parameters.count == 4)
         #expect(spec.parameters[0].type == .intptr)

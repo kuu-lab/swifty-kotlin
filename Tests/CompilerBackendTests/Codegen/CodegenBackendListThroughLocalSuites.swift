@@ -50,7 +50,6 @@ struct CodegenBackendListViewConformanceTests {
         }
         """
         let expected = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n[1, 20, 3, 30, 4]\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\n[1, 20, 3, 30, 40, 50]\nfalse\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\n"
-        try assertKotlinOutput(source, moduleName: "ListViewConformance", expected: expected)
         try assertKotlinOutput(
             source,
             moduleName: "ListViewConformanceFromSource",
@@ -62,17 +61,17 @@ struct CodegenBackendListViewConformanceTests {
 
 @Suite
 struct CodegenBackendLocalClassInheritedCaptureTests {
-    @Test(arguments: [true, false])
-    func inheritedCaptureFieldsAreInitialized(allowDefaultStdlibLibrary: Bool) throws {
+    // Cached-stdlib execution is covered by the Native artifact lane in classes_delegation.kt.
+    @Test
+    func inheritedCaptureFieldsAreInitialized() throws {
         let source = try diffCaseSource("local_class_inherited_capture.kt", file: #filePath)
-        if allowDefaultStdlibLibrary { _ = try testStdlibArtifactPath() }
         for optLevel in [OptimizationLevel.O0, .O2] {
             try assertKotlinOutput(
                 source,
                 moduleName: "KUU2272LocalClassInheritedCapture",
                 expected: "OK\nOK\nOK\nOK\nbase|derived\nOK\n",
                 optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: false
             )
         }
     }

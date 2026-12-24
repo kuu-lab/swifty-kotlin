@@ -53,21 +53,10 @@ final class JVMClasspathIndex {
     /// Covered names for the `inject(into:)` run in progress; supertypes that
     /// resolve to bundled/synthetic Kotlin declarations rather than stubs.
     private var activeCoveredNames: Set<String> = []
-    private(set) var hasComposeRuntime = false
+    private(set) var runtimeCapabilities: Set<JVMClasspathRuntimeCapability> = []
+    var hasComposeRuntime: Bool { runtimeCapabilities.contains(.compose) }
     private(set) var metroDeclarationsFile: FileID?
-    private var hasMetroRuntime: Bool {
-        classes[JVMMetro.facade] != nil
-            && classes[JVMMetro.package + "DependencyGraph"]?.isAnnotation == true
-            && classes[JVMMetro.package + "DependencyGraph$Factory"]?.isAnnotation == true
-    }
-
-    private func detectsComposeRuntime() -> Bool {
-        guard let composer = classes[JVMCompose.composer], composer.isInterface,
-              classes[ComposePlugin.composableFQName.replacingOccurrences(of: ".", with: "/")]?.isAnnotation == true
-        else { return false }
-        return composer.methods.contains { $0.name == JVMCompose.begin && $0.descriptor == "(I)V" && !$0.isStatic }
-            && composer.methods.contains { $0.name == JVMCompose.end && $0.descriptor == "()V" && !$0.isStatic }
-    }
+    private var hasMetroRuntime: Bool { runtimeCapabilities.contains(.metro) }
 
     private static let defaultAutomaticLazyClasspathMemberLimit = 20_000
 
@@ -151,13 +140,12 @@ final class JVMClasspathIndex {
             }
             result.classes[info.name] = info
         }
-        result.hasComposeRuntime = result.detectsComposeRuntime()
-        if result.hasComposeRuntime {
-            result.lazyClassNames.formUnion(result.classes.keys.filter { $0.hasPrefix("androidx/compose/") })
-        }
-        if result.hasMetroRuntime {
-            result.lazyClassNames.formUnion(result.classes.keys.filter { $0.hasPrefix(JVMMetro.package) })
-        }
+        let runtimeProbes = JVMClasspathRuntimeProbe.builtins.filter { $0.matches(in: result.classes) }
+        result.runtimeCapabilities = Set(runtimeProbes.map(\.capability))
+        let lazyRuntimePrefixes = runtimeProbes.map(\.lazyPackagePrefix)
+        result.lazyClassNames.formUnion(result.classes.keys.filter { name in
+            lazyRuntimePrefixes.contains { name.hasPrefix($0) }
+        })
         let eagerClasspathMemberCount = result.classes.values.reduce(0) { count, info in
             result.lazyClassNames.contains(info.name) ? count : count + 1 + info.methods.count + info.fields.count
         }
@@ -758,8 +746,13 @@ final class JVMClasspathIndex {
         if JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
             return false
         }
-        if method.isReifiedGlanceAction || method.isReifiedWorkBuilder || JVMAndroidXContextService.isEntry(method) { return false }
-        if Self.isReifiedHiltViewModel(owner: method.owner, name: method.name, descriptor: method.descriptor) { return false }
+        if isReifiedGlanceAction(method) || isReifiedWorkBuilder(method) { return false }
+        // Reified ContextService and Hilt entry shapes are reserved only
+        // for Kotlin-origin classfiles, as in the classfile access planner.
+        if classes[method.owner]?.hasKotlinMetadata == true {
+            if JVMAndroidXContextService.isEntry(method) { return false }
+            if Self.isReifiedHiltViewModel(owner: method.owner, name: method.name, descriptor: method.descriptor) { return false }
+        }
         if method.isSynthetic, method.isStatic, method.owner == JVMMetro.facade,
            JVMMetro(rawValue: method.name) != nil { return false }
         let exposedName = memberSourceName(for: method)
@@ -2033,9 +2026,14 @@ final class JVMClasspathIndex {
             return isJavaCollectionOrMapClass(method.owner)
         }
         /// JavaBeans accessor shape: `getX()` -> property `x` with candidate
-        /// setter `setX`; `isX()` -> boolean property `isX` with setter `setX`.
+        /// setter `setX`; Java `isX()` -> property `isX` with setter `setX`.
         func propertyShape(_ method: JVMForeignMethod) -> (name: String, setterName: String?)? {
             guard method.kotlinSuspendFunction == nil, method.genericResultParameter == nil else { return nil }
+            let declaringOwner = declaringClass(for: method) ?? info
+            let isJavaDeclaration = declaringOwner.isKotlinFileFacade == nil && !declaringOwner.hasKotlinMetadata
+            // Java synthetic properties require a value-producing getter.
+            // Kotlin's own metadata remains authoritative for Kotlin members.
+            if isJavaDeclaration && method.result == .unit { return nil }
             if isJavaConcurrentMapClass(info.name) {
                 switch method.name {
                 case "keySet": return ("keys", nil)
@@ -2050,7 +2048,8 @@ final class JVMClasspathIndex {
                 guard let name = Self.javaGetterPropertyName(method.name) else { return nil }
                 return (name, "set" + String(suffix.prefix(1)).uppercased() + suffix.dropFirst())
             }
-            if method.name.hasPrefix("is"), method.name.dropFirst(2).first?.isUppercase == true, method.result == .boolean {
+            if method.name.hasPrefix("is"), method.name.dropFirst(2).first?.isUppercase == true,
+               method.result == .boolean || isJavaDeclaration {
                 return (method.name, "set" + method.name.dropFirst(2))
             }
             return nil
@@ -2685,7 +2684,7 @@ final class JVMClasspathIndex {
         "java/io/BufferedReader", "java/io/BufferedWriter",
         "java/io/Reader", "java/io/SequenceInputStream", "java/io/Writer",
         // java.lang compatibility anchors.
-        "java/lang/AutoCloseable", "java/lang/ClassLoader",
+        "java/lang/ClassLoader",
         // java.util anchor from the String/Char stub registrations.
         "java/util/Locale",
         // java.util.concurrent.atomic scalar/reference/array family
@@ -3110,7 +3109,13 @@ final class JVMClasspathIndex {
     }
 
     private func defaultArgumentMethod(for method: JVMForeignMethod, in info: JVMClassInfo) -> JVMForeignMethod? {
-        LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods)
+        // Instance/interface/companion suspend helpers have additional
+        // dispatch ownership rules; only imported file facades opt in here.
+        if method.kotlinFunction?.isSuspend == true {
+            guard method.kotlinSuspendFunction != nil, method.isStatic,
+                  method.kotlinComposeABI == nil, info.isKotlinFileFacade == true else { return nil }
+        }
+        return LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods)
     }
 
     /// Generic signatures name the declaring class's own type variables
@@ -3442,7 +3447,12 @@ final class JVMClasspathIndex {
         if isExtension { extensionSymbols.insert(symbol.id) }
         if let method = facadeMethodsByRange[site] {
             methods[symbol.id] = method.logicalSuspendMethod ?? method
-            importedDefaultMethods[symbol.id] = defaultArgumentMethod(for: method, in: info)
+            // A physical suspend helper already has a continuation. Keep it
+            // out of the direct foreign-call table: the existing logical
+            // default reference emits it at coroutine state-machine lowering.
+            if method.kotlinSuspendFunction == nil {
+                importedDefaultMethods[symbol.id] = defaultArgumentMethod(for: method, in: info)
+            }
             if hasComposableLambdaFactory, let function = method.kotlinFunction {
                 importedComposableParameters[symbol.id] = function.composableParameters
             }
@@ -3958,7 +3968,9 @@ private extension JVMForeignMethod {
     var sourceParameters: [JVMValueType] {
         kotlinSuspendFunction == nil ? parameters : Array(parameters.dropLast())
     }
+}
 
+extension JVMForeignMethod {
     var logicalSuspendMethod: JVMForeignMethod? {
         guard let suspend = kotlinSuspendFunction else { return nil }
         // Coroutine lowering supplies the continuation and restores the physical descriptor.

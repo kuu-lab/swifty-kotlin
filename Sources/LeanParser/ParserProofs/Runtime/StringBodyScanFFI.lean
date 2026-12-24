@@ -1,4 +1,4 @@
-import ParserProofs.StringBodyScan
+import ParserProofs.StringLexicalPlans
 
 set_option warningAsError true
 

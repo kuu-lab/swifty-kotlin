@@ -63,6 +63,10 @@ struct NativeEmitter {
     let reusableContext: LLVMCAPIBindings.LLVMContextRef?
     let module: KIRModule
     let declaredGlobalsBySymbol: [SymbolID: KIRGlobal]
+    // KIR is read-only throughout this emitter's lifetime. All object
+    // partitions share the same syntactic reference candidates. Each LLVM
+    // context still performs its own imported-global declaration work.
+    let importedGlobalReferenceCandidates: Set<SymbolID>
     let threadLocalGCGlobalSymbols: Set<SymbolID>
     let interner: StringInterner
     let moduleName: String
@@ -115,6 +119,7 @@ struct NativeEmitter {
             }
         }
         self.declaredGlobalsBySymbol = declaredGlobalsBySymbol
+        self.importedGlobalReferenceCandidates = Self.collectImportedGlobalReferenceCandidates(module: module)
         self.threadLocalGCGlobalSymbols = threadLocalGCGlobalSymbols
         self.interner = interner
         self.moduleName = moduleName
@@ -653,13 +658,7 @@ struct NativeEmitter {
         return symbols.objectInitializerSymbol(for: symbol) == nil
     }
 
-    func ensureImportedGlobalReferences(
-        module: KIRModule,
-        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
-        int64Type: LLVMCAPIBindings.LLVMTypeRef,
-        emitDefinitions: Bool,
-        globalVariables: inout [SymbolID: LLVMCAPIBindings.LLVMValueRef]
-    ) {
+    static func collectImportedGlobalReferenceCandidates(module: KIRModule) -> Set<SymbolID> {
         var referencedSymbols: Set<SymbolID> = []
         for declaration in module.arena.declarations {
             guard case let .function(function) = declaration else {
@@ -681,7 +680,16 @@ struct NativeEmitter {
                 referencedSymbols.insert(symbol)
             }
         }
-        let sortedReferencedSymbols = referencedSymbols
+        return referencedSymbols
+    }
+
+    func ensureImportedGlobalReferences(
+        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
+        int64Type: LLVMCAPIBindings.LLVMTypeRef,
+        emitDefinitions: Bool,
+        globalVariables: inout [SymbolID: LLVMCAPIBindings.LLVMValueRef]
+    ) {
+        let sortedReferencedSymbols = importedGlobalReferenceCandidates
             .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
             .sorted { $0.slotName < $1.slotName }
         for (slotName, symbol) in sortedReferencedSymbols {
@@ -748,7 +756,6 @@ struct NativeEmitter {
             )
 
             ensureImportedGlobalReferences(
-                module: module,
                 llvmModule: llvmModule,
                 int64Type: int64Type,
                 emitDefinitions: true,
@@ -797,7 +804,7 @@ struct NativeEmitter {
                             int64Type: int64Type,
                             typeLowering: typeLowering,
                             outThrownPointerType: outThrownPointerType,
-                            internalFunctions: declared.internalFunctions,
+                            internalFunctions: .eager(declared.internalFunctions),
                             internalSignatures: declared.internalSignatures,
                             internalFunctionsByLookupKey: declared.internalFunctionsByLookupKey,
                             globalVariables: llvmGlobalVariables,
@@ -906,6 +913,72 @@ struct NativeEmitter {
         var emittableFunctions: [(KIRFunction, String)] = []
     }
 
+    func emittableFunctionNames() -> [(KIRFunction, String)] {
+        module.arena.declarations.compactMap { declaration in
+            guard case let .function(function) = declaration,
+                  !function.isInlineOnly
+            else {
+                return nil
+            }
+            return (function, CodegenSymbolSupport.cFunctionSymbol(
+                for: function,
+                interner: interner,
+                moduleName: moduleName,
+                symbols: symbols,
+                fileFacadeNamesByFileID: fileFacadeNamesByFileID
+            ))
+        }
+    }
+
+    func declareFunction(
+        _ function: KIRFunction,
+        linkName functionName: String,
+        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
+        int64Type: LLVMCAPIBindings.LLVMTypeRef,
+        outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
+        typeLowering: LLVMTypeLowering?,
+        runtimeCallbackRawABISymbols: Set<SymbolID>,
+        isDefinedHere: Bool
+    ) throws -> LLVMFunction {
+        let usesRuntimeCallbackRawABI = runtimeCallbackRawABISymbols.contains(function.symbol)
+        var parameterTypes = function.params.map {
+            if usesRuntimeCallbackRawABI {
+                return int64Type
+            }
+            return loweredLLVMType(
+                for: $0.type,
+                lowering: typeLowering,
+                defaultType: int64Type
+            )
+        }
+        parameterTypes.append(outThrownPointerType)
+        let returnsRawStringRuntimeCallback = usesRuntimeCallbackRawABI
+            && isStringAggregateType(
+                function.returnType,
+                typeSystem: typeSystem,
+                hasStringLowering: typeLowering != nil
+            )
+        let returnType = if returnsRawStringRuntimeCallback {
+            int64Type
+        } else {
+            loweredLLVMType(
+                for: function.returnType,
+                lowering: typeLowering,
+                defaultType: int64Type
+            )
+        }
+
+        guard let functionType = bindings.functionType(returnType: returnType, parameters: parameterTypes, isVarArg: false),
+              let functionValue = bindings.addFunction(module: llvmModule, name: functionName, functionType: functionType)
+        else {
+            throw LLVMBackendError.nativeEmissionFailed("failed to declare function '\(functionName)'")
+        }
+        if isDefinedHere && linkOnceODRSymbols.contains(function.symbol) {
+            bindings.setLinkOnceODRLinkage(functionValue)
+        }
+        return LLVMFunction(value: functionValue, type: functionType)
+    }
+
     func declareFunctions(
         llvmModule: LLVMCAPIBindings.LLVMModuleRef,
         int64Type: LLVMCAPIBindings.LLVMTypeRef,
@@ -916,63 +989,19 @@ struct NativeEmitter {
     ) throws -> DeclaredFunctions {
         var declared = DeclaredFunctions()
 
-        for declaration in module.arena.declarations {
-            guard case let .function(function) = declaration,
-                  !function.isInlineOnly
-            else {
-                continue
-            }
-            let functionName = CodegenSymbolSupport.cFunctionSymbol(
-                for: function,
-                interner: interner,
-                moduleName: moduleName,
-                symbols: symbols,
-                fileFacadeNamesByFileID: fileFacadeNamesByFileID
+        declared.emittableFunctions = emittableFunctionNames()
+        for (function, functionName) in declared.emittableFunctions {
+            declared.internalFunctions[function.symbol] = try declareFunction(
+                function, linkName: functionName, llvmModule: llvmModule,
+                int64Type: int64Type, outThrownPointerType: outThrownPointerType,
+                typeLowering: typeLowering, runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                isDefinedHere: definedSymbols?.contains(function.symbol) ?? true
             )
-            let usesRuntimeCallbackRawABI = runtimeCallbackRawABISymbols.contains(function.symbol)
-            var parameterTypes = function.params.map {
-                if usesRuntimeCallbackRawABI {
-                    return int64Type
-                }
-                return loweredLLVMType(
-                    for: $0.type,
-                    lowering: typeLowering,
-                    defaultType: int64Type
-                )
-            }
-            parameterTypes.append(outThrownPointerType)
-            let returnsRawStringRuntimeCallback = usesRuntimeCallbackRawABI
-                && isStringAggregateType(
-                    function.returnType,
-                    typeSystem: typeSystem,
-                    hasStringLowering: typeLowering != nil
-                )
-            let returnType = if returnsRawStringRuntimeCallback {
-                int64Type
-            } else {
-                loweredLLVMType(
-                    for: function.returnType,
-                    lowering: typeLowering,
-                    defaultType: int64Type
-                )
-            }
-
-            guard let functionType = bindings.functionType(returnType: returnType, parameters: parameterTypes, isVarArg: false),
-                  let functionValue = bindings.addFunction(module: llvmModule, name: functionName, functionType: functionType)
-            else {
-                throw LLVMBackendError.nativeEmissionFailed("failed to declare function '\(functionName)'")
-            }
-            let isDefinedHere = definedSymbols?.contains(function.symbol) ?? true
-            if isDefinedHere && linkOnceODRSymbols.contains(function.symbol) {
-                bindings.setLinkOnceODRLinkage(functionValue)
-            }
-            declared.internalFunctions[function.symbol] = LLVMFunction(value: functionValue, type: functionType)
             declared.internalSignatures[function.symbol] = (function.params.map(\.type), function.returnType)
             let functionLookupKey = FunctionLookupKey(name: interner.resolve(function.name), parameterCount: function.params.count)
             let cSymbolLookupKey = FunctionLookupKey(name: functionName, parameterCount: function.params.count)
             declared.internalFunctionsByLookupKey[functionLookupKey, default: []].append(function)
             declared.internalFunctionsByLookupKey[cSymbolLookupKey, default: []].append(function)
-            declared.emittableFunctions.append((function, functionName))
         }
 
         declared.emittableFunctions.sort { $0.1 < $1.1 }

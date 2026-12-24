@@ -33,6 +33,7 @@ struct SemanticsAndUtilitiesRegressionTests {
 
                     import kotlin.concurrent.atomics.AtomicInt
                     import kotlin.concurrent.atomics.AtomicLong
+                    import kotlin.concurrent.atomics.incrementAndFetch
 
                     fun main() {
                         val intValue = AtomicInt(1)
@@ -220,6 +221,7 @@ struct SemanticsAndUtilitiesRegressionTests {
                     @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
                     import kotlin.concurrent.atomics.AtomicNativePtr
+                    import kotlin.concurrent.atomics.fetchAndUpdate
                     import kotlinx.cinterop.NativePtr
 
                     fun touchAtomicNativePtr(initial: NativePtr, next: NativePtr): NativePtr {
