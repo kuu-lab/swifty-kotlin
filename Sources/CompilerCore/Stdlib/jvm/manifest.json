@@ -12,6 +12,7 @@
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/sequences/SequenceFilterDestinations.kt",
     "kotlin/Function.kt",
+    "kotlin/sequences/SequenceComparatorExtrema.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
@@ -899,6 +900,13 @@
     {
       "path": "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-comparator-nullable-extrema.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceComparatorExtrema.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-comparator-extrema-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
