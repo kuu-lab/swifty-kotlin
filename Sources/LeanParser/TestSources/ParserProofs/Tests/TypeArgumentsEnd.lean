@@ -1,4 +1,4 @@
-import ParserProofs.TypeArgumentsEnd
+import ParserProofs.TypeReferencePlans
 
 namespace ParserProofs.Tests
 
