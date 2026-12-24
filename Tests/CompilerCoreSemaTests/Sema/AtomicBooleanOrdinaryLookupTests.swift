@@ -5,6 +5,60 @@ import Testing
 
 @Suite(.serialized)
 struct AtomicBooleanOrdinaryLookupTests {
+
+    @Test(arguments: [false, true])
+    func javaBooleanNativeCompatibilityUsesOrdinarySourceWhenAvailable(hasBundledSource: Bool) throws {
+        let path = "java-atomic-boolean-native.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            import java.util.concurrent.atomic.AtomicBoolean
+            fun probe(): Boolean {
+                val a = AtomicBoolean(size = false)
+                a.value = true
+                a.store(value = false)
+                a.exchange(new = true)
+                a.compareAndExchange(expect = true, update = false)
+                a.set(value = true)
+                a.getAndSet(newValue = false)
+                return a.get() == a.value && !a.load()
+            }
+            """.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            let source = try Data(contentsOf: root.appendingPathComponent(
+                "Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/AtomicBoolean.kt"
+            ))
+            _ = ctx.sourceManager.addFile(path: "java-atomic-boolean-native-bundled.kt", contents: source, origin: .bundledStdlib)
+        }
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let fqName = ["java", "util", "concurrent", "atomic", "AtomicBoolean"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        #expect(sema.symbols.isSourceBackedSymbol(owner) == hasBundledSource)
+        for name in ["<init>", "load", "store", "exchange", "compareAndExchange", "get", "set", "getAndSet", "value"] {
+            let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)]).filter {
+                let kind = sema.symbols.symbol($0)?.kind
+                return kind == .function || kind == .constructor || kind == .property
+            }
+            let member = try #require(members.count == 1 ? members.first : nil, "\(name) must have one owner")
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member) == hasBundledSource)
+            if name == "value" {
+                #expect(sema.symbols.propertyType(for: member) == sema.types.booleanType)
+                #expect(sema.symbols.symbol(member)?.flags.contains(.mutable) == true)
+            }
+        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        for link in ["kk_atomic_bool_create", "__kk_atomic_bool_load", "__kk_atomic_bool_exchange", "__kk_atomic_bool_compareAndExchange"] {
+            #expect(callees.contains(link))
+        }
+    }
+
     @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
     func canonicalBooleanSurfaceUsesMembersFromTypeOnlyImport(mode: NativeStdlibOwnershipMode) throws {
         let ctx = try mode.context(for: """
