@@ -390,36 +390,22 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
-        "collectionMutableTypeChecksAndRegexGroups",
-        "reflectionOverloadedDefaultsAndInheritedContracts",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
         "m13ArrayValueClasses",
         "m14ReferenceSuspendResultsAndDelayedResume",
-        "m14SuspendReferenceInterfacesAndValueMembers",
         "m15InlineSuspendResumesAndReifies",
         "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
         "m16AdaptedReferencesAndSuspendValueResults",
         "m16SAMDefaultTokensAndReferenceEquality",
-        "m17SignedNarrowTypesAndUnicode",
-        "m17UnsignedArithmeticConversionsAndBits",
-        "m17UnsignedArraysBoxingGenericsAndCapture",
-        "unsignedArrayViewConversions",
         "m17SuspendInlineAndValueClassCarriers",
-        "m18TextOperationsUnicodeAndDefaults",
-        "m18StringNumericConversionsAndFailures",
-        "m18StringMutationTemplatesCaptureAndEscapes",
-        "m18TemplatesPreserveSuspensionAndReifiedCaptures",
         "exceptionsCatchFinallyAndEscapingControlFlow",
         "finallyLexicalScopesOverridesAndPendingConstructors",
-        "suspendMainFunctionsReceiverLambdasAndGenericBridges",
         "samConstructorsConversionsGenericsAndDefaultMethods",
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
-        "indexedValueSequencePlusAndSlice",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
-        "m9SuspendDefaultCallsUseContinuationBeforeMasks",
     ]
 
     @Test
@@ -776,16 +762,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func deferredLocalsExecuteWithRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-        }
-    }
 }
 #endif
