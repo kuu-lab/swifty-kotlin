@@ -53,6 +53,10 @@ unfiltered SwiftPM target paths and exclusions and emits the selection as JSON.
 With `KSWIFTK_CI_TEST_SOURCES_JSON` set to that output, the post-build FFI check
 verifies every filter against the discovered test IDs before executing it.
 Leave the variable unset for ordinary local builds and nightly's full suite.
+Nightly sets `LEAN_CHECK_VERIFY_DISCOVERY=1` with `--skip-build` to check
+each selected manifest filter against the full, already-built test bundle
+before running grouped checks. Without this check, a combined filter can
+succeed even when one of its constituent filters matches no test.
 
 ## swift_test.sh
 
