@@ -141,6 +141,11 @@ public class HexFormat internal constructor(
             public var suffix: String = ""
             public var removeLeadingZeros: Boolean = false
             public var minLength: Int = 1
+                set(value) {
+                    if (value <= 0)
+                        throw IllegalArgumentException("Non-positive values are prohibited for minLength, but was $value")
+                    field = value
+                }
 
             internal fun build(): NumberHexFormat = NumberHexFormat(
                 prefix = prefix,
