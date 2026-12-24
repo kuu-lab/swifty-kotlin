@@ -595,6 +595,29 @@ extension CallTypeChecker {
         }
 
         let knownNames = KnownCompilerNames(interner: interner)
+        // The compatibility binder uses positional arguments. A visible declared
+        // overload must instead let ordinary resolution validate named arguments
+        // and compute the argument-to-parameter mapping (including reordering).
+        if args.contains(where: { $0.label != nil }),
+           [knownNames.thenBy, knownNames.thenByDescending].contains(calleeName),
+           ctx.filterByVisibility(ctx.cachedScopeLookupMergingChain(calleeName)).visible.contains(where: { candidate in
+               guard sema.symbols.isSourceBackedSymbol(candidate),
+                     !sema.symbols.isSyntheticStubSymbol(candidate),
+                     ctx.cachedSymbol(candidate)?.fqName == [
+                         interner.intern("kotlin"), interner.intern("comparisons"), calleeName,
+                     ],
+                     let signature = sema.symbols.functionSignature(for: candidate),
+                     signature.hasStableParameterNames,
+                     signature.parameterTypes.count == args.count,
+                     let receiver = signature.receiverType
+               else { return false }
+               return resolvedComparatorElementType(of: receiver, sema: sema, interner: interner) != nil
+                   && !ctx.isCandidateBlockedByDslMarker(candidate)
+                   && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+           })
+        {
+            return nil
+        }
         func comparisonsExtension(parameterCount: Int) -> SymbolID? {
             let fqName = [
                 interner.intern("kotlin"),
