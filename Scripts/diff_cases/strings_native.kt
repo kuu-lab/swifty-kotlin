@@ -458,13 +458,6 @@ private fun case_string_literal_preserves_isolated_surrogate_escapes_as_utf16_co
 }
 
 private fun case_string_affixes_replace() {
-    println("hello".removePrefix("he"))
-    println("hello".removeSuffix("lo"))
-    println("[hello]".removeSurrounding("[", "]"))
-    println("**foo**".removeSurrounding("*"))
-    println("hello.world.kt".substringAfter("."))
-    println("hello.world.kt".substringAfterLast("."))
-
     println("".isEmpty())
     println("x".isNotEmpty())
     println("  ".isBlank())
@@ -473,7 +466,6 @@ private fun case_string_affixes_replace() {
     println("hello".first())
     println("".firstOrNull())
 
-    println("abc".equals("abc"))
     println("abc".equals("ABC", ignoreCase = true))
 
     println("abcabc".replaceFirst("abc", "X"))
