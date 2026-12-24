@@ -40,6 +40,7 @@ struct NativeCInteropBetaInteropApiTests {
         let symbol = try betaInteropApiSymbol(sema: sema, interner: interner)
 
         #expect(sema.symbols.symbol(symbol)?.kind == .annotationClass)
+        #expect(!sema.symbols.isSyntheticStubSymbol(symbol))
     }
 
     @Test func testBetaInteropApiCarriesOfficialTargets() throws {

@@ -82,10 +82,6 @@ extension CallTypeChecker {
         if isSequenceReceiver, memberName == knownNames.elementAtOrNull {
             return false
         }
-        // reversed is not available on Sequence at all.
-        if isSequenceReceiver, memberName == knownNames.reversed {
-            return false
-        }
         // KUU-1413: kotlin.sequences has no reduceRight family (a one-pass
         // Sequence cannot fold from the right), so the legacy collection
         // fallback must not admit these names for a Sequence receiver either.
@@ -123,9 +119,6 @@ extension CallTypeChecker {
         if collectionSpecificMembers.contains(memberName) {
             return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
-        if memberName == knownNames.getOrElse {
-            return isMapReceiver
-        }
         if memberName == knownNames.minus {
             return isListReceiver || isSetReceiver
         }
@@ -145,7 +138,7 @@ extension CallTypeChecker {
                         && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
                 )
         }
-        if memberName == knownNames.getOrPut || memberName == knownNames.putAll {
+        if memberName == knownNames.putAll {
             return isMutableMapReceiver
         }
         if memberName == knownNames.requireNoNulls {
@@ -238,7 +231,7 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
-             knownNames.toList, knownNames.reversed,
+             knownNames.toList,
             knownNames.asReversed, knownNames.sorted,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
              knownNames.firstOrNull, knownNames.lastOrNull,
@@ -252,18 +245,15 @@ extension CallTypeChecker {
         case knownNames.unzip, knownNames.eachCount:
             return argCount == 0
         case knownNames.get,
-             knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
+             knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast,
              knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull,
              knownNames.sortedByDescending, knownNames.sortedWith,
-             knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
+             knownNames.sortBy, knownNames.sortByDescending,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,
              knownNames.maxOfOrNull, knownNames.minOfOrNull,
              knownNames.maxOf, knownNames.minOf,
              knownNames.maxWith, knownNames.maxWithOrNull,
              knownNames.minWith, knownNames.minWithOrNull:
-            if memberName == knownNames.binarySearch {
-                return (1...4).contains(argCount)
-            }
             return argCount == 1
         case knownNames.toCollection, knownNames.filterNotNullTo:
             return argCount == 1
@@ -275,8 +265,6 @@ extension CallTypeChecker {
             return argCount == 2
         case knownNames.elementAtOrElse:
             return argCount == 2
-        case knownNames.getOrPut:
-            return isMutableMapReceiver && argCount == 2
         case knownNames.add, knownNames.addAll, knownNames.remove, knownNames.removeAll,
              knownNames.retainAll:
             return (
@@ -390,8 +378,7 @@ extension CallTypeChecker {
     }
 
     /// KUU-4330: Map members admitted by the synthetic fallback
-    /// (`contains`/`containsValue`/`getValue`/
-    /// `getOrElse`/`getOrPut`/`putAll`) are not in
+    /// (`contains`/`containsValue`/`getValue`/`putAll`) are not in
     /// `sourceBackedCollectionMemberNames`, so they bind here before regular
     /// overload resolution without consulting their real `K`/`V` parameter
     /// signatures — `map.containsValue(2..4)` compiled even though kotlinc
@@ -412,7 +399,6 @@ extension CallTypeChecker {
 
         guard [
             knownNames.containsValue, knownNames.getValue,
-            knownNames.getOrElse, knownNames.getOrPut,
             knownNames.putAll,
         ].contains(memberName) else {
             return true
@@ -450,23 +436,12 @@ extension CallTypeChecker {
             knownNames.kotlinCollectionsMapFQName,
             arguments: [.out(keyType), .out(valueType)]
         )
-        let defaultValueFunctionType = sema.types.make(.functionType(FunctionType(
-            params: [],
-            returnType: valueType,
-            isSuspend: false,
-            nullability: .nonNull
-        )))
 
         func expectationShapes(for argument: CallArgument, position: Int) -> [TypeID] {
             if let label = argument.label {
                 switch label {
                 case knownNames.keyLabel: return [keyType]
                 case knownNames.value where memberName == knownNames.containsValue: return [valueType]
-                case knownNames.defaultValueLabel:
-                    switch memberName {
-                    case knownNames.getOrElse, knownNames.getOrPut: return [defaultValueFunctionType]
-                    default: return []
-                    }
                 case knownNames.fromLabel where memberName == knownNames.putAll:
                     return mapArgumentType.map { [$0] } ?? []
                 default: return []
@@ -477,10 +452,6 @@ extension CallTypeChecker {
                 return [keyType]
             case (knownNames.containsValue, 0):
                 return [valueType]
-            case (knownNames.getOrElse, 0), (knownNames.getOrPut, 0):
-                return [keyType]
-            case (knownNames.getOrElse, 1), (knownNames.getOrPut, 1):
-                return [defaultValueFunctionType]
             case (knownNames.putAll, 0):
                 return mapArgumentType.map { [$0] } ?? []
             default:

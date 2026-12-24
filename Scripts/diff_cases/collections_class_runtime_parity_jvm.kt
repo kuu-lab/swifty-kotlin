@@ -7,6 +7,11 @@ import java.security.InvalidParameterException
 import java.util.Arrays.sort
 import java.util.Collections
 import java.util.Comparator
+import kotlin.sequences.*
+import kotlin.sequences.sequence
+import kotlin.sequences.iterator
+import kotlin.sequences.sequence as seq
+import kotlin.sequences.iterator as iter
 
 private fun caseIterableSignedSum() {
     val byteSum: Int = listOf(127.toByte(), 1.toByte()).sum()
@@ -676,6 +681,98 @@ private fun caseOwnedCollectionHigherOrderOperationsAndArrayInitializers() {
     println(squared[2])
 }
 
+private fun caseOwnedM21BuildersYieldAllAndLazyIteration() {
+    val values = sequence { println("start"); yield(1); println("next"); yieldAll(listOf(2, 3)); yieldAll(sequenceOf(4)); yieldAll(listOf(5).iterator()); println("done") }
+    println("created")
+    val it = values.iterator(); println("iterator"); println(it.hasNext()); println(it.hasNext()); println(it.next()); println(it.next()); println(values.toList()); println(it.asSequence().toList())
+    val empty = sequence<Int> { yieldAll(emptyList<Int>()); yieldAll(emptySequence<Int>()); yieldAll(emptyList<Int>().iterator()); println("empty"); yield(9) }
+    println(empty.toList())
+    val direct = iterator { yield("a"); yieldAll(sequenceOf("b", "c")) }
+    println(direct.next()); println(direct.asSequence().joinToString()); println(direct.hasNext())
+    try { direct.next() } catch (e: NoSuchElementException) { println("end") }
+    println(sequence<Int> {}.toList())
+    println(sequence<Int?>(block = { yield(null); yield(1); yieldAll(listOf(null, 2)) }).toList())
+}
+
+private fun caseOwnedM21ControlFlowFinallyAndFailure() {
+    var finished = 0
+    val values = sequence { try { yield(1); yield(2) } finally { finished++; println("finally") } }
+    println(values.first()); println(finished)
+    val it = values.iterator(); println(it.next()); println(it.next()); println(finished); println(it.hasNext()); println(finished)
+    val broken = iterator<Int> { try { yield(3); throw IllegalArgumentException("boom") } finally { println("failure-finally") } }
+    println(broken.next())
+    try { broken.hasNext() } catch (e: IllegalArgumentException) { println(e.message) }
+    try { broken.hasNext() } catch (e: IllegalStateException) { println(e.message) }
+    val caught = sequence {
+        try { yield(4); throw IllegalStateException("caught") }
+        catch (e: IllegalStateException) { println(e.message); yield(5) }
+        finally { println("caught-finally") }
+        for (n in 1..4) { if (n == 2) continue; if (n == 4) break; yield(n) }
+        return@sequence
+    }
+    println(caught.toList())
+    var outerFinally = false
+    val delegated = sequence<Int> { try { yieldAll(sequence<Int> { yield(8); throw IllegalStateException("delegate") }) } finally { outerFinally = true } }.iterator()
+    println(delegated.next()); try { delegated.hasNext() } catch (e: IllegalStateException) { println(e.message) }; println(outerFinally)
+    println(sequence<Int> { try { yield(6); return@sequence } finally { yield(7) } }.toList())
+    var calls = 0
+    val endless = sequence { var n = 0; while (true) { calls++; yield(n++) } }
+    println(endless.take(3).toList()); println(calls)
+}
+
+suspend fun <T> SequenceScope<T>.twice(value: T) { yield(value); this.yield(value) }
+inline fun action(block: () -> Unit) { block() }
+class Owner(val n: Int) {
+    suspend fun SequenceScope<Int>.member() { twice(n); yield(n + 1) }
+    fun values(): Sequence<Int> = sequence { member(); this.yield(this@Owner.n + 2) }
+}
+inline fun <reified T> selected(values: List<Any>): Sequence<T> = sequence { for (item in values) { if (item is T) yield(item) } }
+private fun caseOwnedM21CaptureGenericHelpersAndReceiverFunctions() {
+    println(Owner(3).values().toList())
+    val f: suspend SequenceScope<Int>.() -> Unit = { yield(7) }
+    println(sequence(block = f).toList()); println(iterator(block = f).asSequence().toList())
+    println(sequence<Int> { f(); f(this); this.f() }.toList())
+    var total = 10
+    val shared = sequence { var local = 0; action { yield(total) }; listOf(1, 2).forEach { local += it; total++; yield(local + total) } }
+    println(shared.toList()); println(shared.toList()); println(total)
+    val left = shared.iterator(); val right = shared.iterator(); println(left.next()); println(right.next()); println(left.next()); println(right.next())
+    println(selected<String>(listOf<Any>(1, "x", 2, "y")).toList())
+    println(sequence<Long> { yield(4294967296L); yieldAll(listOf(9L)) }.toList())
+    println(sequence<UInt> { yield(UInt.MAX_VALUE); yield(0u) }.toList())
+    println(sequence<Char> { yield('界'); yieldAll("ab".asSequence()) }.joinToString())
+}
+
+suspend fun <S: SequenceScope<Int>> S.genericYield() { yield(10) }
+suspend fun forward(f: suspend SequenceScope<Int>.() -> Unit, scope: SequenceScope<Int>) { f(scope) }
+suspend fun SequenceScope<Int>?.nullableSmart() { if (this != null) yield(2) }
+@JvmInline value class Id(val value: Int)
+private fun caseOwnedM21RestrictedReceiverTypesAndFunctionValues() {
+    val f: suspend SequenceScope<Int>.() -> Unit = { yield(7) }
+    val delegated: suspend SequenceScope<Int>.() -> Unit = { val alias = this; f(alias); this.f() }
+    println(sequence(block = delegated).toList())
+    println(sequence<Int> { nullableSmart(); genericYield() }.toList())
+    val values = sequence { yieldAll(listOf(1, 2)); yieldAll(sequenceOf(3)) }; println(values.toList())
+    println(iterator { yieldAll(listOf("x", "y")) }.asSequence().toList())
+    println(seq { yieldAll(listOf(5, 6)) }.toList()); println(iter { yieldAll(listOf(7, 8)) }.asSequence().toList())
+    println(kotlin.sequences.sequence { yieldAll(listOf(9)) }.toList()); println(kotlin.sequences.iterator { yieldAll(listOf(10)) }.asSequence().toList())
+    println(sequence<Int> { buildString { yield(11); append("x") }; yield(12) }.toList())
+    println(iter<Int> { yield(13); return@iter }.asSequence().toList())
+    println(sequence<Id> { yield(Id(1)); yieldAll(listOf(Id(2))) }.map { it.value }.toList())
+    println(sequence { yield(intArrayOf(3)); yieldAll(listOf(intArrayOf(4))) }.map { it[0] }.toList())
+}
+
+private fun stopFilterNotEarly(values: Iterable<String?>): String {
+    values.filterNot { if (it == null) return "early" else false }
+    return "finished"
+}
+private fun caseIterableFilterNotOwnedStdlib() {
+    val values: Iterable<String?> = listOf("first", null, "second", "first")
+    println(values.filterNot { it == "first" })
+    println(values.filterNot { true })
+    println(emptyList<String>().filterNot { error("must not run") })
+    println(stopFilterNotEarly(values))
+}
+
 fun main() {
     println("[PrecompiledMapSequenceJoin]")
     casePrecompiledMapSequenceJoin()
@@ -755,4 +852,14 @@ fun main() {
     caseOwnedCollectionsAndIterationExecute()
     println("[owned_collection_higher_order_operations_and_array_initializers]")
     caseOwnedCollectionHigherOrderOperationsAndArrayInitializers()
+    println("[owned_m21_builders_yield_all_and_lazy_iteration]")
+    caseOwnedM21BuildersYieldAllAndLazyIteration()
+    println("[owned_m21_control_flow_finally_and_failure]")
+    caseOwnedM21ControlFlowFinallyAndFailure()
+    println("[owned_m21_capture_generic_helpers_and_receiver_functions]")
+    caseOwnedM21CaptureGenericHelpersAndReceiverFunctions()
+    println("[owned_m21_restricted_receiver_types_and_function_values]")
+    caseOwnedM21RestrictedReceiverTypesAndFunctionValues()
+    println("[iterable_filter_not_owned_stdlib]")
+    caseIterableFilterNotOwnedStdlib()
 }

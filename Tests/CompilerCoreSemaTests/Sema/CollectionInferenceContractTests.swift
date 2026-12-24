@@ -215,6 +215,23 @@ extension CollectionInferenceContractTests {
     }
 
     @Test
+    func groupByToRequiresADeclarationOnMinimalSurface() throws {
+        _ = try semaContextOnMinimalSurface(
+            """
+            package test
+
+            import kotlin.collections.HashMap
+            import kotlin.collections.List
+
+            fun probe(values: List<String>, selector: (String) -> Int) {
+                values.groupByTo(HashMap<Int, MutableList<String>>(), selector)
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "groupByTo")]
+        )
+    }
+
+    @Test
     func starProjectedArrayListPassesNothingSeededInitialMapToBoundOnMinimalSurface() throws {
         let (ctx, path) = try semaContextOnMinimalSurface("""
         package test
