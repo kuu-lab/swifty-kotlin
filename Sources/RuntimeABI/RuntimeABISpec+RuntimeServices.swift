@@ -576,8 +576,8 @@ public extension RuntimeABISpec {
             ret: .intptr
         ),
         gcABI.nt("kk_gc_frame_exit", "result thrown", ret: .intptr),
-        gcABI.th("kk_register_coroutine_root", "value:nullableOpaquePointer", ret: .void),
-        gcABI.th("kk_unregister_coroutine_root", "value:nullableOpaquePointer", ret: .void),
+        gcABI.nt("kk_register_coroutine_root", "value:nullableOpaquePointer", ret: .void),
+        gcABI.nt("kk_unregister_coroutine_root", "value:nullableOpaquePointer", ret: .void),
     ]
 }
 
