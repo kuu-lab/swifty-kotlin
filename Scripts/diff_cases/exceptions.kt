@@ -3,6 +3,50 @@ import java.io.SequenceInputStream
 import java.io.IOException
 import java.util.LinkedList
 
+private class ReadTextFailAfterRead : java.io.Reader() {
+    var calls = 0
+    var closed = false
+    override fun read(cbuf: CharArray, off: Int, len: Int): Int {
+        calls++
+        if (calls == 1) { cbuf[off] = 'x'; return 1 }
+        throw IOException("Reader failure")
+    }
+    override fun close() { closed = true }
+}
+private fun caseReaderReadTextChecked() {
+    val reader = java.io.StringReader("hello")
+    println(reader.readText())
+    println(reader.readText() == "")
+    reader.close()
+    try { reader.readText(); println("closed-accepted") } catch (e: IOException) { println("closed") }
+    val wrapped = java.io.BufferedReader(java.io.StringReader("α😀β"))
+    println(wrapped.readText())
+    wrapped.close()
+    try { wrapped.readText(); println("closed-accepted") } catch (e: IOException) { println("closed") }
+    val failure = ReadTextFailAfterRead()
+    try { failure.readText(); println("failure-accepted") } catch (e: IOException) { println(e.message) }
+    println(failure.calls)
+    println(failure.closed)
+}
+
+private class CatchIdentityScope {
+    class Throwable : kotlin.Exception("shadow")
+}
+private typealias CatchIdentityBuiltin = kotlin.Throwable
+
+private fun caseNominalThrowableCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CatchIdentityScope.Throwable()
+        throw IllegalStateException("other")
+    } catch (error: CatchIdentityScope.Throwable) {
+        "shadow"
+    } catch (error: CatchIdentityBuiltin) {
+        "builtin"
+    }
+    println(select(true))
+    println(select(false))
+}
+
 fun caseCaughtExceptionClass(): String = try {
     throw IllegalArgumentException("bad input")
 } catch (failure: IllegalArgumentException) {
@@ -31,6 +75,26 @@ private fun caseThrowFromInlineReturnCleanup() {
     val marker = InlineCleanupFailure(failure)
     try { withReturningTryAndCleanup({ "body" }) { closeDuringInlineCleanup(marker, it) } }
     catch (caught: Throwable) { println(if (caught === failure) "caught" else "bad") }
+}
+
+private class CancellationCatchScope {
+    class CancellationException : kotlin.Exception("shadow")
+}
+private typealias BuiltinCancellationCatch = kotlin.coroutines.cancellation.CancellationException
+
+private fun caseNominalCancellationCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CancellationCatchScope.CancellationException()
+        throw BuiltinCancellationCatch("cancel")
+    } catch (error: CancellationCatchScope.CancellationException) {
+        "shadow"
+    } catch (error: BuiltinCancellationCatch) {
+        "builtin"
+    } catch (error: kotlin.Throwable) {
+        "other"
+    }
+    println(select(true))
+    println(select(false))
 }
 
 private fun caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage() {
@@ -667,10 +731,13 @@ private fun caseFixtureInlineCapturedTryFinally() {
 }
 
 fun main() {
+    caseCapturedCallbackExceptions()
     println("[inline_captured_try_finally]")
     caseFixtureInlineCapturedTryFinally()
     println("[throw_from_inline_return_cleanup]")
     caseThrowFromInlineReturnCleanup()
+    println("[nominal_cancellation_catch_identity]")
+    caseNominalCancellationCatchIdentity()
     println("[artifact_throwable_subclass_to_string]")
     caseArtifactThrowableSubclassToString()
     println("[catch_sibling_discrimination_basic]")
@@ -715,6 +782,8 @@ fun main() {
     println("[kuu995_non_null_assertion_catch]")
     caseKuu995NonNullAssertionCatch()
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
+    println("[nominal_throwable_catch_identity]")
+    caseNominalThrowableCatchIdentity()
     println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
     caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")
@@ -729,6 +798,8 @@ fun main() {
     println("[nullable_auto_closeable_use]")
     caseNullableAutoCloseableUse()
     println("[buffered_reader_auto_closeable_use] ${caseBufferedReaderAutoCloseableUse()}")
+    println("[reader_read_text_checked]")
+    caseReaderReadTextChecked()
     println("[auto_closeable_close_finally_exceptions]")
     caseAutoCloseableCloseFinallyExceptions()
     println("[local_use_extension]")
@@ -747,4 +818,49 @@ private inline fun <reified T> castOrNullLogged(value: Any?): T? {
 
 private fun caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements() {
     println(castOrNullLogged<String>(42))
+}
+
+private class CapturedExceptionCaseBuilder {
+    private val names: MutableSet<String> = HashSet()
+    var count: Int = 0
+    fun element(name: String, suffix: String = "") {
+        require(names.add(name + suffix)) { "duplicate:$name$suffix" }
+        count += 1
+    }
+    fun fail(message: String = "method") { throw IllegalArgumentException(message) }
+}
+private fun capturedExceptionCaseBuild(vararg values: Int, action: CapturedExceptionCaseBuilder.() -> Unit = {}): Int {
+    val builder = CapturedExceptionCaseBuilder()
+    builder.action()
+    return builder.count
+}
+private fun capturedExceptionCaseInvokePlain(action: () -> Int): Int = action()
+private fun capturedExceptionCaseInvokeUnary(value: Int, action: (Int) -> Int): Int = action(value)
+private fun capturedExceptionCaseInvokeReceiver(action: CapturedExceptionCaseBuilder.() -> Int): Int = CapturedExceptionCaseBuilder().action()
+private fun caseCapturedCallbackExceptions() {
+    val captured = "x"
+    var finalized = false
+    try { capturedExceptionCaseBuild(1) { element(captured); element(captured) }; error("accepted duplicate") }
+    catch (e: IllegalArgumentException) { println("captured:source:default:require"); println(e.message) }
+    finally { finalized = true }
+    println(finalized)
+    try { capturedExceptionCaseBuild { element(captured); element(captured) }; error("accepted empty vararg duplicate") }
+    catch (e: IllegalArgumentException) { println("captured:empty-vararg"); println(e.message) }
+    try { capturedExceptionCaseBuild(1) { fail(captured) }; error("accepted throwing method") }
+    catch (e: IllegalArgumentException) { println("captured:explicit-method"); println(e.message) }
+    try { capturedExceptionCaseBuild(1) { element("plain"); element("plain") }; error("accepted noncaptured duplicate") }
+    catch (e: IllegalArgumentException) { println("noncaptured:source:require"); println(e.message) }
+    try { capturedExceptionCaseInvokePlain { error(captured) }; error("accepted throwing plain lambda") }
+    catch (e: IllegalStateException) { println("captured:plain"); println(e.message) }
+    try { capturedExceptionCaseInvokeUnary(1) { CapturedExceptionCaseBuilder().fail(captured); it }; error("accepted throwing unary lambda") }
+    catch (e: IllegalArgumentException) { println("captured:unary:source"); println(e.message) }
+    try { listOf(1).map { CapturedExceptionCaseBuilder().fail(captured); it }; error("accepted throwing collection lambda") }
+    catch (e: IllegalArgumentException) { println("captured:collection:source"); println(e.message) }
+    println(capturedExceptionCaseBuild(1, 2, 3) { element(captured); element("second") })
+    val seed = 7
+    println(capturedExceptionCaseInvokePlain { seed + 2 })
+    println(capturedExceptionCaseInvokeUnary(3) { it + seed })
+    println(capturedExceptionCaseInvokeReceiver { seed + 2 })
+    println(listOf(1, 2).map { it + seed }.joinToString())
+    println("normal:captured:side-effects:collections")
 }

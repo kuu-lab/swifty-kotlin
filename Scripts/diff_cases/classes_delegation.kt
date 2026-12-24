@@ -2992,7 +2992,18 @@ private fun caseMigratedGenericValueClassDefaultArgumentBackings() {
     println(generic.generic(ExtraDefaultArgGenericText("G")))
 }
 
+// KUU-1588: anonymous object expressions must support interface delegation.
+interface SimpleObjectDelegateGreeter { fun greet(): String }
+class SimpleObjectDelegateImpl : SimpleObjectDelegateGreeter { override fun greet() = "hi" }
+
+private fun caseSimpleAnonymousObjectDelegation() {
+    val o = object : SimpleObjectDelegateGreeter by SimpleObjectDelegateImpl() {}
+    println(o.greet())
+}
+
 fun main() {
+    println("[simple_anonymous_object_delegation]")
+    caseSimpleAnonymousObjectDelegation()
     println("[value_class_generic_interface_default_arg]")
     caseMigratedGenericValueClassDefaultArguments()
     println("[value_class_generic_interface_default_arg_backings]")

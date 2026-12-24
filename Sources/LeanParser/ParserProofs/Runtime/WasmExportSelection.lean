@@ -1,4 +1,4 @@
-import ParserProofs.WasmExportSelection
+import BackendProofs.WasmExportSelection
 
 namespace ParserProofs.Runtime.WasmExportSelection
 

@@ -141,7 +141,7 @@ public func __kk_sequence_builder_yieldAll(_ builderRaw: Int, _ collectionRaw: I
         builder.elements.append(contentsOf: set.elements)
     } else if runtimeIteratorBuilderBox(from: collectionRaw) != nil
            || runtimeListIteratorBox(from: collectionRaw) != nil {
-        while __kk_iterator_builder_hasNext(collectionRaw) != 0 {
+        while runtimeIteratorBuilderHasNext(collectionRaw) != 0 {
             builder.elements.append(__kk_iterator_builder_next(collectionRaw))
         }
     } else {
@@ -206,15 +206,14 @@ public func __kk_iterator_builder_yield(_ builderRaw: Int, _ value: Int) -> Int 
     return builder.yieldValue(value)
 }
 
-@_cdecl("__kk_iterator_builder_hasNext")
-public func __kk_iterator_builder_hasNext(_ iterRaw: Int) -> Int {
+func runtimeIteratorBuilderHasNext(_ iterRaw: Int) -> Int {
     if let iter = runtimeIteratorBuilderBox(from: iterRaw) {
         return iter.probeHasNext() ? 1 : 0
     }
     if let iter = runtimeListIteratorBox(from: iterRaw) {
         return iter.index < iter.values.count ? 1 : 0
     }
-    fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_iterator_builder_hasNext received invalid iterator handle")
+    fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: runtimeIteratorBuilderHasNext received invalid iterator handle")
 }
 
 @_cdecl("__kk_iterator_builder_next")

@@ -693,6 +693,19 @@ struct AtomicNativePtrAtomicsConstructorSourceTests {
         #expect(sema.symbols.isSourceBackedSymbol(field))
         #expect(sema.symbols.symbol(field)?.flags.contains(.mutable) == true)
     }
+
+    @Test
+    func noStdlibDoesNotInventAtomicNativePtrNominal() throws {
+        let ctx = makeContextFromSource("""
+        import kotlin.concurrent.atomics.AtomicNativePtr
+        fun probe(value: AtomicNativePtr): AtomicNativePtr = value
+        """)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let name = ["kotlin", "concurrent", "atomics", "AtomicNativePtr"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: name).isEmpty)
+    }
 }
 
 @Suite
@@ -1001,6 +1014,92 @@ struct AtomicScalarApiSurfaceTests {
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
+    }
+
+    @Test(arguments: [false, true])
+    func javaIntegerNativeCompatibilityUsesOrdinaryCoreMembers(hasBundledSource: Bool) throws {
+        let path = "java-atomic-integer-native.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            import java.util.concurrent.atomic.AtomicInteger
+            fun probe(): Int {
+                val a = AtomicInteger(size = 0)
+                a.load()
+                a.store(value = 1)
+                a.exchange(new = 2)
+                a.get()
+                a.set(value = 3)
+                a.getAndSet(newValue = 4)
+                a.compareAndSet(expect = 4, update = 5)
+                a.compareAndExchange(expect = 5, update = 6)
+                a.fetchAndAdd(delta = 1)
+                a.getAndAdd(delta = 2)
+                a.addAndFetch(delta = 3)
+                a.addAndGet(delta = 4)
+                a.fetchAndIncrement()
+                a.getAndIncrement()
+                a.fetchAndDecrement()
+                a.getAndDecrement()
+                a.incrementAndFetch()
+                a.incrementAndGet()
+                a.decrementAndFetch()
+                a.decrementAndGet()
+                return a.value
+            }
+            """.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            let source = try Data(contentsOf: root.appendingPathComponent(
+                "Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/AtomicInteger.kt"
+            ))
+            _ = ctx.sourceManager.addFile(path: "java-atomic-integer-native-bundled.kt", contents: source, origin: .bundledStdlib)
+        }
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let fqName = ["java", "util", "concurrent", "atomic", "AtomicInteger"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        #expect(sema.symbols.isSourceBackedSymbol(owner) == hasBundledSource)
+        let expected: [(String, String, Int)] = [
+            ("load", "__kk_atomic_int_load", 1), ("store", "__kk_atomic_int_store", 2),
+            ("exchange", "__kk_atomic_int_exchange", 2), ("get", "__kk_atomic_int_load", 1),
+            ("set", "__kk_atomic_int_store", 2), ("getAndSet", "__kk_atomic_int_exchange", 2),
+            ("compareAndSet", "kk_atomic_int_compareAndSet", 3), ("compareAndExchange", "__kk_atomic_int_compareAndExchange", 3),
+            ("fetchAndAdd", "__kk_atomic_int_fetchAndAdd", 2), ("getAndAdd", "__kk_atomic_int_fetchAndAdd", 2),
+            ("addAndFetch", "__kk_atomic_int_addAndFetch", 2), ("addAndGet", "__kk_atomic_int_addAndFetch", 2),
+            ("fetchAndIncrement", "__kk_atomic_int_fetchAndIncrement", 1), ("getAndIncrement", "__kk_atomic_int_fetchAndIncrement", 1),
+            ("fetchAndDecrement", "__kk_atomic_int_fetchAndDecrement", 1), ("getAndDecrement", "__kk_atomic_int_fetchAndDecrement", 1),
+            ("incrementAndFetch", "__kk_atomic_int_incrementAndFetch", 1), ("incrementAndGet", "__kk_atomic_int_incrementAndFetch", 1),
+            ("decrementAndFetch", "__kk_atomic_int_decrementAndFetch", 1), ("decrementAndGet", "__kk_atomic_int_decrementAndFetch", 1),
+        ]
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        for (name, link, arity) in expected {
+            let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)]).filter {
+                sema.symbols.symbol($0)?.kind == .function
+            }
+            let member = try #require(members.count == 1 ? members.first : nil, "\(name)")
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member) == hasBundledSource)
+            #expect(sema.symbols.externalLinkName(for: member) == link)
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 1)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+            #expect(body.contains { instruction in
+                guard case let .call(_, callee, args, _, canThrow, _, _, _) = instruction else { return false }
+                return ctx.interner.resolve(callee) == link && args.count == arity && !canThrow
+            })
+        }
+        let property = try #require(sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern("value")]).first {
+            sema.symbols.symbol($0)?.kind == .property
+        })
+        #expect(sema.symbols.symbol(property)?.flags.contains(.synthetic) == true)
+        #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
+        #expect(sema.symbols.externalLinkName(for: property) == "__kk_atomic_int_load")
     }
 
     @Test

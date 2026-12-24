@@ -307,6 +307,64 @@ fun <T> getter(value: T): Getter<T> = object: Getter<T> { override fun get(): T 
 class OwnedM9GenericOuter<T>(val value: T) { inner class Inner<U>(val other: U) { fun first(): T = value; fun second(): U = other } }
 private fun caseOwnedM9GenericAnonymousAndInnerClasses() { val x = OwnedM9GenericOuter(42).Inner("inner"); println(x.first()); println(x.second()); println(getter("anonymous").get()) }
 
+object Log { var attempts = 0 }
+object Failed {
+    init { Log.attempts++; throw IllegalStateException("failed") }
+    fun value(): Int = 1
+}
+enum class Broken { VALUE { init { Log.attempts++; throw IllegalStateException("entry") } } }
+private fun caseOwnedSingletonAndEnumInitializationFailuresAreCachedByJVM() {
+    for (i in 1..2) {
+        try { println(Failed.value()) } catch (failure: Throwable) { println(Log.attempts) }
+    }
+    for (i in 1..2) {
+        try { println(Broken.VALUE) } catch (failure: Throwable) { println(Log.attempts) }
+    }
+}
+
+interface Provider {
+    fun get(): Int
+    companion object { fun answer(): Int = 42 }
+}
+open class OwnedObjectInheritBase(protected val n: Int) { init { println("base") }; open fun value(): Int = n }
+object Answer: OwnedObjectInheritBase(20), Provider {
+    init { println("answer") }
+    override fun value(): Int = n + 22
+    override fun get(): Int = value()
+}
+private fun caseOwnedObjectsInheritClassesAndInterfaces() { println(Answer.get()); println(Answer.value()); println(Provider.answer()) }
+
+object OwnedObjectCompanionCounter {
+    var value = 1
+    val self = OwnedObjectCompanionCounter
+    val delayed: Int
+    init { println("counter"); value += 1; delayed = 42 }
+    fun add(n: Int): Int { value += n; return value }
+}
+class Factory private constructor(private val value: Int) {
+    private fun read(): Int = value
+    companion object Named {
+        private val offset: Int
+        init { offset = 20 }
+        fun create(n: Int): Factory = Factory(n + offset)
+        fun read(factory: Factory): Int = factory.read()
+    }
+}
+private fun caseOwnedObjectsCompanionsInitializationAndPrivateAccess() {
+    println(OwnedObjectCompanionCounter.add(40))
+    println(OwnedObjectCompanionCounter.value)
+    println(OwnedObjectCompanionCounter.delayed)
+    println(OwnedObjectCompanionCounter == OwnedObjectCompanionCounter.self)
+    println(Factory.read(Factory.create(22)))
+    println(Factory.Named.read(Factory.create(1)))
+}
+
+open class OwnedObjectDefaultBase(val a: Int = 20, val b: Int = 22)
+object Child: OwnedObjectDefaultBase(b = 42)
+enum class Entry(val value: Int = 42) { FIRST, SECOND(value = 21) { override fun read(): Int = value * 2 }; open fun read(): Int = value }
+class OwnedObjectDefaultBox(val value: Int = 1) { constructor(): this(42) }
+private fun caseOwnedM9ObjectEnumSuperDefaultsAndExplicitNoarg() { println(Child.a); println(Child.b); println(Entry.FIRST.read()); println(Entry.SECOND.read()); println(OwnedObjectDefaultBox().value) }
+
 fun main() {
     caseOwnedM10ProvideDelegateReturningLazyReceivesPropertyToken()
     println("[any_identity]")
@@ -338,4 +396,12 @@ fun main() {
     caseOwnedM9CapturesExistDuringBaseInitializationAndAnonymousDefaults()
     println("[owned_m9_generic_anonymous_and_inner_classes]")
     caseOwnedM9GenericAnonymousAndInnerClasses()
+    println("[owned_singleton_and_enum_initialization_failures_are_cached_by_jvm]")
+    caseOwnedSingletonAndEnumInitializationFailuresAreCachedByJVM()
+    println("[owned_objects_inherit_classes_and_interfaces]")
+    caseOwnedObjectsInheritClassesAndInterfaces()
+    println("[owned_objects_companions_initialization_and_private_access]")
+    caseOwnedObjectsCompanionsInitializationAndPrivateAccess()
+    println("[owned_m9_object_enum_super_defaults_and_explicit_noarg]")
+    caseOwnedM9ObjectEnumSuperDefaultsAndExplicitNoarg()
 }
