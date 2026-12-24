@@ -160,6 +160,39 @@ extension CallTypeChecker {
         return (effectiveReceiverType, nil)
     }
 
+    func nonNullReceiverBoundsForCall(_ receiverType: TypeID, sema: SemaModule) -> TypeID {
+        let upperBounds: [TypeID] = switch sema.types.kind(of: receiverType) {
+        case let .typeParam(parameter):
+            parameter.capture.map { [$0.upper] }
+                ?? sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+        case let .intersection(parts):
+            parts.flatMap { part -> [TypeID] in
+                guard case let .typeParam(parameter) = sema.types.kind(of: part) else {
+                    return []
+                }
+                return parameter.capture.map { [$0.upper] }
+                    ?? sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+            }
+        default:
+            []
+        }
+        guard !upperBounds.isEmpty else { return receiverType }
+        let nonNullBounds = upperBounds.map(sema.types.makeNonNullable)
+        return nonNullBounds.count == 1
+            ? nonNullBounds[0]
+            : sema.types.make(.intersection(nonNullBounds))
+    }
+
+    func isSoleOwnGenericReceiverExtension(_ candidates: [SymbolID], sema: SemaModule) -> Bool {
+        guard candidates.count == 1,
+              let signature = sema.symbols.functionSignature(for: candidates[0]),
+              signature.classTypeParameterCount == 0,
+              let receiver = signature.receiverType,
+              case let .typeParam(parameter) = sema.types.kind(of: receiver)
+        else { return false }
+        return signature.typeParameterSymbols.contains(parameter.symbol)
+    }
+
     func prepareAndResolveRegularMemberCall(
         _ request: MemberCallInferenceRequest,
         candidates: [SymbolID],
@@ -195,36 +228,12 @@ extension CallTypeChecker {
             // bound. Widening here can incorrectly turn C<T>? into C<Bound>?.
             if request.safeCall,
                case .typeParam = request.sema.types.kind(of: effectiveReceiverType),
-               candidates.count == 1,
-               let signature = request.sema.symbols.functionSignature(for: candidates[0]),
-               signature.classTypeParameterCount == 0,
-               let receiver = signature.receiverType,
-               case let .typeParam(parameter) = request.sema.types.kind(of: receiver),
-               signature.typeParameterSymbols.contains(parameter.symbol)
+               isSoleOwnGenericReceiverExtension(candidates, sema: request.sema)
             {
                 return request.sema.types.makeNonNullable(effectiveReceiverType)
             }
 
-            let upperBounds: [TypeID] = switch request.sema.types.kind(of: effectiveReceiverType) {
-            case let .typeParam(parameter):
-                parameter.capture.map { [$0.upper] }
-                    ?? request.sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
-            case let .intersection(parts):
-                parts.flatMap { part -> [TypeID] in
-                    guard case let .typeParam(parameter) = request.sema.types.kind(of: part) else {
-                        return []
-                    }
-                    return parameter.capture.map { [$0.upper] }
-                        ?? request.sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
-                }
-            default:
-                []
-            }
-            guard !upperBounds.isEmpty else { return effectiveReceiverType }
-            let nonNullBounds = upperBounds.map(request.sema.types.makeNonNullable)
-            return nonNullBounds.count == 1
-                ? nonNullBounds[0]
-                : request.sema.types.make(.intersection(nonNullBounds))
+            return nonNullReceiverBoundsForCall(effectiveReceiverType, sema: request.sema)
         }()
 
         var cachedNonLambdaArgTypes: [Int: TypeID] = [:]
