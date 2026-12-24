@@ -222,37 +222,7 @@ public inline fun <T, R : Any> Array<out T>.firstNotNullOf(transform: (T) -> R?)
 
 public fun <T> Array<out T>.any(): Boolean = this.size != 0
 
-public fun <T> Array<out T>.any(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (predicate(this[i])) return true
-        i++
-    }
-    return false
-}
-
-public fun <T> Array<out T>.all(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (!predicate(this[i])) return false
-        i++
-    }
-    return true
-}
-
 public fun <T> Array<out T>.none(): Boolean = this.size == 0
-
-public fun <T> Array<out T>.none(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (predicate(this[i])) return false
-        i++
-    }
-    return true
-}
 
 public fun <T> Array<out T>.count(): Int = this.size
 
