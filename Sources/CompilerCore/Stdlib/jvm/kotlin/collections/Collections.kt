@@ -2,7 +2,6 @@ package kotlin.collections
 
 import kotlin.jvm.internal.__jvmAddAllCollection
 import kotlin.jvm.internal.__jvmRemoveAllCollection
-import kotlin.jvm.internal.__jvmCopyList
 import kotlin.jvm.internal.__jvmReverseOrder
 import kotlin.jvm.internal.__jvmSortListWithComparator
 import kotlin.jvm.internal.__jvmSortList
@@ -63,15 +62,6 @@ public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
     return result
 }
 
-// Official Kotlin consumers select this Collection receiver overload.
-public fun <T> Collection<T>.toMutableList(): MutableList<T> = __jvmCopyList(this)
-
-public fun <T> Iterable<T>.toMutableList(): MutableList<T> {
-    if (this is Collection<*>) return __jvmCopyList(this as Collection<T>)
-    val result = mutableListOf<T>()
-    for (element in this) result.add(element)
-    return result
-}
 public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
     val result = mutableListOf<T>()
     for (element in this) {
@@ -80,20 +70,6 @@ public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
     return result
 }
 
-public fun <T> Iterable<T>.toList(): List<T> {
-    if (this is Collection<*>) {
-        if (this.size == 0) return emptyList<T>()
-        if (this.size == 1) {
-            val element = if (this is List<*>) this[0] as T else this.iterator().next()
-            return listOf(element)
-        }
-    }
-    val result = this.toMutableList()
-    if (this is Collection<*>) return result
-    if (result.size == 0) return emptyList<T>()
-    if (result.size == 1) return listOf(result[0])
-    return result
-}
 public infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> {
     val result = toMutableSet()
     result.retainAll(other)
@@ -112,23 +88,6 @@ public infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> {
     return result
 }
 
-private fun <T> reverseInPlace(list: MutableList<T>) {
-    var left = 0
-    var right = list.size - 1
-    while (left < right) {
-        val saved = list[left]
-        list[left] = list[right]
-        list[right] = saved
-        left++; right--
-    }
-}
-public fun <T> Iterable<T>.reversed(): List<T> {
-    val original: Iterable<T> = this
-    if (this is Collection<*> && this.size <= 1) return original.toList()
-    val result = this.toMutableList()
-    reverseInPlace(result)
-    return result
-}
 public fun <T> Iterable<T>.take(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return emptyList<T>()

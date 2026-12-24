@@ -3,7 +3,7 @@
 # Scopes: ffi (representative FFI ABI smoke in PR gate + nightly), sema (domain regressions in nightly / LEAN_CHECK_SCOPE=all|sema)
 ffi	^CompilerCoreSemaTests\.LeanFFITests/
 sema	^CompilerBackendTests\.(GCRootFramePlannerTests|GCShadowFrameCodegenTests)/
-sema	^CompilerBackendTests\.BundledStdlibExecutionTests/localKClassCastNamesAcrossFiles
+sema	^CompilerBackendTests\.LocalKClassCastNameTests/localKClassCastNamesAcrossFiles
 sema	^CompilerBackendTests\.ChannelReceiveCallPlanTests/
 sema	^CompilerBackendTests\.CodegenBackendIncrementExpressionPositionTests/testOperatorCallPlanMatchesArgumentLayoutAndDispatch
 sema	^CompilerBackendTests\.CodegenPhaseTimingTests/reflectionUsesUpdatedSignaturesAndLegacyFallback
