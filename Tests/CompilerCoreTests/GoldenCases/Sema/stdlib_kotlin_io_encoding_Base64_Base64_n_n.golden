@@ -1,3 +1,4 @@
+symbol fq=golden.sema.base64Type[kind=fun;params=;ret=kotlin.io.encoding.Base64;origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[] ret=kotlin.io.encoding.Base64
 symbol fq=golden.sema.decodeByteArrayRange.$0.source[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.decodeByteArrayRange[kind=fun;params=kotlin.ByteArray;ret=kotlin.ByteArray;names=[source];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.ByteArray] ret=kotlin.ByteArray
 symbol fq=golden.sema.decodeCharSequenceRange.$1.source[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
@@ -8,6 +9,7 @@ symbol fq=golden.sema.decodeIntoByteArrayRange[kind=fun;params=kotlin.ByteArray,
 symbol fq=golden.sema.decodeIntoCharSequenceRange.$3.destination[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.decodeIntoCharSequenceRange.$3.source[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.decodeIntoCharSequenceRange[kind=fun;params=kotlin.CharSequence,kotlin.ByteArray;ret=Int;names=[source,destination];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.CharSequence,kotlin.ByteArray] ret=Int
+symbol fq=golden.sema.defaultObject[kind=fun;params=;ret=kotlin.io.encoding.Base64.Default;origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[] ret=kotlin.io.encoding.Base64.Default
 symbol fq=golden.sema.encodeIntoByteArrayRange.$4.destination[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.encodeIntoByteArrayRange.$4.source[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.encodeIntoByteArrayRange[kind=fun;params=kotlin.ByteArray,kotlin.ByteArray;ret=Int;names=[source,destination];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.ByteArray,kotlin.ByteArray] ret=Int
@@ -18,6 +20,7 @@ symbol fq=golden.sema.encodeToAppendableRange.$6.source[kind=vparam;origin=fixtu
 symbol fq=golden.sema.encodeToAppendableRange[kind=fun;params=kotlin.ByteArray,kotlin.text.Appendable;ret=kotlin.text.Appendable;names=[source,destination];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.ByteArray,kotlin.text.Appendable] ret=kotlin.text.Appendable
 symbol fq=golden.sema.encodeToByteArrayRange.$7.source[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.encodeToByteArrayRange[kind=fun;params=kotlin.ByteArray;ret=kotlin.ByteArray;names=[source];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.ByteArray] ret=kotlin.ByteArray
+symbol fq=golden.sema.paddingEntries[kind=fun;params=;ret=kotlin.enums.EnumEntries<kotlin.io.encoding.Base64.PaddingOption>;origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[] ret=kotlin.enums.EnumEntries<kotlin.io.encoding.Base64.PaddingOption>
 file fstdlib_kotlin_io_encoding_Base64_Base64_n_n package=golden.sema
   decl golden.sema.encodeRange[kind=fun;params=kotlin.ByteArray;ret=String;names=[source];origin=fixture] fun encodeRange sym=golden.sema.encodeRange[kind=fun;params=kotlin.ByteArray;ret=String;names=[source];origin=fixture]
   decl golden.sema.encodeToByteArrayRange[kind=fun;params=kotlin.ByteArray;ret=kotlin.ByteArray;names=[source];origin=fixture] fun encodeToByteArrayRange sym=golden.sema.encodeToByteArrayRange[kind=fun;params=kotlin.ByteArray;ret=kotlin.ByteArray;names=[source];origin=fixture]
@@ -27,82 +30,101 @@ file fstdlib_kotlin_io_encoding_Base64_Base64_n_n package=golden.sema
   decl golden.sema.decodeIntoByteArrayRange[kind=fun;params=kotlin.ByteArray,kotlin.ByteArray;ret=Int;names=[source,destination];origin=fixture] fun decodeIntoByteArrayRange sym=golden.sema.decodeIntoByteArrayRange[kind=fun;params=kotlin.ByteArray,kotlin.ByteArray;ret=Int;names=[source,destination];origin=fixture]
   decl golden.sema.decodeCharSequenceRange[kind=fun;params=kotlin.CharSequence;ret=kotlin.ByteArray;names=[source];origin=fixture] fun decodeCharSequenceRange sym=golden.sema.decodeCharSequenceRange[kind=fun;params=kotlin.CharSequence;ret=kotlin.ByteArray;names=[source];origin=fixture]
   decl golden.sema.decodeIntoCharSequenceRange[kind=fun;params=kotlin.CharSequence,kotlin.ByteArray;ret=Int;names=[source,destination];origin=fixture] fun decodeIntoCharSequenceRange sym=golden.sema.decodeIntoCharSequenceRange[kind=fun;params=kotlin.CharSequence,kotlin.ByteArray;ret=Int;names=[source,destination];origin=fixture]
-expr e@8:46 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
-expr e@8:46#1 memberCall recv=e@8:46 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
-expr e@8:68 name(source) type=kotlin.ByteArray ref=golden.sema.encodeRange.$5.source[kind=vparam;origin=fixture]
-expr e@8:76 int(1) type=Int
-expr e@8:79 int(4) type=Int
-expr e@8:46#2 memberCall recv=e@8:46#1 callee=encode args=[_:e@8:68,_:e@8:76,_:e@8:79] type=String call=kotlin.io.encoding.Base64.encode[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,Int,Int;ret=String;defaults=[0,1,1];names=[source,startIndex,endIndex]]
-expr e@11:60 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
-expr e@11:60#1 memberCall recv=e@11:60 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
-expr e@11:93 name(source) type=kotlin.ByteArray ref=golden.sema.encodeToByteArrayRange.$7.source[kind=vparam;origin=fixture]
-expr e@11:101 int(1) type=Int
-expr e@11:104 int(4) type=Int
-expr e@11:60#2 memberCall recv=e@11:60#1 callee=encodeToByteArray args=[_:e@11:93,_:e@11:101,_:e@11:104] type=kotlin.ByteArray call=kotlin.io.encoding.Base64.encodeToByteArray[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,Int,Int;ret=kotlin.ByteArray;defaults=[0,1,1];names=[source,startIndex,endIndex]]
-expr e@15:5 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
-expr e@15:5#1 memberCall recv=e@15:5 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
-expr e@15:40 name(source) type=kotlin.ByteArray ref=golden.sema.encodeIntoByteArrayRange.$4.source[kind=vparam;origin=fixture]
-expr e@15:48 name(destination) type=kotlin.ByteArray ref=golden.sema.encodeIntoByteArrayRange.$4.destination[kind=vparam;origin=fixture]
-expr e@15:61 int(2) type=Int
-expr e@15:64 int(1) type=Int
-expr e@15:67 int(4) type=Int
-expr e@15:5#2 memberCall recv=e@15:5#1 callee=encodeIntoByteArray args=[_:e@15:40,_:e@15:48,_:e@15:61,_:e@15:64,_:e@15:67] type=Int call=kotlin.io.encoding.Base64.encodeIntoByteArray[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,kotlin.ByteArray,Int,Int,Int;ret=Int;defaults=[0,0,1,1,1];names=[source,destination,destinationOffset,startIndex,endIndex]]
-expr e@19:5 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
-expr e@19:5#1 memberCall recv=e@19:5 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
-expr e@19:39 name(source) type=kotlin.ByteArray ref=golden.sema.encodeToAppendableRange.$6.source[kind=vparam;origin=fixture]
-expr e@19:47 name(destination) type=kotlin.text.Appendable ref=golden.sema.encodeToAppendableRange.$6.destination[kind=vparam;origin=fixture]
-expr e@19:60 int(1) type=Int
-expr e@19:63 int(4) type=Int
-expr e@19:5#2 memberCall recv=e@19:5#1 callee=encodeToAppendable args=[_:e@19:39,_:e@19:47,_:e@19:60,_:e@19:63] type=kotlin.text.Appendable call=kotlin.io.encoding.Base64.encodeToAppendable[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,T0,Int,Int;ret=T0;gen=1;bounds=[kotlin.text.Appendable];defaults=[0,0,1,1];names=[source,destination,startIndex,endIndex]] targs=[kotlin.text.Appendable]
-expr e@22:58 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
-expr e@22:58#1 memberCall recv=e@22:58 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
-expr e@22:80 name(source) type=kotlin.ByteArray ref=golden.sema.decodeByteArrayRange.$0.source[kind=vparam;origin=fixture]
-expr e@22:88 int(1) type=Int
-expr e@22:91 int(5) type=Int
-expr e@22:58#2 memberCall recv=e@22:58#1 callee=decode args=[_:e@22:80,_:e@22:88,_:e@22:91] type=kotlin.ByteArray call=kotlin.io.encoding.Base64.decode[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,Int,Int;ret=kotlin.ByteArray;defaults=[0,1,1];names=[source,startIndex,endIndex]]
-expr e@26:5 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
-expr e@26:5#1 memberCall recv=e@26:5 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
-expr e@26:40 name(source) type=kotlin.ByteArray ref=golden.sema.decodeIntoByteArrayRange.$2.source[kind=vparam;origin=fixture]
-expr e@26:48 name(destination) type=kotlin.ByteArray ref=golden.sema.decodeIntoByteArrayRange.$2.destination[kind=vparam;origin=fixture]
-expr e@26:61 int(2) type=Int
-expr e@26:64 int(1) type=Int
-expr e@26:67 int(5) type=Int
-expr e@26:5#2 memberCall recv=e@26:5#1 callee=decodeIntoByteArray args=[_:e@26:40,_:e@26:48,_:e@26:61,_:e@26:64,_:e@26:67] type=Int call=kotlin.io.encoding.Base64.decodeIntoByteArray[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,kotlin.ByteArray,Int,Int,Int;ret=Int;defaults=[0,0,1,1,1];names=[source,destination,destinationOffset,startIndex,endIndex]]
-expr e@29:64 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
-expr e@29:64#1 memberCall recv=e@29:64 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
-expr e@29:86 name(source) type=kotlin.CharSequence ref=golden.sema.decodeCharSequenceRange.$1.source[kind=vparam;origin=fixture]
-expr e@29:94 int(1) type=Int
-expr e@29:97 int(5) type=Int
-expr e@29:64#2 memberCall recv=e@29:64#1 callee=decode args=[_:e@29:86,_:e@29:94,_:e@29:97] type=kotlin.ByteArray call=kotlin.io.encoding.Base64.decode[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.CharSequence,Int,Int;ret=kotlin.ByteArray;defaults=[0,1,1];names=[source,startIndex,endIndex]]
-expr e@33:5 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
-expr e@33:5#1 memberCall recv=e@33:5 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
-expr e@33:40 name(source) type=kotlin.CharSequence ref=golden.sema.decodeIntoCharSequenceRange.$3.source[kind=vparam;origin=fixture]
-expr e@33:48 name(destination) type=kotlin.ByteArray ref=golden.sema.decodeIntoCharSequenceRange.$3.destination[kind=vparam;origin=fixture]
-expr e@33:61 int(2) type=Int
-expr e@33:64 int(1) type=Int
-expr e@33:67 int(5) type=Int
-expr e@33:5#2 memberCall recv=e@33:5#1 callee=decodeIntoByteArray args=[_:e@33:40,_:e@33:48,_:e@33:61,_:e@33:64,_:e@33:67] type=Int call=kotlin.io.encoding.Base64.decodeIntoByteArray[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.CharSequence,kotlin.ByteArray,Int,Int,Int;ret=Int;defaults=[0,0,1,1,1];names=[source,destination,destinationOffset,startIndex,endIndex]]
-expr e@7:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
-expr e@7:8#1 callableRef recv=e@7:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
-expr e@7:2 call callee=e@7:2#1 args=[_:e@7:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
-expr e@10:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
-expr e@10:8#1 callableRef recv=e@10:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
-expr e@10:2 call callee=e@10:2#1 args=[_:e@10:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
-expr e@13:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
-expr e@13:8#1 callableRef recv=e@13:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
-expr e@13:2 call callee=e@13:2#1 args=[_:e@13:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
-expr e@17:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
-expr e@17:8#1 callableRef recv=e@17:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
-expr e@17:2 call callee=e@17:2#1 args=[_:e@17:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
-expr e@21:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
-expr e@21:8#1 callableRef recv=e@21:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
-expr e@21:2 call callee=e@21:2#1 args=[_:e@21:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
-expr e@24:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
-expr e@24:8#1 callableRef recv=e@24:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
-expr e@24:2 call callee=e@24:2#1 args=[_:e@24:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
-expr e@28:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
-expr e@28:8#1 callableRef recv=e@28:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
-expr e@28:2 call callee=e@28:2#1 args=[_:e@28:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
-expr e@31:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
-expr e@31:8#1 callableRef recv=e@31:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
-expr e@31:2 call callee=e@31:2#1 args=[_:e@31:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+  decl golden.sema.defaultObject[kind=fun;params=;ret=kotlin.io.encoding.Base64.Default;origin=fixture] fun defaultObject sym=golden.sema.defaultObject[kind=fun;params=;ret=kotlin.io.encoding.Base64.Default;origin=fixture]
+  decl golden.sema.base64Type[kind=fun;params=;ret=kotlin.io.encoding.Base64;origin=fixture] fun base64Type sym=golden.sema.base64Type[kind=fun;params=;ret=kotlin.io.encoding.Base64;origin=fixture]
+  decl golden.sema.paddingEntries[kind=fun;params=;ret=kotlin.enums.EnumEntries<kotlin.io.encoding.Base64.PaddingOption>;origin=fixture] fun paddingEntries sym=golden.sema.paddingEntries[kind=fun;params=;ret=kotlin.enums.EnumEntries<kotlin.io.encoding.Base64.PaddingOption>;origin=fixture]
+expr e@9:46 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@9:46#1 memberCall recv=e@9:46 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@9:68 name(source) type=kotlin.ByteArray ref=golden.sema.encodeRange.$5.source[kind=vparam;origin=fixture]
+expr e@9:76 int(1) type=Int
+expr e@9:79 int(4) type=Int
+expr e@9:46#2 memberCall recv=e@9:46#1 callee=encode args=[_:e@9:68,_:e@9:76,_:e@9:79] type=String call=kotlin.io.encoding.Base64.encode[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,Int,Int;ret=String;defaults=[0,1,1];names=[source,startIndex,endIndex]]
+expr e@12:60 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@12:60#1 memberCall recv=e@12:60 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@12:93 name(source) type=kotlin.ByteArray ref=golden.sema.encodeToByteArrayRange.$7.source[kind=vparam;origin=fixture]
+expr e@12:101 int(1) type=Int
+expr e@12:104 int(4) type=Int
+expr e@12:60#2 memberCall recv=e@12:60#1 callee=encodeToByteArray args=[_:e@12:93,_:e@12:101,_:e@12:104] type=kotlin.ByteArray call=kotlin.io.encoding.Base64.encodeToByteArray[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,Int,Int;ret=kotlin.ByteArray;defaults=[0,1,1];names=[source,startIndex,endIndex]]
+expr e@16:5 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@16:5#1 memberCall recv=e@16:5 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@16:40 name(source) type=kotlin.ByteArray ref=golden.sema.encodeIntoByteArrayRange.$4.source[kind=vparam;origin=fixture]
+expr e@16:48 name(destination) type=kotlin.ByteArray ref=golden.sema.encodeIntoByteArrayRange.$4.destination[kind=vparam;origin=fixture]
+expr e@16:61 int(2) type=Int
+expr e@16:64 int(1) type=Int
+expr e@16:67 int(4) type=Int
+expr e@16:5#2 memberCall recv=e@16:5#1 callee=encodeIntoByteArray args=[_:e@16:40,_:e@16:48,_:e@16:61,_:e@16:64,_:e@16:67] type=Int call=kotlin.io.encoding.Base64.encodeIntoByteArray[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,kotlin.ByteArray,Int,Int,Int;ret=Int;defaults=[0,0,1,1,1];names=[source,destination,destinationOffset,startIndex,endIndex]]
+expr e@20:5 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@20:5#1 memberCall recv=e@20:5 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@20:39 name(source) type=kotlin.ByteArray ref=golden.sema.encodeToAppendableRange.$6.source[kind=vparam;origin=fixture]
+expr e@20:47 name(destination) type=kotlin.text.Appendable ref=golden.sema.encodeToAppendableRange.$6.destination[kind=vparam;origin=fixture]
+expr e@20:60 int(1) type=Int
+expr e@20:63 int(4) type=Int
+expr e@20:5#2 memberCall recv=e@20:5#1 callee=encodeToAppendable args=[_:e@20:39,_:e@20:47,_:e@20:60,_:e@20:63] type=kotlin.text.Appendable call=kotlin.io.encoding.Base64.encodeToAppendable[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,T0,Int,Int;ret=T0;gen=1;bounds=[kotlin.text.Appendable];defaults=[0,0,1,1];names=[source,destination,startIndex,endIndex]] targs=[kotlin.text.Appendable]
+expr e@23:58 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@23:58#1 memberCall recv=e@23:58 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@23:80 name(source) type=kotlin.ByteArray ref=golden.sema.decodeByteArrayRange.$0.source[kind=vparam;origin=fixture]
+expr e@23:88 int(1) type=Int
+expr e@23:91 int(5) type=Int
+expr e@23:58#2 memberCall recv=e@23:58#1 callee=decode args=[_:e@23:80,_:e@23:88,_:e@23:91] type=kotlin.ByteArray call=kotlin.io.encoding.Base64.decode[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,Int,Int;ret=kotlin.ByteArray;defaults=[0,1,1];names=[source,startIndex,endIndex]]
+expr e@27:5 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@27:5#1 memberCall recv=e@27:5 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@27:40 name(source) type=kotlin.ByteArray ref=golden.sema.decodeIntoByteArrayRange.$2.source[kind=vparam;origin=fixture]
+expr e@27:48 name(destination) type=kotlin.ByteArray ref=golden.sema.decodeIntoByteArrayRange.$2.destination[kind=vparam;origin=fixture]
+expr e@27:61 int(2) type=Int
+expr e@27:64 int(1) type=Int
+expr e@27:67 int(5) type=Int
+expr e@27:5#2 memberCall recv=e@27:5#1 callee=decodeIntoByteArray args=[_:e@27:40,_:e@27:48,_:e@27:61,_:e@27:64,_:e@27:67] type=Int call=kotlin.io.encoding.Base64.decodeIntoByteArray[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.ByteArray,kotlin.ByteArray,Int,Int,Int;ret=Int;defaults=[0,0,1,1,1];names=[source,destination,destinationOffset,startIndex,endIndex]]
+expr e@30:64 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@30:64#1 memberCall recv=e@30:64 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@30:86 name(source) type=kotlin.CharSequence ref=golden.sema.decodeCharSequenceRange.$1.source[kind=vparam;origin=fixture]
+expr e@30:94 int(1) type=Int
+expr e@30:97 int(5) type=Int
+expr e@30:64#2 memberCall recv=e@30:64#1 callee=decode args=[_:e@30:86,_:e@30:94,_:e@30:97] type=kotlin.ByteArray call=kotlin.io.encoding.Base64.decode[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.CharSequence,Int,Int;ret=kotlin.ByteArray;defaults=[0,1,1];names=[source,startIndex,endIndex]]
+expr e@34:5 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@34:5#1 memberCall recv=e@34:5 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@34:40 name(source) type=kotlin.CharSequence ref=golden.sema.decodeIntoCharSequenceRange.$3.source[kind=vparam;origin=fixture]
+expr e@34:48 name(destination) type=kotlin.ByteArray ref=golden.sema.decodeIntoCharSequenceRange.$3.destination[kind=vparam;origin=fixture]
+expr e@34:61 int(2) type=Int
+expr e@34:64 int(1) type=Int
+expr e@34:67 int(5) type=Int
+expr e@34:5#2 memberCall recv=e@34:5#1 callee=decodeIntoByteArray args=[_:e@34:40,_:e@34:48,_:e@34:61,_:e@34:64,_:e@34:67] type=Int call=kotlin.io.encoding.Base64.decodeIntoByteArray[kind=fun;recv=kotlin.io.encoding.Base64;params=kotlin.CharSequence,kotlin.ByteArray,Int,Int,Int;ret=Int;defaults=[0,0,1,1,1];names=[source,destination,destinationOffset,startIndex,endIndex]]
+expr e@37:39 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@37:39#1 memberCall recv=e@37:39 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@40:28 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@40:28#1 memberCall recv=e@40:28 callee=Default args=[] type=kotlin.io.encoding.Base64.Default ref=kotlin.io.encoding.Base64.Default[kind=obj]
+expr e@43:59 name(Base64) type=kotlin.io.encoding.Base64 ref=kotlin.io.encoding.Base64[kind=class]
+expr e@43:59#1 memberCall recv=e@43:59 callee=PaddingOption args=[] type=kotlin.io.encoding.Base64.PaddingOption ref=kotlin.io.encoding.Base64.PaddingOption[kind=enum]
+expr e@43:59#2 memberCall recv=e@43:59#1 callee=entries args=[] type=kotlin.enums.EnumEntries<kotlin.io.encoding.Base64.PaddingOption> ref=kotlin.io.encoding.Base64.PaddingOption.entries[kind=prop;type=kotlin.enums.EnumEntries<kotlin.io.encoding.Base64.PaddingOption>]
+expr e@8:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@8:8#1 callableRef recv=e@8:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@8:2 call callee=e@8:2#1 args=[_:e@8:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@11:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@11:8#1 callableRef recv=e@11:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@11:2 call callee=e@11:2#1 args=[_:e@11:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@14:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@14:8#1 callableRef recv=e@14:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@14:2 call callee=e@14:2#1 args=[_:e@14:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@18:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@18:8#1 callableRef recv=e@18:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@18:2 call callee=e@18:2#1 args=[_:e@18:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@22:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@22:8#1 callableRef recv=e@22:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@22:2 call callee=e@22:2#1 args=[_:e@22:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@25:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@25:8#1 callableRef recv=e@25:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@25:2 call callee=e@25:2#1 args=[_:e@25:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@29:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@29:8#1 callableRef recv=e@29:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@29:2 call callee=e@29:2#1 args=[_:e@29:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@32:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@32:8#1 callableRef recv=e@32:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@32:2 call callee=e@32:2#1 args=[_:e@32:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@36:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@36:8#1 callableRef recv=e@36:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@36:2 call callee=e@36:2#1 args=[_:e@36:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@39:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@39:8#1 callableRef recv=e@39:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@39:2 call callee=e@39:2#1 args=[_:e@39:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
+expr e@42:8 name(ExperimentalEncodingApi) type=Any ref=kotlin.io.encoding.ExperimentalEncodingApi[kind=anno]
+expr e@42:8#1 callableRef recv=e@42:8 member=class type=KClass<kotlin.io.encoding.ExperimentalEncodingApi>
+expr e@42:2 call callee=e@42:2#1 args=[_:e@42:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]
