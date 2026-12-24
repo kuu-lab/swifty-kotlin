@@ -1468,7 +1468,6 @@ package struct KnownCompilerNames {
             ["kotlin", "text", "CharDirectionality"],
             ["kotlinx", "coroutines", "CoroutineStart"],
             ["kotlin", "native", "concurrent", "TransferMode"],
-            ["kotlin", "native", "concurrent", "InvalidMutabilityException"],
             ["kotlin", "sequences", "SequenceScope"],
             ["kotlin", "concurrent", "atomics", "AtomicNativePtr"],
             ["kotlin", "concurrent", "AtomicArray"],
@@ -1957,7 +1956,6 @@ package struct KnownCompilerNames {
             "collect",
             "first",
             "single",
-            "flatMapConcat",
             "flatMapMerge",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
