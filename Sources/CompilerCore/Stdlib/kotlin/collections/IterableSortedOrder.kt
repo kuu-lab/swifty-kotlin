@@ -23,14 +23,6 @@ public fun <T : Comparable<T>> Iterable<T>.isSortedDescending(): Boolean =
 public fun <T> Iterable<T>.isSortedWith(comparator: Comparator<in T>): Boolean =
     iterator().isSortedWithComparator(comparator)
 
-@SinceKotlin("2.4")
-public inline fun <T, R : Comparable<R>> Iterable<T>.isSortedBy(selector: (T) -> R?): Boolean =
-    iterator().isSortedBySelector(false, selector)
-
-@SinceKotlin("2.4")
-public inline fun <T, R : Comparable<R>> Iterable<T>.isSortedByDescending(selector: (T) -> R?): Boolean =
-    iterator().isSortedBySelector(true, selector)
-
 internal fun <T> Iterator<T>.isSortedWithComparator(comparator: Comparator<in T>): Boolean {
     if (!hasNext()) return true
     var previous = next()
