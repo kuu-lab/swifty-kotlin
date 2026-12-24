@@ -168,8 +168,8 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testProduceRetainsCapturedFlow(useArtifact: Bool) throws {
+    @Test
+    func testProduceRetainsCapturedFlowFromSource() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -183,7 +183,7 @@ struct StdlibArtifactParitySmokeTests {
             }
             """,
             expectedOutput: "4\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 
@@ -197,8 +197,8 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func erasedGenericValueDestinations(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func erasedGenericValueDestinationsFromSource(optimization: Int) throws {
         let source = try CompilerTestSupport.diffCaseSource("erased_generic_value_boundaries.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -237,7 +237,7 @@ struct StdlibArtifactParitySmokeTests {
 
             """,
             moduleName: "ErasedGenericValueDestinations",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: false,
             optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }

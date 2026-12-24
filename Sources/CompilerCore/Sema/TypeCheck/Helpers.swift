@@ -753,7 +753,7 @@ struct TypeCheckHelpers {
             return sema.types.unitType
         case knownNames.mapMember, knownNames.filter, knownNames.take,
              knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
-             knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest,
+             knownNames.flatMapConcat, knownNames.flatMapMerge,
              knownNames.buffer, knownNames.conflate, knownNames.flowOn,
              knownNames.debounce, knownNames.sample,
              knownNames.zip, knownNames.combine, knownNames.merge:

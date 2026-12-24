@@ -97,12 +97,22 @@ def evaluate (bytes : ByteArray) (position : CaptureVariance) : Option Bool := d
     | _ => none
   if parents.isEmpty then some current.canApproximate else none
 
-@[export kswiftk_lean_evaluate_captured_upper_bound]
-def evaluateExport (bytes : ByteArray) (position : UInt8) : UInt8 :=
+private def evaluateCode (bytes : ByteArray) (position : UInt8) : UInt8 :=
   match evaluate bytes (ParserProofs.Runtime.CaptureVariance.decodeTag position) with
   | some true => 1
   | some false => 0
   | none => 2
+
+structure ScanInput where
+  bytes : ByteArray
+  position : UInt8
+
+structure ScanResult where
+  code : UInt8
+
+-- @describe word ParserProofs.Runtime.CapturedUpperBound.run
+def run (input : ScanInput) : ScanResult :=
+  ⟨evaluateCode input.bytes input.position⟩
 
 end ParserProofs.Runtime.CapturedUpperBound
 
@@ -291,10 +301,19 @@ private def encode : Projection → UInt8
   | .covariant => 2
   | .star => 3
 
-@[export kswiftk_lean_type_argument_substitution_compute]
-def select (chain : ByteArray) : UInt8 :=
+private def select (chain : ByteArray) : UInt8 :=
   let result := chain.foldlM (m := Option) (fun outer tag => (decode tag).map (compose outer)) .invariant
   (result.map encode).getD 255
+
+structure ScanInput where
+  bytes : ByteArray
+
+structure ScanResult where
+  projection : UInt8
+
+-- @describe word ParserProofs.Runtime.TypeArgumentSubstitution.run
+def run (input : ScanInput) : ScanResult :=
+  ⟨select input.bytes⟩
 
 end ParserProofs.Runtime.TypeArgumentSubstitution
 

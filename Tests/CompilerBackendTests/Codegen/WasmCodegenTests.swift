@@ -2327,6 +2327,61 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func throwableRenderingDistinguishesNullRepresentationsFromEmptyMessage() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.constValue(result: result, value: .intLiteral(value)))
+            return result
+        }
+        func text(_ value: String) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.constValue(result: result, value: .stringLiteral(interner.intern(value))))
+            return result
+        }
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+
+        for (factory, noArgFactory, message) in [
+            ("__kk_throwable_new", "__kk_throwable_new", "é🙂"),
+            ("kk_negative_array_size_exception_new_message", "kk_negative_array_size_exception_new", "-1"),
+            ("__kk_illegal_state_exception_new_message", "__kk_illegal_state_exception_new", "boom"),
+        ] {
+            let messages = [int(0), int(Int64.min), text(""), text(message)]
+            let absent = call(noArgFactory, factory == noArgFactory ? [messages[0]] : [])
+            let values = [absent] + messages.dropFirst().map { call(factory, [$0]) }
+            for value in values {
+                let rendered = call("__kk_throwable_toString", [value])
+                body.append(println(interner.intern("__kk_println_raw"), rendered))
+            }
+        }
+        body.append(.returnUnit)
+        let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
+        let decl = arena.appendDecl(.function(main))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: mainSymbol,
+            target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!diagnostics.hasError)
+        try #require(wasm.stubbedCallees.isEmpty)
+        let run = try runUnderNode(wasm.bytes)
+        #expect(run?.status == 0)
+        let expected = [("Throwable", "é🙂"), ("NegativeArraySizeException", "-1"), ("IllegalStateException", "boom")].flatMap { name, message in
+            let qualifiedName = "kotlin." + name
+            return [qualifiedName, qualifiedName, qualifiedName + ": ", qualifiedName + ": " + message]
+        }.joined(separator: "\n") + "\n"
+        #expect(run?.stdout == expected)
+    }
+
+    @Test
     func runsListViewAndConcurrentModificationChecksUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()

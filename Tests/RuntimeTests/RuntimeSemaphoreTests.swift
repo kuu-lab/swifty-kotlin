@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import RuntimeABI
 @testable import Runtime
 import Testing
 
@@ -7,6 +8,16 @@ private func resetRuntimeSemaphoreTestState() {}
 
 @Suite(.runtimeIsolation(.gcOnly, resetAdditionalState: resetRuntimeSemaphoreTestState))
 struct RuntimeSemaphoreTests {
+    @Test func validatedSemaphoreAllocationIsNonthrowing() throws {
+        let name = "__kk_semaphore_create"
+        let spec = try #require(RuntimeABISpec.byName[name])
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+        let handle = __kk_semaphore_create(2)
+        #expect(handle != 0 && __kk_semaphore_availablePermits(handle) == 2)
+    }
+
     @Test func semaphoreCreateAcquireTryAcquireAndRelease() {
         let handle = __kk_semaphore_create(2)
         #expect(handle != 0)
