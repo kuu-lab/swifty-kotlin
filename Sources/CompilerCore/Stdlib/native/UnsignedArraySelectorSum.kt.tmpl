@@ -1,0 +1,69 @@
+//@ file UnsignedArraySelectorSum UByte UShort ULong
+//@ header
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
+package kotlin.collections
+
+import kotlin.experimental.ExperimentalTypeInference
+
+//@ body
+@SinceKotlin("1.4")
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> Double): Double {
+    var sum = 0.0
+    var i = 0
+    while (i < this.size) {
+        sum += selector(this[i])
+        i++
+    }
+    return sum
+}
+
+@SinceKotlin("1.4")
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> Int): Int {
+    var sum = 0
+    var i = 0
+    while (i < this.size) {
+        sum += selector(this[i])
+        i++
+    }
+    return sum
+}
+
+@SinceKotlin("1.4")
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> Long): Long {
+    var sum = 0L
+    var i = 0
+    while (i < this.size) {
+        sum += selector(this[i])
+        i++
+    }
+    return sum
+}
+
+@SinceKotlin("1.5")
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> UInt): UInt {
+    var sum = 0u
+    var i = 0
+    while (i < this.size) {
+        sum += selector(this[i])
+        i++
+    }
+    return sum
+}
+
+@SinceKotlin("1.5")
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> ULong): ULong {
+    var sum = 0uL
+    var i = 0
+    while (i < this.size) {
+        sum += selector(this[i])
+        i++
+    }
+    return sum
+}

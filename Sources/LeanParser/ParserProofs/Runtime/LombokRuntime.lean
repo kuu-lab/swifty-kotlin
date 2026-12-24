@@ -1,4 +1,4 @@
-import ParserProofs.Lombok
+import ParserProofs.LombokPlans
 import Std.Data.HashSet
 import ParserProofs.Runtime.DescriptionTransport
 

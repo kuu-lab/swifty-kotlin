@@ -2,11 +2,6 @@ import Testing
 
 extension BundledStdlibExecutionTests {
     @Test
-    func testCharSequenceIfEmptyAvoidsGetWithStdlibArtifact() throws {
-        try assertCharSequenceIfEmpty(allowDefaultStdlibLibrary: true)
-    }
-
-    @Test
     func testCharSequenceIfEmptyAvoidsGetWithSourceInjection() throws {
         try assertCharSequenceIfEmpty(allowDefaultStdlibLibrary: false)
     }

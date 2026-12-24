@@ -1,0 +1,103 @@
+/-
+Tests for the serializer mask plan: disjointness and coverage of
+required/optional, default-bit fidelity, and the missing-field decision,
+all decided by exhaustive evaluation over the 0/1/31-element boundaries.
+-/
+import ParserProofs.CompilerPluginsCore
+
+namespace ParserProofs.Tests
+
+open ParserProofs
+
+def noDefault (_ : Nat) : Bool := false
+def allDefault (_ : Nat) : Bool := true
+def evenDefault (i : Nat) : Bool := i % 2 == 0
+
+-- allMask boundaries
+example : smAllMask 0 = 0 := by decide
+example : smAllMask 1 = 1 := by decide
+example : smAllMask 31 = 0x7FFFFFFF := by decide
+example : smAllMask 32 = 0xFFFFFFFF := by decide
+example : smAllMask 40 = 0xFFFFFFFF := by decide
+
+-- optionalMask accumulates exactly the flagged positions
+example : smOptionalMask 3 noDefault = 0 := by decide
+example : smOptionalMask 3 allDefault = 7 := by decide
+example : smOptionalMask 5 evenDefault = 0b10101 := by decide
+example : smOptionalMask 0 allDefault = 0 := by decide
+
+-- required and optional are disjoint and cover all, exhaustively for small counts
+example : (List.range 6).all (fun count =>
+  (List.range 64).all (fun flags =>
+    let hasDefault := fun i => (flags >>> i) &&& 1 == 1
+    let (all, optional, required) := smPlan count hasDefault
+    (required &&& optional) == 0 && (required + optional) == all)) := by decide
+
+-- required is empty exactly when everything is optional
+example : smPlan 4 allDefault = (15, 15, 0) := by decide
+example : smPlan 4 noDefault = (15, 0, 15) := by decide
+
+-- default bits are exactly the unread optional bits
+example : smDefaults 0b0101 0b1111 = 0b1010 := by decide
+example : (List.range 32).all (fun seen =>
+  (List.range 32).all (fun optionalRaw =>
+    let optional := optionalRaw &&& 0b11111
+    let defaults := smDefaults seen optional
+    (defaults &&& optional) == defaults && (defaults &&& seen) == 0)) := by decide
+
+-- missing-field decision: fails iff some required bit is unread
+example : smMissing 0b111 0b111 = false := by decide
+example : smMissing 0b110 0b111 = true := by decide
+example : smMissing 0b1000 0b0111 = true := by decide
+example : (List.range 16).all (fun seen =>
+  (List.range 16).all (fun required =>
+    smMissing seen required == ((required - (seen &&& required)) != 0))) := by decide
+
+end ParserProofs.Tests
+
+/-
+Tests for the serializer property selection: eligibility filtering with
+order preservation and the SerialName shaping rules.
+-/
+
+namespace ParserProofs.Tests
+
+open ParserProofs
+
+def ws (s : List Nat) : List Nat := s
+
+-- shaping: plain names pass through
+example : spShape [110, 97, 109, 101] = some [110, 97, 109, 101] := by decide
+-- whitespace trimmed (space/tab/newline/CR)
+example : spShape [32, 9, 97, 10, 13] = some [97] := by decide
+-- value= removed anywhere, repeatedly
+example : spShape [118, 97, 108, 117, 101, 61, 34, 120, 34] = some [120] := by decide
+-- quoted strings are unquoted
+example : spShape [34, 104, 105, 34] = some [104, 105] := by decide
+-- lone quote is not unquoted
+example : spShape [34, 97] = some [34, 97] := by decide
+-- empty after shaping yields none
+example : spShape [] = none := by decide
+example : spShape [32, 32] = none := by decide
+example : spShape [34, 34] = some [] := by decide
+-- value= inside a larger token is also removed (replacingOccurrences semantics)
+example : spShape [97, 118, 97, 108, 117, 101, 61, 98] = some [97, 98] := by decide
+
+-- selection: first argument wins even when later ones exist
+example : spSelectName 7 [[34, 120, 34], [34, 121, 34]] = Sum.inl [120] := by decide
+-- empty-shaped argument keeps the property name rather than trying later args
+example : spSelectName 7 [[32], [34, 121, 34]] = Sum.inr 7 := by decide
+example : spSelectName 7 [] = Sum.inr 7 := by decide
+
+-- scanning: ineligible children dropped, order preserved
+example : spScan [⟨true, 1, []⟩, ⟨false, 2, []⟩, ⟨true, 3, []⟩] =
+    [⟨1, none⟩, ⟨3, none⟩] := by decide
+example : spScan [⟨true, 1, [[34, 120, 34]]⟩] = [⟨1, some [120]⟩] := by decide
+example : spScan [] = [] := by decide
+-- eligibility false everywhere yields empty
+example : spScan [⟨false, 1, []⟩, ⟨false, 2, []⟩] = [] := by decide
+-- selection preserves input order even with mixed shaping
+example : spScan [⟨true, 5, []⟩, ⟨true, 6, [[34, 97, 34]]⟩, ⟨true, 7, []⟩] =
+    [⟨5, none⟩, ⟨6, some [97]⟩, ⟨7, none⟩] := by decide
+
+end ParserProofs.Tests

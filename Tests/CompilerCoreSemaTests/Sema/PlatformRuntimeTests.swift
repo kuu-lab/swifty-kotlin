@@ -493,7 +493,7 @@ struct WaiterClosedResumeTests {
 /// KUU-3940: native.concurrent freezing compatibility APIs must remain
 /// available to consumers that emit a library against the bundled stdlib.
 @Suite
-struct KUU3940NativeConcurrentFreezingImportTests {
+struct NativeConcurrentFreezingImportTests {
     @Test
     func nativeConcurrentFreezingImportsResolveForLibraryCompilation() throws {
         let source = """

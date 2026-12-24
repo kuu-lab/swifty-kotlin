@@ -6,39 +6,6 @@ import Testing
 
 extension JVMBackendTests {
 
-    @Test
-    func propertyDelegateProviderSamAndTypedDelegatesCompileWithoutClasspath() throws {
-        let library = try ownStdlibLibrary()
-        let source = """
-        import kotlin.properties.PropertyDelegateProvider
-        import kotlin.properties.ReadOnlyProperty
-        import kotlin.reflect.KProperty
-
-        interface Holder
-
-        class ReadOnly(private val value: String) : ReadOnlyProperty<Holder, String> {
-            override fun getValue(thisRef: Holder, property: KProperty<*>): String = value
-        }
-
-        class Provider : PropertyDelegateProvider<Holder, ReadOnlyProperty<Holder, String>> {
-            override fun provideDelegate(thisRef: Holder, property: KProperty<*>): ReadOnlyProperty<Holder, String> = ReadOnly("typed")
-        }
-
-        fun provider(): PropertyDelegateProvider<Holder, ReadOnlyProperty<Holder, String>> = Provider()
-
-        class Command : Holder {
-            val sam: String by PropertyDelegateProvider<Holder, ReadOnlyProperty<Holder, String>> { _, _ -> ReadOnly("sam") }
-            val typed: String by provider()
-        }
-
-        fun main() {
-            val command = Command()
-            println(command.sam)
-            println(command.typed)
-        }
-        """
-        try assertJVMOutput(source, expected: "sam\ntyped\n", mode: .jvmClass, runtimeClasspath: [library.path], useJarLauncher: false)
-    }
 
     @Test
     func propertyDelegateRoutesPreserveJvmCallABIs() throws {

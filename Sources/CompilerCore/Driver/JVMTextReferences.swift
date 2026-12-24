@@ -15,13 +15,50 @@ private enum JVMTextReferenceTarget {
 }
 
 extension JVMFunctionBuilder {
-    private func textReferenceTarget(_ symbol: SymbolID, signature: FunctionSignature) throws -> JVMTextReferenceTarget? {
+    private func isExactPackedVarargReference(_ id: ExprID, entry: JVMTextLibraryMethod, unbound: Bool) throws -> Bool {
+        // A callable reference supplying the declared array is a regular ABI
+        // call, not scalar-vararg packing or any other callable adaptation.
+        let binding = program.sema.bindings.callableReferenceBinding(for: id)
+        guard entry.adaptation == nil,
+              binding?.isCallableReferenceAdapter != true, binding?.hidesKCallable != true,
+              binding?.boundContextParameterTypes.isEmpty != false,
+              let function = functionType(id), !function.isSuspend, function.contextReceivers.isEmpty,
+              entry.extensionReceiver != nil,
+              entry.method.parameters.count == entry.declarations.count + 1 else { return false }
+
+        let inputs = [function.receiver].compactMap { $0 } + function.params
+        let receiverCount = unbound ? 1 : 0
+        guard inputs.count == entry.declarations.count + receiverCount else { return false }
+        if unbound, try program.type(inputs[0]) != entry.method.parameters[0] { return false }
+        for (index, input) in inputs.dropFirst(receiverCount).enumerated() {
+            let physical = entry.method.parameters[index + 1]
+            guard (binding?.parameterMapping[index] ?? index) == index,
+                  !entry.declarations[index].isVararg || physical.descriptor.hasPrefix("["),
+                  try program.type(input) == physical else { return false }
+        }
+        return try program.type(function.returnType) == entry.method.result
+    }
+
+    private func textReferenceTarget(_ id: ExprID, symbol: SymbolID, signature: FunctionSignature, unbound: Bool) throws -> JVMTextReferenceTarget? {
         guard program.methods[symbol] == nil, context.jvmImports?.method(for: symbol) == nil, program.references[symbol] == nil,
-              program.inlineDeclarations[symbol] == nil, !signature.isSuspend,
-              let semanticReceiver = signature.receiverType,
+              !signature.isSuspend, let semanticReceiver = signature.receiverType,
               let declared = program.sema.symbols.symbol(symbol) else { return nil }
+        if program.inlineDeclarations[symbol] != nil {
+            guard declared.visibility == .public, program.textLibraryMethods[symbol] != nil,
+                  let file = declared.declSite?.start.file,
+                  context.sourceManager.origin(of: file) == .residualStdlib
+            else { return nil }
+            let path = context.sourceManager.path(of: file)
+            guard try JVMStdlibCatalog.manifest().declarations.contains(where: {
+                $0.virtualPath == path && $0.runtimeFacade != nil && $0.publicInlineFacadeReferences == true
+            }) else { return nil }
+        }
         if let entry = program.textLibraryMethods[symbol] {
             let method = entry.method
+            var requiresVarargAdaptation = entry.declarations.contains(where: \.isVararg)
+            if requiresVarargAdaptation, try isExactPackedVarargReference(id, entry: entry, unbound: unbound) {
+                requiresVarargAdaptation = false
+            }
             let facts = LeanTextReferenceTargetPlanner.LibraryFacts(
                 adaptation: entry.adaptation == nil ? 0 : (entry.adaptation == "charIteratorNext" ? 1 : 2),
                 hasExtensionReceiver: entry.extensionReceiver != nil,
@@ -30,7 +67,7 @@ extension JVMFunctionBuilder {
                 methodIsSuspend: method.isSuspend,
                 owner: method.owner,
                 name: method.name,
-                anyVarargDeclarations: entry.declarations.contains(where: \.isVararg)
+                anyVarargDeclarations: requiresVarargAdaptation
             )
             let query = LeanTextReferenceTargetPlanner.Query(
                 sourcePath: nil, receiverReferenceName: nil, receiverIsNullable: false,
@@ -63,7 +100,7 @@ extension JVMFunctionBuilder {
 
     func textReference(_ id: ExprID, symbol: SymbolID, receiver: ExprID?, unbound: Bool) throws -> JVMValue? {
         guard let signature = program.sema.symbols.functionSignature(for: symbol),
-              let target = try textReferenceTarget(symbol, signature: signature) else { return nil }
+              let target = try textReferenceTarget(id, symbol: symbol, signature: signature, unbound: unbound) else { return nil }
         let binding = program.sema.bindings.callableReferenceBinding(for: id)
         guard let function = functionType(id), function.contextReceivers.isEmpty,
               binding?.boundContextParameterTypes.isEmpty != false else {
