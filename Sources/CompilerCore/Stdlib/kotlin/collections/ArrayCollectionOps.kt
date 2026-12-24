@@ -38,15 +38,6 @@ public inline fun <T, R : Comparable<R>> Array<out T>.maxByOrNull(selector: (T) 
     return bestElement
 }
 
-public infix fun <T> Array<out T>.intersect(other: Iterable<T>): Set<T> =
-    asIterable().intersect(other)
-
-public infix fun <T> Array<out T>.union(other: Iterable<T>): Set<T> =
-    asIterable().union(other)
-
-public infix fun <T> Array<out T>.subtract(other: Iterable<T>): Set<T> =
-    asIterable().subtract(other)
-
 public fun <T> Array<out T>.minusElement(element: T): List<T> = asList().minusElement(element)
 
 public fun <T> Array<out T>.toSet(): Set<T> = asIterable().toSet()

@@ -34,6 +34,7 @@
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
+    "kotlin/collections/ArraySetAlgebra.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
@@ -1074,6 +1075,13 @@
       "path": "kotlin/collections/ArrayRequireNoNulls.kt",
       "virtualPath": "<kswiftk-jvm>/array-require-no-nulls.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArraySetAlgebra.kt",
+      "virtualPath": "<kswiftk-jvm>/array-set-algebra-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {

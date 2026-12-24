@@ -2035,6 +2035,19 @@ private fun caseIterableSetAlgebra() {
     println(source subtract source)
 }
 
+private fun caseArraySetAlgebra() {
+    val values: Array<out String?> = arrayOf("b", null, "a", "b", "c")
+    val other: Iterable<String?> = listOf("c", "d", null, "b", "d")
+    println(values.intersect(other = other))
+    println(values union other)
+    println(values subtract other)
+    val empty = emptyArray<String?>()
+    println(empty intersect other)
+    println(empty union other)
+    println(values subtract emptyList<String?>())
+    println(values.toList())
+}
+
 private class SearchInput<T>(private val values: List<T>) : Iterable<T> {
     override fun iterator(): Iterator<T> = values.iterator()
 }
@@ -2348,6 +2361,8 @@ fun main() {
     caseIterablePlusOverloads()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
+    println("[array_set_algebra]")
+    caseArraySetAlgebra()
     println("[sequence_minus_operators]")
     caseJvmSequenceMinusOperators()
     println("[sequence_minus_laziness]")
