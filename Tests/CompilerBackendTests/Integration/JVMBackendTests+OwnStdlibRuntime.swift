@@ -488,7 +488,6 @@ extension JVMBackendTests {
         "m9InheritedInterfaceAndInlineDefaults",
         "m9InnerInstancesAndNestedOuterChains",
         "m9AnonymousObjectsCaptureAndInitializePerInstance",
-        "m9DataObjectsAndDataConstructorDefaults",
         "m9CapturesExistDuringBaseInitializationAndAnonymousDefaults",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
         "m9MultipleMasksWideValuesAndThrowingDefaults",
