@@ -81,7 +81,8 @@ enum CLIParser {
       -Xlegacy-non-exhaustive-when
                              Allow Kotlin 1.2-style non-exhaustive when statements
       -Xfrontend <flag>      Frontend feature flag (e.g. time-phases, incremental-stats,
-                             common-module)
+                             common-module; codegen-parallel opts into Native
+                             parallel Codegen, codegen-jobs=N caps body workers)
       -Xplugin=<path>        Load external compiler plugin JAR (comma-separated paths allowed)
       -P <arg>               Compiler plugin option (plugin:<id>:<key>=<value>,
                              e.g. -P plugin:org.jetbrains.kotlin.allopen:annotation=com.example.Entity)
