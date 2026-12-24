@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import TestStdlibCache
+import RuntimeABI
 import Testing
 @testable import CompilerTestSupport
 
@@ -383,4 +384,65 @@ struct FloatArrayConstructorLoweringTests {
         #expect(!sizeOnlyCalls.contains { $0.callee == KnownCompilerNames(interner: ctx.interner).floatArray })
     }
 }
+
+extension BuildKIRRegressionTests {
+    @Test func testBareReduceRightOrNullCallbackABI() throws {
+        let ctx = try kirContext(from: """
+        fun direct(v: List<Int>): Int? = v.reduceRightOrNull { a, b -> a + b }
+        fun directCaptured(v: List<Int>, offset: Int): Int? = v.reduceRightOrNull { a, b -> a + b + offset }
+        fun directOpaque(v: List<Int>, op: (Int, Int) -> Int): Int? = v.reduceRightOrNull(op)
+        fun safe(v: List<Int>?): Int? = v?.reduceRightOrNull { a, b -> a + b }
+        fun safeCaptured(v: List<Int>?, offset: Int): Int? = v?.reduceRightOrNull { a, b -> a + b + offset }
+        fun safeOpaque(v: List<Int>?, op: (Int, Int) -> Int): Int? = v?.reduceRightOrNull(op)
+        fun subtractPair(a: Int, b: Int): Int = a - b
+        fun directRef(v: List<Int>): Int? = v.reduceRightOrNull(::subtractPair)
+        fun safeRef(v: List<Int>?): Int? = v?.reduceRightOrNull(::subtractPair)
+        fun directMulti(v: List<Int>, x: Int, y: Int): Int? = v.reduceRightOrNull { a,b -> a+b+x+y }
+        fun safeMulti(v: List<Int>?, x: Int, y: Int): Int? = v?.reduceRightOrNull { a,b -> a+b+x+y }
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        // This is an ABI contract test for the bootstrap bridge, not a
+        // source-backed stdlib implementation-name assertion.
+        let abi = try #require(RuntimeABISpec.byName["kk_sequence_reduceRightOrNull"])
+        #expect(abi.isThrowing)
+        #expect(abi.parameters.last?.isThrownResult == true)
+        for name in ["direct", "directCaptured", "directOpaque", "safe", "safeCaptured", "safeOpaque",
+                     "directRef", "safeRef", "directMulti", "safeMulti"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = body.enumerated().compactMap { index, instruction -> (Int, [KIRExprID], Bool)? in
+                guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
+                      ctx.interner.resolve(callee) == abi.name else { return nil }
+                return (index, arguments, canThrow)
+            }
+            #expect(calls.count == 1)
+            let call = try #require(calls.first)
+            #expect(call.1.count == abi.parameters.count - 1)
+            #expect(call.2)
+            if name.hasPrefix("safe") {
+                let check = try #require(body.firstIndex(where: {
+                    if case .jumpIfNotNull = $0 { return true }
+                    return false
+                }))
+                #expect(check < call.0)
+            }
+            if name.hasSuffix("Opaque"), call.1.count == 3 {
+                let extraction = body.compactMap { instruction -> (String, KIRExprID)? in
+                    guard case let .call(_, callee, _, result?, _, _, _, _) = instruction else { return nil }
+                    return (ctx.interner.resolve(callee), result)
+                }
+                #expect(extraction.contains { $0.0 == "kk_function_value_fn_ptr" && $0.1 == call.1[1] })
+                #expect(extraction.contains { $0.0 == "kk_function_value_closure_raw" && $0.1 == call.1[2] })
+            }
+            if (name.hasSuffix("Captured") || name.hasSuffix("Multi")), call.1.count == 3 {
+                #expect(!body.contains { instruction in
+                    if case let .constValue(result, .intLiteral(value)) = instruction {
+                        return result == call.1[2] && value == 0
+                    }
+                    return false
+                }, "Captured callback must retain its environment")
+            }
+        }
+    }
+}
+
 #endif
