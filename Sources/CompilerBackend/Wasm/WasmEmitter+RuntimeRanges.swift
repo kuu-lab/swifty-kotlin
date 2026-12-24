@@ -500,6 +500,38 @@ extension WasmRuntimeHelpers {
         )
     }
 
+    /// Advance a signed range traversal after consuming the current value.
+    /// The native runtime stops at the last element or on arithmetic overflow.
+    /// Both callers are inside the traversal loop nested in its exit block.
+    private static func emitSignedRangeAdvanceOrBreak(
+        _ code: inout WasmCode, current: Int, next: Int,
+        emitStep: (inout WasmCode) -> Void
+    ) {
+        code.localGet(current)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.op(WasmOpcode.i64Eq)
+        code.brIf(1)
+        code.localGet(current)
+        emitStep(&code)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(next)
+        emitStep(&code)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64GtS)
+        code.openIf(result: .i32)
+        code.localGet(next)
+        code.localGet(current)
+        code.op(WasmOpcode.i64LtS)
+        code.elseBranch()
+        code.localGet(next)
+        code.localGet(current)
+        code.op(WasmOpcode.i64GtS)
+        code.end()
+        code.brIf(1)
+        code.localGet(next)
+        code.localSet(current)
+    }
+
     static func emitRangeToListBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -511,6 +543,7 @@ extension WasmRuntimeHelpers {
         let idx = argumentCount + 3
         let listObj = argumentCount + 4
         let step = argumentCount + 5
+        let next = argumentCount + 6
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.localSet(step)
         code.localGet(step)
@@ -597,10 +630,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Add)
         code.localGet(cur)
         code.i64Store(offset: 0)
-        code.localGet(cur)
-        code.localGet(step)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(cur)
+        emitSignedRangeAdvanceOrBreak(&code, current: cur, next: next) { $0.localGet(step) }
         code.localGet(idx)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
@@ -689,6 +719,7 @@ extension WasmRuntimeHelpers {
     static func emitRangeSumBody(_ code: inout WasmCode) {
         let cur = 1
         let sum = 2
+        let next = 3
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.localSet(cur)
         code.i64Const(0)
@@ -720,10 +751,9 @@ extension WasmRuntimeHelpers {
         code.localGet(cur)
         code.op(WasmOpcode.i64Add)
         code.localSet(sum)
-        code.localGet(cur)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(cur)
+        emitSignedRangeAdvanceOrBreak(&code, current: cur, next: next) {
+            emitLoadAt(&$0, baseLocal: 0, byteOffset: 32)
+        }
         code.br(0)
         code.end()
         code.end()
