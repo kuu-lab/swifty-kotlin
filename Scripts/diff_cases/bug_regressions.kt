@@ -1,4 +1,5 @@
 import java.util.Random as JavaRandom
+import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.random.Random
@@ -2170,6 +2171,61 @@ private fun caseMigratedComparableCharLocalEscapeAnalysis() {
     println(copyTarget)
 }
 
+class AtomicNullableLoadToken(val text: String)
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+fun <T> readAtomicNullableLoad(ref: AtomicReference<T>): T = ref.load()
+
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+private fun caseAtomicNominalNullableLoad() {
+    val ints = AtomicReference<Int?>(null)
+    println(ints.load())
+    println(readAtomicNullableLoad(ints))
+    ints.store(7)
+    println(readAtomicNullableLoad(ints))
+    ints.store(null)
+    println(readAtomicNullableLoad(ints))
+    println(readAtomicNullableLoad(AtomicReference<Boolean?>(null)))
+    println(readAtomicNullableLoad(AtomicReference<Double?>(null)))
+    println(readAtomicNullableLoad(AtomicReference<Char?>(null)))
+    println(readAtomicNullableLoad(AtomicReference<Long?>(null)))
+    println(readAtomicNullableLoad(AtomicReference<String?>(null)))
+    val first = AtomicNullableLoadToken("same")
+    val second = AtomicNullableLoadToken("same")
+    val refs = AtomicReference(first)
+    println(readAtomicNullableLoad(refs) === first)
+    println(readAtomicNullableLoad(refs) === second)
+}
+
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+private fun caseAtomicDynamicStringReferenceIdentity() {
+    val first = charArrayOf('s', 'a', 'm', 'e').concatToString()
+    val second = charArrayOf('s', 'a', 'm', 'e').concatToString()
+    val atomic = AtomicReference(first)
+    println(atomic.compareAndSet(second, "wrong"))
+    println(atomic.compareAndExchange(second, "wrong") === first)
+    println(atomic.load() === first)
+    println(atomic.compareAndSet(atomic.load(), "correct"))
+    println(atomic.load())
+    val array = AtomicArray(arrayOf(first))
+    println(array.compareAndSetAt(0, second, "wrong"))
+    println(array.compareAndExchangeAt(0, second, "wrong") === first)
+    println(array.loadAt(0) === first)
+    println(array.compareAndSetAt(0, array.loadAt(0), "correct"))
+    println(array.loadAt(0))
+}
+
+class AtomicNamedStoreEntry(val name: String)
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+private fun caseAtomicArrayNamedStoreAt() {
+    val entry = AtomicNamedStoreEntry("item")
+    val array = AtomicArray<AtomicNamedStoreEntry?>(arrayOf(null))
+    array.storeAt(newValue = entry, index = 0)
+    println(array.loadAt(0) === entry)
+    println(array.loadAt(0)?.name)
+    array.storeAt(index = 0, newValue = null)
+    println(array.loadAt(0))
+}
+
 data class Token(val value: String)
 
 @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
@@ -2752,6 +2808,12 @@ fun main() {
     casePrimitiveCompareTo()
     println("[atomic_scalar_reference_and_int_operations]")
     caseAtomicScalarReferenceAndIntOperations()
+    println("[atomic_nominal_nullable_load]")
+    caseAtomicNominalNullableLoad()
+    println("[atomic_dynamic_string_reference_identity]")
+    caseAtomicDynamicStringReferenceIdentity()
+    println("[atomic_array_named_store_at]")
+    caseAtomicArrayNamedStoreAt()
     println("[migrated_char_compare_to_normalizes_utf16_boundaries]")
     caseMigratedCharCompareToNormalizesUTF16Boundaries()
     println("[migrated_char_compare_to_distinguishes_generic_dispatch]")

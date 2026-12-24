@@ -1,3 +1,4 @@
+import ConstructorMark as constructor
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
 
@@ -624,6 +625,132 @@ fun caseLocalClassCapture(): String {
     return capture.read().toString()
 }
 
+class CopySet : HashSet<Int>(listOf(1, 2))
+class ParameterCopy(elements: Collection<Int>) : HashSet<Int>(elements) {
+    val initialSize = size
+}
+class SecondaryCopy : HashSet<Int> {
+    constructor(elements: Collection<Int>) : super(elements)
+    constructor() : this(listOf(4, 4, 5))
+}
+class CapacitySet(capacity: Int) : HashSet<Int>(capacity)
+class FactorSet(capacity: Int, factor: Float) :
+    HashSet<Int>(capacity, factor)
+
+private fun caseHashSetSuperclassConstructors() {
+    val values = CopySet()
+    println(values.size)
+    println(values.contains(1))
+    println(values.contains(2))
+
+    val source = mutableListOf(1, 2, 2)
+    val copy = ParameterCopy(source)
+    println(copy.initialSize)
+    source.add(3)
+    println(copy.contains(3))
+    copy.add(4)
+    println(source.contains(4))
+    println(copy.size)
+    println(ParameterCopy(emptyList()).size)
+    println(SecondaryCopy().size)
+    println(SecondaryCopy(listOf(8, 8)).contains(8))
+
+    val capacity = CapacitySet(0)
+    println(capacity.size)
+    capacity.add(7)
+    println(capacity.contains(7))
+    println(CapacitySet(16).size)
+    println(FactorSet(0, 0.75f).size)
+    println(FactorSet(16, Float.POSITIVE_INFINITY).size)
+    try { CapacitySet(-1); println("accepted negative capacity") }
+    catch (e: IllegalArgumentException) { println("rejected negative capacity") }
+    try { FactorSet(-1, 0.75f); println("accepted negative factor capacity") }
+    catch (e: IllegalArgumentException) { println("rejected negative factor capacity") }
+    try { FactorSet(1, 0f); println("accepted zero factor") }
+    catch (e: IllegalArgumentException) { println("rejected zero factor") }
+    try { FactorSet(1, -1f); println("accepted negative factor") }
+    catch (e: IllegalArgumentException) { println("rejected negative factor") }
+    try { FactorSet(1, Float.NaN); println("accepted NaN factor") }
+    catch (e: IllegalArgumentException) { println("rejected NaN factor") }
+
+    println(HashSet(listOf(1, 2, 2)).size)
+    println(HashSet<Int>(8, 0.75f).size)
+    println(LinkedHashSet(listOf(1, 2, 2)).size)
+}
+
+// KUU-2272: local subclasses must initialize captures inherited from a local base.
+fun inheritedCaptureFoo(s: String): String {
+    open class Local {
+        fun f() = s
+    }
+    open class Derived : Local() {
+        fun g() = f()
+    }
+    return Derived().g()
+}
+
+fun inheritedCaptureBox(): String = inheritedCaptureFoo("OK")
+
+fun minimalLocalHierarchy(): String {
+    val s = "OK"
+    open class Local {
+        fun f() = s
+    }
+    class Derived : Local()
+    return Derived().f()
+}
+
+fun localCaptureWithoutInheritance(): String {
+    val s = "OK"
+    class Local {
+        fun f() = s
+    }
+    return Local().f()
+}
+
+fun inheritedCaptureAcrossSeveralLevels(): String {
+    val first = "O"
+    val second = "K"
+    open class Base {
+        fun firstPart() = first
+    }
+    open class Middle : Base()
+    class Derived : Middle() {
+        fun secondPart() = second
+    }
+    val instance = Derived()
+    return instance.firstPart() + instance.secondPart()
+}
+
+fun inheritedCaptureSurvivesShadowing(): String {
+    val value = "base"
+    open class Base {
+        fun capturedValue() = value
+    }
+    class Derived(val value: String) : Base()
+    val instance = Derived("derived")
+    return instance.capturedValue() + "|" + instance.value
+}
+
+open class TopLevelBase(val value: String) {
+    fun textValue() = value
+}
+
+fun localSubclassOfTopLevelBase(): String {
+    val value = "OK"
+    class Derived : TopLevelBase(value)
+    return Derived().textValue()
+}
+
+private fun caseLocalInheritedCaptureMatrix() {
+    println(inheritedCaptureBox())
+    println(minimalLocalHierarchy())
+    println(localCaptureWithoutInheritance())
+    println(inheritedCaptureAcrossSeveralLevels())
+    println(inheritedCaptureSurvivesShadowing())
+    println(localSubclassOfTopLevelBase())
+}
+
 fun caseLocalSubclassInheritedCapture(): String {
     val text = "captured"
     open class LocalBase {
@@ -794,6 +921,24 @@ val objectDelegateInitChosen = object : ObjectDelegateInitService by when (true)
 val objectDelegateInitCalled = object : ObjectDelegateInitService by makeObjectDelegateInitService() {}
 val objectDelegateInitOrdinary = object : ObjectDelegateInitService { override fun value(): String = "ordinary" }
 class ObjectDelegateInitHolder { val member = object : ObjectDelegateInitService by ObjectDelegateInitImpl {} }
+
+interface GenericBound<A> {
+    fun <T : A> echo(value: T): T
+}
+open class GenericBase<B> {
+    open fun <T : B> echo(value: T): T {
+        println("base:generic")
+        return value
+    }
+}
+class InheritedBound : GenericBase<Number>(), GenericBound<Number>
+class InheritedBoundDelegate(base: GenericBound<Number>) : GenericBound<Number> by base
+private fun caseInheritedBoundDelegationDispatch() {
+    val delegate = InheritedBoundDelegate(InheritedBound())
+    val control: GenericBound<Number> = delegate
+    println(delegate.echo(7))
+    println(control.echo(9))
+}
 
 private fun case_migrated_object_interface_delegation_property_initializers() {
     println(objectDelegateInitDirect.value())
@@ -1521,6 +1666,69 @@ class VirtualFixture1Cat : VirtualFixture1Animal() {
     override fun speak(): String = "cat"
 }
 fun VirtualFixture1callSpeak(animal: VirtualFixture1Animal): String = animal.speak()
+// KUU-1966: a nested singleton's String override must satisfy the erased T-return ABI.
+abstract class NestedGenericReturnBase<T : Any> {
+    abstract fun conv(s: String): T
+    abstract fun name(): String
+    abstract fun num(): Int
+}
+class NestedGenericReturnHolder { object S : NestedGenericReturnBase<String>() {
+    override fun conv(s: String) = s
+    override fun name() = "objname"
+    override fun num() = 7
+} }
+fun caseNestedGenericReturnDispatch() {
+    val b: NestedGenericReturnBase<String> = NestedGenericReturnHolder.S
+    println("conv=${b.conv("hi")}")
+    println("name=${b.name()}")
+    println("num=${b.num()}")
+}
+
+
+// KUU-947: block-bodied interface methods must be executable defaults.
+interface BlockBodyInterface {
+    fun f(): Int { return 1 }
+}
+
+class BlockBodyDefault : BlockBodyInterface
+
+class BlockBodyOverride : BlockBodyInterface {
+    override fun f(): Int = 7
+}
+
+interface BlockBodyChild : BlockBodyInterface {
+    override fun f(): Int { return 3 }
+}
+
+open class BlockBodyBase : BlockBodyChild
+class BlockBodyDerived : BlockBodyBase()
+
+fun blockBodyInvoke(value: BlockBodyInterface): Int = value.f()
+
+interface BlockBodyOperations {
+    fun read(): Int
+    fun compute(value: Int): Int { return read() + value }
+    fun label(name: String): String { return "$name:${compute(1)}" }
+}
+
+class BlockBodyImplementation : BlockBodyOperations {
+    override fun read(): Int = 40
+}
+
+fun caseInterfaceBlockBodyDispatch() {
+    println(BlockBodyDefault().f())
+    println(blockBodyInvoke(BlockBodyDefault()))
+    println(blockBodyInvoke(BlockBodyOverride()))
+    println(BlockBodyDerived().f())
+    println(blockBodyInvoke(BlockBodyDerived()))
+    println(blockBodyInvoke(object : BlockBodyInterface {}))
+
+    val operations: BlockBodyOperations = BlockBodyImplementation()
+    println(operations.compute(2))
+    println(operations.label("total"))
+    println(BlockBodyImplementation().compute(3))
+}
+
 private fun casePortableOpenClassVirtualDispatchRuntime() {
     println(VirtualFixture1callSpeak(VirtualFixture1Dog()))
     println(VirtualFixture1callSpeak(VirtualFixture1Cat()))
@@ -2507,7 +2715,228 @@ private fun caseArtifactDelegatedExtensionPropertyReadWrite() {
     println(d.read(1))
 }
 
+// KUU-2580: member-extension delegates resolve inside a generic apply receiver lambda.
+class ArtifactApplyReceiverA { var x: String = "Fail" }
+
+class ArtifactApplyReceiverC {
+    var ArtifactApplyReceiverA.y: String by ArtifactApplyReceiverA::x
+
+    fun setAndRead(a: ArtifactApplyReceiverA): String {
+        a.y = "OK"
+        return a.y
+    }
+}
+
+fun artifactApplyReceiverBox(): String {
+    val a = ArtifactApplyReceiverA()
+    ArtifactApplyReceiverC().apply {
+        a.y = "OK"
+        return a.y
+    }
+}
+
+private fun caseArtifactMemberExtensionApplyReceiver() {
+    println(artifactApplyReceiverBox())
+    println(ArtifactApplyReceiverC().setAndRead(ArtifactApplyReceiverA()))
+}
+
+@Target(AnnotationTarget.CONSTRUCTOR)
+annotation class ConstructorMark(val constructor: String)
+@Target(AnnotationTarget.CONSTRUCTOR)
+annotation class ComparisonMark(val enabled: Boolean)
+
+open class ConstructorBase(val number: Int)
+class AnnotatedSecondary private constructor(val value: Int) {
+    @constructor(constructor = "this")
+    constructor(): this(7)
+
+    @Deprecated("Use the empty constructor", ReplaceWith("AnnotatedSecondary()"))
+    constructor(value: String): this(value.length)
+}
+class AnnotatedDerived: ConstructorBase {
+    @constructor(constructor = "super")
+    constructor(): super(9)
+}
+class AnnotatedComparison {
+    @ComparisonMark(1 < 2)
+    constructor(number: Int) { check(number == 11) }
+}
+class AnnotatedAlias {
+    @constructor(constructor = "alias")
+    constructor(number: Int) { check(number == 13) }
+}
+
+@Suppress("DEPRECATION")
+private fun caseLLVMAnnotatedSecondaryConstructors() {
+    println(AnnotatedSecondary().value)
+    println(AnnotatedSecondary("ab").value)
+    println(AnnotatedDerived().number)
+    AnnotatedComparison(11)
+    AnnotatedAlias(13)
+}
+
+enum class LLVMEnumCtorStatus(val code: Int) {
+    OK(200),
+    NOT_FOUND(404)
+}
+
+private fun caseLLVMEnumConstructorDelegation() {
+    println(LLVMEnumCtorStatus.OK.code)
+    println(LLVMEnumCtorStatus.NOT_FOUND.code)
+}
+
+class LLVMNestedSingleOuter {
+    class Inner {
+        fun value(): Int = 7
+    }
+}
+
+private fun caseLLVMNestedConstructorSingle() {
+    println(LLVMNestedSingleOuter.Inner().value())
+}
+
+open class LLVMNestedRuntimeP {
+    class Q : LLVMNestedRuntimeP()
+    object O : LLVMNestedRuntimeP()
+}
+
+class LLVMNestedRuntimeWrapper {
+    class Item(val v: Int) {
+        fun twice() = v * 2
+    }
+}
+
+sealed class LLVMNestedRuntimeS {
+    data class A(val n: Int) : LLVMNestedRuntimeS()
+    object B : LLVMNestedRuntimeS()
+}
+
+private fun caseLLVMNestedClassRuntimeSemantics() {
+    val q = LLVMNestedRuntimeP.Q()
+    println(q is LLVMNestedRuntimeP.Q)
+    println(q is LLVMNestedRuntimeP)
+
+    val p: LLVMNestedRuntimeP = q
+    println(p == LLVMNestedRuntimeP.O)
+
+    val erased: Any = LLVMNestedRuntimeP.Q()
+    println(erased is LLVMNestedRuntimeP.Q)
+
+    val s: LLVMNestedRuntimeS = LLVMNestedRuntimeS.A(5)
+    println(s is LLVMNestedRuntimeS.A)
+    println(when (s) {
+        is LLVMNestedRuntimeS.A -> "A${s.n}"
+        LLVMNestedRuntimeS.B -> "B"
+    })
+
+    println(LLVMNestedRuntimeWrapper.Item(5).twice())
+    println(LLVMNestedRuntimeS.A(5))
+}
+
+class LLVMNestedPropertiesOuter {
+    class Nested(val v: Int)
+}
+
+class LLVMNestedPropertiesOuter3 {
+    class Nested(var v: Int)
+}
+
+class LLVMNestedPropertiesOuter2 {
+    class Nested {
+        val v: Int = 6
+    }
+}
+
+class LLVMNestedPropertiesHasInner(val x: Int) {
+    inner class Inner(val y: Int) {
+        fun sum(): Int = x + y
+    }
+}
+
+sealed class LLVMNestedPropertiesShape {
+    class Cir(val r: Int) : LLVMNestedPropertiesShape()
+    class Rect(var w: Int, val h: Int) : LLVMNestedPropertiesShape()
+}
+
+fun llvmNestedPropertiesDescribe(shape: LLVMNestedPropertiesShape): String = when (shape) {
+    is LLVMNestedPropertiesShape.Cir -> "circle=${shape.r}"
+    is LLVMNestedPropertiesShape.Rect -> "rect=${shape.w * shape.h}"
+}
+
+private fun caseLLVMNestedConstructorProperties() {
+    println("a")
+    val n = LLVMNestedPropertiesOuter.Nested(1)
+    println("b ${n.v}")
+
+    val mutable = LLVMNestedPropertiesOuter3.Nested(2)
+    println(mutable.v)
+    mutable.v = 3
+    println(mutable.v)
+    val other = LLVMNestedPropertiesOuter3.Nested(9)
+    println(other.v)
+    println(mutable.v)
+
+    println(LLVMNestedPropertiesOuter2.Nested().v)
+    println(LLVMNestedPropertiesHasInner(4).Inner(5).sum())
+    println(llvmNestedPropertiesDescribe(LLVMNestedPropertiesShape.Cir(5)))
+    val rect = LLVMNestedPropertiesShape.Rect(2, 7)
+    rect.w = 3
+    println(llvmNestedPropertiesDescribe(rect))
+}
+
+abstract class LLVMVirtualGetterBase {
+    abstract val size: Int
+    abstract fun get(index: Int): Int
+}
+
+class LLVMVirtualGetterImpl : LLVMVirtualGetterBase() {
+    override val size: Int = 3
+    override fun get(index: Int): Int = index * 10
+}
+
+fun llvmVirtualGetterProbe(b: LLVMVirtualGetterBase): Int {
+    var sum = 0
+    for (i in 0 until b.size) {
+        sum += b.get(i)
+    }
+    return sum
+}
+
+private fun caseLLVMVirtualPropertyGetterArity() {
+    println(llvmVirtualGetterProbe(LLVMVirtualGetterImpl()))
+}
+
+class LLVMCompanionGetterClass {
+    companion object {
+        val answer: Int get() = 42
+    }
+
+    fun readAnswer() = answer
+}
+
+private fun caseLLVMCompanionGetterReceiver() {
+    println(LLVMCompanionGetterClass().readAnswer())
+}
+
 fun main() {
+    println("[llvm_annotated_secondary_constructors]")
+    caseLLVMAnnotatedSecondaryConstructors()
+    println("[llvm_enum_constructor_delegation]")
+    caseLLVMEnumConstructorDelegation()
+    println("[llvm_nested_constructor_single]")
+    caseLLVMNestedConstructorSingle()
+    println("[llvm_nested_class_runtime_semantics]")
+    caseLLVMNestedClassRuntimeSemantics()
+    println("[llvm_nested_constructor_properties]")
+    caseLLVMNestedConstructorProperties()
+    println("[llvm_virtual_property_getter_arity]")
+    caseLLVMVirtualPropertyGetterArity()
+    println("[llvm_companion_getter_receiver]")
+    caseLLVMCompanionGetterReceiver()
+
+    println("[artifact_member_extension_apply_receiver]")
+    caseArtifactMemberExtensionApplyReceiver()
+
     println("[artifact_delegated_extension_property_read_write]")
     caseArtifactDelegatedExtensionPropertyReadWrite()
 
@@ -2553,6 +2982,10 @@ fun main() {
     caseLinkedHashMapPropertiesPreserveInsertionOrder()
     println("[portable_open_class_virtual_dispatch]")
     casePortableOpenClassVirtualDispatchRuntime()
+    println("[nested_generic_return_dispatch]")
+    caseNestedGenericReturnDispatch()
+    println("[interface_block_body_dispatch]")
+    caseInterfaceBlockBodyDispatch()
     println("[portable_open_class_to_string_vtable_abi]")
     casePortableOpenClassToStringVtableABI()
     println("[portable_inherited_interface_itable_dispatch]")
@@ -2688,6 +3121,8 @@ fun main() {
     case_migrated_sam_lambda_object_delegation()
     println("[migrated_object_interface_delegation_property_initializers]")
     case_migrated_object_interface_delegation_property_initializers()
+    println("[inherited_bound_delegation_dispatch]")
+    caseInheritedBoundDelegationDispatch()
     println("[object_literal_member_nested_interface_delegation] ${case_codegen_object_literal_member_nested_interface_delegation()}")
     println("[kt11634_4] ${case_codegen_kt11634_4()}")
     println("[anonymous_object_interface_delegation_members]")
@@ -2748,6 +3183,10 @@ fun main() {
     println("[println_nullable_data_class_non_null_receiver_uses_generated_to_string]")
     casePrintlnNullableDataClassNonNullReceiverUsesGeneratedToString()
     println("[local_subclass_inherited_capture] ${caseLocalSubclassInheritedCapture()}")
+    println("[hash_set_superclass_constructors]")
+    caseHashSetSuperclassConstructors()
+    println("[local_inherited_capture_matrix]")
+    caseLocalInheritedCaptureMatrix()
     println("[kuu_2960_shared_capture_cells]")
     caseKuu2960SharedCaptureCells()
     println("[kuu_2960_inline_inner_outer]")
