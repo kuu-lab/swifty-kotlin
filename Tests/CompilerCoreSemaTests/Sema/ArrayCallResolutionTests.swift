@@ -165,7 +165,6 @@ struct ArrayCallResolutionTests {
             """,
             """
             package test.shadow
-            import kotlin.collections.sumOf
             private fun IntArray.sumOf(selector: (Int) -> Int): Int = 9
             private fun LongArray.sumOf(operation: (Long) -> Long): Long = 9L
             fun local(a: IntArray): Int = a.sumOf(selector = { 3 })
@@ -184,6 +183,71 @@ struct ArrayCallResolutionTests {
             ["test", "shadow", "sumOf"].map(ctx.interner.intern),
             ["kotlin", "collections", "sumOf"].map(ctx.interner.intern),
         ])
+    }
+
+    @Test
+    func nearerArrayExtensionShadowsMatchingDefaultOverloadWithoutNameSpecialCase() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.indexOfFirst(predicate: (Int) -> Boolean): Int = 0
+            """,
+            """
+            package test.shadow
+            private fun IntArray.indexOfFirst(predicate: (Int) -> Boolean): Int = 7
+            fun local(a: IntArray): Int = a.indexOfFirst(predicate = { it > 1 })
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let id = try #require(memberCallExprIDs(named: "indexOfFirst", in: ast, interner: ctx.interner)
+            .first { isUserSourceExpr($0, in: ctx) })
+        let sema = try #require(ctx.sema)
+        let binding = try #require(sema.bindings.callBinding(for: id))
+        let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(selected.fqName == ["test", "shadow", "indexOfFirst"].map(ctx.interner.intern))
+    }
+
+    @Test
+    func explicitlyImportedArrayExtensionShadowsMatchingPackageOverload() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.indexOfFirst(predicate: (Int) -> Boolean): Int = 0
+            """,
+            """
+            package test.shadow
+            import kotlin.collections.indexOfFirst
+            private fun IntArray.indexOfFirst(predicate: (Int) -> Boolean): Int = 7
+            fun imported(a: IntArray): Int = a.indexOfFirst(predicate = { it > 1 })
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let id = try #require(memberCallExprIDs(named: "indexOfFirst", in: ast, interner: ctx.interner)
+            .first { isUserSourceExpr($0, in: ctx) })
+        let sema = try #require(ctx.sema)
+        let binding = try #require(sema.bindings.callBinding(for: id))
+        let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(selected.fqName == ["kotlin", "collections", "indexOfFirst"].map(ctx.interner.intern))
+    }
+
+    @Test
+    func equallyRankedImportedArrayExtensionsStayAmbiguous() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.indexOfFirst(predicate: (Int) -> Boolean): Int = 0
+            """,
+            """
+            package alternatives
+            fun IntArray.indexOfFirst(predicate: (Int) -> Boolean): Int = 7
+            """,
+            """
+            package test.shadow
+            import alternatives.indexOfFirst
+            import kotlin.collections.indexOfFirst
+            fun sameTier(a: IntArray): Int = a.indexOfFirst(predicate = { it > 1 })
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
     }
 
     @Test

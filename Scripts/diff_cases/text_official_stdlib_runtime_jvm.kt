@@ -4,6 +4,21 @@
 
 fun apply(f: (String) -> Unit) { f("x") }
 
+private fun casePrivateJvmTextInlineBodies() {
+    val text: CharSequence = StringBuilder("ab😀a")
+    val empty: CharSequence = ""
+    println(text.flatMapIndexed { index, char -> if (char == 'a') listOf(index, char.code) else emptyList() })
+    println(empty.flatMapIndexed { index, char -> listOf(index, char.code) })
+    println(text.find { it != 'a' })
+    println(text.find { it == 'z' })
+    println(text.findLast { it != 'a' }?.code)
+    println(empty.findLast { true })
+    println(text.count())
+    println(buildString { append('界'); append(text.count()) })
+    println(buildString(capacity = 2) { append("ab"); append(text.find { it == 'b' }) })
+    try { buildString(-1) { append('x') } } catch (_: NegativeArraySizeException) { println("negative capacity") }
+}
+
 private val noReflectTextRows = mutableListOf<String>()
 
 private fun <T> observeNoReflectText(value: T) {
@@ -52,6 +67,7 @@ private fun caseTextCallableReferencesWithoutReflect() {
         "hel", "ABC", "a", "[x]", "[    x]", "[x]",
         "[12]", "  7", "a|ab", "true", "function trimIndent (Kotlin reflection is not available)"
     ))
+    casePrivateJvmTextInlineBodies()
 }
 
 private var capturedReceiverEvaluations = 0
@@ -78,9 +94,22 @@ private fun casePrivateExtensionReferencesWithoutReflect() {
     println(unbound.name)
 }
 
+private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
+    val text: CharSequence = StringBuilder("abc")
+    val right: (CharSequence, String, (Char, String) -> String) -> String = CharSequence::foldRight
+    val nullable: ((Char, Char) -> Char) -> Char? = text::reduceOrNull
+    println(text.foldIndexed("") { index, value, c -> value + index + c })
+    println(right(text, "!") { c, value -> c + value })
+    println(nullable { _, c -> c })
+    println(text.reduceRightIndexed { index, c, value -> if (index == 0) c else value })
+    println("".reduceRightOrNull { _, _ -> 'x' })
+}
+
 fun main() {
     println("[text_callable_references_without_reflect]")
     caseTextCallableReferencesWithoutReflect()
     println("[private_extension_references_without_reflect]")
     casePrivateExtensionReferencesWithoutReflect()
+    println("[char_sequence_folds_and_reductions_without_reflect]")
+    caseCharSequenceFoldsAndReductionsWithoutReflect()
 }

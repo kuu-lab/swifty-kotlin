@@ -106,9 +106,10 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValueOf else { return nil }
-        let callBinding = sema.bindings.callBindings[exprID]
-        let enumTypeArgument = callBinding?.substitutedTypeArguments.first
+        guard let callBinding = sema.bindings.callBindings[exprID],
+              sema.wellKnownSymbols.enumIntrinsic(for: callBinding.chosenCallee) == .enumValueOf
+        else { return nil }
+        let enumTypeArgument = callBinding.substitutedTypeArguments.first
             .flatMap { resolveConcreteEnumTypeArgument($0, sema: sema) }
         let valueOfName = interner.intern("valueOf")
         let companionTargetSymbol = enumTypeArgument.flatMap {
@@ -124,7 +125,7 @@ extension CallLowerer {
             sema.symbols.lookupAll(fqName: $0.fqName + [valueOfName]).first
         }
         let plan = LeanParser.enumStdlibExpansionPlan(EnumStdlibExpansionInput(
-            stdlibKind: enumStdlibKindCode(sema.bindings.stdlibSpecialCallKind(for: exprID)),
+            stdlibKind: enumStdlibKindCode(.enumValueOf),
             argumentCount: UInt64(args.count),
             concreteEnumTypeArgument: enumTypeArgument != nil,
             hasCompanionTarget: companionTargetSymbol != nil,

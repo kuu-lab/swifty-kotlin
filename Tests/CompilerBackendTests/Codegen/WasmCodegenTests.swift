@@ -719,6 +719,58 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func preservesInvocationWhenTaggingAFunctionReferenceUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        let entrySymbol = SymbolID(rawValue: 2)
+        var body: [KIRInstruction] = []
+        func value(_ kind: KIRExprKind) -> KIRExprID {
+            let id = arena.appendExpr(kind)
+            body.append(.constValue(result: id, value: kind))
+            return id
+        }
+        func call(_ name: String, _ arguments: [KIRExprID], canThrow: Bool = false) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: arguments,
+                              result: result, canThrow: canThrow))
+            return result
+        }
+
+        let entry = value(.symbolRef(entrySymbol))
+        let zero = value(.intLiteral(0))
+        let closure = call("kk_function_create_0", [entry, zero])
+        let tagged = call("kk_callable_ref_tag_kfunction", [
+            closure, value(.stringLiteral(interner.intern("entry"))),
+            value(.stringLiteral(interner.intern("String"))), zero, zero,
+        ])
+        body.append(.jumpIfEqual(lhs: closure, rhs: tagged, target: 70))
+        let changed = value(.stringLiteral(interner.intern("changed handle")))
+        body.append(println(interner.intern("__kk_println_raw"), changed))
+        body.append(.returnUnit)
+        body.append(.label(70))
+        let returned = call("kk_function_invoke_0", [tagged], canThrow: true)
+        body.append(println(interner.intern("__kk_println_raw"), returned))
+        body.append(.returnUnit)
+        let main = arena.appendDecl(.function(makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)))
+        let greeting = arena.appendExpr(.unit)
+        let target = arena.appendDecl(.function(makeFunction(
+            symbol: entrySymbol, name: "entry",
+            params: [KIRParameter(symbol: SymbolID(rawValue: 3), type: TypeID(rawValue: 0))],
+            body: [
+                .constValue(result: greeting, value: .stringLiteral(interner.intern("hello"))),
+                .returnValue(greeting),
+            ]
+        )))
+        let module = KIRModule(files: [
+            KIRFile(fileID: FileID(rawValue: 0), decls: [main, target]),
+        ], arena: arena)
+        let run = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
+        #expect(run.status == 0)
+        #expect(run.stdout == "hello\n")
+    }
+
+    @Test
     func runsVirtualDispatchUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -810,6 +862,112 @@ struct WasmCodegenTests {
         #expect(run?.status == 0)
         #expect(run?.stdout.contains("caught") == true)
         #expect(run?.stdout.contains("after") == true)
+    }
+
+    @Test
+    func localClassCastUsesRegisteredNamesAndARealException() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let printlnRaw = interner.intern("__kk_println_raw")
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func string(_ value: String) -> KIRExprID { arena.appendExpr(.stringLiteral(interner.intern(value))) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let out = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: out,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return out
+        }
+        func report(_ value: KIRExprID) {
+            body.append(println(printlnRaw, call("kk_any_to_string", [value, int(1)])))
+        }
+        func token(_ type: Int64, nullable: Bool = false) -> KIRExprID {
+            int(Int64(bitPattern: UInt64(type) << 9 | (nullable ? 0x106 : 6)))
+        }
+        let plainID = WasmRuntimeHelpers.stableNominalTypeID("sample.Plain")
+        let localID = WasmRuntimeHelpers.stableNominalTypeID("sample.__localdecl_Hidden")
+        _ = call("__kk_kclass_register_metadata", [
+            token(plainID), string("sample.Plain"), string("Plain"), int(0),
+            int(0), int(0), int(0), int(1),
+        ])
+        // A token record may also cache an enum entries list. Its storage
+        // must not alias the cast-name slot, even if both share one token.
+        let values = call("kk_array_new", [int(1)])
+        let cached = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        report(call("__kk_list_size", [cached]))
+        // The registration may be emitted with the nullable target token.
+        // It must be found both by that target and by a non-null source.
+        _ = call("__kk_kclass_register_cast_name", [token(localID, nullable: true), string("sample.cast$Hidden")])
+        let cachedAgain = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        report(call("__kk_list_size", [cachedAgain]))
+        report(call("kk_op_eq", [cached, cachedAgain]))
+        let plain = call("kk_object_new", [int(2), int(plainID)])
+        let local = call("kk_object_new", [int(2), int(localID)])
+        let exceptionID = WasmRuntimeHelpers.stableNominalTypeID("kotlin.ClassCastException")
+        for (source, target) in [(plain, token(localID, nullable: true)), (local, token(plainID))] {
+            let error = arena.appendExpr(.unit)
+            _ = call("kk_op_cast", [source, target], thrown: error)
+            report(call("kk_op_is", [error, token(exceptionID)]))
+            body.append(println(printlnRaw, call("__kk_throwable_message", [error])))
+        }
+        // Preserve the generic typed cast and null failures introduced on
+        // master before this more specific naming path.
+        let unknownID = WasmRuntimeHelpers.stableNominalTypeID("sample.Unknown")
+        let nullExceptionID = WasmRuntimeHelpers.stableNominalTypeID("kotlin.NullPointerException")
+        for (source, target, failureID) in [
+            (plain, token(unknownID), exceptionID),
+            (int(0), token(localID), exceptionID),
+            (int(Int64.min), token(localID), nullExceptionID),
+        ] {
+            let error = arena.appendExpr(.unit)
+            _ = call("kk_op_cast", [source, target], thrown: error)
+            report(call("kk_op_is", [error, token(failureID)]))
+            body.append(println(printlnRaw, call("__kk_throwable_message", [error])))
+        }
+        let noError = arena.appendExpr(.unit)
+        let good = call("kk_op_cast", [local, token(localID)], thrown: noError)
+        report(call("kk_op_eq", [good, local]))
+        report(noError)
+        let missing = call("kk_op_safe_cast", [plain, token(localID)])
+        report(call("kk_op_eq", [missing, int(Int64.min)]))
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let run = try runUnderNode(wasm.bytes)
+        let result = try #require(run)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == [
+            "1", "1", "1",
+            "1", "class sample.Plain cannot be cast to class sample.cast$Hidden",
+            "1", "class sample.cast$Hidden cannot be cast to class sample.Plain",
+            "1", "value cannot be cast to the requested type",
+            "1", "value cannot be cast to the requested type",
+            "1", "null cannot be cast to a non-null type",
+            "1", "0", "1",
+        ].joined(separator: "\n") + "\n")
+
+        let invalidArena = KIRArena()
+        let wrong = makeFunction(symbol: main, name: "main", params: [], body: [
+            .call(callee: interner.intern("__kk_kclass_register_cast_name"),
+                  arguments: [invalidArena.appendExpr(.intLiteral(0))], result: nil, canThrow: false),
+            .returnUnit,
+        ])
+        let invalid = invalidArena.appendDecl(.function(wrong))
+        let invalidModule = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [invalid])], arena: invalidArena
+        )
+        let invalidWasm = try WasmEmitter().emitModule(
+            module: invalidModule, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmWASI, diagnostics: nil
+        )
+        #expect(invalidWasm.stubbedCallees == ["__kk_kclass_register_cast_name"])
     }
 
     @Test
