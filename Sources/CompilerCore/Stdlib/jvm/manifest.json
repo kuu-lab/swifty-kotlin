@@ -45,6 +45,7 @@
     "kotlin/collections/ArraySetAlgebra.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
     "kotlin/time/InstantFormatting.kt",
+    "kotlin/collections/ArrayReverse.kt",
     "kotlin/time/InstantParsing.kt",
     "kotlin/collections/ArrayToHashSet.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
@@ -970,6 +971,13 @@
       "path": "declarations/ArrayUtilities.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-utility-runtime.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/ArrayReverse.kt",
+      "virtualPath": "<kswiftk-jvm>/array-reverse-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "kotlin/collections/PrimitiveArrayEndpoints.kt",
