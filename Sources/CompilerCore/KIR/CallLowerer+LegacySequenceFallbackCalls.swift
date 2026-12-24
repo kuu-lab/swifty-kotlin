@@ -67,9 +67,6 @@ extension CallLowerer {
             case "reduceRightIndexed": runtimeCallee = "kk_sequence_reduceRightIndexed"
             case "reduceRightOrNull": runtimeCallee = "kk_sequence_reduceRightOrNull"
             case "reduceRightIndexedOrNull": runtimeCallee = "kk_sequence_reduceRightIndexedOrNull"
-            case "shuffled":
-                // The single source argument is retained or expanded by HOF adaptation.
-                runtimeCallee = normalizedArgIDs.count == 1 ? "kk_sequence_shuffled_random" : nil
             default: runtimeCallee = nil
             }
             if let runtimeCallee {

@@ -1,4 +1,4 @@
-import ParserProofs.OverrideVisibility
+import SemaProofs.InheritedMemberPlans
 
 namespace ParserProofs.Runtime.OverrideVisibility
 

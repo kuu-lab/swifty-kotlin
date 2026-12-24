@@ -57,6 +57,8 @@ extension JVMFunctionBuilder {
         if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: nil, id: id) {
             return result.value
         }
+        if unsignedArrayCollectionOverride(receiver, id: id),
+           let result = try intrinsicMember(receiver, name: name, args: args, id: id) { return result.value }
         if let value = try nominalCall(id, receiver: receiver, name: context.interner.resolve(name), args: args) { return value.value }
         let member = context.interner.resolve(name)
         if !arena.isExplicitCall(id), args.isEmpty,
