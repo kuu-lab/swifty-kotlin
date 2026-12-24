@@ -89,6 +89,12 @@ LEGACY_SCALAR_EXPORTS = {
         ("comparison", "UInt8"),
         "uint8_t", "UINT8_MAX",
     ),
+    "ParserProofs.Runtime.LSPReferenceSymbol.run": (
+        "kswiftk_lean_lsp_reference_symbol",
+        (("identifier", "UInt8"), ("call", "UInt8"), ("callableTarget", "UInt8"), ("callableValue", "UInt8")),
+        ("source", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
 }
 
 

@@ -404,22 +404,13 @@ extension JVMBackendTests {
         "m10DelegatedInvokeAndLazyInterfaceBridges",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
-        "m11AnnotationConstantsAndReflection",
         "m11LoweredCallableSignaturesAndClassInitialization",
-        "m11PropertyAnnotationsAndVarargs",
-        "m12RepeatableAnnotationsAndReflection",
-        "m12ExplicitRepeatableContainer",
         "m13ArrayValueClasses",
         "m14SuspendValueClassesDefaultsAndDispatch",
         "m14ReferenceSuspendResultsAndDelayedResume",
         "m14SuspendReferenceInterfacesAndValueMembers",
-        "m15ReifiedOperationsAndForwarding",
         "m15InlineSuspendResumesAndReifies",
-        "m15EscapingReifiedClosures",
-        "m16ReifiedReferencesSpecializeAndEscape",
-        "m16AnonymousObjectsCaptureRuntimeTypes",
         "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
-        "m16GenericCaptureLayoutAndNestedObjects",
         "m16AdaptedReferencesAndSuspendValueResults",
         "m17SignedNarrowTypesAndUnicode",
         "m17UnsignedArithmeticConversionsAndBits",
@@ -621,6 +612,51 @@ extension JVMBackendTests {
             let execution = try java(["-cp", root.path + ":" + library.path, "MapPredicateQuantifiers"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "false\ntrue\ntrue\ntrue:7\nfalse:78\nfalse:7\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibMapEntryTraversalMatchesJavaAndKotlinCallbacks() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.Collections;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.Unit;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapEntryTraversal {
+                public static void main(String[] args) {
+                    StringBuilder result = new StringBuilder();
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Unit> action = entry -> {
+                        result.append(entry.getKey()).append(':').append(entry.getValue()).append(';');
+                        return Unit.INSTANCE;
+                    };
+                    Map<Integer, String> empty = Collections.emptyMap();
+                    MapsKt.<Number, CharSequence>forEach(empty, action);
+                    System.out.println(result.length());
+
+                    Map<Integer, String> map = new LinkedHashMap<>();
+                    map.put(7, null);
+                    map.put(8, "eight");
+                    MapsKt.<Number, CharSequence>forEach(map, action);
+                    System.out.println(result);
+                    result.setLength(0);
+                    map.forEach((key, value) -> result.append(key).append(':').append(value).append(';'));
+                    System.out.println(result);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapEntryTraversal.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapEntryTraversal"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "0\n7:null;8:eight;\n7:null;8:eight;\n")
             #expect(execution.stderr.isEmpty)
         }
     }

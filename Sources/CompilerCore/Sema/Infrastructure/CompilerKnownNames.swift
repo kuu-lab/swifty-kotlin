@@ -1566,7 +1566,6 @@ package struct KnownCompilerNames {
             "filter",
             "getOrElse",
             "containsKey",
-            "getOrDefault",
             "getOrPut",
             "putAll",
         ].map { interner.intern($0) })
@@ -1698,7 +1697,6 @@ package struct KnownCompilerNames {
             "sortedBy",
             "count",
             "associateByTo",
-            "associateWithTo",
             "groupByTo",
             "filterTo",
             "filterNotTo",
@@ -1737,7 +1735,6 @@ package struct KnownCompilerNames {
             "sum",
             "average",
             "reversed",
-            "asReversed",
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
@@ -2021,7 +2018,6 @@ package struct KnownCompilerNames {
             "first",
             "single",
             "transform",
-            "dropWhile",
             "flatMapConcat",
             "flatMapMerge",
             "flatMapLatest",
