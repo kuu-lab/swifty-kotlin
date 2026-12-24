@@ -57,6 +57,25 @@ struct JVMStdlibCatalogTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func collectionConstructorAliasesHaveOneProducerAndConsumerOwner(stdlib: Bool) throws {
+        let options = CompilerOptions(
+            moduleName: "Catalog", inputs: stdlib ? [] : ["main.kt"], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), stdlibOnly: stdlib
+        )
+        let context = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        try JVMPreparationPhase().run(context)
+        #expect(!context.diagnostics.hasError)
+        let files = context.sourceManager.fileIDs()
+        for alias in ["public typealias ArrayList<T> = java.util.ArrayList<T>", "public typealias HashSet<E> = java.util.HashSet<E>"] {
+            let owners = files.filter {
+                String(decoding: context.sourceManager.contents(of: $0), as: UTF8.self).contains(alias)
+            }
+            try #require(owners.count == 1)
+            #expect(context.sourceManager.path(of: owners[0]) == "<kswiftk-jvm>/collections.kt")
+        }
+    }
+
     @Test
     func legacyLockNominalUsesConsumerSourceWithoutNativeBridge() throws {
         let declaration = try #require(JVMStdlibCatalog.manifest().declarations.first {
