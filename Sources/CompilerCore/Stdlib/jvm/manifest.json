@@ -4,6 +4,7 @@
     "kotlin/collections/ArrayFlatten/Arrays.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+    "kotlin/collections/ArraySliceArrayCollection.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArrayMapFilterDestinations.kt",
     "kotlin/collections/ArrayUnzip.kt",
@@ -1602,6 +1603,13 @@
       "virtualPath": "<kswiftk-jvm>/jvm-sequence-windows.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/ArraySliceArrayCollection.kt",
+      "virtualPath": "<kswiftk-jvm>/array-slice-array-collection-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "kotlin/sequences/SequenceElementAccess.kt",

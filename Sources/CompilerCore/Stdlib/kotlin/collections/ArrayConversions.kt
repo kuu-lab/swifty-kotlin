@@ -111,16 +111,6 @@ public fun BooleanArray.toMutableList(): MutableList<Boolean> = this.toList().to
 public fun DoubleArray.toMutableList(): MutableList<Double> = this.toList().toMutableList()
 public fun FloatArray.toMutableList(): MutableList<Float> = this.toList().toMutableList()
 
-@Suppress("UNCHECKED_CAST")
-public fun <T> Array<T>.sliceArray(indices: Collection<Int>): Array<T> {
-    val result = this.copyOf(indices.size)
-    var targetIndex = 0
-    for (sourceIndex in indices) {
-        result[targetIndex++] = this[sourceIndex]
-    }
-    return result as Array<T>
-}
-
 public fun IntArray.sliceArray(indices: Collection<Int>): IntArray {
     val result = IntArray(indices.size)
     var targetIndex = 0
