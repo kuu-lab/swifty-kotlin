@@ -4,6 +4,21 @@
 
 fun apply(f: (String) -> Unit) { f("x") }
 
+private fun casePrivateJvmTextInlineBodies() {
+    val text: CharSequence = StringBuilder("ab😀a")
+    val empty: CharSequence = ""
+    println(text.flatMapIndexed { index, char -> if (char == 'a') listOf(index, char.code) else emptyList() })
+    println(empty.flatMapIndexed { index, char -> listOf(index, char.code) })
+    println(text.find { it != 'a' })
+    println(text.find { it == 'z' })
+    println(text.findLast { it != 'a' }?.code)
+    println(empty.findLast { true })
+    println(text.count())
+    println(buildString { append('界'); append(text.count()) })
+    println(buildString(capacity = 2) { append("ab"); append(text.find { it == 'b' }) })
+    try { buildString(-1) { append('x') } } catch (_: NegativeArraySizeException) { println("negative capacity") }
+}
+
 private val noReflectTextRows = mutableListOf<String>()
 
 private fun <T> observeNoReflectText(value: T) {
@@ -69,6 +84,13 @@ private fun caseTextCallableReferencesWithoutReflect() {
     observeNoReflectText(upper())
     val trimChars: (String, CharArray) -> String = String::trim
     observeNoReflectText(trimChars("xxaxx", charArrayOf('x')))
+    val trimStartChars: (String, CharArray) -> String = String::trimStart
+    val sample = "xyhelloyx"
+    val trimEndChars: (CharArray) -> String = sample::trimEnd
+    val chars = charArrayOf('x', 'y')
+    observeNoReflectText(trimStartChars(sample, chars))
+    observeNoReflectText(trimEndChars(chars))
+    observeNoReflectText(trimEndChars(charArrayOf()))
     observeNoReflectText(listOf("  |x").map(String::trimMargin))
     observeNoReflectText(listOf("x").map(String::prependIndent))
     observeNoReflectText(listOf("  |x").map(String::replaceIndentByMargin))
@@ -83,9 +105,10 @@ private fun caseTextCallableReferencesWithoutReflect() {
     check(noReflectTextRows == listOf(
         "[a, b]", "[A, B]", "[a, b]", "[cba]", "[true, false]", "[false, true]",
         "[[a, b]]", "[null]", "[1]", "[98, 99]", "[98, 99]", "he",
-        "hel", "ABC", "a", "[x]", "[    x]", "[x]",
+        "hel", "ABC", "a", "helloyx", "xyhello", "xyhelloyx", "[x]", "[    x]", "[x]",
         "[12]", "  7", "a|ab", "true", "function trimIndent (Kotlin reflection is not available)"
     ))
+    casePrivateJvmTextInlineBodies()
 }
 
 private fun caseCharSequencePredicateSearchWithoutReflect() {
@@ -136,6 +159,46 @@ private fun caseCharSequenceFoldsAndReductionsWithoutReflect() {
     println("".reduceRightOrNull { _, _ -> 'x' })
 }
 
+private class MappingInput : CharSequence {
+    var lengthReads = 0
+        private set
+
+    override val length: Int
+        get() {
+            lengthReads++
+            return 1
+        }
+
+    override fun get(index: Int): Char = 'x'
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = "x"
+}
+
+private fun caseCharSequenceMappingWithoutReflect() {
+    val text: CharSequence = StringBuilder("a😀")
+    val bound: ((Int, Char) -> String?) -> List<String> = text::mapIndexedNotNull
+    val unbound: (CharSequence, (Char) -> String) -> List<String> = CharSequence::map
+    println(bound { i, c -> if (c == '\uD83D') null else i.toString() })
+    println(unbound(text) { c -> if (c == '\uDE00') "low" else "other" })
+    println(text.mapIndexed { index, c -> if (c == 'a') index else -index })
+    println(text.mapNotNull { c -> if (c == 'a') "first" else null })
+    println("".mapNotNull { c -> c })
+    val sized = MappingInput()
+    val unsized = MappingInput()
+    println(sized.map { sized.lengthReads })
+    println(unsized.mapNotNull { unsized.lengthReads })
+}
+
+private fun caseCharSequenceFlatMapWithoutReflect() {
+    val text: CharSequence = StringBuilder("ab")
+    val bound: ((Char) -> Iterable<String>) -> List<String> = text::flatMap
+    val unbound: (CharSequence, (Char) -> Iterable<Int?>) -> List<Int?> = CharSequence::flatMap
+    println(bound { c -> if (c == 'a') listOf("X", "Y") else object : Iterable<String> {
+        override fun iterator(): Iterator<String> = listOf("Z").iterator()
+    } })
+    println(unbound(text) { c -> if (c == 'a') listOf(1, null) else emptyList() })
+    println("".flatMap { listOf(it) })
+}
+
 fun main() {
     println("[char_sequence_visiting_without_reflect]")
     caseCharSequenceVisitingWithoutReflect()
@@ -149,4 +212,8 @@ fun main() {
     casePrivateExtensionReferencesWithoutReflect()
     println("[char_sequence_folds_and_reductions_without_reflect]")
     caseCharSequenceFoldsAndReductionsWithoutReflect()
+    println("[char_sequence_mapping_without_reflect]")
+    caseCharSequenceMappingWithoutReflect()
+    println("[char_sequence_flat_map_without_reflect]")
+    caseCharSequenceFlatMapWithoutReflect()
 }
