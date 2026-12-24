@@ -1525,7 +1525,72 @@ private fun caseMigratedSuspendTryFinally() {
     println("throwFromFinally=$throwFromFinally")
 }
 
+suspend inline fun Long.longArgs(a: Long, b: Long, c: Long) =
+    suspendCoroutineUninterceptedOrReturn<Long> {
+        it.resume(this + a + b + c)
+        COROUTINE_SUSPENDED
+    }
+
+private fun caseMigratedBoundSuspendInlineReference() {
+    println(runBlocking {
+        val ref = 1L::longArgs
+        ref(1L, 1L, 1L)
+    })
+}
+
+// KUU-3900: a `suspend` interface method implemented through `by` delegation
+// delivered null instead of the delegate's result. The synthesized forwarding
+// body's shared result temp carried a `.null` literal expression kind, so
+// codegen's flat-string argument marshalling (isZeroConstant ->
+// buildNullStringAggregate) substituted a null aggregate at the coroutine
+// merge point and kk_coroutine_state_exit observed null. Covers both a
+// delegate that actually suspends/resumes and one that completes
+// synchronously.
+
+object MigratedDelegationEmptyContinuation : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: kotlin.Result<Unit>) { result.getOrThrow() }
+}
+fun MigratedDelegationbuilder(c: suspend () -> Unit) { c.startCoroutine(MigratedDelegationEmptyContinuation) }
+
+var MigratedDelegationsaved: Continuation<Any>? = null
+
+suspend fun <T> MigratedDelegationsuspendMe(): T = suspendCoroutine {
+    @Suppress("UNCHECKED_CAST")
+    MigratedDelegationsaved = it as Continuation<Any>
+}
+
+interface MigratedDelegationI { suspend fun foo(s: String): String }
+class MigratedDelegationD : MigratedDelegationI {
+    override suspend fun foo(s: String): String = MigratedDelegationsuspendMe()
+}
+class MigratedDelegationC(val d: MigratedDelegationI) : MigratedDelegationI by d
+
+interface MigratedDelegationJ { suspend fun bar(): String }
+class MigratedDelegationE : MigratedDelegationJ {
+    override suspend fun bar(): String = "SYNC"
+}
+class MigratedDelegationF(val e: MigratedDelegationJ) : MigratedDelegationJ by e
+
+private fun caseMigratedSuspendDelegation() {
+    val d = MigratedDelegationD()
+    MigratedDelegationbuilder {
+        val x: Any? = MigratedDelegationC(d).foo("IGNORE ME")
+        println("foo delivered: ${x == null} $x")
+    }
+    MigratedDelegationsaved?.resume("OK")
+    MigratedDelegationbuilder {
+        val y: Any? = MigratedDelegationF(MigratedDelegationE()).bar()
+        println("bar delivered: ${y == null} $y")
+    }
+}
+
 fun main() {
+    println("[migrated_bound_suspend_inline_reference]")
+    caseMigratedBoundSuspendInlineReference()
+    println("[migrated_suspend_delegation]")
+    caseMigratedSuspendDelegation()
+
     println("[migrated_suspend_try_finally]")
     caseMigratedSuspendTryFinally()
 

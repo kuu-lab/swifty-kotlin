@@ -332,28 +332,6 @@ extension CallTypeChecker {
             return sema.types.anyType
         }
 
-        if memberName == knownNames.firstNotNullOf {
-            if let expectedType {
-                return sema.types.makeNonNullable(expectedType)
-            }
-            guard let firstArg = args.first else { return sema.types.anyType }
-            if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType) {
-                return sema.types.makeNonNullable(fnType.returnType)
-            }
-            return sema.types.anyType
-        }
-
-        if memberName == knownNames.firstNotNullOfOrNull {
-            if let expectedType {
-                return sema.types.makeNullable(sema.types.makeNonNullable(expectedType))
-            }
-            guard let firstArg = args.first else { return sema.types.nullableAnyType }
-            if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType) {
-                return sema.types.makeNullable(sema.types.makeNonNullable(fnType.returnType))
-            }
-            return sema.types.nullableAnyType
-        }
-
         if memberName == knownNames.asIterable {
             return makeSyntheticIterableType(
                 symbols: sema.symbols,
@@ -469,18 +447,6 @@ extension CallTypeChecker {
             )
         }
 
-        let subListOwnerFQName = isMutableReceiver
-            ? knownNames.kotlinCollectionsMutableListFQName
-            : knownNames.kotlinCollectionsListFQName
-        if memberName == knownNames.subList,
-           let subListOwnerSymbol = sema.symbols.lookupNominal(fqName: subListOwnerFQName)
-        {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: subListOwnerSymbol,
-                args: [.invariant(receiverElementType)],
-                nullability: .nonNull
-            )))
-        }
         if memberName == knownNames.toList
             || memberName == knownNames.slice,
            let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName)
@@ -949,20 +915,6 @@ extension CallTypeChecker {
             return surfaceExpectation
         }
 
-        if isMapReceiver,
-           argCount == 1,
-           memberName == knownNames.firstNotNullOf
-               || memberName == knownNames.firstNotNullOfOrNull
-        {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType],
-                returnType: sema.types.nullableAnyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 0, expectedType: expectedType)
-        }
-
         let boolOneParamMembers = knownNames.boolOneParamMembers
         let oneParamMembers = knownNames.oneParamMembers
         if memberName == knownNames.getOrDefault {
@@ -977,8 +929,6 @@ extension CallTypeChecker {
                 ? sema.types.intType
                 : memberName == knownNames.sumByDouble
                 ? sema.types.doubleType
-                : memberName == knownNames.firstNotNullOf || memberName == knownNames.firstNotNullOfOrNull
-                ? sema.types.nullableAnyType
                 : memberName == knownNames.sortedBy || memberName == knownNames.sortedByDescending
                 ? sema.types.nullableAnyType
                 : memberName == knownNames.sortBy || memberName == knownNames.sortByDescending
@@ -1263,29 +1213,6 @@ extension CallTypeChecker {
                 nullability: .nonNull
             )))
             return (argumentIndex: 1, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.binarySearchBy, (2...4).contains(argCount) {
-            let keyType = args.indices.contains(0)
-                ? (sema.bindings.exprTypes[args[0].expr] ?? sema.types.nullableAnyType)
-                : sema.types.nullableAnyType
-            let selectorReturnType: TypeID = if keyType == sema.types.errorType {
-                sema.types.nullableAnyType
-            } else {
-                switch sema.types.kind(of: keyType) {
-                case .nothing:
-                    sema.types.nullableAnyType
-                default:
-                        sema.types.makeNonNullable(keyType)
-                }
-            }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType],
-                returnType: selectorReturnType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: argCount - 1, expectedType: expectedType)
         }
 
         return nil
