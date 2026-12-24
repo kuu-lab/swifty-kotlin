@@ -857,6 +857,7 @@ package struct KnownCompilerNames {
     let mutableMapLikeFQNames: Set<[InternedString]>
     let mutableSetLikeFQNames: Set<[InternedString]>
     let reusableSyntheticSourceBackedFQNames: Set<[InternedString]>
+    private let coroutineContextLikeNames: Set<InternedString>
 
     package init(interner: StringInterner) {
         self = interner.cachedCompilerNames {
@@ -2274,6 +2275,10 @@ package struct KnownCompilerNames {
         sealedSubclasses = interner.intern("sealedSubclasses")
         constructors = interner.intern("constructors")
         isInstance = interner.intern("isInstance")
+        coroutineContextLikeNames = Set([
+            "CoroutineContext", "CoroutineDispatcher", "CoroutineName",
+            "CoroutineExceptionHandler", "Job",
+        ].map(interner.intern))
     }
 
 
@@ -2299,6 +2304,15 @@ package struct KnownCompilerNames {
 
     func isSequenceSymbol(_ symbol: SemanticSymbol) -> Bool {
         symbol.name == sequence || symbolMatches(symbol, fqName: kotlinSequenceFQName)
+    }
+
+    /// The pre-existing context-composition compatibility route also accepts
+    /// names nested under either coroutine package. Preserve that scope while
+    /// classifying the symbol's interned name rather than its display text.
+    func isCoroutineContextLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
+        (symbol.fqName.starts(with: kotlinCoroutinesFQName)
+            || symbol.fqName.starts(with: kotlinxCoroutinesJobFQName.dropLast()))
+            && coroutineContextLikeNames.contains(symbol.name)
     }
 
     func isCoroutineHandleSymbol(_ symbol: SemanticSymbol) -> Bool {
