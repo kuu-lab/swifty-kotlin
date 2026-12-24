@@ -1863,8 +1863,6 @@ package struct KnownCompilerNames {
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
             "flatMap",
-            "last",
-            "lastOrNull",
             "any",
             "all",
             "none",
