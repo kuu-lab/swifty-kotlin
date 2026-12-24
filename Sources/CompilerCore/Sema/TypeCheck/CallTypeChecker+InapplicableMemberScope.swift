@@ -133,7 +133,7 @@ extension CallTypeChecker {
             let excluded = symbolSet(excludedOrder)
             // Keep lexical/import tiers. Do not search the global short-name
             // table, which would admit missing imports or private declarations.
-            let next = ctx.scope.lookup(name, matching: { candidate in
+            let retryScope = ctx.scope.lookup(name, matching: { candidate in
                 guard let symbol = ctx.cachedSymbol(candidate) else { return false }
                 return LeanParser.memberApplicabilityScopeAdmission(
                     excluded: excluded.contains(candidate),
@@ -144,6 +144,14 @@ extension CallTypeChecker {
                     )
                 )
             })
+            // Once rejected nominal members have been excluded, a lexical
+            // extension retry follows the same applicable import tiers as
+            // a call that had no nominal member candidate.
+            let applicableExtensions = applicableImplicitExtensionTier(
+                retryScope, named: name, args: args, range: range,
+                explicitTypeArgs: explicitTypeArgs, ctx: ctx, locals: locals, excluding: excluded
+            )
+            let next = applicableExtensions ?? retryScope
             let nextUnblocked = next.filter { !ctx.isCandidateBlockedByDslMarker($0) }
             let visibleNext = Set(ctx.filterByVisibility(nextUnblocked).visible)
             let retry = LeanParser.memberApplicabilityScopeRetry(
@@ -152,7 +160,14 @@ extension CallTypeChecker {
                 excluded: excludedOrder
             )
             if retry.action == .final {
-                return (symbolIDs(retry.final), symbolSet(retry.excluded), symbolSet(retry.known))
+                let selected = symbolIDs(retry.final)
+                // Individually viable scope extensions settle the tier just as
+                // a viable nominal member does. An ambiguity within that tier
+                // must not trigger lower-tier recovery.
+                let known = symbolSet(retry.known).union(
+                    selected.filter(Set(applicableExtensions ?? []).contains)
+                )
+                return (selected, symbolSet(retry.excluded), known)
             }
             guard retry.action == .probe, retry.receiver < receiverEntries.count else {
                 preconditionFailure("Lean member-applicability retry returned an invalid plan")
@@ -170,7 +185,8 @@ extension CallTypeChecker {
         range: SourceRange,
         explicitTypeArgs: [TypeID],
         ctx: TypeInferenceContext,
-        locals: LocalBindings
+        locals: LocalBindings,
+        excluding excluded: Set<SymbolID> = []
     ) -> [SymbolID]? {
         guard explicitTypeArgs.isEmpty, locals[name] == nil,
               !original.isEmpty, original.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }),
@@ -209,7 +225,8 @@ extension CallTypeChecker {
         let call = CallExpr(range: range, calleeName: name, args: callArgs)
         for entry in ctx.implicitReceiverMemberLookupEntries() {
             let tier = ctx.valueScopeLookup(name, matching: { candidate in
-                guard isScopeExtensionCandidate(candidate, ctx: ctx),
+                guard !excluded.contains(candidate),
+                      isScopeExtensionCandidate(candidate, ctx: ctx),
                       let symbol = ctx.cachedSymbol(candidate),
                       !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
                       !ctx.isCandidateBlockedByDslMarker(candidate),

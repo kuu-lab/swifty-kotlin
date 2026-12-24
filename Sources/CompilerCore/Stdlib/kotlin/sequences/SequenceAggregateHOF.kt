@@ -1,5 +1,6 @@
 package kotlin.collections
 
+import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.comparisons.minOf as comparisonMinOf
 
 // Float/Double maxOf uses these existing shared numeric helpers directly, the
@@ -66,36 +67,6 @@ public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): S
 
 public fun <T, R> Sequence<T>.runningFoldIndexed(initial: R, operation: (Int, R, T) -> R): Sequence<R> =
     scanIndexed(initial, operation)
-
-public fun <T> Sequence<T>.runningReduce(operation: (T, T) -> T): Sequence<T> {
-    val elements = this.toList()
-    val result = mutableListOf<T>()
-    if (elements.isEmpty()) return result.asSequence()
-    var accumulator = elements[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < elements.size) {
-        accumulator = operation(accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
-
-public fun <T> Sequence<T>.runningReduceIndexed(operation: (Int, T, T) -> T): Sequence<T> {
-    val elements = this.toList()
-    val result = mutableListOf<T>()
-    if (elements.isEmpty()) return result.asSequence()
-    var accumulator = elements[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < elements.size) {
-        accumulator = operation(i, accumulator, elements[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result.asSequence()
-}
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> {
@@ -609,18 +580,6 @@ public fun <T> Sequence<T>.joinToString(
 // KSP-442: Sequence terminal operations migrated to Kotlin source.
 // Migration source: Sources/Runtime/RuntimeSequence.swift
 
-public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int {
-    val iterator = this.iterator()
-    var i = 0
-    while (iterator.hasNext()) {
-        val item = iterator.next()
-        checkIndexOverflow(i)
-        if (element == item) return i
-        i += 1
-    }
-    return -1
-}
-
 public fun <T> Sequence<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
     val iterator = this.iterator()
     var index = 0
@@ -647,21 +606,7 @@ public fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
 }
 
 
-public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
-    val iterator = this.iterator()
-    var lastIndex = -1
-    var index = 0
-    while (iterator.hasNext()) {
-        val item = iterator.next()
-        checkIndexOverflow(index)
-        if (element == item) lastIndex = index
-        index += 1
-    }
-    return lastIndex
-}
-
-
-public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = indexOf(element) >= 0
+public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = sequenceIndexOf(element) >= 0
 
 public fun <T> Sequence<T>.count(): Int {
     var count = 0
