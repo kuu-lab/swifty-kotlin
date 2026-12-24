@@ -2,6 +2,39 @@
 import Foundation
 import CompilerCore
 
+/// SourceManager is read-only during emission. Consecutive lowered
+/// instructions often carry exactly the same source position, so retain
+/// just the last resolved location for this function.
+struct NativeStackTraceLocationCache {
+    struct Location: Equatable {
+        let fileName: String
+        let line: Int
+    }
+
+    let sourceManager: SourceManager
+    private var lastSource: SourceLocation?
+    private var lastResult: Location?
+
+    init(sourceManager: SourceManager) {
+        self.sourceManager = sourceManager
+    }
+
+    mutating func lookup(_ source: SourceLocation) -> Location? {
+        if lastSource == source { return lastResult }
+        let location = sourceManager.lineColumn(of: source)
+        let result: Location?
+        if location.line > 0 {
+            let path = sourceManager.path(of: source.file)
+            result = Location(fileName: URL(fileURLWithPath: path).lastPathComponent, line: location.line)
+        } else {
+            result = nil
+        }
+        lastSource = source
+        lastResult = result
+        return result
+    }
+}
+
 extension NativeEmitter {
 
     func emitFunctionBody(
@@ -388,18 +421,13 @@ extension NativeEmitter.FunctionEmissionContext {
             if let instructionRange = sourceRange(
                 for: instructionPlan.runtimeStackTracePosition,
                 instructionIndex: instructionIndex
-            ), let sourceManager
+            ), let location = stackTraceLocationCache?.lookup(instructionRange.start)
             {
-                let location = sourceManager.lineColumn(of: instructionRange.start)
-                if location.line > 0 {
-                    let path = sourceManager.path(of: instructionRange.start.file)
-                    let fileName = URL(fileURLWithPath: path).lastPathComponent
-                    emitRuntimeStackTraceLocation(
-                        fileName: fileName,
-                        line: location.line,
-                        suffix: "\(instructionIndex)"
-                    )
-                }
+                emitRuntimeStackTraceLocation(
+                    fileName: location.fileName,
+                    line: location.line,
+                    suffix: "\(instructionIndex)"
+                )
             }
 
             if let diContext,

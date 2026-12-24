@@ -5,6 +5,31 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func durationStringOperandsUseLogicalTypeWithBlankClasspath() throws {
+        try withWorkspace { root in
+            try runM11("""
+            import kotlin.time.Duration
+            typealias Delay = Duration
+            var calls = 0
+            fun next(): Delay { calls++; return Duration.parse("1.25s") }
+            fun main() {
+                println("d=${next()}; calls=$calls")
+                println("plus=" + next())
+                println("member=".plus(next()))
+                var text = "compound="
+                text += next()
+                println(text)
+                println("calls=$calls")
+                val nullable: Duration? = Duration.parseOrNull("2s")
+                println("nullable=$nullable, missing=${Duration.parseOrNull("invalid")}")
+                println("long=${2_500_000_000L}")
+                println("infinite=${Duration.parse("Infinity")}")
+            }
+            """, expected: "d=1.25s; calls=1\nplus=1.25s\nmember=1.25s\ncompound=1.25s\ncalls=4\nnullable=2s, missing=null\nlong=2500000000\ninfinite=Infinity\n", mode: .jvmClass, root: root)
+        }
+    }
+
+    @Test
     func durationAbsoluteValueABIExecutesPrecompiledKotlinAgainstOwnStdlib() throws {
         let own = try ownStdlibLibrary()
         let official = try m11Runtime()

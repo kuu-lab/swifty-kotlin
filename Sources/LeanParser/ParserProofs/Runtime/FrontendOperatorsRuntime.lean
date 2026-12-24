@@ -293,11 +293,28 @@ private def encodePlan : Plan → UInt8
   | .callResult => 5
   | .nullAssertedIndexed => 6
 
-@[export kswiftk_lean_compound_assignment_plan]
 def planFFI (lhs allowMemberAssign explicitCall hasTypeArguments hasArguments
     hasIndexedOperand : UInt8) : UInt8 :=
   encodePlan <| plan (decodeLHS lhs) (allowMemberAssign != 0) (explicitCall != 0)
     (hasTypeArguments != 0) (hasArguments != 0) (hasIndexedOperand != 0)
+
+structure Input where
+  lhs : UInt8
+  allowMemberAssign : UInt8
+  explicitCall : UInt8
+  hasTypeArguments : UInt8
+  hasArguments : UInt8
+  hasIndexedOperand : UInt8
+
+structure Result where
+  plan : UInt8
+
+-- Preserve the original byte-domain policy: all nonzero flag bytes
+-- mean true and any unrecognized LHS code maps to .other.
+-- @describe scalar ParserProofs.Runtime.CompoundAssignmentFFI.run
+def run (input : Input) : Result :=
+  ⟨planFFI input.lhs input.allowMemberAssign input.explicitCall
+    input.hasTypeArguments input.hasArguments input.hasIndexedOperand⟩
 
 end ParserProofs.Runtime.CompoundAssignmentFFI
 

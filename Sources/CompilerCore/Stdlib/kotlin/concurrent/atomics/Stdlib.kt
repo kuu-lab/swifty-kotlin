@@ -39,6 +39,8 @@ public class AtomicBoolean private constructor() {
     public fun store(newValue: Boolean): Unit {
         __kkAtomicBooleanStoreMember(this, newValue)
     }
+
+    public override fun toString(): String = this.load().toString()
 }
 
 // The native store ABI returns an Int; the Kotlin member API returns Unit.
@@ -140,6 +142,16 @@ public class AtomicReference<T> private constructor() {
     @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_ref_load")
     public external fun load(): T
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_ref_store")
+    public external fun store(newValue: T): Unit
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_ref_exchange")
+    public external fun exchange(newValue: T): T
 }
 
 @kotlin.concurrent.atomics.ExperimentalAtomicApi

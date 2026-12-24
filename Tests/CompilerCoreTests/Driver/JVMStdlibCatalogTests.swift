@@ -58,6 +58,42 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func legacyLockNominalUsesConsumerSourceWithoutNativeBridge() throws {
+        let declaration = try #require(JVMStdlibCatalog.manifest().declarations.first {
+            $0.virtualPath == "<kswiftk-jvm>/kswiftk-lock-handle.kt"
+        })
+        #expect(declaration.path == "kotlin/concurrent/LockHandle.kt")
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(declaration.consumerIdentifiers == ["Lock"])
+        let source = String(decoding: try JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+        #expect(source.contains("class Lock private constructor()"))
+        #expect(!source.contains("__kk_lock_withLock"))
+        for usesLock in [false, true] {
+            let input = usesLock ? "fun probe(lock: kotlin.concurrent.Lock): kotlin.concurrent.Lock = lock" : "fun probe(): Int = 1"
+            let sources = SourceManager()
+            _ = sources.addFile(path: "Probe.kt", contents: Data(input.utf8), origin: .user)
+            let options = CompilerOptions(moduleName: "Catalog", inputs: ["Probe.kt"], outputPath: "probe", emit: .jvmJar, target: .hostDefault())
+            let ctx = CompilationContext(options: options, sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try JVMPreparationPhase().run(ctx)
+            #expect(!ctx.diagnostics.hasError)
+            #expect(sources.containsFile(path: declaration.virtualPath) == usesLock)
+            if usesLock {
+                try LexPhase().run(ctx)
+                try ParsePhase().run(ctx)
+                try BuildASTPhase().run(ctx)
+                try SemaPhase().run(ctx)
+                try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                let sema = try #require(ctx.sema)
+                let nominal = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "concurrent", "Lock"].map(ctx.interner.intern)))
+                let site = try #require(sema.symbols.symbol(nominal)?.declSite)
+                #expect(sources.path(of: site.start.file) == declaration.virtualPath)
+                #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+            }
+        }
+    }
+
+    @Test
     func charDigitConversionsUseTheirPackagedSourceAndRuntimeFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/char-digit-functions.kt" })

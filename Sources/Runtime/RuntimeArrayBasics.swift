@@ -188,11 +188,6 @@ public func kk_pair_first(_ pairRaw: Int) -> Int {
     return pairBox.first
 }
 
-@_cdecl("component1")
-public func component1(_ pairRaw: Int) -> Int {
-    kk_pair_first(pairRaw)
-}
-
 @_cdecl("__kk_pair_second")
 public func kk_pair_second(_ pairRaw: Int) -> Int {
     if pairRaw == runtimeNullSentinelInt {
@@ -216,11 +211,6 @@ public func kk_pair_second(_ pairRaw: Int) -> Int {
         return kk_map_get(pairBox.mutableMapRaw, pairBox.mutableMapKey)
     }
     return pairBox.second
-}
-
-@_cdecl("component2")
-public func component2(_ pairRaw: Int) -> Int {
-    kk_pair_second(pairRaw)
 }
 
 
