@@ -762,7 +762,6 @@ package struct KnownCompilerNames {
     let listPreservingMembers: Set<InternedString>
     let boolOneParamMembers: Set<InternedString>
     let oneParamMembers: Set<InternedString>
-    let bundledRangeSourceMemberNames: Set<InternedString>
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
     let collectionHOFNames: Set<InternedString>
@@ -1064,6 +1063,10 @@ package struct KnownCompilerNames {
         // extension lookup; no importless migration candidate is needed.
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
             [kotlin, kotlinConcurrent, atomicArrayName],
+            // These scalar classes already declare their core members.
+            // Their helper extensions must follow ordinary import scope.
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
         ])
 
@@ -1507,7 +1510,6 @@ package struct KnownCompilerNames {
             "toCollection",
             "sorted",
             "shuffled",
-            "distinctBy",
             "chunked",
             "windowed",
             "sortedDescending",
@@ -1620,30 +1622,6 @@ package struct KnownCompilerNames {
             "maxOf",
             "minOf",
         ].map { interner.intern($0) })
-        bundledRangeSourceMemberNames = Set([
-            "contains",
-            "isEmpty",
-            "iterator",
-            "toList",
-            "forEach",
-            "map",
-            "mapIndexed",
-            "mapNotNull",
-            "filter",
-            "filterIndexed",
-            "filterNot",
-            "take",
-            "drop",
-            "chunked",
-            "windowed",
-            "sorted",
-            "average",
-            "random",
-            "randomOrNull",
-            "step",
-            "plus",
-            "minus",
-        ].map { interner.intern($0) })
         progressionFirstLastMemberNames = Set([
             "first",
             "firstOrNull",
@@ -1700,7 +1678,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "distinctBy",
             "zipWithNext",
             "sum",
             "average",
@@ -1982,7 +1959,6 @@ package struct KnownCompilerNames {
             "single",
             "flatMapConcat",
             "flatMapMerge",
-            "flatMapLatest",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",

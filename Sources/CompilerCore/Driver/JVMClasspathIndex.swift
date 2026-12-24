@@ -2033,9 +2033,14 @@ final class JVMClasspathIndex {
             return isJavaCollectionOrMapClass(method.owner)
         }
         /// JavaBeans accessor shape: `getX()` -> property `x` with candidate
-        /// setter `setX`; `isX()` -> boolean property `isX` with setter `setX`.
+        /// setter `setX`; Java `isX()` -> property `isX` with setter `setX`.
         func propertyShape(_ method: JVMForeignMethod) -> (name: String, setterName: String?)? {
             guard method.kotlinSuspendFunction == nil, method.genericResultParameter == nil else { return nil }
+            let declaringOwner = declaringClass(for: method) ?? info
+            let isJavaDeclaration = declaringOwner.isKotlinFileFacade == nil && !declaringOwner.hasKotlinMetadata
+            // Java synthetic properties require a value-producing getter.
+            // Kotlin's own metadata remains authoritative for Kotlin members.
+            if isJavaDeclaration && method.result == .unit { return nil }
             if isJavaConcurrentMapClass(info.name) {
                 switch method.name {
                 case "keySet": return ("keys", nil)
@@ -2050,7 +2055,8 @@ final class JVMClasspathIndex {
                 guard let name = Self.javaGetterPropertyName(method.name) else { return nil }
                 return (name, "set" + String(suffix.prefix(1)).uppercased() + suffix.dropFirst())
             }
-            if method.name.hasPrefix("is"), method.name.dropFirst(2).first?.isUppercase == true, method.result == .boolean {
+            if method.name.hasPrefix("is"), method.name.dropFirst(2).first?.isUppercase == true,
+               method.result == .boolean || isJavaDeclaration {
                 return (method.name, "set" + method.name.dropFirst(2))
             }
             return nil

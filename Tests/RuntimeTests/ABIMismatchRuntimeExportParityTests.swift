@@ -226,6 +226,21 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testDispatchTableLookupsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "kk_itable_lookup", "kk_itable_lookup_dynamic", "kk_vtable_lookup", "kk_vtable_lookup_or_default",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testSchedulerClockUsesWordABI() throws {
         for name in [RuntimeABISpec.testScopeCurrentTimeSpec, RuntimeABISpec.testSchedulerCurrentTimeSpec] {
             let spec = try name.requireRegistration()
@@ -334,6 +349,10 @@ struct ABIMismatchRuntimeExportParityTests {
     func testSpecOnlyRuntimeABINamesAreExplicitlyAllowed() throws {
         let exportedNames = Set(try runtimeExportedABIs().map { $0.name })
         let specNames = Set(RuntimeABISpec.allFunctions.map { $0.name })
+        // The deprecated Native freeze() is a Kotlin identity. The runtime
+        // registry is exercised through Swift-only test support, not a C export.
+        #expect(!exportedNames.contains("kk_freeze_object"))
+        #expect(!specNames.contains("kk_freeze_object"))
         let unexpected = Set(specNames.filter { !isFlatOnlyExcludedABIName($0) })
             .subtracting(exportedNames)
             .subtracting(try allowedSpecOnlyRuntimeABINames())
@@ -590,6 +609,22 @@ struct ABIMismatchRuntimeExportParityTests {
             let specHasThrownResult = spec.parameters.contains(where: \.isThrownResult)
             #expect(specHasThrownResult)
         }
+    }
+
+    @Test
+    func testContinuationResumeReservationDoesNotDispatchOrThrow() throws {
+        let name = "__kk_cancellable_continuation_try_resume"
+        let spec = try #require(RuntimeABISpec.byName[name])
+        let export = try #require(try runtimeExportedABIs().first { $0.name == name })
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue, RuntimeABICType.intptr.rawValue, RuntimeABICType.intptr.rawValue])
+        #expect(spec.parameterTypeStrings == export.parameterTypes)
+        #expect(spec.returnTypeString == export.returnType)
+        let completion = try #require(RuntimeABISpec.byName["__kk_cancellable_continuation_complete_resume"])
+        #expect(completion.isThrowing)
+        let hasThrownResult = completion.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
     }
 
     private func packageRootForRuntimeTests(file: StaticString = #filePath) -> URL {

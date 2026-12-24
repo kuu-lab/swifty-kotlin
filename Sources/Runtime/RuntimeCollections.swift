@@ -1492,30 +1492,6 @@ func runtimeMutableSetAddAllSequence(setRaw: Int, sequenceRaw: Int) -> Int {
     return runtimeMutableSetAddAllSequence(set: set, sequenceRaw: sequenceRaw)
 }
 
-@_cdecl("__kk_mutable_collection_addAll_iterable")
-public func kk_mutable_collection_addAll_iterable(_ collectionRaw: Int, _ iterableRaw: Int) -> Int {
-    guard let values = runtimeIterableValues(from: iterableRaw) else {
-        return kk_box_bool(0)
-    }
-    if let list = runtimeListBox(from: collectionRaw) {
-        if values.isEmpty {
-            return kk_box_bool(0)
-        }
-        list.withMutableValues { $0.append(contentsOf: values) }
-        return kk_box_bool(1)
-    }
-    if let set = runtimeSetBox(from: collectionRaw) {
-        var modified = false
-        for value in values {
-            if set.insert(value: value) {
-                modified = true
-            }
-        }
-        return kk_box_bool(modified ? 1 : 0)
-    }
-    return kk_box_bool(0)
-}
-
 @_cdecl("__kk_mutable_list_removeAll")
 public func kk_mutable_list_removeAll(_ listRaw: Int, _ collectionRaw: Int) -> Int {
     guard let list = runtimeListBox(from: listRaw) else {
