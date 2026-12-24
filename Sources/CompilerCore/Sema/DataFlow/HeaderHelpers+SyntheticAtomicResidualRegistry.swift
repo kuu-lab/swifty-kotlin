@@ -117,21 +117,6 @@ extension DataFlowSemaPhase {
             types: types
         )
 
-        let memoryOrderSymbol = ensureAtomicMemoryOrderEnum(
-            in: atomicsPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let memoryOrderType = types.make(.classType(ClassType(
-            classSymbol: memoryOrderSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        setAtomicEnumEntryTypes(
-            enumSymbol: memoryOrderSymbol,
-            enumType: memoryOrderType,
-            symbols: symbols
-        )
         registerAtomicScalarFamily(
             packageFQName: atomicsPkg,
             className: "AtomicInt",

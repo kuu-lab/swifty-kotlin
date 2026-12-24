@@ -46,6 +46,13 @@
   ],
   "declarations": [
     {
+      "path": "kotlin/concurrent/atomics/MemoryOrder.kt",
+      "virtualPath": "<kswiftk-jvm>/kswiftk-memory-order.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "consumerIdentifiers": ["MemoryOrder"]
+    },
+    {
       "path": "declarations/Random.kt",
       "virtualPath": "<kswiftk-jvm>/random.kt",
       "excludeFromStdlibBuild": true,
