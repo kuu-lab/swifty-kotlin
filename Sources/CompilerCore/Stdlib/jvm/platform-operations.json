@@ -42,6 +42,13 @@
     "kind": "interface"
   },
   {
+    "symbol": "__jvmCloseAutoCloseable",
+    "owner": "java/lang/AutoCloseable",
+    "name": "close",
+    "descriptor": "()V",
+    "kind": "interface"
+  },
+  {
     "symbol": "__jvmByteArrayOutputStream",
     "owner": "java/io/ByteArrayOutputStream",
     "name": "<init>",
