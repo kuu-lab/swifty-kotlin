@@ -1674,7 +1674,6 @@ package struct KnownCompilerNames {
             "reduceIndexedOrNull",
             "sortedBy",
             "count",
-            "groupByTo",
             "filterTo",
             "filterNotTo",
             "mapTo",
