@@ -104,7 +104,8 @@ struct WellKnownSymbolsTests {
         import kotlin.enumValueOf as evo
         import kotlin.enums.enumEntries as ee
         enum class Direction { NORTH, SOUTH }
-        fun south(): Direction = evo<Direction>("SOUTH")
+        fun south(): Direction = evo<Direction>(name = "SOUTH")
+        inline fun <reified T : Enum<T>> reifiedValue(name: String): T = evo<T>(name)
         fun entries() = ee<Direction>()
         """
         let (sema, interner) = try Self.fixture.make(source: source)
@@ -115,13 +116,11 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValueOf
-                    && $0.value.chosenCallee == valueOfSymbol
-            },
-            "evo<Direction>(...) must take the enumValueOf intrinsic path"
-        )
+        let valueCalls = sema.bindings.callBindings.values.filter { $0.chosenCallee == valueOfSymbol }
+        #expect(valueCalls.count == 2)
+        #expect(valueCalls.allSatisfy {
+            $0.parameterMapping == [0: 0] && $0.substitutedTypeArguments.count == 1
+        })
         #expect(
             sema.bindings.callBindings.contains {
                 sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
@@ -132,9 +131,44 @@ struct WellKnownSymbolsTests {
     }
 
     @Test
-    func fullyQualifiedEnumCollectionCallsStayOnIntrinsicPath() throws {
+    func wasmEnumValueOfAllowsConcreteButNotSymbolicTokens() throws {
+        let builtin = "/virtual/EnumValueOf.kt"
+        let input = "/virtual/wasm-enum-value.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: builtin, contents: Data("""
+        package kotlin
+        inline fun <reified T : Enum<T>> enumValueOf(name: String): T = null!!
+        """.utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: input, contents: Data("""
+        import kotlin.enumValueOf as enumLookup
+        enum class Color { RED, GREEN }
+        fun concrete(): Color = enumLookup<Color>("GREEN")
+        inline fun <reified T : Enum<T>> aliased(name: String): T = enumLookup<T>(name)
+        inline fun <reified T : Enum<T>> qualified(name: String): T = kotlin.enumValueOf<T>(name)
+        """.utf8))
+        let ctx = CompilationContext(
+            options: CompilerOptions(moduleName: "WasmEnumLookup", inputs: [builtin, input],
+                                     outputPath: "unused", emit: .kirDump, target: .wasmWASI,
+                                     includeStdlib: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.map(\.message) == Array(
+            repeating: "WebAssembly enum value lookup requires a concrete enum type argument.",
+            count: 2
+        ))
+    }
+
+    @Test
+    func enumCollectionCallsKeepIntrinsicLoweringAfterResolution() throws {
         let source = """
+        import kotlin.enumValues
+        import kotlin.enumValues as allValues
         enum class Direction { NORTH, SOUTH }
+        fun direct() = enumValues<Direction>()
+        fun inferred(): Array<Direction> = enumValues()
+        fun aliased() = allValues<Direction>()
+        inline fun <reified T : Enum<T>> forwarded(): Array<T> = allValues<T>()
         fun values() = kotlin.enumValues<Direction>()
         fun entries() = kotlin.enums.enumEntries<Direction>()
         """
@@ -146,13 +180,14 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
-                    && $0.value.chosenCallee == valuesSymbol
-            },
-            "kotlin.enumValues<Direction>() must take the enumValues intrinsic path"
-        )
+        let valueCalls = sema.bindings.callBindings.filter {
+            $0.value.chosenCallee == valuesSymbol
+        }
+        #expect(valueCalls.count == 5)
+        #expect(valueCalls.allSatisfy {
+            sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
+                && $0.value.substitutedTypeArguments.count == 1
+        })
         #expect(
             sema.bindings.callBindings.contains {
                 sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
@@ -389,6 +424,8 @@ struct KnownCompilerNamesCacheTests {
 
 @Suite
 struct SyntheticSymbolSchemeTests {
+    /// Last original in the persisted positive-symbol encoding.
+    private static let lastEncodableOriginal: Int32 = 11_221_110
 
     @Test
     func leanMigrationRoundTripsBoundaryAndMirrorBands() {
@@ -396,7 +433,7 @@ struct SyntheticSymbolSchemeTests {
         #expect(SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: firstProperty).rawValue == -10_001)
         #expect(SyntheticSymbolScheme.propertySetterAccessorSymbol(for: firstProperty).rawValue == -10_002)
 
-        let lastProperty = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let lastProperty = SymbolID(rawValue: Self.lastEncodableOriginal)
         let lastGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: lastProperty)
         #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(lastGetter) == lastProperty)
 
@@ -467,7 +504,7 @@ struct SyntheticSymbolSchemeTests {
     /// miscompile the interleaved layout was introduced to remove.
     @Test
     func bandStaysCollisionFreeAtItsCapacityLimit() {
-        let last = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let last = SymbolID(rawValue: Self.lastEncodableOriginal)
         let setter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: last)
         let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: last)
 
