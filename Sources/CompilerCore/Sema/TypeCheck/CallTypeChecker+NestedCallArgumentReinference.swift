@@ -299,7 +299,12 @@ extension CallTypeChecker {
                 let rawParameterType = contextualCallArgumentType(
                     args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
                 )
-                if parameterIndex == provisionalParameterIndex(at: index),
+                // First-pass contextual hints can still contain the
+                // candidate's uninferred variables. If that attempt emitted
+                // an error, prefer the selected candidate's actual parameter
+                // specialized from the successfully inferred sibling slots.
+                if !erroneousNestedArgumentIndices.contains(index),
+                   parameterIndex == provisionalParameterIndex(at: index),
                    let existingOverride = originalExpectedTypeOverrides[index] {
                     expectedType = existingOverride
                 } else if let parameterType = rawParameterType {
