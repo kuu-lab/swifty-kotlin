@@ -225,6 +225,17 @@ extension JVMFunctionBuilder {
                         return property
                     }
                 }
+                // The owned stdlib exposes additional unboxed primitive-range
+                // getters in Kotlin metadata. Prefer the portable public
+                // getter when the loaded class actually exports it as well.
+                if let portable = JVMRangeGetterABI.portableResult(owner: owner, property: name),
+                   let getter = info.methods.first(where: {
+                       $0.name == "get" + capital && !$0.isStatic && !$0.isProtected && !$0.isPackagePrivate
+                           && $0.parameters.isEmpty && $0.result.descriptor == portable.descriptor
+                   }) {
+                    return JVMProperty(name: name, type: type, getter: getter, setter: nil,
+                                       field: nil, modifiers: [.public])
+                }
                 if let property = info.kotlinMemberProperties[name] {
                     if property.getter.isAccessorlessField,
                        let importedField = info.fields.first(where: { $0.name == name && $0.descriptor == type.descriptor }),
@@ -941,10 +952,13 @@ extension JVMProgramBuilder {
                        let childSymbol = sema.symbols.symbol(child) {
                         let owner = JVMClasspathIndex.builtinName(sourceName) ?? sourceName
                         let name = context.interner.resolve(childSymbol.name)
-                        let candidates = (context.jvmImports?.classes[owner]?.methods ?? []).filter {
-                            !$0.isStatic && !$0.isConstructor && $0.name == name
-                                && $0.parameters.count == signature.parameterTypes.count
-                        }
+                        let candidates = (context.jvmImports?.classes[owner]?.methods ?? [])
+                            .map { $0.logicalSuspendMethod ?? $0 }
+                            .filter {
+                                !$0.isStatic && !$0.isConstructor && $0.name == name
+                                    && $0.isSuspend == signature.isSuspend
+                                    && $0.parameters.count == signature.parameterTypes.count
+                            }
                         if candidates.count == 1 { method = candidates[0] }
                     }
                     if let method {
@@ -971,8 +985,13 @@ extension JVMProgramBuilder {
                 parents += parent.properties.flatMap { [$0.2.getter] + ($0.2.setter.map { [$0] } ?? []) }
             } else if let source = try? className(symbol) {
                 let name = JVMClasspathIndex.builtinName(source) ?? source
-                parents += context.jvmImports?.classes[name]?.methods.filter { !$0.isStatic && !$0.isConstructor }
+                let foreignParents = context.jvmImports?.classes[name]?.methods.filter { !$0.isStatic && !$0.isConstructor }
                     ?? foreignMethodsOwned(by: name).filter { !$0.isStatic && !$0.isConstructor }.sorted { $0.name + $0.descriptor < $1.name + $1.descriptor }
+                // Bridge matching works on the source signature. A classfile
+                // suspend method already has its continuation and Object result;
+                // compare the logical parameters and let coroutine lowering
+                // restore that ABI when it emits the bridge.
+                parents += foreignParents.map { $0.logicalSuspendMethod ?? $0 }
             }
             for next in sema.symbols.directSupertypes(for: symbol) { visit(next) }
         }
@@ -997,7 +1016,9 @@ extension JVMProgramBuilder {
         // class even though the implementation itself is declared upstream.
         for inherited in parents.filter({ !$0.isInterface }) + parents.filter({ $0.isInterface }) where !inherited.isSpecial && !inherited.isConstructor && !inherited.isStatic {
             guard selected.insert(dispatchKey(inherited.name, inherited.parameters)).inserted, !inherited.isAbstract else { continue }
-            implementations.append(JVMFunction(reference: JVMFunctionReference(name: inherited.name, parameters: inherited.parameters, result: inherited.result), isPrivate: false, locals: [], parameterCount: 0, instructions: [], parameterNames: inherited.parameters.indices.map { "p\($0)" }, isInternal: false))
+            var implementation = JVMFunction(reference: JVMFunctionReference(name: inherited.name, parameters: inherited.parameters, result: inherited.result), isPrivate: false, locals: [], parameterCount: 0, instructions: [], parameterNames: inherited.parameters.indices.map { "p\($0)" }, isInternal: false)
+            implementation.isSuspend = inherited.isSuspend
+            implementations.append(implementation)
         }
         func matchesSourceName(_ parent: JVMForeignMethod, _ function: JVMFunction) -> Bool {
             let name = function.sourceName ?? function.reference.name
@@ -1010,7 +1031,7 @@ extension JVMProgramBuilder {
         }
         for function in implementations where !function.isConstructor && !function.isPrivate && (!function.isAbstract || plan.isInterface) {
             let ref = function.reference
-            for parent in parents where !parent.isFinal && !parent.isSpecial && matchesSourceName(parent, function) &&
+            for parent in parents where !parent.isFinal && !parent.isSpecial && parent.isSuspend == function.isSuspend && matchesSourceName(parent, function) &&
                 (specializedParameters[parent.owner + parent.name + parent.descriptor] ?? parent.parameters).map(\.descriptor) == ref.parameters.map(\.descriptor) && parent.descriptor != ref.descriptor {
                 // An interface may inherit a covariant abstract member. Its
                 // erased default bridge must dispatch to that member at runtime.
