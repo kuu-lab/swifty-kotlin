@@ -4,6 +4,7 @@
     "kotlin/collections/ArrayFlatten/Arrays.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+    "kotlin/collections/IterableFilterNotNullTo.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArrayUnzip.kt",
     "kotlin/collections/IterableUnzip.kt",
@@ -709,6 +710,13 @@
       "path": "declarations/IterableIdentity.kt",
       "virtualPath": "<kswiftk-jvm>/iterable-identity.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableFilterNotNullTo.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-filter-not-null-to-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {

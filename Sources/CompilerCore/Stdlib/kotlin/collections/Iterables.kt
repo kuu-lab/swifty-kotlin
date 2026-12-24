@@ -809,15 +809,6 @@ public fun <T : Any> Iterable<T?>.filterNotNull(): List<T> {
     return result
 }
 
-public fun <C : MutableCollection<in T>, T : Any> Iterable<T?>.filterNotNullTo(
-    destination: C
-): C {
-    for (element in this) {
-        if (element != null) destination.add(element)
-    }
-    return destination
-}
-
 public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterNotTo(
     destination: C,
     predicate: (T) -> Boolean
