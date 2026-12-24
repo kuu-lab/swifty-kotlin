@@ -390,14 +390,10 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
-        "m16SAMDefaultTokensAndReferenceEquality",
         "genericClassesAndFunctionsExecute",
-        "exceptionsCatchFinallyAndEscapingControlFlow",
         "genericInterfaceBridgesAndBounds",
-        "finallyLexicalScopesOverridesAndPendingConstructors",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "samConstructorsConversionsGenericsAndDefaultMethods",
     ]
 
     @Test

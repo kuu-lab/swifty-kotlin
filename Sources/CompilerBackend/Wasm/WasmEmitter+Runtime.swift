@@ -93,7 +93,7 @@ enum WasmRuntimeHelpers {
         "kk_op_safe_cast",
         "kk_array_tag_type",
         "__kk_string_literal_from_utf8",
-        "__kk_string_copy_into_chararray", "__kk_chararray_range_to_string", "kk_chararray_concatToString",
+        "__kk_string_copy_into_chararray", "__kk_chararray_range_to_string", "__kk_chararray_concatToString",
         "__kk_println_raw",
         "__kk_print_raw",
         "__kk_printStderr",
@@ -510,6 +510,7 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
@@ -792,7 +793,7 @@ enum WasmRuntimeHelpers {
         case "__kk_chararray_range_to_string":
             extraLocals = 8
             emitCharArrayRangeToStringBody(&code, ctx: ctx)
-        case "kk_chararray_concatToString":
+        case "__kk_chararray_concatToString":
             extraLocals = 0
             code.localGet(0)
             code.op(WasmOpcode.i64Eqz)
@@ -1724,6 +1725,14 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
             emitHelperCall(&code, ctx: ctx, "kk_function_invoke_0", 1)
             code.localSet(argumentCount)
+            // Failed initializers are retried on the next read. Preserve the
+            // thrown channel and leave both cache fields unchanged.
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitStoreAt(&code, baseLocal: 0, byteOffset: 40, valueLocal: argumentCount)
             emitStoreAtConst(&code, baseLocal: 0, byteOffset: 48, value: 1)
             code.end()
@@ -2253,6 +2262,12 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f64ConvertI32S)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "kk_primitive_identity":
+            // Native ABI is a raw Int identity. Preserve the complete
+            // carrier bits, including signed/unsigned and floating payloads,
+            // for callable-reference adapters that still use this bridge.
+            extraLocals = 0
+            code.localGet(0)
         case "kk_char_toDouble":
             // Native bridge converts the raw UTF-16 code unit to Double.
             // Keep the i64 bit-pattern ABI rather than returning an integer.
@@ -2477,7 +2492,7 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_string_capitalize", "__kk_wasm_string_decapitalize":
             extraLocals = 6
             emitStringCapitalizeBody(&code, ctx: ctx, argumentCount: argumentCount,
-                                     upper: name.hasSuffix("capitalize"))
+                                     upper: name == "__kk_wasm_string_capitalize")
         case "kk_char_code":
             extraLocals = 0
             code.localGet(0)
@@ -2501,17 +2516,18 @@ enum WasmRuntimeHelpers {
         case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
             extraLocals = 0
             emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
-        case "__kk_wasm_char_upper", "__kk_wasm_char_lower",
-             "__kk_char_uppercase_code", "__kk_char_lowercase_code",
-             "__kk_char_titlecase_code":
+        case "__kk_wasm_char_upper", "__kk_char_uppercase_code", "__kk_char_titlecase_code":
             extraLocals = 0
-            emitCharCaseBody(&code, upper: !name.contains("lowercase"))
-        case "__kk_wasm_char_upper_str", "__kk_wasm_char_lower_str",
-             "__kk_char_uppercase_string", "__kk_char_lowercase_string",
-             "__kk_char_titlecase_string":
+            emitCharCaseBody(&code, upper: true)
+        case "__kk_wasm_char_lower", "__kk_char_lowercase_code":
+            extraLocals = 0
+            emitCharCaseBody(&code, upper: false)
+        case "__kk_wasm_char_upper_str", "__kk_char_uppercase_string", "__kk_char_titlecase_string":
             extraLocals = 5
-            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount,
-                                     upper: !name.contains("lowercase"))
+            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: true)
+        case "__kk_wasm_char_lower_str", "__kk_char_lowercase_string":
+            extraLocals = 5
+            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: false)
         case "__kk_wasm_string_is_empty", "__kk_wasm_string_is_not_empty":
             extraLocals = 3
             emitStringIsEmptyOrBlankBody(&code, ctx: ctx, blank: false,

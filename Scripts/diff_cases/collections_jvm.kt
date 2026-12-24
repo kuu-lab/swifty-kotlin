@@ -1395,6 +1395,59 @@ private fun case_list_transforms() {
     println(list.distinct())
 }
 
+private fun copyStringArrayForJvmParity(a: Array<String>): Array<String> = a.copyOf()
+
+private fun caseReceiverOnlyArrayCopies() {
+    val a = arrayOf("x", "y")
+    val b = copyStringArrayForJvmParity(a)
+    b[0] = "q"
+    println(a[0])
+    println(b[0])
+    println(b.size)
+    println(b.javaClass.name)
+    println(intArrayOf().copyOf().size)
+    val bytes = byteArrayOf(1, 2)
+    val bc = bytes.copyOf()
+    bc[0] = 9
+    println(bytes[0])
+    println(bc[0])
+    val shorts = shortArrayOf(3, 4)
+    val sc = shorts.copyOf()
+    sc[0] = 9
+    println(shorts[0])
+    println(sc[0])
+    val ints = intArrayOf(5, 6)
+    val ic = ints.copyOf()
+    ic[0] = 9
+    println(ints[0])
+    println(ic[0])
+    val longs = longArrayOf(7L, 8L)
+    val lc = longs.copyOf()
+    lc[0] = 9L
+    println(longs[0])
+    println(lc[0])
+    val floats = floatArrayOf(1.5f, 2.5f)
+    val fc = floats.copyOf()
+    fc[0] = 9.5f
+    println(floats[0])
+    println(fc[0])
+    val doubles = doubleArrayOf(3.5, 4.5)
+    val dc = doubles.copyOf()
+    dc[0] = 9.5
+    println(doubles[0])
+    println(dc[0])
+    val chars = charArrayOf('x', 'y')
+    val cc = chars.copyOf()
+    cc[0] = 'q'
+    println(chars[0])
+    println(cc[0])
+    val bools = booleanArrayOf(false, true)
+    val boc = bools.copyOf()
+    boc[0] = true
+    println(bools[0])
+    println(boc[0])
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 private fun case_array_getter_references() {
     val bytes = ByteArray::indices
@@ -1509,6 +1562,56 @@ private fun case_unzip_array_iterable_sequence() {
     val separated = sequence.unzip()
     println(visits)
     println(separated)
+}
+
+private fun caseSizedArrayCopies() {
+    val words = arrayOf("alpha", "beta")
+    val grown: Array<String?> = words.copyOf(newSize = 3)
+    grown[0] = "changed"
+    println(words[0])
+    println(grown[0])
+    println(grown[1])
+    println(grown[2])
+    println(grown.javaClass.name)
+    println(words.copyOf(1)[0])
+    println(words.copyOf(0).size)
+    val bytes = byteArrayOf(127, 3)
+    val bc = bytes.copyOf(3)
+    bc[0] = -1
+    println(bytes[0])
+    println(bc[0])
+    println(bc[2])
+    val shorts = shortArrayOf(-32768, 4)
+    println(shorts.copyOf(1)[0])
+    println(shorts.copyOf(3)[2])
+    val ints = intArrayOf(Int.MIN_VALUE, 5)
+    println(ints.copyOf(1)[0])
+    println(ints.copyOf(3)[2])
+    val longs = longArrayOf(Long.MAX_VALUE, 6L)
+    println(longs.copyOf(1)[0])
+    println(longs.copyOf(3)[2])
+    val floats = floatArrayOf(1.5f, 7.5f)
+    println(floats.copyOf(1)[0])
+    println(floats.copyOf(3)[2])
+    val doubles = doubleArrayOf(2.5, 8.5)
+    println(doubles.copyOf(1)[0])
+    println(doubles.copyOf(3)[2])
+    val chars = charArrayOf('z', 'q')
+    println(chars.copyOf(1)[0])
+    println(chars.copyOf(3)[2].code)
+    val bools = booleanArrayOf(true, true)
+    println(bools.copyOf(1)[0])
+    println(bools.copyOf(3)[2])
+    try {
+        words.copyOf(-1)
+    } catch (e: NegativeArraySizeException) {
+        println("generic-negative")
+    }
+    try {
+        ints.copyOf(-1)
+    } catch (e: NegativeArraySizeException) {
+        println("primitive-negative")
+    }
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -2488,6 +2591,39 @@ fun caseUnsignedArrayScalarCount() {
 }
 fun <T> unsignedArrayScalarCount(values: Collection<T>): Int = values.count()
 
+@OptIn(ExperimentalUnsignedTypes::class)
+fun caseUnsignedArrayCollectionEmptiness() {
+    println(ubyteArrayOf(0u).isNotEmpty())
+    println(ushortArrayOf().isNotEmpty())
+    println(uintArrayOf(4294967295u).isNotEmpty())
+    println(ulongArrayOf().isNotEmpty())
+    println(ubyteArrayOf().isEmpty())
+    println(ushortArrayOf(65535u).isEmpty())
+    println(uintArrayOf().isEmpty())
+    println(ulongArrayOf(18446744073709551615uL).isEmpty())
+    val missing: UIntArray? = null
+    val present: UIntArray? = uintArrayOf(1u)
+    println(missing?.isNotEmpty())
+    println(present?.isNotEmpty())
+    println(listOf(1,2).isNotEmpty())
+    println(emptySet<Int>().isNotEmpty())
+    val coll: Collection<Int> = listOf(7)
+    println(coll.isNotEmpty())
+    println(genericCollectionNonEmpty(setOf(1,2)))
+    println(genericCollectionNonEmpty(emptyList<Int>()))
+    println(genericCollectionNonEmpty(uintArrayOf(0u)))
+    println(ObservedEmptinessCollection(false).isNotEmpty())
+    println(ObservedEmptinessCollection(true).isNotEmpty())
+}
+fun <T> genericCollectionNonEmpty(values: Collection<T>): Boolean = values.isNotEmpty()
+class ObservedEmptinessCollection(private val empty: Boolean) : Collection<Int> {
+    override val size: Int get() = if (empty) 0 else 1
+    override fun isEmpty(): Boolean { println("isEmpty"); return empty }
+    override fun contains(element: Int): Boolean = !empty && element == 1
+    override fun containsAll(elements: Collection<Int>): Boolean = false
+    override fun iterator(): Iterator<Int> = throw IllegalStateException("iterator must not run")
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -2586,6 +2722,8 @@ fun main() {
     caseArrayRightReductions()
     println("[primitive_array_reductions]")
     casePrimitiveArrayReductions()
+    println("[unsigned_receiver_only_array_copies]")
+    caseUnsignedReceiverOnlyArrayCopies()
     println("[list_drop_last_while]")
     case_list_drop_last_while()
     println("[signed_array_predicate_endpoints]")
@@ -2682,6 +2820,8 @@ fun main() {
     case_list_transforms()
     println("[array_getter_references]")
     case_array_getter_references()
+    println("[receiver_only_array_copies]")
+    caseReceiverOnlyArrayCopies()
     println("[list_unbound_property_reference]")
     case_list_unbound_property_reference()
     println("[map_sequence_view]")
@@ -2696,6 +2836,8 @@ fun main() {
     case_shared_map_or_empty()
     println("[primitive_array_scalar_quantifiers]")
     casePrimitiveArrayScalarQuantifiers()
+    println("[sized_array_copies]")
+    caseSizedArrayCopies()
     println("[primitive_array_count]")
     casePrimitiveArrayCount()
     println("[collection_scalar_count]")
@@ -2706,8 +2848,39 @@ fun main() {
     caseUnsignedArrayCollectionEdges()
     println("[unsigned_array_scalar_count]")
     caseUnsignedArrayScalarCount()
+    println("[unsigned_array_collection_emptiness]")
+    caseUnsignedArrayCollectionEmptiness()
     println("[list_zip]")
     case_list_zip()
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedReceiverOnlyArrayCopies() {
+    val bytes = ubyteArrayOf(UByte.MAX_VALUE, 1u)
+    val bc = bytes.copyOf()
+    bc[0] = 2u
+    println(bytes[0])
+    println(bc[0])
+    println(bc[1])
+    val shorts = ushortArrayOf(UShort.MAX_VALUE, 3u)
+    val sc = shorts.copyOf()
+    sc[0] = 4u
+    println(shorts[0])
+    println(sc[0])
+    println(sc[1])
+    val ints = uintArrayOf(UInt.MAX_VALUE, 5u)
+    val ic = ints.copyOf()
+    ic[0] = 6u
+    println(ints[0])
+    println(ic[0])
+    println(ic[1])
+    val longs = ulongArrayOf(ULong.MAX_VALUE, 7uL)
+    val lc = longs.copyOf()
+    lc[0] = 8uL
+    println(longs[0])
+    println(lc[0])
+    println(lc[1])
+    println(uintArrayOf().copyOf().size)
 }
 
 private fun primitiveReduceNonLocal(values: IntArray): String {

@@ -483,28 +483,22 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias RawStringLineEndings = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt8>?
-    ) -> Int
-
-    private static let rawStringLineEndingsEntry = featureSymbol(
-        "kswiftk_lean_parser_normalize_raw_string_line_endings", as: RawStringLineEndings.self
-    )
-
     static func normalizeRawStringLineEndings(_ value: String) -> String {
         guard value.utf8.contains(0x0D) else { return value }
-        guard let normalize = rawStringLineEndingsEntry else {
+        let bytes = Array(value.utf8)
+        guard let result = runScan(RawStringLineEndingsInput(bytes: bytes)) else {
             preconditionFailure("Lean raw string line ending normalization is unavailable")
         }
-        var text = value
-        return text.withUTF8 { input in
-            let normalized = [UInt8](unsafeUninitializedCapacity: input.count) { output, initializedCount in
-                let written = normalize(input.baseAddress, input.count, output.baseAddress)
-                precondition((0 ... output.count).contains(written), "Lean returned an invalid normalized byte count")
-                initializedCount = written
-            }
-            return String(decoding: normalized, as: UTF8.self)
+        guard let count = Int(exactly: result.byteCount),
+              count <= bytes.count,
+              result.packedBytes.count == (count + 7) / 8
+        else {
+            preconditionFailure("Lean returned an invalid normalized byte count")
         }
+        let normalized = (0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
+        }
+        return String(decoding: normalized, as: UTF8.self)
     }
 }
 
@@ -1181,13 +1175,9 @@ extension LeanParser {
         UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,
         UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>
     ) -> Int32
-    private typealias SourceColumn = @convention(c) (UnsafePointer<UInt8>?, Int, Int, UInt8) -> Int
 
     private static let sourceWindowEntry = featureSymbol(
         "kswiftk_lean_source_window", as: SourceWindow.self
-    )
-    private static let sourceColumnEntry = featureSymbol(
-        "kswiftk_lean_source_column", as: SourceColumn.self
     )
 
     static func sourceLineStarts(_ contents: Data) -> [Int] {
@@ -1215,15 +1205,13 @@ extension LeanParser {
     }
 
     static func sourceColumn(_ text: String, utf16Character: Int? = nil) -> Int {
-        guard let sourceColumn = sourceColumnEntry else { preconditionFailure("Lean source positions are unavailable") }
-        var text = text
-        return text.withUTF8 { bytes in
-            let result = sourceColumn(
-                bytes.baseAddress, bytes.count, utf16Character ?? 0, utf16Character == nil ? 0 : 1
-            )
-            precondition(result >= 0, "Lean could not convert the source column")
-            return result
+        guard let result = runScan(SourceColumnFFIInput(
+            bytes: Array(text.utf8), character: UInt64(bitPattern: Int64(utf16Character ?? 0)),
+            toUTF8: utf16Character != nil
+        )), result.valid, let column = Int(exactly: result.column) else {
+            preconditionFailure("Lean could not convert the source column")
         }
+        return column
     }
 }
 

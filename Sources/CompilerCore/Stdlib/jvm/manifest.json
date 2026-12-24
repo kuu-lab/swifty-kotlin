@@ -61,6 +61,13 @@
   ],
   "declarations": [
     {
+      "path": "kotlin/concurrent/atomics/MemoryOrder.kt",
+      "virtualPath": "<kswiftk-jvm>/kswiftk-memory-order.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "consumerIdentifiers": ["MemoryOrder"]
+    },
+    {
       "path": "declarations/Random.kt",
       "virtualPath": "<kswiftk-jvm>/random.kt",
       "excludeFromStdlibBuild": true,
@@ -1042,6 +1049,13 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/collections/CollectionEmptiness.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-emptiness.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "commonSource": true
+    },
+    {
       "path": "kotlin/collections/CollectionCount.kt",
       "virtualPath": "<kswiftk-jvm>/collection-count.kt",
       "excludeFromStdlibBuild": true,
@@ -1211,6 +1225,12 @@
       "path": "declarations/Deque.kt",
       "virtualPath": "<kswiftk-jvm>/m20-deque-runtime.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "declarations/UnsignedArrayCopies.kt",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-copies.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt"
     },
     {
       "path": "kotlin/collections/ArrayEmptyQuantifiers.kt",
@@ -1896,6 +1916,13 @@
       "path": "declarations/Function.kt",
       "virtualPath": "<kswiftk-jvm>/function-root.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/concurrent/LockHandle.kt",
+      "virtualPath": "<kswiftk-jvm>/kswiftk-lock-handle.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "consumerIdentifiers": ["Lock"]
     }
   ],
   "runtimeClassAliases": {
