@@ -1,6 +1,46 @@
+import kotlin.reflect.KCallable
+import kotlin.reflect.KFunction
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
+
+private class ScopePropertyProbeA {
+    fun test(): Boolean {
+        val foo: String.() -> Boolean = { false }
+        fun String.foo(): Boolean = true
+        return with("2") { foo() }
+    }
+}
+
+private fun ScopePropertyProbereceiverMismatchKeepsExtension(): Boolean {
+    val foo: Int.() -> Boolean = { false }
+    fun String.foo(): Boolean = true
+    return with("2") { foo() }
+}
+
+private fun caseScopeLocalReceiverPropertyPrecedesSameNamedExtension() {
+    println(ScopePropertyProbeA().test())
+    println(ScopePropertyProbereceiverMismatchKeepsExtension())
+}
+
+private class ScopePropertyProbeOuter(val seed: Int) { val apply: () -> Int = { 7 } }
+private class ScopePropertyProbeScope { val apply: () -> Int = { 42 } }
+private fun ScopePropertyProbeOuter.apply(block: ScopePropertyProbeOuter.() -> Unit): ScopePropertyProbeOuter = this
+private fun caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension() {
+    with(ScopePropertyProbeOuter(9)) { println(apply()) }
+    with(ScopePropertyProbeScope()) { println(apply()) }
+    with(ScopePropertyProbeOuter(9)) { println(apply { }.seed) }
+}
+
+private fun caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox() {
+    var count = 5
+    val unrelated: () -> Int = { count }
+    fun local() {
+        println(unrelated())
+    }
+    count = 10
+    local()
+}
 
 private class ClosureSubject(val name: String)
 
@@ -1159,7 +1199,7 @@ val Holder.action: String.() -> Int
     get() = { seed + length }
 val Holder.runCallback: ((Int) -> Int) -> Int
     get() = { transform -> transform(seed) }
-class Box<T>(val value: T) {
+class MigratedDirectExtensionBox<T>(val value: T) {
     val String.read: () -> T get() = { value }
     fun readValue(): T = "".read()
 }
@@ -1180,11 +1220,11 @@ open class Base {
 class Derived : Base() {
     override val Int.callback: () -> Int get() = { this + 20 }
 }
-interface Provider {
+interface MigratedDirectExtensionProvider {
     val Int.callback: () -> Int
     fun use(): Int = 2.callback()
 }
-class Concrete : Provider {
+class Concrete : MigratedDirectExtensionProvider {
     override val Int.callback: () -> Int get() = { this + 20 }
 }
 fun doubled(value: Int): Int = value * 2
@@ -1201,8 +1241,8 @@ private fun caseMigratedDirectExtensionCallback() {
     println(holder.action("abc"))
     println(holder.runCallback { it * 2 })
     println(holder.runCallback(::doubled))
-    println(Box("typed").readValue())
-    println(Box(42).readValue())
+    println(MigratedDirectExtensionBox("typed").readValue())
+    println(MigratedDirectExtensionBox(42).readValue())
     println(Member().callback())
     println(Method().callback())
     println(Overloaded().callback())
@@ -1295,7 +1335,96 @@ private fun caseMigratedGenericExtensionCallback() {
     println(DelayedProvider("captured").later(Box(1))())
 }
 
+class MigratedScopePriorityAnyH
+val MigratedScopePriorityAnyH.apply: (Any) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityAny() { println(MigratedScopePriorityAnyH().apply {}) }
+
+fun interface MigratedScopePrioritySamAction { fun run() }
+class MigratedScopePrioritySamH
+val MigratedScopePrioritySamH.apply: (MigratedScopePrioritySamAction) -> Int get() = { 42 }
+private fun caseMigratedScopePrioritySam() { println(MigratedScopePrioritySamH().apply {}) }
+
+class MigratedScopePriorityNominalFunctionH
+val MigratedScopePriorityNominalFunctionH.apply: (Function0<Unit>) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityNominalFunction() { println(MigratedScopePriorityNominalFunctionH().apply {}) }
+
+class MigratedScopePriorityFunctionSupertypeH
+val MigratedScopePriorityFunctionSupertypeH.apply: (Function<Unit>) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityFunctionSupertype() { println(MigratedScopePriorityFunctionSupertypeH().apply {}) }
+
+class MigratedScopePriorityFunctionReferenceSupertypeH
+fun migratedScopePriorityFunctionReferenceSupertypeConsume(h: MigratedScopePriorityFunctionReferenceSupertypeH) { println(7) }
+val MigratedScopePriorityFunctionReferenceSupertypeH.let: (KFunction<Unit>) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityFunctionReferenceSupertype() { println(MigratedScopePriorityFunctionReferenceSupertypeH().let(::migratedScopePriorityFunctionReferenceSupertypeConsume)) }
+
+class MigratedScopePriorityCallableReferenceSupertypeH
+fun migratedScopePriorityCallableReferenceSupertypeConsume(h: MigratedScopePriorityCallableReferenceSupertypeH) { println(7) }
+val MigratedScopePriorityCallableReferenceSupertypeH.let: (KCallable<Unit>) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityCallableReferenceSupertype() { println(MigratedScopePriorityCallableReferenceSupertypeH().let(::migratedScopePriorityCallableReferenceSupertypeConsume)) }
+
+class MigratedScopePriorityCallableReferenceH
+fun migratedScopePriorityCallableReferenceConsume(h: MigratedScopePriorityCallableReferenceH) { println(7) }
+val MigratedScopePriorityCallableReferenceH.let: (() -> Unit) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityCallableReference() { MigratedScopePriorityCallableReferenceH().let(::migratedScopePriorityCallableReferenceConsume) }
+
+class MigratedScopePriorityBoundReferenceH
+class MigratedScopePriorityBoundReferenceConsumer { fun migratedScopePriorityBoundReferenceConsume(h: MigratedScopePriorityBoundReferenceH) { println(7) } }
+val MigratedScopePriorityBoundReferenceH.let: (() -> Unit) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityBoundReference() { val consumer = MigratedScopePriorityBoundReferenceConsumer(); MigratedScopePriorityBoundReferenceH().let(consumer::migratedScopePriorityBoundReferenceConsume) }
+
+class MigratedScopePriorityUnboundReferenceH { fun migratedScopePriorityUnboundReferenceConsume() { println(7) } }
+val MigratedScopePriorityUnboundReferenceH.let: (() -> Unit) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityUnboundReference() { MigratedScopePriorityUnboundReferenceH().let(MigratedScopePriorityUnboundReferenceH::migratedScopePriorityUnboundReferenceConsume) }
+
+class MigratedScopePriorityMemberLocalH { val apply: (MigratedScopePriorityMemberLocalH.() -> Unit) -> Int get() = { 42 } }
+private fun caseMigratedScopePriorityMemberLocal() {
+    fun MigratedScopePriorityMemberLocalH.apply(block: MigratedScopePriorityMemberLocalH.() -> Unit): Int = 99
+    println(MigratedScopePriorityMemberLocalH().apply {})
+}
+
+class MigratedScopePriorityExplicitTypeArgumentsH(val seed: Int) { val apply: (MigratedScopePriorityExplicitTypeArgumentsH.() -> Unit) -> Int get() = { 42 } }
+private fun caseMigratedScopePriorityExplicitTypeArguments() { println(MigratedScopePriorityExplicitTypeArgumentsH(8).apply<MigratedScopePriorityExplicitTypeArgumentsH> {}.seed) }
+
+class MigratedScopePriorityDirectReceiverH(val seed: Int)
+val MigratedScopePriorityDirectReceiverH.apply: (MigratedScopePriorityDirectReceiverH.() -> Unit) -> Int get() = { block ->
+    val action: MigratedScopePriorityDirectReceiverH.() -> Unit = { println(seed) }
+    action()
+    42
+}
+private fun caseMigratedScopePriorityDirectReceiver() { println(MigratedScopePriorityDirectReceiverH(8).apply {}) }
+
+class MigratedScopePriorityPrivateImplicitH(val seed: Int)
+class MigratedScopePriorityPrivateImplicitScope { private val apply: MigratedScopePriorityPrivateImplicitH.(MigratedScopePriorityPrivateImplicitH.() -> Unit) -> Int = { 42 } }
+private fun caseMigratedScopePriorityPrivateImplicit() { with(MigratedScopePriorityPrivateImplicitScope()) { println(MigratedScopePriorityPrivateImplicitH(8).apply {}.seed) } }
+
+
 fun main() {
+    println("[scopePriority_any]")
+    caseMigratedScopePriorityAny()
+    println("[scopePriority_sam]")
+    caseMigratedScopePrioritySam()
+    println("[scopePriority_nominalFunction]")
+    caseMigratedScopePriorityNominalFunction()
+    println("[scopePriority_functionSupertype]")
+    caseMigratedScopePriorityFunctionSupertype()
+    println("[scopePriority_functionReferenceSupertype]")
+    caseMigratedScopePriorityFunctionReferenceSupertype()
+    println("[scopePriority_callableReferenceSupertype]")
+    caseMigratedScopePriorityCallableReferenceSupertype()
+    println("[scopePriority_callableReference]")
+    caseMigratedScopePriorityCallableReference()
+    println("[scopePriority_boundReference]")
+    caseMigratedScopePriorityBoundReference()
+    println("[scopePriority_unboundReference]")
+    caseMigratedScopePriorityUnboundReference()
+    println("[scopePriority_memberLocal]")
+    caseMigratedScopePriorityMemberLocal()
+    println("[scopePriority_explicitTypeArguments]")
+    caseMigratedScopePriorityExplicitTypeArguments()
+    println("[scopePriority_directReceiver]")
+    caseMigratedScopePriorityDirectReceiver()
+    println("[scopePriority_privateImplicit]")
+    caseMigratedScopePriorityPrivateImplicit()
     println("[migrated_direct_extension_callback]")
     caseMigratedDirectExtensionCallback()
 
@@ -1315,6 +1444,12 @@ fun main() {
     println("[nominalOperator_interfaceExtension]")
     caseMigratedNominalOperatorInterfaceExtension()
 
+    println("[local_receiver_property_precedes_extension]")
+    caseScopeLocalReceiverPropertyPrecedesSameNamedExtension()
+    println("[implicit_receiver_callable_property_precedes_extension]")
+    caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension()
+    println("[local_function_captures_boxed_function_value]")
+    caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox()
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
     println("[outer_lambda_returns_preserve_destination_and_cleanup]")
