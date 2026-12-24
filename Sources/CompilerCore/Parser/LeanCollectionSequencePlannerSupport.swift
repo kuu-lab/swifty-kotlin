@@ -43,7 +43,7 @@ enum LeanDestinationHOFBoundPlanner {
         case mapIndexedTo = 5
         case mapIndexedNotNullTo = 6
         case flatMapIndexedTo = 7
-        case associateTo = 8
+        // Opcode 8 was the removed associateTo fallback.
         case filterIndexedTo = 9
         case mapKeysTo = 10
         case mapValuesTo = 11
@@ -58,7 +58,6 @@ enum LeanDestinationHOFBoundPlanner {
             case "mapIndexedTo": self = .mapIndexedTo
             case "mapIndexedNotNullTo": self = .mapIndexedNotNullTo
             case "flatMapIndexedTo": self = .flatMapIndexedTo
-            case "associateTo": self = .associateTo
             case "filterIndexedTo": self = .filterIndexedTo
             case "mapKeysTo": self = .mapKeysTo
             case "mapValuesTo": self = .mapValuesTo
