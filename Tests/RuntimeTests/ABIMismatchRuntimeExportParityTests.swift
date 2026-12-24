@@ -568,6 +568,25 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testComparatorHandleAccessDoesNotExecuteThrowingComparisons() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_sorted_set_comparator", "__kk_sorted_map_comparator", "__kk_string_case_insensitive_order"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        for checkedName in ["__kk_sorted_set_first", "__kk_sorted_map_first_key"] {
+            let checked = try #require(RuntimeABISpec.byName[checkedName])
+            #expect(checked.isThrowing)
+            let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+        }
+    }
+
+    @Test
     func testSpecOnlyRuntimeABINamesAreExplicitlyAllowed() throws {
         let exportedNames = Set(try runtimeExportedABIs().map { $0.name })
         let specNames = Set(RuntimeABISpec.allFunctions.map { $0.name })
