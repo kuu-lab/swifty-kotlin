@@ -105,15 +105,24 @@ extension CallTypeChecker {
         // treating only zero-parameter declarations as applicable.
         func nullableExtensionAcceptsCall(_ candidate: SymbolID) -> Bool {
             guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType,
-                  request.sema.types.nullability(of: declaredReceiver) == .nullable
+                  let declaredReceiver = signature.receiverType
             else {
                 return false
             }
-            guard extensionCandidateMatchesCallShape(
-                candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
-            ) else { return false }
-            if request.sema.types.isSubtype(receiverType, declaredReceiver) {
+            let explicitlyNullable = request.sema.types.nullability(of: declaredReceiver) == .nullable
+            // A bare T may also infer a nullable argument when its bounds
+            // allow it. Do not relax nullability for nonnullable nominal types.
+            let isTypeParameter = if case .typeParam = request.sema.types.kind(of: declaredReceiver) {
+                true
+            } else {
+                false
+            }
+            guard explicitlyNullable || isTypeParameter,
+                  extensionCandidateMatchesCallShape(
+                      candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
+                  )
+            else { return false }
+            if explicitlyNullable, request.sema.types.isSubtype(receiverType, declaredReceiver) {
                 return true
             }
             // A generic receiver such as T? or List<T>? needs a substitution
