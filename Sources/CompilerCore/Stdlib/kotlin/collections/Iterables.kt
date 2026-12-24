@@ -1081,26 +1081,6 @@ public inline fun <T, R : Any> Iterable<T>.firstNotNullOf(transform: (T) -> R?):
     throw NoSuchElementException("No element of the collection was transformed to a non-null value.")
 }
 
-@Suppress("UNCHECKED_CAST")
-public fun <T : Any> Iterable<T?>.requireNoNulls(): Iterable<T> {
-    for (element in this) {
-        if (element == null) {
-            throw IllegalArgumentException("null element found in $this.")
-        }
-    }
-    return this as Iterable<T>
-}
-
-@Suppress("UNCHECKED_CAST")
-public fun <T : Any> List<T?>.requireNoNulls(): List<T> {
-    for (element in this) {
-        if (element == null) {
-            throw IllegalArgumentException("null element found in $this.")
-        }
-    }
-    return this as List<T>
-}
-
 // Kotlin 2.3.10 models joinTo's transform as a nullable function with a null
 // default. The current compiler cannot lower nullable function-typed
 // parameters, so the source-backed surface keeps the no-transform and
