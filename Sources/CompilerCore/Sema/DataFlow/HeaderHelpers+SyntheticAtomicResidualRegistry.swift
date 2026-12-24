@@ -187,13 +187,6 @@ extension DataFlowSemaPhase {
             externalLinkPrefix: "__kk_atomic_ref",
             includeValueProperty: false
         )
-        registerAtomicNativePtrSurface(
-            packageFQName: atomicsPkg,
-            packageSymbol: symbols.lookup(fqName: atomicsPkg),
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
 
         // java.util.concurrent.atomic.* is a live compatibility surface
         // backed by the same boxes as the kotlin.concurrent atomics.
