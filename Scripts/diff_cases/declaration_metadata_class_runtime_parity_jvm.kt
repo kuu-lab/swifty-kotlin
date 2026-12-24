@@ -6,6 +6,7 @@ import kotlin.OverloadResolutionByLambdaReturnType
 import kotlin.experimental.ExperimentalTypeInference
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
+import kotlin.reflect.KProperty
 import kotlin.uuid.ExperimentalUuidApi
 
 private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) {
@@ -185,6 +186,23 @@ private fun caseSealedSubclasses() {
     println(nullable?.sealedSubclasses == null)
 }
 
+class OwnedDelegateValue(private var stored: Int) {
+    operator fun getValue(owner: Any?, property: KProperty<*>): Int { println(property.name); return stored }
+    operator fun setValue(owner: Any?, property: KProperty<*>, value: Int) { println(property.name); stored = value }
+}
+class OwnedDelegateProvider {
+    operator fun provideDelegate(owner: Any?, property: KProperty<*>): OwnedDelegateValue { println(property.name); return OwnedDelegateValue(10) }
+}
+var top: Int by OwnedDelegateValue(1)
+class OwnedDelegateBox { var number: Int by OwnedDelegateProvider() }
+private fun caseOwnedM10DelegatedPropertiesAndProvideDelegate() {
+    println(top); top = 2; println(top)
+    val box = OwnedDelegateBox(); println(box.number); box.number += 5; println(box.number)
+    var local: Int by OwnedDelegateValue(3)
+    val change = { local += 4; local }
+    println(change()); println(change())
+}
+
 fun main() {
     println("[annotated_function_parameters]")
     caseAnnotatedFunctionParameters()
@@ -204,4 +222,6 @@ fun main() {
     caseExperimentalUuidAnnotation()
     println("[sealed_subclasses]")
     caseSealedSubclasses()
+    println("[owned_m10_delegated_properties_and_provide_delegate]")
+    caseOwnedM10DelegatedPropertiesAndProvideDelegate()
 }

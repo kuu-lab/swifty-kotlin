@@ -1,7 +1,5 @@
 package kotlin.sequences
 
-import kotlin.contracts.InvocationKind
-import kotlin.contracts.contract
 import kotlin.jvm.internal.__jvmMinDouble
 import kotlin.jvm.internal.__jvmMaxDouble
 import kotlin.jvm.internal.__jvmMinFloat
@@ -54,63 +52,8 @@ public fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequenc
 public fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence(seedFunction, nextFunction)
 public fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = GeneratorSequence(nextFunction, { nextFunction() }).constrainOnce()
 
-public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> = this.plus(sequenceOf(element))
-public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> = this.plus(elements.asSequence())
-public operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> = this.plus(elements.asSequence())
-public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
-    val first = this
-    return object: Sequence<T> {
-        override fun iterator(): Iterator<T> = object: Iterator<T> {
-            var iterator = first.iterator()
-            var consumedFirst = false
-            override fun hasNext(): Boolean {
-                if (!consumedFirst && !iterator.hasNext()) {
-                    iterator = elements.iterator()
-                    consumedFirst = true
-                }
-                return iterator.hasNext()
-            }
-            override fun next(): T {
-                if (!hasNext()) throw NoSuchElementException()
-                return iterator.next()
-            }
-        }
-    }
-}
 
-public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
-    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
-    if (index < 0) return defaultValue(index)
-    val iterator = iterator()
-    var count = 0
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (index == count++) return element
-    }
-    return defaultValue(index)
-}
-public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int {
-    var index = 0
-    for (item in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        if (element == item) return index
-        index++
-    }
-    return -1
-}
 
-public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
-    var lastIndex = -1
-    var index = 0
-    for (item in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        if (element == item) lastIndex = index
-        index++
-    }
-    return lastIndex
-}
-
-public fun <T> Sequence<T>.joinToString(separator: CharSequence = ", ", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "...", transform: ((T) -> CharSequence)? = null): String = this.asIterable().joinToString(separator, prefix, postfix, limit, truncated, transform)
 public fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? {
     val iterator = this.iterator()
     if (!iterator.hasNext()) return null

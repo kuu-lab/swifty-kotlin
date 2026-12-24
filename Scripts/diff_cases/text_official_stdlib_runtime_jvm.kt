@@ -27,6 +27,63 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
+private fun casePredicateSlicesWithoutReflect() {
+    val text = "a😀b"
+    val sequence: CharSequence = StringBuilder(text)
+    val leading: (String, (Char) -> Boolean) -> String = String::takeWhile
+    val trailing: ((Char) -> Boolean) -> CharSequence = sequence::dropLastWhile
+    println(leading(text) { it != '\uD83D' })
+    println(trailing { it != '\uD83D' }.length)
+    println(text.takeLastWhile { it != '\uDE00' })
+    println(sequence.dropWhile { it != '\uDE00' }.length)
+}
+
+private fun caseFilteringWithoutReflect() {
+    val text = "a😀b"
+    val sequence: CharSequence = StringBuilder(text)
+    val filter: (String, (Char) -> Boolean) -> String = String::filter
+    val indexed: ((Int, Char) -> Boolean) -> CharSequence = sequence::filterIndexed
+    println(filter(text) { it == 'a' || it == 'b' })
+    val result = indexed { i, _ -> i == 0 || i == 3 }
+    println(result is StringBuilder)
+    println(result)
+    println(sequence.filterNot { it == 'a' || it == 'b' })
+}
+
+private class VisitedText(private val value: String) : CharSequence {
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char = value[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.subSequence(startIndex, endIndex)
+}
+
+private fun caseCharSequenceVisitingWithoutReflect() {
+    val input = VisitedText("a😀")
+    val general: CharSequence = input
+    val forEach: ((Char) -> Unit) -> Unit = general::forEach
+    val onEachIndexed: (VisitedText, (Int, Char) -> Unit) -> VisitedText = VisitedText::onEachIndexed
+    val visited = StringBuilder()
+    forEach { if (it == 'a') visited.append(it) }
+    println(visited)
+    val returned = onEachIndexed(input) { i, c -> if (c == '\uDE00') println(i) }
+    println(returned === input)
+    val kept: VisitedText = input.onEach { if (it == '\uD83D') println("high") }
+    println(kept === input)
+}
+
+private fun caseCharSequenceQuantifiersWithoutReflect() {
+    val input: CharSequence = StringBuilder("ab😀")
+    val any: (CharSequence) -> Boolean = CharSequence::any
+    val none: () -> Boolean = input::none
+    val all: (CharSequence, (Char) -> Boolean) -> Boolean = CharSequence::all
+    val count: ((Char) -> Boolean) -> Int = input::count
+    println(any(""))
+    println(none())
+    println(all(input) { it != '\uD83D' })
+    println(count { it == '\uD83D' || it == '\uDE00' })
+    println(input.any(predicate = { it == 'a' }))
+    println(input.none(predicate = { it == 'x' }))
+}
+
 private fun caseTextCallableReferencesWithoutReflect() {
     val f = String::trimIndent
     observeNoReflectText(listOf("  a", "  b").map(f))
@@ -50,6 +107,13 @@ private fun caseTextCallableReferencesWithoutReflect() {
     observeNoReflectText(upper())
     val trimChars: (String, CharArray) -> String = String::trim
     observeNoReflectText(trimChars("xxaxx", charArrayOf('x')))
+    val trimStartChars: (String, CharArray) -> String = String::trimStart
+    val sample = "xyhelloyx"
+    val trimEndChars: (CharArray) -> String = sample::trimEnd
+    val chars = charArrayOf('x', 'y')
+    observeNoReflectText(trimStartChars(sample, chars))
+    observeNoReflectText(trimEndChars(chars))
+    observeNoReflectText(trimEndChars(charArrayOf()))
     observeNoReflectText(listOf("  |x").map(String::trimMargin))
     observeNoReflectText(listOf("x").map(String::prependIndent))
     observeNoReflectText(listOf("  |x").map(String::replaceIndentByMargin))
@@ -64,7 +128,7 @@ private fun caseTextCallableReferencesWithoutReflect() {
     check(noReflectTextRows == listOf(
         "[a, b]", "[A, B]", "[a, b]", "[cba]", "[true, false]", "[false, true]",
         "[[a, b]]", "[null]", "[1]", "[98, 99]", "[98, 99]", "he",
-        "hel", "ABC", "a", "[x]", "[    x]", "[x]",
+        "hel", "ABC", "a", "helloyx", "xyhello", "xyhelloyx", "[x]", "[    x]", "[x]",
         "[12]", "  7", "a|ab", "true", "function trimIndent (Kotlin reflection is not available)"
     ))
     casePrivateJvmTextInlineBodies()
@@ -147,7 +211,26 @@ private fun caseCharSequenceMappingWithoutReflect() {
     println(unsized.mapNotNull { unsized.lengthReads })
 }
 
+private fun caseCharSequenceFlatMapWithoutReflect() {
+    val text: CharSequence = StringBuilder("ab")
+    val bound: ((Char) -> Iterable<String>) -> List<String> = text::flatMap
+    val unbound: (CharSequence, (Char) -> Iterable<Int?>) -> List<Int?> = CharSequence::flatMap
+    println(bound { c -> if (c == 'a') listOf("X", "Y") else object : Iterable<String> {
+        override fun iterator(): Iterator<String> = listOf("Z").iterator()
+    } })
+    println(unbound(text) { c -> if (c == 'a') listOf(1, null) else emptyList() })
+    println("".flatMap { listOf(it) })
+}
+
 fun main() {
+    println("[text_predicate_slices_without_reflect]")
+    casePredicateSlicesWithoutReflect()
+    println("[text_filtering_without_reflect]")
+    caseFilteringWithoutReflect()
+    println("[char_sequence_visiting_without_reflect]")
+    caseCharSequenceVisitingWithoutReflect()
+    println("[char_sequence_quantifiers_without_reflect]")
+    caseCharSequenceQuantifiersWithoutReflect()
     println("[text_callable_references_without_reflect]")
     caseTextCallableReferencesWithoutReflect()
     println("[char_sequence_predicate_search_without_reflect]")
@@ -158,4 +241,6 @@ fun main() {
     caseCharSequenceFoldsAndReductionsWithoutReflect()
     println("[char_sequence_mapping_without_reflect]")
     caseCharSequenceMappingWithoutReflect()
+    println("[char_sequence_flat_map_without_reflect]")
+    caseCharSequenceFlatMapWithoutReflect()
 }
