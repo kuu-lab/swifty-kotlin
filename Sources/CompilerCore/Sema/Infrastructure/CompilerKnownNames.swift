@@ -1957,7 +1957,6 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "first",
-            "single",
             "flatMapConcat",
             "flatMapMerge",
         ].map { interner.intern($0) })
@@ -1966,7 +1965,6 @@ package struct KnownCompilerNames {
             "filter",
             "take",
             "collect",
-            "single",
         ].map { interner.intern($0) })
         use = interner.intern("use")
         usePinned = interner.intern("usePinned")

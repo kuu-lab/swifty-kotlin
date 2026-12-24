@@ -588,12 +588,7 @@ extension CallTypeChecker {
         }
         if !isClassNameReceiver, isFlowReceiver {
             if request.knownNames.flowChainMemberNames.contains(request.calleeName) {
-                let acceptsArity = request.calleeName == request.knownNames.single ? request.args.isEmpty : request.args.count == 1
-                if request.calleeName == request.knownNames.single, acceptsArity {
-                    let resultType = request.safeCall ? request.sema.types.makeNullable(flowElementType) : flowElementType
-                    request.sema.bindings.bindExprType(request.id, type: resultType)
-                    return resultType
-                }
+                let acceptsArity = request.args.count == 1
                 if acceptsArity,
                    request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect
                 {
