@@ -612,9 +612,23 @@ final class WasmFunctionEmission {
             offset = ctx.dataOffset(for: bytes)
             ctx.stringOffsetByLiteral[literal] = offset
         }
+        let cached: Int
+        if let existing = ctx.stringHandleGlobalByLiteral[literal] {
+            cached = existing
+        } else {
+            cached = ctx.module.addGlobal(initialValue: 0, name: "$__kk_literal_\(ctx.stringHandleGlobalByLiteral.count)")
+            ctx.stringHandleGlobalByLiteral[literal] = cached
+        }
+        code.globalGet(cached)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
         code.i64Const(offset)
         code.i64Const(Int64(bytes.count))
         code.call(ctx.emittedHelperIndex(for: "__kk_string_literal_from_utf8", argumentCount: 2))
+        code.call(ctx.emittedHelperIndex(for: "__kk_string_intern", argumentCount: 1))
+        code.globalSet(cached)
+        code.end()
+        code.globalGet(cached)
     }
 
     private static func wtf8Bytes(forKotlinLiteral string: String) -> [UInt8] {
