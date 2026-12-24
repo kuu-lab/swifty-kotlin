@@ -20,7 +20,8 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
                 outputPath: outputBase,
                 emit: .object,
                 target: defaultTargetTriple(),
-                debugInfo: true
+                debugInfo: true,
+                includeStdlib: false
             )
             let ctx = CompilationContext(
                 options: options,
@@ -44,7 +45,8 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
                 outputPath: noDebugBase,
                 emit: .object,
                 target: defaultTargetTriple(),
-                debugInfo: false
+                debugInfo: false,
+                includeStdlib: false
             )
             let noDebugCtx = CompilationContext(
                 options: noDebugOptions,
@@ -78,7 +80,8 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
                 outputPath: outputBase,
                 emit: .llvmIR,
                 target: defaultTargetTriple(),
-                debugInfo: true
+                debugInfo: true,
+                includeStdlib: false
             )
             let ctx = CompilationContext(
                 options: options,

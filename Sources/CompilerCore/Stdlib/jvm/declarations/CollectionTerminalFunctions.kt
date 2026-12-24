@@ -1,12 +1,9 @@
 package kotlin.collections
 public typealias HashSet<E> = java.util.HashSet<E>
-fun <T> Iterable<T>.reversed(): List<T> = null!!
 fun <T: Comparable<T>> MutableList<T>.sort(): Unit = null!!
 fun <T: Comparable<T>> MutableList<T>.sortDescending(): Unit = null!!
-fun <T> Iterable<T>.take(n: Int): List<T> = null!!
 fun <T> List<T>.takeLast(n: Int): List<T> = null!!
 inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> = null!!
-fun <T> Iterable<T>.drop(n: Int): List<T> = null!!
 fun <T> List<T>.dropLast(n: Int): List<T> = null!!
 inline fun <T> Iterable<T>.dropWhile(predicate: (T) -> Boolean): List<T> = null!!
 fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> = null!!

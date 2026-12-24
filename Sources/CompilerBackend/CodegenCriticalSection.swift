@@ -9,10 +9,10 @@ import Glibc
 import CompilerCore
 
 enum CodegenCriticalSection {
-    /// LLVM's target registry is process-global and is not safe to touch
-    /// concurrently, even when each compilation owns a separate context and
-    /// output path. Cross-process serialization is unnecessary because each
-    /// `kswiftc` process has its own LLVM target registry.
+    /// Keep the existing Linux target-machine/optimization/emission
+    /// serialization even after registration is made once per image. Removing
+    /// or narrowing this lock requires separate LLVM/version/target validation.
+    /// Cross-process serialization is unnecessary for this LLVM state.
     static func withLinuxLLVMProcessLock<T>(
         target: TargetTriple,
         body: () throws -> T
@@ -21,6 +21,15 @@ enum CodegenCriticalSection {
             return try body()
         }
 
+        return try withLLVMTargetRegistrationLock(body: body)
+    }
+
+    /// Target registration happens before exposing the bindings to emission
+    /// workers. Share the existing Linux process lock so first registration
+    /// of another image cannot overlap an existing Linux codegen operation.
+    /// Registration itself is serialized on every host, independently of the
+    /// target triple (including Darwin and cross-compilation).
+    static func withLLVMTargetRegistrationLock<T>(body: () throws -> T) rethrows -> T {
         linuxLLVMProcessLock.lock()
         defer { linuxLLVMProcessLock.unlock() }
         return try body()

@@ -443,3 +443,42 @@ struct UncheckedArrayViewIntegerLiteralAssignmentTests {
         return value
     }
 }
+
+@Suite
+struct PrimitiveArrayDeclaredFoldTests {
+    @Test
+    func doubleArrayFoldsInferPrimitiveAccumulatorsFromDeclaredOperations() throws {
+        let context = try semaContext(from: """
+            fun plain(values: DoubleArray): Double =
+                values.fold(0.5) { acc, element -> acc + element }
+            fun indexed(values: DoubleArray): Double =
+                values.foldIndexed(0.5) { index, acc, element -> acc + element + index }
+            """, includeStdlib: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        var seen: Set<String> = []
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, name, _, args, range) = expr,
+                  context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let spelling = context.interner.resolve(name)
+            guard spelling == "fold" || spelling == "foldIndexed" else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", "collections", spelling])
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            #expect(sema.bindings.exprType(for: id) == sema.types.doubleType)
+            try #require(args.count == 2)
+            let lambdaType = try #require(sema.bindings.exprType(for: args[1].expr))
+            guard case let .functionType(function) = sema.types.kind(of: lambdaType) else {
+                Issue.record("The declared callback lost its function type")
+                continue
+            }
+            #expect(function.returnType == sema.types.doubleType)
+            #expect(function.params == (spelling == "fold"
+                ? [sema.types.doubleType, sema.types.doubleType]
+                : [sema.types.intType, sema.types.doubleType, sema.types.doubleType]))
+            seen.insert(spelling)
+        }
+        #expect(seen == ["fold", "foldIndexed"])
+    }
+}

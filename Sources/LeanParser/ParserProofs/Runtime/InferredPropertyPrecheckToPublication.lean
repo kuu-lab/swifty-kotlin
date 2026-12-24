@@ -1,4 +1,4 @@
-import ParserProofs.InferredPropertyPrecheckToPublication
+import ParserProofs.DeclarationTypePublicationPlans
 
 set_option warningAsError true
 

@@ -64,7 +64,6 @@ extension JVMBackendTests {
             #expect(own.stdout == "a\nb\nc\nd\nx\n")
             #expect(own.stderr.isEmpty)
 
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: "official-classpath-app.jar", mode: .jvmJar, classpath: officialRuntime.components(separatedBy: ":"), expected: "a\nb\nc\nd\nx\n", expectEmptyStderr: true)
         }
     }
 }

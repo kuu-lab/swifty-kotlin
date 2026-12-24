@@ -1,4 +1,5 @@
 #if canImport(Testing)
+@testable import CompilerBackend
 @testable import TestStdlibCache
 import Dispatch
 import Foundation
@@ -37,6 +38,36 @@ private final class LockedBox<Value>: @unchecked Sendable {
 
 @Suite
 struct TestStdlibCacheContentAddressingTests {
+    @Test
+    func testStdlibEnvironmentIgnoresCIAndShardingNoise() {
+        let base: [String: String] = [
+            "KSWIFTK_KIR_VERIFY": "1",
+            "KSWIFTK_LLVM_DYLIB": "/opt/llvm/lib/libLLVM.so",
+            "LD_LIBRARY_PATH": "/opt/llvm/lib",
+            "GITHUB_JOB": "build-debug-tests",
+            "RUNNER_NAME": "runner-a",
+            "KSWIFTK_GOLDEN_SHARD_INDEX": "0",
+        ]
+        let nextJob: [String: String] = [
+            "KSWIFTK_KIR_VERIFY": "1",
+            "KSWIFTK_LLVM_DYLIB": "/opt/llvm/lib/libLLVM.so",
+            "LD_LIBRARY_PATH": "/opt/llvm/lib",
+            "GITHUB_JOB": "verify-core",
+            "RUNNER_NAME": "runner-b",
+            "KSWIFTK_GOLDEN_SHARD_INDEX": "7",
+        ]
+        #expect(
+            TestStdlibCompilerIdentity.environmentFingerprint(base)
+                == TestStdlibCompilerIdentity.environmentFingerprint(nextJob)
+        )
+        var changedCompilerFlag = nextJob
+        changedCompilerFlag["KSWIFTK_KIR_VERIFY"] = "0"
+        #expect(
+            TestStdlibCompilerIdentity.environmentFingerprint(base)
+                != TestStdlibCompilerIdentity.environmentFingerprint(changedCompilerFlag)
+        )
+    }
+
     private func withTempBuildDirectory(_ body: (URL) throws -> Void) throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("TestStdlibCacheContentAddressingTests-\(UUID().uuidString)")

@@ -314,7 +314,13 @@ extension JVMFunctionBuilder {
             raw = try readProperty(property, receiver: object, at: id, special: isSuper(receiver), superReceiver: receiver)
         } else if program.sema.symbols.externalLinkName(for: binding.property) == "kk_char_code" {
             raw = try convert(object, to: .int)
-        } else { throw fail("Unsupported JVM callable property.", id) }
+        } else if object.type.referenceName?.hasPrefix("[") == true,
+                  isBuiltinArraySizeProperty(binding.property)
+        {
+            raw = try textLength(object)
+        } else {
+            throw fail("Unsupported JVM callable property.", id)
+        }
         let function = try convert(raw, to: program.type(binding.propertyType))
         let saved = evaluatedOperands
         evaluatedOperands[receiver] = function
@@ -329,6 +335,20 @@ extension JVMFunctionBuilder {
         }
         throw fail("Missing JVM property invoke target.", id)
     }
+
+    private func isBuiltinArraySizeProperty(_ symbol: SymbolID) -> Bool {
+        let symbols = program.sema.symbols
+        let names = KnownCompilerNames(interner: context.interner)
+        guard let property = symbols.symbol(symbol), property.kind == .property,
+              property.name == names.size,
+              let parent = symbols.parentSymbol(for: symbol),
+              let owner = symbols.symbol(parent)
+        else { return false }
+        // JVM signature stubs declare this property without a Native runtime
+        // link name. The same canonical property uses the arraylength opcode.
+        return owner.fqName == [names.kotlin, owner.name] && names.isArrayLikeName(owner.name)
+    }
+
 }
 
 extension JVMFunctionBuilder {

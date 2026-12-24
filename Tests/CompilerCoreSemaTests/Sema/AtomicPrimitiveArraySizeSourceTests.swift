@@ -19,10 +19,14 @@ struct AtomicPrimitiveArraySizeSourceTests {
         }
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicReferenceArray
+        import kotlin.concurrent.atomics.AtomicArray
         import kotlin.concurrent.atomics.AtomicIntArray
         import kotlin.concurrent.atomics.AtomicLongArray
         fun ints(value: AtomicIntArray): Int = value.size
         fun longs(value: AtomicLongArray): Int = value.size
+        fun refs(value: AtomicArray<String?>): Int = value.size
+        fun javaRefs(value: AtomicReferenceArray<String>): Int = value.size
         """
         // Object mode includes bundled getter bodies even though this test
         // stops at KIR; the user-only KIR dump intentionally omits them.
@@ -44,6 +48,7 @@ struct AtomicPrimitiveArraySizeSourceTests {
         for (owner, readerName, rawLink) in [
             ("AtomicIntArray", "ints", "kk_atomic_int_array_size"),
             ("AtomicLongArray", "longs", "kk_atomic_long_array_size"),
+            ("AtomicArray", "refs", "kk_atomic_ref_array_size"),
         ] {
             let fqName = ["kotlin", "concurrent", "atomics", owner].map(ctx.interner.intern)
             let nominal = try #require(symbols.lookupNominal(fqName: fqName))
@@ -88,5 +93,18 @@ struct AtomicPrimitiveArraySizeSourceTests {
                     && $0.message.contains("'kotlin.concurrent.atomics.\(owner)'")
             })
         }
+
+        let javaFQName = ["java", "util", "concurrent", "atomic", "AtomicReferenceArray"].map(ctx.interner.intern)
+        let javaOwner = try #require(symbols.lookupNominal(fqName: javaFQName))
+        let javaProperties = symbols.lookupAll(fqName: javaFQName + [ctx.interner.intern("size")])
+            .filter { symbols.symbol($0)?.kind == .property }
+        #expect(javaProperties.count == 1)
+        let javaProperty = try #require(javaProperties.first)
+        #expect(symbols.parentSymbol(for: javaProperty) == javaOwner)
+        #expect(symbols.propertyType(for: javaProperty) == sema.types.intType)
+        #expect(symbols.externalLinkName(for: javaProperty) == "kk_atomic_ref_array_size")
+        #expect(sema.bindings.identifierSymbols.contains { expression, symbol in
+            symbol == javaProperty && isUserSourceExpr(expression, in: ctx)
+        })
     }
 }
