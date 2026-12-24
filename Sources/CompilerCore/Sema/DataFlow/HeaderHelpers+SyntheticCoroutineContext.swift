@@ -337,25 +337,6 @@ extension DataFlowSemaPhase {
             coroutineContextMembers.fn("cancel", "kk_context_cancel", [(name: "cause", type: types.makeNullable(rootCancellationType))], ret: types.unitType, flags: [.synthetic])
         }
 
-        let coroutineNameSymbol = ensureClassSymbol(
-            named: "CoroutineName",
-            in: coroutinesPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let coroutineNameType = types.make(.classType(ClassType(
-            classSymbol: coroutineNameSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(coroutineNameType, for: coroutineNameSymbol)
-        let coroutineNameFQName = coroutinesPkg + [interner.intern("CoroutineName")]
-        let hasBundledCoroutineName = bundledIndex.containsNominal(fqName: coroutineNameFQName)
-        if !hasBundledCoroutineName {
-            symbols.setDirectSupertypes([coroutineContextElementSymbol], for: coroutineNameSymbol)
-            types.setNominalDirectSupertypes([coroutineContextElementSymbol], for: coroutineNameSymbol)
-        }
-
         // KUU-4361: kotlinx declares `interface CoroutineExceptionHandler`,
         // not a class — `class X : CoroutineExceptionHandler by Y` delegation
         // and `object :` implementations reject a class symbol. Prefer an
@@ -435,26 +416,6 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
-        if !hasBundledCoroutineName {
-            registerSyntheticCoroutineTopLevelFunction(
-                named: "CoroutineName",
-                packageFQName: coroutinesPkg,
-                parameters: [(name: "name", type: types.stringType)],
-                returnType: coroutineNameType,
-                externalLinkName: "kk_coroutine_name_create",
-                symbols: symbols,
-                interner: interner
-            )
-            registerSyntheticCoroutineConstructor(
-                ownerSymbol: coroutineNameSymbol,
-                ownerType: coroutineNameType,
-                externalLinkName: "kk_coroutine_name_create",
-                parameters: [(name: "name", type: types.stringType)],
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
         registerSyntheticCoroutineTopLevelFunction(
             named: "CoroutineExceptionHandler",
             packageFQName: coroutinesPkg,
@@ -508,9 +469,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        context.coroutineNameSymbol = coroutineNameSymbol
-        context.coroutineNameType = coroutineNameType
-        context.hasBundledCoroutineName = hasBundledCoroutineName
         context.coroutineExceptionHandlerSymbol = coroutineExceptionHandlerSymbol
         context.coroutineExceptionHandlerType = coroutineExceptionHandlerType
         context.flowBuilderLambdaType = flowBuilderLambdaType
@@ -526,9 +484,6 @@ extension DataFlowSemaPhase {
         let kotlinCoroutineContextType = context.kotlinCoroutineContextType!
         let dispatcherSymbol = context.dispatcherSymbol!
         let dispatcherType = context.dispatcherType!
-        let hasBundledCoroutineName = context.hasBundledCoroutineName
-        let coroutineNameSymbol = context.coroutineNameSymbol!
-        let coroutineNameType = context.coroutineNameType!
         let coroutineExceptionHandlerSymbol = context.coroutineExceptionHandlerSymbol!
         let coroutineExceptionHandlerType = context.coroutineExceptionHandlerType!
         let jobSymbol = context.jobSymbol!
@@ -550,13 +505,6 @@ extension DataFlowSemaPhase {
             "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
             ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
         )
-        if !hasBundledCoroutineName {
-            let coroutineNameMembers = coroutineMemberRows(of: coroutineNameSymbol, type: coroutineNameType, symbols: symbols, interner: interner)
-            coroutineNameMembers.fn(
-                "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
-                ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
-            )
-        }
         let coroutineExceptionHandlerMembers = coroutineMemberRows(of: coroutineExceptionHandlerSymbol, type: coroutineExceptionHandlerType, symbols: symbols, interner: interner)
         coroutineExceptionHandlerMembers.fn(
             "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
