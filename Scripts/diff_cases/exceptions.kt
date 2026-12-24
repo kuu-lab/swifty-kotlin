@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import java.util.ArrayDeque
 import java.io.SequenceInputStream
 import java.io.IOException
@@ -730,7 +731,15 @@ private fun caseFixtureInlineCapturedTryFinally() {
     println(fixtureCapturedCaughtResult())
 }
 
+// KUU-564: A Nothing-valued runCatching result must infer the fallback type.
+private fun caseResultNothingFallback() {
+    println(runCatching { error("boom") }.getOrElse { -2 })
+    println(runCatching { error("boom") }.onFailure { println("onf " + it.message) }.getOrElse { -4 })
+}
+
 fun main() {
+    println("[result_nothing_get_or_else]")
+    caseResultNothingFallback()
     caseCapturedCallbackExceptions()
     println("[inline_captured_try_finally]")
     caseFixtureInlineCapturedTryFinally()
