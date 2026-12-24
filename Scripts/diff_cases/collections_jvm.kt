@@ -1614,6 +1614,10 @@ private fun unsignedEndpointCases() {
     }
     val nullable: UShortArray? = null
     println(nullable?.first())
+    println("${bytes.firstOrNull()}:${bytes.lastOrNull()}:${ubyteArrayOf().firstOrNull()}")
+    println("${shorts.firstOrNull()}:${shorts.lastOrNull()}:${ushortArrayOf().lastOrNull()}")
+    println("${ints.firstOrNull()}:${ints.lastOrNull()}:${uintArrayOf().firstOrNull()}")
+    println("${longs.firstOrNull()}:${longs.lastOrNull()}:${ulongArrayOf().lastOrNull()}")
     val front = mutableListOf<UInt>()
     val back = mutableListOf<UInt>()
     println(ints.firstOrNull { front.add(it); it == 1u })

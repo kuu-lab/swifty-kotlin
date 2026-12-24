@@ -396,7 +396,6 @@ extension JVMBackendTests {
         "m10LazyInitializationAndRetry",
         "m10GenericClassDelegationAndPropertyOperators",
         "m10MemberExtensionDelegationAndNamedFactories",
-        "m14SuspendValueClassesDefaultsAndDispatch",
         "m14ReferenceSuspendResultsAndDelayedResume",
         "m14SuspendReferenceInterfacesAndValueMembers",
         "m15InlineSuspendResumesAndReifies",
