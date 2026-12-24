@@ -41,9 +41,18 @@ extension JVMFunctionBuilder {
 
     private func textReferenceTarget(_ id: ExprID, symbol: SymbolID, signature: FunctionSignature, unbound: Bool) throws -> JVMTextReferenceTarget? {
         guard program.methods[symbol] == nil, context.jvmImports?.method(for: symbol) == nil, program.references[symbol] == nil,
-              program.inlineDeclarations[symbol] == nil, !signature.isSuspend,
-              let semanticReceiver = signature.receiverType,
+              !signature.isSuspend, let semanticReceiver = signature.receiverType,
               let declared = program.sema.symbols.symbol(symbol) else { return nil }
+        if program.inlineDeclarations[symbol] != nil {
+            guard declared.visibility == .public, program.textLibraryMethods[symbol] != nil,
+                  let file = declared.declSite?.start.file,
+                  context.sourceManager.origin(of: file) == .residualStdlib
+            else { return nil }
+            let path = context.sourceManager.path(of: file)
+            guard try JVMStdlibCatalog.manifest().declarations.contains(where: {
+                $0.virtualPath == path && $0.runtimeFacade != nil && $0.publicInlineFacadeReferences == true
+            }) else { return nil }
+        }
         if let entry = program.textLibraryMethods[symbol] {
             let method = entry.method
             var requiresVarargAdaptation = entry.declarations.contains(where: \.isVararg)
