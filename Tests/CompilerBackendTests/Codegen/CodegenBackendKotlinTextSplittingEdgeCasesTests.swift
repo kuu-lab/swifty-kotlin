@@ -12,7 +12,11 @@ struct CodegenBackendKotlinTextSplittingEdgeCasesTests {
         fun main() {
             println("a,b,c,d".split(",", limit = 2))
             println("a,b,c".split(",", limit = 0))
-            println("a,b,c".split(",", limit = -1))
+            try {
+                println("a,b,c".split(",", limit = -1))
+            } catch (failure: IllegalArgumentException) {
+                println(failure.message)
+            }
         }
         """
 
@@ -23,7 +27,7 @@ struct CodegenBackendKotlinTextSplittingEdgeCasesTests {
                 """
                 [a, b,c,d]
                 [a, b, c]
-                [a, b, c]
+                Limit must be non-negative, but was -1
                 """
                 + "\n"
         )
