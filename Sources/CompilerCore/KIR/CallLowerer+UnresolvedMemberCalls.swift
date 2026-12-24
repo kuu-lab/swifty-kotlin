@@ -49,6 +49,8 @@ extension CallLowerer {
             }
         case 1:
             return switch memberName {
+            // Random is a value argument, not a collection HOF callback.
+            case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled_random")
             case interner.intern("contains"): interner.intern("kk_sequence_contains")
             case interner.intern("indexOfLast"): interner.intern("kk_sequence_indexOfLast")
             case interner.intern("indexOfFirst"): interner.intern("kk_sequence_indexOfFirst")

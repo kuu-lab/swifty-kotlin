@@ -2153,6 +2153,13 @@ private fun case_sequence_plus_minus_collection_inputs() {
     println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
 
+    // The selected element overload must not flatten collection-valued T.
+    val nestedList: Sequence<List<Int>> = sequenceOf(listOf(1))
+    println(nestedList.plus<List<Int>>(element = listOf(2, 3)).toList())
+    val nestedArray: Sequence<Array<Int>> = sequenceOf(arrayOf(1))
+    println(nestedArray.plus<Array<Int>>(element = arrayOf(2, 3)).map { it.toList() }.toList())
+    val nestedSequence: Sequence<Sequence<Int>> = sequenceOf(sequenceOf(1))
+    println(nestedSequence.plus<Sequence<Int>>(element = sequenceOf(2, 3)).map { it.toList() }.toList())
     val mapping = mapOf("key" to 1)
     println(sequenceOf(mapping).plus(mapping).toList())
     println(sequenceOf(mapping, mapping).minus(mapping).toList())

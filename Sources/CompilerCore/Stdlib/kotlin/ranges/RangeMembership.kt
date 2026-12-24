@@ -48,10 +48,8 @@ public fun LongProgression.isEmpty(): Boolean = rangeIsEmptyLong(first, last, st
 public fun CharRange.isEmpty(): Boolean = rangeIsEmptyChar(first, last, step.toLong())
 public fun CharProgression.isEmpty(): Boolean = rangeIsEmptyChar(first, last, step.toLong())
 
-// Widening the subtraction to Long (Int) / staying in Long (Long) keeps
-// `value - first` from wrapping when first/value sit near Int.MIN_VALUE /
-// Int.MAX_VALUE, mirroring the overflow guards __kk_range_contains applies before
-// its modulo check.
+// Widen Int subtraction to Long before the modulo check. Long endpoints
+// need unsigned distance even after checking signed direction and bounds.
 private fun containsInt(value: Int, first: Int, last: Int, step: Int): Boolean {
     if (step > 0) {
         if (value < first || value > last) return false
@@ -71,7 +69,10 @@ private fun containsLong(value: Long, first: Long, last: Long, step: Long): Bool
     } else {
         return false
     }
-    return (value - first) % step == 0L
+    // Signed endpoints may span more than Long.MAX_VALUE.
+    val distance = if (step > 0L) value.toULong() - first.toULong() else first.toULong() - value.toULong()
+    val magnitude = if (step > 0L) step.toULong() else (-step).toULong()
+    return distance % magnitude == 0UL
 }
 
 private fun containsChar(value: Char, first: Char, last: Char, step: Int): Boolean {

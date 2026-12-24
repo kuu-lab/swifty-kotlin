@@ -229,3 +229,18 @@ private def possibleProviders : List InterfaceProvider :=
           ParserProofs.DiamondOverride.decide inheritsOwner isCovered superclass providers)
 
 end ParserProofs.Tests.DiamondSpecificity
+
+
+section
+namespace ParserProofs.Tests.NominalInvokeArityBinding
+
+open ParserProofs.Runtime.NominalInvokeApplicabilityFFI
+
+#guard (run ⟨0, 1, 255, 0⟩).isMatch
+#guard !(run ⟨0, 2, 255, 0⟩).isMatch
+#guard (run ⟨2, 0, 0, 255⟩).isMatch
+#guard !(run ⟨2, 2, 0, 0⟩).isMatch
+#guard (run ⟨0xffffffffffffffff, 0xffffffffffffffff, 1, 0⟩).isMatch
+
+end ParserProofs.Tests.NominalInvokeArityBinding
+end

@@ -14,45 +14,6 @@ extension CallTypeChecker {
             || sema.types.isSubtype(nonNullType, charSequenceType)
     }
 
-    func isJavaUtilLocaleType(
-        _ type: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        guard let symbolID = driver.helpers.nominalSymbol(
-            of: sema.types.makeNonNullable(type),
-            types: sema.types
-        ),
-            let symbol = sema.symbols.symbol(symbolID)
-        else {
-            return false
-        }
-        return symbol.fqName == [
-            interner.intern("java"),
-            interner.intern("util"),
-            interner.intern("Locale"),
-        ]
-    }
-
-    func isSyntheticStringFormatCandidate(
-        _ symbolID: SymbolID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        guard let symbol = sema.symbols.symbol(symbolID),
-              !sema.symbols.isSourceBackedSymbol(symbolID),
-              symbol.fqName == [
-                  interner.intern("kotlin"),
-                  interner.intern("text"),
-                  interner.intern("format"),
-              ],
-              let signature = sema.symbols.functionSignature(for: symbolID)
-        else {
-            return false
-        }
-        return signature.receiverType == sema.types.stringType
-    }
-
     func tryBindSyntheticStringMemberFallback(
         _ id: ExprID,
         calleeName: InternedString,
@@ -652,22 +613,6 @@ extension CallTypeChecker {
             return nil
         }
         return contentType
-    }
-
-    func makeResultType(
-        elementType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard let resultClassSymbol = sema.symbols.lookup(fqName: knownNames.kotlinResultFQName) else {
-            return nil
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: resultClassSymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
     }
 
     func tryBindComparatorMemberFallback(

@@ -56,14 +56,6 @@ extension CallTypeChecker {
                 interner: request.interner
             ) == .ulongRange
             && driver.callChecker.isContextualizableUnsignedIntegerLiteral(request.args[0].expr, ast: request.ast)
-        let isLongBitwiseOperator: Bool = switch request.calleeName {
-        case request.knownNames.and, request.knownNames.or, request.knownNames.xor: true
-        default: false
-        }
-        let isLongBitwiseLiteralCall = isLongBitwiseOperator
-            && request.args.count == 1
-            && request.sema.types.makeNonNullable(receiverType) == request.sema.types.longType
-            && driver.callChecker.isContextualizableIntegerLiteral(request.args[0].expr, ast: request.ast)
         // Skip lambda literals and callable refs so that their first inference
         // happens inside prepareCallArguments with a contextual expected type,
         // preventing a stale no-expectedType binding from poisoning the cache.
@@ -163,14 +155,6 @@ extension CallTypeChecker {
                     expectedType: request.sema.types.ulongType
                 )
             }
-            if isLongBitwiseLiteralCall {
-                return driver.inferExpr(
-                    arg.expr,
-                    ctx: memberArgumentCtx,
-                    locals: &locals,
-                    expectedType: request.sema.types.longType
-                )
-            }
             let inferredType: TypeID
             if request.ctx.builderInference != nil || {
                 if case .nameRef = request.ast.arena.expr(arg.expr) { return true }
@@ -201,8 +185,6 @@ extension CallTypeChecker {
             return inferredType
         }
 
-        let hasLeadingLocaleArgument = request.calleeName == request.knownNames.format
-            && argTypes.first.map { isJavaUtilLocaleType($0, sema: request.sema, interner: request.interner) } == true
         let baseLookupReceiverType = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
         let callableReferenceFunctionType: TypeID? = {
             guard case let .functionType(functionType) = request.sema.types.kind(of: baseLookupReceiverType),
@@ -675,7 +657,6 @@ extension CallTypeChecker {
             isNullLiteralReceiver: isNullLiteralReceiver,
             isFlowReceiver: isFlowReceiver,
             flowElementType: flowElementType,
-            hasLeadingLocaleArgument: hasLeadingLocaleArgument,
             isSuperCall: isSuperCall,
             supertypeSymbols: supertypeSymbols,
             locals: &locals
