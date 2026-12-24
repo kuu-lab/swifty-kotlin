@@ -510,6 +510,7 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
@@ -2251,6 +2252,12 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f64ConvertI32S)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "kk_primitive_identity":
+            // Native ABI is a raw Int identity. Preserve the complete
+            // carrier bits, including signed/unsigned and floating payloads,
+            // for callable-reference adapters that still use this bridge.
+            extraLocals = 0
+            code.localGet(0)
         case "kk_char_toDouble":
             // Native bridge converts the raw UTF-16 code unit to Double.
             // Keep the i64 bit-pattern ABI rather than returning an integer.
