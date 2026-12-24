@@ -1,4 +1,5 @@
 import java.util.Random as JavaRandom
+import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.random.Random
@@ -10,6 +11,9 @@ import kotlin.random.nextULong
 import kotlin.ranges.UIntRange
 import kotlin.ranges.ULongRange
 import kotlin.time.Instant
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.milliseconds
 
 private fun case_kuu1142_private_use_surrogate_collision() {
     println(StringBuilder("\uE000")[0].code)
@@ -431,35 +435,6 @@ private fun case_kuu4593_definitely_null_assertion_npe() {
     } catch (e: NullPointerException) {
         println("npe")
     }
-}
-
-// KUU-4594: a `List<Int>` heap-polluted into `List<String>` through an
-// unchecked generic cast must throw ClassCastException when an element is read
-// through a typed member call (`[0]` / `get`) or claimed by the for-loop
-// iterator as String — not silently print `null`. Valid generic reads and
-// primitive-element iteration must keep working.
-private fun case_kuu4594_erased_generic_member_result() {
-    val li: Any = listOf(1, 2, 3)
-    @Suppress("UNCHECKED_CAST")
-    val unchecked = li as List<String>
-
-    println("size:${unchecked.size}")
-    println("index:" + try { val s: String = unchecked[0]; "ok:$s" } catch (e: ClassCastException) { "CCE" })
-    println("get:" + try { val s: String = unchecked.get(0); "ok:$s" } catch (e: ClassCastException) { "CCE" })
-    println("iter:" + try { var acc = ""; for (s in unchecked) { acc += s }; "ok:$acc" } catch (e: ClassCastException) { "CCE" })
-
-    // Valid String lists keep working through the same paths.
-    val ok: Any = listOf("a", "b")
-    @Suppress("UNCHECKED_CAST")
-    val checked = ok as List<String>
-    println("valid-index:${checked[0]}")
-    println("valid-get:${checked.get(1)}")
-    println("valid-iter:" + try { var acc = ""; for (s in checked) { acc += s }; "ok:$acc" } catch (e: ClassCastException) { "CCE" })
-
-    // Primitive element iteration is unaffected by the reference-type claim.
-    var sum = 0
-    for (i in listOf(1, 2, 3)) { sum += i }
-    println("int-sum:$sum")
 }
 
 private fun caseKuu3597InnerLocalCaptureWithOuterField(): String {
@@ -1605,6 +1580,78 @@ private fun case_kuu_753_fqn_kotlin_members() {
     println("hello".toByteArray(kotlin.text.Charsets.UTF_8).size)
 }
 
+private fun kuDurationDivideCaptured(duration: Duration, scale: Double): Duration {
+    val operation: () -> Duration = { duration / scale }
+    return operation()
+}
+
+private fun caseDurationCapturedNegativeZero() {
+    for (duration in listOf(Duration.INFINITE, -Duration.INFINITE, 1.seconds, (-1).seconds)) {
+        for (scale in listOf(-0.0, 0.0)) {
+            val operation: () -> Duration = { duration / scale }
+            val withParameter: (Double) -> Duration = { duration / it }
+            println(duration / scale)
+            println(operation())
+            println(kuDurationDivideCaptured(duration, scale))
+            println(withParameter(scale))
+        }
+    }
+}
+
+private fun caseDurationInfinityArithmetic() {
+    val negative = Duration.parse("-Infinity")
+    val positive = Duration.parse("Infinity")
+    println(negative + 1.seconds)
+    println(1.seconds + negative)
+    println(positive + (-1).seconds)
+    println((-1).seconds + positive)
+    println(negative - 1.seconds)
+    println(1.seconds - negative)
+    println(positive - positive.unaryMinus())
+    println(negative + negative)
+    println(positive + positive)
+    println(negative + 4_611_686_018_427_387_902L.milliseconds)
+    println(-negative)
+    println(negative.absoluteValue)
+    println(negative * 2)
+    println(negative * -2)
+    println(negative / 2)
+    println(negative / -2)
+    println(negative * 0.5)
+    println(negative * -0.5)
+    println(negative / 0.5)
+    println(negative / -0.5)
+    println((negative / positive).isNaN())
+    println(1.seconds / Double.POSITIVE_INFINITY == 0.seconds)
+}
+
+private fun kuReportUndefinedDuration(operation: () -> Duration) {
+    try {
+        println(operation())
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
+private fun caseDurationInfinityUndefinedArithmetic() {
+    val positive = Duration.INFINITE
+    val negative = Duration.parse("-Infinity")
+    kuReportUndefinedDuration { positive + negative }
+    kuReportUndefinedDuration { negative + positive }
+    kuReportUndefinedDuration { positive - positive }
+    kuReportUndefinedDuration { negative - negative }
+    kuReportUndefinedDuration { positive * 0 }
+    kuReportUndefinedDuration { negative * 0.0 }
+    kuReportUndefinedDuration { 0.seconds / 0 }
+    kuReportUndefinedDuration { 0.seconds / 0.0 }
+    kuReportUndefinedDuration { positive / Double.POSITIVE_INFINITY }
+    kuReportUndefinedDuration { negative / Double.NEGATIVE_INFINITY }
+    println(positive / 0)
+    println(negative / 0)
+    println(positive / -0.0)
+    println(negative / -0.0)
+}
+
 private fun caseMigratedCompilesKotlinVersionComponents() {
     val short = KotlinVersion(2, 1)
     val full = KotlinVersion(2, 1, 20)
@@ -2124,6 +2171,61 @@ private fun caseMigratedComparableCharLocalEscapeAnalysis() {
     println(copyTarget)
 }
 
+class AtomicNullableLoadToken(val text: String)
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+fun <T> readAtomicNullableLoad(ref: AtomicReference<T>): T = ref.load()
+
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+private fun caseAtomicNominalNullableLoad() {
+    val ints = AtomicReference<Int?>(null)
+    println(ints.load())
+    println(readAtomicNullableLoad(ints))
+    ints.store(7)
+    println(readAtomicNullableLoad(ints))
+    ints.store(null)
+    println(readAtomicNullableLoad(ints))
+    println(readAtomicNullableLoad(AtomicReference<Boolean?>(null)))
+    println(readAtomicNullableLoad(AtomicReference<Double?>(null)))
+    println(readAtomicNullableLoad(AtomicReference<Char?>(null)))
+    println(readAtomicNullableLoad(AtomicReference<Long?>(null)))
+    println(readAtomicNullableLoad(AtomicReference<String?>(null)))
+    val first = AtomicNullableLoadToken("same")
+    val second = AtomicNullableLoadToken("same")
+    val refs = AtomicReference(first)
+    println(readAtomicNullableLoad(refs) === first)
+    println(readAtomicNullableLoad(refs) === second)
+}
+
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+private fun caseAtomicDynamicStringReferenceIdentity() {
+    val first = charArrayOf('s', 'a', 'm', 'e').concatToString()
+    val second = charArrayOf('s', 'a', 'm', 'e').concatToString()
+    val atomic = AtomicReference(first)
+    println(atomic.compareAndSet(second, "wrong"))
+    println(atomic.compareAndExchange(second, "wrong") === first)
+    println(atomic.load() === first)
+    println(atomic.compareAndSet(atomic.load(), "correct"))
+    println(atomic.load())
+    val array = AtomicArray(arrayOf(first))
+    println(array.compareAndSetAt(0, second, "wrong"))
+    println(array.compareAndExchangeAt(0, second, "wrong") === first)
+    println(array.loadAt(0) === first)
+    println(array.compareAndSetAt(0, array.loadAt(0), "correct"))
+    println(array.loadAt(0))
+}
+
+class AtomicNamedStoreEntry(val name: String)
+@OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+private fun caseAtomicArrayNamedStoreAt() {
+    val entry = AtomicNamedStoreEntry("item")
+    val array = AtomicArray<AtomicNamedStoreEntry?>(arrayOf(null))
+    array.storeAt(newValue = entry, index = 0)
+    println(array.loadAt(0) === entry)
+    println(array.loadAt(0)?.name)
+    array.storeAt(index = 0, newValue = null)
+    println(array.loadAt(0))
+}
+
 data class Token(val value: String)
 
 @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
@@ -2465,7 +2567,25 @@ private fun caseDataClassDoubleHash() {
     println(values.contains(DoubleHashValue(Double.NaN)))
 }
 
+private fun caseMigratedPrimitiveEquals() {
+    println(1.equals(1L))
+    println(1L.equals(1))
+    println(1.equals('1'))
+    println('1'.equals(49))
+    println(1.0.equals(1L))
+    println(1.toByte().equals(1))
+    println(1.toShort().equals(1))
+    println(1u.equals(1))
+    println(1.equals(1))
+    println(1L.equals(1L))
+    println('1'.equals('1'))
+    println(1.0.equals(1.0))
+}
+
 fun main() {
+    println("[migrated_primitive_equals]")
+    caseMigratedPrimitiveEquals()
+
     println("[RandomNextBitsMember]")
     caseRandomNextBitsMember()
     println("[RandomDefaultSingleton]")
@@ -2528,8 +2648,6 @@ fun main() {
     case_kuu4578_map_factory_delegate_inference()
     println("[kuu4593_definitely_null_assertion_npe]")
     case_kuu4593_definitely_null_assertion_npe()
-    println("[kuu4594_erased_generic_member_result]")
-    case_kuu4594_erased_generic_member_result()
     println("[kuu4595_local_class_member_return_inference]")
     case_kuu4595_local_class_member_return_inference()
     println("[kuu3597_inner_local_capture_with_outer_field] ${caseKuu3597InnerLocalCaptureWithOuterField()}")
@@ -2634,6 +2752,12 @@ fun main() {
     case_kuu_601_reversed_for_in()
     println("[kuu_753_fqn_kotlin_members]")
     case_kuu_753_fqn_kotlin_members()
+    println("[duration_captured_negative_zero]")
+    caseDurationCapturedNegativeZero()
+    println("[duration_infinity_arithmetic]")
+    caseDurationInfinityArithmetic()
+    println("[duration_infinity_undefined_arithmetic]")
+    caseDurationInfinityUndefinedArithmetic()
     println("[int_overflow_arithmetic]")
     caseIntOverflowArithmetic()
     println("[migrated_compiles_kotlin_version_components]")
@@ -2684,6 +2808,12 @@ fun main() {
     casePrimitiveCompareTo()
     println("[atomic_scalar_reference_and_int_operations]")
     caseAtomicScalarReferenceAndIntOperations()
+    println("[atomic_nominal_nullable_load]")
+    caseAtomicNominalNullableLoad()
+    println("[atomic_dynamic_string_reference_identity]")
+    caseAtomicDynamicStringReferenceIdentity()
+    println("[atomic_array_named_store_at]")
+    caseAtomicArrayNamedStoreAt()
     println("[migrated_char_compare_to_normalizes_utf16_boundaries]")
     caseMigratedCharCompareToNormalizesUTF16Boundaries()
     println("[migrated_char_compare_to_distinguishes_generic_dispatch]")

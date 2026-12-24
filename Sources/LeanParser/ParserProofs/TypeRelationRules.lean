@@ -104,7 +104,7 @@ theorem nominal_refl :
     subtype ⟨[]⟩ 10 (.nominal 1 [] false) (.nominal 1 [] false) = .yes := rfl
 
 /-- Nullable-to-nonNull is rejected. -/
-theorem nullable_not_subtype_of_nonnull :
+theorem nominal_nullable_not_subtype_of_nonnull :
     subtype ⟨[]⟩ 10 (.nominal 1 [] true) (.nominal 1 [] false) = .no := rfl
 
 /-- Error types are excluded in both directions, even against themselves. -/
