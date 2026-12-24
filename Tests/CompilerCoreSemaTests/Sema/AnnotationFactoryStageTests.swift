@@ -41,6 +41,31 @@ struct AnnotationFactoryStageTests {
     }
 
     @Test
+    func explicitMetadataNominalComesFromTheJVMDeclaration() throws {
+        let context = makeContextFromSource("""
+        fun kind(metadata: kotlin.Metadata): Int = metadata.k
+        fun version(metadata: kotlin.Metadata): IntArray = metadata.mv
+        fun data(metadata: kotlin.Metadata): Array<String> = metadata.d1
+        class Tagged
+        """)
+        let source = try JVMStdlibCatalog.read("kotlin/Metadata.kt")
+        let file = context.sourceManager.addFile(path: "__bundled_jvm/kotlin/Metadata.kt", contents: source, origin: .bundledStdlib)
+        try runSema(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let fqName = ["kotlin", "Metadata"].map(context.interner.intern)
+        let declarations = sema.symbols.lookupAll(fqName: fqName)
+        try #require(declarations.count == 1)
+        let nominal = declarations[0]
+        #expect(sema.symbols.symbol(nominal)?.kind == .annotationClass)
+        #expect(sema.symbols.sourceFileID(for: nominal) == file)
+        #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+        let tagged = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Tagged")]))
+        let record = try #require(sema.symbols.annotations(for: tagged).first { $0.annotationFQName == "kotlin.Metadata" })
+        #expect(record.factorySymbol == nil)
+    }
+
+    @Test
     func repeatedPrimaryConstructorAnnotationCreatesOneRuntimeFactory() throws {
         let context = try semaContext(from: """
         @Retention(AnnotationRetention.RUNTIME)
@@ -50,11 +75,14 @@ struct AnnotationFactoryStageTests {
         """, includeStdlib: false)
 
         let sema = try #require(context.sema)
+        #expect(sema.symbols.lookupNominal(fqName: ["kotlin", "Metadata"].map(context.interner.intern)) == nil)
         let tagged = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Tagged")]))
         let metadata = try #require(sema.symbols.annotations(for: tagged).first {
             $0.annotationFQName == "kotlin.Metadata"
         })
         #expect(metadata.factorySymbol == nil)
+        #expect(metadata.arguments.count == 1)
+        #expect(metadata.arguments.first?.contains("Tagged") == true)
 
         let constructor = try #require(sema.symbols.lookupAll(
             fqName: [context.interner.intern("Tagged"), context.interner.intern("<init>")]

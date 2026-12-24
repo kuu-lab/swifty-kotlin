@@ -175,12 +175,6 @@ public func __kk_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePointer
                             functionName: "__kk_range_random")
 }
 
-@_cdecl("__kk_range_random_random")
-public func __kk_range_random_random(_ rangeRaw: Int, _ randomRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeRangeRandomEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, randomRaw, outThrown,
-                            functionName: "__kk_range_random_random")
-}
-
 @_cdecl("__kk_random_nextInt_rangeObject")
 public func __kk_random_nextInt_rangeObject(_ randomRaw: Int, _ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
