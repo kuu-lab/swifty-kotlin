@@ -330,6 +330,7 @@ public final class SymbolTable {
         var memberVersions: [SymbolID: Int] = [:]
         var fqNameVersions: [[InternedString]: Int] = [:]
         var bundledMemberFacts: [BundledMemberKey: Bool] = [:]
+        var jvmJavaMethodFacts: [SymbolID: Bool] = [:]
         var inheritedDefaultsOwners: [InheritedDefaultsReadKey: SymbolID?] = [:]
         var expectActualDefaultsOwners: [SymbolID: SymbolID?] = [:]
         var propertyTypes: [SymbolID: TypeID?] = [:]
@@ -443,6 +444,7 @@ public final class SymbolTable {
                 inheritedDefaultsByReceiver[$0.key.receiver]?[$0.key.implementation] == $0.value
             }
             && reads.expectActualDefaultsOwners.allSatisfy { expectActualDefaultArgumentOwners[$0.key] == $0.value }
+            && reads.jvmJavaMethodFacts.allSatisfy { jvmJavaMethods.contains($0.key) == $0.value }
     }
 
     /// Per-parent mutation counter for `ClassMemberScope` candidate memos
@@ -2472,7 +2474,19 @@ public final class SymbolTable {
 
     func markJVMJavaMethod(_ symbol: SymbolID) { jvmJavaMethods.insert(symbol) }
 
-    func isJVMJavaMethod(_ symbol: SymbolID) -> Bool { jvmJavaMethods.contains(symbol) }
+    func isJVMJavaMethod(_ symbol: SymbolID) -> Bool {
+        let present = jvmJavaMethods.contains(symbol)
+        // Imported Java provenance affects effective SAM signatures and overload
+        // specificity without changing ordinary symbol binding versions.
+        if overloadReads != nil {
+            if let previous = overloadReads?.jvmJavaMethodFacts[symbol] {
+                if previous != present { overloadReads?.changedDuringRead = true }
+            } else {
+                overloadReads?.jvmJavaMethodFacts[symbol] = present
+            }
+        }
+        return present
+    }
 
     func markJVMJavaBeanProperty(_ symbol: SymbolID) { jvmJavaBeanProperties.insert(symbol) }
 
