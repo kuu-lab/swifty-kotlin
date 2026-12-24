@@ -57,7 +57,7 @@ struct RuntimeHashMapSubclassTests {
         _ = kk_mutable_map_put(storage, key, value, &thrown)
         _ = kk_mutable_map_put(storage, raw, raw, &thrown)
         #expect(thrown == 0)
-        _ = kk_freeze_object(raw)
+        _ = runtimeFreezeObject(raw)
         for reference in [raw, storage, field, key, value] {
             #expect(kk_is_frozen(reference) == 1)
         }

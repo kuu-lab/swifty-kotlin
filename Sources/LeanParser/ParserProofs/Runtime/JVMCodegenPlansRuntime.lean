@@ -1,5 +1,4 @@
 import ParserProofs.JVMCodegenPlans
-import ParserProofs.Runtime.LeanBatch
 
 set_option warningAsError true
 
@@ -153,54 +152,78 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.JVMDataObjectSynthesis
 
+namespace ParserProofs.Runtime.JVMEnumEntryDefaultArguments
+
+structure Input where
+  masks : Array UInt64
+
+structure Result where
+  needed : Bool
+
+-- @describe word ParserProofs.Runtime.JVMEnumEntryDefaultArguments.run
+def run (input : Input) : Result :=
+  ⟨ParserProofs.JVMEnumEntryInitialization.needsDefaultArguments (input.masks.map UInt64.toUInt32)⟩
+
+end ParserProofs.Runtime.JVMEnumEntryDefaultArguments
+
 namespace ParserProofs.Runtime.JVMEnumEntryInitialization
 
-private def absent : UInt64 := 0xffffffffffffffff
+structure Input where
+  declared : Array UInt64
+  owner : UInt64
+  name : UInt64
+  bodyOwner : Option UInt64
+  bodyName : Option UInt64
+  bound : Option UInt64
+  primary : Option UInt64
 
-private def optionalID (wire : UInt64) : Option UInt64 :=
-  if wire == absent then none else some wire
+structure Result where
+  constructor : Option UInt64
+  usesEntryClass : Bool
 
-@[export kswiftk_lean_jvm_enum_entry_plan]
-def entryPlan (owner name bodyOwner bodyName bound primary : UInt64) (declared : Array UInt64) : UInt64 :=
-  match ParserProofs.JVMEnumEntryInitialization.plan owner name (optionalID bodyOwner)
-      (optionalID bodyName) (optionalID bound) (optionalID primary) declared with
-  | none => absent
-  | some result => (result.constructor <<< 1) ||| (if result.usesEntryClass then 1 else 0)
-
-@[export kswiftk_lean_jvm_enum_entry_needs_default_arguments]
-def needsDefaultArguments (masks : Array UInt32) : Bool :=
-  ParserProofs.JVMEnumEntryInitialization.needsDefaultArguments masks
+-- @describe word ParserProofs.Runtime.JVMEnumEntryInitialization.run
+def run (input : Input) : Result :=
+  match ParserProofs.JVMEnumEntryInitialization.plan input.owner input.name
+      input.bodyOwner input.bodyName input.bound input.primary input.declared with
+  | none => ⟨none, false⟩
+  | some result => ⟨some result.constructor, result.usesEntryClass⟩
 
 end ParserProofs.Runtime.JVMEnumEntryInitialization
 
-namespace ParserProofs.Runtime.JVMFinalizerPlanFFI
+namespace ParserProofs.Runtime.JVMExitedFinalizers
 
-open ParserProofs.JVMFinalizerPlan
-open ParserProofs.Runtime.LeanBatch
+structure Input where
+  loopDepths : Array UInt64
+  leavingLoop : Option UInt64
+  leavingInline : Option UInt64
 
-private def decodeDepth (word : UInt64) : Option Nat :=
-  if word == (18446744073709551615 : UInt64) then none else some word.toNat
+structure Result where
+  indices : Array UInt64
 
-@[export kswiftk_lean_jvm_exited_finalizer_indices]
-def exitedFinalizerIndicesBatch (context inputCount : USize) : IO Unit := do
-  let leavingLoop := decodeDepth (← read context 0)
-  let leavingInline := decodeDepth (← read context 1)
-  let mut loopDepths := #[]
-  for index in [2:inputCount.toNat] do
-    loopDepths := loopDepths.push (← read context (USize.ofNat index)).toNat
-  for index in exitedFinalizerIndices loopDepths leavingLoop leavingInline do
-    append context (UInt64.ofNat index)
+-- @describe word ParserProofs.Runtime.JVMExitedFinalizers.run
+def run (input : Input) : Result :=
+  ⟨(ParserProofs.JVMFinalizerPlan.exitedFinalizerIndices
+      (input.loopDepths.map UInt64.toNat)
+      (input.leavingLoop.map UInt64.toNat)
+      (input.leavingInline.map UInt64.toNat)).toArray.map UInt64.ofNat⟩
 
-@[export kswiftk_lean_jvm_live_finalizer_regions]
-def liveFinalizerRegionsBatch (context inputCount : USize) : IO Unit := do
-  let regionDepth := (← read context 0).toNat
-  let mut activeStarts := #[]
-  for index in [1:inputCount.toNat] do
-    activeStarts := activeStarts.push ((← read context (USize.ofNat index)) != 0)
-  for index in liveFinalizerRegions regionDepth activeStarts do
-    append context (UInt64.ofNat index)
+end ParserProofs.Runtime.JVMExitedFinalizers
 
-end ParserProofs.Runtime.JVMFinalizerPlanFFI
+namespace ParserProofs.Runtime.JVMLiveFinalizerRegions
+
+structure Input where
+  activeStarts : Array UInt64
+  regionDepth : UInt64
+
+structure Result where
+  indices : Array UInt64
+
+-- @describe word ParserProofs.Runtime.JVMLiveFinalizerRegions.run
+def run (input : Input) : Result :=
+  ⟨(ParserProofs.JVMFinalizerPlan.liveFinalizerRegions input.regionDepth.toNat
+      (input.activeStarts.map (· != 0))).toArray.map UInt64.ofNat⟩
+
+end ParserProofs.Runtime.JVMLiveFinalizerRegions
 
 namespace ParserProofs.Runtime.JVMRangeStepPlan
 
