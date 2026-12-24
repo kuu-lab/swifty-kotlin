@@ -689,9 +689,8 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform,
-             knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest,
-             knownNames.catchName, knownNames.retryWhen:
+        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest,
+             knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest:
             let lambdaArgIndex: Int
             if calleeName == knownNames.flatMapMerge && args.count == 2 {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
@@ -712,27 +711,13 @@ extension CallTypeChecker {
                 sema.types.booleanType
             case knownNames.collect, knownNames.collectLatest:
                 sema.types.unitType
-            case knownNames.transform:
-                sema.types.unitType
-            case knownNames.catchName:
-                sema.types.unitType
-            case knownNames.retryWhen:
-                sema.types.booleanType
             default:
                 sema.types.anyType
             }
-            let lambdaParameterTypes: [TypeID] = switch calleeName {
-            case knownNames.catchName:
-                [sema.types.anyType]
-            case knownNames.retryWhen:
-                [sema.types.anyType, sema.types.longType]
-            default:
-                [receiverElementType]
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: lambdaParameterTypes,
+                params: [receiverElementType],
                 returnType: lambdaReturnType,
-                isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest, knownNames.retryWhen].contains(calleeName),
+                isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest].contains(calleeName),
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {
@@ -748,8 +733,6 @@ extension CallTypeChecker {
                                                    let mappedType = sema.bindings.exprType(for: bodyExpr)
                 {
                     mappedType
-                } else if calleeName == knownNames.transform {
-                    sema.types.anyType
                 } else if calleeName == knownNames.flatMapConcat || calleeName == knownNames.flatMapMerge || calleeName == knownNames.flatMapLatest,
                           case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[lambdaArgIndex].expr)
                 {

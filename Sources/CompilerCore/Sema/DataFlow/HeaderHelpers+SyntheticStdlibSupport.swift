@@ -224,8 +224,6 @@ extension DataFlowSemaPhase {
                     externalLinkName: link,
                     flags: [.synthetic, .infixFunction, .compilerDefinedMember],
                     matchReturnType: true,
-                    requireSyntheticOrNoDeclSiteForExisting: true,
-                    existingFlagsToInsert: [.compilerDefinedMember],
                     types: types,
                     symbols: symbols,
                     interner: interner
@@ -999,14 +997,14 @@ extension DataFlowSemaPhase {
             )
         }
     }
-    func registerNativeBootstrapStringComparison(
+    func registerBootstrapStringComparison(
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) {
         guard let stringClass = types.stringClassSymbol,
               let owner = symbols.symbol(stringClass)
         else { return }
-        // Only Native bootstrap needs this member. When source or an archive
-        // supplies it, leave that declaration in control.
+        // Bootstrap Native/Wasm when no stdlib source or archive supplies
+        // this operator. JVM uses its own declarations and emit path.
         registerSyntheticFunctionStub(
             named: "compareTo", ownerFQName: owner.fqName, parentSymbol: stringClass,
             receiverType: types.stringType,
