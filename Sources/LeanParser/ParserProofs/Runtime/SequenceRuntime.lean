@@ -55,35 +55,6 @@ def fromWords (builder : Nat) (words : Array Nat) : IO (Array Nat) := do
 
 end ParserProofs.Runtime.SequenceBuilderExtensionElementTypesFFI
 
-namespace ParserProofs.Runtime.SequenceFlatMapPlan
-
-structure SequenceFlatMapInput where
-  operation : UInt8
-  callbackForm : UInt8
-  receiverIsSequence : Bool
-  receiverIsArray : Bool
-  isSequenceStdlibFunction : Bool
-
-structure SequenceFlatMapResult where
-  action : ParserProofs.SequenceFlatMapPlan.Action
-  resultIsSequence : Bool
-
--- @describe scalar ParserProofs.Runtime.SequenceFlatMapPlan.run
-def run (input : SequenceFlatMapInput) : SequenceFlatMapResult :=
-  let semantic : ParserProofs.SequenceFlatMapPlan.Input := {
-    operation := input.operation
-    callbackForm := input.callbackForm
-    receiverIsSequence := input.receiverIsSequence
-    receiverIsArray := input.receiverIsArray
-    isSequenceStdlibFunction := input.isSequenceStdlibFunction
-  }
-  {
-    action := ParserProofs.SequenceFlatMapPlan.action semantic
-    resultIsSequence := ParserProofs.SequenceFlatMapPlan.propagatesSequenceResult semantic
-  }
-
-end ParserProofs.Runtime.SequenceFlatMapPlan
-
 namespace ParserProofs.Runtime.SequencePlusMinusPlan
 
 structure DecisionInput where
