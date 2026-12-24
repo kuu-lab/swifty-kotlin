@@ -610,6 +610,7 @@ extension CallTypeChecker {
                         for: argument,
                         at: index,
                         candidates: expectedTypeCandidates,
+                        receiverType: receiverType ?? ctx.implicitReceiverType,
                         ctx: ctx
                     )
                 case let .binary(op, _, _, _) where op == .elvis:
@@ -662,6 +663,10 @@ extension CallTypeChecker {
                         argumentLabel: argument.label,
                         args: args,
                         inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                        allowsUnconstrainedLambdaInput: candidates.count == 1 && args.count == 1
+                            && explicitTypeArgs.isEmpty
+                            && !ctx.isElvisBranchExpectedTypeHint
+                            && ast.arena.lambdaParamTypeRefs(for: argument.expr)?.contains(where: { $0 != nil }) != true,
                         sema: sema
                     )
                     contextualArgExpectedTypes[index] = contextualLambdaType
@@ -944,6 +949,7 @@ extension CallTypeChecker {
         inputOnlyLambdaIndices: Set<Int>,
         blockedLambdaRefinement: Bool,
         hasUnresolvableImplicitLambdaParameter: Bool,
+        respectCallableScopeTiers: Bool = false,
         ctx: TypeInferenceContext
     ) -> ResolvedCall {
         let resolved = resolveCallRespectingLambdaReturnTypeImpl(
@@ -964,6 +970,7 @@ extension CallTypeChecker {
             inputOnlyLambdaIndices: inputOnlyLambdaIndices,
             blockedLambdaRefinement: blockedLambdaRefinement,
             hasUnresolvableImplicitLambdaParameter: hasUnresolvableImplicitLambdaParameter,
+            respectCallableScopeTiers: respectCallableScopeTiers,
             ctx: ctx
         )
         discardRescuedNestedCallArgumentDiagnostics(resolved: resolved, args: args, ctx: ctx)
@@ -976,7 +983,8 @@ extension CallTypeChecker {
         return resolved
     }
 
-    func resolveCallRespectingLambdaReturnTypeImpl(
+    /// Build identical dispatch/context evidence for applicability probes and final binding.
+    func preparedResolverCall(
         candidates: [SymbolID],
         args: [CallArgument],
         argTypes: [TypeID],
@@ -984,19 +992,13 @@ extension CallTypeChecker {
         calleeName: InternedString,
         explicitTypeArgs: [TypeID],
         typeAliasConstructor: TypeAliasConstructorContext? = nil,
-        expectedType: TypeID?,
-        implicitReceiverType: TypeID?,
         bindsObjectDispatchReceiver: Bool = false,
         additionalDispatchReceiverTypes: [TypeID] = [],
         additionalBoundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
-        candidateArgumentTypes: [SymbolID: [Int: TypeID]] = [:],
-        lambdaLiteralIndices: Set<Int>,
-        inputOnlyLambdaIndices: Set<Int>,
-        blockedLambdaRefinement: Bool,
-        hasUnresolvableImplicitLambdaParameter: Bool,
+        preparedArgs: [CallArg]? = nil,
         ctx: TypeInferenceContext
-    ) -> ResolvedCall {
-        let resolvedArgs = zip(args, argTypes).map { argument, type in
+    ) -> CallExpr {
+        let resolvedArgs = preparedArgs ?? zip(args, argTypes).map { argument, type in
             let literal = integerArgumentValues(argument.expr, ctx: ctx)
             return CallArg.source(
                 argument, type: type, callRange: range, ast: ctx.ast,
@@ -1004,7 +1006,7 @@ extension CallTypeChecker {
                 unsignedIntegerLiteral: literal.unsigned
             )
         }
-        let call = CallExpr(
+        return CallExpr(
             range: range,
             calleeName: calleeName,
             args: resolvedArgs,
@@ -1023,6 +1025,87 @@ extension CallTypeChecker {
             elvisLhsExpectedTypeHint: ctx.isElvisBranchExpectedTypeHint,
             elvisRhsCallResultTypeHint: ctx.elvisRhsCallResultTypeHint
         )
+    }
+
+    func resolveCallRespectingLambdaReturnTypeImpl(
+        candidates originalCandidates: [SymbolID],
+        args: [CallArgument],
+        argTypes: [TypeID],
+        range: SourceRange,
+        calleeName: InternedString,
+        explicitTypeArgs: [TypeID],
+        typeAliasConstructor: TypeAliasConstructorContext? = nil,
+        expectedType: TypeID?,
+        implicitReceiverType: TypeID?,
+        bindsObjectDispatchReceiver: Bool = false,
+        additionalDispatchReceiverTypes: [TypeID] = [],
+        additionalBoundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
+        candidateArgumentTypes: [SymbolID: [Int: TypeID]] = [:],
+        lambdaLiteralIndices: Set<Int>,
+        inputOnlyLambdaIndices originalInputOnlyLambdaIndices: Set<Int>,
+        blockedLambdaRefinement: Bool,
+        hasUnresolvableImplicitLambdaParameter: Bool,
+        respectCallableScopeTiers: Bool = false,
+        ctx: TypeInferenceContext
+    ) -> ResolvedCall {
+        let resolvedArgs = zip(args, argTypes).map { argument, type in
+            let literal = integerArgumentValues(argument.expr, ctx: ctx)
+            return CallArg.source(
+                argument, type: type, callRange: range, ast: ctx.ast,
+                signedIntegerLiteral: literal.signed,
+                unsignedIntegerLiteral: literal.unsigned
+            )
+        }
+        func makeCall(for candidates: [SymbolID]) -> CallExpr {
+            preparedResolverCall(
+                candidates: candidates, args: args, argTypes: argTypes, range: range,
+                calleeName: calleeName, explicitTypeArgs: explicitTypeArgs,
+                typeAliasConstructor: typeAliasConstructor,
+                bindsObjectDispatchReceiver: bindsObjectDispatchReceiver,
+                additionalDispatchReceiverTypes: additionalDispatchReceiverTypes,
+                additionalBoundObjectDispatchReceiverCandidates: additionalBoundObjectDispatchReceiverCandidates,
+                preparedArgs: resolvedArgs, ctx: ctx
+            )
+        }
+
+        var candidates = originalCandidates
+        if respectCallableScopeTiers, originalCandidates.count > 1 {
+            let byTier = Dictionary(grouping: originalCandidates) {
+                callableInvocationScopePriority($0, named: calleeName, ctx: ctx)
+            }
+            if byTier.count > 1 {
+                let contextType = overloadResolutionExpectedType(from: expectedType, sema: ctx.sema)
+                for tier in byTier.keys.sorted() {
+                    guard let group = byTier[tier] else { continue }
+                    // Probe applicability, not the full lambda-return resolver:
+                    // only the chosen tier may trigger inferred-return checking
+                    // or report diagnostics. The standard probe treats the
+                    // expected result as a generic inference hint, not a veto.
+                    let probe = ctx.resolver.probeCall(
+                        candidates: group,
+                        call: makeCall(for: group),
+                        expectedType: contextType,
+                        implicitReceiverType: implicitReceiverType,
+                        candidateArgumentTypes: candidateArgumentTypes,
+                        ignoringLambdaReturnTypeArgumentIndices: originalInputOnlyLambdaIndices,
+                        resultIsDiscarded: ctx.isCallResultDiscarded,
+                        ctx: ctx.sema
+                    )
+                    if !probe.viableCandidates.isEmpty {
+                        // Keep the entire selected tier for ordinary specificity
+                        // and annotation-based lambda return refinement.
+                        candidates = group
+                        break
+                    }
+                }
+            }
+        }
+        let call = makeCall(for: candidates)
+        // Cross-tier context can leave the lambda marked input-only even when
+        // the selected tier has a single overload. Its result still needs the
+        // caller's expected-type constraint in this case.
+        let inputOnlyLambdaIndices = candidates.count == 1 && candidates != originalCandidates
+            ? [] : originalInputOnlyLambdaIndices
 
         if candidates.contains(where: {
             driver.inferredReturnFunctions[$0] != nil
@@ -1115,6 +1198,18 @@ extension CallTypeChecker {
         case .resolveViableContextually:
             return resolve(viableSymbols, expectedType: contextualExpectedType)
         case .ambiguous:
+            // A low-priority overload must not make a usable regular overload
+            // ambiguous before the constraint solver can check applicability.
+            // Keep the legacy ambiguity if no regular overload actually wins.
+            let regularSymbols = viableSymbols.filter {
+                !isLowPriorityInOverloadResolution($0, symbols: ctx.sema.symbols)
+            }
+            if regularSymbols.count == 1, viableSymbols.count > 1 {
+                let ordinary = resolve(regularSymbols, expectedType: contextualExpectedType)
+                if ordinary.diagnostic == nil, ordinary.chosenCallee != nil {
+                    return ordinary
+                }
+            }
             // Identical unconstrained () -> T parameters contribute no relative
             // specificity. Distinguish the candidates by the ordinary argument
             // shape without selecting a different lambda return contract.
@@ -1742,8 +1837,14 @@ extension CallTypeChecker {
         argumentLabel: InternedString? = nil,
         args: [CallArgument] = [],
         inferredNonLambdaArgTypes: [Int: TypeID] = [:],
+        allowsUnconstrainedLambdaInput: Bool = false,
         sema: SemaModule
     ) -> TypeID? {
+        func fallback() -> TypeID? {
+            contextualNestedResultLambdaType(
+                expectation, callResultType: callResultType, candidates: candidates, sema: sema
+            ) ?? expectation
+        }
         guard let callResultType,
               candidates.count == 1,
               let signature = sema.symbols.functionSignature(for: candidates[0]),
@@ -1751,17 +1852,37 @@ extension CallTypeChecker {
               case let .typeParam(resultParameter) = sema.types.kind(of: signature.returnType),
               let expectation, case let .functionType(function) = sema.types.kind(of: expectation),
               case let .typeParam(returnParameter) = sema.types.kind(of: function.returnType),
-              returnParameter.symbol == resultParameter.symbol,
-              !(function.params + function.contextReceivers + (function.receiver.map { [$0] } ?? [])).contains(where: {
-                  sema.types.typeContainsTypeParam($0, symbol: resultParameter.symbol)
-              })
+              returnParameter.symbol == resultParameter.symbol
         else {
-            return contextualNestedResultLambdaType(
-                expectation,
-                callResultType: callResultType,
-                candidates: candidates,
-                sema: sema
-            ) ?? expectation
+            return fallback()
+        }
+        let types = sema.types
+        let inputs = function.params + function.contextReceivers + (function.receiver.map { [$0] } ?? [])
+        let bindsInput = inputs.contains {
+            types.typeContainsTypeParam($0, symbol: resultParameter.symbol)
+        }
+        if bindsInput {
+            // A lone, unannotated lambda cannot infer `T` from its own
+            // input in `fun <T> transform(f: (T) -> T): T`. A concrete
+            // contextual result provides the missing upper bound. Do not
+            // override receiver evidence, a discarded/nullable result hint,
+            // or an explicit lambda input constraint.
+            let receiverHasEvidence = signature.receiverType.map {
+                types.typeContainsTypeParam($0, symbol: resultParameter.symbol)
+            } ?? false
+            guard allowsUnconstrainedLambdaInput,
+                  !receiverHasEvidence,
+                  !(signature.contextReceiverTypes + signature.contextParameterTypes).contains(where: {
+                      types.typeContainsTypeParam($0, symbol: resultParameter.symbol)
+                  }),
+                  callResultType != types.unitType,
+                  callResultType != types.errorType,
+                  callResultType != types.nothingType,
+                  types.makeNonNullable(callResultType) == callResultType,
+                  !types.typeContainsAnyTypeParam(callResultType)
+            else {
+                return fallback()
+            }
         }
         // The discarded call result can guide a generic lambda result only
         // when the type parameter is not already constrained by another
@@ -1789,7 +1910,7 @@ extension CallTypeChecker {
                 if sema.types.typeContainsTypeParam(
                     signature.parameterTypes[otherParameterIndex], symbol: resultParameter.symbol
                 ) {
-                    return expectation
+                    return bindsInput ? fallback() : expectation
                 }
             }
         }
@@ -1802,8 +1923,17 @@ extension CallTypeChecker {
             .filter { !declaredBounds.contains($0) }
         for bound in bounds where !sema.types.isSubtype(contextualResult, bound) {
             guard !sema.types.typeContainsAnyTypeParam(bound),
-                  sema.types.isSubtype(bound, contextualResult) else { return expectation }
+                  sema.types.isSubtype(bound, contextualResult) else { return bindsInput ? fallback() : expectation }
             contextualResult = bound
+        }
+        if bindsInput {
+            let variables = types.makeTypeVarBySymbol([resultParameter.symbol])
+            if let variable = variables[resultParameter.symbol] {
+                return types.substituteTypeParameters(
+                    in: expectation, substitution: [variable: contextualResult], typeVarBySymbol: variables
+                )
+            }
+            return fallback()
         }
         return sema.types.make(.functionType(FunctionType(
             contextReceivers: function.contextReceivers, receiver: function.receiver, params: function.params,

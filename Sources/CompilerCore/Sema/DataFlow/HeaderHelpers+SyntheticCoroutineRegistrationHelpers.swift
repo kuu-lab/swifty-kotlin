@@ -277,7 +277,7 @@ extension DataFlowSemaPhase {
         returnType: TypeID,
         parameters: [(name: String, type: TypeID)] = [],
         flags: SymbolFlags = [.synthetic],
-        classTypeParameterCount: Int = 0,
+        typeParameterSymbols: [SymbolID] = [],
         symbols: SymbolTable,
         interner: StringInterner
     ) {
@@ -292,7 +292,7 @@ extension DataFlowSemaPhase {
                 returnType: returnType,
                 parameters: parameters,
                 flags: flags,
-                classTypeParameterCount: classTypeParameterCount,
+                typeParameterSymbols: typeParameterSymbols,
                 symbols: symbols,
                 interner: interner
             )
@@ -326,6 +326,9 @@ extension DataFlowSemaPhase {
             symbols.setParentSymbol(packageSymbol, for: functionSymbol)
         }
         symbols.setExternalLinkName(externalLinkName, for: functionSymbol)
+        for parameter in typeParameterSymbols {
+            symbols.setParentSymbol(functionSymbol, for: parameter)
+        }
         var valueParameterSymbols: [SymbolID] = []
         for parameter in parameters {
             let paramNameID = interner.intern(parameter.name)
@@ -349,7 +352,7 @@ extension DataFlowSemaPhase {
                 valueParameterSymbols: valueParameterSymbols,
                 valueParameterHasDefaultValues: Array(repeating: false, count: valueParameterSymbols.count),
                 valueParameterIsVararg: Array(repeating: false, count: valueParameterSymbols.count),
-                classTypeParameterCount: classTypeParameterCount
+                typeParameterSymbols: typeParameterSymbols
             ),
             for: functionSymbol
         )
