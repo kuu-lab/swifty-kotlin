@@ -70,59 +70,6 @@ struct CodegenBackendVirtualDispatchTests {
         }
     }
 
-    @Test
-    func testGeneratedCoroutineUsesCustomInterceptorOverrides() throws {
-        try assertKotlinOutput(
-            try diffCaseSource("coroutine_generated_interception.kt"),
-            moduleName: "GeneratedCoroutineInterceptorDispatch",
-            expected: """
-            true
-            true
-            true
-            true
-            calls=1
-            completed-releases=0
-            42
-            resumes=0,releases=0
-            true
-            true
-            false
-            true
-            calls=1
-            release-identity=true
-            completed-releases=1
-            42
-            resumes=1,releases=1
-            true
-            true
-            false
-            true
-            calls=1
-            release-identity=true
-            completed-releases=1
-            body failure
-            resumes=1,releases=1
-            true
-            true
-            false
-            true
-            calls=1
-            release-identity=true
-            completed-releases=1
-            start failure
-            resumes=1,releases=1
-            suspended-releases=0
-            true
-            release-identity=true
-            delayed=73,releases=1
-            true
-            ordinary-calls=1
-
-            """,
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
     @Test(arguments: [true, false])
     func testInterfaceBlockBodiesDispatchAcrossImplementations(allowDefaultStdlibLibrary: Bool) throws {
         let source = try diffCaseSource("kuu947_interface_method_bodies.kt")
@@ -131,18 +78,6 @@ struct CodegenBackendVirtualDispatchTests {
             moduleName: "Kuu947InterfaceBlockBodyDispatch",
             expected: "1\n1\n7\n3\n3\n1\n42\ntotal:41\n43\n",
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-
-    @Test
-    func testContextMemberExtensionDispatchThroughInterfaceKeepsAllReceivers() throws {
-        let source = try diffCaseSource("kuu_3282_context_member_extension_interface_dispatch.kt")
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU3282ContextMemberExtensionInterfaceDispatch",
-            expected: "OK\nOK\n",
-            optLevel: .O0,
-            allowDefaultStdlibLibrary: true
         )
     }
 

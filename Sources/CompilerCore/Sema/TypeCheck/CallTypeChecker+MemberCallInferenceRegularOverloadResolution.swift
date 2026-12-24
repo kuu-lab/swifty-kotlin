@@ -107,7 +107,18 @@ extension CallTypeChecker {
             candidates: candidates, request: request, lookupReceiverType: lookupReceiverType,
             memberLookupType: memberLookupType, includesNominalListMembers: true
         )
-        if !hasSourceBackedCandidate, let fallbackType = tryCollectionMemberFallback(
+        let hasClosedBoundedExtension: Bool
+        if !isSuperCall,
+           let lookupType = boundedCollectionExtensionLookupType(request, receiverType: lookupReceiverType)
+        {
+            hasClosedBoundedExtension = candidates.contains {
+                isClosedBoundedCollectionExtension($0, receiverType: lookupType, request: request)
+            }
+        } else {
+            hasClosedBoundedExtension = false
+        }
+        if !hasSourceBackedCandidate, !hasClosedBoundedExtension,
+           let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,
             isClassNameReceiver: isClassNameReceiver,
@@ -153,7 +164,9 @@ extension CallTypeChecker {
         _ request: MemberCallInferenceRequest,
         candidates: [SymbolID],
         argTypes: [TypeID],
+        conditionalProbeErrors: [ExprID: Set<Diagnostic>],
         effectiveReceiverType: TypeID,
+        callableReferenceFunctionType: TypeID?,
         isClassNameReceiver: Bool,
         isSuperCall: Bool,
         companionReceiverType: TypeID?,
@@ -308,6 +321,7 @@ extension CallTypeChecker {
             originalExpectedTypeOverrides: argumentExpectedTypeOverrides,
             explicitTypeArgs: resolutionTypeArgs,
             implicitReceiverType: receiverTypeForResolution,
+            callRange: request.range,
             lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
             ctx: request.ctx,
             locals: locals
@@ -360,7 +374,12 @@ extension CallTypeChecker {
            !request.args.contains(where: { request.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
            hasCandidatesBeforeNestedFiltering
         {
-            let receiverForExtensionLookup = request.sema.types.makeNonNullable(effectiveReceiverType)
+            // A callable reference is projected to KFunction for nominal
+            // member lookup, but it is still a function value when trying
+            // a scoped extension after the member proves inapplicable.
+            let receiverForExtensionLookup = request.sema.types.makeNonNullable(
+                callableReferenceFunctionType ?? effectiveReceiverType
+            )
             func receiverMatchingExtensions(_ scopeCandidates: [SymbolID]) -> [SymbolID] {
                 scopeCandidates.filter { candidate in
                     guard let symbol = request.ctx.cachedSymbol(candidate),
@@ -387,18 +406,52 @@ extension CallTypeChecker {
                     )
                 }
             }
-            var extensionCandidates = receiverMatchingExtensions(request.ctx.scope.lookup(request.calleeName))
-            if extensionCandidates.isEmpty || request.ctx.resolver.probeCall(
-                candidates: extensionCandidates,
-                call: CallExpr(range: request.range, calleeName: request.calleeName, args: zip(request.args, preparedArgs.argTypes).map { argument, type in
-                    CallArg.source(argument, type: type, callRange: request.range, ast: request.ctx.ast)
-                }, elvisLhsExpectedTypeHint: request.ctx.isElvisBranchExpectedTypeHint,
-                   elvisRhsCallResultTypeHint: request.ctx.elvisRhsCallResultTypeHint),
-                expectedType: request.expectedType,
-                implicitReceiverType: receiverForExtensionLookup,
-                ctx: request.ctx.sema
-            ).viableCandidates.isEmpty {
-                extensionCandidates = receiverMatchingExtensions(request.ctx.scope.lookupMergingChain(request.calleeName))
+            var extensionCandidates: [SymbolID] = []
+            if preparedArgs.lambdaLiteralIndices.isEmpty,
+               preparedArgs.inputOnlyLambdaIndices.isEmpty,
+               !preparedArgs.blockedLambdaRefinement,
+               !preparedArgs.hasUnresolvableImplicitLambdaParameter,
+               !request.args.contains(where: { argument in
+                   argument.isSpread || argument.isTrailingLambda
+                       || request.ast.arena.isAnonymousFunction(argument.expr)
+                       || isInferableNestedCallExpr(argument.expr, ast: request.ast)
+               }),
+               !preparedArgs.argTypes.contains(where: { typeContainsErrorType($0, sema: request.sema) })
+            {
+                let visible = receiverMatchingExtensions(
+                    request.ctx.scope.lookupMergingChain(request.calleeName)
+                ).filter {
+                    isScopeExtensionCandidate($0, ctx: request.ctx)
+                        && !request.ctx.isCandidateBlockedByDslMarker($0)
+                }
+                let call = preparedResolverCall(
+                    candidates: visible, args: request.args, argTypes: preparedArgs.argTypes,
+                    range: request.range, calleeName: request.calleeName,
+                    explicitTypeArgs: request.explicitTypeArgs, ctx: request.ctx
+                )
+                let viable = Set(request.ctx.resolver.probeCall(
+                    candidates: visible, call: call, expectedType: nil,
+                    implicitReceiverType: receiverTypeForResolution, ctx: request.sema
+                ).viableCandidates.map(\.symbol))
+                extensionCandidates = request.ctx.valueScopeLookup(
+                    request.calleeName, matching: viable.contains
+                ).matches
+            }
+            let hasOrdinaryExtensionTier = !extensionCandidates.isEmpty
+            if !hasOrdinaryExtensionTier {
+                extensionCandidates = receiverMatchingExtensions(request.ctx.scope.lookup(request.calleeName))
+                if extensionCandidates.isEmpty || request.ctx.resolver.probeCall(
+                    candidates: extensionCandidates,
+                    call: CallExpr(range: request.range, calleeName: request.calleeName, args: zip(request.args, preparedArgs.argTypes).map { argument, type in
+                        CallArg.source(argument, type: type, callRange: request.range, ast: request.ctx.ast)
+                    }, elvisLhsExpectedTypeHint: request.ctx.isElvisBranchExpectedTypeHint,
+                       elvisRhsCallResultTypeHint: request.ctx.elvisRhsCallResultTypeHint),
+                    expectedType: request.expectedType,
+                    implicitReceiverType: receiverForExtensionLookup,
+                    ctx: request.ctx.sema
+                ).viableCandidates.isEmpty {
+                    extensionCandidates = receiverMatchingExtensions(request.ctx.scope.lookupMergingChain(request.calleeName))
+                }
             }
             if !extensionCandidates.isEmpty {
                 var extensionExpectedTypeOverrides = directArgumentExpectedTypeOverrides
@@ -425,7 +478,7 @@ extension CallTypeChecker {
                     contextualCallResultType: request.ctx.isCallResultDiscarded && request.ctx.isUnitCoercionContext
                         ? request.sema.types.unitType : request.expectedType,
                     explicitTypeArgs: request.explicitTypeArgs,
-                    receiverType: effectiveReceiverType,
+                    receiverType: callableReferenceFunctionType ?? effectiveReceiverType,
                     isSafeMemberCall: request.safeCall,
                     ctx: request.ctx,
                     locals: &locals
@@ -436,7 +489,8 @@ extension CallTypeChecker {
                     originalArgumentTypes: extensionArgs.argTypes,
                     originalExpectedTypeOverrides: extensionExpectedTypeOverrides,
                     explicitTypeArgs: request.explicitTypeArgs,
-                    implicitReceiverType: receiverTypeForResolution,
+                    implicitReceiverType: callableReferenceFunctionType ?? receiverTypeForResolution,
+                    callRange: request.range,
                     lambdaLiteralIndices: extensionArgs.lambdaLiteralIndices,
                     ctx: request.ctx,
                     locals: locals
@@ -454,7 +508,7 @@ extension CallTypeChecker {
                     calleeName: request.calleeName,
                     explicitTypeArgs: request.explicitTypeArgs,
                     expectedType: request.expectedType,
-                    implicitReceiverType: receiverTypeForResolution,
+                    implicitReceiverType: callableReferenceFunctionType ?? receiverTypeForResolution,
                     candidateArgumentTypes: extensionNestedCallTypes?.argumentTypesByCandidate ?? [:],
                     lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
                     inputOnlyLambdaIndices: preparedArgs.inputOnlyLambdaIndices,
@@ -463,45 +517,69 @@ extension CallTypeChecker {
                     respectCallableScopeTiers: usesArraySortByScopeTiers(extensionCandidates),
                     ctx: request.ctx
                 )
+                if callableReferenceFunctionType != nil,
+                   let diagnostic = retried.diagnostic, diagnostic.code == "KSWIFTK-SEMA-0003"
+                {
+                    request.sema.diagnostics.emit(diagnostic)
+                    return (extensionCandidates, extensionArgs, retried,
+                            driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema))
+                }
                 if retried.diagnostic == nil {
                     candidates = extensionCandidates
                     resolved = retried
                     selectedNestedCallTypes = extensionNestedCallTypes
+                } else if hasOrdinaryExtensionTier, let diagnostic = retried.diagnostic {
+                    // An applicable lexical tier owns the error as well as
+                    // successful calls. A legacy retry cannot resolve away
+                    // ambiguity or a mismatched expected result in that tier.
+                    request.sema.diagnostics.emit(diagnostic)
+                    return (
+                        extensionCandidates, extensionArgs, retried,
+                        driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+                    )
                 }
             }
         }
 
-        if resolved.diagnostic == nil,
-           let chosen = resolved.chosenCallee,
-           let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen]
-        {
+        if resolved.diagnostic == nil, let chosen = resolved.chosenCallee {
+            let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen] ?? [:]
             for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
-                let diagnosticsCheckpoint = request.sema.diagnostics.checkpoint()
-                // The engine dedups identical diagnostics, so an error already
-                // live inside the argument range makes a re-emitted identical
-                // one invisible to `emittedError` — the re-inference would look
-                // clean and the removal below would strip a live inference
-                // failure. Clear the range first and restore the removed
-                // diagnostics unless the re-inference actually succeeded
-                // (KUU-4002).
-                let argumentRange = request.ast.arena.exprRange(request.args[index].expr)
-                let removedDiagnostics = argumentRange.map {
-                    request.sema.diagnostics.removeErrorDiagnostics(containedIn: $0)
-                } ?? []
-                let argumentType = driver.inferExpr(
-                    request.args[index].expr,
-                    ctx: request.ctx,
-                    locals: &locals,
-                    expectedType: expectedArgumentType
-                )
-                let emittedError = request.sema.diagnostics.diagnostics.dropFirst(diagnosticsCheckpoint).contains {
-                    $0.severity == .error
+                recheckSelectedNestedArgumentDiagnostics(
+                    in: request.ast.arena.exprRange(request.args[index].expr), sema: request.sema
+                ) {
+                    driver.inferExpr(
+                        request.args[index].expr, ctx: request.ctx, locals: &locals,
+                        expectedType: expectedArgumentType
+                    )
                 }
-                if argumentType == request.sema.types.errorType
-                    || typeContainsErrorType(argumentType, sema: request.sema)
-                    || emittedError
-                {
-                    removedDiagnostics.forEach { request.sema.diagnostics.emit($0) }
+            }
+            if !conditionalProbeErrors.isEmpty,
+               let signature = request.sema.symbols.functionSignature(for: chosen)
+            {
+                let sema = request.sema
+                let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                for (index, argument) in request.args.enumerated() {
+                    guard let firstPassErrors = conditionalProbeErrors[argument.expr],
+                          let parameter = resolved.parameterMapping[index],
+                          let parameterType = contextualCallArgumentType(
+                              argument, parameterIndex: parameter, in: signature, ctx: request.ctx
+                          )
+                    else { continue }
+                    let expectedType = sema.types.substituteTypeParameters(
+                        in: parameterType, substitution: resolved.substitutedTypeArguments, typeVarBySymbol: variables
+                    )
+                    guard !typeContainsErrorType(expectedType, sema: sema),
+                          !request.ctx.resolver.containsTypeVariable(expectedType, typeVarBySymbol: variables, typeSystem: sema.types)
+                    else { continue }
+                    recheckSelectedNestedArgumentDiagnostics(
+                        in: request.ast.arena.exprRange(argument.expr), sema: sema, firstPassErrors: firstPassErrors
+                    ) {
+                        var argumentContext = request.ctx
+                        argumentContext.callArgumentExprBeingInferred = argument.expr
+                        return driver.inferExpr(
+                            argument.expr, ctx: argumentContext, locals: &locals, expectedType: expectedType
+                        )
+                    }
                 }
             }
         }

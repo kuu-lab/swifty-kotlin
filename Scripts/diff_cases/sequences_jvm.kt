@@ -125,6 +125,22 @@ private fun case_sequence_drop_distinct_zip() {
     println(z)
 }
 
+private fun case_sequence_element_access() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf("a","b","c").onEach { trace.add(it) }
+    println(input.elementAt(index = 1))
+    println(trace)
+    trace.clear()
+    println(input.elementAtOrNull(index = -1))
+    println(trace)
+    try { input.elementAt(-1); println("unexpected") } catch (_: IndexOutOfBoundsException) { println("negative") }
+    println(trace)
+    println(input.elementAtOrNull(index = 9))
+    println(trace)
+    println(sequenceOf<String?>(null).elementAtOrNull(0))
+    println(emptySequence<Int>().elementAtOrNull(0))
+}
+
 private fun case_sequence_edge_cases() {
     val generated = generateSequence(1) { current -> if (current >= 3) null else current + 1 }
     println(generated.take(2).toList())
@@ -138,6 +154,22 @@ private fun case_sequence_edge_cases() {
 }
 
 // KSP-651: source-backed sequence factory overloads and lifecycle semantics.
+private fun exitFromFind(values: Sequence<Int>): Int {
+    values.find { if (it == 2) return 42; false }
+    return -1
+}
+private fun case_sequence_inline_find() {
+    var reads = 0
+    val source = sequenceOf(1, 2, 3).map { reads++; it }
+    println(source.find { it == 2 })
+    println(reads)
+    println(source.find { it == 9 })
+    println(reads)
+    println(emptySequence<Int>().find { true })
+    println(sequenceOf<String?>(null, "one").find { it == null })
+    println(exitFromFind(sequenceOf(1,2,3)))
+}
+
 private fun case_sequence_factories_source_backed() {
     val repeated = generateSequence({
         10
@@ -154,6 +186,18 @@ private fun case_sequence_forEach_flatMap() {
 
     val result = sequenceOf(1, 2, 3).flatMap { sequenceOf(it, it * 10) }.toList()
     println(result)
+}
+
+private fun case_sequence_contains() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf("a","b","c").onEach { trace.add(it) }
+    println("b" in input)
+    println(trace)
+    trace.clear()
+    println(input.contains(element = "absent"))
+    println(trace)
+    println(null in sequenceOf<String?>("present", null))
+    println("no" in emptySequence<String>())
 }
 
 private fun case_sequence_generator_unbounded() {
@@ -308,6 +352,21 @@ private fun case_sequence_lazy_eval() {
 // 外側のラムダ本体が inline 展開された後に初めて現れるため、inline lowering を
 // 1 回しか回さないと `undefined reference to 'map'` でリンクに失敗していた。
 // 併せて遅延評価（消費した分しか transform が走らない）も固定する。
+private fun case_sequence_filter_not_null() {
+    val reads = mutableListOf<String?>()
+    val filtered = sequenceOf<String?>(null, "a", null, "b").onEach { reads.add(it) }.filterNotNull()
+    println(reads)
+    val iter = filtered.iterator()
+    println(iter.hasNext())
+    println(iter.hasNext())
+    println(reads)
+    println(iter.next())
+    println(reads)
+    println(iter.next())
+    println(iter.hasNext())
+    println(emptySequence<String?>().filterNotNull().toList())
+}
+
 private fun case_sequence_nested_transform_lazy() {
     val base = sequenceOf(1, 2)
     println(base.map { x -> sequenceOf(x).map { y -> y + 1 }.toList() }.toList())
@@ -371,6 +430,23 @@ private fun case_sequence_of_generate() {
         .map { it * it }
         .toList()
     println(chained)
+}
+
+private fun <T> Iterator<T>.identityThroughReceiver(): Iterator<T> = iterator()
+private fun case_iterator_identity_scope() {
+    val iter = listOf<Int?>(1, null, 3).iterator()
+    val view = iter.iterator()
+    println(iter === view)
+    println(iter === iter.identityThroughReceiver())
+    println(view.next())
+    println(iter.next())
+    val rest = mutableListOf<Int?>()
+    for (item in iter) rest.add(item)
+    println(rest)
+    println(view.hasNext())
+    val list = listOf(4, 5)
+    println(list.iterator().next())
+    println(list.iterator() === list.iterator())
 }
 
 private fun case_sequence_single() {
@@ -604,6 +680,10 @@ private fun case_sequence_views_laziness_and_once() {
     val once = source.constrainOnce()
     println("${source.iteratorCalls}/${source.nextCalls}")
     val first = once.iterator()
+    println("${source.iteratorCalls}/${source.nextCalls}")
+    println(first.hasNext())
+    println(first.hasNext())
+    println("${source.iteratorCalls}/${source.nextCalls}")
     println(first.next())
     println(rejectSecond(once))
     println("${source.iteratorCalls}/${source.nextCalls}")
@@ -611,9 +691,78 @@ private fun case_sequence_views_laziness_and_once() {
     val adapted = raw.asSequence()
     println(adapted.toList())
     println(rejectSecond(adapted))
+
+    val shortSource = CountingSequence(listOf("x", "y", "z"))
+    val shortOnce = shortSource.constrainOnce()
+    val mapped = shortOnce.map { it.uppercase() }.take(1)
+    println("${shortSource.iteratorCalls}/${shortSource.nextCalls}")
+    println(mapped.toList())
+    println("${shortSource.iteratorCalls}/${shortSource.nextCalls}")
+    println(rejectSecond(shortOnce))
+}
+
+private fun case_sequence_materialization() {
+    val source: Sequence<String?> = sequenceOf("b", null, "a", "b")
+    val list = source.toMutableList()
+    val set = source.toMutableSet()
+    list.add("z")
+    set.add("x")
+    println(list)
+    println(set)
+    println(source.toList())
+    println(source.toSet())
+    println(emptySequence<String>().toList())
+    println(sequenceOf(null).toSet())
+}
+
+private fun case_sequence_scalar_terminals() {
+    var seen = 0
+    val source: Sequence<String?> = sequenceOf("b", null, "a").onEach { seen++ }
+    println(source.any())
+    println(source.none())
+    println(seen)
+    println(source.first())
+    println(seen)
+    println(source.last())
+    println(seen)
+    println(source.count())
+    println(seen)
+    println(source.singleOrNull())
+    val empty = emptySequence<String>()
+    println(listOf(empty.any(), empty.none(), empty.count(), empty.firstOrNull(), empty.lastOrNull(), empty.singleOrNull()))
+    println(sequenceOf("one").single())
+    println(sequenceOf(null).firstOrNull())
+    try { empty.first(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-first") }
+    try { empty.last(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-last") }
+    try { empty.single(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-single") }
+    try { source.single(); println("unexpected") } catch (_: IllegalArgumentException) { println("many-single") }
+}
+
+private fun <T> Sequence<T>.identityThroughReceiver(): Sequence<T> = asSequence()
+private fun case_sequence_identity_view() {
+    val source = sequenceOf<Int?>(1, null, 3)
+    val direct = source.asSequence()
+    println(source === direct)
+    println(source === source.identityThroughReceiver())
+    println(direct.toList())
+    var reads = 0
+    val lazy = sequenceOf(4, 5).map { reads++; it }
+    val view = lazy.asSequence()
+    println(lazy === view)
+    println(reads)
+    println(view.toList())
+    println(reads)
+    val iteratorSequence = listOf(7, 8).iterator().asSequence()
+    println(iteratorSequence.toList())
 }
 
 fun main() {
+    println("[sequence_identity_view]")
+    case_sequence_identity_view()
+    println("[sequence_scalar_terminals]")
+    case_sequence_scalar_terminals()
+    println("[sequence_materialization]")
+    case_sequence_materialization()
     println("[sequence_views_laziness_and_once]")
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
@@ -626,22 +775,32 @@ fun main() {
     case_sequence_distinct_reiterate()
     println("[sequence_drop_distinct_zip]")
     case_sequence_drop_distinct_zip()
+    println("[sequence_element_access]")
+    case_sequence_element_access()
     println("[sequence_edge_cases]")
     case_sequence_edge_cases()
+    println("[sequence_inline_find]")
+    case_sequence_inline_find()
     println("[sequence_factories_source_backed]")
     case_sequence_factories_source_backed()
     println("[sequence_forEach_flatMap]")
     case_sequence_forEach_flatMap()
+    println("[sequence_contains]")
+    case_sequence_contains()
     println("[sequence_generator_unbounded]")
     case_sequence_generator_unbounded()
     println("[sequence_join_to_string]")
     case_sequence_join_to_string()
     println("[sequence_lazy_eval]")
     case_sequence_lazy_eval()
+    println("[sequence_filter_not_null]")
+    case_sequence_filter_not_null()
     println("[sequence_nested_transform_lazy]")
     case_sequence_nested_transform_lazy()
     println("[sequence_of_generate]")
     case_sequence_of_generate()
+    println("[iterator_identity_scope]")
+    case_iterator_identity_scope()
     println("[sequence_single]")
     case_sequence_single()
     println("[sequence_single_or_null]")

@@ -1,4 +1,43 @@
 extension CallTypeChecker {
+    /// Keep nominal members in their existing tier. Group member extensions
+    /// by their first matching implicit receiver, preserving candidate order.
+    func implicitMemberCandidateGroups(
+        _ candidates: [SymbolID],
+        nominalReceiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> (
+        regular: [SymbolID],
+        ordered: [(symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?)]
+    ) {
+        let sema = ctx.sema
+        var regular: [SymbolID] = []
+        var extensions: [(
+            symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
+        )] = []
+        for candidate in candidates {
+            guard let signature = sema.symbols.functionSignature(for: candidate),
+                  sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+                  let declaredReceiver = signature.receiverType
+            else {
+                regular.append(candidate)
+                continue
+            }
+            guard let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
+                implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
+            })
+            else { continue }
+            if let groupIndex = extensions.firstIndex(where: {
+                $0.receiverType == picked.type
+            }) {
+                extensions[groupIndex].symbols.append(candidate)
+            } else {
+                extensions.append(([candidate], picked.type, picked.symbol))
+            }
+        }
+        let nominal = regular.isEmpty ? [] : [(regular, nominalReceiverType, nil as SymbolID?)]
+        return (regular, nominal + extensions)
+    }
+
     func implicitReceiverEntryNullabilityCompatible(
         callSiteReceiver: TypeID,
         declaredReceiver: TypeID,
@@ -621,40 +660,62 @@ extension CallTypeChecker {
         let argTypes = args.map { argument in
             driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
         }
-        let resolvedArgs = zip(args, argTypes).map { argument, type in
-            let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
-            return CallArg.source(
-                argument, type: type, callRange: range, ast: ctx.ast,
-                signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
+        let importedReceivers = importedObjectDispatchReceiverOwners(
+            named: calleeName, candidates: candidates, ctx: ctx
+        )
+        let resolutionExpectedType = overloadResolutionExpectedType(from: expectedType, sema: sema)
+        var ordinaryCall: CallExpr?
+        if !importedReceivers.isEmpty,
+           !argTypes.contains(where: { typeContainsErrorType($0, sema: sema) }),
+           !args.contains(where: { argument in
+               argument.isSpread || argument.isTrailingLambda
+                   || isLambdaOrCallableRefArg(argument.expr, ast: ctx.ast)
+                   || ctx.ast.arena.isAnonymousFunction(argument.expr)
+                   || isInferableNestedCallExpr(argument.expr, ast: ctx.ast)
+           })
+        {
+            let visible = candidates.filter { !ctx.isCandidateBlockedByDslMarker($0) }
+            let prepared = preparedResolverCall(
+                candidates: visible, args: args, argTypes: argTypes, range: range,
+                calleeName: calleeName, explicitTypeArgs: explicitTypeArgs, ctx: ctx
             )
+            // The imported object supplies dispatch, not the extension receiver.
+            // Rank scopes before applying result expectations without inferring
+            // or committing argument bindings again.
+            let viable = Set(ctx.resolver.probeCall(
+                candidates: visible, call: prepared, expectedType: nil,
+                implicitReceiverType: receiverType, ctx: sema
+            ).viableCandidates.map(\.symbol))
+            let nearest = ctx.valueScopeLookup(calleeName, matching: viable.contains).matches
+            if !nearest.isEmpty {
+                candidates = nearest
+                ordinaryCall = prepared
+            }
         }
-        // Preserve the existing lambda inference in this recovery path. Literal
-        // values let the resolver narrow each viable numeric overload, without
-        // re-contextualizing star-projected receiver lambdas as non-null Any.
-        // The receiver constraint must run against the call site's real
-        // nullability — re-resolving with the stripped receiver would let a
-        // nullable implicit receiver bind a non-null extension receiver
-        // without `?.` (KUU-4501).
+        // Keep compatibility inference when no ordinary lexical tier applies,
+        // particularly for contextual arguments.
+        let call = ordinaryCall ?? CallExpr(
+            range: range, calleeName: calleeName,
+            args: zip(args, argTypes).map { argument, type in
+                let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                return CallArg.source(
+                    argument, type: type, callRange: range, ast: ctx.ast,
+                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
+                )
+            },
+            explicitTypeArgs: explicitTypeArgs,
+            dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+        )
         let resolved = ctx.resolver.resolveCall(
-            candidates: candidates,
-            call: CallExpr(
-                range: range, calleeName: calleeName, args: resolvedArgs,
-                explicitTypeArgs: explicitTypeArgs,
-                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-            ),
-            expectedType: overloadResolutionExpectedType(from: expectedType, sema: sema),
+            candidates: candidates, call: call, expectedType: resolutionExpectedType,
             implicitReceiverType: receiverType,
-            ctx: ctx.sema
+            preserveMemberExtensionAmbiguity: ordinaryCall != nil, ctx: sema
         )
         if let diagnostic = resolved.diagnostic {
             if sema.types.nullability(of: receiverType) == .nullable {
                 let probe = ctx.resolver.resolveCall(
                     candidates: candidates,
-                    call: CallExpr(
-                        range: range, calleeName: calleeName, args: resolvedArgs,
-                        explicitTypeArgs: explicitTypeArgs,
-                        dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-                    ),
+                    call: call,
                     expectedType: nil,
                     implicitReceiverType: nonNullReceiver,
                     ctx: ctx.sema
@@ -683,7 +744,10 @@ extension CallTypeChecker {
         driver.helpers.checkOptIn(
             for: chosen, ctx: ctx, range: range, diagnostics: ctx.sema.diagnostics
         )
-        let resultType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
+        let resultType = bindCallAndResolveReturnType(
+            id, chosen: chosen, resolved: resolved, sema: sema,
+            dispatchReceiverSymbol: ordinaryCall == nil ? nil : importedReceivers[chosen]
+        )
         sema.bindings.markImplicitReceiverMember(id, name: calleeName)
         markCoroutineScopeImplicitReceiverCallIfNeeded(
             id,
@@ -735,40 +799,11 @@ extension CallTypeChecker {
                 interner: ctx.interner
             ).filter { !scopeExtensions.contains($0) }
             guard !memberCandidates.isEmpty else { continue }
-            var regularMemberCandidates: [SymbolID] = []
-            var memberExtensionGroups: [(
-                symbols: [SymbolID], receiverType: TypeID, symbol: SymbolID?
-            )] = []
-            for candidate in memberCandidates {
-                guard let signature = sema.symbols.functionSignature(for: candidate),
-                      sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
-                      let declaredReceiver = signature.receiverType
-                else {
-                    regularMemberCandidates.append(candidate)
-                    continue
-                }
-                guard let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
-                    implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
-                })
-                else { continue }
-                if let groupIndex = memberExtensionGroups.firstIndex(where: {
-                    $0.receiverType == picked.type
-                }) {
-                    memberExtensionGroups[groupIndex].symbols.append(candidate)
-                } else {
-                    memberExtensionGroups.append(([candidate], picked.type, picked.symbol))
-                }
-            }
-            var orderedGroups: [(
-                symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
-            )] = regularMemberCandidates.isEmpty
-                ? []
-                : [(regularMemberCandidates, sema.types.makeNonNullable(receiver.type), nil)]
-            orderedGroups.append(
-                contentsOf: memberExtensionGroups.map {
-                    ($0.symbols, $0.receiverType, $0.symbol)
-                }
+            let groups = implicitMemberCandidateGroups(
+                memberCandidates, nominalReceiverType: sema.types.makeNonNullable(receiver.type), ctx: ctx
             )
+            let regularMemberCandidates = groups.regular
+            let orderedGroups = groups.ordered
             let resolvedArgs = zip(args, argTypes).map { argument, type in
                 CallArg.source(argument, type: type, callRange: range, ast: ctx.ast)
             }
