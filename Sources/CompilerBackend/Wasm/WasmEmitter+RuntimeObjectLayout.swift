@@ -124,6 +124,35 @@ extension WasmRuntimeHelpers {
         code.localGet(2)
     }
 
+    /// Copy storage words unchanged: a slot may hold an erased object or a
+    /// scalar word. The source is a valid array, so its length and element
+    /// byte count are bounded by an allocation already present in memory.
+    static func emitArrayCopyBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let count = 1, copy = 2
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.localTee(count)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.localSet(copy)
+
+        emitAddress(&code, baseLocal: copy, byteOffset: L.typeIDOffset)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Store(offset: 0)
+
+        code.localGet(copy)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(count)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(8)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryCopySubopcode)
+        code.u(0)
+        code.u(0)
+        code.localGet(copy)
+    }
+
     static func emitArrayGetInboundsBody(_ code: inout WasmCode) {
         code.localGet(0)
         code.op(WasmOpcode.i32WrapI64)
@@ -828,13 +857,16 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitOpCastBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let sourceToken = 2, sourceName = 3, targetName = 4
         code.localGet(0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "kk_op_is", 2)
         code.i64Truthy()
-        code.openIf(result: .i64)
+        code.openIf()
         code.localGet(0)
-        code.elseBranch()
+        code.op(WasmOpcode.return)
+        code.end()
+
         // A thrown value is a Kotlin exception object, not a boolean. Only
         // the canonical null sentinel is null here; Int zero is not a null
         // object merely because a failed type check compared equal to zero.
@@ -845,9 +877,82 @@ extension WasmRuntimeHelpers {
         emitLiteralString(&code, ctx: ctx, "null cannot be cast to a non-null type")
         emitThrow(&code, ctx: ctx, ctorName: "__kk_null_pointer_exception_new_message")
         code.end()
-        emitLiteralString(&code, ctx: ctx, "value cannot be cast to the requested type")
+
+        // Only consult names for actual heap objects with known class metadata.
+        // The fallback below remains available for unrelated (e.g. raw
+        // primitive, array-component, or incomplete external metadata) casts.
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.localGet(0)
+        code.op(WasmOpcode.i64LeU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LtU)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localTee(sourceToken)
+        code.i64Const(L.stringTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.i64Const(2)
+        code.localSet(sourceToken)
+        code.elseBranch()
+        code.localGet(sourceToken)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64GtS)
+        code.openIf()
+        code.localGet(sourceToken)
+        code.i64Const(9)
+        code.op(WasmOpcode.i64Shl)
+        code.i64Const(6) // nominalBase
+        code.op(WasmOpcode.i64Or)
+        code.localSet(sourceToken)
+        code.elseBranch()
+        code.i64Const(0)
+        code.localSet(sourceToken)
+        code.end()
+        code.end()
+        for (token, name) in [(sourceToken, sourceName), (1, targetName)] {
+            code.localGet(token)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_registered_cast_name", 1)
+            code.localSet(name)
+        }
+        code.localGet(sourceName)
+        code.localGet(targetName)
+        code.op(WasmOpcode.i64Or)
+        code.i64Truthy()
+        code.openIf()
+        for (token, name) in [(sourceToken, sourceName), (1, targetName)] {
+            code.localGet(name)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.localGet(token)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_cast_qualified_name", 1)
+            code.localSet(name)
+            code.end()
+        }
+        code.localGet(sourceName)
+        code.i64Truthy()
+        code.localGet(targetName)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "class ")
+        code.localGet(sourceName)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, " cannot be cast to class ")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.localGet(targetName)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         emitThrow(&code, ctx: ctx, ctorName: "__kk_class_cast_exception_new_message")
         code.end()
+        code.end()
+        code.end()
+
+        emitLiteralString(&code, ctx: ctx, "value cannot be cast to the requested type")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_class_cast_exception_new_message")
     }
 
     static func emitArrayTagTypeBody(_ code: inout WasmCode) {
