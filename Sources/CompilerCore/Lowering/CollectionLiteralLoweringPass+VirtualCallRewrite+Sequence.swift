@@ -215,78 +215,9 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
 
-        if callee == lookup.toListName, arguments.isEmpty {
-            if state.contains(.sequence, receiver) {
-                if let result {
-                    let toListResult = module.arena.appendTemporary(type: nil
-                    )
-                    loweredBody.append(.call(callee: lookup.kkSequenceToListName, arguments: [receiver], result: toListResult, canThrow: true))
-                    state.tagListResult(result, temporary: toListResult)
-                    loweredBody.append(.copy(from: toListResult, to: result))
-                } else {
-                    loweredBody.append(.call(callee: lookup.kkSequenceToListName, arguments: [receiver], result: nil, canThrow: true))
-                }
-                return true
-            }
-        }
-
         if callee == lookup.constrainOnceName, arguments.isEmpty, state.contains(.sequence, receiver) {
             loweredBody.append(.call(callee: lookup.kkSequenceConstrainOnceName, arguments: [receiver], result: result, canThrow: false))
             state.tagResult(.sequence, result)
-            return true
-        }
-
-        if callee == lookup.toSetName, arguments.isEmpty, state.contains(.sequence, receiver) {
-            let toSetResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: lookup.kkSequenceToSetName, arguments: [receiver], result: toSetResult, canThrow: false))
-            if let result {
-                state.tagResult(.set, result, temporary: toSetResult)
-                loweredBody.append(.copy(from: toSetResult, to: result))
-            }
-            return true
-        }
-
-        if callee == lookup.toMapName, arguments.isEmpty, state.contains(.sequence, receiver) {
-            let toMapResult = module.arena.appendTemporary(type: nil
-            )
-            let thrownExpr = origThrownResult ?? module.arena.appendTemporary(type: nil)
-            loweredBody.append(.call(
-                callee: lookup.kkSequenceToMapName,
-                arguments: [receiver],
-                result: toMapResult,
-                canThrow: true,
-                thrownResult: thrownExpr
-            ))
-            if let result {
-                state.tagMapResult(result, temporary: toMapResult)
-                loweredBody.append(.copy(from: toMapResult, to: result))
-            }
-            return true
-        }
-
-        if callee == lookup.maxName || callee == lookup.maxOrNullName || callee == lookup.minOrNullName,
-           arguments.isEmpty, state.contains(.sequence, receiver)
-        {
-            let kkName: InternedString
-            if callee == lookup.maxName {
-                kkName = lookup.kkSequenceMaxName
-            } else {
-                kkName = callee == lookup.maxOrNullName
-                    ? lookup.kkSequenceMaxOrNullName : lookup.kkSequenceMinOrNullName
-            }
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(
-                callee: kkName,
-                arguments: [receiver],
-                result: hofResult,
-                canThrow: origCanThrow,
-                thrownResult: origThrownResult
-            ))
-            if let result {
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
             return true
         }
 
