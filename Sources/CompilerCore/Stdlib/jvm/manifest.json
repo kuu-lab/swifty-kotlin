@@ -414,6 +414,12 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "kotlin/CharCode.kt",
+      "virtualPath": "<kswiftk-jvm>/char-code.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/CharCodeKt"
+    },
+    {
       "path": "kotlin/UnsignedConstructors.kt",
       "virtualPath": "<kswiftk-jvm>/unsigned-constructors.kt",
       "excludeFromStdlibBuild": true,
