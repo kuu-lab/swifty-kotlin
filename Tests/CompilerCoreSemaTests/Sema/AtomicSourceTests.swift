@@ -1452,8 +1452,22 @@ struct AtomicReferenceSourceMigrationTests {
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
         import kotlin.concurrent.atomics.AtomicReference
+        import kotlin.concurrent.atomics.compareAndExchange as aliasExchange
+        import kotlin.concurrent.atomics.compareAndSet as aliasSet
 
         fun makeBoxed(): AtomicReference<String> = AtomicReference("value")
+        fun <T> cas(ref: AtomicReference<T>, expected: T, replacement: T): T {
+            ref.compareAndSet(expectedValue = expected, newValue = replacement)
+            return ref.compareAndExchange(expectedValue = expected, newValue = replacement)
+        }
+        fun nullable(ref: AtomicReference<Int?>): Int? {
+            ref.compareAndSet(expectedValue = null, newValue = 7)
+            return ref.compareAndExchange(expectedValue = 7, newValue = null)
+        }
+        fun <T> aliases(ref: AtomicReference<T>, value: T): T {
+            ref.aliasSet(expectedValue = value, newValue = value)
+            return ref.aliasExchange(expectedValue = value, newValue = value)
+        }
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
@@ -1529,6 +1543,57 @@ struct AtomicReferenceSourceMigrationTests {
             chosenCallee == factory
                 || sema.symbols.externalLinkName(for: chosenCallee) == runtimeABIName(.atomicRefCreate)
         )
+
+        let classParameters = sema.types.allTypeParameterSymbols(for: canonicalSymbol)
+        let typeParameter = try #require(classParameters.first)
+        for (name, alias) in [("compareAndExchange", "aliasExchange"), ("compareAndSet", "aliasSet")] {
+            let members = sema.symbols.lookupAll(fqName: constructorFQName + [interner.intern(name)])
+                .filter { sema.symbols.symbol($0)?.kind == .function }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(sema.symbols.parentSymbol(for: member) == canonicalSymbol)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == classParameters)
+            #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(interner.resolve) == ["expectedValue", "newValue"])
+            #expect(signature.parameterTypes.count == 2)
+            for parameter in signature.parameterTypes {
+                guard case let .typeParam(type) = sema.types.kind(of: parameter) else {
+                    Issue.record("\(name) must accept the class type parameter")
+                    continue
+                }
+                #expect(type.symbol == typeParameter)
+            }
+            if name == "compareAndSet" {
+                #expect(signature.returnType == sema.types.booleanType)
+            } else {
+                guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("\(name) must return the class type parameter")
+                    continue
+                }
+                #expect(result.symbol == typeParameter)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+            let aliasCall = try #require(memberCallExprIDs(named: alias, in: ast, interner: interner)
+                .first { isUserSourceExpr($0, in: ctx) })
+            let aliasCallee = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+            #expect(aliasCallee != member)
+            #expect(sema.symbols.symbol(aliasCallee)?.fqName == Array(constructorFQName.dropLast()) + [interner.intern(name)])
+            #expect(sema.symbols.isSourceBackedSymbol(aliasCallee))
+        }
+
+        let bridges = sema.symbols.lookupAll(fqName: constructorFQName + [interner.intern("__kkAtomicRefCompareAndExchangeMember")])
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        let bridge = try #require(bridges.count == 1 ? bridges.first : nil)
+        #expect(sema.symbols.parentSymbol(for: bridge) == canonicalSymbol)
+        #expect(sema.symbols.symbol(bridge)?.visibility == .internal)
+        #expect(sema.symbols.isSourceBackedSymbol(bridge))
+        let bridgeSignature = try #require(sema.symbols.functionSignature(for: bridge))
+        #expect(bridgeSignature.classTypeParameterCount == 1)
+        #expect(bridgeSignature.typeParameterSymbols == classParameters)
     }
 }
 
