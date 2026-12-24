@@ -29,6 +29,24 @@ private fun caseReaderReadTextChecked() {
     println(failure.closed)
 }
 
+private class CatchIdentityScope {
+    class Throwable : kotlin.Exception("shadow")
+}
+private typealias CatchIdentityBuiltin = kotlin.Throwable
+
+private fun caseNominalThrowableCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CatchIdentityScope.Throwable()
+        throw IllegalStateException("other")
+    } catch (error: CatchIdentityScope.Throwable) {
+        "shadow"
+    } catch (error: CatchIdentityBuiltin) {
+        "builtin"
+    }
+    println(select(true))
+    println(select(false))
+}
+
 fun caseCaughtExceptionClass(): String = try {
     throw IllegalArgumentException("bad input")
 } catch (failure: IllegalArgumentException) {
@@ -764,6 +782,8 @@ fun main() {
     println("[kuu995_non_null_assertion_catch]")
     caseKuu995NonNullAssertionCatch()
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
+    println("[nominal_throwable_catch_identity]")
+    caseNominalThrowableCatchIdentity()
     println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
     caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")
