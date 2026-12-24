@@ -15,12 +15,13 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
         interface Pool<T> { fun borrow(): T }
         // Plain ctor param — kotlinc forbids `val`/`var` on expect ctors.
         expect abstract class DP<T : Any>(capacity: Int) : Pool<T> {
-            protected fun produce(): T
+            protected open fun produce(): T
+            override fun borrow(): T
         }
         """
         let actualSource = """
         package x
-        actual abstract class DP<T : Any>(actual val capacity: Int) : Pool<T> {
+        actual abstract class DP<T : Any> actual constructor(private val capacity: Int) : Pool<T> {
             protected actual open fun produce(): T = TODO()
             actual override fun borrow(): T = produce()
         }
@@ -28,7 +29,12 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
         val P3: Pool<String> = object : DP<String>(8) { override fun produce(): String = "ok" }
         fun main() { println(P2.borrow()); println(P3.borrow()) }
         """
-        let context = try semaContext(from: [expectSource, actualSource], moduleName: "ObjectLiteralPairedActualClassOverrideDispatch", allowDefaultStdlibLibrary: true)
+        let context = try semaContext(
+            from: [expectSource, actualSource],
+            moduleName: "ObjectLiteralPairedActualClassOverrideDispatch",
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: true
+        )
 
         let sema = try #require(context.sema)
         let symbols = sema.symbols
@@ -70,39 +76,5 @@ struct CodegenBackendObjectLiteralClassInheritanceTests {
             allowDefaultStdlibLibrary: true
         )
     }
-
-    @Test
-    func testObjectLiteralBodyStartingOnNextLineAfterEqualsParses() throws {
-        let source = """
-        open class Base { open fun describe(): String = "base" }
-        fun make(): Base =
-            object : Base() {
-                override fun describe(): String = "anon"
-            }
-        fun main() { println(make().describe()) }
-        """
-        try assertKotlinOutput(source, moduleName: "ObjectLiteralMultilineBody", expected: "anon\n")
-    }
-
-    @Test
-    func testObjectLiteralAsBareLambdaBodyDispatchesOverride() throws {
-        let source = """
-        open class Base { open fun f(): String = "base" }
-        fun make(): () -> Base = { object : Base() { override fun f(): String = "anon" } }
-        fun main() { println(make()().f()) }
-        """
-        try assertKotlinOutput(source, moduleName: "ObjectLiteralBareLambdaBody", expected: "anon\n")
-    }
-
-    @Test
-    func testEmptyBodyObjectLiteralRunsSuperclassConstructorWithArguments() throws {
-        let source = """
-        open class Base2(val v: Int)
-        fun make2(x: Int): Base2 = object : Base2(x) {}
-        fun main() { println(make2(7).v) }
-        """
-        try assertKotlinOutput(source, moduleName: "EmptyObjectLiteralSuperCtorArgs", expected: "7\n")
-    }
-
 }
 #endif

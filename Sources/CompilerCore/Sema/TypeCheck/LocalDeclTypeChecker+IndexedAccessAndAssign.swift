@@ -47,6 +47,27 @@ extension LocalDeclTypeChecker {
         return driver.helpers.arrayElementType(for: receiverType, sema: sema, interner: interner)
     }
 
+    func builtinArrayWriteElementType(
+        for receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> TypeID? {
+        if let (array, symbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+           symbol.fqName == KnownCompilerNames(interner: interner).kotlinArrayFQName,
+           let projection = array.args.first
+        {
+            switch projection {
+            case let .invariant(type), let .in(type):
+                return type
+            case .out, .star:
+                // A projected array is still readable, but it supplies no
+                // element type that this intrinsic setter may consume.
+                return sema.types.nothingType
+            }
+        }
+        return builtinArrayElementType(for: receiverType, sema: sema, interner: interner)
+    }
+
     /// When the sole shape-matching get()/set() candidate expects a non-Int
     /// integer primitive (Long, UInt, ULong, Byte, Short) at `parameterIndex`
     /// and `indexExpr` is a bare integer literal, Kotlin contextualizes the
@@ -614,7 +635,7 @@ extension LocalDeclTypeChecker {
             // not steer value inference (e.g. `cells[i, j] = f()` on
             // `Array<CharArray>` must not expect `CharArray`).
             guard indices.count == 1 else { return nil }
-            return driver.helpers.arrayElementType(for: receiverType, sema: sema, interner: interner)
+            return builtinArrayWriteElementType(for: receiverType, sema: sema, interner: interner)
         }()
         let setValueTypeHasUnresolvedTypeParameter: Bool = {
             guard let setValueExpectedType, !contextSetCandidates.isEmpty else { return false }
@@ -687,10 +708,44 @@ extension LocalDeclTypeChecker {
             dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type),
             isOperatorCall: true
         )
-        if ctx.resolver.probeCall(
+        func resolveSet(_ candidates: [SymbolID]) -> ResolvedCall {
+            ctx.resolver.resolveCall(
+                candidates: candidates, call: setCall, expectedType: nil,
+                implicitReceiverType: receiverType, ctx: sema
+            )
+        }
+        let argumentTypes = setCallArgs.map(\.type)
+        func projectedParameter(in result: ResolvedCall) -> TypeID? {
+            guard let chosen = result.chosenCallee,
+                  !driver.callChecker.allowsProjectedReceiverUnsafeVariance(
+                      chosen, sema: sema, interner: interner
+                  ),
+                  let signature = sema.symbols.functionSignature(for: chosen),
+                  let variance = sema.types.buildVarianceProjectionSubstitutions(
+                      receiverType: receiverType, signature: signature, symbols: sema.symbols
+                  ),
+                  let index = sema.types.checkVarianceViolationInParameters(
+                      signature: signature,
+                      writeForbiddenSymbols: variance.writeForbiddenSymbols,
+                      nullableWriteSymbols: variance.nullableWriteSymbols,
+                      argumentTypes: argumentTypes,
+                      parameterMapping: result.parameterMapping
+                  )
+            else { return nil }
+            return signature.parameterTypes[index]
+        }
+        func projectionApplicable(_ candidates: [SymbolID]) -> [SymbolID] {
+            candidates.filter { candidate in
+                let result = resolveSet([candidate])
+                return result.chosenCallee != nil && projectedParameter(in: result) == nil
+            }
+        }
+
+        let probe = ctx.resolver.probeCall(
             candidates: setCandidates, call: setCall, expectedType: nil,
             implicitReceiverType: receiverType, ctx: sema
-        ).viableCandidates.isEmpty {
+        )
+        if probe.viableCandidates.isEmpty {
             let extensions = collectIndexedOperatorExtensionCandidates(
                 named: setName, receiverType: receiverType, call: setCall, locals: locals, ctx: ctx
             )
@@ -698,33 +753,24 @@ extension LocalDeclTypeChecker {
         }
 
         if !setCandidates.isEmpty {
-            let resolved = ctx.resolver.resolveCall(
-                candidates: setCandidates,
-                call: setCall,
-                expectedType: nil,
-                implicitReceiverType: receiverType,
-                ctx: ctx.sema
-            )
+            var resolved = resolveSet(setCandidates)
+            if projectedParameter(in: resolved) != nil {
+                // A projected input makes this operator inapplicable, so keep
+                // usable operators in the current tier before trying extensions.
+                let applicable = projectionApplicable(setCandidates)
+                if !applicable.isEmpty {
+                    resolved = resolveSet(applicable)
+                } else {
+                    let extensions = projectionApplicable(collectIndexedOperatorExtensionCandidates(
+                        named: setName, receiverType: receiverType, call: setCall, locals: locals, ctx: ctx
+                    ))
+                    if !extensions.isEmpty { resolved = resolveSet(extensions) }
+                }
+            }
             if let chosen = resolved.chosenCallee {
-                if !driver.callChecker.allowsProjectedReceiverUnsafeVariance(
-                    chosen, sema: sema, interner: interner
-                ),
-                   let signature = sema.symbols.functionSignature(for: chosen),
-                   let varianceResult = sema.types.buildVarianceProjectionSubstitutions(
-                       receiverType: receiverType,
-                       signature: signature,
-                       symbols: sema.symbols
-                   ),
-                   let violatingParamIndex = sema.types.checkVarianceViolationInParameters(
-                       signature: signature,
-                       writeForbiddenSymbols: varianceResult.writeForbiddenSymbols,
-                       nullableWriteSymbols: varianceResult.nullableWriteSymbols,
-                       argumentTypes: setCallArgs.map(\.type),
-                       parameterMapping: resolved.parameterMapping
-                   )
-                {
+                if let projectedType = projectedParameter(in: resolved) {
                     let paramType = sema.types.displayName(
-                        of: signature.parameterTypes[violatingParamIndex],
+                        of: projectedType,
                         symbols: sema.symbols,
                         interner: interner
                     )
@@ -863,7 +909,7 @@ extension LocalDeclTypeChecker {
             diagnosticCode: "KSWIFTK-SEMA-0473",
             failureMessage: "Argument type mismatch."
         )
-        let elementExpectedType = driver.helpers.arrayElementType(
+        let elementExpectedType = builtinArrayWriteElementType(
             for: receiverType, sema: sema, interner: interner
         )
         if let elementExpectedType {

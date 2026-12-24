@@ -25,6 +25,102 @@ SENTINEL = {
 }
 
 
+# Preserve the prototype and failure value of migrated external C entry points.
+# These widths are distinct from the generated packed carrier (which reserves .max).
+LEGACY_SCALAR_EXPORTS = {
+    "ParserProofs.Runtime.KlibConstructorArgumentStorage.run": (
+        "kswiftk_lean_parser_klib_external_constructor_argument_storage",
+        (("hasCurrent", "Bool"), ("hasPre240", "Bool")),
+        ("storage", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.CollectionLiteralOfInvalidSite.run": (
+        "kswiftk_lean_parser_collection_literal_of_invalid_site",
+        (("isCompanionMember", "Bool"),),
+        ("invalid", "Bool"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.JVMImplicitReceiverPlan.run": (
+        "kswiftk_lean_jvm_implicit_receiver_plan",
+        (("memberExtension", "Bool"),),
+        ("candidates", "UInt32"),
+        "uint32_t", "0",
+    ),
+    "ParserProofs.Runtime.JVMImportedContextArgumentMode.run": (
+        "kswiftk_lean_parser_jvm_imported_context_arguments",
+        (
+            ("contextCount", "UInt64"),
+            ("sourceCount", "UInt64"),
+            ("signatureContextCount", "UInt64"),
+            ("signatureParameterCount", "UInt64"),
+            ("hasReceiver", "Bool"),
+            ("hasContextMapping", "Bool"),
+        ),
+        ("mode", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.ParserBeforeNewline.run": (
+        "kswiftk_lean_parser_classify_before_newline",
+        (("kind", "UInt8"),),
+        ("continues", "Bool"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.ParserSplitOnNewline.run": (
+        "kswiftk_lean_parser_classify_split_on_newline",
+        (("kind", "UInt8"),),
+        ("splits", "Bool"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.ParserStatementStop.run": (
+        "kswiftk_lean_parser_classify_statement_stop",
+        (("kind", "UInt8"), ("inBlock", "UInt8"), ("newline", "UInt8")),
+        ("stops", "Bool"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.ParserControlFlowBody.run": (
+        "kswiftk_lean_parser_dispatch_control_flow_body",
+        (("kind", "UInt8"),),
+        ("dispatch", "UInt8"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.CallableConflictFFI.run": (
+        "kswiftk_lean_parser_callable_conflict_comparison",
+        (("incoming", "UInt8"), ("existing", "UInt8"), ("context", "UInt8")),
+        ("comparison", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.LSPReferenceSymbol.run": (
+        "kswiftk_lean_lsp_reference_symbol",
+        (("identifier", "UInt8"), ("call", "UInt8"), ("callableTarget", "UInt8"), ("callableValue", "UInt8")),
+        ("source", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+}
+
+
+LEGACY_SCALAR_RETURN_TYPES = {
+    "uint8_t": (8, "UINT8_MAX"),
+    "uint32_t": (32, "UINT32_MAX"),
+    "int32_t": (31, "INT32_MAX"),
+}
+
+
+# Some already-typed operations retain a different historical result encoding.
+# Forward the legacy transport to its existing Lean encoder, not the typed packer.
+LEGACY_SCALAR_FORWARD_EXPORTS = {
+    "ParserProofs.Runtime.PropertyReferenceGetDelegatePlanFFI.run": (
+        "kswiftk_lean_property_reference_get_delegate_plan",
+        "kswiftk_lean_property_reference_get_delegate_plan_compute",
+        (
+            ("receiverArity", "UInt8"), ("hasParameterReceiver", "Bool"), ("hasCapturedReceiver", "Bool"),
+            ("hasDelegateStorage", "Bool"), ("ownerKind", "UInt8"),
+            ("hasMemberStorageOffset", "Bool"), ("hasStorageName", "Bool"),
+        ),
+        "uint8_t", "UINT8_MAX",
+    ),
+}
+
+
 def scalar_input_supported(typ):
     if isinstance(typ, str):
         return typ == "Bool" or typ in WIDTH
@@ -310,6 +406,36 @@ def generate_scalars(operations, out):
             f"    return {symbol}_compute({names});",
             "}",
         ]
+
+        legacy = LEGACY_SCALAR_EXPORTS.get(function)
+        if legacy is not None:
+            legacy_symbol, legacy_inputs, legacy_output, legacy_ctype, legacy_failure = legacy
+            legacy_bits, legacy_max = LEGACY_SCALAR_RETURN_TYPES[legacy_ctype]
+            if (tuple(map(tuple, inputs)) != legacy_inputs
+                    or tuple(map(tuple, outputs)) != (legacy_output,) or bits > legacy_bits):
+                raise ValueError(f"legacy scalar ABI shape changed for {function}")
+            condition = (f"result != UINT{WIDTH[carrier]}_MAX" if legacy_bits >= WIDTH[carrier]
+                         else f"result <= {legacy_max}")
+            c += [
+                f"{legacy_ctype} {legacy_symbol}({args}) {{",
+                f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
+                f"    {ctype} result = {symbol}_compute({names});",
+                f"    return {condition} ? ({legacy_ctype})result : {legacy_failure};",
+                "}",
+            ]
+
+        forward = LEGACY_SCALAR_FORWARD_EXPORTS.get(function)
+        if forward is not None:
+            legacy_symbol, legacy_compute, legacy_inputs, legacy_ctype, legacy_failure = forward
+            if legacy is not None or tuple(map(tuple, inputs)) != legacy_inputs:
+                raise ValueError(f"legacy scalar forwarding ABI shape changed for {function}")
+            c += [
+                f"extern {legacy_ctype} {legacy_compute}({args});",
+                f"{legacy_ctype} {legacy_symbol}({args}) {{",
+                f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
+                f"    return {legacy_compute}({names});",
+                "}",
+            ]
 
         types = ", ".join(swift_entry_types)
         members = ", ".join(swift_call_args)

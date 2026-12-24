@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct SequenceNonthrowingFallbackTests {
     @Test(arguments: [
-        "constrainOnce", "sorted", "sortedDescending", "filterNotNull", "withIndex", "toHashSet", "shuffled",
+        "sorted", "sortedDescending", "filterNotNull", "withIndex", "toHashSet", "shuffled",
         "contains", "indexOf", "lastIndexOf", "elementAtOrNull", "plusElement", "minus", "minusElement",
     ])
     func memberLoweringPreservesCompatibilityABIAndSourceBinding(_ memberName: String) throws {

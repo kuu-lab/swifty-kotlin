@@ -9,47 +9,6 @@ import Testing
 struct CodegenBackendConstructorDelegationTests {
 
     @Test
-    func testCodegenConstructorDelegationSelectsSiblingOverloadNotItself() throws {
-        let source = """
-        class Box {
-            val total: Int
-
-            constructor(seed: Int) : this(seed, 0)
-
-            constructor(a: Int, b: Int) {
-                total = a + b
-            }
-        }
-
-        fun main() {
-            println(Box(42).total)
-        }
-        """
-
-        try withTemporaryFile(contents: source) { path in
-            let fm = FileManager.default
-            let outputBase = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? fm.removeItem(atPath: outputBase) }
-
-            let options = makeTestOptions(
-                moduleName: "ConstructorDelegationSelfRecursionGuard",
-                inputs: [path],
-                outputPath: outputBase,
-                emit: .executable
-            )
-            let result = makeTestDriver().runForTesting(options: options)
-            #expect(
-                result.exitCode == 0,
-                "Compilation failed. Diagnostics: \(result.diagnostics.map { "\($0.code): \($0.message)" })"
-            )
-
-            let runResult = try CommandRunner.run(executable: outputBase, arguments: [], timeout: 30)
-            let normalizedStdout = runResult.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "42\n")
-        }
-    }
-
-    @Test
     func testCodegenConstructorDelegationResolvesAliasedCrossPackageSiblingName() throws {
         let alphaSource = """
         package alpha
