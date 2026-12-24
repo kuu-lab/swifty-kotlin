@@ -516,6 +516,9 @@ enum WasmRuntimeHelpers {
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
+        "__kk_debugging_is_thread_state_runnable": 0,
+        "__kk_debugging_force_checked_shutdown_get": 0,
+        "__kk_debugging_force_checked_shutdown_set": 1,
         "__kk_singleton_list_of": 1,
     ]
 
@@ -2779,6 +2782,22 @@ enum WasmRuntimeHelpers {
                 newline: name == "__kk_println_any" || name == "__kk_wasm_println_int",
                 stringificationTag: name.hasSuffix("_int") ? 14 : 1
             )
+        case "__kk_debugging_is_thread_state_runnable":
+            // A running Wasm invocation is runnable; Native's bridge also
+            // returns true. This is not a host thread/GC suspension query.
+            extraLocals = 0
+            code.i64Const(1)
+        case "__kk_debugging_force_checked_shutdown_get":
+            extraLocals = 0
+            code.globalGet(ctx.forceCheckedShutdownGlobal)
+        case "__kk_debugging_force_checked_shutdown_set":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64Ne)
+            code.i64ExtendFromComparison()
+            code.globalSet(ctx.forceCheckedShutdownGlobal)
+            code.i64Const(0)
         case "__kk_wasm_noop":
             extraLocals = 0
             code.i64Const(0)

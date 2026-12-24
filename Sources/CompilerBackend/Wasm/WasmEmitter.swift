@@ -97,6 +97,7 @@ final class WasmModuleContext {
     var heapGlobal = -1
     var edgeHeadGlobal = -1
     var dataEndGlobal = -1
+    var forceCheckedShutdownGlobal = -1
 
     var fdWriteImport = -1
     var procExitImport = -1
@@ -1381,6 +1382,7 @@ public struct WasmEmitter {
         // Filled in after all bodies are emitted: the data segments grow as
         // string literals are discovered, so the heap base is only known then.
         ctx.dataEndGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_data_end")
+        ctx.forceCheckedShutdownGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_debugging_force_checked_shutdown")
 
         var emissionErrors: [Error] = []
         for function in functions {
