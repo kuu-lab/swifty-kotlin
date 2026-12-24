@@ -52,18 +52,6 @@ extension CallTypeChecker {
         switch plan.action {
         case .java:
             return nil
-        case .js:
-            let jsTypeArgument = javaClassTypeArgument(
-                from: classRefTargetType,
-                sema: sema,
-                interner: interner
-            )
-            return bindKClassJsPropertyAccess(
-                id,
-                typeArgument: jsTypeArgument,
-                sema: sema,
-                interner: interner
-            )
         case .javaClass:
             let javaTypeArgument = javaClassTypeArgument(
                 from: classRefTargetType,
@@ -105,7 +93,7 @@ extension CallTypeChecker {
             sema.bindings.markCollectionExpr(id)
             sema.bindings.bindExprType(id, type: listType)
             return listType
-        case .ordinary, .isInstance:
+        case .ordinary, .js, .isInstance:
             break
         }
         return nil
@@ -161,13 +149,6 @@ extension CallTypeChecker {
             )
         case .java:
             return nil
-        case .js:
-            return bindKClassJsPropertyAccess(
-                id,
-                typeArgument: kClassArgumentType,
-                sema: sema,
-                interner: interner
-            )
         case .javaClass:
             return bindKClassJavaClassPropertyAccess(
                 id,
@@ -196,7 +177,7 @@ extension CallTypeChecker {
             sema.bindings.markCollectionExpr(id)
             sema.bindings.bindExprType(id, type: listType)
             return listType
-        case .ordinary, .isInstance:
+        case .ordinary, .js, .isInstance:
             break
         }
         if calleeName == knownNames.findAssociatedObjectName {
@@ -249,52 +230,6 @@ extension CallTypeChecker {
             return classRefTargetType
         }
         return builtin
-    }
-
-    private func bindKClassJsPropertyAccess(
-        _ id: ExprID,
-        typeArgument: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID? {
-        let jsClassFQName = [
-            interner.intern("kotlin"),
-            interner.intern("js"),
-            interner.intern("JsClass"),
-        ]
-        guard let jsClassSymbol = sema.symbols.lookup(fqName: jsClassFQName) else {
-            return nil
-        }
-
-        let returnType = sema.types.make(.classType(ClassType(
-            classSymbol: jsClassSymbol,
-            args: [.invariant(typeArgument)],
-            nullability: .nonNull
-        )))
-        let propertyFQName = [
-            interner.intern("kotlin"),
-            interner.intern("js"),
-            interner.intern("js"),
-        ]
-        if let propertySymbol = sema.symbols.lookupAll(fqName: propertyFQName).first(where: { symbolID in
-            sema.symbols.symbol(symbolID)?.kind == .property
-                && sema.symbols.extensionPropertyReceiverType(for: symbolID) != nil
-        }) {
-            sema.bindings.bindIdentifier(id, symbol: propertySymbol)
-            if let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol) {
-                sema.bindings.bindCall(
-                    id,
-                    binding: CallBinding(
-                        chosenCallee: getterSymbol,
-                        substitutedTypeArguments: [typeArgument],
-                        parameterMapping: [:]
-                    )
-                )
-                sema.bindings.bindCallableTarget(id, target: .symbol(getterSymbol))
-            }
-        }
-        sema.bindings.bindExprType(id, type: returnType)
-        return returnType
     }
 
     private func bindKClassNativeProperty(
