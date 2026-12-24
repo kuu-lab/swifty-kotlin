@@ -1,4 +1,4 @@
-import ParserProofs.OverloadResolutionPlans
+import SemaProofs.OverloadResolutionPlans
 
 namespace ParserProofs.Runtime.LambdaReturnTypeStart
 

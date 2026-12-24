@@ -1,7 +1,7 @@
 import ParserProofs.ObjectAccessorScan
 import ParserProofs.Runtime.InlineAccessorBodyBoundary
 import ParserProofs.InlineAnalysis
-import ParserProofs.InlineLowering
+import KIRProofs.InlineAndAliasLoweringPlans
 import ParserProofs.Runtime.InlineLoweringRuntime
 import Batteries.Tactic.OpenPrivate
 
@@ -465,7 +465,7 @@ section
 namespace ParserProofs.Tests.InlineParameterRebinding
 
 open ParserProofs.InlineParameterRebinding
-open private recordWrite overwrite from ParserProofs.InlineLowering
+open private recordWrite overwrite from KIRProofs.InlineAndAliasLoweringPlans
 
 private def chain (length : Nat) : ExprMap := Id.run do
   let mut edges : ExprMap := {}
