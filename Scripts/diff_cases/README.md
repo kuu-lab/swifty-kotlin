@@ -1,6 +1,6 @@
 # kotlinc E2E suites
 
-Prefer the 24 existing shared domain suites for new and migrated cases. Keep interacting behavior together
+Prefer existing shared domain suites for new and migrated cases. Keep interacting behavior together
 in `fun caseXxx()` functions and call them from `main()`. Single-result cases
 print one `[case_name] <result>` line. Retained multi-observation bug cases
 print `[case_name]` before their output. `kotlinc` is the reference: the runner
@@ -112,6 +112,10 @@ only the unmodified classes plus their respective runtime classpath. A
 stock `kotlinc` build of the same source provides the stdout reference on the
 official runtime. Keep any original fixed expectations as Kotlin checks.
 No option or classpath overrides and no `XFAIL` are allowed.
+
+Keep Java deque and stack collection operations together in
+`java_deque_stack.kt`; sorting, copy-constructor delegation, checked sorted
+navigation and other Java interop remain in `java_interop.kt`.
 
 ## Standalone exceptions
 
