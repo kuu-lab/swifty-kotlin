@@ -316,6 +316,137 @@ struct ExtensionCallablePropertyTests {
 @Suite
 struct ExtensionLambdaApplicabilityTests {
     @Test
+    func lowPriorityExtensionDoesNotMakeApplicableTrailingLambdaAmbiguous() throws {
+        let sources = [
+            """
+            package kotlin.internal
+            internal annotation class LowPriorityInOverloadResolution
+            """,
+            """
+            package kotlin.collections
+            interface MutableMap<K, V>
+            fun <K, V> mutableMapOf(): MutableMap<K, V> = null!!
+            """,
+            """
+            package kotlin.collections
+
+            @kotlin.internal.LowPriorityInOverloadResolution
+            fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.gather(
+                destination: M, selector: (T) -> K
+            ): M = destination
+
+            @kotlin.internal.LowPriorityInOverloadResolution
+            fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.choose(
+                destination: M, selector: (T) -> K
+            ): M = destination
+            """,
+            """
+            package kotlin.sequences
+
+            fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.gather(
+                destination: M, selector: (T) -> K
+            ): M = destination
+
+            fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.choose(
+                destination: M, flag: Boolean, selector: (T) -> K
+            ): M = destination
+            """,
+            """
+            fun probe(values: Sequence<String>, destination: MutableMap<Int, MutableList<String>>) {
+                values.gather(mutableMapOf<Int, MutableList<String>>()) { it.length }
+                values.choose(destination) { it.length }
+            }
+            """,
+        ]
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var owners: [String: [String]] = [:]
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, _) = ast.arena.expr(id),
+                  ["gather", "choose"].contains(ctx.interner.resolve(name))
+            else { continue }
+            let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            owners[ctx.interner.resolve(name)] = symbol.fqName.map(ctx.interner.resolve)
+        }
+        #expect(owners["gather"] == ["kotlin", "sequences", "gather"])
+        #expect(owners["choose"] == ["kotlin", "collections", "choose"])
+
+        var equallyRanked = sources
+        equallyRanked[2] = equallyRanked[2].split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.contains("@kotlin.internal.LowPriorityInOverloadResolution") }
+            .joined(separator: "\n")
+        let ambiguous = try semaContext(
+            from: equallyRanked, expecting: [.error("KSWIFTK-SEMA-0003", containing: "Ambiguous overload resolution")],
+            includeStdlib: false
+        )
+        #expect(ambiguous.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0003"])
+    }
+
+    @Test
+    func trailingLambdaPriorityKeepsTypeBoundsAndEqualRankAmbiguity() throws {
+        let declarations = [
+            """
+            package kotlin.internal
+            internal annotation class LowPriorityInOverloadResolution
+            """,
+            """
+            package first
+            fun <T, R : Number> Sequence<T>.choose(seed: R?, selector: (T) -> R): String = "regular"
+            fun <T> Sequence<T>.tie(seed: Int?, selector: (T) -> String): String = "first"
+            @kotlin.internal.LowPriorityInOverloadResolution
+            fun <T> Sequence<T>.allLow(seed: Int?, selector: (T) -> String): String = "first"
+            """,
+            """
+            package second
+            @kotlin.internal.LowPriorityInOverloadResolution
+            fun <T, R> Sequence<T>.choose(seed: R?, selector: (T) -> R): String = "low"
+            fun <T> Sequence<T>.tie(seed: Int?, selector: (T) -> String): String = "second"
+            @kotlin.internal.LowPriorityInOverloadResolution
+            fun <T> Sequence<T>.allLow(seed: Int?, selector: (T) -> String): String = "second"
+            """,
+        ]
+        func sources(_ expression: String) -> [String] {
+            declarations + ["""
+            import first.*
+            import second.*
+            fun probe(values: Sequence<String>): String = \(expression)
+            """]
+        }
+        // The explicit seed excludes the same-arity regular overload by its Number bound.
+        let context = try semaContext(from: sources(#"values.choose("value") { it }"#), includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+            guard case let .memberCall(_, name, _, _, _) = ast.arena.expr($0) else { return false }
+            return context.interner.resolve(name) == "choose"
+        })
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(callee))
+        #expect(symbol.fqName.map(context.interner.resolve) == ["second", "choose"])
+
+        // Kotlin does not use a return-type mismatch in the lambda body to displace
+        // a callback that was already chosen with a regular overload.
+        let mismatch = try semaContext(
+            from: sources("values.choose(null) { it }"),
+            expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch")],
+            includeStdlib: false
+        )
+        #expect(mismatch.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0469"])
+
+        for name in ["tie", "allLow"] {
+            let ambiguity = try semaContext(
+                from: sources("values.\(name)(null) { it }"),
+                expecting: [.error("KSWIFTK-SEMA-0003", containing: "Ambiguous overload resolution")],
+                includeStdlib: false
+            )
+            #expect(ambiguity.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0003"])
+        }
+    }
+
+    @Test
     func genericIterableOnEachTrailingLambdaUsesReceiverElementType() throws {
         try withTemporaryFile(contents: """
         package fixture
