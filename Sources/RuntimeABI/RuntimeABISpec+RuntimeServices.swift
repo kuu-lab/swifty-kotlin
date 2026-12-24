@@ -331,7 +331,7 @@ public extension RuntimeABISpec {
         bridgeMutexIsLockedSpec,
         bridgeMutexHoldsLockSpec,
         bridgeLockWithLockSpec,
-        coroutineABI.th("__kk_semaphore_create", "permits"),
+        coroutineABI.nt("__kk_semaphore_create", "permits"),
         coroutineABI.th("kk_semaphore_acquire", "handle continuation"),
         semaphoreReleaseSpec,
         coroutineABI.th("__kk_semaphore_tryAcquire", "handle"),
