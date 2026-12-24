@@ -64,6 +64,30 @@ private fun caseStringToByteArrayWithCharset() {
     observeStringToByteArrayWithCharset("é".toByteArray(Charsets.ISO_8859_1).contentToString())
 }
 
+private class QualifiedAutoCloseable : kotlin.AutoCloseable {
+    override fun close() { println("qualified") }
+}
+private fun closeAsKotlinAlias(resource: AutoCloseable) { resource.close() }
+private fun closeAsQualifiedAlias(resource: kotlin.AutoCloseable) { resource.close() }
+private fun fromJDKAutoCloseable(resource: java.lang.AutoCloseable): kotlin.AutoCloseable = resource
+private fun closeNullableAutoCloseable(resource: kotlin.AutoCloseable?) { resource?.close() }
+private fun caseKotlinAutoCloseableAlias() {
+    closeAsKotlinAlias(QualifiedAutoCloseable())
+    closeAsQualifiedAlias(fromJDKAutoCloseable(QualifiedAutoCloseable()))
+    closeNullableAutoCloseable(null)
+    closeNullableAutoCloseable(AutoCloseable { println("factory") })
+}
+
+private class InheritedIOCloseable : java.io.Closeable {
+    override fun close() { println("inherited-close") }
+}
+
+private fun useAsAutoCloseable(resource: java.io.Closeable): kotlin.AutoCloseable = resource
+
+private fun caseCloseableInheritsAutoCloseable() {
+    useAsAutoCloseable(InheritedIOCloseable()).close()
+}
+
 private fun caseNumericIncDecOperatorsUseBundledStdlib() {
     println(1.inc())
     println(1.dec())
@@ -101,7 +125,53 @@ private fun caseCharIncDecOperatorsUseBundledStdlib() {
     println(c.dec())
 }
 
+private class AutoUseResource(private val failure: Throwable? = null) : AutoCloseable {
+    var closed = false
+    override fun close() {
+        closed = true
+        if (failure != null) throw failure
+    }
+}
+
+private fun returnThroughAutoCloseableUse(resource: AutoUseResource): String {
+    resource.use { return if (it.closed) "already closed" else "nonlocal" }
+}
+
+private fun caseAutoCloseableUse() {
+    val normal = AutoUseResource()
+    println(normal.use(block = { it.closed }))
+    println(normal.closed)
+
+    val missing: AutoUseResource? = null
+    println(missing.use { it == null })
+    println(missing?.use { "unexpected" } ?: "safe-skip")
+
+    val returning = AutoUseResource()
+    println(returnThroughAutoCloseableUse(returning))
+    println(returning.closed)
+
+    val blockFailure = IllegalStateException("block")
+    val closeFailure = IllegalArgumentException("close")
+    val both = AutoUseResource(closeFailure)
+    try {
+        both.use { throw blockFailure }
+    } catch (failure: Throwable) {
+        println(failure === blockFailure && both.closed && failure.suppressed.size == 1 && failure.suppressed[0] === closeFailure)
+    }
+    try {
+        AutoUseResource(closeFailure).use { Unit }
+    } catch (failure: Throwable) {
+        println(failure === closeFailure)
+    }
+}
+
 fun main() {
+    println("[jvm_auto_closeable_use]")
+    caseAutoCloseableUse()
+    println("[java_closeable_inherits_auto_closeable]")
+    caseCloseableInheritsAutoCloseable()
+    println("[kotlin_auto_closeable_alias]")
+    caseKotlinAutoCloseableAlias()
     println("[big_decimal_alias_and_reference]")
     caseBigDecimalAliasAndReference()
     println("[type_cast_exception]")

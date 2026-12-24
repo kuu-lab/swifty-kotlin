@@ -107,7 +107,18 @@ extension CallTypeChecker {
             candidates: candidates, request: request, lookupReceiverType: lookupReceiverType,
             memberLookupType: memberLookupType, includesNominalListMembers: true
         )
-        if !hasSourceBackedCandidate, let fallbackType = tryCollectionMemberFallback(
+        let hasClosedBoundedExtension: Bool
+        if !isSuperCall,
+           let lookupType = boundedCollectionExtensionLookupType(request, receiverType: lookupReceiverType)
+        {
+            hasClosedBoundedExtension = candidates.contains {
+                isClosedBoundedCollectionExtension($0, receiverType: lookupType, request: request)
+            }
+        } else {
+            hasClosedBoundedExtension = false
+        }
+        if !hasSourceBackedCandidate, !hasClosedBoundedExtension,
+           let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,
             isClassNameReceiver: isClassNameReceiver,
@@ -154,6 +165,7 @@ extension CallTypeChecker {
         candidates: [SymbolID],
         argTypes: [TypeID],
         effectiveReceiverType: TypeID,
+        callableReferenceFunctionType: TypeID?,
         isClassNameReceiver: Bool,
         isSuperCall: Bool,
         companionReceiverType: TypeID?,
@@ -308,6 +320,7 @@ extension CallTypeChecker {
             originalExpectedTypeOverrides: argumentExpectedTypeOverrides,
             explicitTypeArgs: resolutionTypeArgs,
             implicitReceiverType: receiverTypeForResolution,
+            callRange: request.range,
             lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
             ctx: request.ctx,
             locals: locals
@@ -360,7 +373,12 @@ extension CallTypeChecker {
            !request.args.contains(where: { request.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
            hasCandidatesBeforeNestedFiltering
         {
-            let receiverForExtensionLookup = request.sema.types.makeNonNullable(effectiveReceiverType)
+            // A callable reference is projected to KFunction for nominal
+            // member lookup, but it is still a function value when trying
+            // a scoped extension after the member proves inapplicable.
+            let receiverForExtensionLookup = request.sema.types.makeNonNullable(
+                callableReferenceFunctionType ?? effectiveReceiverType
+            )
             func receiverMatchingExtensions(_ scopeCandidates: [SymbolID]) -> [SymbolID] {
                 scopeCandidates.filter { candidate in
                     guard let symbol = request.ctx.cachedSymbol(candidate),
@@ -425,7 +443,7 @@ extension CallTypeChecker {
                     contextualCallResultType: request.ctx.isCallResultDiscarded && request.ctx.isUnitCoercionContext
                         ? request.sema.types.unitType : request.expectedType,
                     explicitTypeArgs: request.explicitTypeArgs,
-                    receiverType: effectiveReceiverType,
+                    receiverType: callableReferenceFunctionType ?? effectiveReceiverType,
                     isSafeMemberCall: request.safeCall,
                     ctx: request.ctx,
                     locals: &locals
@@ -436,7 +454,8 @@ extension CallTypeChecker {
                     originalArgumentTypes: extensionArgs.argTypes,
                     originalExpectedTypeOverrides: extensionExpectedTypeOverrides,
                     explicitTypeArgs: request.explicitTypeArgs,
-                    implicitReceiverType: receiverTypeForResolution,
+                    implicitReceiverType: callableReferenceFunctionType ?? receiverTypeForResolution,
+                    callRange: request.range,
                     lambdaLiteralIndices: extensionArgs.lambdaLiteralIndices,
                     ctx: request.ctx,
                     locals: locals
@@ -454,7 +473,7 @@ extension CallTypeChecker {
                     calleeName: request.calleeName,
                     explicitTypeArgs: request.explicitTypeArgs,
                     expectedType: request.expectedType,
-                    implicitReceiverType: receiverTypeForResolution,
+                    implicitReceiverType: callableReferenceFunctionType ?? receiverTypeForResolution,
                     candidateArgumentTypes: extensionNestedCallTypes?.argumentTypesByCandidate ?? [:],
                     lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
                     inputOnlyLambdaIndices: preparedArgs.inputOnlyLambdaIndices,
@@ -463,6 +482,13 @@ extension CallTypeChecker {
                     respectCallableScopeTiers: usesArraySortByScopeTiers(extensionCandidates),
                     ctx: request.ctx
                 )
+                if callableReferenceFunctionType != nil,
+                   let diagnostic = retried.diagnostic, diagnostic.code == "KSWIFTK-SEMA-0003"
+                {
+                    request.sema.diagnostics.emit(diagnostic)
+                    return (extensionCandidates, extensionArgs, retried,
+                            driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema))
+                }
                 if retried.diagnostic == nil {
                     candidates = extensionCandidates
                     resolved = retried
@@ -476,32 +502,13 @@ extension CallTypeChecker {
            let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen]
         {
             for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
-                let diagnosticsCheckpoint = request.sema.diagnostics.checkpoint()
-                // The engine dedups identical diagnostics, so an error already
-                // live inside the argument range makes a re-emitted identical
-                // one invisible to `emittedError` — the re-inference would look
-                // clean and the removal below would strip a live inference
-                // failure. Clear the range first and restore the removed
-                // diagnostics unless the re-inference actually succeeded
-                // (KUU-4002).
-                let argumentRange = request.ast.arena.exprRange(request.args[index].expr)
-                let removedDiagnostics = argumentRange.map {
-                    request.sema.diagnostics.removeErrorDiagnostics(containedIn: $0)
-                } ?? []
-                let argumentType = driver.inferExpr(
-                    request.args[index].expr,
-                    ctx: request.ctx,
-                    locals: &locals,
-                    expectedType: expectedArgumentType
-                )
-                let emittedError = request.sema.diagnostics.diagnostics.dropFirst(diagnosticsCheckpoint).contains {
-                    $0.severity == .error
-                }
-                if argumentType == request.sema.types.errorType
-                    || typeContainsErrorType(argumentType, sema: request.sema)
-                    || emittedError
-                {
-                    removedDiagnostics.forEach { request.sema.diagnostics.emit($0) }
+                recheckSelectedNestedArgumentDiagnostics(
+                    in: request.ast.arena.exprRange(request.args[index].expr), sema: request.sema
+                ) {
+                    driver.inferExpr(
+                        request.args[index].expr, ctx: request.ctx, locals: &locals,
+                        expectedType: expectedArgumentType
+                    )
                 }
             }
         }

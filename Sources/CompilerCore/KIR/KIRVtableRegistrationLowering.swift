@@ -1058,33 +1058,39 @@ func itableBridgeSymbolForMethod(
         else { return nil }
         return RuntimeABISpec.byName[linkName]
     }()
-    // Nested singleton initializers register dispatch before their member bodies
-    // are lowered. Ordinary source object methods already have their final ABI
-    // in Sema, so their erasure bridges can reference the forthcoming definition.
-    // The same holds for a forward-declared class instantiated before its
-    // declaration is reached: `makeIt(): Iterator<String> = SimpleIter()` with
-    // `SimpleIter` declared later registers the construction-site itable while
-    // the member bodies are not in the arena yet — without this, a method
-    // needing ABI adaptation (e.g. a `String` return, flat aggregate vs the
-    // interface slot's representation) was registered raw and the dispatch
-    // invoked the implementation with the wrong ABI (KUU-4585).
-    // Varargs, reified tokens, and member extensions alter the KIR parameter list.
-    let hasForwardObjectSignature: Bool = {
+    // Registration can precede lowering an object's methods, including
+    // implementations inherited from a source superclass declared later.
+    // Imported compiled Kotlin bodies likewise have a source ABI even though
+    // there is no local KIR function. The declaration tells us the ABI for
+    // ordinary members. Additional lowering (varargs, reified tokens, member
+    // extensions, coroutine/context parameters) can change the call shape.
+    let hasRecoverableSourceSignature: Bool = {
         guard [.object, .class].contains(sema.symbols.symbol(nominalSymbol)?.kind),
-              sema.symbols.parentSymbol(for: implementation) == nominalSymbol,
               let implementationInfo = sema.symbols.symbol(implementation),
               implementationInfo.kind == .function,
               !implementationInfo.flags.contains(.abstractType),
-              !implementationInfo.flags.contains(.synthetic),
               !implementationInfo.flags.contains(.memberExtension),
-              sema.symbols.externalLinkName(for: implementation) == nil,
               !implSig.valueParameterIsVararg.contains(true),
               implSig.reifiedTypeParameterIndices.isEmpty,
+              let owner = sema.symbols.parentSymbol(for: implementation),
+              [.object, .class].contains(sema.symbols.symbol(owner)?.kind),
               let receiverType = implSig.receiverType,
               case let .classType(receiverClass) = sema.types.kind(of: receiverType),
-              receiverClass.classSymbol == nominalSymbol
+              receiverClass.classSymbol == owner,
+              owner == nominalSymbol || sema.types.isNominalSubtypeSymbol(nominalSymbol, of: owner)
         else { return false }
-        return true
+        let linkName = sema.symbols.externalLinkName(for: implementation)
+        let isUnlinkedSource = linkName == nil && !implementationInfo.flags.contains(.synthetic)
+        // Keep the existing direct forward-registration case. Recover a new
+        // inherited or imported signature only for the ordinary call ABI.
+        if owner == nominalSymbol, isUnlinkedSource { return true }
+        guard !implSig.isSuspend, !interfaceSig.isSuspend,
+              implSig.contextParameterTypes.isEmpty, interfaceSig.contextParameterTypes.isEmpty
+        else { return false }
+        if implementationInfo.flags.contains(.importedLibrary) {
+            return linkName?.isEmpty == false && CallLowerer.isSourceBackedLinkName(linkName)
+        }
+        return implementationInfo.declSite != nil && isUnlinkedSource
     }()
     // A `__kk_*`-linked dispatch slot speaks the raw runtime ABI, so an
     // imported Kotlin implementation (no KIR body, no runtime spec, no
@@ -1099,7 +1105,7 @@ func itableBridgeSymbolForMethod(
         else { return nil }
         return RuntimeABISpec.byName[linkName]
     }()
-    guard implementationFn != nil || implementationSignature != nil || hasForwardObjectSignature
+    guard implementationFn != nil || implementationSignature != nil || hasRecoverableSourceSignature
         || implementationRuntimeSpec != nil || interfaceRuntimeSpec != nil
     else {
         return implementation
@@ -1907,9 +1913,9 @@ func kirFindOverrideMethod(
     }
 
     // Interface default implementations live on the interface itself
-    // (`Ranked.compareTo` for `Comparable.compareTo`). Prefer the closest
-    // owner so a residual `Comparable.compareTo` does not win over Ranked.
-    var bestDefault: (distance: Int, symbol: SymbolID)?
+    // (`Ranked.compareTo` for `Comparable.compareTo`). Prefer an actual
+    // descendant override, even when its inheritance path is longer.
+    var bestDefault: (owner: SymbolID, distance: Int, symbol: SymbolID)?
     let interfaceSupertypes = transitiveInterfaces
         ?? kirTransitiveInterfaceSupertypes(of: nominalSymbol, sema: sema)
     // A candidate can implement `interfaceMethod` only from the interface
@@ -1935,11 +1941,15 @@ func kirFindOverrideMethod(
         }
         let distance = kirNominalDistance(from: nominalSymbol, to: interfaceSymbol, sema: sema) ?? Int.max
         if let currentBest = bestDefault {
-            if distance < currentBest.distance {
-                bestDefault = (distance, found)
+            let overridesBest = interfaceSymbol != currentBest.owner
+                && sema.types.isNominalSubtypeSymbol(interfaceSymbol, of: currentBest.owner)
+            let bestOverridesCandidate = interfaceSymbol != currentBest.owner
+                && sema.types.isNominalSubtypeSymbol(currentBest.owner, of: interfaceSymbol)
+            if overridesBest || (!bestOverridesCandidate && distance < currentBest.distance) {
+                bestDefault = (interfaceSymbol, distance, found)
             }
         } else {
-            bestDefault = (distance, found)
+            bestDefault = (interfaceSymbol, distance, found)
         }
     }
     return bestDefault?.symbol

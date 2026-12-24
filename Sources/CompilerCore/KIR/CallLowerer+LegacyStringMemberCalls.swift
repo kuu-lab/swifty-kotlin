@@ -22,6 +22,16 @@ extension CallLowerer {
             let toRegexName = interner.intern("toRegex")
             let isCharSequenceTextHelper = calleeName == ifBlankName
                 || calleeName == ifEmptyName
+            let hasSourceBackedExtension = selectedCallee.map {
+                sema.symbols.isSourceBackedSymbol($0)
+                    && !sema.symbols.isSyntheticStubSymbol($0)
+                    && sema.symbols.functionSignature(for: $0)?.receiverType != nil
+            } ?? false
+            // The source extension may return something other than String,
+            // or be a same-named user extension with its own behavior.
+            if isCharSequenceTextHelper, hasSourceBackedExtension {
+                return nil
+            }
             let usesStringFlatABI = sema.types.isSubtype(nonNullReceiverType, sema.types.stringType)
             let isCharSequenceReceiver: Bool = {
                 guard let charSequenceSymbol = sema.symbols.lookup(fqName: [
@@ -62,11 +72,6 @@ extension CallLowerer {
             if usesStringFlatABI {
                 // Lower real Kotlin extensions through their selected symbol.
                 // Only the no-stdlib/unbound route needs these raw Regex bridges.
-                let hasSourceBackedExtension = selectedCallee.map {
-                    sema.symbols.isSourceBackedSymbol($0)
-                        && !sema.symbols.isSyntheticStubSymbol($0)
-                        && sema.symbols.functionSignature(for: $0)?.receiverType != nil
-                } ?? false
                 if calleeName == toRegexName, !hasSourceBackedExtension {
                     let argType = sema.bindings.exprTypes[args[0].expr]
                     let isSetArg: Bool = {
@@ -123,59 +128,6 @@ extension CallLowerer {
                     ))
                     return result
                 }
-            }
-        }
-        return nil
-    }
-
-    func lowerLegacyRegexMemberCall(
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        chosenBase64Callee: SymbolID?,
-        loweredReceiverID: KIRExprID,
-        normalizedArgIDs: [KIRExprID],
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        guard args.count == 1 else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        let isSourceBackedRegexCall = chosenBase64Callee.map {
-            sema.symbols.isSourceBackedSymbol($0)
-        } ?? false
-        if isRegexLikeType(nonNullReceiverType, sema: sema, interner: interner),
-           !isSourceBackedRegexCall
-        {
-            let usesStringFlatABI: Bool = {
-                guard let argumentType = sema.bindings.exprTypes[args[0].expr] else {
-                    return false
-                }
-                return sema.types.isSubtype(
-                    sema.types.makeNonNullable(argumentType),
-                    sema.types.stringType
-                )
-            }()
-            let findName = interner.intern("find")
-            let findAllName = interner.intern("findAll")
-            let runtimeCallee: String? = switch calleeName {
-            case findName:
-                usesStringFlatABI ? "__kk_regex_find_flat" : nil
-            case findAllName:
-                usesStringFlatABI ? "__kk_regex_findAll_flat" : nil
-            default:
-                nil
-            }
-            if let runtimeCallee {
-                instructions.append(.call(
-                    callee: interner.intern(runtimeCallee),
-                    arguments: [loweredReceiverID] + normalizedArgIDs,
-                    result: result,
-                    canThrow: false
-                ))
-                return result
             }
         }
         return nil

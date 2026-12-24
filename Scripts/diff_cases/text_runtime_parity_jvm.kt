@@ -123,6 +123,12 @@ private fun caseReplaceFirstCharNamesAndText() {
     checkTextRuntime(withText("abc") { Odd() }, "Tbc")
     checkTextRuntime((withChar as KFunction<*>).name, "replaceFirstChar")
     checkTextRuntime((withText as KFunction<*>).name, "replaceFirstChar")
+    var callbacks = 0
+    val bound: ((Char) -> CharSequence) -> String = "abc"::replaceFirstChar
+    checkTextRuntime(bound { callbacks++; "[$it]" }, "[a]bc")
+    checkTextRuntime("".replaceFirstChar { callbacks++; Odd() }, "")
+    checkTextRuntime(callbacks, "1")
+    checkTextRuntime("😀z".replaceFirstChar { 'X' }[1].code, "56832")
 }
 
 private val outputOwnStdlibCharCompanionSurrogateConstants = StringBuilder()
@@ -263,6 +269,15 @@ private fun caseFileExtensionBasenames() {
     checkTextRuntime(File(".profile").extension, "profile")
 }
 
+private fun caseFileResolvePaths() {
+    val base = File("assets")
+    println(base.resolve("images/icon.png"))
+    println(base.resolve(File("images/icon.png")))
+    println(File("").resolve(File("images/icon.png")))
+    println(base.resolve("/images/icon.png"))
+    println(base.resolve(File("/images/icon.png")))
+}
+
 private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.toByte(), "97")
     checkTextRuntime('\u00FF'.toByte(), "-1")
@@ -346,6 +361,8 @@ fun main() {
     caseInlineCharFunctions()
     println("[file_extension_basenames]")
     caseFileExtensionBasenames()
+    println("[file_resolve_paths]")
+    caseFileResolvePaths()
     println("[char_conversion_and_categories]")
     caseCharConversionAndCategories()
     println("[locale_formatting]")
