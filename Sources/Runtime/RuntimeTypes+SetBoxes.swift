@@ -47,6 +47,15 @@ final class RuntimeSetBox {
         return invertCompare ? -base : base
     }
 
+    func sortedCompareChecked(_ lhs: Int, _ rhs: Int) throws -> Int {
+        var thrown = 0
+        let base = comparatorRaw != 0
+            ? runtimeInvokeComparator(comparatorRaw, lhs, rhs, outThrown: &thrown)
+            : runtimeCompareValues(lhs, rhs, outThrown: &thrown)
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        return invertCompare ? -base : base
+    }
+
     private func sortedSearch(for rawValue: Int) -> (found: Bool, index: Int) {
         var low = 0
         var high = storage.count - 1
@@ -64,32 +73,53 @@ final class RuntimeSetBox {
         return (false, low)
     }
 
+    private func readValues(
+        compare: (RuntimeSetBox, Int, Int) throws -> Int,
+        mapKeys: (RuntimeMapBox) throws -> [RuntimeValue],
+        mapEntries: (RuntimeMapBox, Int) throws -> [RuntimeValue]
+    ) rethrows -> [RuntimeValue] {
+        if let viewParent {
+            var viewValues = try viewParent.readValues(compare: compare, mapKeys: mapKeys, mapEntries: mapEntries)
+            if isDescendingView { viewValues.reverse() }
+            guard let rangeView else { return viewValues }
+            return try viewValues.filter { value in
+                try rangeView.contains(value.legacyRawValue, using: { try compare(self, $0, $1) })
+            }
+        }
+        if let backingMapRaw, let map = runtimeMapBox(from: backingMapRaw) {
+            switch backingMapViewKind {
+            case .entries:
+                return try mapEntries(map, backingMapRaw)
+            case .keys:
+                return try mapKeys(map)
+            }
+        }
+        return storage
+    }
+
+    func navigationValues() throws -> [RuntimeValue] {
+        try readValues(
+            compare: { try $0.sortedCompareChecked($1, $2) },
+            mapKeys: { try $0.navigationKeyValues() },
+            mapEntries: { map, raw in
+                try map.navigationEntries().map { key, value in
+                    RuntimeValue(raw: runtimeMutableMapEntryNew(mapRaw: raw, key: key, value: value))
+                }
+            }
+        )
+    }
+
     var values: [RuntimeValue] {
         get {
-            if let viewParent {
-                var viewValues = viewParent.values
-                if isDescendingView { viewValues.reverse() }
-                guard let rangeView else { return viewValues }
-                return viewValues.filter {
-                    rangeView.contains($0.legacyRawValue, using: sortedCompare)
-                }
-            }
-            if let backingMapRaw,
-               let map = runtimeMapBox(from: backingMapRaw) {
-                switch backingMapViewKind {
-                case .entries:
-                    return zip(map.keyValues, map.entryValues).map { key, value in
-                        RuntimeValue(raw: runtimeMutableMapEntryNew(
-                            mapRaw: backingMapRaw,
-                            key: key,
-                            value: value
-                        ))
+            readValues(
+                compare: { $0.sortedCompare($1, $2) },
+                mapKeys: { $0.keyValues },
+                mapEntries: { map, raw in
+                    zip(map.keyValues, map.entryValues).map { key, value in
+                        RuntimeValue(raw: runtimeMutableMapEntryNew(mapRaw: raw, key: key, value: value))
                     }
-                case .keys:
-                    return map.keyValues
                 }
-            }
-            return storage
+            )
         }
         set {
             guard viewParent == nil, backingMapRaw == nil, !isReadOnly else { return }

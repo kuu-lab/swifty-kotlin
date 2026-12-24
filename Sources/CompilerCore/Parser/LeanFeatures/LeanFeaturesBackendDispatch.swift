@@ -509,31 +509,54 @@ package func classifyWasmBoxUnboxNameWithLean(_ name: String) -> LeanWasmBoxUnbo
 }
 
 extension LeanParser {
-    private typealias WasmSectionEncoder = @convention(c) (
-        UInt8, UnsafePointer<UInt64>?, Int, UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt8>?, Int
-    ) -> Int
-
-    private static let wasmSectionEncoder = featureSymbol(
-        "kswiftk_lean_parser_wasm_code_data_sections", as: WasmSectionEncoder.self
-    )
-
     fileprivate static func wasmCodeDataSection(
         _ section: UInt8, words: [UInt64], payload: [UInt8], framingCapacity: Int
     ) -> [UInt8]? {
-        guard let encode = wasmSectionEncoder else { return nil }
-        var output = [UInt8](repeating: 0, count: payload.count + framingCapacity)
-        let written = words.withUnsafeBufferPointer { words in
-            payload.withUnsafeBufferPointer { payload in
-                output.withUnsafeMutableBufferPointer { output in
-                    encode(
-                        section, words.baseAddress, words.count, payload.baseAddress, payload.count,
-                        output.baseAddress, output.count
-                    )
+        let (capacity, overflow) = payload.count.addingReportingOverflow(framingCapacity)
+        let (rowBound, rowOverflow) = words.count.multipliedReportingOverflow(by: 3)
+        let (boost, boostOverflow) = framingCapacity.addingReportingOverflow(rowBound)
+        guard !overflow, !rowOverflow, !boostOverflow, framingCapacity >= 0,
+              boost <= Int.max - 3,
+              let response = runScan(WasmCodeDataSectionsFFIInput(
+                  words: words, sectionID: section, payloadCount: UInt64(payload.count)
+              ), capacityBoost: boost + 3), response.valid
+        else { return nil }
+
+        let frames = response.frames
+        var output: [UInt8] = []
+        output.reserveCapacity(capacity)
+        var row = 0
+        var cursor = 0
+        while row < frames.count {
+            let packed = frames[row]
+            row += 1
+            let length: Int
+            if packed != UInt64.max {
+                length = Int(packed & 0xffff)
+                let count = Int((packed >> 16) & 0xff)
+                guard count <= 5, count <= capacity - output.count else { return nil }
+                for index in 0 ..< count {
+                    output.append(UInt8(truncatingIfNeeded: packed >> (24 + 8 * index)))
                 }
+            } else {
+                guard frames.count - row >= 2,
+                      let size = Int(exactly: frames[row]),
+                      let count = Int(exactly: frames[row + 1]),
+                      count <= frames.count - row - 2,
+                      count <= capacity - output.count else { return nil }
+                length = size
+                row += 2
+                for word in frames[row ..< row + count] {
+                    guard let byte = UInt8(exactly: word) else { return nil }
+                    output.append(byte)
+                }
+                row += count
             }
+            guard length <= capacity - output.count, length <= payload.count - cursor else { return nil }
+            output.append(contentsOf: payload[cursor ..< cursor + length])
+            cursor += length
         }
-        guard written >= 0, written <= output.count else { return nil }
-        output.removeLast(output.count - written)
+        guard cursor == payload.count else { return nil }
         return output
     }
 }
@@ -1306,13 +1329,12 @@ extension LeanParser {
     private typealias PlanArrayComponent = @convention(c) (
         UnsafeMutableRawPointer, UInt32, UInt32, UInt8, ComponentQuery, EmitComponent
     ) -> Int32
-    private typealias ProjectArrayComponent = @convention(c) (UInt64, UInt32) -> UInt64
 
     private static let arrayComponentPlanEntry = featureSymbol(
         "kswiftk_lean_parser_array_component_plan", as: PlanArrayComponent.self
     )
-    private static let arrayComponentProjectionEntry = featureSymbol(
-        "kswiftk_lean_parser_array_component_project", as: ProjectArrayComponent.self
+    private static let arrayComponentProjectionBinding = RuntimeArrayComponentFFIScalar(
+        resolve: resolveFeatureSymbol
     )
 
     private struct ArrayComponentIO {
@@ -1354,12 +1376,12 @@ extension LeanParser {
     }
 
     static func runtimeArrayProjectedElement(_ projection: TypeArg, anyType: TypeID) -> TypeID {
-        guard let project = arrayComponentProjectionEntry else {
-            preconditionFailure("Lean array component projection is unavailable")
+        guard let result = arrayComponentProjectionBinding?.call(RuntimeArrayComponentFFIInput(
+            word: encodeArrayProjection(projection), anyType: UInt32(bitPattern: anyType.rawValue)
+        ))?.element else {
+            preconditionFailure("Lean array component projection is unavailable or failed")
         }
-        let result = project(encodeArrayProjection(projection), UInt32(bitPattern: anyType.rawValue))
-        precondition(result >> 32 == 1, "Lean array component projection failed")
-        return TypeID(rawValue: Int32(truncatingIfNeeded: result))
+        return TypeID(rawValue: Int32(bitPattern: result))
     }
 
     static func runtimeArrayComponentPlan(

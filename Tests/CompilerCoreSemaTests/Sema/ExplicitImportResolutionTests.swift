@@ -394,6 +394,121 @@ struct ExplicitImportResolutionTests {
     }
 
     @Test
+    func bundledExceptionConstructorAndUseBindingsFromArtifact() throws {
+        let source = """
+        package golden.sema
+
+        // KSP-795: AutoCloseable.closeFinally preserves the primary exception and
+        // suppresses a close exception when use() closes a failing resource.
+
+        class ThrowingResource(private val throwOnClose: Boolean) : AutoCloseable {
+            override fun close() {
+                if (throwOnClose) throw IllegalStateException("close")
+            }
+        }
+
+        fun useWithoutPrimary(): String {
+            return try {
+                ThrowingResource(true).use { "body" }
+            } catch (e: Throwable) {
+                e.message ?: "null"
+            }
+        }
+
+        fun useWithPrimary(): Throwable {
+            return try {
+                ThrowingResource(true).use {
+                    throw IllegalStateException("primary")
+                }
+            } catch (e: Throwable) {
+                e
+            }
+        }
+
+        fun useWithNullReceiver(): String {
+            val resource: AutoCloseable? = null
+            return resource.use { if (it == null) "null" else "resource" }
+        }
+
+
+        fun fromNoArg(): IllegalArgumentException = IllegalArgumentException()
+
+        fun fromMessage(message: String?): IllegalArgumentException = IllegalArgumentException(message)
+
+        fun fromCause(cause: Throwable?): IllegalArgumentException = IllegalArgumentException(cause)
+
+        fun fromMessageCause(message: String?, cause: Throwable?): IllegalArgumentException =
+            IllegalArgumentException(message, cause)
+
+        fun main() {
+            val message: String? = "argument"
+            val exceptionCause: Throwable? = Exception("cause")
+            println(fromNoArg().message ?: "null")
+            println(fromMessage(message).message ?: "null")
+            println(fromCause(exceptionCause).cause?.message ?: "null")
+            println(fromMessageCause(message, exceptionCause).cause?.message ?: "null")
+        }
+
+
+        fun noSuchElementExceptionNoArg(): NoSuchElementException = NoSuchElementException()
+
+        fun noSuchElementExceptionMessage(message: String?): NoSuchElementException =
+            NoSuchElementException(message)
+
+        fun catchNoSuchElementException(): String =
+            try {
+                throw NoSuchElementException("empty")
+            } catch (e: NoSuchElementException) {
+                e.message ?: "null"
+            }
+        """
+        let ctx = try context(source: source, useArtifact: true)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let throwableSymbol = try #require(ctx.symbol("kotlin.Throwable"))
+        let throwable = sema.types.make(.classType(ClassType(
+            classSymbol: throwableSymbol, args: [], nullability: .nonNull
+        )))
+        let string = sema.types.stringType
+        let nullableString = sema.types.makeNullable(string)
+        let nullableThrowable = sema.types.makeNullable(throwable)
+        let constructors: [String: [TypeID]] = [
+            "IllegalArgumentException()": [],
+            "IllegalArgumentException(message)": [nullableString],
+            "IllegalArgumentException(cause)": [nullableThrowable],
+            "IllegalArgumentException(message, cause)": [nullableString, nullableThrowable],
+            "NoSuchElementException()": [],
+            "NoSuchElementException(message)": [nullableString],
+            "NoSuchElementException(\"empty\")": [nullableString],
+        ]
+        var observedConstructors: Set<String> = []
+        var useResults: [TypeID] = []
+        for (expression, binding) in sema.bindings.callBindings {
+            guard let range = ast.arena.exprRange(expression),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  let symbol = sema.symbols.symbol(binding.chosenCallee)
+            else { continue }
+            let spelling = String(ctx.sourceManager.slice(range))
+            if let expected = constructors[spelling] {
+                let signature = try #require(sema.symbols.functionSignature(for: symbol.id))
+                #expect(symbol.kind == .constructor)
+                #expect(signature.parameterTypes == expected)
+                observedConstructors.insert(spelling)
+            }
+            let fqName = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            if fqName == "kotlin.use" {
+                useResults.append(try #require(sema.bindings.exprTypes[expression]))
+            }
+        }
+        #expect(observedConstructors == Set(constructors.keys))
+        #expect(useResults.count == 3)
+        #expect(useResults.filter { $0 == string }.count == 2)
+        #expect(useResults.filter { $0 == throwable }.count == 1)
+    }
+
+    @Test
     func unknownJavaUtilExceptionImportRemainsUnresolved() throws {
         let source = """
         import java.util.KUU2296UnknownException

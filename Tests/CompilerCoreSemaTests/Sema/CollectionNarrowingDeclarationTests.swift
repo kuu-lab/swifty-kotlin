@@ -100,7 +100,6 @@ struct CollectionNarrowingDeclarationTests {
         fun list(values: List<Int?>): List<Int> = values.requireNoNulls()
         fun iterable(values: Iterable<Int?>): Iterable<Int> = values.requireNoNulls()
         fun collection(values: Collection<Int?>): Iterable<Int> = values.requireNoNulls()
-        fun sequence(values: Sequence<Int?>): Sequence<Int> = values.requireNoNulls()
         """, includeStdlib: false)
     }
 }

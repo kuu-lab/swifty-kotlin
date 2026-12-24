@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.SemaExpectActualRuntime
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.SemaExpectActual
 
@@ -82,5 +83,13 @@ theorem kClassAndIntersectionChildrenAreComparedRecursively :
         ++ typeParameter 20 ++ intNode)
       kClassAndIntersectionEdges (#[u 10, u 20]) #[] 0 0) = false := by
   decide +kernel
+
+-- Generated transport retains the ordinary false decision for malformed shapes.
+example : (ParserProofs.Runtime.ExpectActualTypeShape.run ⟨#[]⟩).matched = false := by decide
+example : (ParserProofs.Runtime.ExpectActualTypeShape.run ⟨#[0xffffffffffffffff]⟩).matched = false := by decide
+example : (ParserProofs.Runtime.ExpectActualTypeShape.run
+    ⟨encode intNode #[] intNode #[] #[] #[] 0 0⟩).matched = true := by decide +kernel
+example : (ParserProofs.Runtime.ExpectActualTypeShape.run
+    ⟨encode intNode #[] intNodeNonNull #[] #[] #[] 0 0⟩).matched = false := by decide +kernel
 
 end ParserProofs.Tests.ExpectActualTypeShape

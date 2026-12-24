@@ -1,7 +1,7 @@
 /-
 Record-shaped prefix unary dispatch for the generated word binding.
 -/
-import ParserProofs.PrefixUnaryDispatch
+import ParserProofs.FrontendOperators
 
 namespace ParserProofs.Runtime.PrefixUnaryDispatch
 
