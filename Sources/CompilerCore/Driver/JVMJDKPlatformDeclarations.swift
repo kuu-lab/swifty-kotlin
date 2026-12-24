@@ -108,6 +108,8 @@ extension JVMClasspathIndex {
                     external fun format(format: kotlin.String, vararg args: Any?): String
                     external fun format(locale: java.util.Locale, format: kotlin.String, vararg args: Any?): String
                 }
+                external fun toUpperCase(locale: java.util.Locale): kotlin.String
+                external fun toLowerCase(locale: java.util.Locale): kotlin.String
                 external fun getBytes(charset: java.nio.charset.Charset): ByteArray
                 external fun getChars(srcBegin: Int, srcEnd: Int, dst: CharArray, dstBegin: Int)
                 external fun contentEquals(other: kotlin.CharSequence): Boolean
@@ -131,6 +133,8 @@ extension JVMClasspathIndex {
                 method("java/lang/String", "copyValueOf", [.reference("[C", nullable: false), .int, .int], .reference("java/lang/String", nullable: false), staticMember: true),
                 method("java/lang/String", "format", [.string, .reference("[Ljava/lang/Object;", nullable: false)], .reference("java/lang/String", nullable: false), staticMember: true, varargs: true),
                 method("java/lang/String", "format", [.reference("java/util/Locale", nullable: false), .string, .reference("[Ljava/lang/Object;", nullable: false)], .reference("java/lang/String", nullable: false), staticMember: true, varargs: true),
+                method("java/lang/String", "toUpperCase", [.reference("java/util/Locale", nullable: false)], .string),
+                method("java/lang/String", "toLowerCase", [.reference("java/util/Locale", nullable: false)], .string),
                 method("java/lang/String", "getBytes", [.reference("java/nio/charset/Charset", nullable: false)], .reference("[B", nullable: false)),
                 method("java/lang/String", "getChars", [.int, .int, .reference("[C", nullable: false), .int], .unit),
                 method("java/lang/String", "contentEquals", [.reference("java/lang/CharSequence", nullable: false)], .boolean),
@@ -581,10 +585,12 @@ extension JVMClasspathIndex {
             ("java/io/InputStreamReader", """
             package java.io
             open class InputStreamReader(input: InputStream, charset: java.nio.charset.Charset): Reader() {
+                override external fun close()
                 override fun read(buffer: CharArray, offset: Int, length: Int): Int = 0
             }
             """, 0x0001, "java/io/Reader", [
                 method("java/io/InputStreamReader", "<init>", [.reference("java/io/InputStream", nullable: false), .reference("java/nio/charset/Charset", nullable: false)], .reference("java/io/InputStreamReader", nullable: false)),
+                method("java/io/InputStreamReader", "close", [], .unit),
                 method("java/io/InputStreamReader", "read", [.reference("[C", nullable: false), .int, .int], .int),
             ]),
             ("java/nio/charset/Charset", """
@@ -750,7 +756,7 @@ extension JVMClasspathIndex {
                 name: "java/util/ArrayList",
                 flags: 0x0001,
                 superclass: "java/util/AbstractList",
-                interfaces: ["java/util/List"],
+                interfaces: ["java/util/List", "java/util/RandomAccess"],
                 methods: [method("java/util/ArrayList", "<init>", [], .reference("java/util/ArrayList", nullable: false))]
             )
             sourceClasses[file] = info
