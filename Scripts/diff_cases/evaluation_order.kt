@@ -360,6 +360,74 @@ private fun caseUnaryPlusLocalSnapshot() {
     println(combine(+p, p++))
 }
 
+// KUU-2307 regression, based on the Kotlin compiler ObjectReceiverProbebox fixture below.
+// Upstream: https://github.com/JetBrains/kotlin/blob/679366a83f99851b42f64795f10ed803ff011c73/compiler/testData/codegen/ObjectReceiverProbebox/jvmStatic/propertyAccess.kt
+// Upstream SHA-256: fa5008060ba54bde3b72baa5b0f6192520cd530bda7c1cb4bc1aabb92488672d
+
+private var ObjectReceiverProbetouches = 0
+private object ObjectReceiverProbeC { val x = 42 }
+private fun receiver(): ObjectReceiverProbeC { ObjectReceiverProbetouches += 1; return ObjectReceiverProbeC }
+private fun ObjectReceiverProbereceiverRead(): String {
+    val value = receiver().x
+    return "$value:$ObjectReceiverProbetouches"
+}
+private fun ObjectReceiverProbereceiverReadControl(): String {
+    receiver()
+    val value = ObjectReceiverProbeC.x
+    return "$value:$ObjectReceiverProbetouches"
+}
+
+private var ObjectReceiverProbeholder = ""
+
+private fun getA(): ObjectReceiverProbeA {
+    ObjectReceiverProbeholder += "getA()"
+    return ObjectReceiverProbeA
+}
+
+private object ObjectReceiverProbeA {
+    val bare = 7
+    fun readBare(): Int = bare
+
+    @JvmStatic var a: Int = 1
+
+    var b: Int = 1
+        @JvmStatic get
+
+    var c: Int = 1
+        @JvmStatic set
+}
+
+private fun ObjectReceiverProbebox(): String {
+    if (ObjectReceiverProbereceiverRead() != "42:1") return "fail stored receiver: $ObjectReceiverProbetouches"
+    ObjectReceiverProbetouches = 0
+    if (ObjectReceiverProbereceiverReadControl() != "42:1") return "fail stored receiver control: $ObjectReceiverProbetouches"
+    if (ObjectReceiverProbeA.readBare() != 7) return "fail bare property read"
+
+    if (getA().a != 1 || ObjectReceiverProbeholder != "getA()") return "fail 1: $ObjectReceiverProbeholder"
+    ObjectReceiverProbeholder = ""
+
+    if (getA().b != 1 || ObjectReceiverProbeholder != "getA()") return "fail 2: $ObjectReceiverProbeholder"
+    ObjectReceiverProbeholder = ""
+    if (getA().c != 1 || ObjectReceiverProbeholder != "getA()") return "fail 3: $ObjectReceiverProbeholder"
+    ObjectReceiverProbeholder = ""
+
+    getA().a = 2
+    if (getA().a != 2 || ObjectReceiverProbeholder != "getA()getA()") return "fail 1: $ObjectReceiverProbeholder"
+    ObjectReceiverProbeholder = ""
+
+    getA().b = 2
+    if (getA().b != 2 || ObjectReceiverProbeholder != "getA()getA()") return "fail 2: $ObjectReceiverProbeholder"
+    ObjectReceiverProbeholder = ""
+
+    getA().c = 2
+    if (getA().c != 2 || ObjectReceiverProbeholder != "getA()getA()") return "fail 3: $ObjectReceiverProbeholder"
+    ObjectReceiverProbeholder = ""
+
+    return "OK"
+}
+
+private fun caseObjectPropertyReceiver() { print(ObjectReceiverProbebox()) }
+
 // KUU-2934: qualified compound assignments must invoke the selected operator.
 private var assignmentProbeLog = ""
 
@@ -439,6 +507,9 @@ fun main() {
     caseCombinedMillisNanoTimeCompatibility()
     println("[TimedValueDurationAndInstantBoundaries]")
     caseTimedValueDurationAndInstantBoundaries()
+    println("[object_property_receiver_evaluation]")
+    caseObjectPropertyReceiver()
+    println()
     println("[custom_getter_setter] ${caseCustomGetterSetterRead()}")
     println("[elvis_fallback_short_circuit] ${caseElvisFallbackShortCircuit()}")
     println("[indexed_compound_mixed_floating]")

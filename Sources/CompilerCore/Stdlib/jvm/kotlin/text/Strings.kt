@@ -9,7 +9,6 @@ import kotlin.jvm.internal.__jvmParseLong
 import kotlin.jvm.internal.__jvmParseFloat
 import kotlin.jvm.internal.__jvmParseDouble
 import kotlin.jvm.internal.__jvmSubstring
-import kotlin.jvm.internal.__jvmRootLocale
 import kotlin.jvm.internal.__jvmUppercase
 import kotlin.jvm.internal.__jvmLowercase
 import kotlin.jvm.internal.__jvmStringFormat
@@ -31,6 +30,31 @@ import kotlin.sequences.Sequence
 public fun String.format(vararg args: Any?): String = __jvmStringFormat(this, args)
 public fun String.format(locale: java.util.Locale?, vararg args: Any?): String =
     __jvmStringFormatLocale(locale, this, args)
+
+@JvmName("minWithOrThrow")
+public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
+    if (this.length == 0) throw NoSuchElementException()
+    var min = this[0]
+    var i = 1
+    while (i < this.length) {
+        val value = this[i]
+        if (comparator.compare(min, value) > 0) min = value
+        i++
+    }
+    return min
+}
+
+public fun CharSequence.minWithOrNull(comparator: Comparator<in Char>): Char? {
+    if (this.length == 0) return null
+    var min = this[0]
+    var i = 1
+    while (i < this.length) {
+        val value = this[i]
+        if (comparator.compare(min, value) > 0) min = value
+        i++
+    }
+    return min
+}
 
 public val CharSequence.indices: IntRange get() = 0..this.length - 1
 
@@ -138,8 +162,6 @@ public fun CharSequence.repeat(n: Int): String {
     while (index < n) { result.append(this); index++ }
     return result.toString()
 }
-public fun String.uppercase(): String = __jvmUppercase(this, __jvmRootLocale())
-public fun String.lowercase(): String = __jvmLowercase(this, __jvmRootLocale())
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
 public fun String.toLowerCase(): String = __jvmLowercase(this, java.util.Locale.getDefault())
 

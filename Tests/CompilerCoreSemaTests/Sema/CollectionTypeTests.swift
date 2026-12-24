@@ -6,6 +6,23 @@ import Testing
 import RuntimeABI
 
 @Suite
+struct CollectionMarkerDeclarationTests {
+    @Test
+    func randomAccessIsNotSynthesizedInBareMode() {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        DataFlowSemaPhase().registerSyntheticCollectionStubs(
+            symbols: symbols, types: types, interner: interner, bundledIndex: .empty
+        )
+        #expect(symbols.lookupNominal(fqName: ["kotlin", "collections", "RandomAccess"].map(interner.intern)) == nil)
+        // The marker is not a compiler primitive, unlike the collection
+        // nominal anchors that remain needed by compiler bootstrap.
+        #expect(symbols.lookupNominal(fqName: ["kotlin", "collections", "List"].map(interner.intern)) != nil)
+    }
+}
+
+@Suite
 struct CollectionBulkRangeArgumentConformanceTests {
     @Test
     func rangeAndNonCollectionArgumentsAreRejected() throws {
@@ -151,6 +168,21 @@ struct CollectionShuffledRandomArgumentConformanceTests {
 
 @Suite
 struct CollectionShuffledCalleeSelectionTests {
+    @Test
+    func sequenceShuffledRejectsInvalidNamedAndLambdaArguments() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.random.Random
+        fun invalid(s: Sequence<Int>) {
+            s.shuffled(other = Random(1))
+            s.shuffled { 3 }
+        }
+        """, expecting: [
+            .anySeverity("KSWIFTK-SEMA-0002", atLeast: true),
+            .anySeverity("KSWIFTK-SEMA-0473", atLeast: true),
+        ], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.count == 2)
+    }
+
     @Test
     func randomArgumentSelectsStdlibOverUserIntExtension() throws {
         let ctx = try semaContext(from: """

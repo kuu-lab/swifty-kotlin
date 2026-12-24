@@ -1531,8 +1531,6 @@ package struct KnownCompilerNames {
             "distinctBy",
             "chunked",
             "windowed",
-            "firstNotNullOf",
-            "firstNotNullOfOrNull",
             "sortedDescending",
             "sortedByDescending",
             "joinToString",
@@ -1583,8 +1581,6 @@ package struct KnownCompilerNames {
             "contains",
             "iterator",
             "filter",
-            "firstNotNullOf",
-            "firstNotNullOfOrNull",
             "toList",
             "plus",
             "minus",
@@ -1869,8 +1865,6 @@ package struct KnownCompilerNames {
         primitiveArraySourceMemberNames = Set([
             "mapNotNull",
             "flatMap",
-            "find",
-            "findLast",
             "first",
             "firstOrNull",
             "last",
@@ -1880,13 +1874,10 @@ package struct KnownCompilerNames {
             "none",
             "count",
             "contentEquals",
-            "contentHashCode",
-            "contentToString",
             "indices",
             "lastIndex",
             "iterator",
             "withIndex",
-            "sort",
             "maxOf",
         ].map { interner.intern($0) })
         arraySourceBackedNames = Set([
@@ -2123,7 +2114,6 @@ package struct KnownCompilerNames {
         arrayFallbackMemberNames = Set([
             "toMutableList",
             "copyOf",
-            "fill",
             "get",
             "contains",
             "concatToString",
