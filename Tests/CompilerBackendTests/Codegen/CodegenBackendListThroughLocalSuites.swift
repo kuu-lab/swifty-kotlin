@@ -62,17 +62,17 @@ struct CodegenBackendListViewConformanceTests {
 
 @Suite
 struct CodegenBackendLocalClassInheritedCaptureTests {
-    @Test(arguments: [true, false])
-    func inheritedCaptureFieldsAreInitialized(allowDefaultStdlibLibrary: Bool) throws {
+    // Cached-stdlib execution is covered by the Native artifact lane in classes_delegation.kt.
+    @Test
+    func inheritedCaptureFieldsAreInitialized() throws {
         let source = try diffCaseSource("local_class_inherited_capture.kt", file: #filePath)
-        if allowDefaultStdlibLibrary { _ = try testStdlibArtifactPath() }
         for optLevel in [OptimizationLevel.O0, .O2] {
             try assertKotlinOutput(
                 source,
                 moduleName: "KUU2272LocalClassInheritedCapture",
                 expected: "OK\nOK\nOK\nOK\nbase|derived\nOK\n",
                 optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+                allowDefaultStdlibLibrary: false
             )
         }
     }
