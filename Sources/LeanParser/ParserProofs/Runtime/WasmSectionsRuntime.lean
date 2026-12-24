@@ -1,4 +1,4 @@
-import ParserProofs.WasmSections
+import BackendProofs.WasmSections
 import ParserProofs.Runtime.LeanBatch
 
 set_option warningAsError true
