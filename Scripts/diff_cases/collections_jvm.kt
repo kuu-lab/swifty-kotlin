@@ -2077,6 +2077,37 @@ private fun caseMutableCollectionAddAll() {
     println(values)
 }
 
+private fun mutableReversedView(values: MutableList<Int>): MutableList<Int> = values.asReversed()
+private fun readOnlyReversedView(values: List<Int>): List<Int> = values.asReversed()
+private fun nullableReversedView(values: MutableList<Int>?): MutableList<Int>? = values?.asReversed()
+
+private fun case_list_reversed_view() {
+    val base = mutableListOf(1, 2, 3)
+    val readOnly = readOnlyReversedView(base)
+    val reversed = mutableReversedView(base)
+    println(readOnly)
+    println(reversed.set(0, 8))
+    println(base)
+    reversed.add(1, 6)
+    println(base)
+    base.add(4)
+    println(reversed)
+    println(reversed.removeAt(3))
+    println(base)
+    println(nullableReversedView(base))
+    println(nullableReversedView(null))
+    val cursor = reversed.listIterator(1)
+    println("${cursor.previousIndex()}:${cursor.nextIndex()}:${cursor.next()}")
+    cursor.set(7)
+    cursor.add(9)
+    println("${cursor.previousIndex()}:${cursor.nextIndex()}:${cursor.next()}")
+    cursor.remove()
+    println(base)
+    println(reversed)
+    reversed.clear()
+    println(base)
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -2216,6 +2247,8 @@ fun main() {
     case_iterable_sorted_with_comparator()
     println("[list_sort_by_nullable_stable_keys]")
     case_list_sort_by_nullable_stable_keys()
+    println("[list_reversed_view]")
+    case_list_reversed_view()
     println("[list_sublist]")
     case_list_sublist()
     println("[iterable_named_scalar_slices]")
