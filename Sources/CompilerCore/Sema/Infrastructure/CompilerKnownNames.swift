@@ -1761,8 +1761,6 @@ package struct KnownCompilerNames {
         mapCollectionHOFNames = Set([
             "map",
             "mapNotNull",
-            "filterKeys",
-            "filterValues",
             "flatMap",
             "contains",
             "onEach",
