@@ -1956,7 +1956,6 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "first",
-            "single",
             "flatMapMerge",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
@@ -1964,7 +1963,6 @@ package struct KnownCompilerNames {
             "filter",
             "take",
             "collect",
-            "single",
         ].map { interner.intern($0) })
         use = interner.intern("use")
         usePinned = interner.intern("usePinned")
