@@ -1,4 +1,11 @@
 import ParserProofs.Enum
+import ParserProofs.Runtime.FrontendControlFlowRuntime
+import ParserProofs.Runtime.EnumEntryFallback
+import ParserProofs.Runtime.EnumRuntime
+
+section
+
+/- Original module: EnumConstructorToHeader. -/
 
 set_option warningAsError true
 
@@ -112,4 +119,89 @@ example : ehScanHeader [bySoft, comma, lbrace] = .bodyFound 2 := by decide
 example : ehScanHeader [bySoft, whenKw, lbrace, rbrace, lbrace] = .bodyFound 4 := by decide
 
 end ParserProofs.Tests.EnumHeaderScan
+end
+
+end
+
+section
+
+/- Original module: EnumDeclarationDispatch. -/
+
+namespace TypeArguments.FFI
+
+example : encodeTopLevelDispatch (directTopLevelDispatch (decodeKind 63)) = 2 := by decide
+
+example :
+    enumBodyStartsDeclaration ⟨2, fun index =>
+      if index = 0 then { kind := .companionKeyword } else { kind := .objectKeyword }⟩
+      0 (pure .notDeclaration) = pure true := by rfl
+
+end TypeArguments.FFI
+
+end
+
+section
+
+/- Original module: EnumEntryFallback. -/
+
+namespace ParserProofs.Tests.EnumEntryFallback
+
+open ParserProofs.Runtime.EnumEntryFallback
+open TypeArguments.FFI
+
+private def rangesFromKinds (tokens : Array Kind) : List (Nat × Nat) :=
+  (segmentRanges (fun index => tokens[index]?.getD .other) tokens.size).toList
+
+example : rangesFromKinds #[.identifier, .openBrace, .comma, .enumKeyword, .comma, .comma,
+    .companionKeyword, .semicolon, .identifier, .closeBrace] = [(3, 4), (6, 7)] := by
+  decide
+
+example : rangesFromKinds #[.openBrace, .enumKeyword, .openParen, .identifier, .comma, .identifier,
+    .closeParen, .comma, .companionKeyword, .closeBrace, .identifier] = [(1, 7), (8, 9)] := by
+  decide
+
+example : rangesFromKinds #[.openBrace, .enumKeyword, .openBrace, .identifier, .semicolon, .identifier,
+    .closeBrace, .comma, .companionKeyword, .closeBrace] = [(1, 7), (8, 9)] := by
+  decide
+
+example : rangesFromKinds #[.openBrace, .enumKeyword, .openBracket, .identifier, .comma, .identifier,
+    .closeBracket, .openAngle, .identifier, .comma, .identifier, .closeAngle, .comma,
+    .companionKeyword] = [(1, 12), (13, 14)] := by
+  decide
+
+example : rangesFromKinds #[.openBrace, .enumKeyword, .openBrace, .funKeyword, .identifier,
+    .closeBrace, .comma, .constructorKeyword, .comma, .companionKeyword, .semicolon] =
+    [(9, 10)] := by
+  decide
+
+example : rangesFromKinds #[.identifier, .comma, .identifier, .semicolon, .closeBrace] = [] := by
+  decide
+
+end ParserProofs.Tests.EnumEntryFallback
+
+end
+
+section
+
+/- Original module: EnumLazyInitTriggersWire. -/
+
+namespace ParserProofs.Tests.EnumLazyInitTriggersWire
+
+open ParserProofs.Runtime.EnumLazyInitTriggers
+
+private def noSymbol : UInt64 := 18446744073709551615
+
+-- The companion wins over the block; a later explicit companion call
+-- initializes its enum unless the current function is that initializer.
+#guard (run ⟨#[4, 0, 7, 0, 5, 6, 8, 9, 1, 4, noSymbol, noSymbol]⟩).words == #[7, 5, 7, 6]
+#guard (run ⟨#[4, 0, 7, 0, noSymbol, noSymbol, 8]⟩).words == #[7, 8]
+#guard (run ⟨#[4, 2, 7, 0, 5, 6, 8]⟩).words.isEmpty
+
+-- Empty result can be valid. Invalid lengths and opcodes are not.
+#guard (run ⟨#[4, 0]⟩).valid
+#guard !(run ⟨#[4, 0, 7]⟩).valid
+#guard !(run ⟨#[4, 0, 7, 2, 5, 6, 8]⟩).valid
+
+end ParserProofs.Tests.EnumLazyInitTriggersWire
+
 end
