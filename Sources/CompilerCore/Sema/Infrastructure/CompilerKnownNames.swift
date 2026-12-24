@@ -395,7 +395,6 @@ package struct KnownCompilerNames {
     let takeWhile: InternedString
     let takeLastWhile: InternedString
     let dropWhile: InternedString
-    let dropLastWhile: InternedString
     let onEach: InternedString
     let drop: InternedString
     let eachCount: InternedString
@@ -790,7 +789,6 @@ package struct KnownCompilerNames {
     let coroutineBuilderNames: Set<InternedString>
     let knownJvmPropertyNames: Set<InternedString>
     let inheritedOperatorNames: Set<InternedString>
-    let coroutineHandleBoolProperties: Set<InternedString>
 
     let builtinFlowMemberNames: Set<InternedString>
     let flowChainMemberNames: Set<InternedString>
@@ -1769,7 +1767,6 @@ package struct KnownCompilerNames {
             "sortedWith",
             "sortedArrayWith",
             "takeLastWhile",
-            "dropLastWhile",
             "distinctBy",
             "zipWithNext",
             "asSequence",
@@ -1818,7 +1815,6 @@ package struct KnownCompilerNames {
             "sortByDescending",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "dropLastWhile",
             "takeLastWhile",
             "reversed",
             "reduceRight",
@@ -1868,17 +1864,13 @@ package struct KnownCompilerNames {
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
-            "mapNotNull",
             "flatMap",
-            "first",
-            "firstOrNull",
             "last",
             "lastOrNull",
             "any",
             "all",
             "none",
             "count",
-            "contentEquals",
             "indices",
             "lastIndex",
             "iterator",
@@ -2278,15 +2270,7 @@ package struct KnownCompilerNames {
         takeWhile = interner.intern("takeWhile")
         takeLastWhile = interner.intern("takeLastWhile")
         dropWhile = interner.intern("dropWhile")
-        dropLastWhile = interner.intern("dropLastWhile")
         onEach = interner.intern("onEach")
-        coroutineHandleBoolProperties = Set([
-            "isActive",
-            "isCompleted",
-            "isCancelled",
-            "isClosedForReceive",
-            "isClosedForSend",
-        ].map { interner.intern($0) })
         js = interner.intern("js")
         javaClass = interner.intern("javaClass")
         objectInstance = interner.intern("objectInstance")
