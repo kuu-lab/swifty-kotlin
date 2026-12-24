@@ -6766,6 +6766,8 @@ fun main() {
     caseDeclaredMapTransformsOnProjectedReceiver()
     println("[declared_map_filters_on_projected_receiver]")
     caseDeclaredMapFiltersOnProjectedReceiver()
+    println("[declared_map_entry_transform_on_projected_receiver]")
+    caseDeclaredMapEntryTransformOnProjectedReceiver()
     println("[filter_and_transform_preserve_insertion_order]")
     caseFilterAndTransformPreserveInsertionOrder()
     println("[declared_map_filter_destinations]")
@@ -7478,6 +7480,11 @@ private fun caseDeclaredMapFiltersOnProjectedReceiver() {
     val values: Map<out Int, String?> = mapOf(1 to "one", -2 to null, 11 to "eleven")
     println(values.filterKeys(predicate = { key -> key > 0 }))
     println(values.filterValues(predicate = { value -> value == null || value.length == 3 }))
+}
+
+private fun caseDeclaredMapEntryTransformOnProjectedReceiver() {
+    val values: Map<out Int, String?> = mapOf(1 to "one", -2 to null, 11 to "eleven")
+    println(values.map(transform = { entry -> if (entry.key > 0) entry.value?.length else null }))
 }
 
 private fun caseFilterAndTransformPreserveInsertionOrder() {

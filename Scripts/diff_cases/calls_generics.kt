@@ -1749,7 +1749,16 @@ private fun readonlyVarargArrayTransforms(vararg values: String) {
     println(values.filterNot { it == "present" })
 }
 
+private fun caseMigratedBoundMapSizePropertyReference() {
+    val map = mapOf(1 to "a")
+    println(map.size)
+    val reference = map::size
+    println(reference.get())
+}
+
 fun main() {
+    println("[migrated_bound_map_size_property_reference]")
+    caseMigratedBoundMapSizePropertyReference()
     println("[migrated_generic_bound_checkcast]")
     caseMigratedGenericBoundCheckcast()
     println("[migrated_prelinked_defaults]")
@@ -1942,4 +1951,44 @@ fun main() {
     println("[primary_ctor_default_value_constructor_call] ${casePrimaryCtorDefaultValueConstructorCall()}")
     println("[secondary_ctor_default_value_constructor_call] ${caseSecondaryCtorDefaultValueConstructorCall()}")
     println("[default_value_references_earlier_parameter] ${caseDefaultValueReferencesEarlierParameter()}")
+    println("[llvm_string_vararg_three_args]")
+    caseLLVMStringVarargThreeArgs()
+    println("[llvm_string_varargs_reflection]")
+    caseLLVMStringVarargsReflection()
+    println("[llvm_jvm_overloads_default_stub]")
+    caseLLVMJvmOverloadsDefaultStub()
+}
+
+
+private fun caseLLVMStringVarargThreeArgs() {
+    println(TextBundle("a", "b", "c").count)
+}
+
+
+annotation class LLVMVarargNames(val label: String, vararg val values: String)
+fun llvmVarargCollect(vararg values: String): Int = values.size
+fun llvmVarargSum(vararg values: Int): Int = values.sum()
+
+private fun caseLLVMStringVarargsReflection() {
+    val constructor = LLVMVarargNames::class.constructors.single()
+    val names = constructor.call("label", arrayOf("a", "b"))
+    println(names.label)
+    println(names.values.size)
+    println(names.values[1])
+    println(::llvmVarargCollect.call(arrayOf("x", "y", "z")))
+    println(::llvmVarargSum.call(intArrayOf(2, 3)))
+}
+
+class LLVMOverloadsGreeter {
+    @JvmName("helloForJava")
+    @JvmOverloads
+    fun greet(prefix: String = "Hello", suffix: String = "!"): String {
+        return prefix + suffix
+    }
+}
+
+private fun caseLLVMJvmOverloadsDefaultStub() {
+    val greeter = LLVMOverloadsGreeter()
+    println(greeter.greet())
+    println(greeter.greet("Hi"))
 }

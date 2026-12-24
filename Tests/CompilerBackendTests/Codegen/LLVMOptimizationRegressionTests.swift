@@ -423,35 +423,6 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
-    func stringVarargConstructorUsesPackedListABIAtEachOptimizationLevel(optimization: Int) throws {
-        let source = """
-        class TextBundle(vararg values: String) {
-            val count: Int = values.size
-        }
-
-        fun main() {
-            println(TextBundle("a", "b", "c").count)
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationStringVarargConstructor",
-            expected: "3\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func reflectedStringVarargsRetainArrayABI(optimization: Int) throws {
-        try assertOutput(
-            try diffCaseSource("annotation_vararg_reflection.kt"),
-            moduleName: "ReflectedStringVarargABI",
-            expected: "label\n2\nb\n3\n5\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
     func branchingSuspendStateMachineRemainsValidAtEachOptimizationLevel(optimization: Int) throws {
         let source = """
         import kotlin.coroutines.*
@@ -480,31 +451,6 @@ struct LLVMOptimizationRegressionTests {
             moduleName: "LLVMOptimizationBranchingSuspend",
             expected: "1\n2\n",
             optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test
-    func jvmOverloadsWrappersRouteThroughDefaultStubAtO2() throws {
-        let source = """
-        class Greeter {
-            @JvmName("helloForJava")
-            @JvmOverloads
-            fun greet(prefix: String = "Hello", suffix: String = "!"): String {
-                return prefix + suffix
-            }
-        }
-
-        fun main() {
-            val greeter = Greeter()
-            println(greeter.greet())
-            println(greeter.greet("Hi"))
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationJvmOverloads",
-            expected: "Hello!\nHi!\n",
-            optimization: .O2
         )
     }
 
