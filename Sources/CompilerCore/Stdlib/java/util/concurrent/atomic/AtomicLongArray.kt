@@ -97,6 +97,22 @@ public class AtomicLongArray {
 
     public fun getAndDecrement(index: Int): Long = fetchAndDecrementAt(index)
 
+    public fun fetchAndAddAt(index: Int, delta: Long): Long {
+        checkIndex(index)
+        return __kk_fetchAndAdd(index, delta)
+    }
+
+    public fun addAndFetchAt(index: Int, delta: Long): Long =
+        fetchAndAddAt(index, delta) + delta
+
+    public fun fetchAndIncrementAt(index: Int): Long = fetchAndAddAt(index, 1L)
+
+    public fun incrementAndFetchAt(index: Int): Long = addAndFetchAt(index, 1L)
+
+    public fun fetchAndDecrementAt(index: Int): Long = fetchAndAddAt(index, -1L)
+
+    public fun decrementAndFetchAt(index: Int): Long = addAndFetchAt(index, -1L)
+
     public fun getAndUpdate(index: Int, transform: (Long) -> Long): Long {
         while (true) {
             val old = loadAt(index)
