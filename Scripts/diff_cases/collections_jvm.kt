@@ -788,6 +788,35 @@ private fun case_list_of() {
     }
 }
 
+private fun mapFirstNotNullNonLocal(values: Map<Int, String?>): String {
+    values.firstNotNullOf { entry ->
+        if (entry.value != null) return "exit:${entry.key}"
+        null as String?
+    }
+    return "unreachable"
+}
+
+private fun caseDeclaredMapFirstNotNullJvm() {
+    val values: Map<out Number, String?> = linkedMapOf(1 to null, 2 to "two", 3 to "three")
+    var calls = 0
+    println(values.firstNotNullOf(transform = { entry -> calls++; entry.value }))
+    println(calls)
+    val selector: (Map.Entry<Number, String?>) -> String? = {
+        if (it.key.toInt() == 3) it.value else null
+    }
+    println(values.firstNotNullOfOrNull(transform = selector))
+    println(values.firstNotNullOfOrNull { null as String? })
+    println(emptyMap<Int, String>().firstNotNullOfOrNull { it.value })
+    try {
+        emptyMap<Int, String>().firstNotNullOf { it.value }
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    val missing: Map<Int, String?>? = null
+    println(missing?.firstNotNullOf { it.value })
+    println(mapFirstNotNullNonLocal(linkedMapOf(1 to null, 2 to "two")))
+}
+
 private fun caseDeclaredMapCountJvm() {
     val input: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null, 9 to "nine")
     val filter: (Map.Entry<Number, String?>) -> Boolean = { it.value == null }
@@ -1694,6 +1723,8 @@ fun main() {
     case_list_partition()
     println("[jvm_declared_map_count]")
     caseDeclaredMapCountJvm()
+    println("[jvm_declared_map_first_not_null]")
+    caseDeclaredMapFirstNotNullJvm()
     println("[list_plus_minus]")
     case_list_plus_minus()
     println("[iterable_sorted_with_comparator]")
