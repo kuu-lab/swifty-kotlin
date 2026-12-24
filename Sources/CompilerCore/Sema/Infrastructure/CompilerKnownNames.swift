@@ -1517,7 +1517,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
-            "binarySearch",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
             "firstOrNull",
@@ -1550,7 +1549,6 @@ package struct KnownCompilerNames {
         mapMembers = Set([
             "iterator",
             "filter",
-            "getOrPut",
             "putAll",
         ].map { interner.intern($0) })
         collectionReturningMembers = Set([
@@ -1981,7 +1979,6 @@ package struct KnownCompilerNames {
             "map",
             "filter",
             "collect",
-            "collectLatest",
             "first",
             "single",
             "flatMapConcat",
