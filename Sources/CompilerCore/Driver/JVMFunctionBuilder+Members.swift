@@ -225,6 +225,17 @@ extension JVMFunctionBuilder {
                         return property
                     }
                 }
+                // The owned stdlib exposes additional unboxed IntRange
+                // getters in Kotlin metadata. Prefer the portable public
+                // getter when the loaded class actually exports it as well.
+                if let portable = JVMRangeGetterABI.portableResult(owner: owner, property: name),
+                   let getter = info.methods.first(where: {
+                       $0.name == "get" + capital && !$0.isStatic && !$0.isProtected && !$0.isPackagePrivate
+                           && $0.parameters.isEmpty && $0.result.descriptor == portable.descriptor
+                   }) {
+                    return JVMProperty(name: name, type: type, getter: getter, setter: nil,
+                                       field: nil, modifiers: [.public])
+                }
                 if let property = info.kotlinMemberProperties[name] {
                     if property.getter.isAccessorlessField,
                        let importedField = info.fields.first(where: { $0.name == name && $0.descriptor == type.descriptor }),
