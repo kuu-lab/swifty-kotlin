@@ -231,107 +231,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case knownNames.runningReduce:
-            // List and Sequence declarations own the accumulator/element
-            // constraint and, for Sequence, the lazy callback body.
-            if isSequenceReceiver || receiverClassifier.isConcreteListLikeType(receiverType) {
-                didReturnNil = true
-                return nil
-            }
-            guard args.count == 1 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "runningReduce() expects 1 argument (a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let accumulatorType: TypeID = if let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
-                                                  args[0].expr,
-                                                  ctx: ctx,
-                                                  paramCount: 2
-                                              ),
-                                              let annotated = annotations[0]
-            {
-                annotated
-            } else {
-                collectionElementType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [accumulatorType, collectionElementType],
-                returnType: accumulatorType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(accumulatorType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            if bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
-            {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-
-        case knownNames.runningReduceIndexed:
-            // List and Sequence declarations own the accumulator/element
-            // constraint and, for Sequence, the lazy callback body.
-            if isSequenceReceiver || receiverClassifier.isConcreteListLikeType(receiverType) {
-                didReturnNil = true
-                return nil
-            }
-            guard args.count == 1 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "runningReduceIndexed() expects 1 argument (a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let accumulatorType: TypeID = if let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
-                                                  args[0].expr,
-                                                  ctx: ctx,
-                                                  paramCount: 3
-                                              ),
-                                              let annotated = annotations[1]
-            {
-                annotated
-            } else {
-                collectionElementType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, accumulatorType, collectionElementType],
-                returnType: accumulatorType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(accumulatorType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            if bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
-            {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-
-        case knownNames.associateByTo, knownNames.groupByTo:
+        case knownNames.groupByTo:
             guard args.count == 2 || args.count == 3 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
@@ -445,8 +345,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                let mapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner) {
                 let inferredValueType = args.count == 3 ? valueType : collectionElementType
                 let mapValueType: TypeID
-                if calleeName == knownNames.groupByTo,
-                          let listSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner) {
+                if let listSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner) {
                     mapValueType = sema.types.make(.classType(ClassType(
                         classSymbol: listSymbol,
                         args: [.invariant(inferredValueType)],
@@ -503,64 +402,41 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             let receiverDeclaresElementArgument = collectionElementType != sema.types.anyType
                 || (resolveClassType(receiverType, sema: sema).map { !$0.args.isEmpty } ?? false)
-            let requiredKeyType: TypeID?
-            let requiredValueType: TypeID?
-            let requiredGroupElementType: TypeID?
-            switch calleeName {
-            case knownNames.associateByTo:
-                requiredKeyType = producedLambdaReturn(args[1].expr)
-                requiredValueType = args.count == 3
-                    ? producedLambdaReturn(args[2].expr)
-                    : (receiverDeclaresElementArgument ? collectionElementType : nil)
-                requiredGroupElementType = nil
-            default:
-                requiredKeyType = producedLambdaReturn(args[1].expr)
-                requiredValueType = nil
-                requiredGroupElementType = args.count == 3
-                    ? producedLambdaReturn(args[2].expr)
-                    : (receiverDeclaresElementArgument ? collectionElementType : nil)
-            }
+            let requiredKeyType = producedLambdaReturn(args[1].expr)
+            let requiredGroupElementType = args.count == 3
+                ? producedLambdaReturn(args[2].expr)
+                : (receiverDeclaresElementArgument ? collectionElementType : nil)
             var requiredBoundViolation = false
             var requiredBoundForMessage: TypeID?
             if let requiredKeyType,
                !typeContainsNothingType(nonNullableDestType, sema: sema),
                let mutableMapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner)
             {
-                if calleeName == knownNames.groupByTo {
-                    if let requiredGroupElementType,
-                       let mutableListSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner)
-                    {
-                        let messageListType = sema.types.make(.classType(ClassType(
-                            classSymbol: mutableListSymbol,
-                            args: [.invariant(requiredGroupElementType)],
-                            nullability: .nonNull
-                        )))
-                        requiredBoundForMessage = sema.types.make(.classType(ClassType(
-                            classSymbol: mutableMapSymbol,
-                            args: [.in(requiredKeyType), .invariant(messageListType)],
-                            nullability: .nonNull
-                        )))
-                        let keyAndShapeBound = sema.types.make(.classType(ClassType(
-                            classSymbol: mutableMapSymbol,
-                            args: [.in(requiredKeyType), .in(sema.types.nothingType)],
-                            nullability: .nonNull
-                        )))
-                        requiredBoundViolation = !sema.types.isSubtype(nonNullableDestType, keyAndShapeBound)
-                            || !groupByDestinationValueAccepts(
-                                nonNullableDestType,
-                                producedElementType: requiredGroupElementType,
-                                mutableMapSymbol: mutableMapSymbol,
-                                mutableListSymbol: mutableListSymbol
-                            )
-                    }
-                } else if let requiredValueType {
-                    let requiredBound = sema.types.make(.classType(ClassType(
-                        classSymbol: mutableMapSymbol,
-                        args: [.in(requiredKeyType), .in(requiredValueType)],
+                if let requiredGroupElementType,
+                   let mutableListSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner)
+                {
+                    let messageListType = sema.types.make(.classType(ClassType(
+                        classSymbol: mutableListSymbol,
+                        args: [.invariant(requiredGroupElementType)],
                         nullability: .nonNull
                     )))
-                    requiredBoundForMessage = requiredBound
-                    requiredBoundViolation = !sema.types.isSubtype(nonNullableDestType, requiredBound)
+                    requiredBoundForMessage = sema.types.make(.classType(ClassType(
+                        classSymbol: mutableMapSymbol,
+                        args: [.in(requiredKeyType), .invariant(messageListType)],
+                        nullability: .nonNull
+                    )))
+                    let keyAndShapeBound = sema.types.make(.classType(ClassType(
+                        classSymbol: mutableMapSymbol,
+                        args: [.in(requiredKeyType), .in(sema.types.nothingType)],
+                        nullability: .nonNull
+                    )))
+                    requiredBoundViolation = !sema.types.isSubtype(nonNullableDestType, keyAndShapeBound)
+                        || !groupByDestinationValueAccepts(
+                            nonNullableDestType,
+                            producedElementType: requiredGroupElementType,
+                            mutableMapSymbol: mutableMapSymbol,
+                            mutableListSymbol: mutableListSymbol
+                        )
                 }
             }
             if requiredBoundViolation, let requiredBoundForMessage {

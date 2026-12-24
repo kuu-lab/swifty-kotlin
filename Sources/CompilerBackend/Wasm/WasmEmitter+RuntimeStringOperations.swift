@@ -829,6 +829,55 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Or)
     }
 
+    /// Kotlin String.compareTo returns the first differing UTF-16 unit's
+    /// difference, or the length difference when one string is a prefix.
+    /// The private sorting helper has a separate three-way result contract.
+    static func emitStringCompareUTF16Body(
+        _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int
+    ) {
+        let aCursor = argumentCount, bCursor = argumentCount + 1
+        let aRecord = argumentCount + 2, bRecord = argumentCount + 3
+        let diff = argumentCount + 4
+        code.openBlock()
+        code.openLoop()
+        for (string, cursor, record) in [(0, aCursor, aRecord), (1, bCursor, bRecord)] {
+            code.localGet(string)
+            code.localGet(cursor)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_step", 2)
+            code.localTee(record)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.brIf(1)
+        }
+        for record in [aRecord, bRecord] {
+            code.localGet(record)
+            code.i64Const(0xFFFF)
+            code.op(WasmOpcode.i64And)
+        }
+        code.op(WasmOpcode.i64Sub)
+        code.localTee(diff)
+        code.i64Truthy()
+        code.openIf()
+        code.localGet(diff)
+        code.op(WasmOpcode.return)
+        code.end()
+        for (record, cursor) in [(aRecord, aCursor), (bRecord, bCursor)] {
+            code.localGet(record)
+            code.i64Const(16)
+            code.op(WasmOpcode.i64ShrU)
+            code.localSet(cursor)
+        }
+        code.br(0)
+        code.end()
+        code.end()
+        for string in [0, 1] {
+            code.localGet(string)
+            code.i64Const(-1)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        }
+        code.op(WasmOpcode.i64Sub)
+    }
+
     static func emitStringUTF16MatchesBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
         // string, cursor, needle (String or Char), isChar, ignoreCase.
         let needleCursor = 5, aRecord = 6, bRecord = 7, a = 8, b = 9
