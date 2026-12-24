@@ -34,6 +34,28 @@ struct CollectionAnyNoneResolutionTests {
         ])
     }
 
+    @Test func sequenceAndIterableAnyPredicatesRequireDeclarationsWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun sequence(values: Sequence<Int>, predicate: (Int) -> Boolean) = values.any(predicate)
+        fun <S : Sequence<Int>> bounded(values: S, predicate: (Int) -> Boolean) = values.any(predicate)
+        fun iterable(values: Iterable<Int>, predicate: (Int) -> Boolean) = values.any(predicate)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: false)
+    }
+
+    @Test func userSequenceAnyPredicateBindsWithoutStdlib() throws {
+        let ctx = try semaContext(from: """
+        package witness
+        fun Sequence<Int>.any(predicate: (String) -> Boolean): String =
+            if (predicate("user")) "user extension" else "unexpected"
+        fun <S : Sequence<Int>> use(values: S): String = values.any(predicate = { it.length > 0 })
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let name = ["witness", "any"].map(ctx.interner.intern)
+        #expect(sema.bindings.callBindings.values.contains {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == name
+        })
+    }
+
     @Test func keepsLexicalOverloadsForBothNames() throws {
         _ = try semaContext(from: """
         private fun List<Int>.any(predicate: (String) -> Boolean): String =
