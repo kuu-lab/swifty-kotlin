@@ -26,7 +26,7 @@ import Testing
 /// needs `runToLowering`, or the call still carries its original callee and the
 /// assertion measures the stage boundary instead of the rewrite.
 @Suite
-struct CollectionFactorySourceMigrationTests {
+struct CollectionFactorySourceResolutionTests {
     /// Every name the deleted bootstrap stub used to register, paired with the
     /// bundled file that now declares it.
     private static let factoryOwners: [String: String] = [
