@@ -6547,6 +6547,8 @@ fun main() {
     caseMigratedArrayFirstAndLastWithPredicateReturnMatchOrThrow()
     println("[unsigned_array_zip_iterable]")
     caseUnsignedZipIterable()
+    println("[deep_string_checked_element]")
+    caseDeepStringCheckedElement()
     println("[edge_random_next_long_range]")
     caseEdgeRandomNextLongRange()
     println("[unsigned_array_plus_collection]")
@@ -6569,6 +6571,35 @@ fun main() {
     println("[unsigned_array_by_or_null]")
     caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
+}
+
+private class DeepStringThrowingElement {
+    var calls = 0
+    override fun toString(): String { calls++; throw IllegalStateException("deep string callback") }
+}
+
+private class DeepStringCountingElement {
+    var calls = 0
+    override fun toString(): String { calls++; return "element" }
+}
+
+private fun caseDeepStringCheckedElement() {
+    val throwing = DeepStringThrowingElement()
+    val counting = DeepStringCountingElement()
+    try {
+        println(arrayOf(arrayOf<Any?>(throwing, counting)).contentDeepToString())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(throwing.calls)
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(counting, counting)).contentDeepToString())
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(null, counting)).contentDeepToString())
+    println(counting.calls)
+    val self = arrayOfNulls<Any?>(1)
+    self[0] = self
+    println(self.contentDeepToString())
 }
 
 private fun primitiveArrayReduceNonLocalReturn(): String {
