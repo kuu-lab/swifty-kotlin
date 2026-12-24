@@ -379,6 +379,27 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testByteArrayOutputStreamStorageOperationsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_bytearray_output_stream_new_default", "__kk_bytearray_output_stream_to_byte_array",
+            "__kk_bytearray_output_stream_reset", "__kk_bytearray_output_stream_size",
+            "__kk_bytearray_output_stream_to_string",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        let checked = try #require(RuntimeABISpec.byName["__kk_bytearray_output_stream_new"])
+        #expect(checked.isThrowing)
+        let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
+    @Test
     func testMigratedBridgeExportsPreserveThrowingChannelContract() throws {
         let expected: [(spec: RuntimeABIFunctionSpec, isThrowing: Bool)] = [
             (RuntimeABISpec.sequenceFilterNotSpec, false),
