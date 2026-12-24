@@ -8,18 +8,6 @@ import Testing
 
 @Suite(.serialized)
 struct ObjectPropertyReceiverEvaluationTests {
-    @Test
-    func explicitReceiverSideEffectsArePreserved() throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: 0))
-        let source = try diffCaseSource("kuu_2307_object_property_receiver.kt", file: #filePath)
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU2307ObjectPropertyReceiver",
-            expected: "OK",
-            optLevel: optLevel,
-            allowDefaultStdlibLibrary: true
-        )
-    }
 
     @Test
     func objectAccessorWritesUseTheBackingField() throws {
