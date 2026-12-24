@@ -1981,7 +1981,6 @@ package struct KnownCompilerNames {
             "map",
             "filter",
             "collect",
-            "collectLatest",
             "first",
             "single",
             "flatMapConcat",
