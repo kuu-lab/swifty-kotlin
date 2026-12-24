@@ -879,22 +879,10 @@ public inline fun <R> {{T}}Array.foldRightIndexed(initial: R, operation: (index:
 }
 
 //@ end
+//@ only UByte UShort UInt ULong
 public fun {{T}}Array.count(): Int = this.size
 
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
-//@ else
-public fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
 //@ end
-    var count = 0
-    var i = 0
-    while (i < this.size) {
-        if (predicate(this[i])) count++
-        i++
-    }
-    return count
-}
-
 //@ only UByte UShort UInt ULong
 @SinceKotlin("1.3")
 @ExperimentalUnsignedTypes
