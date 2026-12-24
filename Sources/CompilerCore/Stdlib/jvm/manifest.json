@@ -10,6 +10,7 @@
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/Function.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
+    "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
     "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
@@ -936,6 +937,20 @@
     {
       "path": "kotlin/collections/UnsignedArrayQuantifiers.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/unsigned-array-quantifiers.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/signed-array-fold-indexed.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/UnsignedArrayFoldIndexed.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-fold-indexed.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
       "commonSource": true
