@@ -125,6 +125,22 @@ private fun case_sequence_drop_distinct_zip() {
     println(z)
 }
 
+private fun case_sequence_element_access() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf("a","b","c").onEach { trace.add(it) }
+    println(input.elementAt(index = 1))
+    println(trace)
+    trace.clear()
+    println(input.elementAtOrNull(index = -1))
+    println(trace)
+    try { input.elementAt(-1); println("unexpected") } catch (_: IndexOutOfBoundsException) { println("negative") }
+    println(trace)
+    println(input.elementAtOrNull(index = 9))
+    println(trace)
+    println(sequenceOf<String?>(null).elementAtOrNull(0))
+    println(emptySequence<Int>().elementAtOrNull(0))
+}
+
 private fun case_sequence_edge_cases() {
     val generated = generateSequence(1) { current -> if (current >= 3) null else current + 1 }
     println(generated.take(2).toList())
@@ -336,6 +352,21 @@ private fun case_sequence_lazy_eval() {
 // 外側のラムダ本体が inline 展開された後に初めて現れるため、inline lowering を
 // 1 回しか回さないと `undefined reference to 'map'` でリンクに失敗していた。
 // 併せて遅延評価（消費した分しか transform が走らない）も固定する。
+private fun case_sequence_filter_not_null() {
+    val reads = mutableListOf<String?>()
+    val filtered = sequenceOf<String?>(null, "a", null, "b").onEach { reads.add(it) }.filterNotNull()
+    println(reads)
+    val iter = filtered.iterator()
+    println(iter.hasNext())
+    println(iter.hasNext())
+    println(reads)
+    println(iter.next())
+    println(reads)
+    println(iter.next())
+    println(iter.hasNext())
+    println(emptySequence<String?>().filterNotNull().toList())
+}
+
 private fun case_sequence_nested_transform_lazy() {
     val base = sequenceOf(1, 2)
     println(base.map { x -> sequenceOf(x).map { y -> y + 1 }.toList() }.toList())
@@ -719,6 +750,8 @@ fun main() {
     case_sequence_distinct_reiterate()
     println("[sequence_drop_distinct_zip]")
     case_sequence_drop_distinct_zip()
+    println("[sequence_element_access]")
+    case_sequence_element_access()
     println("[sequence_edge_cases]")
     case_sequence_edge_cases()
     println("[sequence_inline_find]")
@@ -735,6 +768,8 @@ fun main() {
     case_sequence_join_to_string()
     println("[sequence_lazy_eval]")
     case_sequence_lazy_eval()
+    println("[sequence_filter_not_null]")
+    case_sequence_filter_not_null()
     println("[sequence_nested_transform_lazy]")
     case_sequence_nested_transform_lazy()
     println("[sequence_of_generate]")

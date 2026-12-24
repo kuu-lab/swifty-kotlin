@@ -324,11 +324,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             interner: ctx.interner,
             bundledIndex: bundledIndex
         )
-        patchKTypeParameterUpperBoundsType(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner
-        )
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,

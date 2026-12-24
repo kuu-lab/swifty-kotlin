@@ -21,7 +21,6 @@ fun <T, R: Any> Sequence<T>.mapIndexedNotNull(transform: (Int, T) -> R?): Sequen
 fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequence<T> = null!!
-fun <T: Any> Sequence<T?>.filterNotNull(): Sequence<T> = null!!
 fun <T: Any> Sequence<T?>.requireNoNulls(): Sequence<T> = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
@@ -62,12 +61,10 @@ fun <T> Sequence<T>.last(): T = null!!
 fun <T> Sequence<T>.lastOrNull(): T? = null
 fun <T> Sequence<T>.single(): T = null!!
 fun <T> Sequence<T>.singleOrNull(): T? = null
-fun <T> Sequence<T>.elementAt(index: Int): T = null!!
 fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
     contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     return null!!
 }
-fun <T> Sequence<T>.elementAtOrNull(index: Int): T? = null
 fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int = 0
 fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int = 0
 fun Sequence<Double>.minOrNull(): Double? = null
