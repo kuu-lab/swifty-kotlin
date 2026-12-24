@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 
 package array_test
 
