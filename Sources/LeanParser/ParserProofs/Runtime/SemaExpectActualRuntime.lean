@@ -162,9 +162,15 @@ end ParserProofs.Runtime.ExpectActualMatchingFFI
 
 namespace ParserProofs.Runtime.ExpectActualTypeShape
 
-@[export kswiftk_lean_match_expect_actual_type_shape]
-def run (words : Array UInt64) : UInt8 :=
-  if ParserProofs.ExpectActualTypeShape.matchWords words then 1 else 0
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  matched : Bool
+
+-- @describe word ParserProofs.Runtime.ExpectActualTypeShape.run
+def run (input : Input) : Result :=
+  ⟨ParserProofs.ExpectActualTypeShape.matchWords input.words⟩
 
 end ParserProofs.Runtime.ExpectActualTypeShape
 

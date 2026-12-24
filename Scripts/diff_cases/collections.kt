@@ -8,6 +8,54 @@ fun caseBuilderMutation(): String {
     return changed.joinToString(",")
 }
 
+// KUU-1893: preserve a private nested Set element through both predicate lambdas.
+class MigratedFoldSolver {
+    private data class Range(val start: Long) {
+        operator fun contains(n: Long) = n == start
+        fun translate(n: Long) = n + 10L
+    }
+
+    private val maps = listOf(setOf(Range(3L)))
+
+    fun solve(): Long = maps.fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+
+    fun empty(): Long = listOf(emptySet<Range>()).fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+
+    fun missing(): Long = maps.fold(4L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+
+    fun chained(): Long = listOf(setOf(Range(3L)), setOf(Range(13L))).fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+}
+
+private data class MigratedFoldTopLevelRange(val start: Long) {
+    operator fun contains(n: Long) = n == start
+    fun translate(n: Long) = n + 10L
+}
+
+class MigratedFoldTopLevelSolver {
+    private val maps = listOf(setOf(MigratedFoldTopLevelRange(3L)))
+
+    fun solve(): Long = maps.fold(3L) { acc, ranges ->
+        ranges.firstOrNull { acc in it }?.translate(acc) ?: acc
+    }
+}
+
+private fun casePrivateNestedContainsInFold() {
+    val solver = MigratedFoldSolver()
+    println(solver.solve())
+    println(MigratedFoldTopLevelSolver().solve())
+    println(solver.empty())
+    println(solver.missing())
+    println(solver.chained())
+}
+
 fun caseGenericCollectionHof(): String {
     val grouped = listOf("a1", "b2", "a3", "b4").groupBy { it.first() }
     return grouped.mapValues { (_, values) -> values.map { it.last().digitToInt() }.sum() }
@@ -863,6 +911,11 @@ private fun case_list_binary_search() {
     println(list.binarySearch(toIndex = 2, element = 5, fromIndex = 0))
     val comparator = Comparator<Int> { left, right -> left - right }
     println(list.binarySearch(comparator = comparator, element = 5, toIndex = 2))
+    println(list.binarySearch(fromIndex = 1, toIndex = 4) { it - 3 })
+    val compareToFour: (Int) -> Int = { it - 4 }
+    println(list.binarySearch(comparison = compareToFour))
+    val nullable: List<Int>? = null
+    println(nullable?.binarySearch { it - 3 })
 }
 
 // KUU-1306: source-backed selectors use the erased function-value ABI.
@@ -5953,6 +6006,17 @@ private fun caseArrayListRuntimeBacking() {
     sub.add(9)
     println(sub)
     println(list)
+
+    val items = arrayListOf(0, 7)
+    val cursor = items.listIterator()
+    try { println(cursor.previous()) } catch (_: NoSuchElementException) { println("start") }
+    println(cursor.next())
+    println(cursor.next())
+    println(cursor.previous())
+    items.add(9)
+    try { println(cursor.previous()) } catch (_: ConcurrentModificationException) { println("modified") }
+    val empty = arrayListOf<Int>().listIterator()
+    try { println(empty.previous()) } catch (_: NoSuchElementException) { println("empty") }
 }
 
 private fun caseMutableListIteratorSetAddRemove() {
@@ -6744,6 +6808,8 @@ private fun caseDeclaredSetIterator() {
 }
 
 fun main() {
+    println("[private_nested_contains_fold]")
+    casePrivateNestedContainsInFold()
     println("[migrated_deferred_stdlib_inline]")
     caseMigratedDeferredStdlibInline()
 
