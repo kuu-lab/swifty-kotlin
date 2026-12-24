@@ -758,8 +758,13 @@ final class JVMClasspathIndex {
         if JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
             return false
         }
-        if isReifiedGlanceAction(method) || isReifiedWorkBuilder(method) || JVMAndroidXContextService.isEntry(method) { return false }
-        if Self.isReifiedHiltViewModel(owner: method.owner, name: method.name, descriptor: method.descriptor) { return false }
+        if isReifiedGlanceAction(method) || isReifiedWorkBuilder(method) { return false }
+        // Reified ContextService and Hilt entry shapes are reserved only
+        // for Kotlin-origin classfiles, as in the classfile access planner.
+        if classes[method.owner]?.hasKotlinMetadata == true {
+            if JVMAndroidXContextService.isEntry(method) { return false }
+            if Self.isReifiedHiltViewModel(owner: method.owner, name: method.name, descriptor: method.descriptor) { return false }
+        }
         if method.isSynthetic, method.isStatic, method.owner == JVMMetro.facade,
            JVMMetro(rawValue: method.name) != nil { return false }
         let exposedName = memberSourceName(for: method)
