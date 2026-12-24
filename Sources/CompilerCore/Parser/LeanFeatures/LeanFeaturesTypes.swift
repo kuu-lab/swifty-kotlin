@@ -53,22 +53,14 @@ extension LeanParser {
         }
     }
 
-    private typealias TypeArgumentSubstitution = @convention(c) (UnsafePointer<UInt8>?, Int) -> UInt8
-
-    private static let typeArgumentSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_type_argument_substitution_projection", as: TypeArgumentSubstitution.self
-    )
-
     static func typeArgumentSubstitutionProjection(_ chain: [UInt8]) -> TypeArgumentProjection {
-        guard let select = typeArgumentSubstitutionEntry else {
+        guard let result = runScan(TypeArgumentSubstitutionInput(bytes: chain)) else {
             preconditionFailure("Lean type argument substitution is unavailable")
         }
-        return chain.withUnsafeBufferPointer { tags in
-            guard let projection = TypeArgumentProjection(rawValue: select(tags.baseAddress, tags.count)) else {
-                preconditionFailure("Lean could not select a type argument projection")
-            }
-            return projection
+        guard let projection = TypeArgumentProjection(rawValue: result.projection) else {
+            preconditionFailure("Lean could not select a type argument projection")
         }
+        return projection
     }
 }
 
@@ -160,10 +152,6 @@ extension LeanParser {
         let reifiedIndices: Set<Int>
     }
 
-    private static let typeAliasConstructorPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_type_alias_constructor_plan", as: WordPlan.self
-    )
-
     static func typeAliasConstructorPlan(
         classCount: Int,
         parameterCount: Int,
@@ -172,27 +160,21 @@ extension LeanParser {
         reifiedIndices: Set<Int>
     ) -> AliasConstructorPlan? {
         guard let classCount = UInt64(exactly: classCount) else { return nil }
-        let entry = requireLeanResult(typeAliasConstructorPlanEntry)
+
         var input = [classCount, UInt64(parameterCount), UInt64(ownerArguments.count), UInt64(aliasSymbols.count)]
         input.append(contentsOf: ownerArguments.map(\.word))
         input.append(contentsOf: aliasSymbols.map { UInt64(UInt32(bitPattern: $0.rawValue)) })
         input.append(contentsOf: reifiedIndices.compactMap(UInt64.init(exactly:)))
-        var output = [UInt64](repeating: 0, count: 2 + parameterCount + reifiedIndices.count)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        if written == 1, output[0] == 0 { return nil }
-        let constructorStart = 2 + ownerArguments.count
-        precondition(written >= UInt64(constructorStart) && written <= UInt64(output.count) && output[0] == 1,
-                     "Invalid Lean type alias constructor plan")
-        precondition(output[1] <= written - UInt64(constructorStart), "Invalid Lean constructor parameter count")
-        let reifiedStart = constructorStart + Int(output[1])
+        let result = requireLeanResult(runScan(TypeAliasConstructorPlanFFIInput(words: input)))
+        if !result.valid { return nil }
+        precondition(classCount <= UInt64(parameterCount)
+            && result.constructorCount == UInt64(parameterCount) - classCount
+            && result.words.count >= ownerArguments.count,
+            "Invalid Lean type alias constructor plan")
         return AliasConstructorPlan(
-            aliasBoundTargets: output[2 ..< constructorStart].map { $0 == UInt64.max ? nil : Int($0) },
-            constructorIndices: output[constructorStart ..< reifiedStart].map(Int.init),
-            reifiedIndices: Set(output[reifiedStart ..< Int(written)].map(Int.init))
+            aliasBoundTargets: result.words.prefix(ownerArguments.count).map { $0 == UInt64.max ? nil : Int($0) },
+            constructorIndices: Array(Int(classCount) ..< parameterCount),
+            reifiedIndices: Set(result.words.dropFirst(ownerArguments.count).map(Int.init))
         )
     }
 }
@@ -546,10 +528,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let liftedTypeArgumentSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_batch_lifted_type_argument_substitution", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func liftedTypeArgumentSubstitution(
         variables: [TypeVarID?],
         arguments: [TypeArg]
@@ -565,11 +543,11 @@ extension LeanParser {
             case .star: 3 << 32
             }
         }
-        guard case let .success(output) = LeanBatchCall.invoke(
-            liftedTypeArgumentSubstitutionEntry,
-            input: [UInt64(variables.count)] + variableWords + argumentWords,
-            outputCapacity: 2 * min(variables.count, arguments.count)
-        ), output.count.isMultiple(of: 2) else { return nil }
+        guard let result = runScan(LiftedTypeArgumentSubstitutionFFIInput(
+            words: [UInt64(variables.count)] + variableWords + argumentWords
+        )), result.valid, result.pairs.count.isMultiple(of: 2),
+            result.pairs.count <= 2 * min(variables.count, arguments.count) else { return nil }
+        let output = result.pairs
 
         var substitution: [TypeVarID: TypeID] = [:]
         for index in stride(from: 0, to: output.count, by: 2) {

@@ -229,7 +229,14 @@ extension WasmRuntimeHelpers {
             code.localSet(1)
             emitLoadAt(&code, baseLocal: 0, byteOffset: throwableMessageSlotOffset)
             code.localTee(2)
+            // Both zero-initialized fields and Kotlin's null sentinel mean no
+            // message. A real empty string is a non-null object, so it still
+            // produces the class name followed by ": ".
             code.op(WasmOpcode.i64Eqz)
+            code.localGet(2)
+            code.i64Const(L.nullSentinel)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
             code.openIf(result: .i64)
             code.localGet(1)
             code.elseBranch()

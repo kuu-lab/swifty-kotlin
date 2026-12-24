@@ -465,8 +465,8 @@ extension CallLowerer {
                 switch fallbackName {
                 case "execute":
                     return interner.intern("kk_worker_execute")
-                case "executeAfter":
-                    return interner.intern("kk_worker_execute_after")
+                // executeAfter is a Kotlin wrapper: its negative-delay
+                // validation must run before the private external call.
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:

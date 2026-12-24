@@ -37,7 +37,6 @@ extension CallLowerer {
             case interner.intern("sorted"): interner.intern("kk_sequence_sorted")
             case interner.intern("sortedDescending"): interner.intern("kk_sequence_sortedDescending")
             case interner.intern("filterNotNull"): interner.intern("kk_sequence_filterNotNull")
-            case interner.intern("withIndex"): interner.intern("kk_sequence_withIndex")
             case interner.intern("toHashSet"): interner.intern("kk_sequence_toHashSet")
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")
@@ -49,11 +48,11 @@ extension CallLowerer {
             }
         case 1:
             return switch memberName {
+            // Random is a value argument, not a collection HOF callback.
+            case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled_random")
             case interner.intern("contains"): interner.intern("kk_sequence_contains")
             case interner.intern("indexOfLast"): interner.intern("kk_sequence_indexOfLast")
             case interner.intern("indexOfFirst"): interner.intern("kk_sequence_indexOfFirst")
-            case interner.intern("firstNotNullOfOrNull"): interner.intern("kk_sequence_firstNotNullOfOrNull")
-            case interner.intern("firstNotNullOf"): interner.intern("kk_sequence_firstNotNullOf")
             case interner.intern("indexOf"): interner.intern("kk_sequence_indexOf")
             case interner.intern("lastIndexOf"): interner.intern("kk_sequence_lastIndexOf")
             case interner.intern("map"): interner.intern("kk_sequence_map")
@@ -712,10 +711,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_none")
             case interner.intern("filterNot"):
                 return interner.intern("kk_sequence_filterNot")
-            case interner.intern("onEach"):
-                return interner.intern("kk_sequence_onEach")
-            case interner.intern("onEachIndexed"):
-                return interner.intern("kk_sequence_onEachIndexed")
             case interner.intern("plus"):
                 return interner.intern("kk_sequence_plus_element")
             case firstName:

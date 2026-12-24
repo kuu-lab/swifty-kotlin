@@ -1,5 +1,5 @@
 name = "leanParserProofs"
-defaultTargets = ["ParserProofs", "ParserProofsTests"]
+defaultTargets = ["ParserProofs", "BackendProofs", "SemaProofs", "KIRProofs", "ParserProofsTests"]
 [leanOptions]
 warningAsError = true
 
@@ -16,6 +16,23 @@ globs = ["ParserProofs.Runtime.+", "ParserProofs.MethodDescriptor"]
 [[lean_lib]]
 name = "ParserProofs"
 globs = ["ParserProofs.+"]
+
+# Backend semantic models have their own module and library boundary.
+# Runtime bridge modules import these models without changing exported names.
+[[lean_lib]]
+name = "BackendProofs"
+roots = ["BackendProofs"]
+globs = ["BackendProofs.+"]
+
+[[lean_lib]]
+name = "SemaProofs"
+roots = ["SemaProofs"]
+globs = ["SemaProofs.+"]
+
+[[lean_lib]]
+name = "KIRProofs"
+roots = ["KIRProofs"]
+globs = ["KIRProofs.+"]
 
 # Keep the same import/module names under a separate source root.
 [[lean_lib]]

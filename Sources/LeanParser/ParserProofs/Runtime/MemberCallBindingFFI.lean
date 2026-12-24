@@ -1,4 +1,4 @@
-import ParserProofs.MemberCallBinding
+import SemaProofs.MemberCallCandidatePlans
 
 set_option warningAsError true
 

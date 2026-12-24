@@ -107,11 +107,11 @@ public extension RuntimeABISpec {
         collectionArrayABI.nt("__kk_byteArray_asList", "arrayRaw"),
         collectionArrayABI.nt("__kk_charArray_asList", "arrayRaw"),
         collectionArrayABI.nt("__kk_booleanArray_asList", "arrayRaw"),
-        collectionArrayABI.th("__kk_doubleArray_asList", "arrayRaw"),
-        collectionArrayABI.th("__kk_floatArray_asList", "arrayRaw"),
-        collectionArrayABI.th("__kk_uByteArray_asList", "arrayRaw"),
-        collectionArrayABI.th("__kk_uShortArray_asList", "arrayRaw"),
-        collectionArrayABI.th("__kk_uIntArray_asList", "arrayRaw"),
+        collectionArrayABI.nt("__kk_doubleArray_asList", "arrayRaw"),
+        collectionArrayABI.nt("__kk_floatArray_asList", "arrayRaw"),
+        collectionArrayABI.nt("__kk_uByteArray_asList", "arrayRaw"),
+        collectionArrayABI.nt("__kk_uShortArray_asList", "arrayRaw"),
+        collectionArrayABI.nt("__kk_uIntArray_asList", "arrayRaw"),
         collectionArrayABI.nt("__kk_uLongArray_asList", "arrayRaw"),
         collectionArrayABI.nt("__kk_uByteArray_asByteArray", "arrayRaw"),
         collectionArrayABI.nt("__kk_uShortArray_asShortArray", "arrayRaw"),
@@ -510,7 +510,7 @@ private let enumABI = RuntimeABISectionBuilder("Enum")
 private let exceptionABI = RuntimeABISectionBuilder("Exception")
 
 public extension RuntimeABISpec {
-    static let stringFromUtf8Spec: RuntimeABIFunctionSpec = stringABI.th("kk_string_from_utf8", "ptr:constUInt8Pointer len:int32", ret: .opaquePointer)
+    static let stringFromUtf8Spec: RuntimeABIFunctionSpec = stringABI.nt("kk_string_from_utf8", "ptr:constUInt8Pointer len:int32", ret: .opaquePointer)
 
     static let bridgeStringConcatFlatSpec: RuntimeABIFunctionSpec = stringABI.nt(
         "__kk_string_concat_flat",
@@ -572,8 +572,8 @@ public extension RuntimeABISpec {
     static let stringFunctions: [RuntimeABIFunctionSpec] = [
         stringABI.nt("__kk_string_literal_from_utf8", "pointer:constUInt8Pointer count"),
         stringFromUtf8Spec,
-        stringABI.th("kk_string_from_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringABI.th("kk_string_to_flat", "raw outLength:nullableIntptrPointer outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer", ret: .nullableUInt8Pointer),
+        stringABI.nt("kk_string_from_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
+        stringABI.nt("kk_string_to_flat", "raw outLength:nullableIntptrPointer outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer", ret: .nullableUInt8Pointer),
         bridgeStringConcatFlatSpec,
         stringABI.nt(
             "kk_string_lowercase_flat",
@@ -689,9 +689,9 @@ public extension RuntimeABISpec {
         byteArrayABI.nt("__kk_bytearray_decodeToString_charset", "arrRaw charsetId"),
         byteArrayABI.th("__kk_bytearray_decodeToString_range", "arrRaw startIndex endIndex outThrown"),
         byteArrayABI.th("__kk_bytearray_decodeToString_range_throw", "arrRaw startIndex endIndex throwOnInvalidSequence outThrown"),
-        stringABI.th("kk_char_isIdentifierIgnorable", "value"),
-        stringABI.th("__kk_char_uppercase_string", "code"),
-        stringABI.th("__kk_char_lowercase_string", "code"),
+        stringABI.nt("kk_char_isIdentifierIgnorable", "value"),
+        stringABI.nt("__kk_char_uppercase_string", "code"),
+        stringABI.nt("__kk_char_lowercase_string", "code"),
         stringABI.nt("__kk_char_uppercase_code", "code"),
         stringABI.nt("__kk_char_lowercase_code", "code"),
         stringABI.nt("__kk_char_titlecase_code", "code"),
@@ -699,8 +699,8 @@ public extension RuntimeABISpec {
         stringABI.nt("__kk_char_lowercase_locale", "code localeRaw"),
         stringABI.nt("__kk_char_digit_value", "code"),
         stringABI.nt("__kk_char_numeric_value", "code"),
-        stringABI.th("kk_char_isJavaIdentifierPart", "value"),
-        stringABI.th("kk_char_isJavaIdentifierStart", "value"),
+        stringABI.nt("kk_char_isJavaIdentifierPart", "value"),
+        stringABI.nt("kk_char_isJavaIdentifierStart", "value"),
         stringABI.nt("kk_chararray_concatToString", "arrRaw"),
         stringABI.nt("__kk_chararray_range_to_string", "arrayRaw startIndex endIndex"),
         stringABI.nt("__kk_string_copy_into_chararray", "stringRaw startIndex endIndex destinationRaw destinationOffset"),
@@ -728,7 +728,7 @@ public extension RuntimeABISpec {
         stringABI.nt("__kk_string_splitToSequence", "strRaw delimRaw"),
         bridgeStringJoinToStringSpec,
 
-        stringABI.th("__kk_string_codePointCount", "strRaw"),
+        stringABI.nt("__kk_string_codePointCount", "strRaw"),
         stringABI.th("__kk_string_codePointCount_from", "strRaw startIndex outThrown"),
         stringABI.th("__kk_string_codePointCount_range", "strRaw startIndex endIndex outThrown"),
         stringABI.nt("__kk_string_compareTo_member", "strRaw otherRaw"),
@@ -758,7 +758,7 @@ private let stringParsingABI = RuntimeABISectionBuilder("String")
 public extension RuntimeABISpec {
     static let stringParsingFunctions: [RuntimeABIFunctionSpec] = [
         stringParsingABI.th("__kk_string_toBigDecimal", "strRaw outThrown"),
-        stringParsingABI.th("__kk_string_toBigDecimalOrNull", "strRaw"),
+        stringParsingABI.nt("__kk_string_toBigDecimalOrNull", "strRaw"),
         stringParsingABI.th("__kk_double_toBigDecimal", "value outThrown"),
         stringParsingABI.th("__kk_int_toBigDecimal", "valueRaw outThrown"),
         stringParsingABI.th("__kk_long_toBigDecimal", "valueRaw outThrown"),

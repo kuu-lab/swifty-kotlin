@@ -1181,13 +1181,9 @@ extension LeanParser {
         UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,
         UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>
     ) -> Int32
-    private typealias SourceColumn = @convention(c) (UnsafePointer<UInt8>?, Int, Int, UInt8) -> Int
 
     private static let sourceWindowEntry = featureSymbol(
         "kswiftk_lean_source_window", as: SourceWindow.self
-    )
-    private static let sourceColumnEntry = featureSymbol(
-        "kswiftk_lean_source_column", as: SourceColumn.self
     )
 
     static func sourceLineStarts(_ contents: Data) -> [Int] {
@@ -1215,15 +1211,13 @@ extension LeanParser {
     }
 
     static func sourceColumn(_ text: String, utf16Character: Int? = nil) -> Int {
-        guard let sourceColumn = sourceColumnEntry else { preconditionFailure("Lean source positions are unavailable") }
-        var text = text
-        return text.withUTF8 { bytes in
-            let result = sourceColumn(
-                bytes.baseAddress, bytes.count, utf16Character ?? 0, utf16Character == nil ? 0 : 1
-            )
-            precondition(result >= 0, "Lean could not convert the source column")
-            return result
+        guard let result = runScan(SourceColumnFFIInput(
+            bytes: Array(text.utf8), character: UInt64(bitPattern: Int64(utf16Character ?? 0)),
+            toUTF8: utf16Character != nil
+        )), result.valid, let column = Int(exactly: result.column) else {
+            preconditionFailure("Lean could not convert the source column")
         }
+        return column
     }
 }
 

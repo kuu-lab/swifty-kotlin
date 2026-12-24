@@ -1,3 +1,7 @@
+import RuntimeABI
+
+typealias KIRRuntimeRangeFactory = RuntimeRangeFactory
+
 enum KIRDefaultFieldInitializer {
     private typealias FieldKind = LeanBindings.KIRDefaultFieldInitializer.FieldKind
     private typealias LiteralKind = LeanBindings.KIRDefaultFieldInitializer.LiteralKind
@@ -83,6 +87,33 @@ func shouldAutoInlineFunction(
     return hasLambdaParam && !function.isSuspend && !hasNoInlineAnnotation
 }
 
+extension RuntimeRangeFactory {
+    /// Only these four historical named-until bridges need the explicit
+    /// legacy ABI conversion suppression. Ordinary source-backed range
+    /// declarations now carry nominal types; do not broaden this policy to
+    /// every range factory merely because its runtime result is a handle.
+    var suppressesLegacyResultConversion: Bool {
+        switch self {
+        case .intOpen, .longOpen, .charOpen, .uintOpen: true
+        default: false
+        }
+    }
+
+    /// The integral factory routes participate in the existing itable
+    /// registration path. Floating range factories keep their separate
+    /// representation/dispatch route.
+    var nominalClassName: String? {
+        switch self {
+        case .intClosed, .intOpen: "IntRange"
+        case .longClosed, .longOpen: "LongRange"
+        case .charClosed, .charOpen: "CharRange"
+        case .uintClosed, .uintOpen: "UIntRange"
+        case .ulongClosed, .ulongOpen: "ULongRange"
+        case .floatClosed, .floatOpen, .doubleClosed, .doubleOpen: nil
+        }
+    }
+}
+
 extension CallLowerer {
     func appendRuntimeRangeItableRegistrations(
         objectValue: KIRExprID,
@@ -92,21 +123,9 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
-        let className: String
-        switch interner.resolve(factoryName) {
-        case "__kk_op_rangeTo", "__kk_op_rangeUntil":
-            className = "IntRange"
-        case "__kk_long_rangeTo", "__kk_long_rangeUntil":
-            className = "LongRange"
-        case "__kk_char_rangeTo", "__kk_char_rangeUntil":
-            className = "CharRange"
-        case "__kk_uint_rangeTo", "__kk_uint_rangeUntil":
-            className = "UIntRange"
-        case "__kk_ulong_rangeTo", "__kk_op_ulong_rangeUntil":
-            className = "ULongRange"
-        default:
-            return
-        }
+        guard let factory = KIRRuntimeRangeFactory(rawValue: interner.resolve(factoryName)),
+              let className = factory.nominalClassName
+        else { return }
         let package = [interner.intern("kotlin"), interner.intern("ranges")]
         guard let nominalSymbol = sema.symbols.lookup(fqName: package + [interner.intern(className)])
         else { return }
