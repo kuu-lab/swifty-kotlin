@@ -238,7 +238,7 @@ struct FunctionTypeIsCheckLoweringTests {
 }
 
 @Suite
-struct ComparableCharComponentsLeanMigrationTests {
+struct ComparableCharComponentDispatchTests {
     private func makeMinimalComparableContext(_ source: String) -> CompilationContext {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path

@@ -89,15 +89,15 @@ public func __kk_output_stream_write_range(
     }
 }
 
-// The original one-word exported available/close functions remain untouched.
-// New source declarations select these bridges to propagate callback errors.
+// The native storage helpers are internal; these checked bridges are the ABI
+// entry points and propagate callback errors.
 @_cdecl("__kk_input_stream_available_throwing")
 public func __kk_input_stream_available_throwing(_ stream: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
         if let callback = runtimeKotlinInputStream(from: stream) { return callback.available(outThrown) }
         if let pointer = UnsafeMutableRawPointer(bitPattern: stream),
            let sequence = tryCast(pointer, to: RuntimeSequenceInputStreamBox.self) { return sequence.available(outThrown) }
-        return __kk_input_stream_available(stream)
+        return runtimeInputStreamAvailable(stream)
     }
 }
 
@@ -110,7 +110,7 @@ public func __kk_input_stream_close_throwing(_ stream: Int, _ outThrown: UnsafeM
         }
         if let pointer = UnsafeMutableRawPointer(bitPattern: stream),
            let sequence = tryCast(pointer, to: RuntimeSequenceInputStreamBox.self) { sequence.close(outThrown); return 0 }
-        return __kk_input_stream_close(stream)
+        return runtimeInputStreamClose(stream)
     }
 }
 

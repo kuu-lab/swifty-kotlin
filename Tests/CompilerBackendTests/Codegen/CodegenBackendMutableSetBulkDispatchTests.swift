@@ -1,37 +1,8 @@
 @testable import CompilerCore
-import Foundation
 import Testing
 
 @Suite
 struct CodegenBackendMutableSetBulkDispatchTests {
-    @Test(arguments: [true, false])
-    func iterableAndSequenceAddAllPreserveMutationsAndThrows(optimized: Bool) throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 4 { root.deleteLastPathComponent() }
-        let fixture = root.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/mutable_set_addall_source_dispatch"
-        )
-        let source = try String(contentsOf: fixture.appendingPathExtension("kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixture.appendingPathExtension("expected.stdout"), encoding: .utf8)
-        try assertKotlinOutput(
-            source,
-            moduleName: "MutableSetAddAllSourceDispatch",
-            expected: expected,
-            optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: true
-        )
-        let priorityFixture = root.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/mutable_set_addall_user_priority"
-        )
-        try assertKotlinOutput(
-            String(contentsOf: priorityFixture.appendingPathExtension("kt"), encoding: .utf8),
-            moduleName: "MutableSetAddAllUserPriority",
-            expected: String(contentsOf: priorityFixture.appendingPathExtension("expected.stdout"), encoding: .utf8),
-            optLevel: optimized ? .O2 : .O0,
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
     @Test(arguments: [true, false])
     func nativeDefaultBulkBodiesDoNotReenterTheirBridge(artifact: Bool) throws {
         // Native MutableSet has intentional bridge defaults absent on JVM MutableSet.

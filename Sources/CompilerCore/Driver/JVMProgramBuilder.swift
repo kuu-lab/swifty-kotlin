@@ -240,6 +240,32 @@ final class JVMProgramBuilder {
         return true
     }
 
+    static func fileJvmPackageOverride(for file: ASTFile, context: CompilationContext) throws -> String? {
+        let fqn = ["kotlin", "jvm", "JvmPackageName"].map(context.interner.intern)
+        let annotations = file.annotations.filter { annotation in
+            guard let sema = context.sema,
+                  let symbol = resolveAnnotationSymbol(
+                      named: annotation.name, in: file, symbols: sema.symbols, interner: context.interner,
+                      types: sema.types, allowGlobalShortNameFallback: false
+                  )
+            else { return annotation.name == "kotlin.jvm.JvmPackageName" }
+            return sema.symbols.symbol(symbol)?.fqName == fqn
+        }
+        guard !annotations.isEmpty else { return nil }
+        guard context.options.stdlibOnly else {
+            throw JVMFrontendError(message: "JVM @file:kotlin.jvm.JvmPackageName is supported for owned stdlib sources only.")
+        }
+        guard annotations.count == 1, let annotation = annotations.first, annotation.useSiteTarget == "file",
+              annotation.arguments.count == 1,
+              let raw = annotation.arguments.first?.components(separatedBy: "=").last?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let data = ("[" + raw + "]").data(using: .utf8),
+              let names = try? JSONSerialization.jsonObject(with: data) as? [String],
+              names.count == 1, !names[0].isEmpty,
+              names[0].components(separatedBy: ".").allSatisfy(isIdentifier)
+        else { throw JVMFrontendError(message: "JVM @file:kotlin.jvm.JvmPackageName requires one qualified ASCII package name.") }
+        return names[0]
+    }
+
     static func fileIdentity(for file: ASTFile, context: CompilationContext) throws -> (String, String, Bool) {
         guard file.scriptBody.isEmpty else {
             throw JVMFrontendError(message: "JVM source files cannot contain scripts.")
@@ -312,7 +338,8 @@ final class JVMProgramBuilder {
                 throw JVMFrontendError(message: "JVM @file:kotlin.jvm.JvmMultifileClass must be a fully qualified file annotation without arguments.")
             }
         }
-        return ((package + [facade]).joined(separator: "/"), filename, isMultifileClass)
+        let jvmPackage = try fileJvmPackageOverride(for: file, context: context)?.components(separatedBy: ".") ?? package
+        return ((jvmPackage + [facade]).joined(separator: "/"), filename, isMultifileClass)
     }
 
     private func isMainWithArguments(_ declaration: FunDecl, reference: JVMFunctionReference, symbol: SymbolID) -> Bool {
@@ -352,7 +379,21 @@ final class JVMProgramBuilder {
         }
         guard !files.isEmpty else { throw JVMFrontendError(message: "JVM compilation requires source files.") }
         let names = try files.map { try Self.fileIdentity(for: $0, context: context) }
+        let sourcePackages = files.map { $0.packageFQName.map(context.interner.resolve).joined(separator: ".") }
+        for file in files where try Self.fileJvmPackageOverride(for: file, context: context) != nil {
+            guard file.topLevelDecls.allSatisfy({ id in
+                switch ast.arena.decl(id) {
+                case .classDecl, .objectDecl: return false
+                default: return true
+                }
+            }) else {
+                throw JVMFrontendError(message: "JVM @file:kotlin.jvm.JvmPackageName does not relocate class or object declarations.")
+            }
+        }
         let sourceGroups = Dictionary(grouping: files.indices, by: { names[$0].0 })
+        guard sourceGroups.values.allSatisfy({ Set($0.map { sourcePackages[$0] }).count == 1 }) else {
+            throw JVMFrontendError(message: "A shared JVM facade cannot represent different Kotlin source packages.")
+        }
         let multifileFacadeNames = Set(sourceGroups.compactMap { name, indices in
             indices.count > 1 && indices.allSatisfy { names[$0].2 } ? name : nil
         })
@@ -459,6 +500,14 @@ final class JVMProgramBuilder {
             var output = JVMProgram(internalClassName: facadeName, sourceFileName: names[index].1, functions: allFunctions, hasMain: hasMain, moduleName: context.options.moduleName)
             output.properties = facadePlan?.properties.map { $0.2 } ?? []
             output.extraFields = (facadePlan?.properties.compactMap { $0.2.delegateField } ?? []) + (facadePlan.map { Array($0.propertyTokens.values).sorted { $0.name < $1.name } } ?? [])
+            if try Self.fileJvmPackageOverride(for: file, context: context) != nil {
+                // Preserve the Kotlin package as internal file-facade metadata; the annotation has source retention.
+                output.annotations.append(JVMAnnotation(
+                    descriptor: "Lkotlin/jvm/JvmPackageName;",
+                    values: [("kotlinSourcePackage", .constant(.string(sourcePackages[index])))],
+                    visible: false
+                ))
+            }
             output.typeAliases = try aliases(file.topLevelDecls.compactMap { if case let .typeAliasDecl(alias) = ast.arena.decl($0) { return alias }; return nil }, package: file.packageFQName)
             facades.append(output)
         }
@@ -506,6 +555,7 @@ final class JVMProgramBuilder {
             var type = JVMClass(name: facade.internalClassName, superclass: "java/lang/Object", interfaces: [], access: 0x31, functions: facade.functions + (syntheticFunctions[facade.internalClassName] ?? []), properties: facade.properties)
             type.isFileFacade = true; type.sourceFileName = facade.sourceFileName
             type.extraFields = facade.extraFields; type.typeAliases = facade.typeAliases
+            type.annotations += facade.annotations.filter { $0.descriptor == "Lkotlin/jvm/JvmPackageName;" }
             emittedClasses.append(type)
         }
         let generatedNames = [output.internalClassName] + emittedClasses.map(\.name)
@@ -830,7 +880,12 @@ final class JVMFunctionBuilder {
             evaluatedOperands[rhs] = container; evaluatedOperands[lhs] = element
             defer { evaluatedOperands = saved }
             let args = [CallArgument(expr: lhs)]
-            let call = try inlineCall(args, receiver: rhs, id: id) ?? sourceCall(args, receiver: rhs, id: id) ?? textLibraryCall(args, receiver: rhs, id: id) ?? intrinsicMember(rhs, name: context.interner.intern("contains"), args: args, id: id)
+            let call: JVMIntrinsicResult?
+            if unsignedArrayCollectionOverride(rhs, id: id) {
+                call = try intrinsicMember(rhs, name: context.interner.intern("contains"), args: args, id: id)
+            } else {
+                call = try inlineCall(args, receiver: rhs, id: id) ?? sourceCall(args, receiver: rhs, id: id) ?? textLibraryCall(args, receiver: rhs, id: id) ?? intrinsicMember(rhs, name: context.interner.intern("contains"), args: args, id: id)
+            }
             guard let result = call?.value else { throw fail("Unsupported JVM membership receiver.", id) }
             if case .notInExpr = expr { let negated = try value(.boolean); instructions.append(.unary(.not, result, negated)); return negated }
             return result
@@ -1146,7 +1201,21 @@ final class JVMFunctionBuilder {
                   context.sourceManager.path(of: site.start.file) == JVMPreparationPhase.consolePath else { throw fail("JVM M6 can call only source functions and print/println.", id) }
             let name = context.interner.resolve(symbol.name)
             guard ["print", "println"].contains(name), args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
-            let argument = try args.first.map { try requireValue($0.expr) }
+            let argument = try args.first.map { arg in
+                let raw = try requireValue(arg.expr)
+                // The blank-classpath JVM route uses the physical long carrier
+                // for non-null Duration, but Kotlin's console API prints the
+                // logical value. Reuse the existing value-class boxing route;
+                // ordinary Long and already boxed nullable values are unchanged.
+                if program.usesLegacyDurationLongMapping(), raw.type == .long,
+                   let semantic = program.sema.bindings.exprType(for: arg.expr),
+                   case let .classType(duration) = program.sema.types.kind(of: program.specialized(semantic)),
+                   program.sema.symbols.symbol(duration.classSymbol)?.fqName
+                       == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
+                    return try convert(raw, to: .reference("kotlin/time/Duration", nullable: false))
+                }
+                return raw
+            }
             instructions.append(.print(argument, newline: name == "println")); return nil
         case let .memberAssign(receiver, _, rhs, _):
             guard let property = propertyBinding(id) else { throw fail("Missing JVM property assignment binding.", id) }

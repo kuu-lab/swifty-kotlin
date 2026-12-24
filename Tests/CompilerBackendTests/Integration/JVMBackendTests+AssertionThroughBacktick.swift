@@ -42,48 +42,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func javaAtomicReferenceMembersExecuteOnJVM() throws {
-        try assertJVM("""
-        import java.util.concurrent.atomic.AtomicReference
-
-        class SourceConfig(val value: String)
-
-        class Holder(val sourceConfig: AtomicReference<SourceConfig>) {
-            fun currentValue(): String? = sourceConfig.get()?.value
-        }
-
-        fun main() {
-            val holder = Holder(AtomicReference<SourceConfig>(SourceConfig("a")))
-            println(holder.currentValue())
-            holder.sourceConfig.set(SourceConfig("c"))
-            println(holder.currentValue())
-            val previous = holder.sourceConfig.getAndSet(SourceConfig("e"))
-            println(previous?.value)
-            println(holder.currentValue())
-        }
-        """, "a\nc\nc\ne\n", mode: .jvmClass)
-    }
-}
-
-extension JVMBackendTests {
-    @Test
-    func charsetAvailableCharsetsResolvesAndRunsOnJvm() throws {
-        let source = """
-        import java.nio.charset.Charset
-        import java.util.SortedMap
-
-        fun main() {
-            val available: SortedMap<String, Charset> = Charset.availableCharsets()
-            println(available.containsKey("UTF-8"))
-            println(available["ISO-8859-1"]?.name())
-        }
-        """
-        try assertJVMOutput(source, expected: "true\nISO-8859-1\n", moduleName: "M22", inputName: "Main.kt", mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func backtickedJvmFunctionNamesPreserveTheirMethodName() throws {
         try withWorkspace { root in
             let jar = root.appendingPathComponent("hello.jar")

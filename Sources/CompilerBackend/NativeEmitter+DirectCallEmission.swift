@@ -513,7 +513,7 @@ extension NativeEmitter.FunctionEmissionContext {
         let calleeResolvesToRealTarget = internalFunctionsByLookupKey[calleeLookupKey] != nil
             || NativeEmitter.runtimeABIFunctionByName[calleeName] != nil
             || externalFunctions[calleeName] != nil
-            || bindings.getNamedFunction(module: llvmModule, name: calleeName) != nil
+            || internalFunctions.hasNamedFunction(calleeName, bindings: bindings, module: llvmModule)
         let symbolNameMatchesCallee = if hasValidSymbol, let symbol {
             symbols?.symbol(symbol)?.name == callee
         } else {
@@ -556,7 +556,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
         let effectiveSymbol = normalizedSymbol ?? fallbackInternal?.symbol
         let calleeFunction: NativeEmitter.LLVMFunction?
-        let isInternalCall = effectiveSymbol.flatMap { internalFunctions[$0] } != nil
+        let isInternalCall = effectiveSymbol.map { internalFunctions.contains($0) } == true
         let effectiveExternalName = effectiveSymbol.flatMap { symbols?.externalLinkName(for: $0) } ?? externalCalleeName
         if !isInternalCall, fallbackInternal == nil,
            effectiveExternalName == "kk_weak_ref_get", argumentValues.count == 1,

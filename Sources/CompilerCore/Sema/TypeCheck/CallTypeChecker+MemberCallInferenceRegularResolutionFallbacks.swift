@@ -74,77 +74,6 @@ extension CallTypeChecker {
                 request.ctx.sema.diagnostics.emit(projectionDiagnostic)
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
-            if let fallbackType = tryRegexMemberFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx,
-                locals: &locals
-            ) {
-                return fallbackType
-            }
-            if let fallbackType = tryKFunctionMemberFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx,
-                locals: &locals
-            ) {
-                return fallbackType
-            }
-            if let fallbackType = tryStringMemberFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx,
-                locals: &locals
-            ) {
-                return fallbackType
-            }
-            if let fallbackType = tryNativePlacementAllocExtensionFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                explicitTypeArgs: request.explicitTypeArgs,
-                ctx: request.ctx
-            ) {
-                return fallbackType
-            }
-            if let fallbackType = tryNativeCInteropReadValueExtensionFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx
-            ) {
-                return fallbackType
-            }
-            if let fallbackType = tryFileMemberFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx,
-                locals: &locals
-            ) {
-                return fallbackType
-            }
             if let fallbackType = tryArrayMemberFallback(
                 request.id,
                 calleeName: request.calleeName,
@@ -649,7 +578,6 @@ extension CallTypeChecker {
             if let fallbackType = tryCommonMemberCallFallbacks(
                 request,
                 isClassNameReceiver: isClassNameReceiver,
-                collectionFallbackFirst: true,
                 admitNominalIterableReceiver: false,
                 locals: &locals
             ) {
@@ -704,6 +632,7 @@ extension CallTypeChecker {
             request.sema.bindings.bindIdentifier(request.id, symbol: chosen)
         }
         markRegexReplaceLambdaIfNeeded(chosenCallee: chosen, args: request.args, ctx: request.ctx)
+        markResultObserverCallback(chosen, resolved: resolved, request: request)
         driver.helpers.checkDeprecation(
             for: chosen,
             sema: request.sema,
@@ -812,10 +741,9 @@ extension CallTypeChecker {
                    parameterMapping: resolved.parameterMapping
                )
             {
-                if request.calleeName == request.knownNames.remove,
-                   request.args.count == 1,
-                   ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(memberLookupType),
-                   let fallbackType = tryBindShadowedExtensionCallFallback(
+                // Projection made the selected nominal member inapplicable.
+                // Continue with the ordinary extension tier before diagnosing it.
+                if let fallbackType = tryBindShadowedExtensionCallFallback(
                        request,
                        receiverType: receiverType,
                        lookupReceiverType: lookupReceiverType,
@@ -895,7 +823,6 @@ extension CallTypeChecker {
             return finalType
         }
 
-        contextualizeArrayReduceRightLambda(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         contextualizeResolvedIntegerArguments(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         let returnType = bindCallAndResolveReturnType(
             request.id,
@@ -929,5 +856,36 @@ extension CallTypeChecker {
         request.sema.bindings.bindExprType(request.id, type: finalType)
         return finalType
     }
+    /// Result's inline observers return the unchanged receiver and take one
+    /// inline Unit callback. The selected declaration, rather than the source
+    /// spelling of the call or lambda, determines the closure-bearing argument.
+    private func markResultObserverCallback(
+        _ chosen: SymbolID,
+        resolved: ResolvedCall,
+        request: MemberCallInferenceRequest
+    ) {
+        let sema = request.sema
+        guard let declaration = sema.symbols.symbol(chosen),
+              declaration.flags.contains(.inlineFunction),
+              declaration.fqName.dropLast().elementsEqual(request.knownNames.kotlinResultFQName),
+              sema.symbols.isSourceBackedSymbol(chosen),
+              let signature = sema.symbols.functionSignature(for: chosen),
+              signature.receiverType == signature.returnType,
+              signature.parameterTypes.count == 1,
+              signature.valueParameterAllowsNonLocalReturn.first == true,
+              case let .functionType(callback) = sema.types.kind(of: signature.parameterTypes[0]),
+              callback.params.count == 1,
+              callback.returnType == sema.types.unitType,
+              let argumentIndex = resolved.parameterMapping.first(where: { $0.value == 0 })?.key,
+              request.args.indices.contains(argumentIndex)
+        else { return }
+        let file = sema.symbols.sourceFileID(for: chosen) ?? declaration.declSite?.start.file
+        let bundledSource = file.flatMap {
+            request.ctx.visibilityChecker.sourceManager?.origin(of: $0)?.isBundledStdlib
+        } == true
+        guard bundledSource || sema.symbols.isImportedStdlibSymbol(chosen) else { return }
+        sema.bindings.markCollectionHOFLambdaExpr(request.args[argumentIndex].expr)
+    }
+
 }
 // swiftlint:enable cyclomatic_complexity file_length function_body_length

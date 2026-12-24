@@ -435,8 +435,13 @@ extension CallTypeChecker {
                     returnOnlySafeVariables = Set(nonLambdaSubstitution.keys)
                         .subtracting(inputVariables)
                 }
-                substitution = substitution.filter {
-                    inputVariables.contains($0.key) || returnOnlySafeVariables.contains($0.key)
+                substitution = substitution.filter { variable, type in
+                    if inputVariables.contains(variable) { return true }
+                    guard returnOnlySafeVariables.contains(variable) else { return false }
+                    // A null seed is compatible with any nullable result. Do not fix a
+                    // return-only variable to Nothing? before the lambda body can infer it.
+                    if case .nothing = sema.types.kind(of: type) { return false }
+                    return true
                 }
                 // A direct null seed supplies only a nullability lower bound.
                 // Use the contextual result to type an otherwise bottom-typed

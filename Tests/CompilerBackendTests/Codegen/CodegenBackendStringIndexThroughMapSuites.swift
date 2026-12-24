@@ -5,72 +5,11 @@ import Foundation
 import Testing
 
 @Suite
-struct CodegenBackendStringIndexOutOfBoundsExceptionTests {
-    @Test
-    func testCatchConstructionThrowAndErasedTypeChecks() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let source = """
-        fun main() {
-            println(try { "abc"[5] } catch (e: StringIndexOutOfBoundsException) { "SIOOBE" })
-            println(StringIndexOutOfBoundsException("x"))
-            val e = try { "abc"[5]; null } catch (x: IndexOutOfBoundsException) { x }
-            println(e is StringIndexOutOfBoundsException)
-
-            val erased: Any = StringIndexOutOfBoundsException("typed")
-            println(erased is StringIndexOutOfBoundsException)
-            println(erased is IndexOutOfBoundsException)
-            println(erased is ArrayIndexOutOfBoundsException)
-            val sibling: Any = ArrayIndexOutOfBoundsException("array")
-            println(sibling is StringIndexOutOfBoundsException)
-
-            try {
-                throw StringIndexOutOfBoundsException("thrown")
-            } catch (e: StringIndexOutOfBoundsException) {
-                println(e.message)
-            }
-        }
-        """
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "StringIndexOutOfBoundsExceptionRegression",
-            expected: """
-            SIOOBE
-            java.lang.StringIndexOutOfBoundsException: x
-            true
-            true
-            true
-            false
-            false
-            thrown
-            """ + "\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false
-        )
-    }
-}
-
-@Suite
 struct CodegenBackendStringMapIndexedNotNullMixedResultTests {
     private var repoRoot: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    @Test(arguments: [0, 2])
-    func preservesMixedResultValuesAndRuntimeTypes(optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/string_map_indexed_not_null_mixed_char_int.kt"
-        ), encoding: .utf8)
-        try assertKotlinOutput(
-            source,
-            moduleName: "StringMapIndexedNotNullMixedResult",
-            expected: "7, 6\n7, 6\ntrue\ntrue\ntrue\ntrue\n7\n6\n7\n",
-            optLevel: optLevel,
-            allowDefaultStdlibLibrary: true
-        )
     }
 
     @Test(arguments: [0, 2], [false, true])

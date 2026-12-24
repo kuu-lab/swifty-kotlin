@@ -1,4 +1,4 @@
-import ParserProofs.NamedTypeArgumentDiagnostics
+import ParserProofs.TypeArgumentBindingPlans
 
 namespace ParserProofs.Runtime.NamedTypeArgumentDiagnostics
 

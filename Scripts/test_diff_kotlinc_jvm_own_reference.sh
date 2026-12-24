@@ -118,10 +118,10 @@ DIFF_JVM_STDLIB_JAR="$root/with:separator.jar" expect_fail 'requires distinct, u
 
 write_case "$profile"
 printf '// DIFF_JVM_RUNTIME_PARITY: class\n' >> "$DIFF_TEST_SOURCE"
-expect_fail 'expected one own-class-with-official-reference marker' '' run
+expect_fail 'expected one nonempty DIFF_JVM_RUNTIME_PARITY marker' '' run
 write_case class
 printf '// DIFF_JVM_RUNTIME_PARITY: %s\n' "$profile" >> "$DIFF_TEST_SOURCE"
-expect_fail 'expected one own-class-with-official-reference marker' '' run
+expect_fail 'expected one nonempty DIFF_JVM_RUNTIME_PARITY marker' '' run
 write_case "$profile-invalid"
 expect_fail 'invalid JVM runtime parity emit mode' '' run
 write_case "$profile"
