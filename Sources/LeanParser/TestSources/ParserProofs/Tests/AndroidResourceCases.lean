@@ -1,0 +1,230 @@
+import ParserProofs.AndroidArchiveResources
+import ParserProofs.Android
+import ParserProofs.Runtime.AndroidRuntime
+import ParserProofs.AndroidManifestPlans
+import ParserProofs.Runtime.ManifestMergeFFI
+
+section
+
+/- Original module: AndroidJavaResources. -/
+
+namespace ParserProofs.Tests.AndroidJavaResources
+
+open ParserProofs.AndroidJavaResources
+
+private def bytes (text : String) : List UInt8 := text.toUTF8.toList
+
+example : components (bytes "資料//é/🙂/") = [bytes "資料", bytes "é", bytes "🙂"] := by
+  decide +kernel
+
+example : isPackaged (bytes "資料/文..字/🙂.json") (bytes "資料/文..字/🙂.JSON") = true := by
+  decide +kernel
+
+example : isPackaged (bytes "資料/../🙂.json") (bytes "資料/../🙂.JSON") = false := by
+  decide +kernel
+
+end ParserProofs.Tests.AndroidJavaResources
+
+end
+
+section
+
+/- Original module: AndroidResourceOverlay. -/
+
+namespace ParserProofs.Tests.AndroidResourceOverlay
+
+open ParserProofs.AndroidResourceOverlay
+
+private def bytes (text : String) : AOBytes :=
+  (text.toUTF8.toList).map UInt8.toNat
+
+private def zpkg : AOBytes := bytes "z.lib"
+private def apkg : AOBytes := bytes "a.lib"
+private def appkg : AOBytes := bytes "app"
+
+-- Dependency resources reverse the resolver's dependents-first order.
+example : (aoPlan [some zpkg, none, some apkg] appkg false).resourceInputOrder = [2, 1, 0] := by
+  decide
+
+-- The app marker is after every library overlay and selects `-R` mode.
+example :
+    (aoPlan [some zpkg, none, some apkg] appkg true).resourceInputOrder = [2, 1, 0, 3] ∧
+    (aoPlan [some zpkg, none, some apkg] appkg true).appResourceInput = .overlay := by
+  decide
+
+-- Without library overlays the app archive is the single positional base input.
+example :
+    (aoPlan [] appkg true).resourceInputOrder = [0] ∧
+    (aoPlan [] appkg true).appResourceInput = .base ∧
+    (aoPlan [] appkg true).generatesR = true := by
+  decide
+
+-- No resources means no input and no `--java` output directory.
+example :
+    (aoPlan [] appkg false).resourceInputOrder = [] ∧
+    (aoPlan [] appkg false).appResourceInput = .none ∧
+    (aoPlan [] appkg false).generatesR = false := by
+  decide
+
+-- Extra packages are deduplicated, the app package is removed, and the
+-- remaining package keys are emitted in lexicographic order.
+example :
+    (aoPlan [some zpkg, none, some apkg, some zpkg, some appkg] appkg true).extraPackageIndices = [2, 0] := by
+  native_decide
+
+-- Byte ordering is prefix-aware, matching package-name ordering.
+example :
+    aoByteLE (bytes "lib") (bytes "lib.feature") = true ∧
+    aoByteLE (bytes "lib.feature") (bytes "lib") = false ∧
+    aoByteLE (bytes "lib.b") (bytes "lib2") = true := by
+  decide +kernel
+
+end ParserProofs.Tests.AndroidResourceOverlay
+
+end
+
+section
+
+/- Original module: AndroidTypedWordPlans. -/
+
+set_option warningAsError true
+
+namespace ParserProofs.Tests.AndroidTypedWordPlans
+
+open ParserProofs.Runtime
+
+private def wordBytes (text : String) : Array UInt64 :=
+  text.toUTF8.data.map fun byte => UInt64.ofNat byte.toNat
+
+private def nameWords (name : String) : Array UInt64 :=
+  let bytes := wordBytes name
+  #[UInt64.ofNat bytes.size] ++ bytes
+
+example : (AndroidSDKPlatformFFI.run ⟨#[0, 0]⟩).tag = 0 := by decide +kernel
+
+example : (AndroidSDKPlatformFFI.run ⟨#[1, 0]⟩).tag = 2 := by decide +kernel
+
+example :
+    let result := AndroidSDKPlatformFFI.run
+      ⟨#[1, 3] ++ nameWords "34" ++ nameWords "35.0" ++ nameWords "35" ++ wordBytes "35"⟩
+    result.valid = true ∧ result.tag = 1 ∧ result.indices = #[1] := by decide +kernel
+
+#guard
+    let result := AndroidSDKPlatformFFI.run
+      ⟨#[1, 2] ++ nameWords "9" ++ nameWords "10" ++ wordBytes "99"⟩
+    result.valid && result.tag == 2 && result.indices == #[1, 0]
+
+example : (AndroidSDKPlatformFFI.run ⟨#[2, 0]⟩).valid = false := by decide +kernel
+example : (AndroidSDKPlatformFFI.run ⟨#[0, 0, 1]⟩).valid = false := by decide +kernel
+example : (AndroidSDKPlatformFFI.run ⟨#[0, 1, 1, 256]⟩).valid = false := by decide +kernel
+example : (AndroidSDKPlatformFFI.run ⟨#[0, 1, 2, 65]⟩).valid = false := by decide +kernel
+
+#guard
+    let result := AndroidXMLAttributeOrderFFI.run
+      ⟨nameWords "z" ++ nameWords "android:name" ++ nameWords "package" ++ nameWords "xmlns:android" ++
+        nameWords "android:names" ++ #[5, 120, 109, 108, 110, 0]⟩
+    result.valid && result.indices == #[3, 1, 2, 0, 4, 5]
+
+#guard (AndroidXMLAttributeOrderFFI.run ⟨#[]⟩).indices == #[]
+#guard (AndroidXMLAttributeOrderFFI.run ⟨#[2, 65]⟩).valid == false
+#guard (AndroidXMLAttributeOrderFFI.run ⟨#[1, 128]⟩).valid == false
+
+end ParserProofs.Tests.AndroidTypedWordPlans
+
+end
+
+section
+
+/- Original module: ManifestMerge. -/
+
+namespace ParserProofs.Tests
+
+open ParserProofs
+
+def leaf (keyId : Nat) (attrs : List (Nat × Nat) := []) : MMNode := ⟨keyId, keyId, attrs, []⟩
+
+-- new key appends at the end, preserving existing order.
+example : ((mmMergeChild 100 (leaf 3) ⟨1, 1, [], [leaf 2]⟩ [] []).children.map MMNode.keyId) == [2, 3] := by
+  decide
+
+-- removed path leaves the parent unchanged.
+example : (mmMergeChild 100 (leaf 3) ⟨1, 1, [], [leaf 2]⟩ [] [[3]]) == ⟨1, 1, [], [leaf 2]⟩ := by
+  native_decide
+
+-- matching key: existing attributes win, missing are added.
+example : (mmMergeChild 100 (leaf 2 [(10, 100), (11, 101)]) ⟨1, 1, [], [leaf 2 [(10, 200)]]⟩ [] []) ==
+    ⟨1, 1, [], [leaf 2 [(10, 200), (11, 101)]]⟩ := by native_decide
+
+-- nested merge recurses into the matching child.
+example : (mmMergeChild 100 ⟨2, 2, [], [leaf 5]⟩ ⟨1, 1, [], [leaf 2]⟩ [] []) ==
+    ⟨1, 1, [], [⟨2, 2, [], [leaf 5]⟩]⟩ := by native_decide
+
+-- deeper recursion path uses the child's key path.
+example : (mmMergeChild 100 ⟨2, 2, [], [leaf 5]⟩ ⟨1, 1, [], [leaf 2]⟩ [] [[2, 5]]) ==
+    ⟨1, 1, [], [leaf 2]⟩ := by native_decide
+
+-- a deeper non-removed grandchild still merges.
+example : (mmMergeChild 100 ⟨2, 2, [], [leaf 5]⟩ ⟨1, 1, [], [⟨2, 2, [], [leaf 5 [(7, 70)]]⟩]⟩ [] []) ==
+    ⟨1, 1, [], [⟨2, 2, [], [leaf 5 [(7, 70)]]⟩]⟩ := by native_decide
+
+-- multiple children merge in order.
+example : ((mmMergeChildren 100 [leaf 3, leaf 4] ⟨1, 1, [], []⟩ [] []).children.map MMNode.keyId) == [3, 4] := by
+  decide
+
+-- mergeChildren order: later children see earlier merges.
+example : (mmMergeChildren 100 [leaf 3 [(9, 90)], leaf 3 [(9, 91), (8, 80)]] ⟨1, 1, [], []⟩ [] []) ==
+    ⟨1, 1, [], [leaf 3 [(9, 90), (8, 80)]]⟩ := by native_decide
+
+end ParserProofs.Tests
+
+namespace ParserProofs.Tests.ManifestMergeOutput
+
+open ParserProofs Runtime.ManifestMergeFFI
+
+-- A wide Nat ID must wrap at the UInt64 boundary exactly as before.
+private def tree : MMNode :=
+  ⟨1, 10, [(20, 21), (22, 23)],
+    [⟨2, 18446744073709551617, [], [⟨3, 30, [(31, 32)], []⟩]⟩,
+      ⟨4, 40, [], []⟩]⟩
+
+example : treeWords tree = 22 := by native_decide
+
+private def encodedTree : Array UInt64 := #[
+  1, 10, 2, 20, 21, 22, 23, 2,
+  2, 1, 0, 1,
+  3, 30, 1, 31, 32, 0,
+  4, 40, 0, 0
+]
+
+#eval show IO Unit from do
+  let buffer ← IO.mkRef (#[] : Array UInt64)
+  writeTree (fun word => buffer.modify (·.push word)) tree
+  let actual ← buffer.get
+  let expected := encodedTree
+  unless actual == expected && actual.size == treeWords tree do
+    throw (IO.userError s!"Unexpected manifest encoding: {actual}")
+  let some (parsed, next) := parseTree actual.size (fun i => actual[i.val]'i.isLt) 0
+    | throw (IO.userError "Unable to parse complete manifest tree")
+  buffer.set #[]
+  writeTree (fun word => buffer.modify (·.push word)) parsed
+  unless next.val == actual.size && (← buffer.get) == actual do
+    throw (IO.userError "Manifest tree parse did not round-trip")
+
+private def parseWords (words : Array UInt64) (start : Nat) :
+    Option (Nat × List (Nat × Nat) × List Nat × Nat) :=
+  (parseTree words.size (fun i => words[i.val]'i.isLt) start).map
+    (fun (node, next) => (node.nameId, node.attrs, node.children.map (·.keyId), next.val))
+
+-- Preserve ordered attributes, nested trees, nonzero starts, and unused trailing words.
+#guard parseWords (#[999] ++ encodedTree ++ #[555]) 1 ==
+  some (10, [(20, 21), (22, 23)], [2, 4], 23)
+#guard parseWords (#[1, 10, 0, 0, 2, 20, 0, 0] : Array UInt64) 4 ==
+  some (20, [], [], 8)
+#guard (List.range encodedTree.size).all (fun length =>
+  (parseWords (encodedTree.extract 0 length) 0).isNone)
+#guard (parseWords #[1, 10, 18446744073709551615, 0] 0).isNone
+#guard (parseWords #[1, 10, 0, 18446744073709551615] 0).isNone
+
+end ParserProofs.Tests.ManifestMergeOutput
+
+end

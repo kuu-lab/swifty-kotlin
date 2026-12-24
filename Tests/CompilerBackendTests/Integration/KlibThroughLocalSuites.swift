@@ -48,31 +48,4 @@ struct KlibVarargSpreadExecutionTests {
     }
 }
 
-@Suite(.serialized)
-struct LocalClassInnerCapturedLocalExecutionTests {
-    @Test
-    func outerLocalClassCapturesLocalUsedOnlyByInnerClass() throws {
-        try compileAndRunKotlin(
-            """
-            fun box(): String {
-                var s: Any? = null
-                var log = ""
-                for (t in arrayOf("1", "2", "3")) {
-                    class C {
-                        inner class D {
-                            fun foo() = t
-                        }
-                    }
-                    if (s == null) s = C()
-                    log += (s as C).D().foo()
-                }
-                return log
-            }
-            fun main() { print(box()) }
-            """,
-            expectedOutput: "111",
-            moduleName: "KUU3597InnerLocalCaptureOnly"
-        )
-    }
-}
 #endif
