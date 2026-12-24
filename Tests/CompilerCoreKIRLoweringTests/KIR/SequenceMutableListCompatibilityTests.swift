@@ -53,9 +53,8 @@ struct SequenceMutableListCompatibilityTests {
             prependReceiverForUnresolvedCollectionCall: true, instructions: &instructions,
             loweredReceiverOverride: loweredReceiver
         )
-        try #require(instructions.count == 1)
-        guard case let .call(symbol, callee, operands, returned, canThrow, thrownResult, _, _) = instructions[0] else {
-            Issue.record("Expected the receiver-only nonthrowing mutable-list bridge")
+        guard case let .call(symbol, callee, operands, returned, canThrow, thrownResult, _, _) = try #require(instructions.first) else {
+            Issue.record("Expected the receiver-only mutable-list bridge")
             return
         }
         #expect(symbol == nil)
@@ -63,7 +62,17 @@ struct SequenceMutableListCompatibilityTests {
         #expect(interner.resolve(callee) == expectedLink)
         #expect(operands == [loweredReceiver])
         #expect(returned == result)
-        #expect(!canThrow)
-        #expect(thrownResult == nil)
+        if kind == .markedIterable {
+            #expect(canThrow)
+            let thrown = try #require(thrownResult)
+            #expect(instructions.contains { instruction in
+                guard case let .rethrow(value) = instruction else { return false }
+                return value == thrown
+            })
+        } else {
+            #expect(instructions.count == 1)
+            #expect(!canThrow)
+            #expect(thrownResult == nil)
+        }
     }
 }

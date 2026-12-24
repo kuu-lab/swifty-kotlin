@@ -1621,7 +1621,13 @@ public func kk_iterable_last(_ iterableRaw: Int, _ outThrown: UnsafeMutablePoint
 }
 
 @_cdecl("__kk_collection_toMutableList")
-public func kk_collection_toMutableList(_ collRaw: Int) -> Int {
+public func kk_collection_toMutableList(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    if let outThrown {
+        guard let values = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        return registerRuntimeObject(RuntimeListBox(values: values))
+    }
     if let values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) {
         return registerRuntimeObject(RuntimeListBox(values: values))
     }
@@ -1629,8 +1635,16 @@ public func kk_collection_toMutableList(_ collRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_collection_toArrayList")
-public func kk_collection_toArrayList(_ collRaw: Int) -> Int {
-    let values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) ?? []
+public func kk_collection_toArrayList(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    let values: [RuntimeValue]
+    if let outThrown {
+        guard let checked = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        values = checked
+    } else {
+        values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) ?? []
+    }
     return registerRuntimeObject(RuntimeListBox(values: values), typeID: arrayListRuntimeTypeID)
 }
 

@@ -58,7 +58,7 @@ struct RuntimeCheckedCollectionConversionTests {
     func checkedConversionsStopAtTheFailingIterableCallback(phase: Int) {
         let failure = kk_illegal_state_exception_new()
         var thrown = 123
-        for call in [kk_collection_toList, kk_collection_toTypedArray] {
+        for call in [kk_collection_toList, kk_collection_toTypedArray, kk_collection_toMutableList, kk_collection_toArrayList] {
             let (iterable, iterator) = sourceIterable(value: 7, failure: failure, phase: phase)
             #expect(call(iterable, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == failure)
@@ -77,5 +77,13 @@ struct RuntimeCheckedCollectionConversionTests {
         #expect(thrown == 0)
         #expect(kk_array_get(array, 0, nil) == 7)
         #expect(kk_array_get(array, 1, nil) == 7)
+        for call in [kk_collection_toMutableList, kk_collection_toArrayList] {
+            let (copySource, _) = sourceIterable(value: 7, failure: 0, phase: 0)
+            let copy = call(copySource, &thrown)
+            #expect(thrown == 0)
+            #expect(runtimeTestListElements(copy) == [7, 7])
+        }
+        let (arrayListSource, _) = sourceIterable(value: 7, failure: 0, phase: 0)
+        #expect(runtimeObjectTypeID(rawValue: kk_collection_toArrayList(arrayListSource, &thrown)) == arrayListRuntimeTypeID)
     }
 }
