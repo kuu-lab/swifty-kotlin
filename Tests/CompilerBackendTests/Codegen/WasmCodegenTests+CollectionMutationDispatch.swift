@@ -667,7 +667,6 @@ extension WasmCodegenTests {
             "1", "Index: -1, Size: 9", "1", "Index: 10, Size: 9", "1", "1", "1", "5", "1", "kept", "",
         ].joined(separator: "\n"))
     }
-
     @Test
     func checkedAddAllSnapshotsAliasesAndCommitsRootsOnlyAfterReading() throws {
         guard nodePath() != nil else { return }
