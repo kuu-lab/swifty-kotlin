@@ -1233,10 +1233,6 @@ enum LeanDiamondOverride {
         let providerIDs: [SymbolID]
     }
 
-    private static let entryPoint = LeanParser.featureSymbol(
-        "kswiftk_lean_batch_diamond_override", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func decide(
         buckets: [Bucket], inheritedInterfaces: [SymbolID: Set<SymbolID>]
     ) -> [Conflict?] {
@@ -1269,9 +1265,9 @@ enum LeanDiamondOverride {
             outputCapacity += 2 + bucket.superclassMembers.count + bucket.providers.count
         }
 
-        let output = LeanBatchCall.invoke(entryPoint, input: input, outputCapacity: outputCapacity)
-        let words = requireLeanResult(try? output.get())
-        return requireLeanResult(decode(words, bucketCount: buckets.count))
+        let result = requireLeanResult(LeanParser.runScan(DiamondOverrideFFIInput(words: input)))
+        precondition(result.valid && result.conflicts.count <= outputCapacity, "Invalid Lean diamond override result")
+        return requireLeanResult(decode(result.conflicts, bucketCount: buckets.count))
     }
 
     private static func encode(_ id: SymbolID) -> UInt64 {
