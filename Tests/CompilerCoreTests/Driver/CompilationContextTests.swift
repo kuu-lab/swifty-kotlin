@@ -14,7 +14,8 @@ struct CompilationContextTests {
             inputs: ["/a.kt"],
             outputPath: "/out",
             emit: .kirDump,
-            target: defaultTargetTriple()
+            target: defaultTargetTriple(),
+            includeStdlib: false
         )
         let sm = SourceManager()
         let diag = DiagnosticEngine()
@@ -41,13 +42,13 @@ struct CompilationContextTests {
 
     @Test
     func testIsIncrementalReturnsFalseByDefault() {
-        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
         #expect(!(ctx.isIncremental))
     }
 
     @Test
     func testIsIncrementalReturnsTrueWhenCacheSet() {
-        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
         ctx.incrementalCache = IncrementalCompilationCache(
             cachePath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         )
@@ -56,35 +57,35 @@ struct CompilationContextTests {
 
     @Test
     func testNeedsRecompilationReturnsTrueWhenNoRecompileSet() {
-        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
         #expect(ctx.needsRecompilation(path: "/a.kt"))
         #expect(ctx.needsRecompilation(path: "/anything.kt"))
     }
 
     @Test
     func testNeedsRecompilationReturnsTrueForFileInRecompileSet() {
-        let ctx = makeCompilationContext(inputs: ["/a.kt", "/b.kt"], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: ["/a.kt", "/b.kt"], includeStdlib: false)
         ctx.incrementalRecompileSet = Set(["/a.kt"])
         #expect(ctx.needsRecompilation(path: "/a.kt"))
     }
 
     @Test
     func testNeedsRecompilationReturnsFalseForFileNotInRecompileSet() {
-        let ctx = makeCompilationContext(inputs: ["/a.kt", "/b.kt"], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: ["/a.kt", "/b.kt"], includeStdlib: false)
         ctx.incrementalRecompileSet = Set(["/a.kt"])
         #expect(!(ctx.needsRecompilation(path: "/b.kt")))
     }
 
     @Test
     func testNeedsRecompilationEmptyRecompileSet() {
-        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
         ctx.incrementalRecompileSet = Set()
         #expect(!(ctx.needsRecompilation(path: "/a.kt")))
     }
 
     @Test
     func testMarkIncrementalOutputRestored() {
-        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
         #expect(!(ctx.incrementalOutputRestored))
         ctx.markIncrementalOutputRestored()
         #expect(ctx.incrementalOutputRestored)
@@ -92,7 +93,7 @@ struct CompilationContextTests {
 
     @Test
     func testFrontendJobsDefaultIsHostBounded() {
-        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
         #expect(ctx.frontendJobs == CompilerOptions.defaultFrontendJobs)
     }
 
@@ -101,7 +102,7 @@ struct CompilationContextTests {
         let ctx = makeCompilationContext(
             inputs: ["/a.kt"],
             frontendFlags: ["jobs=4"],
-            includeStdlib: true
+            includeStdlib: false
         )
         #expect(ctx.frontendJobs == 4)
     }
