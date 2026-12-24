@@ -34,6 +34,7 @@
     "kotlin/collections/MapOrEmpty/Maps.kt",
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
+    "kotlin/sequences/SequenceIndexedDestinations.kt",
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
@@ -1601,6 +1602,14 @@
       "path": "kotlin/sequences/SequenceWindows.kt",
       "virtualPath": "<kswiftk-jvm>/jvm-sequence-windows.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceIndexedDestinations.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-indexed-destinations-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
