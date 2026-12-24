@@ -427,6 +427,14 @@ fun caseReifiedComponentForwarding() {
     println("captured-nested:" + nested.callBy(mapOf(nested.parameters[0] to capturedEmpty<Array<String>>())))
 }
 
+inline val <reified T> T.kind: (Any) -> Boolean get() = { it is T }
+inline fun <reified U> readKind(value: U): Boolean = value.kind(1)
+private fun caseReifiedExtensionPropertyGetter() {
+    println(readKind(1))
+    println(readKind("not an Int"))
+    println(readKind<Number>(7))
+}
+
 class V {
     fun target(x: String = "x", y: String = "y", z: String = "z") = x + y + z
 }
@@ -1901,6 +1909,8 @@ fun main() {
     println("[list_unbound_property_reference]")
     caseListUnboundPropertyReference()
     caseReifiedComponentForwarding()
+    println("[reified_extension_property_getter]")
+    caseReifiedExtensionPropertyGetter()
     caseAdaptedDefaultArgumentReferenceEquality()
     caseGenericCallableReferenceMetadata()
     println("[vtable_bridge_unbox_params]")
