@@ -265,7 +265,6 @@ theorem accepted_snapshot_round_trips {input encoded : Array Nat} {layout : Layo
         · simp [decoded, endOfInput, valid, canonical] at accepted
     · simp [decoded, endOfInput] at accepted
 
-@[export kswiftk_lean_jvm_method_input_round_trip]
 def roundTrip (input : Array Nat) : Option (Array Nat) := do
   let (encoded, layout) ← checkedSnapshot input
   let mut output := encoded ++ encodeText layout.descriptor ++ #[layout.maxLocals] ++ layout.parameterSlots

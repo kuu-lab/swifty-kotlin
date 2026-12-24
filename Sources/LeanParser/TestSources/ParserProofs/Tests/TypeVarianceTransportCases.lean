@@ -38,6 +38,13 @@ namespace ParserProofs.Tests.TypeVarianceTransport
 
 open ParserProofs.Runtime
 
+-- Missing slots, variance tags, and the last-write order of duplicate variables.
+#guard (LiftedTypeArgumentSubstitutionFFI.run ⟨#[3, 7, 0xffffffffffffffff, 7, 1, 0x300000001,
+  0x200000002]⟩).pairs == #[7, 1, 7, 2]
+#guard !(LiftedTypeArgumentSubstitutionFFI.run ⟨#[0xffffffffffffffff]⟩).valid
+#guard !(LiftedTypeArgumentSubstitutionFFI.run ⟨#[1, 0x100000000, 0]⟩).valid
+#guard !(LiftedTypeArgumentSubstitutionFFI.run ⟨#[0, 0x400000000]⟩).valid
+
 example : (CapturedUpperBound.run ⟨⟨#[]⟩, 0⟩).code = 1 := by decide
 example : (CapturedUpperBound.run ⟨⟨#[4]⟩, 1⟩).code = 1 := by decide
 example : (CapturedUpperBound.run ⟨⟨#[4]⟩, 2⟩).code = 0 := by decide
