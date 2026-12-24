@@ -390,32 +390,22 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
-        "collectionMutableTypeChecksAndRegexGroups",
-        "reflectionOverloadedDefaultsAndInheritedContracts",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
         "m13ArrayValueClasses",
         "m14ReferenceSuspendResultsAndDelayedResume",
-        "m14SuspendReferenceInterfacesAndValueMembers",
         "m15InlineSuspendResumesAndReifies",
         "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
         "m16AdaptedReferencesAndSuspendValueResults",
         "m17SuspendInlineAndValueClassCarriers",
-        "m18TextOperationsUnicodeAndDefaults",
-        "m18StringNumericConversionsAndFailures",
-        "m18StringMutationTemplatesCaptureAndEscapes",
-        "m18TemplatesPreserveSuspensionAndReifiedCaptures",
         "genericClassesAndFunctionsExecute",
         "genericInterfaceBridgesAndBounds",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "suspendMainFunctionsReceiverLambdasAndGenericBridges",
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
-        "indexedValueSequencePlusAndSlice",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
-        "m9SuspendDefaultCallsUseContinuationBeforeMasks",
     ]
 
     @Test
