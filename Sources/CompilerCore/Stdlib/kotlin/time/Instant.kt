@@ -4,7 +4,7 @@ import kotlin.internal.KsSymbolName
 
 // Migration source: Sources/Runtime/RuntimeInstant.swift
 //   kk_instant_is_distant_past, kk_instant_is_distant_future,
-//   kk_instant_plus_duration, kk_instant_minus_duration, kk_instant_compare
+//   kk_instant_plus_duration, kk_instant_minus_duration
 //
 // The remaining synthetic bridge stubs are registered in
 // HeaderHelpers+SyntheticInstantStubs.swift.
@@ -47,6 +47,9 @@ public operator fun Instant.plus(duration: Duration): Instant =
 
 public operator fun Instant.minus(duration: Duration): Instant =
     this.__kk_instant_minus_duration(duration)
+
+@KsSymbolName("kk_instant_compare")
+private external fun Instant.__kk_instant_compare(other: Instant): Int
 
 public operator fun Instant.compareTo(other: Instant): Int =
     this.__kk_instant_compare(other)

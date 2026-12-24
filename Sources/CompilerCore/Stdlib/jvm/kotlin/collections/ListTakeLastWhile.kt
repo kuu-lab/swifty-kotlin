@@ -10,7 +10,7 @@ public inline fun <T> List<T>.takeLastWhile(predicate: (T) -> Boolean): List<T> 
             cursor.next()
             val remaining = size - cursor.nextIndex()
             if (remaining == 0) return emptyList()
-            val suffix = ArrayList<T>(remaining)
+            val suffix = java.util.ArrayList<T>(remaining)
             while (cursor.hasNext()) suffix.add(cursor.next())
             return suffix
         }
