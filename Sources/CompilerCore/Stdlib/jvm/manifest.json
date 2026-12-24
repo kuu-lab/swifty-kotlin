@@ -1117,6 +1117,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "declarations/UnsignedArrayCopies.kt",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-copies.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt"
+    },
+    {
       "path": "declarations/UnsignedArrayWithIndex.kt",
       "virtualPath": "<kswiftk-jvm>/unsigned-array-with-index.kt",
       "excludeFromStdlibBuild": true,
