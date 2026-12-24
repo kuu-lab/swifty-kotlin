@@ -3,54 +3,19 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
-        case knownNames.filterKeys, knownNames.filterValues,
-             knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull, knownNames.forEach, knownNames.flatMap,
+        case knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
-             knownNames.mapValues, knownNames.mapKeys, knownNames.takeWhile,
-             knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile,
-             knownNames.distinct, knownNames.withIndex, knownNames.requireNoNulls, knownNames.asSequence,
-             knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
+             knownNames.requireNoNulls,
+             knownNames.sum, knownNames.average, knownNames.reversed:
+            if calleeName == knownNames.requireNoNulls, !args.isEmpty {
+                // The early requireNoNulls route only implements the receiver-only operation.
+                // Let ordinary resolution handle other shapes, including lexical extensions.
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
-                case knownNames.withIndex:
-                    let indexedValueSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIndexedValueFQName)
-                    let indexedValueType: TypeID = if let indexedValueSymbol {
-                        sema.types.make(.classType(ClassType(
-                            classSymbol: indexedValueSymbol,
-                            args: [.out(collectionElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        sema.types.anyType
-                    }
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: indexedValueType
-                        )
-                        _ = bindBundledSequenceSourceIfAvailable(
-                            resultType: resultType,
-                            overrideTypeArguments: [collectionElementType]
-                        , locals: &locals)
-                    } else if bindBundledIterableSourceFunction(typeArguments: [collectionElementType]),
-                              let iterableSymbol = lookupStdlibSymbol("Iterable", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: iterableSymbol,
-                            args: [.out(indexedValueType)],
-                            nullability: .nonNull
-                        )))
-                    } else if let iterableSymbol = lookupStdlibSymbol("Iterable", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: iterableSymbol,
-                            args: [.out(indexedValueType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 case knownNames.requireNoNulls:
                     let nonNullElementType = sema.types.makeNonNullable(collectionElementType)
                     if isSequenceReceiver {
@@ -69,38 +34,22 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = sema.types.anyType
                     }
-                case knownNames.asSequence:
-                    resultType = makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: collectionElementType
-                    )
-                    _ = bindBundledAsSequenceSourceIfAvailable(typeArguments: [collectionElementType], locals: &locals)
-                case knownNames.distinct:
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: collectionElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(collectionElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 case knownNames.sum:
+                    // A type-parameter receiver still needs an applicable library overload.
+                    if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
+                        didReturnNil = true
+                        return nil
+                    }
                     resultType = (isSequenceReceiver
                         ? bindBundledSequenceSumSource(locals: &locals)
                         : bindBundledIterableSumSource())
                         ?? checker.collectionSumResultType(elementType: collectionElementType, sema: sema)
                         ?? sema.types.intType
                 case knownNames.average:
+                    if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
+                        didReturnNil = true
+                        return nil
+                    }
                     resultType = sema.types.doubleType
                 case knownNames.reversed:
                     if isSequenceReceiver {
@@ -113,8 +62,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = receiverType
                     }
-                case knownNames.asReversed:
-                    resultType = receiverType
                 default: resultType = sema.types.anyType
                 }
                 if calleeName == knownNames.sum, !isSequenceReceiver, !isRangeReceiver {
@@ -196,31 +143,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         )
                     }
                 }
-                if calleeName == knownNames.asReversed, !isSequenceReceiver {
-                    _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                }
-                if calleeName == knownNames.distinct, !isSequenceReceiver {
-                    _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-                }
-                if calleeName == knownNames.withIndex, !isSequenceReceiver {
-                    _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-                }
             } else {
                 let lambdaReturnType: TypeID = switch calleeName {
-                case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeWhile, knownNames.takeLastWhile, knownNames.dropWhile, knownNames.dropLastWhile: sema.types.booleanType
+                case knownNames.filter: sema.types.booleanType
                 case knownNames.forEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
-                case knownNames.mapKeys, knownNames.mapValues,
-                     knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull: sema.types.nullableAnyType
                 default: sema.types.anyType
                 }
                 let lambdaParameterTypes: [TypeID] = switch calleeName {
                 case knownNames.flatMapIndexed:
                     [sema.types.intType, collectionElementType]
-                case knownNames.filterKeys:
-                    [collectionMapTypes.key]
-                case knownNames.filterValues:
-                    [collectionMapTypes.value]
                 default:
                     [collectionElementType]
                 }
@@ -244,63 +176,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
 
                 switch calleeName {
-                case knownNames.filter:
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: collectionElementType
-                        )
-                    } else if isMapReceiver {
-                        resultType = receiverType
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(collectionElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = receiverType
-                    }
-                    if calleeName == knownNames.filter,
-                       bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                    {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
-                case knownNames.takeLastWhile:
-                    if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(collectionElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = receiverType
-                    }
-                    if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
-                case knownNames.takeWhile, knownNames.dropWhile, knownNames.dropLastWhile:
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: collectionElementType
-                        )
-                    } else {
-                        resultType = receiverType
-                    }
-                    if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
                 case knownNames.forEach:
                     resultType = sema.types.unitType
                     if bindBundledIterableSourceFunction(
@@ -399,82 +274,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         }
                     }
                 case knownNames.count: resultType = sema.types.intType
-                case knownNames.mapValues where isMapReceiver:
-                    let bodyType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        fnType.returnType
-                    } else {
-                        sema.types.anyType
-                    }
-                    let keyType: TypeID = if let classType = resolveClassType(receiverType, sema: sema),
-                                             classType.args.count >= 2
-                    {
-                        switch classType.args[0] {
-                        case let .invariant(id), let .out(id), let .in(id): id
-                        case .star: sema.types.anyType
-                        }
-                    } else {
-                        sema.types.anyType
-                    }
-                    if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: mapSymbol,
-                            args: [.invariant(keyType), .invariant(bodyType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                case knownNames.mapKeys where isMapReceiver:
-                    let bodyType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        fnType.returnType
-                    } else {
-                        sema.types.anyType
-                    }
-                    let valueType: TypeID = if let classType = resolveClassType(receiverType, sema: sema),
-                                               classType.args.count >= 2
-                    {
-                        switch classType.args[1] {
-                        case let .invariant(id), let .out(id), let .in(id): id
-                        case .star: sema.types.anyType
-                        }
-                    } else {
-                        sema.types.anyType
-                    }
-                    if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: mapSymbol,
-                            args: [.invariant(bodyType), .invariant(valueType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                case knownNames.filterKeys where isMapReceiver:
-                    resultType = sema.types.makeNonNullable(receiverType)
-                case knownNames.filterValues where isMapReceiver:
-                    resultType = sema.types.makeNonNullable(receiverType)
-                case knownNames.firstNotNullOf:
-                    resultType = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        sema.types.makeNonNullable(sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType)
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        sema.types.makeNonNullable(fnType.returnType)
-                    } else {
-                        sema.types.anyType
-                    }
-                case knownNames.firstNotNullOfOrNull:
-                    if let expectedType {
-                        resultType = sema.types.makeNullable(sema.types.makeNonNullable(expectedType))
-                    } else if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        resultType = sema.types.makeNullable(sema.types.makeNonNullable(sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType))
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        resultType = sema.types.makeNullable(sema.types.makeNonNullable(fnType.returnType))
-                    } else {
-                        resultType = sema.types.nullableAnyType
-                    }
                 default: resultType = sema.types.anyType
                 }
 
