@@ -96,6 +96,33 @@ public fun BooleanArray.copyInto(destination: BooleanArray, destinationOffset: I
     return destination
 }
 
+@kotlin.internal.InlineOnly
+public inline fun <T> Array<out T>.copyOf(newSize: Int): Array<T?> = java.util.Arrays.copyOf<T?>(this, newSize)!!
+
+@kotlin.internal.InlineOnly
+public inline fun ByteArray.copyOf(newSize: Int): ByteArray = java.util.Arrays.copyOf(this, newSize)!!
+
+@kotlin.internal.InlineOnly
+public inline fun ShortArray.copyOf(newSize: Int): ShortArray = java.util.Arrays.copyOf(this, newSize)!!
+
+@kotlin.internal.InlineOnly
+public inline fun IntArray.copyOf(newSize: Int): IntArray = java.util.Arrays.copyOf(this, newSize)!!
+
+@kotlin.internal.InlineOnly
+public inline fun LongArray.copyOf(newSize: Int): LongArray = java.util.Arrays.copyOf(this, newSize)!!
+
+@kotlin.internal.InlineOnly
+public inline fun FloatArray.copyOf(newSize: Int): FloatArray = java.util.Arrays.copyOf(this, newSize)!!
+
+@kotlin.internal.InlineOnly
+public inline fun DoubleArray.copyOf(newSize: Int): DoubleArray = java.util.Arrays.copyOf(this, newSize)!!
+
+@kotlin.internal.InlineOnly
+public inline fun CharArray.copyOf(newSize: Int): CharArray = java.util.Arrays.copyOf(this, newSize)!!
+
+@kotlin.internal.InlineOnly
+public inline fun BooleanArray.copyOf(newSize: Int): BooleanArray = java.util.Arrays.copyOf(this, newSize)!!
+
 private fun checkCopyRangeEnd(toIndex: Int, size: Int) {
     if (toIndex > size) throw IndexOutOfBoundsException("toIndex ($toIndex) is greater than size ($size).")
 }
