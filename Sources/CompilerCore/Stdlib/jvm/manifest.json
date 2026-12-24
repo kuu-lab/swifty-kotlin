@@ -30,6 +30,8 @@
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
     "kotlin/collections/MapForEach/Maps.kt",
+    "kotlin/collections/MapObservation.kt",
+    "kotlin/collections/IterableObservation.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
@@ -1521,6 +1523,22 @@
       "virtualPath": "<kswiftk-jvm>/sequence-shared-contains.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/MapObservation.kt",
+      "virtualPath": "<kswiftk-jvm>/map-observation-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/IterableObservation.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-observation-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "commonSource": true
     },
     {
       "path": "kotlin/collections/MapForEach/Maps.kt",
