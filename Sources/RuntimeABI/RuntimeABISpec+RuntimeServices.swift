@@ -89,12 +89,12 @@ public extension RuntimeABISpec {
     static let testScopeCurrentTimeSpec: RuntimeABIFunctionSpec = coroutineABI.nt("kk_test_scope_current_time", "scopeHandle")
     static let testSchedulerCurrentTimeSpec: RuntimeABIFunctionSpec = coroutineABI.nt("kk_test_scheduler_current_time", "schedulerHandle")
     static let testSchedulerAdvanceTimeBySpec: RuntimeABIFunctionSpec = coroutineABI.nt("kk_test_scheduler_advance_time_by", "schedulerHandle delayTimeMillis")
-    static let bridgeMutexCreateSpec: RuntimeABIFunctionSpec = coroutineABI.th("__kk_mutex_create")
+    static let bridgeMutexCreateSpec: RuntimeABIFunctionSpec = coroutineABI.nt("__kk_mutex_create")
     static let mutexLockSpec: RuntimeABIFunctionSpec = coroutineABI.th("kk_mutex_lock", "handle continuation")
     static let mutexUnlockSpec: RuntimeABIFunctionSpec = coroutineABI.th("kk_mutex_unlock", "handle outThrown")
-    static let bridgeMutexTryLockSpec: RuntimeABIFunctionSpec = coroutineABI.th("__kk_mutex_tryLock", "handle")
-    static let bridgeMutexIsLockedSpec: RuntimeABIFunctionSpec = coroutineABI.th("__kk_mutex_isLocked", "handle")
-    static let bridgeMutexHoldsLockSpec: RuntimeABIFunctionSpec = coroutineABI.th("__kk_mutex_holdsLock", "handle owner")
+    static let bridgeMutexTryLockSpec: RuntimeABIFunctionSpec = coroutineABI.nt("__kk_mutex_tryLock", "handle")
+    static let bridgeMutexIsLockedSpec: RuntimeABIFunctionSpec = coroutineABI.nt("__kk_mutex_isLocked", "handle")
+    static let bridgeMutexHoldsLockSpec: RuntimeABIFunctionSpec = coroutineABI.nt("__kk_mutex_holdsLock", "handle owner")
     static let bridgeLockWithLockSpec: RuntimeABIFunctionSpec = coroutineABI.th("__kk_lock_withLock", "handle actionFnPtr closureRaw outThrown")
     static let semaphoreReleaseSpec: RuntimeABIFunctionSpec = coroutineABI.th("kk_semaphore_release", "handle outThrown")
 
@@ -334,8 +334,8 @@ public extension RuntimeABISpec {
         coroutineABI.nt("__kk_semaphore_create", "permits"),
         coroutineABI.th("kk_semaphore_acquire", "handle continuation"),
         semaphoreReleaseSpec,
-        coroutineABI.th("__kk_semaphore_tryAcquire", "handle"),
-        coroutineABI.th("__kk_semaphore_availablePermits", "handle"),
+        coroutineABI.nt("__kk_semaphore_tryAcquire", "handle"),
+        coroutineABI.nt("__kk_semaphore_availablePermits", "handle"),
     ]
 }
 
