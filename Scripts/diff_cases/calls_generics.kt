@@ -253,6 +253,11 @@ private fun case_migrated_generic_companion_extension_lambda() {
     println(genericLambdaUseStringCompanion())
 }
 
+private fun casePairStringFirstProperty() {
+    val pair = Pair("left", "right")
+    println(pair.first)
+}
+
 private fun caseGenericFunctionValuePairFieldString() {
     val block: (String) -> Unit = { p -> print("val=$p;") }
     val pair = Pair(block, "hello")
@@ -1067,6 +1072,21 @@ private fun caseIdenticalFunInterfaceConstructorReferencesCompareEqual() {
 
 open class Parent<T>(val value: T)
 class Child<T>(value: T) : Parent<T>(value)
+class ExpectedTypeSameNamedMember {
+    val x: Int = 1
+    fun x(): String = "OK"
+}
+
+private fun caseExpectedTypeSameNamedPropertyAndFunction() {
+    val property: KProperty1<ExpectedTypeSameNamedMember, Int> = ExpectedTypeSameNamedMember::x
+    val propertyFunction: (ExpectedTypeSameNamedMember) -> Int = ExpectedTypeSameNamedMember::x
+    val function: (ExpectedTypeSameNamedMember) -> String = ExpectedTypeSameNamedMember::x
+    val value = ExpectedTypeSameNamedMember()
+    println(property.get(value))
+    println(propertyFunction(value))
+    println(function(value))
+}
+
 private fun caseInheritedGenericPropertyReferenceReadsStoredValue() {
     val ref = Child<Int>::value
     println(ref.get(Child(42)))
@@ -1723,7 +1743,67 @@ private fun caseMigratedPrelinkedDefaults() {
     println(ctx.minusKey(ContinuationInterceptor) === EmptyCoroutineContext)
 }
 
+private fun readonlyVarargArrayTransforms(vararg values: String) {
+    println(values.mapIndexed { index, text -> "$index:$text" })
+    println(values.filterIndexed { index, text -> index != 0 && text.startsWith("pre") })
+    println(values.filterNot { it == "present" })
+}
+
+private fun caseMigratedBoundMapSizePropertyReference() {
+    val map = mapOf(1 to "a")
+    println(map.size)
+    val reference = map::size
+    println(reference.get())
+}
+
+private class extraRefA {
+    fun text(): String = "member"
+    fun number(): Int = 42
+}
+private fun extraRefTopLevel(): String = "top"
+private val extraRefGlobalMember: (extraRefA) -> String = extraRefA::text
+private val extraRefGlobalTop: () -> String = ::extraRefTopLevel
+private val extraRefGlobalBound: () -> String = extraRefA()::text
+private val extraRefGlobalNumber: (extraRefA) -> Int = extraRefA::number
+private fun caseMigratedTopLevelStringReferences() {
+    print(extraRefGlobalMember(extraRefA())); print("|")
+    print(extraRefGlobalTop()); print("|")
+    print(extraRefGlobalBound()); print("|")
+    print(extraRefGlobalNumber(extraRefA())); print("|\n")
+    val localMember: (extraRefA) -> String = extraRefA::text
+    val localTop: () -> String = ::extraRefTopLevel
+    val localBound: () -> String = extraRefA()::text
+    val localNumber: (extraRefA) -> Int = extraRefA::number
+    print(localMember(extraRefA())); print("|")
+    print(localTop()); print("|")
+    print(localBound()); print("|")
+    print(localNumber(extraRefA())); print("|\n")
+}
+
+private fun extraRefFoo(): String = "foo1"
+private fun extraRefFoo(i: Int): String = "foo2"
+private val extraRefF1: () -> String = ::extraRefFoo
+private val extraRefF2: (Int) -> String = ::extraRefFoo
+private fun extraRefFoo1() {}
+private fun extraRefFoo2(i: Int) {}
+private fun extraRefBar(f: () -> Unit): String = "bar1"
+private fun extraRefBar(f: (Int) -> Unit): String = "bar2"
+private fun extraRefBox(): String {
+    val x1 = extraRefF1()
+    if (x1 != "foo1") return "Fail 1: $x1"
+    val x2 = extraRefF2(0)
+    if (x2 != "foo2") return "Fail 2: $x2"
+    val y1 = extraRefBar(::extraRefFoo1)
+    if (y1 != "bar1") return "Fail 3: $y1"
+    val y2 = extraRefBar(::extraRefFoo2)
+    if (y2 != "bar2") return "Fail 4: $y2"
+    return "OK"
+}
+private fun caseMigratedTopLevelOverloadedReferences() { print(extraRefBox()) }
+
 fun main() {
+    println("[migrated_bound_map_size_property_reference]")
+    caseMigratedBoundMapSizePropertyReference()
     println("[migrated_generic_bound_checkcast]")
     caseMigratedGenericBoundCheckcast()
     println("[migrated_prelinked_defaults]")
@@ -1746,6 +1826,8 @@ fun main() {
     caseDirectImportsCallSingletonExtensionGetters()
     println("[DirectImportsKeepSingletonReceiverInOtherReceiverScopes]")
     caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes()
+    println("[readonly_vararg_array_transforms]")
+    readonlyVarargArrayTransforms("present", "other", "present", "prefix")
     println("[function_typed_property_invocation]")
     caseFunctionTypedPropertyInvocation()
     println("[function_typed_property_unit_return]")
@@ -1804,6 +1886,8 @@ fun main() {
     caseIdenticalFunInterfaceConstructorReferencesCompareEqual()
     println("[inherited_generic_property_reference_reads_stored_value]")
     caseInheritedGenericPropertyReferenceReadsStoredValue()
+    println("[expected_type_same_named_property_and_function]")
+    caseExpectedTypeSameNamedPropertyAndFunction()
     println("[primitive_to_string_references_in_sequences]")
     casePrimitiveToStringReferencesInSequences()
     println("[vararg_k_parameter_types_use_corresponding_array_types]")
@@ -1839,6 +1923,8 @@ fun main() {
     case_migrated_generic_higher_order_function_values()
     println("[migrated_generic_companion_extension_lambda]")
     case_migrated_generic_companion_extension_lambda()
+    println("[pair_string_first_property]")
+    casePairStringFirstProperty()
     println("[generic_function_value_pair_field_string]")
     caseGenericFunctionValuePairFieldString()
     println("[generic_function_value_pair_field_int]")
@@ -1910,4 +1996,48 @@ fun main() {
     println("[primary_ctor_default_value_constructor_call] ${casePrimaryCtorDefaultValueConstructorCall()}")
     println("[secondary_ctor_default_value_constructor_call] ${caseSecondaryCtorDefaultValueConstructorCall()}")
     println("[default_value_references_earlier_parameter] ${caseDefaultValueReferencesEarlierParameter()}")
+    println("[llvm_string_vararg_three_args]")
+    caseLLVMStringVarargThreeArgs()
+    println("[llvm_string_varargs_reflection]")
+    caseLLVMStringVarargsReflection()
+    println("[llvm_jvm_overloads_default_stub]")
+    caseLLVMJvmOverloadsDefaultStub()
+    println("[top_level_reduced]")
+    caseMigratedTopLevelStringReferences()
+    println("[top_level_overloaded]")
+    caseMigratedTopLevelOverloadedReferences()
+}
+
+
+private fun caseLLVMStringVarargThreeArgs() {
+    println(TextBundle("a", "b", "c").count)
+}
+
+
+annotation class LLVMVarargNames(val label: String, vararg val values: String)
+fun llvmVarargCollect(vararg values: String): Int = values.size
+fun llvmVarargSum(vararg values: Int): Int = values.sum()
+
+private fun caseLLVMStringVarargsReflection() {
+    val constructor = LLVMVarargNames::class.constructors.single()
+    val names = constructor.call("label", arrayOf("a", "b"))
+    println(names.label)
+    println(names.values.size)
+    println(names.values[1])
+    println(::llvmVarargCollect.call(arrayOf("x", "y", "z")))
+    println(::llvmVarargSum.call(intArrayOf(2, 3)))
+}
+
+class LLVMOverloadsGreeter {
+    @JvmName("helloForJava")
+    @JvmOverloads
+    fun greet(prefix: String = "Hello", suffix: String = "!"): String {
+        return prefix + suffix
+    }
+}
+
+private fun caseLLVMJvmOverloadsDefaultStub() {
+    val greeter = LLVMOverloadsGreeter()
+    println(greeter.greet())
+    println(greeter.greet("Hi"))
 }

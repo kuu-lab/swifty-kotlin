@@ -1,11 +1,41 @@
 // DIFF_WASM
 
+import kotlin.math.hypot
+import kotlin.math.nextTowards
 import kotlin.math.nextDown
 import kotlin.math.nextUp
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.ulp
 import kotlin.math.IEEErem
+import kotlin.system.measureTimeMillis
+import kotlin.system.measureNanoTime
+import kotlin.time.measureTime
+import kotlin.time.measureTimedValue
+
+private fun caseSystemTiming() {
+    println("[system_timing]")
+    var calls = 0
+    val millis = measureTimeMillis { calls = calls * 10 + 1; println("millis") }
+    // Wall time may be adjusted by the host; do not assert a nonnegative delta.
+    println(calls)
+    val nanos = measureNanoTime { calls = calls * 10 + 2; println("nanos") }
+    println(nanos >= 0L)
+    val duration = measureTime { calls = calls * 10 + 3; println("duration") }
+    println(!duration.isNegative())
+    val timed = measureTimedValue { calls = calls * 10 + 4; 17 }
+    println(timed.value)
+    println(!timed.duration.isNegative())
+    println(calls)
+    try {
+        measureNanoTime { calls = calls * 10 + 5; throw IllegalStateException("timing block") }
+        println("missed exception")
+    } catch (e: IllegalStateException) {
+        println("caught exception")
+    }
+    println(calls)
+}
+
 
 private fun caseCurrentKotlinVersionABI() {
     println("[kotlin_version_current_abi]")
@@ -112,6 +142,20 @@ private fun caseNullableScalarZeroABI() {
     println(optionalBox(NullableScalarBox(0))?.value ?: -1)
     println(optionalString(null)?.length ?: -1)
     println(optionalString("")?.length ?: -1)
+}
+
+private fun caseHypot() {
+    println("[floating_hypot]")
+    for (a in doubleArrayOf(0.0, -0.0, 3.0, -3.0, 4.0, 1.0e300, 1.0e-300, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(0.0, 4.0, -4.0, 1.0e300, 1.0e-300, Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(hypot(a, b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, 3.0f, -3.0f, 4.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, 4.0f, -4.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(hypot(a, b).toBits())
+        }
+    }
 }
 
 private fun printShifts(value: Int, count: Int) {
@@ -434,6 +478,31 @@ private fun caseFloatFma() {
     }
 }
 
+private fun compareTypedChar(a: Char, b: Char): Int = a.compareTo(b)
+private fun charCompareOperand(marker: Int, value: Char): Char { println(marker); return value }
+private fun charCompareRow(a: Char) {
+    println(compareTypedChar(a, Char.MIN_VALUE))
+    println(compareTypedChar(a, 'a'))
+    println(compareTypedChar(a, 'z'))
+    println(compareTypedChar(a, '\u7FFF'))
+    println(compareTypedChar(a, '\u8000'))
+    println(compareTypedChar(a, '\uD800'))
+    println(compareTypedChar(a, '\uDFFF'))
+    println(compareTypedChar(a, Char.MAX_VALUE))
+}
+private fun caseStaticCharCompare() {
+    println("[static_char_compare]")
+    println(charCompareOperand(301, 'z').compareTo(charCompareOperand(302, 'a')))
+    charCompareRow(Char.MIN_VALUE)
+    charCompareRow('a')
+    charCompareRow('z')
+    charCompareRow('\u7FFF')
+    charCompareRow('\u8000')
+    charCompareRow('\uD800')
+    charCompareRow('\uDFFF')
+    charCompareRow(Char.MAX_VALUE)
+}
+
 private fun compareInt(a: Int, b: Int): Int = a.compareTo(b)
 private fun compareLong(a: Long, b: Long): Int = a.compareTo(b)
 private fun compareUInt(a: UInt, b: UInt): Int = a.compareTo(b)
@@ -538,6 +607,52 @@ private fun caseStaticNarrowCompare() {
     narrowUShortRow(32767u.toUShort())
     narrowUShortRow(32768u.toUShort())
     narrowUShortRow(UShort.MAX_VALUE)
+}
+
+private fun caseNextTowards() {
+    println("[floating_next_towards]")
+    for (a in doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 1.0, -1.0, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(-1.0, -0.0, 0.0, 1.0, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, Float.MIN_VALUE, -Float.MIN_VALUE, 1.0f, -1.0f, Float.MAX_VALUE, -Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(-1.0f, -0.0f, 0.0f, 1.0f, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+}
+
+private fun printBuilderChars(chars: CharArray) {
+    for (character in chars) {
+        println(when (character) {
+            '\u0000' -> 0
+            'β' -> 946
+            'z' -> 122
+            'x' -> 120
+            else -> -1
+        })
+    }
+}
+
+private fun caseCharArrayBulkCopyABI() {
+    println("[chararray_bulk_copy_abi]")
+    val builder = StringBuilder()
+    builder.append('a')
+    builder.append('β')
+    builder.append('z')
+    val target = CharArray(4)
+    builder.toCharArray(target, 1, 1, 3)
+    printBuilderChars(target)
+    val insertion = CharArray(1)
+    insertion[0] = 'x'
+    builder.insertRange(1, insertion, 0, 1)
+    builder.deleteAt(0)
+    val overlapping = CharArray(3)
+    builder.toCharArray(overlapping, 0, 0, 3)
+    printBuilderChars(overlapping)
+    builder.toCharArray(target, 4, 0, 0)
+    printBuilderChars(target)
 }
 
 private fun mixedByteOperand(marker: Int, value: Byte): Byte { println(marker); return value }
@@ -717,8 +832,11 @@ private fun caseStaticMixedSignedCompare() {
 }
 
 fun main() {
+    caseSystemTiming()
     caseBooleanNotABI()
+    caseNextTowards()
     caseFloatFma()
+    caseStaticCharCompare()
     caseStaticMixedSignedCompare()
     caseStaticNarrowCompare()
     caseStaticPrimitiveCompare()
@@ -733,10 +851,12 @@ fun main() {
     caseDoubleSignalingNaNPayload()
     caseBitwiseComplementABI()
     caseFloatBitABI()
+    caseHypot()
     caseSignedFloorDivModABI()
     caseIntShiftABI()
     caseSquareRootABI()
     caseLongShiftABI()
+    caseCharArrayBulkCopyABI()
     caseIEEEremainder()
 }
 
