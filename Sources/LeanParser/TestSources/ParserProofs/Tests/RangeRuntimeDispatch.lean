@@ -30,4 +30,12 @@ example : linkName .uintRange "first" 1 = none := by decide
 
 example : linkName .uintProgression "first" 1 = some "__kk_uint_range_first_predicate" := by decide
 
+open ParserProofs.RangeMemberFallback in
+theorem rangeRandomRequiresDeclarations :
+    (eligibility .intRange "random" 0).resultFallback = false ∧
+    (eligibility .longRange "randomOrNull" 1).resultFallback = false ∧
+    (eligibility .ulongRange "random" 1).sourceLookup = true ∧
+    (eligibility .charRange "randomOrNull" 0).sourceLookup = true ∧
+    (eligibility .longRange "step" 1).resultFallback = true := by decide
+
 end ParserProofs.Tests.RangeRuntimeDispatch

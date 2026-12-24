@@ -9,6 +9,24 @@ import Testing
 @Suite
 struct RuntimePrimitiveArrayElementTests {
 
+    @Test
+    func primitiveArraySizeReadersPreserveLengthAndNullSentinel() {
+        // All primitive arrays use the same RuntimeArrayBox representation.
+        let readers: [(Int) -> Int] = [
+            kk_intArray_size, kk_longArray_size, kk_byteArray_size,
+            kk_shortArray_size, kk_uIntArray_size, kk_uLongArray_size,
+            kk_doubleArray_size, kk_floatArray_size, kk_booleanArray_size,
+            kk_charArray_size, kk_uByteArray_size, kk_uShortArray_size,
+        ]
+        let empty = kk_array_new(0)
+        let populated = kk_array_new(3)
+        for read in readers {
+            #expect(read(empty) == 0)
+            #expect(read(populated) == 3)
+            #expect(read(0) == 0)
+        }
+    }
+
     // MARK: - Int elements
 
     @Test
@@ -151,6 +169,28 @@ struct RuntimePrimitiveArrayElementTests {
             box.exceptionHierarchyFQNames.contains("kotlin.NegativeArraySizeException"),
             "negative allocation must throw NegativeArraySizeException"
         )
+    }
+
+    @Test
+    func primitiveArrayListConversionsCopyStorage() throws {
+        let conversions: [(Int) -> Int] = [
+            kk_intArray_toList, kk_longArray_toList, kk_byteArray_toList,
+            kk_shortArray_toList, kk_uIntArray_toList, kk_uLongArray_toList,
+            kk_doubleArray_toList, kk_floatArray_toList, kk_booleanArray_toList,
+            kk_charArray_toList, kk_uByteArray_toList, kk_uShortArray_toList,
+        ]
+        let array = RuntimeArrayBox(length: 2)
+        let raw = registerRuntimeObject(array)
+        let empty = registerRuntimeObject(RuntimeArrayBox(length: 0))
+        for convert in conversions {
+            array.elements = [0, 1]
+            let list = try #require(runtimeListBox(from: convert(raw)))
+            let copiedElements = list.elements
+            #expect(copiedElements.count == 2)
+            array.elements[1] = 0
+            #expect(list.elements == copiedElements)
+            #expect(runtimeListBox(from: convert(empty))?.elements == [])
+        }
     }
 
     // MARK: - Long elements
