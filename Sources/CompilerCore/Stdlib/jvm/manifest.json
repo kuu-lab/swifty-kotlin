@@ -32,6 +32,7 @@
     "kotlin/random/Random.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
+    "kotlin/collections/ArrayMapIndexedNotNull.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
     "kotlin/collections/ArraySetAlgebra.kt",
@@ -925,6 +926,14 @@
       "path": "declarations/ArrayFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-runtime.kt",
       "excludeFromStdlibBuild": false
+    },
+    {
+      "path": "kotlin/collections/ArrayMapIndexedNotNull.kt",
+      "virtualPath": "<kswiftk-jvm>/array-map-indexed-not-null-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/ArrayUtilities.kt",
