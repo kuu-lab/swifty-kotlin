@@ -857,6 +857,9 @@ private fun case_list_binary_search() {
     println(list.binarySearch(3))
     println(list.binarySearch(1))
     println(list.binarySearch(5))
+    println(list.binarySearch { it - 4 })
+    fun comparison(value: Int): Int = value - 2
+    println(list.binarySearch(comparison = ::comparison))
 }
 
 // KUU-1306: source-backed selectors use the erased function-value ABI.
