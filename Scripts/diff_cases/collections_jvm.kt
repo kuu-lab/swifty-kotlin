@@ -2370,6 +2370,8 @@ fun main() {
     casePrimitiveArrayFindEnds()
     println("[list_destructuring]")
     case_list_destructuring()
+    println("[array_right_reductions]")
+    caseArrayRightReductions()
     println("[primitive_array_reductions]")
     casePrimitiveArrayReductions()
     println("[list_drop_last_while]")
@@ -2502,6 +2504,33 @@ private fun primitiveUnsignedReduceNonLocal(values: ULongArray): String {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun lastPositiveArrayRight(values: Array<Int>): Int {
+    values.foldRight(0) { value, acc -> if (value > 0) return value; acc }
+    return -1
+}
+
+private fun caseArrayRightReductions() {
+    val values: Array<out String?> = arrayOf("a", null, "c")
+    val trace = mutableListOf<String?>()
+    println(values.foldRight(initial = "seed", operation = { value, acc -> trace.add(value); "($value:$acc)" }))
+    println(trace)
+    println(arrayOf("a", "b", "c").reduceRight { value, acc -> "($value:$acc)" })
+    val indexedTrace = mutableListOf<String>()
+    println(values.reduceRightIndexed { index, value, acc -> indexedTrace.add("$index:$value"); "$index:$value:$acc" })
+    println(indexedTrace)
+    println(emptyArray<String>().foldRight("seed") { _, _ -> error("unexpected") })
+    println(arrayOf("one").reduceRight { _, _ -> error("unexpected") })
+    println(arrayOf("one").reduceRightIndexed { _, _, _ -> error("unexpected") })
+    try { emptyArray<String>().reduceRight { _, acc -> acc } }
+    catch (e: UnsupportedOperationException) { println(e.message) }
+    try { emptyArray<String>().reduceRightIndexed { _, _, acc -> acc } }
+    catch (e: UnsupportedOperationException) { println(e.message) }
+    val mutable = arrayOf(1, 2, 3)
+    println(mutable.reduceRightIndexed { index, value, acc -> if (index == 1) mutable[0] = 9; value + acc })
+    println(mutable.toList())
+    println(lastPositiveArrayRight(arrayOf(4, 8, -1)))
+}
+
 private fun casePrimitiveArrayReductions() {
     val bytes = byteArrayOf(-128, 1, 127)
     println("${bytes.reduce { _, value -> value }}:${bytes.reduceIndexed { i, acc, value -> if (i == 1) value else acc }}:${bytes.reduceOrNull(operation = { acc, _ -> acc })}:${bytes.reduceIndexedOrNull { _, _, value -> value }}")

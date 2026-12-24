@@ -15,6 +15,7 @@
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
+    "kotlin/collections/ArrayRightReductions.kt",
     "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
@@ -1022,6 +1023,14 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
       "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/ArrayRightReductions.kt",
+      "virtualPath": "<kswiftk-jvm>/array-right-reductions-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/SignedArrayReductions.kt.tmpl",
