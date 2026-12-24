@@ -1,6 +1,19 @@
+import ParserProofs.Runtime.FrontendLexerRuntime
 import ParserProofs.FrontendLexer
 import ParserProofs.NumericLiteralScan
 import ParserProofs.StringLexicalPlans
+
+section
+
+open ParserProofs.Runtime.SourceColumnFFI
+
+#guard (run ⟨"a😀".toUTF8, 0, false⟩).column == 3
+#guard (run ⟨"a😀".toUTF8, 2, true⟩).column == 5
+#guard (run ⟨"a😀".toUTF8, 0xffffffffffffffff, true⟩).column == 0
+#guard (run ⟨"a\nb".toUTF8, 8, true⟩).column == 1
+#guard !(run ⟨ByteArray.mk #[0xff], 0, false⟩).valid
+
+end
 
 section
 
