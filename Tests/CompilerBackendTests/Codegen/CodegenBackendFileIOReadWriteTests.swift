@@ -90,9 +90,10 @@ struct CodegenBackendFileIOReadWriteTests {
             file.forEachLine { line ->
                 println(line.replace("\\r", "<CR>"))
             }
-            file.useLines { ls ->
-                println(ls.size)
-                for (line in ls) {
+            file.useLines { sequence ->
+                val lines = sequence.toList()
+                println(lines.size)
+                for (line in lines) {
                     println(line.replace("\\r", "<CR>"))
                 }
             }
@@ -151,7 +152,7 @@ struct CodegenBackendFileIOReadWriteTests {
             println(bytes.toString(Charsets.UTF_8).trim())
             println(file.readLines(Charsets.US_ASCII))
             file.forEachLine(Charsets.US_ASCII) { println("L:$it") }
-            println(file.useLines(Charsets.UTF_8) { it.size })
+            println(file.useLines(Charsets.UTF_8) { it.count() })
             println(charset("UTF-8"))
             println(kotlin.text.charset("US-ASCII"))
             try {

@@ -48,7 +48,4 @@ struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
     }
 }
 
-@Suite
-struct CodegenBackendGenericInterfaceCompoundAssignTests {
-}
 #endif

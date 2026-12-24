@@ -74,18 +74,6 @@ extension CallTypeChecker {
                 request.ctx.sema.diagnostics.emit(projectionDiagnostic)
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
-            if let fallbackType = tryStringMemberFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx,
-                locals: &locals
-            ) {
-                return fallbackType
-            }
             if let fallbackType = tryNativePlacementAllocExtensionFallback(
                 request.id,
                 calleeName: request.calleeName,

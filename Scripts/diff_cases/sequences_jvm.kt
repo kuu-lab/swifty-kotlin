@@ -22,6 +22,31 @@ private fun case_sequence_builder_lexical_scope() {
     println(value)
 }
 
+private fun case_sequence_lazy_windows() {
+    var sourceReads = 0
+    var selectors = 0
+    val input = sequenceOf(1, 2, 2, 3, 4, 5).onEach { sourceReads++ }
+    val selected = input.drop(1).take(4).distinctBy { selectors++; it % 2 }
+    println("$sourceReads/$selectors")
+    println(selected.toList())
+    println("$sourceReads/$selectors")
+    println(selected.toList())
+    println("$sourceReads/$selectors")
+    println(input.takeWhile { it < 3 }.toList())
+    println(input.dropWhile { it < 3 }.toList())
+    println(input.distinct().toList())
+    println(input.chunked(4).toList())
+    println(input.chunked(4) { it.sum() }.toList())
+    println(input.windowed(size = 3, step = 2, partialWindows = true).toList())
+    println(input.windowed(size = 2) { it.joinToString(":") }.take(2).toList())
+    println(input.zip(sequenceOf("a", "b")).toList())
+    println(input.zip(sequenceOf("a", "b")) { v, s -> "$s$v" }.toList())
+    println(input.zipWithNext().take(2).toList())
+    println(input.zipWithNext { v, w -> w - v }.take(2).toList())
+    try { input.windowed(size = 0); println("unexpected") } catch (_: IllegalArgumentException) { println("invalid-window") }
+    try { input.take(-1); println("unexpected") } catch (_: IllegalArgumentException) { println("invalid-count") }
+}
+
 private fun case_sequence_chunked_windowed_invalid_size() {
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
@@ -517,6 +542,51 @@ private fun case_sequence_sumby() {
     println(emptySequence<Int>().sumBy { 5 })
 }
 
+private fun escapeSequenceAggregate(input: Sequence<Int>, kind: Int): String {
+    when (kind) {
+        0 -> input.any { return "any" }
+        1 -> input.all { return "all" }
+        2 -> input.none { return "none" }
+        3 -> input.first { return "first" }
+        4 -> input.fold(1) { _, _ -> return "fold" }
+        5 -> input.forEach { return "forEach" }
+        else -> input.indexOfLast { return "indexOfLast" }
+    }
+    return "unexpected"
+}
+
+private fun case_sequence_inline_aggregates() {
+    val events = mutableListOf<Int>()
+    val numbers = sequenceOf(1, 2, 3, 4).onEach { events.add(it) }
+    println(numbers.any { it == 2 })
+    println(events.toList())
+    events.clear()
+    println(numbers.all { it < 3 })
+    println(events.toList())
+    events.clear()
+    println(numbers.none { it == 2 })
+    println(events.toList())
+    println(numbers.count { it % 2 == 0 })
+    println(numbers.first { it > 2 })
+    println(numbers.firstOrNull { it > 4 })
+    println(numbers.lastOrNull { it % 2 == 1 })
+    println(numbers.indexOfFirst { it > 2 })
+    println(numbers.indexOfLast { it % 2 == 0 })
+    println(numbers.partition { it % 2 == 0 })
+    println(numbers.groupBy { it % 2 })
+    println(numbers.groupBy({ it % 2 }, { "n$it" }))
+    println(numbers.associate { Pair(it % 2, "n$it") })
+    println(numbers.associateBy { it % 2 })
+    println(numbers.associateBy({ it % 2 }, { "n$it" }))
+    println(numbers.associateWith { "n$it" })
+    println(numbers.fold("") { left, right -> "$left$right" })
+    println(numbers.sumBy { it + 1 })
+    println(numbers.sumByDouble { it.toDouble() })
+    try { emptySequence<Int>().first { true }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-first") }
+    for (kind in 0..6) println(escapeSequenceAggregate(numbers, kind))
+}
+
 private fun case_sequence_take() {
     println(sequenceOf(1, 2, 3, 4).take(2).toList())
     println(sequenceOf(1, 2).take(5).toList())
@@ -715,6 +785,29 @@ private fun case_sequence_materialization() {
     println(sequenceOf(null).toSet())
 }
 
+private fun case_sequence_scalar_terminals() {
+    var seen = 0
+    val source: Sequence<String?> = sequenceOf("b", null, "a").onEach { seen++ }
+    println(source.any())
+    println(source.none())
+    println(seen)
+    println(source.first())
+    println(seen)
+    println(source.last())
+    println(seen)
+    println(source.count())
+    println(seen)
+    println(source.singleOrNull())
+    val empty = emptySequence<String>()
+    println(listOf(empty.any(), empty.none(), empty.count(), empty.firstOrNull(), empty.lastOrNull(), empty.singleOrNull()))
+    println(sequenceOf("one").single())
+    println(sequenceOf(null).firstOrNull())
+    try { empty.first(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-first") }
+    try { empty.last(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-last") }
+    try { empty.single(); println("unexpected") } catch (_: NoSuchElementException) { println("empty-single") }
+    try { source.single(); println("unexpected") } catch (_: IllegalArgumentException) { println("many-single") }
+}
+
 private fun <T> Sequence<T>.identityThroughReceiver(): Sequence<T> = asSequence()
 private fun case_sequence_identity_view() {
     val source = sequenceOf<Int?>(1, null, 3)
@@ -736,12 +829,16 @@ private fun case_sequence_identity_view() {
 fun main() {
     println("[sequence_identity_view]")
     case_sequence_identity_view()
+    println("[sequence_scalar_terminals]")
+    case_sequence_scalar_terminals()
     println("[sequence_materialization]")
     case_sequence_materialization()
     println("[sequence_views_laziness_and_once]")
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
     case_sequence_builder_lexical_scope()
+    println("[sequence_lazy_windows]")
+    case_sequence_lazy_windows()
     println("[sequence_chunked_windowed_invalid_size]")
     case_sequence_chunked_windowed_invalid_size()
     println("[sequence_chunked_windowed_transform]")
@@ -790,6 +887,8 @@ fun main() {
     case_sequence_sum()
     println("[sequence_sumby]")
     case_sequence_sumby()
+    println("[sequence_inline_aggregates]")
+    case_sequence_inline_aggregates()
     println("[sequence_take]")
     case_sequence_take()
     println("[sequence_take_drop_negative]")
