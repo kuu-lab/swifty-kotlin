@@ -3,7 +3,7 @@ import TestStdlibCache
 import Testing
 
 @Suite(.serialized)
-struct KUU2122SuspendLambdaCaptureTests {
+struct SuspendLambdaCaptureTests {
 
     @Test(arguments: [0, 2])
     func crossInlineCapturedReceiverDispatchesAcrossSourceFiles(optimization: Int) throws {
@@ -40,7 +40,7 @@ struct KUU2122SuspendLambdaCaptureTests {
 }
 
 @Suite(.serialized)
-struct KUU2134DelegatedPropertyRegressionTests {
+struct DelegatedPropertyRegressionTests {
     @Test
     func singletonEnumSideEffectsAndErasedGenericReturns() throws {
         TestStdlibCache.shared.prepare()

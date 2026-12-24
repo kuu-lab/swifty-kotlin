@@ -3,12 +3,12 @@ import TestStdlibCache
 import Testing
 
 @Suite(.serialized)
-struct KUU3680ContextOperatorCrashRegressionTests {
+struct ContextOperatorCrashRegressionTests {
 }
 
 
 @Suite(.serialized)
-struct KUU3902BoxedValueClassToStringTests {
+struct BoxedValueClassToStringTests {
     @Test(arguments: [false, true])
     func erasedAndNullableValueClassToStringUnwrapsBoxedReceiver(fromArtifact: Bool) throws {
         try assertBoxedValueClassToStringOutput(fromArtifact: fromArtifact, optimization: .O0)

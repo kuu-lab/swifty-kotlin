@@ -3,7 +3,7 @@ import TestStdlibCache
 import Testing
 
 @Suite
-struct KUU3429IndexedPostfixTailPositionTests {
+struct IndexedPostfixTailPositionTests {
     @Test
     func indexedPostfixMutationAtLambdaTailReturnsOldValue() throws {
         try compileAndRunKotlin(
