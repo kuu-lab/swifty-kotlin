@@ -339,10 +339,10 @@ private let abiNumericConversion = RuntimeABISectionBuilder("NumericConversion")
 private let coroutineABI = RuntimeABISectionBuilder("Coroutine")
 
 private let arraySpecialBridgeFunctions: [RuntimeABIFunctionSpec] = [
-    abiNumericConversion.th("kk_bits_to_double", "value", ret: .double),
-    abiNumericConversion.th("kk_bits_to_float", "value", ret: .float),
-    abiNumericConversion.th("kk_double_to_bits", "value:double"),
-    abiNumericConversion.th("kk_float_to_bits", "value:float"),
+    abiNumericConversion.nt("kk_bits_to_double", "value", ret: .double),
+    abiNumericConversion.nt("kk_bits_to_float", "value", ret: .float),
+    abiNumericConversion.nt("kk_double_to_bits", "value:double"),
+    abiNumericConversion.nt("kk_float_to_bits", "value:float"),
 ]
 
 private let minMaxFloatDoubleBridgeFunctions: [RuntimeABIFunctionSpec] = [
@@ -405,9 +405,6 @@ extension StdlibSurfaceSpec {
 extension StdlibSurfaceSpec {
     static let listHOFMembers: [StdlibSurfaceSpec] = [
         list("forEach", 1, "kk_list_forEach", returnStrategy: .unit, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .unit)),
-        list("firstNotNullOf", 1, "__kk_iterable_firstNotNullOf", returnStrategy: .any, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .nullableAny)),
-        list("firstNotNullOfOrNull", 1, "__kk_iterable_firstNotNullOfOrNull", returnStrategy: .nullableAny, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .nullableAny)),
-        list("maxOfOrNull", 1, "kk_list_maxOfOrNull", returnStrategy: .nullableAny, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .any)),
     ]
 }
 
@@ -439,10 +436,6 @@ extension StdlibSurfaceSpec {
         sequence("indexOfLast", 1, "kk_sequence_indexOfLast", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("indexOfFirst", 1, "kk_sequence_indexOfFirst", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("min", 0, "kk_sequence_min", returnStrategy: .any, lambdaExpectation: .none),
-        sequence("onEachIndexed", 1, "kk_sequence_onEachIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .unit)),
-        sequence("mapIndexed", 1, "kk_sequence_mapIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .any)),
-        sequence("mapIndexedNotNull", 1, "kk_sequence_mapIndexedNotNull", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .nullableAny)),
-        sequence("filterIndexed", 1, "kk_sequence_filterIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("filterNotNull", 0, "kk_sequence_filterNotNull", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("requireNoNulls", 0, "kk_sequence_requireNoNulls", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("minus", 1, "kk_sequence_minus", returnStrategy: .sequence, lambdaExpectation: .none),

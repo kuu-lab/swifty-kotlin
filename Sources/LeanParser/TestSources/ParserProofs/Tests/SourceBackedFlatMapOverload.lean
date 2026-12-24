@@ -1,4 +1,5 @@
 import ParserProofs.SemaReceiverExtension
+import ParserProofs.Runtime.SemaReceiverExtensionRuntime
 
 set_option warningAsError true
 
@@ -53,3 +54,21 @@ example : selectSourceBackedFlatMapOverload true [] = none := by
   rfl
 
 end ParserProofs.Tests.SourceBackedFlatMapOverload
+
+namespace ParserProofs.Tests.SourceBackedFlatMapTypedWire
+
+open ParserProofs.Runtime.SourceBackedFlatMapOverloadTyped
+
+#guard !(run ⟨#[1, 0]⟩).valid
+#guard !(run ⟨#[2, 0, 0]⟩).valid
+#guard !(run ⟨#[0, 0, 0]⟩).valid
+#guard !(run ⟨#[0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1]⟩).valid
+#guard !(run ⟨#[1, 2, 0]⟩).valid
+#guard !(run ⟨#[1, 1, 1]⟩).valid
+#guard (run ⟨#[1, 0, 0]⟩).valid
+#guard (run ⟨#[1, 0, 0]⟩).selected == UInt64.ofNat 18446744073709551615
+#guard (run ⟨#[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]⟩).selected == 0
+#guard (run ⟨#[1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1]⟩).valid
+#guard (run ⟨#[1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1]⟩).selected == UInt64.ofNat 18446744073709551615
+
+end ParserProofs.Tests.SourceBackedFlatMapTypedWire
