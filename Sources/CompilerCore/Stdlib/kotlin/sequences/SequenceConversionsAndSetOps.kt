@@ -211,6 +211,20 @@ public fun <T> Sequence<T>.elementAtOrNull(index: Int): T? {
     return null
 }
 
+public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int {
+    val iterator = this.iterator()
+    var lastIndex = -1
+    var index = 0
+    while (iterator.hasNext()) {
+        val item = iterator.next()
+        checkIndexOverflow(index)
+        if (element == item) lastIndex = index
+        index += 1
+    }
+    return lastIndex
+}
+
+
 // KSP-1355: The accumulator may widen to a supertype of the element type
 // (`<S, T : S>`), matching the Iterable declarations.
 public inline fun <S, T : S> Sequence<T>.reduce(operation: (acc: S, T) -> S): S {
@@ -303,16 +317,6 @@ public fun <T> Sequence<T>.toSortedSet(comparator: Comparator<in T>): java.util.
     val result = java.util.TreeSet<T>(comparator)
     for (element in this) result.add(element)
     return result
-}
-
-public fun <T, R> Sequence<Pair<T, R>>.unzip(): Pair<List<T>, List<R>> {
-    val list1 = mutableListOf<T>()
-    val list2 = mutableListOf<R>()
-    for (pair in this) {
-        list1.add(pair.first)
-        list2.add(pair.second)
-    }
-    return Pair(list1.toList(), list2.toList())
 }
 
 public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
@@ -634,15 +638,25 @@ public fun <T> Sequence<T>.constrainOnce(): Sequence<T> {
     }
 }
 
-// KSP-1356: migrated off the SyntheticSequenceResidualStubs registration
-// (HeaderHelpers+SyntheticSequenceResidualStubs.swift) onto bundled Kotlin
-// source. Mirrors the upstream formula (toMutableList().shuffled(random).asSequence())
-// so the result is a fixed one-time shuffle, not a per-iterator reshuffle.
-@KsSymbolName("kk_sequence_shuffled")
+// A stateful but lazy sequence: buffer on the first traversal, then choose
+// one element at a time. Each iterator owns a new buffer, and the supplied
+// random instance is shared just as in Kotlin's ordinary Sequence API.
 public fun <T> Sequence<T>.shuffled(): Sequence<T> = shuffled(Random.Default)
 
-@KsSymbolName("kk_sequence_shuffled_random")
-public fun <T> Sequence<T>.shuffled(random: Random): Sequence<T> = toMutableList().shuffled(random).asSequence()
+public fun <T> Sequence<T>.shuffled(random: Random): Sequence<T> = sequence {
+    val buffer = this@shuffled.toMutableList()
+    while (buffer.isNotEmpty()) {
+        val index = if (random === Random.Default) Random.Default.nextInt(buffer.size) else random.nextInt(buffer.size)
+        val last = buffer.removeAt(buffer.size - 1)
+        if (index < buffer.size) {
+            val selected = buffer[index]
+            buffer[index] = last
+            yield(selected)
+        } else {
+            yield(last)
+        }
+    }
+}
 
 public fun <T> Sequence<T>?.orEmpty(): Sequence<T> = this ?: emptySequence()
 

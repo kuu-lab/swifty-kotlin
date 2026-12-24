@@ -421,8 +421,37 @@ private fun caseMathScalb() {
     }
 }
 
+private fun printFloatFma(a: Float, b: Float, c: Float) {
+    println(java.lang.Math.fma(a, b, c).toBits())
+}
+private fun caseFloatFma() {
+    println("[floating_fma_float]")
+    // Exact product at a Float midpoint; the tiny addend decides the rounding.
+    val midpoint = Float.fromBits(0x3F80_0800)
+    printFloatFma(midpoint, midpoint, Float.MIN_VALUE)
+    printFloatFma(midpoint, midpoint, -Float.MIN_VALUE)
+    printFloatFma(-midpoint, midpoint, Float.MIN_VALUE)
+    printFloatFma(-midpoint, midpoint, -Float.MIN_VALUE)
+    printFloatFma(midpoint, midpoint, 0.0f)
+    printFloatFma(Float.MAX_VALUE, 2.0f, -Float.MAX_VALUE)
+    printFloatFma(-Float.MAX_VALUE, 2.0f, Float.MAX_VALUE)
+    printFloatFma(Float.MIN_VALUE, 0.5f, 0.0f)
+    printFloatFma(Float.MIN_VALUE, 0.5f, Float.MIN_VALUE)
+    printFloatFma(-Float.MIN_VALUE, 0.5f, -0.0f)
+    printFloatFma(Float.fromBits(0x0080_0000), 0.5f, Float.MIN_VALUE)
+    printFloatFma(Float.fromBits(0x007F_FFFF), 1.0f, Float.MIN_VALUE)
+    for (a in floatArrayOf(0.0f, -0.0f, 1.0f, -1.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(0.0f, -0.0f, 1.0f, -1.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+            for (c in floatArrayOf(0.0f, -0.0f, 1.0f, -1.0f, Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+                printFloatFma(a, b, c)
+            }
+        }
+    }
+}
+
 fun main() {
     caseBooleanNotABI()
+    caseFloatFma()
     caseMathScalb()
     caseFloatingUlp()
     caseFloatAdjacentValues()
