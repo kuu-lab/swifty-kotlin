@@ -1,4 +1,8 @@
 package kotlin.sequences
+
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
+
 public fun <T, R> Sequence<T>.runningFold(initial: R, operation: (R, T) -> R): Sequence<R> = null!!
 fun <T> emptySequence(): Sequence<T> = null!!
 fun <T> sequenceOf(element: T): Sequence<T> = null!!
@@ -13,7 +17,6 @@ fun <T, R: Any> Sequence<T>.mapIndexedNotNull(transform: (Int, T) -> R?): Sequen
 fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> = null!!
 fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequence<T> = null!!
-fun <T: Any> Sequence<T?>.filterNotNull(): Sequence<T> = null!!
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 fun <T, R> Sequence<T>.flatMap(transform: (T) -> Sequence<R>): Sequence<R> = null!!
@@ -30,9 +33,12 @@ fun <T: Comparable<T>> Sequence<T>.sorted(): Sequence<T> = null!!
 fun <T: Comparable<T>> Sequence<T>.sortedDescending(): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedBy(crossinline selector: (T) -> R?): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedByDescending(crossinline selector: (T) -> R?): Sequence<T> = null!!
-fun <T> Sequence<T>.elementAt(index: Int): T = null!!
-fun <T> Sequence<T>.elementAtOrNull(index: Int): T? = null
-operator fun <T> Sequence<T>.contains(element: T): Boolean = false
+fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
+    return null!!
+}
+fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int = 0
+fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int = 0
 fun Sequence<Double>.minOrNull(): Double? = null
 fun Sequence<Float>.minOrNull(): Float? = null
 fun Sequence<Double>.maxOrNull(): Double? = null
