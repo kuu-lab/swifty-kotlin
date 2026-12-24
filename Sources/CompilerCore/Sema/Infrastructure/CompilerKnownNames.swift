@@ -1736,7 +1736,6 @@ package struct KnownCompilerNames {
             "sum",
             "average",
             "reversed",
-            "asReversed",
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
