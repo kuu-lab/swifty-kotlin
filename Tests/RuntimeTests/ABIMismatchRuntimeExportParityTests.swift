@@ -187,6 +187,34 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testArrayBackedListViewFactoriesHaveNoThrownResultChannel() throws {
+        let names = [
+            "__kk_array_asList", "__kk_intArray_asList", "__kk_longArray_asList",
+            "__kk_shortArray_asList", "__kk_byteArray_asList", "__kk_charArray_asList",
+            "__kk_booleanArray_asList", "__kk_uLongArray_asList",
+        ]
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in names {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        // Checked element reads and writes must still propagate Kotlin errors.
+        for name in ["kk_array_new_checked", "kk_array_get", "kk_array_set", "__kk_list_get"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            let specHasThrownResult = spec.parameters.contains(where: \.isThrownResult)
+            #expect(specHasThrownResult)
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        }
+    }
+
+    @Test
     func testSpecOnlyRuntimeABINamesAreExplicitlyAllowed() throws {
         let exportedNames = Set(try runtimeExportedABIs().map { $0.name })
         let specNames = Set(RuntimeABISpec.allFunctions.map { $0.name })
