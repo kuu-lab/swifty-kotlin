@@ -53,6 +53,36 @@ struct AtomicLongArrayArithmeticOwnershipTests {
         }
     }
 
+    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact], ["kotlin.concurrent", "kotlin.concurrent.atomics"])
+    func primitiveArrayIncrementExtensionsHaveOrdinaryOwners(mode: NativeStdlibOwnershipMode, package: String) throws {
+        let ctx = try mode.context(for: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, kotlin.ExperimentalStdlibApi::class)
+            import \(package).*
+            fun intOps(a: AtomicIntArray): Int =
+                a.fetchAndIncrementAt(0) + a.fetchAndDecrementAt(0) +
+                a.incrementAndFetchAt(0) + a.decrementAndFetchAt(0)
+            fun longOps(a: AtomicLongArray): Long =
+                a.fetchAndIncrementAt(0) + a.fetchAndDecrementAt(0) +
+                a.incrementAndFetchAt(0) + a.decrementAndFetchAt(0)
+            """)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let packageFQName = package.split(separator: ".").map { ctx.interner.intern(String($0)) }
+        for name in ["fetchAndIncrementAt", "fetchAndDecrementAt", "incrementAndFetchAt", "decrementAndFetchAt"] {
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            var results: Set<TypeID> = []
+            for call in calls {
+                let id = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                #expect(sema.symbols.symbol(id)?.fqName == packageFQName + [ctx.interner.intern(name)])
+                #expect(mode.matchesOrigin(of: id, in: ctx))
+                results.insert(try #require(sema.symbols.functionSignature(for: id)?.returnType))
+            }
+            #expect(results == [sema.types.intType, sema.types.longType])
+        }
+    }
+
     @Test(arguments: ["kotlin.concurrent", "kotlin.concurrent.atomics"], ["AtomicIntArray", "AtomicLongArray"])
     func nativeNoStdlibDoesNotFabricateUnexportedArithmetic(package: String, name: String) throws {
         let ctx = try semaContext(from: """
@@ -62,11 +92,15 @@ struct AtomicLongArrayArithmeticOwnershipTests {
             fun unavailable(a: \(name)) {
                 a.fetchAndAddAt(0, \(name == "AtomicLongArray" ? "1L" : "1"))
                 a.addAndFetchAt(0, \(name == "AtomicLongArray" ? "1L" : "1"))
+                a.fetchAndIncrementAt(0)
+                a.fetchAndDecrementAt(0)
+                a.incrementAndFetchAt(0)
+                a.decrementAndFetchAt(0)
             }
             """, expecting: [.error(atLeast: true)], includeStdlib: false)
         let sema = try #require(ctx.sema)
         #expect(sema.symbols.lookupNominal(fqName: (package.split(separator: ".").map(String.init) + [name]).map(ctx.interner.intern)) != nil)
-        for member in ["fetchAndAddAt", "addAndFetchAt"] {
+        for member in ["fetchAndAddAt", "addAndFetchAt", "fetchAndIncrementAt", "fetchAndDecrementAt", "incrementAndFetchAt", "decrementAndFetchAt"] {
             let fqName = (package.split(separator: ".").map(String.init) + [name, member]).map(ctx.interner.intern)
             #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
         }

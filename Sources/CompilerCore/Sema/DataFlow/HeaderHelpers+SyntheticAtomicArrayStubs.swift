@@ -11,11 +11,6 @@ extension DataFlowSemaPhase {
         includeArithmetic: Bool,
         isJVMTarget: Bool,
         includeIndexOperators: Bool = true,
-        includeIncrementAndGetAlias: Bool = false,
-        includeGetAndIncrementAlias: Bool = false,
-        includeGetAndDecrementAlias: Bool = false,
-        includeGetAndSetAlias: Bool = false,
-        includeDecrementAndGetAlias: Bool = false,
         symbols: SymbolTable,
         interner: StringInterner,
         types: TypeSystem
@@ -116,18 +111,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        if includeGetAndSetAlias {
-            registerAtomicMember(
-                ownerSymbol: symbol,
-                ownerType: ownerType,
-                name: "getAndSet",
-                externalLinkName: "\(prefix)_exchangeAt",
-                returnType: valueType,
-                parameters: [(name: "index", type: types.intType), (name: "newValue", type: valueType)],
-                symbols: symbols,
-                interner: interner
-            )
-        }
         registerAtomicMember(
                 ownerSymbol: symbol,
                 ownerType: ownerType,
@@ -157,82 +140,30 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        if includeArithmetic {
+        if includeArithmetic && isJVMTarget {
             // The JVM keeps nominal JDK method-plan entries without Native
             // stdlib injection. The Native/Wasm spelling is not an export;
             // ordinary Kotlin declarations own these operations.
-            if isJVMTarget {
-                registerAtomicMember(
-                    ownerSymbol: symbol,
-                    ownerType: ownerType,
-                    name: "fetchAndAddAt",
-                    externalLinkName: "\(prefix)_fetchAndAddAt",
-                    returnType: valueType,
-                    parameters: [(name: "index", type: types.intType), (name: "delta", type: valueType)],
-                    symbols: symbols,
-                    interner: interner
-                )
-            }
-            if includeIncrementAndGetAlias {
-                registerAtomicMember(
-                    ownerSymbol: symbol,
-                    ownerType: ownerType,
-                    name: "incrementAndGet",
-                    externalLinkName: "\(prefix)_incrementAndFetchAt",
-                    returnType: valueType,
-                    parameters: [(name: "index", type: types.intType)],
-                    symbols: symbols,
-                    interner: interner
-                )
-            }
-            if includeGetAndIncrementAlias {
-                registerAtomicMember(
-                    ownerSymbol: symbol,
-                    ownerType: ownerType,
-                    name: "getAndIncrement",
-                    externalLinkName: "\(prefix)_fetchAndIncrementAt",
-                    returnType: valueType,
-                    parameters: [(name: "index", type: types.intType)],
-                    symbols: symbols,
-                    interner: interner
-                )
-            }
-            if includeGetAndDecrementAlias {
-                registerAtomicMember(
-                    ownerSymbol: symbol,
-                    ownerType: ownerType,
-                    name: "getAndDecrement",
-                    externalLinkName: "\(prefix)_fetchAndDecrementAt",
-                    returnType: valueType,
-                    parameters: [(name: "index", type: types.intType)],
-                    symbols: symbols,
-                    interner: interner
-                )
-            }
-            if includeDecrementAndGetAlias {
-                registerAtomicMember(
-                    ownerSymbol: symbol,
-                    ownerType: ownerType,
-                    name: "decrementAndGet",
-                    externalLinkName: "\(prefix)_decrementAndFetchAt",
-                    returnType: valueType,
-                    parameters: [(name: "index", type: types.intType)],
-                    symbols: symbols,
-                    interner: interner
-                )
-            }
-            if isJVMTarget {
-                registerAtomicMember(
-                    ownerSymbol: symbol,
-                    ownerType: ownerType,
-                    name: "addAndFetchAt",
-                    externalLinkName: "\(prefix)_addAndFetchAt",
-                    returnType: valueType,
-                    parameters: [(name: "index", type: types.intType), (name: "delta", type: valueType)],
-                    symbols: symbols,
-                    interner: interner
-                )
-            }
+            registerAtomicMember(
+                ownerSymbol: symbol,
+                ownerType: ownerType,
+                name: "fetchAndAddAt",
+                externalLinkName: "\(prefix)_fetchAndAddAt",
+                returnType: valueType,
+                parameters: [(name: "index", type: types.intType), (name: "delta", type: valueType)],
+                symbols: symbols,
+                interner: interner
+            )
+            registerAtomicMember(
+                ownerSymbol: symbol,
+                ownerType: ownerType,
+                name: "addAndFetchAt",
+                externalLinkName: "\(prefix)_addAndFetchAt",
+                returnType: valueType,
+                parameters: [(name: "index", type: types.intType), (name: "delta", type: valueType)],
+                symbols: symbols,
+                interner: interner
+            )
             registerAtomicMember(
                 ownerSymbol: symbol,
                 ownerType: ownerType,
