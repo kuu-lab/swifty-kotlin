@@ -7,6 +7,8 @@ import kotlin.text.lastIndex
 import kotlin.text.lastIndex as textLastIndex
 import kotlin.text.compareTo
 import kotlin.text.compareTo as compareText
+import kotlin.text.lowercase
+import kotlin.text.lowercase as rootLowercase
 
 private fun caseStringComparisonThroughAlias() {
     println("É".compareText("é", ignoreCase = true))
@@ -15,8 +17,6 @@ private fun caseStringComparisonThroughAlias() {
     println("a".compareTo("b"))
     println("a" < "b")
 }
-import kotlin.text.lowercase
-import kotlin.text.lowercase as rootLowercase
 
 private var m18TextOfficialOutput = ""
 private fun observeM18TextOfficial(value: Any?) {
