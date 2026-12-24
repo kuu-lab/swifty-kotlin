@@ -39,6 +39,7 @@ public interface Set<out E> : Collection<E> {
     @KsSymbolName("__kk_set_contains")
     public override operator fun contains(element: @UnsafeVariance E): Boolean
 
-    @KsSymbolName("kk_list_iterator")
+    // Set-typed calls must preserve source overrides and their exception channel.
+    @KsSymbolName("__kk_set_iterator_checked")
     public override fun iterator(): Iterator<E>
 }

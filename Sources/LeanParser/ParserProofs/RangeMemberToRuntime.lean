@@ -76,7 +76,7 @@ private def allowsResultFallback (member : String) (arity : Nat) : Bool :=
   match member with
   | "count" | "start" | "end" | "endInclusive" | "endExclusive"
   | "toList" | "reversed" | "sum" | "sorted" => arity == 0
-  | "random" | "randomOrNull" | "step" | "first" | "last" | "firstOrNull" | "lastOrNull" => arity ≤ 1
+  | "step" | "first" | "last" | "firstOrNull" | "lastOrNull" => arity ≤ 1
   | "forEach" | "map" | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot"
   | "reduce" | "reduceIndexed" | "find" | "findLast" | "any" | "all" | "none"
   | "take" | "drop" | "chunked" => arity == 1

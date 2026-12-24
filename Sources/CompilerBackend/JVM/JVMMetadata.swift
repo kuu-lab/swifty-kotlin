@@ -48,6 +48,21 @@ enum JVMMetadata {
         }
     }
 
+    static let filePackageAnnotation = "Lkotlin/jvm/JvmPackageName;"
+
+    private static func physicalPackage(_ name: String) -> String {
+        name.split(separator: "/").dropLast().joined(separator: ".")
+    }
+
+    private static func sourcePackage(_ name: String, annotations: [JVMAnnotation]) -> String {
+        if let annotation = annotations.first(where: { $0.descriptor == filePackageAnnotation }),
+           let (_, value) = annotation.values.first(where: { $0.0 == "kotlinSourcePackage" }),
+           case let .constant(.string(package)) = value {
+            return package
+        }
+        return physicalPackage(name)
+    }
+
     static func annotation(_ program: JVMProgram, type declaration: JVMClass? = nil, pool: JVMConstantPool) throws -> Data {
         func metadataName(_ name: String) -> String { name.replacingOccurrences(of: "$", with: ".") }
         var strings: [String] = []
@@ -206,6 +221,10 @@ enum JVMMetadata {
             let flags = try requireFlags(LeanJVMMetadataFlags.property(property, getter: getter, hasSetter: setter != nil))
             proto.int(11, flags.flags)
             proto.int(2, index(property.name)); proto.data(3, property.kotlinType.map(sourceType) ?? type(property.type))
+            // Accessors carry the property's own type parameters, excluding owner parameters.
+            for parameter in (getter ?? setter)?.typeParameters ?? [] {
+                proto.data(4, typeParameter(parameter))
+            }
             if let receiver = property.kotlinReceiver { proto.data(5, sourceType(receiver)) }
             if !property.modifiers.contains(.const), let getter {
                 proto.int(7, try requireFlags(LeanJVMMetadataFlags.method(getter,
@@ -365,18 +384,35 @@ enum JVMMetadata {
         try array("d1", chunks); try array("d2", strings)
         // pn is optional, but explicit package names also describe root facades.
         bytes.u2(try pool.utf8("pn")); bytes.u1(115)
-        bytes.u2(try pool.utf8((declaration?.name ?? program.internalClassName).split(separator: "/").dropLast().joined(separator: ".")))
+        let name = declaration?.name ?? program.internalClassName
+        let source = declaration == nil ? sourcePackage(name, annotations: program.annotations) : physicalPackage(name)
+        bytes.u2(try pool.utf8(source))
         return bytes.data
     }
     static func module(_ program: JVMProgram) -> Data {
-        let facades = [program.internalClassName] + program.classes.filter(\.isFileFacade).map(\.name)
-        let packages = Dictionary(grouping: facades) { $0.split(separator: "/").dropLast().joined(separator: ".") }
+        let facades = [(program.internalClassName, program.annotations)]
+            + program.classes.filter(\.isFileFacade).map { ($0.name, $0.annotations) }
+        let parts = facades.map { name, annotations in
+            (name: name, source: sourcePackage(name, annotations: annotations), physical: physicalPackage(name))
+        }
+        let packages = Dictionary(grouping: parts, by: \.source)
+        let physicalPackages = Set(parts.filter { $0.source != $0.physical }.map(\.physical)).sorted()
+        let physicalIDs = Dictionary(uniqueKeysWithValues: physicalPackages.enumerated().map { ($0.element, $0.offset) })
         var module = Proto()
         for name in packages.keys.sorted() {
             var package = Proto(); package.string(1, name)
-            for facade in packages[name]!.sorted() { package.string(2, String(facade.split(separator: "/").last!)) }
+            for part in packages[name]!.sorted(by: { $0.name < $1.name }) {
+                let shortName = String(part.name.split(separator: "/").last!)
+                if part.source == part.physical {
+                    package.string(2, shortName)
+                } else {
+                    package.string(5, shortName)
+                    package.int(6, physicalIDs[part.physical]!)
+                }
+            }
             module.data(1, package.bytes)
         }
+        for name in physicalPackages { module.string(3, name) }
         var bytes = JVMBytes()
         for value: UInt32 in [3, 2, 0, 0, 0] { bytes.u4(value) }
         bytes.data.append(module.bytes); return bytes.data

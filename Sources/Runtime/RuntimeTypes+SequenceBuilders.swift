@@ -31,17 +31,34 @@ enum SequenceStepKind {
     case shuffledStep(randomRaw: Int?)
     case lazyBuilder(coroutine: RuntimeSequenceCoroutine)
     case pullSource(produce: () -> Int?)
+    case delegatedSource(raw: Int)
     case concatSource(lhsRaw: Int, rhsRaw: Int)
     case minusSource(sourceRaw: Int, element: Int)
 }
 
 final class RuntimeSequenceConstrainOnceState {
-    var consumed = false
+    private let lock = NSLock()
+    private var consumed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !consumed else { return false }
+        consumed = true
+        return true
+    }
 }
 
 final class RuntimeSequenceBox {
     var steps: [SequenceStepKind]
     let constrainOnceState: RuntimeSequenceConstrainOnceState?
+
+    var delegatedSourceReferences: [Int] {
+        steps.compactMap { step in
+            if case let .delegatedSource(raw) = step { return raw }
+            return nil
+        }
+    }
 
     init(steps: [SequenceStepKind], constrainOnceState: RuntimeSequenceConstrainOnceState? = nil) {
         self.steps = steps

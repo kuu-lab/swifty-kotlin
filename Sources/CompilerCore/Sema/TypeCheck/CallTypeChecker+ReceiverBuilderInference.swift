@@ -295,7 +295,8 @@ extension CallTypeChecker {
         else { return nil }
         let candidates = candidateOverride ?? ctx.filterByVisibility(ctx.cachedScopeLookup(calleeName)).visible
         if candidateOverride == nil {
-            let importCandidates = explicitImportTopLevelFunctions(named: calleeName, ctx: ctx)
+            let importCandidates = explicitImportFunctionsWithoutReceiver(named: calleeName, ctx: ctx)
+                .filter { ctx.cachedSymbol($0)?.flags.contains(.localFunction) == false }
             guard importCandidates.allSatisfy({ candidates.contains($0) }) else { return nil }
         }
         let placeholderArguments = args.map {
@@ -854,29 +855,5 @@ extension CallTypeChecker {
             return constraints
         }
         return viable.count == 1 ? viable.first : nil
-    }
-
-    private func explicitImportTopLevelFunctions(
-        named name: InternedString,
-        ctx: TypeInferenceContext
-    ) -> [SymbolID] {
-        guard let file = ctx.currentASTFile else { return [] }
-        var result: [SymbolID] = []
-        var seen = Set<SymbolID>()
-        for importDecl in file.imports where !importDecl.isWildcard {
-            guard (importDecl.alias ?? importDecl.path.last) == name else { continue }
-            for imported in ctx.sema.symbols.lookupAll(fqName: importDecl.path)
-            where seen.insert(imported).inserted {
-                guard let symbol = ctx.cachedSymbol(imported),
-                      symbol.kind == .function,
-                      !symbol.flags.contains(.localFunction),
-                      !ctx.isExpectDeclarationSupersededByActual(imported),
-                      let signature = ctx.sema.symbols.functionSignature(for: imported),
-                      signature.receiverType == nil
-                else { continue }
-                result.append(imported)
-            }
-        }
-        return result
     }
 }

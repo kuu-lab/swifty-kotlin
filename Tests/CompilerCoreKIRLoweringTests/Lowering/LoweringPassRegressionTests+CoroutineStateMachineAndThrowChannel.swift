@@ -82,19 +82,22 @@ extension LoweringPassRegressionTests {
         let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let functions = findAllKIRFunctions(in: try #require(ctx.kir))
-        let calls = functions.flatMap { function in
-            function.body.compactMap { instruction -> Bool? in
-                guard case let .call(_, _, _, _, canThrow, thrown?, _, _) = instruction,
-                      function.body.contains(where: {
-                          guard case let .jumpIfNotNull(value, _) = $0 else { return false }
-                          return value == thrown
-                      })
+        // This is an ABI contract for the checked iterator probe, not for
+        // every call that shares the enclosing catch block's throw channel.
+        let checkedYieldAll = ctx.interner.intern("__kk_sequence_builder_yieldAll_checked")
+        let checkedCalls = functions.flatMap { function in
+            function.body.enumerated().compactMap { index, instruction -> Bool? in
+                guard case let .call(_, callee, _, result, canThrow, thrown, _, _) = instruction,
+                      callee == checkedYieldAll
                 else { return nil }
-                return canThrow
+                guard canThrow, let thrown, result != thrown else { return false }
+                return function.body.dropFirst(index + 1).contains {
+                    guard case let .jumpIfNotNull(value, _) = $0 else { return false }
+                    return value == thrown
+                }
             }
         }
-        #expect(!calls.isEmpty)
-        #expect(calls.allSatisfy { $0 })
+        #expect(checkedCalls == [true], "Expected exactly one checked yieldAll call branching on its own throw result")
     }
 
     @Test
@@ -219,8 +222,8 @@ extension LoweringPassRegressionTests {
     @Test
     func testCoroutineLoweringRewritesSuspendCoroutineIntrinsicToFunctionInvoke() throws {
         let source = """
-        import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
         import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
+        import kotlinx.coroutines.runBlocking
 
         suspend fun probe(): Int {
             return suspendCoroutineUninterceptedOrReturn { continuation ->
@@ -228,7 +231,7 @@ extension LoweringPassRegressionTests {
             }
         }
 
-        fun main(): Any? = runBlocking(probe)
+        fun main(): Int = runBlocking { probe() }
         """
 
         let ctx = try loweringContext(from: source, moduleName: "CoroutineIntrinsicRewrite", emit: .kirDump, includeStdlib: true)

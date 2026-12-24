@@ -5,6 +5,16 @@ import Testing
 
 extension MavenRepositoryCacheTests {
     @Test
+    func repositoryDecisionTransportPreservesUnusualSuffixes() {
+        #expect(LeanParser.mavenRepositoryCache(hasArtifact: true, hasMarker: true, offline: true) == .returnCached)
+        for bytes: [UInt8] in [[], [0xff], Array(".module".utf8) + [0], Array("モジュール".utf8)] {
+            #expect(LeanParser.mavenRepositorySearch(found: false, hasNext: false, suffix: bytes) == .returnMissing)
+            #expect(LeanParser.mavenRepositorySearch(found: true, hasNext: false, suffix: bytes) == .storeArtifact)
+        }
+        #expect(LeanParser.mavenRepositorySearch(found: false, hasNext: false, suffix: Array(".module".utf8)) == .markMissing)
+    }
+
+    @Test
     func repositoryMissFallsThroughAndCachedMetadataWinsOverItsMarkerOffline() throws {
         try withRepositories { first, second, cache in
             let coordinate = try #require(MavenCoordinate(parsing: "example:library:1"))

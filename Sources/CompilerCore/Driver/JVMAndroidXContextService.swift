@@ -20,7 +20,7 @@ enum JVMAndroidXContextService {
 
 extension JVMClasspathIndex {
     var contextServiceMethod: JVMForeignMethod? {
-        let facade = classes[JVMAndroidXContextService.facade]
+        guard let facade = classes[JVMAndroidXContextService.facade], facade.hasKotlinMetadata else { return nil }
         let compat = classes[JVMAndroidXContextService.compat]
         let plan = LeanAndroidXContextServicePlanner.classpathPlan(
             facade: facade,
@@ -28,9 +28,8 @@ extension JVMClasspathIndex {
             compat: compat
         )
         guard plan.compatible,
-              let facadeMethods = facade?.methods,
               let compatMethods = compat?.methods,
-              plan.entryIndex.map({ facadeMethods.indices.contains($0) }) == true,
+              plan.entryIndex.map({ facade.methods.indices.contains($0) }) == true,
               let methodIndex = plan.methodIndex,
               compatMethods.indices.contains(methodIndex)
         else { return nil }

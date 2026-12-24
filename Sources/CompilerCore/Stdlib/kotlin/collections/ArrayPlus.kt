@@ -33,6 +33,62 @@ public operator fun <T> Array<T>.plus(elements: Collection<T>): Array<T> {
 
 public fun <T> Array<T>.plusElement(element: T): Array<T> = this.plus(element)
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun UByteArray.plus(elements: UByteArray): UByteArray {
+    val originalSize = size
+    val result = copyOf(originalSize + elements.size)
+    var index = 0
+    while (index < elements.size) {
+        result[originalSize + index] = elements[index]
+        index++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun UShortArray.plus(elements: UShortArray): UShortArray {
+    val originalSize = size
+    val result = copyOf(originalSize + elements.size)
+    var index = 0
+    while (index < elements.size) {
+        result[originalSize + index] = elements[index]
+        index++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun UIntArray.plus(elements: UIntArray): UIntArray {
+    val originalSize = size
+    val result = copyOf(originalSize + elements.size)
+    var index = 0
+    while (index < elements.size) {
+        result[originalSize + index] = elements[index]
+        index++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun ULongArray.plus(elements: ULongArray): ULongArray {
+    val originalSize = size
+    val result = copyOf(originalSize + elements.size)
+    var index = 0
+    while (index < elements.size) {
+        result[originalSize + index] = elements[index]
+        index++
+    }
+    return result
+}
+
 public operator fun IntArray.plus(element: Int): IntArray {
     val result = this.copyOf(this.size + 1)
     result[this.size] = element
@@ -85,6 +141,62 @@ public operator fun ByteArray.plus(elements: Collection<Byte>): ByteArray {
     for (element in elements) {
         result[i] = element
         i++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public operator fun UByteArray.plus(elements: Collection<UByte>): UByteArray {
+    var index = size
+    val result = copyOf(size + elements.size)
+    val input: Iterable<UByte> = elements
+    val iterator = input.iterator()
+    while (iterator.hasNext()) {
+        result[index] = iterator.next()
+        index++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public operator fun UShortArray.plus(elements: Collection<UShort>): UShortArray {
+    var index = size
+    val result = copyOf(size + elements.size)
+    val input: Iterable<UShort> = elements
+    val iterator = input.iterator()
+    while (iterator.hasNext()) {
+        result[index] = iterator.next()
+        index++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public operator fun UIntArray.plus(elements: Collection<UInt>): UIntArray {
+    var index = size
+    val result = copyOf(size + elements.size)
+    val input: Iterable<UInt> = elements
+    val iterator = input.iterator()
+    while (iterator.hasNext()) {
+        result[index] = iterator.next()
+        index++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public operator fun ULongArray.plus(elements: Collection<ULong>): ULongArray {
+    var index = size
+    val result = copyOf(size + elements.size)
+    val input: Iterable<ULong> = elements
+    val iterator = input.iterator()
+    while (iterator.hasNext()) {
+        result[index] = iterator.next()
+        index++
     }
     return result
 }
@@ -254,5 +366,45 @@ public operator fun BooleanArray.plus(elements: Collection<Boolean>): BooleanArr
         result[i] = element
         i++
     }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun UByteArray.plus(element: UByte): UByteArray {
+    val originalSize = size
+    val result = copyOf(originalSize + 1)
+    result[originalSize] = element
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun UShortArray.plus(element: UShort): UShortArray {
+    val originalSize = size
+    val result = copyOf(originalSize + 1)
+    result[originalSize] = element
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun UIntArray.plus(element: UInt): UIntArray {
+    val originalSize = size
+    val result = copyOf(originalSize + 1)
+    result[originalSize] = element
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline operator fun ULongArray.plus(element: ULong): ULongArray {
+    val originalSize = size
+    val result = copyOf(originalSize + 1)
+    result[originalSize] = element
     return result
 }

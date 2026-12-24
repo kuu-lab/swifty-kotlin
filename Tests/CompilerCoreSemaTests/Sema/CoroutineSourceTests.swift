@@ -1,10 +1,24 @@
 @testable import CompilerCore
+import Foundation
 import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct CoroutineScopeSourceMigrationTests {
+    @Test
+    func delayRequiresAVisibleDeclaration() throws {
+        let ctx = try semaContext(
+            from: #"suspend fun unresolved() { delay("text") }"#,
+            expecting: [.error("KSWIFTK-SEMA-0023", containing: "delay")],
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlinx", "coroutines", "ensureActive"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+    }
+
     @Test
     func unrelatedImportDoesNotHideCoroutineSuspendBuilders() throws {
         TestStdlibCache.shared.prepare()
@@ -166,6 +180,8 @@ struct CoroutineScopeSourceMigrationTests {
         import kotlin.coroutines.EmptyCoroutineContext
         import kotlinx.coroutines.*
 
+        fun CoroutineScope.implicitEnsureActive() { ensureActive() }
+
         suspend fun probe() {
             val job: CompletableJob = Job()
             SupervisorJob(job)
@@ -193,6 +209,35 @@ struct CoroutineScopeSourceMigrationTests {
             #expect(sema.symbols.externalLinkName(for: symbol) == nil)
         }
 
+        let ensureActive = package + [ctx.interner.intern("ensureActive")]
+        let receiverFunctions = sema.symbols.lookupAll(fqName: ensureActive).filter {
+            sema.symbols.symbol($0)?.kind == .function
+        }
+        #expect(receiverFunctions.count == 3)
+        for function in receiverFunctions {
+            #expect(sema.symbols.isSourceBackedSymbol(function))
+            #expect(sema.symbols.functionSignature(for: function)?.receiverType != nil)
+        }
+        let ast = try #require(ctx.ast)
+        let implicitCall = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == ctx.interner.intern("ensureActive")
+        })
+        let callee = try #require(sema.bindings.callBinding(for: implicitCall)?.chosenCallee)
+        let scopeType = try #require(sema.symbols.lookupAll(fqName: package + [ctx.interner.intern("CoroutineScope")]).first {
+            sema.symbols.symbol($0)?.kind == .interface
+        })
+        let receiver = try #require(sema.symbols.functionSignature(for: callee)?.receiverType)
+        guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
+            Issue.record("implicit ensureActive must use a source scope receiver")
+            return
+        }
+        #expect(receiverClass.classSymbol == scopeType)
+        #expect(sema.symbols.isSourceBackedSymbol(callee))
+        #expect(sema.symbols.externalLinkName(for: callee) == nil)
+
         let activeProperties = sema.symbols.lookupAll(fqName: package + [ctx.interner.intern("isActive")]).filter {
             sema.symbols.extensionPropertyReceiverType(for: $0) != nil
         }
@@ -203,6 +248,65 @@ struct CoroutineScopeSourceMigrationTests {
             #expect(sema.symbols.extensionPropertyGetterAccessor(for: property) != nil)
             #expect(sema.symbols.externalLinkName(for: property) == nil)
         }
+    }
+
+    @Test
+    func ambientEnsureActiveSourceBridgePreservesThrowChannel() throws {
+        let ctx = makeContextFromSource("""
+        package kotlinx.coroutines.flow
+        import kotlinx.coroutines.__kkEnsureActive
+
+        @Suppress("KSWIFTK-SEMA-0044")
+        suspend fun probe(): Int = try {
+            __kkEnsureActive()
+            1
+        } catch (failure: Throwable) {
+            2
+        }
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let scope = try #require(sources.first { $0.path == "__bundled_kotlinx/coroutines/CoroutineScope.kt" })
+        let text = String(decoding: scope.contents, as: UTF8.self)
+        let bridgeText = """
+        @KsSymbolName("kk_ensure_active")
+        internal external fun __kkEnsureActive()
+        """
+        let range = try #require(text.range(of: bridgeText))
+        // Use the exact source declaration slice with its package/import, not
+        // a redeclaration of the rest of CoroutineScope's dependency graph.
+        let slice = "package kotlinx.coroutines\nimport kotlin.internal.KsSymbolName\n" + String(text[range])
+        _ = ctx.sourceManager.addFile(path: scope.path, contents: Data(slice.utf8), origin: .bundledStdlib)
+        let annotations = try #require(sources.first { $0.path == "__bundled_kotlin/internal/Annotations.kt" })
+        _ = ctx.sourceManager.addFile(path: annotations.path, contents: annotations.contents, origin: .bundledStdlib)
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let bridge = try #require(ctx.symbol("kotlinx.coroutines.__kkEnsureActive"))
+        #expect(sema.symbols.isSourceBackedSymbol(bridge))
+        #expect(sema.symbols.symbol(bridge)?.visibility == .internal)
+        #expect(sema.symbols.externalLinkName(for: bridge) == "kk_ensure_active")
+        #expect(sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "ensureActive"].map(ctx.interner.intern)).isEmpty)
+
+        let module = try #require(ctx.kir)
+        var calls = 0
+        for declaration in module.arena.declarations {
+            guard case let .function(function) = declaration else { continue }
+            for instruction in function.body {
+                guard case let .call(symbol, callee, arguments, _, canThrow, thrownResult, _, _) = instruction,
+                      ctx.interner.resolve(callee) == "kk_ensure_active"
+                else { continue }
+                #expect(symbol == bridge)
+                #expect(arguments.isEmpty)
+                #expect(canThrow)
+                let thrownSlot = try #require(thrownResult)
+                #expect(function.body.contains {
+                    if case let .jumpIfNotNull(value, _) = $0 { return value == thrownSlot }
+                    return false
+                })
+                calls += 1
+            }
+        }
+        #expect(calls == 1)
     }
 
     @Test
@@ -359,6 +463,20 @@ struct CoroutineNominalSourceTests {
 @Suite
 struct CoroutineNameSourceTests {
     @Test
+    func coroutineNameRequiresAVisibleDeclaration() throws {
+        let ctx = try semaContext(
+            from: "fun marker(): Int = 1",
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let name = ["kotlinx", "coroutines", "CoroutineName"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: name).isEmpty)
+        #expect(ctx.symbol("kotlin.coroutines.CoroutineContext") != nil)
+    }
+
+    @Test
     func indexedArgumentsUseCompanionTypesForUserDefinedKeys() throws {
         let ctx = try semaContext(from: """
         interface Key<E>
@@ -387,6 +505,7 @@ struct CoroutineNameSourceTests {
         fun name(element: CoroutineName): String = element.name
         fun elementKey(element: CoroutineName): CoroutineContext.Key<*> = element.key
         fun create(): CoroutineName = CoroutineName(name = "worker")
+        fun compose(left: CoroutineName, right: CoroutineContext): CoroutineContext = left + right
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -397,6 +516,10 @@ struct CoroutineNameSourceTests {
         #expect(nominals.count == 1)
         let nameSymbol = try #require(nominals.first)
         #expect(sema.symbols.isSourceBackedSymbol(nameSymbol))
+        #expect(sema.symbols.symbol(nameSymbol)?.declSite != nil)
+        #expect(sema.symbols.lookupAll(fqName: fqName).allSatisfy {
+            sema.symbols.symbol($0)?.kind != .function
+        })
         let elementSymbol = try #require(ctx.symbol("kotlin.coroutines.CoroutineContext.Element"))
         #expect(sema.symbols.directSupertypes(for: nameSymbol).contains(elementSymbol))
         #expect(sema.symbols.nominalLayout(for: elementSymbol)?.vtableSize == 3)

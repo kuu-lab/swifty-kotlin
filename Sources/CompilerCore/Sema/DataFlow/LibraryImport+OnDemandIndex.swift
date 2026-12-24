@@ -377,6 +377,37 @@ extension DataFlowSemaPhase {
             return indexes.sorted().compactMap { claim(index: $0) }
         }
 
+        /// Query the compact declaration records, not the merged KKMI overlap
+        /// index. The latter conflates extension, member and synthetic alias rows.
+        /// This does not register a symbol or load a signature/body.
+        func containsTopLevelFunctionExtension(
+            receiverOwnerFQName: [InternedString], name: InternedString, arity: Int
+        ) -> Bool {
+            let receiver = render(receiverOwnerFQName)
+            let shortName = interner.resolve(name)
+            return indexedFile.shortNameRange(matching: shortName).contains { position in
+                let index = indexedFile.entryIndex(sortedByShortNameAt: position)
+                guard !rejectedIndices.contains(index),
+                      let record = indexedFile.entries[index].compactRecord,
+                      record.kind == .function,
+                      !record.isMemberExtension,
+                      record.arity == arity,
+                      record.receiverOwnerFQName == receiver
+                else { return false }
+                // Imported declarations may later be reparented to the receiver.
+                // Only the lexical parent in metadata distinguishes actual members
+                // (including synthetic member aliases) from package extensions.
+                guard let dot = record.fqName.lastIndex(of: ".") else { return true }
+                let parent = String(record.fqName[..<dot])
+                guard parent != receiver else { return false }
+                return !indexedFile.fQNameRange(matching: parent).contains { parentPosition in
+                    let parentIndex = indexedFile.entryIndex(sortedByFQNameAt: parentPosition)
+                    guard let kind = indexedFile.entries[parentIndex].compactRecord?.kind else { return false }
+                    return Self.initializerOwnerKinds.contains(kind) || kind == .interface
+                }
+            }
+        }
+
         func memberKeys() -> Set<BundledMemberKey> {
             if let cached = stdlibMemberKeysCache { return cached }
             var keys: Set<BundledMemberKey> = []
