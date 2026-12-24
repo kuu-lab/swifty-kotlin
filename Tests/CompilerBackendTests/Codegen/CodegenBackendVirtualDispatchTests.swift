@@ -7,6 +7,7 @@ import Testing
 @Suite
 struct CodegenBackendVirtualDispatchTests {
 
+    // Cached-stdlib execution is covered in calls_generics.kt.
     @Test func testExpectedTypeSelectsSameNamedPropertyOrFunction() throws {
         let source = """
         import kotlin.reflect.KProperty1
@@ -33,15 +34,6 @@ struct CodegenBackendVirtualDispatchTests {
             optLevel: .O0,
             allowDefaultStdlibLibrary: false
         )
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "KUU2315PropertyFunctionCallableReferenceArtifact",
-                expected: "1\n1\nOK\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: true
-            )
-        }
     }
 
     @Test(arguments: [true, false])

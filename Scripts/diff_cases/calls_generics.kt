@@ -1067,6 +1067,21 @@ private fun caseIdenticalFunInterfaceConstructorReferencesCompareEqual() {
 
 open class Parent<T>(val value: T)
 class Child<T>(value: T) : Parent<T>(value)
+class ExpectedTypeSameNamedMember {
+    val x: Int = 1
+    fun x(): String = "OK"
+}
+
+private fun caseExpectedTypeSameNamedPropertyAndFunction() {
+    val property: KProperty1<ExpectedTypeSameNamedMember, Int> = ExpectedTypeSameNamedMember::x
+    val propertyFunction: (ExpectedTypeSameNamedMember) -> Int = ExpectedTypeSameNamedMember::x
+    val function: (ExpectedTypeSameNamedMember) -> String = ExpectedTypeSameNamedMember::x
+    val value = ExpectedTypeSameNamedMember()
+    println(property.get(value))
+    println(propertyFunction(value))
+    println(function(value))
+}
+
 private fun caseInheritedGenericPropertyReferenceReadsStoredValue() {
     val ref = Child<Int>::value
     println(ref.get(Child(42)))
@@ -1804,6 +1819,8 @@ fun main() {
     caseIdenticalFunInterfaceConstructorReferencesCompareEqual()
     println("[inherited_generic_property_reference_reads_stored_value]")
     caseInheritedGenericPropertyReferenceReadsStoredValue()
+    println("[expected_type_same_named_property_and_function]")
+    caseExpectedTypeSameNamedPropertyAndFunction()
     println("[primitive_to_string_references_in_sequences]")
     casePrimitiveToStringReferencesInSequences()
     println("[vararg_k_parameter_types_use_corresponding_array_types]")
