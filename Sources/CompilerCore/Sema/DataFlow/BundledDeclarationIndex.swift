@@ -1450,7 +1450,6 @@ package struct BundledDeclarationIndex: Sendable {
                 "Map", "MutableMap",
                 "Iterator", "MutableIterator",
                 "ListIterator", "MutableListIterator",
-                "RandomAccess",
             ]),
             ([kotlin, sequences], ["Sequence"]),
             ([kotlin, ranges], [

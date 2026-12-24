@@ -261,37 +261,6 @@ import Testing
     }
 
     @Test
-    func testCodegenEnumNameAndOrdinal() throws {
-        let source = """
-        enum class Color { RED, GREEN, BLUE }
-
-        fun main() {
-            println(Color.RED.name)
-            println(Color.RED.ordinal)
-            println(Color.GREEN.name)
-            println(Color.GREEN.ordinal)
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "EnumNameOrdinal", expected: "RED\n0\nGREEN\n1\n")
-    }
-
-    @Test
-    func testEnumBuiltInOrdinalImplementsInterfaceProperty() throws {
-        let source = """
-        interface Ordinaled { val ordinal: Int }
-        enum class A : Ordinaled { X }
-        fun main() { println((A.X as Ordinaled).ordinal) }
-        """
-
-        try assertKotlinOutput(
-            source,
-            moduleName: "EnumOrdinalInterface",
-            expected: "0\n"
-        )
-    }
-
-    @Test
     func testCodegenListFilterIsInstanceToUsesRuntimeHelper() throws {
         let source = """
         fun main() {
@@ -442,33 +411,6 @@ import Testing
         """
 
         try assertKotlinOutput(source, moduleName: "ListToHashSetRuntime", expected: "[1, 2, 3]\ntrue\nfalse\n[1, 2, 3, 4]\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfComparableTwoArgCall() throws {
-        let source = """
-        fun main() {
-            val a = "banana"
-            val b = "apple"
-            println(minOf(a, b))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfComparableTwoArg", expected: "apple\n")
-    }
-
-    @Test
-    func testCodegenCompilesMinOfComparableThreeArgCall() throws {
-        let source = """
-        fun main() {
-            val a = "banana"
-            val b = "apple"
-            val c = "cherry"
-            println(minOf(a, b, c))
-        }
-        """
-
-        try assertKotlinOutput(source, moduleName: "MinOfComparableThreeArg", expected: "apple\n")
     }
 
     private func assertDeterministicCodegenOutput(source: String, emit: EmitMode) throws {

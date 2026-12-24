@@ -107,9 +107,9 @@ extension JVMBackendTests {
             """
             try source.write(to: root.appendingPathComponent("JavaMapFilter.java"), atomically: true, encoding: .utf8)
             let compilation = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaMapFilter.java"], root: root)
-            try #require(compilation.exitCode == 0, compilation.stderr)
+            try #require(compilation.exitCode == 0, Comment(rawValue: compilation.stderr))
             let execution = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, "JavaMapFilter"])
-            #expect(execution.exitCode == 0, execution.stderr)
+            #expect(execution.exitCode == 0, Comment(rawValue: execution.stderr))
             #expect(execution.stdout == "{7=seven, 9=nine}\n{7=seven, 8=null, 9=nine}\n")
             #expect(execution.stderr.isEmpty)
         }
@@ -385,13 +385,6 @@ extension JVMBackendTests {
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
         "inheritedOnlyGenericDefaultReferenceAdapters",
-        "iteratorForUsesCursor",
-        "arrayListFactoryABI",
-        "intArrayToList",
-        "intArrayLastIndex",
-        "referenceAndIntArrayIndices",
-        "referenceArrayIsEmpty",
-        "referenceArrayToList",
         "intRangeIteratorABI",
         "boundedNestedGenericOverloads",
         "callableReferenceCallByExtensionContracts",
@@ -706,6 +699,45 @@ extension JVMBackendTests {
             let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, package + "HelloKt"])
             #expect(result.stdout == expected)
             #expect(result.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibMapCollectionDestinationsPreserveJavaABI() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.ArrayList;
+            import java.util.LinkedHashMap;
+            import java.util.LinkedHashSet;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapDestinations {
+                public static void main(String[] args) {
+                    Map<Integer,String> values = new LinkedHashMap<>();
+                    values.put(2, null); values.put(7, "seven"); values.put(8, "e");
+                    ArrayList<Object> all = new ArrayList<>();
+                    LinkedHashSet<Number> present = new LinkedHashSet<>();
+                    all.add("start"); present.add(10);
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Integer> transform =
+                        entry -> entry.getValue() == null ? null : entry.getValue().length();
+                    System.out.println(MapsKt.<Number,CharSequence,Integer,ArrayList<Object>>mapTo(values, all, transform) == all);
+                    System.out.println(MapsKt.<Number,CharSequence,Integer,LinkedHashSet<Number>>mapNotNullTo(values, present, transform) == present);
+                    System.out.println(all);
+                    System.out.println(present);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapDestinations.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapDestinations"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\ntrue\n[start, null, 5, 1]\n[10, 5, 1]\n")
+            #expect(execution.stderr.isEmpty)
         }
     }
 

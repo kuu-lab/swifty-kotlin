@@ -192,27 +192,6 @@ public inline fun <K, V, R> Map<K, V>.mapValues(transform: (Map.Entry<K, V>) -> 
     return result as Map<K, R>
 }
 
-public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.mapTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> R
-): C {
-    for (entry in this.entries) {
-        destination.add(transform(entry))
-    }
-    return destination
-}
-
-public inline fun <K, V, R : Any, C : MutableCollection<in R>> Map<out K, V>.mapNotNullTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> R?
-): C {
-    for (entry in this.entries) {
-        val value = transform(entry)
-        if (value != null) destination.add(value)
-    }
-    return destination
-}
-
 /**
  * KSP-1011: named `__kspMapIterator` rather than `iterator` so this
  * declaration never enters the global by-simple-name candidate pool that

@@ -68,6 +68,8 @@ final class SemaCacheContext {
         let candidateDefaultOwners: [SymbolID?]
         let candidateDefaultOwnerSignatures: [FunctionSignature?]
         let candidateLowPriority: [Bool]
+        let bindingDependencySymbols: [SymbolID]
+        let bindingDependencyVersions: [Int?]
         let nominalDirectSupertypesVersion: UInt64
         let nominalLinkVersion: UInt64
         let nominalGenericMetadataVersion: UInt64
@@ -77,6 +79,13 @@ final class SemaCacheContext {
         let argLabels: [InternedString?]
         let argIsSpread: [Bool]
         let argIsTrailingLambda: [Bool?]
+        let argIsLambdaLiteral: [Bool]
+        let argIsCallableReference: [Bool]
+        let argBindsToLastParameter: [Bool]
+        let isOperatorCall: Bool
+        let isJvmClasspathStub: Bool
+        let suppressesTypeParameterBounds: Bool
+        let implicitSignedToUnsignedIntegerConversionEnabled: Bool
         let signedIntegerLiterals: [Int64?]
         let unsignedIntegerLiterals: [UInt64?]
         let explicitTypeArgs: [TypeID]
@@ -122,25 +131,41 @@ final class SemaCacheContext {
         call: CallExpr,
         expectedType: TypeID?,
         implicitReceiverType: TypeID?,
-        symbols: SymbolTable,
-        types: TypeSystem,
+        ctx: SemaModule,
         defaultArgumentOwners: [SymbolID: SymbolID] = [:]
     ) -> CallResolutionKey {
         // Resolution consumes the candidates in order. Do not collapse
         // differently ordered overload sets into one cache entry.
+        let symbols = ctx.symbols, types = ctx.types
         let signatures = candidates.map { symbols.functionSignature(for: $0) }
+        let ownerSignatures = candidates.map {
+            defaultArgumentOwners[$0].flatMap { symbols.functionSignature(for: $0) }
+        }
+        let priority = candidates.map { candidate in
+            symbols.annotations(for: candidate).contains {
+                $0.annotationFQName == KnownCompilerAnnotation.lowPriorityInOverloadResolution.qualifiedName
+            }
+        }
+        // Binding versions are already propagated down owner chains by
+        // SymbolTable. Include signature parameter IDs even if not parented
+        // to their declaration (e.g. header/imported or synthesized symbols),
+        // because inference can read their annotations independently.
+        let bindingDependencySymbols = candidates + candidates.compactMap { defaultArgumentOwners[$0] }
+            + (signatures + ownerSignatures).compactMap { $0 }.flatMap {
+                $0.typeParameterSymbols + $0.valueParameterSymbols + $0.contextParameterSymbols
+            }
+        let hasTypeParameters = signatures.contains { $0?.typeParameterSymbols.isEmpty == false }
+        let isJvmClasspathStub = hasTypeParameters && ctx.jvmClasspathStubFiles.contains(call.range.start.file)
+        let suppressesTypeParameterBounds = hasTypeParameters && !isJvmClasspathStub
+            && ctx.diagnostics.isSuppressed(code: "KSWIFTK-SEMA-BOUND", range: call.range)
         return CallResolutionKey(
             candidates: candidates,
             candidateSignatures: signatures,
             candidateDefaultOwners: candidates.map { defaultArgumentOwners[$0] },
-            candidateDefaultOwnerSignatures: candidates.map {
-                defaultArgumentOwners[$0].flatMap { symbols.functionSignature(for: $0) }
-            },
-            candidateLowPriority: candidates.map { candidate in
-                symbols.annotations(for: candidate).contains {
-                    $0.annotationFQName == KnownCompilerAnnotation.lowPriorityInOverloadResolution.qualifiedName
-                }
-            },
+            candidateDefaultOwnerSignatures: ownerSignatures,
+            candidateLowPriority: priority,
+            bindingDependencySymbols: bindingDependencySymbols,
+            bindingDependencyVersions: symbols.overloadBindingVersions(for: bindingDependencySymbols),
             nominalDirectSupertypesVersion: types.nominalDirectSupertypesVersion,
             nominalLinkVersion: symbols.nominalLinkMutationVersion,
             nominalGenericMetadataVersion: types.nominalGenericMetadataVersion,
@@ -150,6 +175,13 @@ final class SemaCacheContext {
             argLabels: call.args.map(\.label),
             argIsSpread: call.args.map(\.isSpread),
             argIsTrailingLambda: call.args.map(\.isTrailingLambda),
+            argIsLambdaLiteral: call.args.map(\.isLambdaLiteral),
+            argIsCallableReference: call.args.map(\.isCallableReference),
+            argBindsToLastParameter: call.args.map(\.bindsToLastParameter),
+            isOperatorCall: call.isOperatorCall,
+            isJvmClasspathStub: isJvmClasspathStub,
+            suppressesTypeParameterBounds: suppressesTypeParameterBounds,
+            implicitSignedToUnsignedIntegerConversionEnabled: ctx.implicitSignedToUnsignedIntegerConversionEnabled,
             signedIntegerLiterals: call.args.map(\.signedIntegerLiteral),
             unsignedIntegerLiterals: call.args.map(\.unsignedIntegerLiteral),
             explicitTypeArgs: call.explicitTypeArgs,

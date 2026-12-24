@@ -9,7 +9,6 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID {
-        defer { markResolvedCloseableUse(request) }
         if request.calleeName == request.knownNames.async,
            isCoroutineScopeType(receiverType, sema: request.sema, interner: request.interner)
         {
@@ -204,12 +203,6 @@ extension CallTypeChecker {
         if case let .functionType(functionType) = request.sema.types.kind(of: baseLookupReceiverType),
            functionType.isCallableReference
         {
-            if let result = inferCallableReferenceMember(
-                request.id, functionType: functionType, calleeName: request.calleeName,
-                args: request.args, safeCall: request.safeCall, ctx: request.ctx, locals: &locals
-            ) {
-                return result
-            }
             if let kFunctionSymbol = request.sema.types.kFunctionInterfaceSymbol {
                 lookupReceiverType = request.sema.types.make(.classType(ClassType(
                     classSymbol: kFunctionSymbol,
@@ -219,6 +212,16 @@ extension CallTypeChecker {
             } else {
                 lookupReceiverType = baseLookupReceiverType
             }
+        } else if case let .kClassType(classReference) = request.sema.types.kind(of: baseLookupReceiverType),
+                  let kClassSymbol = request.sema.types.kClassInterfaceSymbol
+        {
+            // Keep the structural class-literal type for lowering and use its
+            // declared KClass<T> view for member and extension resolution.
+            lookupReceiverType = request.sema.types.make(.classType(ClassType(
+                classSymbol: kClassSymbol,
+                args: [.invariant(classReference.argument)],
+                nullability: classReference.nullability
+            )))
         } else {
             lookupReceiverType = driver.helpers.actualImplementationType(
                 of: baseLookupReceiverType,

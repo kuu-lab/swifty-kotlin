@@ -76,49 +76,6 @@ extension CallTypeChecker {
         )
     }
 
-    func inferFirstNotNullTransformArgument(
-        _ argumentExpr: ExprID,
-        parameterTypes: [TypeID],
-        expectedCallResultType: TypeID?,
-        fallbackReturnType: TypeID,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        var expectedCandidate: TypeID?
-        if let expectedCallResultType {
-            let seeded = sema.types.makeNullable(sema.types.makeNonNullable(expectedCallResultType))
-            if seeded != sema.types.anyType,
-               seeded != sema.types.nullableAnyType,
-               seeded != fallbackReturnType
-            {
-                expectedCandidate = seeded
-            }
-        }
-        let candidates = LeanMemberTransformInference.firstNotNullCandidates(
-            expectedUseful: expectedCandidate != nil
-        ).map { candidate -> (type: TypeID, isFallback: Bool) in
-            switch candidate {
-            case .firstNotNullNullableExpected:
-                guard let expectedCandidate else {
-                    preconditionFailure("Lean selected an unavailable nullable expected candidate")
-                }
-                return (expectedCandidate, false)
-            case .firstNotNullFallback:
-                return (fallbackReturnType, true)
-            case .flatMapSequenceNonNull, .flatMapIterableNonNull, .flatMapAny:
-                preconditionFailure("Lean returned a flatMap candidate for firstNotNull")
-            }
-        }
-        inferTransformArgument(
-            argumentExpr,
-            parameterTypes: parameterTypes,
-            candidates: candidates,
-            ctx: ctx,
-            locals: &locals
-        )
-    }
-
     private func inferTransformArgument(
         _ argumentExpr: ExprID,
         parameterTypes: [TypeID],
