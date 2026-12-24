@@ -1,3 +1,141 @@
+import ParserProofs.FrontendLiterals
+
+section
+
+/- Original module: RuntimeBuiltinCallee. -/
+
+namespace ParserProofs
+
+inductive RuntimeBuiltinKind where
+  | other
+  | primitiveArray
+  | regex
+  deriving DecidableEq
+
+inductive RuntimeBuiltinArgumentKind where
+  | unresolved
+  | string
+  | charSequence
+  | setLike
+  | other
+  deriving DecidableEq
+
+inductive RuntimeBuiltinCalleeDecision where
+  | noRewrite
+  | primitiveArray
+  | regexPattern
+  | regexOption
+  | regexOptions
+  deriving DecidableEq
+
+def selectRuntimeBuiltinCallee
+    (calleeKind : RuntimeBuiltinKind)
+    (argumentCount : Nat)
+    (_firstArgumentKind : RuntimeBuiltinArgumentKind)
+    (secondArgumentKind : RuntimeBuiltinArgumentKind) : RuntimeBuiltinCalleeDecision :=
+  match calleeKind with
+  | .other => .noRewrite
+  | .primitiveArray => if argumentCount == 1 then .primitiveArray else .noRewrite
+  | .regex =>
+      match argumentCount, secondArgumentKind with
+      | 1, _ => .regexPattern
+      | 2, .setLike => .regexOptions
+      | 2, _ => .regexOption
+      | _, _ => .noRewrite
+
+theorem primitiveArrayRequiresOneArgument
+    (argumentCount : Nat)
+    (first second : RuntimeBuiltinArgumentKind)
+    (h : argumentCount ≠ 1) :
+    selectRuntimeBuiltinCallee .primitiveArray argumentCount first second = .noRewrite := by
+  simp [selectRuntimeBuiltinCallee, h]
+
+theorem regexArityIsChecked
+    (argumentCount : Nat)
+    (first second : RuntimeBuiltinArgumentKind)
+    (notOne : argumentCount ≠ 1)
+    (notTwo : argumentCount ≠ 2) :
+    selectRuntimeBuiltinCallee .regex argumentCount first second = .noRewrite := by
+  cases argumentCount <;> simp_all [selectRuntimeBuiltinCallee]
+
+theorem regexSetArgumentSelectsOptions (first : RuntimeBuiltinArgumentKind) :
+    selectRuntimeBuiltinCallee .regex 2 first .setLike = .regexOptions := by
+  cases first <;> decide
+
+theorem regexNonSetArgumentSelectsOption (first second : RuntimeBuiltinArgumentKind)
+    (h : second ≠ .setLike) :
+    selectRuntimeBuiltinCallee .regex 2 first second = .regexOption := by
+  cases first <;> cases second <;> simp_all [selectRuntimeBuiltinCallee]
+
+end ParserProofs
+
+end
+
+section
+
+/- Original module: RuntimeFactorySignature. -/
+
+namespace ParserProofs.RuntimeFactorySignature
+
+inductive AbiKind where
+  | other | intptr | nullableConstUInt8Pointer
+  deriving BEq
+
+structure AbiParameter where
+  kind : AbiKind
+  name : String
+
+private def FlatStringField.abiName (field : FlatStringField) (namePrefix : Option String) : String :=
+  match namePrefix, field with
+  | none, .data => "data"
+  | none, .length => "length"
+  | none, .byteCount => "byteCount"
+  | none, .hash => "hash"
+  | some p, .data => p ++ "Data"
+  | some p, .length => p ++ "Length"
+  | some p, .byteCount => p ++ "ByteCount"
+  | some p, .hash => p ++ "Hash"
+
+private def flatStringGroup (parameters : List AbiParameter) : Bool :=
+  match parameters with
+  | [] => false
+  | data :: _ =>
+    let namePrefix := (data.name.dropSuffix? "Data").map (·.toString)
+    parameters.length == flatStringFields.length &&
+      (flatStringFields.zip parameters).all fun (field, parameter) =>
+        let kind := if field == .data then AbiKind.nullableConstUInt8Pointer else .intptr
+        parameter.kind == kind && parameter.name == FlatStringField.abiName field namePrefix
+
+def matchesSignature : List Bool → List AbiParameter → Bool
+  | [], abi => abi.isEmpty
+  | true :: logical, first :: second :: abi =>
+    first.kind == .intptr && second.kind == .intptr && matchesSignature logical abi
+  | false :: logical, first :: abi =>
+    let (group, rest) := (first :: abi).splitAt flatStringFields.length
+    if flatStringGroup group then matchesSignature logical rest else matchesSignature logical abi
+  | _, _ => false
+
+theorem matchesSignature_empty_signature (abi : List AbiParameter) :
+    matchesSignature [] abi = true ↔ abi = [] := by
+  cases abi <;> simp [matchesSignature]
+
+theorem matchesSignature_missing_abi (isFunction : Bool) (logical : List Bool) :
+    matchesSignature (isFunction :: logical) [] = false := by
+  cases isFunction <;> rfl
+
+theorem matchesSignature_function_pair (logical : List Bool) (abi : List AbiParameter)
+    (firstName secondName : String) :
+    matchesSignature (true :: logical) (⟨.intptr, firstName⟩ :: ⟨.intptr, secondName⟩ :: abi) =
+      matchesSignature logical abi := rfl
+
+end ParserProofs.RuntimeFactorySignature
+
+end
+
+section
+
+/- Original module: StdlibComparisonLowering. -/
+
 namespace ParserProofs.StdlibComparisonCall
 
 inductive Operation where
@@ -171,3 +309,5 @@ theorem vararg_max_folds_from_left :
   decide
 
 end ParserProofs.StdlibComparisonPlan
+
+end
