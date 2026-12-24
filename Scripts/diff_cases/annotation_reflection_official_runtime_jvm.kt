@@ -110,4 +110,16 @@ fun main() {
     check(officialAnnotationsResults == listOf(
         "top", "member", "2", "one", "two", "default", "42"
     ))
+
+    println("[m17_narrow_annotation_constants]")
+    caseM17NarrowAnnotationConstants()
+}
+
+@Retention(AnnotationRetention.RUNTIME)
+annotation class M17Narrow(val c: Char = '界', val b: Byte = -128, val s: Short = 32767, val chars: CharArray = ['A', '界'])
+@M17Narrow class M17Sample
+const val M17LETTER: Char = '界'
+private fun caseM17NarrowAnnotationConstants() {
+    val a = M17Sample::class.annotations[0] as M17Narrow
+    println(a.c); println(a.b); println(a.s); println(a.chars[1]); println(M17LETTER)
 }
