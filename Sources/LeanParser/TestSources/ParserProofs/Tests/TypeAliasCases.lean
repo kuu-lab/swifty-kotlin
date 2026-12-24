@@ -1,4 +1,47 @@
+import ParserProofs.TypeArgumentBindingPlans
+import ParserProofs.TypeAliasToDisplay
 import ParserProofs.TypeAliasNullReified
+
+section
+
+/- Original module: TypeAliasConstructorBinding. -/
+
+open ParserProofs.TypeAliasConstructorBinding
+
+example :
+    plan 3 #[true, false, true] #[10, 11, 12, 20, 21] #[2, 20, 4, 20]
+      = #[⟨0, .owner 0⟩, ⟨2, .owner 2⟩, ⟨3, .specialized 3⟩] := by native_decide
+
+example :
+    plan 0 #[true, true] #[10] #[10]
+      = #[⟨0, .owner 0⟩, ⟨0, .specialized 0⟩] := by native_decide
+
+end
+
+section
+
+/- Original module: TypeAliasCycles. -/
+
+set_option warningAsError true
+
+namespace ParserProofs.Tests.TypeAliasCycles
+
+open ParserProofs.TypeAliasCycles
+
+private def chain (size : Nat) : Graph :=
+  (List.range size).toArray.map fun node => if node + 1 < size then [node + 1] else []
+
+#guard detectWithWorklist (chain 8192) == some []
+#guard detectWithWorklist #[[1, 2], [3], [3], []] == some []
+#guard detectWithWorklist #[[1], [0], [1], [4], []] == some [0, 1, 2]
+
+end ParserProofs.Tests.TypeAliasCycles
+
+end
+
+section
+
+/- Original module: TypeAliasNullReifiedCases. -/
 
 section
 
@@ -286,6 +329,8 @@ example : decide ⟨0, 0xBD, 0, true, false, false, false, false⟩ = .rejectUns
 example : decide ⟨1, 0xBD, 0, true, false, false, true, false⟩ = .rejectUnsupportedForm := by decide
 
 end ParserProofs.Tests.ReifiedPatchPlan
+end
+
 end
 
 end
