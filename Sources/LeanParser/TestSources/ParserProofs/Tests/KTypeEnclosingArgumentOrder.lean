@@ -1,4 +1,4 @@
-import ParserProofs.KTypeEnclosingArgumentOrder
+import ParserProofs.ReflectionTypePlanning
 
 namespace ParserProofs.Tests.KTypeEnclosingArgumentOrder
 

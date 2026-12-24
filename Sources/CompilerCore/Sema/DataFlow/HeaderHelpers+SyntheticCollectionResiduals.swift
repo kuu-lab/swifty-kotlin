@@ -6,6 +6,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex = .empty,
+        importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)? = nil,
         skipStats: SyntheticStubSkipStatsCollector? = nil
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
@@ -32,13 +33,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerSyntheticRandomAccessStub(
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinCollectionsPkg: kotlinCollectionsPkg
-        )
-
         let iterableInterfaceSymbol = registerSyntheticIterableStub(
             symbols: symbols, types: types, interner: interner,
             kotlinCollectionsPkg: kotlinCollectionsPkg
@@ -49,6 +43,7 @@ extension DataFlowSemaPhase {
             kotlinCollectionsPkg: kotlinCollectionsPkg,
             iterableInterfaceSymbol: iterableInterfaceSymbol,
             bundledIndex: bundledIndex,
+            importedStdlibTopLevelFunctionExtension: importedStdlibTopLevelFunctionExtension,
             skipStats: skipStats
         )
 
@@ -122,26 +117,4 @@ extension DataFlowSemaPhase {
             interner: interner
         )
     }
-
-    private func registerSyntheticRandomAccessStub(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        kotlinCollectionsPkg: [InternedString]
-    ) {
-        let randomAccessSymbol = ensureInterfaceSymbol(
-            named: "RandomAccess",
-            in: kotlinCollectionsPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let randomAccessType = types.make(.classType(ClassType(
-            classSymbol: randomAccessSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(randomAccessType, for: randomAccessSymbol)
-    }
-
-
 }
