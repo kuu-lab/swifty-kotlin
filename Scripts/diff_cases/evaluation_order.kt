@@ -6,6 +6,11 @@ import kotlin.experimental.and as bitAnd
 import kotlin.experimental.or as bitOr
 import kotlin.experimental.xor as bitXor
 import kotlin.experimental.inv as bitInv
+import kotlin.time.Duration
+import kotlin.time.TestTimeSource
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlin.time.measureTime
 
 private fun caseBitwiseOperatorCallDerivedOperand() {
     val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -272,6 +277,35 @@ private fun caseBlockGetterIndependentType() {
     println(allDone as Any)
 }
 
+class CustomMark(var elapsed: Duration) : TimeMark {
+    override fun elapsedNow(): Duration = elapsed
+}
+
+private fun caseTimeMarksUseOwnSource() {
+    val source = TestTimeSource()
+    val start = source.markNow()
+    val erased: TimeMark = start
+    source += 5.milliseconds
+    println(start.elapsedNow().inWholeMilliseconds)
+    println(erased.elapsedNow().inWholeMilliseconds)
+    println((source.markNow() - start).inWholeMilliseconds)
+    val future = start + 10.milliseconds
+    println(future.elapsedNow().inWholeMilliseconds)
+    println(future.hasNotPassedNow())
+    println((erased - 2.milliseconds).elapsedNow().inWholeMilliseconds)
+    source += 10.milliseconds
+    println(future.elapsedNow().inWholeMilliseconds)
+    println(future.hasPassedNow())
+    val timeSource: TimeSource = source
+    println(timeSource.measureTime { source += 3.milliseconds }.inWholeMilliseconds)
+    val custom = CustomMark(5.milliseconds)
+    val mark: TimeMark = custom
+    val adjusted = (mark + 10.milliseconds) - 2.milliseconds
+    println(adjusted.elapsedNow().inWholeMilliseconds)
+    custom.elapsed = 9.milliseconds
+    println(adjusted.elapsedNow().inWholeMilliseconds)
+}
+
 private fun caseMeasureTimeMillisBlockBodyExecutes() {
     var executed = false
     val elapsed = kotlin.system.measureTimeMillis {
@@ -518,6 +552,8 @@ fun main() {
     caseIndexedMixedArithmetic()
     println("[MeasureTimeMillisBlockBodyExecutes]")
     caseMeasureTimeMillisBlockBodyExecutes()
+    println("[time_marks_use_own_source]")
+    caseTimeMarksUseOwnSource()
     println("[MeasureTimeMillisNestedCalls]")
     caseMeasureTimeMillisNestedCalls()
     println("[MeasureTimeMillisPropagatesExceptionFromBlock]")
