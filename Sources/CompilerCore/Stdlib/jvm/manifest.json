@@ -781,6 +781,18 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/MutableCollectionFiltering.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-mutable-collection-filtering.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableMinus.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-minus.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/IterableTraversal.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-traversal.kt",
       "excludeFromStdlibBuild": true,
@@ -844,6 +856,12 @@
     {
       "path": "kotlin/sequences/SequenceSelectorExtrema.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-selector-extrema-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceFlatTransforms.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-flat-transforms.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },

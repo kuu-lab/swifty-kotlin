@@ -591,6 +591,7 @@ private fun caseOwnedM19RegexBoundariesAndCallbacks() {
 }
 
 fun main() {
+    caseByteArrayDecodeToStringUtf8()
     println("[PrecompiledCharIndexOfAny]")
     casePrecompiledCharIndexOfAny()
     println("[PrecompiledCharSequenceEndsWith]")
@@ -669,4 +670,12 @@ fun main() {
     caseOwnedM18StringMutationTemplatesCaptureAndEscapes()
     println("[owned_m18_templates_preserve_suspension_and_reified_captures]")
     caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures()
+}
+
+private fun caseByteArrayDecodeToStringUtf8() {
+    println(byteArrayOf(65, 66).decodeToString())
+    println(byteArrayOf(0xE3.toByte(), 0x81.toByte(), 0x82.toByte()).decodeToString())
+    println(byteArrayOf().decodeToString())
+    val malformed = byteArrayOf(0xC3.toByte(), 0x28)
+    println(malformed.decodeToString())
 }
