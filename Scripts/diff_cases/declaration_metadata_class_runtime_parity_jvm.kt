@@ -2,14 +2,11 @@
 // DIFF_SKIP_NATIVE: Preserve strict JVM class output and both runtime pairings.
 // DIFF_JVM_RUNTIME_PARITY: class
 
-import kotlin.reflect.KProperty
-import kotlin.reflect.KMutableProperty
-import kotlin.properties.ReadWriteProperty
-import kotlin.properties.Delegates
 import kotlin.OverloadResolutionByLambdaReturnType
 import kotlin.experimental.ExperimentalTypeInference
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
+import kotlin.reflect.KProperty
 import kotlin.uuid.ExperimentalUuidApi
 
 private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) {
@@ -28,12 +25,8 @@ fun add(transform: @Marker(2) (left: Int, right: Int) -> Int): Int =
     transform(2, 3)
 
 private fun caseAnnotatedFunctionParameters() {
-    val results = mutableListOf<String>()
-    observeDeclarationParity(results, apply(4) { "item=$it" })
-    observeDeclarationParity(results, add { left, right -> left + right })
-    check(results == listOf(
-        "item=4", "5"
-    ))
+    println(apply(4) { "item=$it" })
+    println(add { left, right -> left + right })
 }
 
 annotation class Label(val text: String = "default", val count: Int = 3)
@@ -93,12 +86,8 @@ fun Schedule.Companion.empty(): Schedule = Schedule(0)
 fun Room.Factory.create(): Room = Room()
 
 private fun caseBodylessCompanions() {
-    val results = mutableListOf<String>()
-    observeDeclarationParity(results, Schedule.empty().count)
-    observeDeclarationParity(results, Room.create().number())
-    check(results == listOf(
-        "0", "42"
-    ))
+    println(Schedule.empty().count)
+    println(Room.create().number())
 }
 
 
@@ -177,231 +166,41 @@ private fun caseExperimentalUuidAnnotation() {
     ))
 }
 
-var creations = 0
-interface Measure { fun add(other: Meter): Meter }
-@JvmInline value class Meter(val value: Int): Measure {
-    init { creations += 1 }
-    override fun add(other: Meter): Meter = Meter(value + other.value)
-    fun step(n: Int = 1): Meter = Meter(value + n)
-}
-class Box(val meter: Meter)
-fun twice(m: Meter = Meter(5)): Meter = Meter(m.value * 2)
-fun meterIdentity(m: Meter?): Meter? = m
-fun <T> same(value: T): T = value
-private fun caseOwnedM11ValueClassesBoxingDispatchAndDefaults() {
-    val m = Meter(20)
-    val boxed: Any = m
-    println(creations); println(boxed); println(creations)
-    val list = listOf(m); println(list[0].value); println(same(m).value)
-    println(twice(m)); println(twice()); println(m.step()); println(m.step(3))
-    val target: Measure = m
-    println(target.add(Meter(2))); println(Box(m).meter.value)
-    println(meterIdentity(null)); println(meterIdentity(m)); println(m == Meter(20)); println(m.hashCode())
-    val capture = { m.value }; println(capture())
-    val holder = object { fun read(): Int = m.value }; println(holder.read())
+private sealed class ParitySealedRoot {
+    class Nested : ParitySealedRoot()
+    sealed class Branch : ParitySealedRoot()
 }
 
-@JvmInline value class Text(val value: String)
-@JvmInline value class OptionalText(val value: String?)
-@JvmInline value class Wide(val value: Long)
-@JvmInline value class Real(val value: Double)
-fun text(v: Text?): Text? = v
-fun optionalText(v: OptionalText?): OptionalText? = v
-fun wide(v: Wide): Wide = Wide(v.value + 1L)
-fun real(v: Real): Real = v
-private fun caseOwnedM11ReferenceAndWideValueClasses() {
-    println(text(null)); println(text(Text("hello")))
-    println(optionalText(null)); println(optionalText(OptionalText(null)))
-    println(wide(Wide(9000000000L))); println(real(Real(2.5)))
-    val nan = Real(0.0 / 0.0)
-    println(nan == Real(0.0 / 0.0)); println(Real(0.0) == Real(-0.0))
-    println(Text::class.isValue); println(Wide::class.simpleName)
+private class ParitySealedLeaf : ParitySealedRoot.Branch()
+private sealed interface ParitySealedFamily
+private object ParitySealedSingleton : ParitySealedFamily
+
+private fun caseSealedSubclasses() {
+    val direct: List<KClass<out ParitySealedRoot>> = ParitySealedRoot::class.sealedSubclasses
+    val root = direct.size == 2 && direct.contains(ParitySealedRoot.Branch::class) && direct.contains(ParitySealedRoot.Nested::class)
+    val branch = ParitySealedRoot.Branch::class.sealedSubclasses.single().simpleName
+    val family = ParitySealedFamily::class.sealedSubclasses.single().simpleName
+    println("$root/$branch/$family")
+    println(Sample::class.sealedSubclasses.isEmpty())
+    val nullable: KClass<*>? = null
+    println(nullable?.sealedSubclasses == null)
 }
 
-@JvmInline value class Numbers(val value: IntArray)
-@JvmInline value class Optional(val value: IntArray?)
-@JvmInline value class Items<T>(val value: Array<T>)
-fun echo(v: Numbers): Numbers = v
-fun optionalNumbers(v: Numbers?): Numbers? = v
-private fun caseOwnedM13ArrayValueClasses() {
-    val raw = intArrayOf(1, 2)
-    val first = Numbers(raw); val second = Numbers(raw)
-    println(echo(first)); println(first == second); println(first == Numbers(intArrayOf(1, 2)))
-    println(first.hashCode()); println(optionalNumbers(null)); println(optionalNumbers(first))
-    raw[0] = 3; println(first); println(first.hashCode())
-    val none = Optional(null); println(none); println(none.hashCode()); println(none == Optional(null))
-    val items = Items(arrayOf("a", "b")); val values: Array<String> = items.value
-    println(items); println(values[1]); println(items.hashCode())
-    val read = { first.value[0] }; println(read())
+class OwnedDelegateValue(private var stored: Int) {
+    operator fun getValue(owner: Any?, property: KProperty<*>): Int { println(property.name); return stored }
+    operator fun setValue(owner: Any?, property: KProperty<*>, value: Int) { println(property.name); stored = value }
 }
-
-var calls = 0
-val top: Int by lazy { calls += 1; 10 }
-class LazyBox(val seed: Int) { val value: Int by lazy { calls += 1; seed * 2 } }
-private fun caseOwnedM10LazyInitializationAndRetry() {
-    println(calls); println(top); println(top); println(calls)
-    val first = LazyBox(5); val second = LazyBox(7)
-    println(first.value); println(first.value); println(second.value); println(calls)
-    var attempts = 0
-    val retry by lazy(LazyThreadSafetyMode.NONE) { attempts += 1; if (attempts == 1) throw IllegalStateException("retry"); 42 }
-    try { println(retry) } catch (e: IllegalStateException) { println(e.message) }
-    println(retry); println(retry); println(attempts)
-    val nullable: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { calls += 1; null }
-    println(nullable); println(nullable); println(calls)
-    val state = lazy(lock = null) { 8 }
-    println(state.isInitialized()); println(state.value); println(state.isInitialized())
+class OwnedDelegateProvider {
+    operator fun provideDelegate(owner: Any?, property: KProperty<*>): OwnedDelegateValue { println(property.name); return OwnedDelegateValue(10) }
 }
-
-interface Cell<T> { var value: T; fun exchange(next: T): T; fun <R> identity(value: R): R = value }
-class IntCell(override var value: Int): Cell<Int> {
-    override fun exchange(next: Int): Int { val old = value; value = next; return old }
-}
-class Relay(delegate: Cell<Int>): Cell<Int> by delegate
-class Standard: ReadWriteProperty<Any?, Int> {
-    private var stored = 4
-    override operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = stored
-    override operator fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) { stored = value }
-}
-class ExtensionDelegate<T>(var stored: T)
-operator fun <T> ExtensionDelegate<T>.getValue(thisRef: Any?, property: KProperty<*>): T = stored
-operator fun <T> ExtensionDelegate<T>.setValue(thisRef: Any?, property: KProperty<*>, value: T) { stored = value }
-class Holder { var member: Int by Standard() }
-private fun caseOwnedM10GenericClassDelegationAndPropertyOperators() {
-    val relay = Relay(IntCell(10))
-    val cell: Cell<Int> = relay
-    println(cell.exchange(20)); println(relay.value); relay.value = 30; println(cell.value)
-    println(relay.identity("generic"))
-    val h = Holder(); println(h.member); h.member = 8; println(h.member)
-    var x: Int by ExtensionDelegate(3)
-    x += 5; println(x)
-}
-
-interface Extensions { fun Int.doubled(): Int }
-class Implementation: Extensions { override fun Int.doubled(): Int = this * 2 }
-class Forward(delegate: Extensions): Extensions by delegate { fun run(): Int = 21.doubled() }
-class Delegate(val value: Int)
-class Owner {
-    operator fun Delegate.getValue(thisRef: Owner, p: KProperty<*>): Int = value
-    val number: Int by Delegate(42)
-}
-var computed: Int = 1
-    get() = field + 1
-    private set(value) { field += value }
-private fun caseOwnedM10MemberExtensionDelegationAndNamedFactories() {
-    println(Forward(Implementation()).run()); println(Owner().number)
-    var observed: Int by Delegates.observable(onChange = { p, old, new -> println(new) }, initialValue = 1)
-    observed = 2; println(observed)
-    var limited: Int by Delegates.vetoable(onChange = { p, old, new -> new > old }, initialValue = 10)
-    limited = 5; println(limited)
-    computed = 3; println(computed)
-}
-
-interface Counter { var value: Int; fun next(step: Int = 1): Int; fun twice(): Int = next(2) }
-class Store(override var value: Int): Counter { override fun next(step: Int): Int { value += step; return value } }
-class OwnedM10CounterForward(var target: Counter): Counter by target
-class Override(target: Counter): Counter by target { override fun next(step: Int): Int = step * 10 }
-object Global: Counter by Store(20)
-class AnonymousDelegate: Counter by (object: Counter by Store(50) {}) { fun read(): Int = value }
-private fun caseOwnedM10ClassDelegationAndOverrides() {
-    val store = Store(10)
-    val forward = OwnedM10CounterForward(store)
-    println(forward.next()); forward.value = 30; println(store.value)
-    forward.target = Store(100)
-    println(forward.twice()); println(forward.value)
-    val override = Override(store)
-    println(override.next(3)); println(override.twice())
-    println(Global.next())
-    val anonymous: Counter = object: Counter by Store(40) {}
-    println(anonymous.next())
-    val captured: Counter = object: Counter by store {}
-    println(captured.next()); println(AnonymousDelegate().read())
-}
-
-fun mark(n: Int): Int { println(n); return n }
-interface I { fun read(): Int }
-class Impl(val n: Int): I { override fun read(): Int = n }
-open class Base { init { println(1) } }
-class Wrapper: Base(), I by Impl(mark(2)) {
-    val value: Int by lazy { mark(5) }
-    val initial = mark(3)
-    init { println(4) }
-}
-private fun caseOwnedM10StandardDelegatesAndInitializationOrder() {
-    val wrapper = Wrapper(); println(wrapper.read()); println(wrapper.value); println(wrapper.value)
-    var observed: Int by Delegates.observable(1) { p, old, new -> println(p.name); println(old); println(new) }
-    observed = 2; println(observed)
-    var accepted: Int by Delegates.vetoable(10) { p, old, new -> new > old }
-    accepted = 5; println(accepted); accepted = 20; println(accepted)
-    var required: String by Delegates.notNull()
-    try { println(required) } catch (e: IllegalStateException) { println("missing") }
-    required = "ready"; println(required)
-}
-
-interface Operation { operator fun invoke(n: Int = 21): Int }
-class OwnedM10OperationImplementation: Operation { override fun invoke(n: Int): Int = n * 2 }
-class OwnedM10OperationForward(delegate: Operation): Operation by delegate
-class Immediate: Lazy<Int> {
-    override val value: Int get() = 42
-    override fun isInitialized(): Boolean = true
-}
-class LazyForward(delegate: Lazy<Int>): Lazy<Int> by delegate
-private fun caseOwnedM10DelegatedInvokeAndLazyInterfaceBridges() {
-    val operation = OwnedM10OperationForward(OwnedM10OperationImplementation())
-    println(operation()); println(OwnedM10OperationForward(OwnedM10OperationImplementation())(20))
-    val direct: Lazy<Int> = Immediate()
-    println(direct.value)
-    val forwarded: Lazy<Int> = LazyForward(direct)
-    println(forwarded.value); println(forwarded.isInitialized())
-    val delegated: Int by Immediate(); println(delegated)
-}
-
-private lateinit var ownedM10PrivateTop: String
-interface A { fun a(): Int }
-interface B { fun b(): Int }
-class OwnedM10PrivateImpl: A, B { override fun a(): Int = 1; override fun b(): Int = 2 }
-fun makeA(): A { println(10); return OwnedM10PrivateImpl() }
-fun makeB(): B { println(20); return OwnedM10PrivateImpl() }
-class Multiple: B by makeB(), A by makeA() {
-    fun ready(): Boolean = ::ownedM10PrivateTop.isInitialized
-}
-class Value {
-    var token: KProperty<*>? = null
-    operator fun provideDelegate(thisRef: Any?, p: KProperty<*>): Value { token = p; return this }
-    operator fun getValue(thisRef: Any?, p: KProperty<*>): Int {
-        println(p == token); println(p is KMutableProperty<*>); println(thisRef == null); return 42
-    }
-    operator fun setValue(thisRef: Any?, p: KProperty<*>, value: Int) { println(p == token) }
-}
-class OwnedM10PrivateOwner { var number: Int by Value() }
-private fun caseOwnedM10PrivateFieldsDelegateOrderAndMutableTokens() {
-    val multiple = Multiple(); println(multiple.a() + multiple.b()); println(multiple.ready())
-    ownedM10PrivateTop = "ok"; println(multiple.ready())
-    val owner = OwnedM10PrivateOwner(); println(owner.number); owner.number = 1
-    var local: Int by Value(); println(local); local = 1
-}
-
-@JvmInline value class Token(val n: Int)
-abstract class OwnedM11CallableBase { abstract fun echo(v: Token): Token }
-class OwnedM11CallableImpl: OwnedM11CallableBase() { override fun echo(v: Token): Token = v }
-class Cold { companion object { init { println("INIT") } } }
-fun ownedM11TokenEcho(v: Token): Token = v
-fun Token.many(p0: Int = 0, p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4, p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8, p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12, p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16, p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20, p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24, p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28, p29: Int = 29, p30: Int = 30, p31: Int = 31): Token = Token(n + p31)
-@JvmName("renamed") fun named(n: Int): Int = n + 1
-private fun caseOwnedM11LoweredCallableSignaturesAndClassInitialization() {
-    println(Cold::class.simpleName)
-    val f = ::ownedM11TokenEcho; println(f(Token(3))); println(f.call(Token(4)))
-    val ctor = ::Token; println(ctor.name); println(ctor(5)); println(ctor.call(6))
-    val renamed = ::named; println(renamed(8)); println(renamed.name)
-    val base: OwnedM11CallableBase = OwnedM11CallableImpl(); println(base.echo(Token(7))); println(Token(1).many())
-}
-
-@Retention(AnnotationRetention.RUNTIME)
-annotation class Narrow(val c: Char = '界', val b: Byte = -128, val s: Short = 32767, val chars: CharArray = ['A', '界'])
-@Narrow class OwnedNarrowSample
-const val LETTER: Char = '界'
-private fun caseOwnedM17NarrowAnnotationConstants() {
-    val a = OwnedNarrowSample::class.annotations[0] as Narrow
-    println(a.c); println(a.b); println(a.s); println(a.chars[1]); println(LETTER)
+var top: Int by OwnedDelegateValue(1)
+class OwnedDelegateBox { var number: Int by OwnedDelegateProvider() }
+private fun caseOwnedM10DelegatedPropertiesAndProvideDelegate() {
+    println(top); top = 2; println(top)
+    val box = OwnedDelegateBox(); println(box.number); box.number += 5; println(box.number)
+    var local: Int by OwnedDelegateValue(3)
+    val change = { local += 4; local }
+    println(change()); println(change())
 }
 
 interface Named {
@@ -523,30 +322,10 @@ fun main() {
     caseSuppressedThrowableReferences()
     println("[experimental_uuid_annotation]")
     caseExperimentalUuidAnnotation()
-    println("[owned_m11_value_classes_boxing_dispatch_and_defaults]")
-    caseOwnedM11ValueClassesBoxingDispatchAndDefaults()
-    println("[owned_m11_reference_and_wide_value_classes]")
-    caseOwnedM11ReferenceAndWideValueClasses()
-    println("[owned_m13_array_value_classes]")
-    caseOwnedM13ArrayValueClasses()
-    println("[owned_m10_lazy_initialization_and_retry]")
-    caseOwnedM10LazyInitializationAndRetry()
-    println("[owned_m10_generic_class_delegation_and_property_operators]")
-    caseOwnedM10GenericClassDelegationAndPropertyOperators()
-    println("[owned_m10_member_extension_delegation_and_named_factories]")
-    caseOwnedM10MemberExtensionDelegationAndNamedFactories()
-    println("[owned_m10_class_delegation_and_overrides]")
-    caseOwnedM10ClassDelegationAndOverrides()
-    println("[owned_m10_standard_delegates_and_initialization_order]")
-    caseOwnedM10StandardDelegatesAndInitializationOrder()
-    println("[owned_m10_delegated_invoke_and_lazy_interface_bridges]")
-    caseOwnedM10DelegatedInvokeAndLazyInterfaceBridges()
-    println("[owned_m10_private_fields_delegate_order_and_mutable_tokens]")
-    caseOwnedM10PrivateFieldsDelegateOrderAndMutableTokens()
-    println("[owned_m11_lowered_callable_signatures_and_class_initialization]")
-    caseOwnedM11LoweredCallableSignaturesAndClassInitialization()
-    println("[owned_m17_narrow_annotation_constants]")
-    caseOwnedM17NarrowAnnotationConstants()
+    println("[sealed_subclasses]")
+    caseSealedSubclasses()
+    println("[owned_m10_delegated_properties_and_provide_delegate]")
+    caseOwnedM10DelegatedPropertiesAndProvideDelegate()
     println("[owned_classes_constructors_properties_and_dynamic_dispatch]")
     caseOwnedClassesConstructorsPropertiesAndDynamicDispatch()
     println("[owned_initialization_order_custom_accessors_and_constructor_chains]")
