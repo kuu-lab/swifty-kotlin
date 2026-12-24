@@ -883,7 +883,7 @@ public func kk_range_iterator(_ rangeRaw: Int, _ outThrown: UnsafeMutablePointer
 public func kk_range_hasNext(_ iterRaw: Int) -> Int {
     let object = resolveRuntimeObjectHandle(iterRaw)
     if object is RuntimeIteratorBuilderBox {
-        return __kk_iterator_builder_hasNext(iterRaw)
+        return runtimeIteratorBuilderHasNext(iterRaw)
     }
     if object is RuntimeListIteratorBox {
         return kk_list_iterator_hasNext(iterRaw)

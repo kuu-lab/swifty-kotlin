@@ -392,6 +392,32 @@ struct IndexedSetExpectedTypeInferenceTests {
 
 @Suite
 struct IndexedMetadataFileTests {
+    @Test func shortNameIndexPreservesUnicodeAndOriginalOverloadOrder() throws {
+        let names = [
+            "demo.z", "demo.call", "other.call", "call", "demo.日本語",
+            "demo.é", "other.e\u{301}", "demo.a", "demo.call",
+        ]
+        let records = names.enumerated().map { index, name in
+            MetadataRecord(kind: .function, mangledName: "call_\(index)", fqName: name)
+        }
+        let encoder = MetadataEncoder()
+        for data in [Data(encoder.serializeIndexed(records).utf8), encoder.serializeCompactIndexed(records)] {
+            let file = try #require(IndexedMetadataFile(data: data))
+            for (query, expected) in [
+                ("call", [1, 2, 3, 8]), ("é", [5, 6]), ("e\u{301}", [5, 6]),
+                ("日本語", [4]), ("a", [7]), ("z", [0]), ("missing", []),
+            ] {
+                let actual = file.shortNameRange(matching: query).map {
+                    file.entryIndex(sortedByShortNameAt: $0)
+                }
+                #expect(actual == expected)
+            }
+            #expect(file.fQNameRange(matching: "demo.call").map {
+                file.entryIndex(sortedByFQNameAt: $0)
+            } == [1, 8])
+        }
+    }
+
     @Test(arguments: [
         SymbolKind.package, .class, .interface, .object, .enumClass, .annotationClass,
         .typeAlias, .function, .constructor, .property, .field, .backingField,
