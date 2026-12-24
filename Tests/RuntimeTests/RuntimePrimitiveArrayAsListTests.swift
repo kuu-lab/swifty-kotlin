@@ -111,6 +111,29 @@ struct RuntimePrimitiveArrayAsListTests {
         #expect(ulongs.elements == [-2])
     }
 
+    @Test func rawArrayViewFactoriesShareBackingLengthAndUpdates() throws {
+        let primitives: [(view: (Int) -> Int, unbox: (Int) -> Int)] = [
+            (kk_intArray_asList, kk_unbox_int),
+            (kk_longArray_asList, kk_unbox_long),
+            (kk_shortArray_asList, kk_unbox_int),
+            (kk_byteArray_asList, kk_unbox_int),
+            (kk_charArray_asList, kk_unbox_char_static),
+            (kk_booleanArray_asList, kk_unbox_bool_static),
+            (kk_uLongArray_asList, kk_unbox_ulong),
+        ]
+        for entry in primitives {
+            let array = RuntimeArrayBox(length: 2)
+            array.elements = [0, 0]
+            let view = try #require(runtimeListBox(from: entry.view(registerRuntimeObject(array))))
+            #expect(view.count == 2)
+            #expect(entry.unbox(view[0]) == 0)
+            array[0] = 1
+            #expect(entry.unbox(view[0]) == 1)
+            let empty = try #require(runtimeListBox(from: entry.view(kk_array_new(0))))
+            #expect(empty.count == 0)
+        }
+    }
+
     @Test func genericArrayViewPreservesReferences() throws {
         let string = registerRuntimeObject(RuntimeStringBox("value"))
         let other = registerRuntimeObject(RuntimeStringBox("other"))

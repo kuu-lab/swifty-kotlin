@@ -1,16 +1,9 @@
 extension CallLowerer {
 
     private static let throwingSequenceSingleArgCallees: Set<String> = [
-        "kk_sequence_sortedBy", "kk_sequence_sortedByDescending",
-        "kk_sequence_firstNotNullOf", "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_elementAt",
-        "kk_sequence_last", "__kk_iterable_last",
         "kk_sequence_min", "kk_sequence_max",
-        "kk_sequence_any", "__kk_iterable_any",
         "kk_sequence_none",
-        "kk_sequence_indexOfFirst", "kk_sequence_indexOfLast",
-        "kk_sequence_mapNotNull", "kk_sequence_mapIndexedNotNull",
-        "kk_sequence_mapIndexed", "kk_sequence_filterIndexed",
         "kk_sequence_onEach", "kk_sequence_onEachIndexed",
         "kk_sequence_reduceOrNull", "kk_sequence_reduce",
         "kk_sequence_reduceRight", "kk_sequence_reduceRightIndexed",
@@ -18,11 +11,8 @@ extension CallLowerer {
     ]
 
     private static let lambdaSplitSequenceSingleArgCallees: Set<String> = [
-        "kk_sequence_firstNotNullOf", "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_reduceOrNull",
-        "kk_sequence_indexOfFirst",
         "kk_sequence_reduceRightIndexed", "kk_sequence_reduceRightOrNull",
-        "kk_sequence_indexOfLast",
         "kk_sequence_reduceRight", "kk_sequence_reduce",
         "kk_sequence_reduceRightIndexedOrNull",
     ]
@@ -50,33 +40,11 @@ extension CallLowerer {
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
             let runtimeCallee: String?
             switch interner.resolve(calleeName) {
-            case "map": runtimeCallee = "kk_sequence_map"
-            case "filter": runtimeCallee = "kk_sequence_filter"
-            case "flatMap": runtimeCallee = "kk_sequence_flatMap"
-            case "flatMapIndexed": runtimeCallee = "kk_sequence_flatMapIndexed"
-            case "sortedBy": runtimeCallee = "kk_sequence_sortedBy"
-            case "sortedByDescending": runtimeCallee = "kk_sequence_sortedByDescending"
-            case "firstNotNullOf": runtimeCallee = "kk_sequence_firstNotNullOf"
-            case "firstNotNullOfOrNull": runtimeCallee = "kk_sequence_firstNotNullOfOrNull"
-            case "contains": runtimeCallee = "kk_sequence_contains"
-            case "indexOf": runtimeCallee = "kk_sequence_indexOf"
-            case "indexOfFirst": runtimeCallee = "kk_sequence_indexOfFirst"
-            case "lastIndexOf": runtimeCallee = "kk_sequence_lastIndexOf"
-            case "indexOfLast": runtimeCallee = "kk_sequence_indexOfLast"
             case "elementAt": runtimeCallee = "kk_sequence_elementAt"
-            case "elementAtOrNull": runtimeCallee = "kk_sequence_elementAtOrNull"
-            case "filterIndexed": runtimeCallee = "kk_sequence_filterIndexed"
-            case "last":
-                runtimeCallee = useIterableRuntimeForCollectionFallback ? "__kk_iterable_last" : "kk_sequence_last"
             case "min": runtimeCallee = "kk_sequence_min"
             case "max": runtimeCallee = "kk_sequence_max"
-            case "any":
-                runtimeCallee = useIterableRuntimeForCollectionFallback ? "__kk_iterable_any" : "kk_sequence_any"
             case "none": runtimeCallee = "kk_sequence_none"
-            case "mapNotNull": runtimeCallee = "kk_sequence_mapNotNull"
-            case "mapIndexedNotNull": runtimeCallee = "kk_sequence_mapIndexedNotNull"
             case "requireNoNulls": runtimeCallee = "kk_sequence_requireNoNulls"
-            case "mapIndexed": runtimeCallee = "kk_sequence_mapIndexed"
             case "onEach": runtimeCallee = "kk_sequence_onEach"
             case "onEachIndexed": runtimeCallee = "kk_sequence_onEachIndexed"
             case "plus":
@@ -93,8 +61,6 @@ extension CallLowerer {
                 } else {
                     runtimeCallee = "kk_sequence_plus_element"
                 }
-            case "plusElement": runtimeCallee = "kk_sequence_plus_element"
-            case "minus", "minusElement": runtimeCallee = "kk_sequence_minus"
             case "reduceOrNull": runtimeCallee = "kk_sequence_reduceOrNull"
             case "reduceRight": runtimeCallee = "kk_sequence_reduceRight"
             case "reduce": runtimeCallee = "kk_sequence_reduce"
@@ -133,7 +99,6 @@ extension CallLowerer {
         calleeName: InternedString,
         args: [CallArgument],
         sema: SemaModule,
-        arena: KIRArena,
         interner: StringInterner,
         isSourceBackedTerminalCall: Bool,
         loweredReceiverID: KIRExprID,
@@ -156,24 +121,16 @@ extension CallLowerer {
             let requireNoNullsID = interner.intern("requireNoNulls")
             let firstID = interner.intern("first")
             let firstOrNullID = interner.intern("firstOrNull")
-            let lastID = interner.intern("last")
             let lastOrNullID = interner.intern("lastOrNull")
             let countID = interner.intern("count")
-            let sumID = interner.intern("sum")
-            let averageID = interner.intern("average")
             let toMutableListID = interner.intern("toMutableList")
             let toSortedSetID = interner.intern("toSortedSet")
             let unzipID = interner.intern("unzip")
-            let anyID = interner.intern("any")
-            let noneID = interner.intern("none")
 
             let seqFirstCallee = interner.intern("kk_sequence_first")
             let seqFirstOrNullCallee = interner.intern("kk_sequence_firstOrNull")
-            let seqLastCallee = interner.intern("kk_sequence_last")
             let seqLastOrNullCallee = interner.intern("kk_sequence_lastOrNull")
             let seqCountCallee = interner.intern("kk_sequence_count")
-            let seqAnyCallee = interner.intern("kk_sequence_any")
-            let seqNoneCallee = interner.intern("kk_sequence_none")
             let seqToListCallee = interner.intern("kk_sequence_to_list")
 
             let runtimeCallee: InternedString? = switch calleeName {
@@ -187,16 +144,10 @@ extension CallLowerer {
                 seqFirstCallee
             case firstOrNullID:
                 seqFirstOrNullCallee
-            case lastID:
-                seqLastCallee
             case lastOrNullID:
                 seqLastOrNullCallee
             case countID:
                 seqCountCallee
-            case sumID:
-                interner.intern("kk_sequence_sum")
-            case averageID:
-                interner.intern("kk_sequence_average")
             case toMutableListID:
                 toMutableListRuntimeCalleeForSequenceOrIterableFallback(
                     useIterableFallback: useIterableRuntimeForTerminalFallback,
@@ -206,29 +157,12 @@ extension CallLowerer {
                 interner.intern("kk_sequence_toSortedSet")
             case unzipID:
                 interner.intern("kk_sequence_unzip")
-            case anyID:
-                seqAnyCallee
-            case noneID:
-                seqNoneCallee
             default:
                 nil
             }
             if let runtimeCallee {
-                // any()/none() with no predicate: pass fnPtr=0, closure=0 sentinel
-                if runtimeCallee == seqAnyCallee || runtimeCallee == seqNoneCallee {
-                    let zeroExpr = arena.appendExpr(.intLiteral(0), type: nil)
-                    instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    instructions.append(.call(
-                        callee: runtimeCallee,
-                        arguments: [loweredReceiverID, zeroExpr, zeroExpr],
-                        result: result,
-                        canThrow: false
-                    ))
-                    return result
-                }
                 let canThrow = runtimeCallee == seqFirstCallee
                     || runtimeCallee == seqFirstOrNullCallee
-                    || runtimeCallee == seqLastCallee
                     || runtimeCallee == seqLastOrNullCallee
                     || runtimeCallee == seqCountCallee
                     || runtimeCallee == seqToListCallee
