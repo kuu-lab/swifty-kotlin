@@ -13,6 +13,7 @@
     "kotlin/sequences/SequenceFilterDestinations.kt",
     "kotlin/Function.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
+    "kotlin/collections/ArrayRunningFolds.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
@@ -36,12 +37,16 @@
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/io/encoding/Base64.kt",
+    "kotlin/collections/ArrayIndexOfLast.kt",
     "kotlin/io/encoding/HexFormat.kt",
+    "kotlin/collections/ArraySingle.kt",
     "kotlin/random/Random.kt",
     "kotlin/collections/IterableShuffled.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
+    "kotlin/collections/ArrayMapIndexedNotNull.kt",
     "kotlin/time/DurationEncoding.kt",
+    "kotlin/collections/ArrayAllEqual.kt",
     "kotlin/time/DurationUnit.kt",
     "kotlin/collections/ArraySetAlgebra.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
@@ -783,10 +788,26 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/ArrayAllEqual.kt",
+      "virtualPath": "<kswiftk-jvm>/array-all-equal-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
+    },
+    {
       "path": "kotlin/collections/CollectionNullableEnds.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collection-nullable-ends.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/ArraySingle.kt",
+      "virtualPath": "<kswiftk-jvm>/array-single-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/CollectionRequiredEnds.kt",
@@ -975,6 +996,14 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "kotlin/collections/ArrayMapIndexedNotNull.kt",
+      "virtualPath": "<kswiftk-jvm>/array-map-indexed-not-null-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
+    },
+    {
       "path": "declarations/ArrayUtilities.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-utility-runtime.kt",
       "excludeFromStdlibBuild": true
@@ -1054,6 +1083,13 @@
       "virtualPath": "<kswiftk-jvm>/signed-array-quantifiers.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/CollectionEmptiness.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-emptiness.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
       "commonSource": true
     },
     {
@@ -1160,6 +1196,14 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "kotlin/collections/ArrayIndexOfLast.kt",
+      "virtualPath": "<kswiftk-jvm>/array-index-of-last-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
+    },
+    {
       "path": "declarations/ArrayComponents.kt",
       "virtualPath": "<kswiftk-jvm>/array-components.kt",
       "excludeFromStdlibBuild": true,
@@ -1178,6 +1222,14 @@
       "virtualPath": "<kswiftk-jvm>/array-with-index.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayRunningFolds.kt",
+      "virtualPath": "<kswiftk-jvm>/array-running-folds-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/ArrayElementAtOrNull.kt",

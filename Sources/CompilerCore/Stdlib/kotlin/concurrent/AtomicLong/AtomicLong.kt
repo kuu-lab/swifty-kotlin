@@ -46,8 +46,20 @@ public class AtomicLong private constructor() {
     public fun compareAndExchange(expectedValue: Long, newValue: Long): Long =
         __kkAtomicLongCompareAndExchange(expectedValue, newValue)
 
+    public fun compareAndSet(expectedValue: Long, newValue: Long): Boolean =
+        __kkAtomicLongCompareAndExchange(expectedValue, newValue) == expectedValue
+
     public fun getAndAdd(delta: Long): Long =
         __kkAtomicLongFetchAndAdd(delta)
+
+    public fun fetchAndAdd(delta: Long): Long =
+        __kkAtomicLongFetchAndAdd(delta)
+
+    public fun fetchAndIncrement(): Long =
+        __kkAtomicLongFetchAndAdd(1L)
+
+    public fun fetchAndDecrement(): Long =
+        __kkAtomicLongFetchAndAdd(-1L)
 
     public fun getAndDecrement(): Long =
         getAndAdd(-1L)
@@ -66,6 +78,12 @@ public class AtomicLong private constructor() {
 
     public override fun toString(): String =
         __kkAtomicLongLoad().toString()
+
+    public fun addAndGet(delta: Long): Long = addAndFetch(delta)
+
+    public fun incrementAndGet(): Long = incrementAndFetch()
+
+    public fun decrementAndGet(): Long = decrementAndFetch()
 
     public var value: Long
         get() = __kkAtomicLongLoad()

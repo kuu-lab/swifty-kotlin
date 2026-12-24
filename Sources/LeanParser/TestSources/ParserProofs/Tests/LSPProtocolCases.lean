@@ -1,4 +1,4 @@
-import ParserProofs.LSPDiagnostics
+import ParserProofs.LSPProtocolPlans
 import ParserProofs.Runtime.LSPCodeActionRequestRange
 import ParserProofs.Runtime.LSPCodeActionSourceRoute
 import ParserProofs.Runtime.LSPHoverMarkdown

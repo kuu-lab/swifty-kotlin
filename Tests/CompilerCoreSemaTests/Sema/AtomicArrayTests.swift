@@ -1044,6 +1044,7 @@ struct AtomicScalarApiSurfaceTests {
                 a.incrementAndGet()
                 a.decrementAndFetch()
                 a.decrementAndGet()
+                a.value = 14
                 return a.value
             }
             """.utf8))
@@ -1097,9 +1098,19 @@ struct AtomicScalarApiSurfaceTests {
         let property = try #require(sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern("value")]).first {
             sema.symbols.symbol($0)?.kind == .property
         })
-        #expect(sema.symbols.symbol(property)?.flags.contains(.synthetic) == true)
+        #expect(sema.symbols.isSourceBackedSymbol(property) == hasBundledSource)
+        #expect(sema.symbols.symbol(property)?.flags.contains(.synthetic) == !hasBundledSource)
+        #expect(sema.symbols.symbol(property)?.flags.contains(.mutable) == true)
+        #expect(sema.symbols.parentSymbol(for: property) == owner)
         #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
-        #expect(sema.symbols.externalLinkName(for: property) == "__kk_atomic_int_load")
+        #expect(sema.bindings.identifierSymbols.contains { expression, symbol in
+            symbol == property && isUserSourceExpr(expression, in: ctx)
+        })
+        if hasBundledSource {
+            #expect(sema.symbols.externalLinkName(for: property) == nil)
+        } else {
+            #expect(sema.symbols.externalLinkName(for: property) == "__kk_atomic_int_load")
+        }
     }
 
     @Test

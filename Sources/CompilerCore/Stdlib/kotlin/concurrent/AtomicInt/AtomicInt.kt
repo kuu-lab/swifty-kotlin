@@ -46,8 +46,20 @@ public class AtomicInt private constructor() {
     public fun compareAndExchange(expectedValue: Int, newValue: Int): Int =
         __kkAtomicIntCompareAndExchange(expectedValue, newValue)
 
+    public fun compareAndSet(expectedValue: Int, newValue: Int): Boolean =
+        __kkAtomicIntCompareAndExchange(expectedValue, newValue) == expectedValue
+
     public fun getAndAdd(delta: Int): Int =
         __kkAtomicIntFetchAndAdd(delta)
+
+    public fun fetchAndAdd(delta: Int): Int =
+        __kkAtomicIntFetchAndAdd(delta)
+
+    public fun fetchAndIncrement(): Int =
+        __kkAtomicIntFetchAndAdd(1)
+
+    public fun fetchAndDecrement(): Int =
+        __kkAtomicIntFetchAndAdd(-1)
 
     public fun getAndDecrement(): Int =
         getAndAdd(-1)
@@ -66,6 +78,12 @@ public class AtomicInt private constructor() {
 
     public override fun toString(): String =
         __kkAtomicIntLoad().toString()
+
+    public fun addAndGet(delta: Int): Int = addAndFetch(delta)
+
+    public fun incrementAndGet(): Int = incrementAndFetch()
+
+    public fun decrementAndGet(): Int = decrementAndFetch()
 
     public var value: Int
         get() = __kkAtomicIntLoad()

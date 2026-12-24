@@ -4,7 +4,7 @@ import kotlin.internal.KsSymbolName
 
 // Native compatibility for the JDK atomic long. The JVM uses its platform
 // class. Keep the existing compatibility members and runtime-backed storage;
-// the legacy runtime-linked value property remains separately registered.
+// the compatibility property has ordinary accessors and no backing field.
 public class AtomicLong {
     @KsSymbolName("kk_atomic_long_create")
     public constructor(size: Long)
@@ -68,4 +68,10 @@ public class AtomicLong {
 
     @KsSymbolName("__kk_atomic_long_decrementAndFetch")
     public external fun decrementAndGet(): Long
+
+    public var value: Long
+        get() = load()
+        set(value) {
+            store(value)
+        }
 }
