@@ -812,6 +812,109 @@ struct AtomicReferenceSourceMigrationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func legacyReferenceUpdatesUseClassGenericSourceMembers(hasBundledSource: Bool) throws {
+        let path = "legacy-atomic-reference-updates.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let aliases = hasBundledSource ? """
+            import kotlin.concurrent.getAndUpdate as aliasGet
+            import kotlin.concurrent.updateAndGet as aliasNew
+            import kotlin.concurrent.fetchAndUpdate as aliasFetch
+            import kotlin.concurrent.updateAndFetch as aliasUpdateFetch
+            fun <T> aliases(a: AtomicReference<T>, transform: (T) -> T): T {
+                a.aliasGet(transform)
+                a.aliasNew(transform)
+                a.aliasFetch(transform)
+                return a.aliasUpdateFetch(transform)
+            }
+            """ : ""
+        let source = """
+            import kotlin.concurrent.AtomicReference
+            \(aliases)
+            fun <T> probe(a: AtomicReference<T>, transform: (T) -> T): T {
+                a.getAndUpdate(transform)
+                a.updateAndGet(transform)
+                a.fetchAndUpdate(transform)
+                return a.updateAndFetch(transform)
+            }
+            """
+        let nullable = hasBundledSource ? """
+            fun nullable(a: AtomicReference<Int?>): Int? {
+                a.getAndUpdate(transform = { null })
+                a.updateAndGet(transform = { 7 })
+                a.fetchAndUpdate(transform = { null })
+                return a.updateAndFetch(transform = { 9 })
+            }
+            """ : ""
+        _ = ctx.sourceManager.addFile(path: path, contents: Data((source + "\n" + nullable).utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            for relative in ["AtomicReference/AtomicReference.kt", "AtomicMigration.kt"] {
+                let file = root.appendingPathComponent("Sources/CompilerCore/Stdlib/kotlin/concurrent/" + relative)
+                _ = ctx.sourceManager.addFile(path: "bundled/" + relative, contents: try Data(contentsOf: file), origin: .bundledStdlib)
+            }
+        }
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "concurrent", "AtomicReference"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        let classParameter = try #require(sema.types.allTypeParameterSymbols(for: owner).first)
+        let ast = try #require(ctx.ast)
+        if !hasBundledSource {
+            #expect(ctx.errorDiagnostics.count == 4)
+            #expect(ctx.errorDiagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
+        } else {
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        }
+        for (name, alias) in [
+            ("getAndUpdate", "aliasGet"),
+            ("updateAndGet", "aliasNew"),
+            ("fetchAndUpdate", "aliasFetch"),
+            ("updateAndFetch", "aliasUpdateFetch"),
+        ] {
+            let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)])
+                .filter { sema.symbols.symbol($0)?.kind == .function }
+            if !hasBundledSource {
+                #expect(members.isEmpty)
+                continue
+            }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(!sema.symbols.isSyntheticStubSymbol(member))
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [classParameter])
+            #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == ["transform"])
+            let parameter = try #require(signature.parameterTypes.count == 1 ? signature.parameterTypes.first : nil)
+            guard case let .functionType(transform) = sema.types.kind(of: parameter) else {
+                Issue.record("The update must accept a class-generic callback")
+                continue
+            }
+            #expect(transform.params.count == 1)
+            for type in transform.params + [transform.returnType, signature.returnType] {
+                guard case let .typeParam(generic) = sema.types.kind(of: type) else {
+                    Issue.record("The callback and method result must use the class type parameter")
+                    continue
+                }
+                #expect(generic.symbol == classParameter)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+            let aliasCalls = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let call = try #require(aliasCalls.count == 1 ? aliasCalls.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(chosen != member)
+            #expect(sema.symbols.symbol(chosen)?.fqName == Array(fqName.dropLast()) + [ctx.interner.intern(name)])
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+        }
+    }
+
     @Test
     func testCanonicalAtomicReferenceLoadUsesClassGenericMember() throws {
         let ctx = try semaContext(from: """
