@@ -507,10 +507,9 @@ extension CallTypeChecker {
             }
             if request.args.isEmpty, let nestedOwner = nestedOwnerSymbols.first,
                let nestedOwnerKind = request.sema.symbols.symbol(nestedOwner)?.kind,
-               nestedOwnerKind == .enumClass
-                   || ((nestedOwnerKind == .class || nestedOwnerKind == .object
-                        || nestedOwnerKind == .interface || nestedOwnerKind == .annotationClass)
-                       && !request.ast.arena.isExplicitCall(request.id))
+               (nestedOwnerKind == .enumClass || nestedOwnerKind == .class || nestedOwnerKind == .object
+                   || nestedOwnerKind == .interface || nestedOwnerKind == .annotationClass),
+               !request.ast.arena.isExplicitCall(request.id)
             {
                 if let nestedSymbol = request.sema.symbols.symbol(nestedOwner),
                    !request.ctx.visibilityChecker.isAccessible(
@@ -580,6 +579,14 @@ extension CallTypeChecker {
                     request.sema.symbols.symbol(candidate)?.kind == .constructor
                         && request.sema.symbols.parentSymbol(for: candidate) == expandedOwner
                 }
+            }
+            // An enum constructor is only callable by enum entry
+            // initialization, never by an ordinary qualified expression.
+            // Leave enum companion invoke and outer factory candidates to
+            // their existing applicability paths instead.
+            nestedCtorCandidates.removeAll { candidate in
+                guard let parent = request.sema.symbols.parentSymbol(for: candidate) else { return false }
+                return request.sema.symbols.symbol(parent)?.kind == .enumClass
             }
             if !nestedCtorCandidates.isEmpty {
                 let hasFactoryFunctionCandidates: Bool = {
