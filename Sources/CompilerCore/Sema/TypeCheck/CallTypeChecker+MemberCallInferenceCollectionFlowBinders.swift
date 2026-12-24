@@ -205,8 +205,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
     @discardableResult
     func bindBundledListBinarySearchSource() -> Bool {
-        let calleeStr = interner.resolve(calleeName)
-        guard calleeStr == "binarySearch" || calleeStr == "binarySearchBy" else { return false }
+        guard calleeName == knownNames.binarySearch else { return false }
         guard (!isSequenceReceiver || isListFactoryReceiver),
               receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
         else {

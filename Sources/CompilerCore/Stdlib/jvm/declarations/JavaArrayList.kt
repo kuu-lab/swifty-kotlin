@@ -1,5 +1,5 @@
 package java.util
-open class ArrayList<T>: kotlin.collections.MutableList<T> {
+open class ArrayList<T>: kotlin.collections.MutableList<T>, RandomAccess {
     constructor()
     constructor(initialCapacity: Int)
     constructor(elements: kotlin.collections.Collection<out T>)
