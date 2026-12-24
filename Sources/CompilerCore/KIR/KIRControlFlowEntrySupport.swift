@@ -39,6 +39,12 @@ private final class LoweringWork: @unchecked Sendable {
     }
 
     func run() throws -> KIRModule {
+        // Bind the compiler-owned array operator here rather than exposing
+        // the native/Wasm runtime symbol to Sema. Generic calls, safe calls,
+        // and callable references use the same target and throw channel.
+        for symbol in sema.symbols.allSymbols() where symbol.flags.contains(.arrayReadIntrinsic) {
+            sema.symbols.setExternalLinkName("kk_array_get", for: symbol.id)
+        }
         let loweringCtx = KIRLoweringContext()
         let driver = KIRLoweringDriver(ctx: loweringCtx)
         return driver.lowerModule(ast: ast, sema: sema, compilationCtx: ctx)
