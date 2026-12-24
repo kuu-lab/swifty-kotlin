@@ -16,10 +16,16 @@ enum CodegenRuntimeSupport {
 }
 
 enum InlineMetadataDependencies {
-    static func collect(module: KIRModule, sema: SemaModule) -> Set<SymbolID> {
+    static func collect(
+        module: KIRModule,
+        sema: SemaModule,
+        additionalBodySymbols: Set<SymbolID> = []
+    ) -> Set<SymbolID> {
         var roots: [SymbolID] = []
         for declaration in module.arena.declarations {
-            guard case let .function(function) = declaration, function.isInline else { continue }
+            guard case let .function(function) = declaration,
+                  function.isInline || additionalBodySymbols.contains(function.symbol)
+            else { continue }
             let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
                 ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
                 ?? function.body
@@ -199,9 +205,20 @@ extension NativeEmitter {
         body: [KIRInstruction],
         interner: StringInterner
     ) -> [String: Int] {
-        let calls = body.lazy.compactMap { instruction -> (name: String, argumentCount: Int)? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return nil }
-            return (interner.resolve(callee), arguments.count)
+        struct CallShape: Hashable {
+            let callee: InternedString
+            let argumentCount: Int
+        }
+        // Repeating an identical raw callee and argument count cannot change
+        // the Lean planner's maximum. Preserve the first occurrence and
+        // every distinct arity; aliases are still resolved by the planner.
+        var seen: Set<CallShape> = []
+        var calls: [(name: String, argumentCount: Int)] = []
+        for instruction in body {
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                  seen.insert(CallShape(callee: callee, argumentCount: arguments.count)).inserted
+            else { continue }
+            calls.append((interner.resolve(callee), arguments.count))
         }
         return requireLeanResult(LeanExternalCalleePlanner.maxArgumentCounts(for: calls))
     }

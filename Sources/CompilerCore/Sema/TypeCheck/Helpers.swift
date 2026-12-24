@@ -748,12 +748,12 @@ struct TypeCheckHelpers {
         case knownNames.emit:
             guard argumentCount == 1 else { return nil }
             return sema.types.unitType
-        case knownNames.collect, knownNames.collectLatest:
+        case knownNames.collect:
             guard argumentCount >= 1 else { return nil }
             return sema.types.unitType
         case knownNames.mapMember, knownNames.filter, knownNames.take,
              knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
-             knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest,
+             knownNames.flatMapMerge,
              knownNames.buffer, knownNames.conflate, knownNames.flowOn,
              knownNames.debounce, knownNames.sample,
              knownNames.zip, knownNames.combine, knownNames.merge:

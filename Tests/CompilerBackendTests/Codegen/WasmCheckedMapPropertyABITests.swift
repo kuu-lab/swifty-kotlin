@@ -5,7 +5,7 @@ import Testing
 
 @Suite
 struct WasmCheckedMapPropertyABITests {
-    @Test(arguments: ["__kk_map_size_checked", "__kk_map_entries_checked"])
+    @Test(arguments: ["__kk_map_size_checked", "__kk_map_entries_checked", "__kk_set_iterator_checked"])
     func declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: String) throws {
         let spec = try #require(RuntimeABISpec.byName[name])
         #expect(spec.isThrowing)

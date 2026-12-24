@@ -198,7 +198,7 @@ extension CallLowerer {
         )
         let safeReceiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullSafeReceiverType = sema.types.makeNonNullable(safeReceiverType)
-        let isCoroutineReceiver = if case .primitive = sema.types.kind(of: nonNullSafeReceiverType) {
+        let isNonPrimitiveReceiver = if case .primitive = sema.types.kind(of: nonNullSafeReceiverType) {
             false
         } else {
             true
@@ -209,12 +209,14 @@ extension CallLowerer {
             calleeName
         }
         let calleeStr = interner.resolve(effectiveCalleeName)
+        let isUnresolvedCoroutineHandleMember = Self.unresolvedCoroutineHandleMemberNames.contains(calleeStr)
+            && ReceiverClassifier(sema: sema, interner: interner)
+                .isCoroutineHandleReceiverType(nonNullSafeReceiverType)
 
         // KClass handles are runtime boxes with no source itable, so member
         // calls reached through `?.` must use the same runtime registry
         // bridges as the non-safe-call path in `lowerMemberCallExpr`.
-        if CallLowerer.kclassMembers.contains(calleeStr),
-           calleeStr != "isInstance" || isSelectedKClassIsInstance(exprID, sema: sema, interner: interner),
+        if shouldLowerKClassReflectionMember(exprID, memberName: calleeStr, sema: sema, interner: interner),
            isKClassReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
             let callLabel = driver.ctx.makeLoopLabel()
@@ -276,76 +278,6 @@ extension CallLowerer {
             instructions.append(.copy(from: nonNullResult, to: nullableResult))
             instructions.append(.label(endLabel))
             return nullableResult
-        }
-
-        if let boolCallee = primitiveBooleanMemberCallee(
-            name: calleeStr, receiverType: nonNullSafeReceiverType, argumentCount: args.count,
-            selected: sema.bindings.callBinding(for: exprID)?.chosenCallee, sema: sema, interner: interner
-        ) {
-            let nonNullLabel = driver.ctx.makeLoopLabel()
-            let endLabel = driver.ctx.makeLoopLabel()
-            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-            let nullableBooleanType = sema.types.makeNullable(sema.types.booleanType)
-            let nullValue = arena.appendExpr(.unit, type: nullableBooleanType)
-            instructions.append(.constValue(result: nullValue, value: .null))
-            let nullableResult = arena.appendTemporary(type: nullableBooleanType)
-            instructions.append(.copy(from: nullValue, to: nullableResult))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(nonNullLabel))
-            let nonNullReceiver = arena.appendTemporary(type: sema.types.booleanType)
-            instructions.append(.copy(from: loweredReceiverID, to: nonNullReceiver))
-            let nonNullResult = arena.appendTemporary(type: sema.types.booleanType)
-            let argumentIDs: [KIRExprID]
-            if args.isEmpty {
-                argumentIDs = []
-            } else {
-                argumentIDs = [
-                    driver.lowerExpr(
-                        args[0].expr,
-                        shared: shared, emit: &instructions
-                    ),
-                ]
-            }
-            instructions.append(.call(callee: boolCallee, arguments: [nonNullReceiver] + argumentIDs, result: nonNullResult, canThrow: false))
-            instructions.append(.copy(from: nonNullResult, to: nullableResult))
-            instructions.append(.label(endLabel))
-            return nullableResult
-        }
-
-        if calleeStr == "inv",
-           args.isEmpty,
-           sema.bindings.callBinding(for: exprID) == nil
-        {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
-                let nonNullLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-                let callResultType = sema.types.makeNonNullable(boundType ?? sema.types.anyType)
-                let nullableResultType = sema.types.makeNullable(callResultType)
-                let nullValue = arena.appendExpr(.unit, type: nullableResultType)
-                instructions.append(.constValue(result: nullValue, value: .null))
-                let nullableResult = arena.appendTemporary(type: nullableResultType)
-                instructions.append(.copy(from: nullValue, to: nullableResult))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
-                let nonNullResult = arena.appendTemporary(type: callResultType)
-                var receiverArgument = loweredReceiverID
-                if receiverType != nonNullReceiverType {
-                    receiverArgument = arena.appendTemporary(type: nonNullReceiverType)
-                    instructions.append(.copy(from: loweredReceiverID, to: receiverArgument))
-                }
-                emitNonThrowingCall(
-                    callee: interner.intern("kk_op_inv"),
-                    arg: receiverArgument,
-                    result: nonNullResult,
-                    into: &instructions.instructions
-                )
-                instructions.append(.copy(from: nonNullResult, to: nullableResult))
-                instructions.append(.label(endLabel))
-                return nullableResult
-            }
         }
 
         let selectsUserNumericExtension = selectsUserNumericExtension(
@@ -1160,7 +1092,7 @@ extension CallLowerer {
             }
             finalArguments.insert(receiverArgument, at: 0)
         } else if chosen == nil {
-            if Self.unresolvedCoroutineHandleMemberNames.contains(calleeStr), isCoroutineReceiver {
+            if isUnresolvedCoroutineHandleMember {
                 finalArguments.insert(loweredReceiverID, at: 0)
             }
         }
@@ -1326,8 +1258,7 @@ extension CallLowerer {
             )
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
-            // is a narrow Sema-set flag (only a handful of HOF names opt in via
-            // markDeferredCollectionHOFLambdaIfNeeded), not a general "is this
+            // is a narrow Sema-set flag for collection HOFs, not a general "is this
             // syntactically a lambda" check. loweredMemberCalleeName's dispatch
             // key must be computed the same way here as in the regular
             // (non-safe) path, or it can resolve to a mismatched runtime entry
@@ -1340,36 +1271,21 @@ extension CallLowerer {
                !externalLinkName.isEmpty
             {
                 resolvedCalleeName = interner.intern(externalLinkName)
-            } else if chosen == nil, isCoroutineReceiver {
-                switch calleeStr {
-                case "await":
-                    resolvedCalleeName = interner.intern("kk_kxmini_async_await")
-                case "join":
-                    resolvedCalleeName = interner.intern("kk_job_join")
-                case "awaitCompletion":
-                    resolvedCalleeName = interner.intern("kk_job_await_completion")
-                case "cancel":
-                    resolvedCalleeName = args.isEmpty
-                        // swiftlint:disable:next void_function_in_ternary
-                        ? interner.intern("kk_job_cancel")
-                        : interner.intern("kk_job_cancel_with_cause")
-                case "complete":
-                    resolvedCalleeName = interner.intern("kk_job_complete")
-                case "completeExceptionally":
-                    resolvedCalleeName = interner.intern("kk_job_complete_exceptionally")
-                default:
-                    resolvedViaGeneralCollectionFallback = true
-                    resolvedCalleeName = loweredMemberCalleeName(
-                        chosenCallee: nil,
-                        fallback: effectiveCalleeName,
-                        receiverExpr: receiverExpr,
-                        argumentCount: finalArguments.count,
-                        sourceArgumentCount: args.count,
-                        hasHOFLambdaArg: hasHOFLambdaArg,
-                        sema: sema,
-                        interner: interner
-                    )
-                }
+            } else if chosen == nil, isNonPrimitiveReceiver {
+                // The ordinary unresolved-member resolver owns the coroutine
+                // compatibility ABI as well as the receiver classification.
+                // Its coroutine arity includes the receiver inserted above.
+                resolvedViaGeneralCollectionFallback = !isUnresolvedCoroutineHandleMember
+                resolvedCalleeName = loweredMemberCalleeName(
+                    chosenCallee: nil,
+                    fallback: effectiveCalleeName,
+                    receiverExpr: receiverExpr,
+                    argumentCount: finalArguments.count,
+                    sourceArgumentCount: args.count,
+                    hasHOFLambdaArg: hasHOFLambdaArg,
+                    sema: sema,
+                    interner: interner
+                )
             } else {
                 resolvedCalleeName = effectiveCalleeName
             }

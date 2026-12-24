@@ -9,9 +9,15 @@ struct JVMTextLibraryMethod {
 
 enum JVMRangeGetterABI {
     static func portableResult(owner: String, property: String) -> JVMValueType? {
-        guard owner == "kotlin/ranges/IntRange",
-              ["start", "endInclusive", "endExclusive"].contains(property) else { return nil }
-        return .reference("java/lang/Integer", nullable: false)
+        guard ["start", "endInclusive", "endExclusive"].contains(property) else { return nil }
+        let boxedType: String
+        switch owner {
+        case "kotlin/ranges/IntRange": boxedType = "java/lang/Integer"
+        case "kotlin/ranges/LongRange": boxedType = "java/lang/Long"
+        case "kotlin/ranges/CharRange": boxedType = "java/lang/Character"
+        default: return nil
+        }
+        return .reference(boxedType, nullable: false)
     }
 }
 
@@ -39,6 +45,7 @@ extension JVMProgramBuilder {
             }
             let mapsDurationValues = owner == "kotlin/time/Duration"
                 || owner == "kotlin/time/Duration$Companion"
+                || owner == "kotlin/time/DurationKt"
                 || owner == "kotlin/time/MeasureTimeKt"
             let parameters = mapsDurationValues ? signatureParameters.map(durationPhysical) : signatureParameters
             let result: JVMValueType
@@ -66,6 +73,16 @@ extension JVMProgramBuilder {
                ["kotlin/collections/ArraysKt", "kotlin/collections/UArraysKt", "kotlin/collections/unsigned/UArraysKt"].contains(owner) {
                 let hashArguments = params.map(valueClassMangleElement).joined()
                 jvmName = explicitName ?? name + "-" + JVMNameHash.suffix(hashArguments)
+            } else if owner == "kotlin/time/Duration$Companion",
+                      case let .classType(resultClass) = sema.types.kind(of: signature.returnType),
+                      let resultName = sema.symbols.symbol(resultClass.classSymbol)?.fqName,
+                      resultName == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
+                // The companion declaration surface has ordinary (non-value-class)
+                // parameters. Its mangling includes only the logical return type,
+                // before Duration is mapped to the physical long carrier.
+                let element = "L" + resultName.map(context.interner.resolve).joined(separator: ".")
+                    + (resultClass.nullability == .nonNull ? "" : "?") + ";"
+                jvmName = resolvedName + "-" + JVMNameHash.suffix(":" + element)
             } else if params.contains(where: { $0.unsignedName != nil }) {
                 jvmName = resolvedName + "$unsigned$" + JVMNameHash.suffix(params.map { ($0.unsignedName ?? "_") + ($0.isNullable ? "?" : "") }.joined())
             } else {
@@ -85,17 +102,9 @@ extension JVMProgramBuilder {
                 let name = context.interner.resolve(f.name)
                 if owner == "java/util/Map", name == "set" { continue }
                 let aliases = ["get": "charAt", "set": "setCharAt", "deleteAt": "deleteCharAt", "deleteRange": "delete", "setRange": "replace"]
-                let durationCompanionNames = [
-                    "parse": "parse-UwyO8pc",
-                    "parseIsoString": "parseIsoString-UwyO8pc",
-                    "parseOrNull": "parseOrNull-FghU774",
-                    "parseIsoStringOrNull": "parseIsoStringOrNull-FghU774",
-                ]
                 let methodName: String
                 if owner == "kotlin/collections/CharIterator", name == "next" {
                     methodName = "nextChar"
-                } else if owner == "kotlin/time/Duration$Companion" {
-                    methodName = durationCompanionNames[name] ?? name
                 } else if owner == "java/util/List", name == "removeAt" {
                     methodName = "remove"
                 } else if owner == "java/lang/StringBuilder" {
@@ -459,7 +468,7 @@ extension JVMProgramBuilder {
                           methods[symbol] == nil, references[symbol] == nil,
                           sema.symbols.annotations(for: symbol).contains(where: {
                               $0.annotationFQName == KnownCompilerAnnotation.inlineOnly.qualifiedName
-                          })
+                          }) || function.modifiers.contains(.final) && function.modifiers.contains(.override)
                     else { continue }
                     if case .unit = function.body { continue }
                     // Retain metadata for callable references, but emit the

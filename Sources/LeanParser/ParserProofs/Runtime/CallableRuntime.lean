@@ -23,6 +23,18 @@ def compare (incoming existing context : UInt8) : UInt8 :=
   | .source => 1
   | .jvmErased => 2
 
+structure Input where
+  incoming : UInt8
+  existing : UInt8
+  context : UInt8
+
+structure Result where
+  comparison : UInt8
+
+-- @describe scalar ParserProofs.Runtime.CallableConflictFFI.run
+def run (input : Input) : Result :=
+  ⟨compare input.incoming input.existing input.context⟩
+
 end ParserProofs.Runtime.CallableConflictFFI
 
 namespace ParserProofs.Runtime.CallableInvocationScopeFFI

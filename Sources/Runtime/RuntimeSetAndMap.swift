@@ -170,6 +170,24 @@ public func kk_set_size(_ setRaw: Int) -> Int {
         ?? 0
 }
 
+// A Set-typed receiver may be source-defined. Dispatch its ordinary Iterable
+// iterator contract before using a native set backing implementation.
+@_cdecl("__kk_set_iterator_checked")
+public func kk_set_iterator_checked(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        var thrown = 0
+        let iterator = runtimeSourceIterableIterator(setRaw, outThrown: &thrown)
+        if thrown != 0 {
+            throw RuntimeThrownHandle(thrown)
+        }
+        if let iterator { return iterator }
+        guard runtimeSetBox(from: setRaw) != nil else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: "Set.iterator is unavailable"))
+        }
+        return kk_list_iterator(setRaw)
+    }
+}
+
 @_cdecl("__kk_set_contains")
 public func kk_set_contains(_ setRaw: Int, _ element: Int) -> Int {
     guard let set = runtimeSetBox(from: setRaw) else {
@@ -383,11 +401,6 @@ public func kk_mutable_set_addAll(_ setRaw: Int, _ collectionRaw: Int) -> Int {
 @_cdecl("__kk_mutable_set_addAll_sequence")
 public func kk_mutable_set_addAll_sequence(_ setRaw: Int, _ sequenceRaw: Int) -> Int {
     return runtimeMutableSetAddAllSequence(setRaw: setRaw, sequenceRaw: sequenceRaw)
-}
-
-@_cdecl("__kk_mutable_set_addAll_iterable")
-public func kk_mutable_set_addAll_iterable(_ setRaw: Int, _ iterableRaw: Int) -> Int {
-    kk_mutable_collection_addAll_iterable(setRaw, iterableRaw)
 }
 
 @_cdecl("__kk_mutable_set_removeAll")

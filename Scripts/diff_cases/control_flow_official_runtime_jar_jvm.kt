@@ -216,6 +216,13 @@ private fun caseOverloadedExtensionAnonymousObjectsHaveDistinctNames() {
     println(receiver.transform("abc") { it.length }.result())
 }
 
+context(prefix: String)
+private fun greetNamedContextProbe(): String = prefix + "!"
+private fun caseNamedContextParameter() { println(with("hello") { greetNamedContextProbe() }) }
+
+private fun greetExplicitContextProbe(prefix: String): String = prefix + "!"
+private fun caseExplicitContextParameter() { println(greetExplicitContextProbe("hello")) }
+
 fun main() {
     println("[overloadedExtensionAnonymousObjectsHaveDistinctNames]")
     caseOverloadedExtensionAnonymousObjectsHaveDistinctNames()
@@ -290,4 +297,8 @@ fun main() {
     officialLanguageJarResults.clear()
     caseArrayWithIndexUsesUserDefinedExtension()
     check(officialLanguageJarResults == listOf("9:90", "9:90"))
+    println("[namedContextParameter]")
+    caseNamedContextParameter()
+    println("[explicitContextParameter]")
+    caseExplicitContextParameter()
 }

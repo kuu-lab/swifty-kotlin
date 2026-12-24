@@ -1,4 +1,8 @@
+import kotlin.sequences.indexOf
+import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.random.Random
+import kotlin.sequences.lastIndexOf
+import kotlin.sequences.lastIndexOf as sequenceLastIndexOf
 
 private fun case_stdlib_kotlin_collections_Sequence_n() {
     val source = sequenceOf("first" to 1, "second" to 2, "first" to 3)
@@ -209,8 +213,16 @@ private fun caseSequenceDistinct() {
 }
 
 private fun caseSequenceDistinctBy() {
-    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy { it % 2 }.toList()
-    println(result)
+    var selectorCalls = 0
+    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy {
+        selectorCalls++
+        it % 2
+    }
+    println(selectorCalls)
+    println(result.toList())
+    println(selectorCalls)
+    println(result.toList())
+    println(selectorCalls)
 }
 
 private fun caseSequenceZip() {
@@ -481,6 +493,95 @@ private fun caseSequenceComparatorSortReplay() {
     }
 }
 
+private fun caseSequenceSelectorSortReplay() {
+    var reads = 0
+    var selects = 0
+    val values = mutableListOf(3, 1, 2)
+    val ordered = values.asSequence().map {
+        reads++
+        it
+    }.sortedBy {
+        selects++
+        it
+    }
+    println("create:$reads:$selects")
+    val first = ordered.iterator()
+    println("iterator:$reads:${selects > 0}")
+    println("first:${first.next()}:$reads")
+    val previous = selects
+    values.add(0)
+    val second = ordered.iterator()
+    println("replay:$reads:${selects > previous}:${second.next()}")
+    println("original:${first.next()}:${first.next()}:${first.hasNext()}")
+    var downReads = 0
+    var downSelects = 0
+    val down = sequenceOf(3, 1, 2).map {
+        downReads++
+        it
+    }.sortedByDescending {
+        downSelects++
+        it
+    }
+    println("descending-create:$downReads:$downSelects")
+    println("descending:${down.toList()}:$downReads:${downSelects > 0}")
+    val prev = downSelects
+    println("descending-replay:${down.toList()}:$downReads:${downSelects > prev}")
+}
+
+private class SequenceSelectorSortRow(val key: Int?, val name: String)
+
+private fun sequenceSelectorSortKey(row: SequenceSelectorSortRow): Int? = row.key
+
+private fun caseSequenceSelectorSortNullable() {
+    val rows = sequenceOf(
+        SequenceSelectorSortRow(2, "a"), SequenceSelectorSortRow(null, "b"),
+        SequenceSelectorSortRow(1, "c"), SequenceSelectorSortRow(2, "d"),
+        SequenceSelectorSortRow(null, "e")
+    )
+    println(rows.sortedBy { it.key }.map { it.name }.toList())
+    println(rows.sortedByDescending { it.key }.map { it.name }.toList())
+    val nullableSelector: (SequenceSelectorSortRow) -> Int? = { it.key }
+    println(rows.sortedBy(selector = nullableSelector).map { it.name }.toList())
+    println(rows.sortedByDescending(::sequenceSelectorSortKey).map { it.name }.toList())
+    println(emptySequence<SequenceSelectorSortRow>().sortedBy { it.key }.toList().size)
+    println(sequenceOf("a", "b", "c").sortedBy { null as Int? }.toList())
+    println(sequenceOf("a", "b", "c").sortedByDescending { null as Int? }.toList())
+}
+
+private fun caseSequenceSelectorSortContract() {
+    var attempts = 0
+    val failing = sequenceOf(2, 1).sortedBy {
+        attempts++
+        if (attempts == 1) throw IllegalStateException("first")
+        it
+    }
+    println("attempts-at-create:$attempts")
+    try {
+        failing.iterator()
+        println("unexpected")
+    } catch (e: IllegalStateException) {
+        println("caught:${e.message}")
+    }
+    println("retry:${failing.toList()}:${attempts > 1}")
+    val once = sequenceOf(2, 1).constrainOnce().sortedByDescending { it }
+    println(once.toList())
+    try {
+        once.iterator()
+        println("unexpected-once")
+    } catch (e: IllegalStateException) {
+        println("once-rejected")
+    }
+    val singleton = sequenceOf(7).sortedBy { error("selector should not run for singleton") as Int }
+    println(singleton.toList())
+}
+
+private fun caseSequenceSelectorSortShadow() {
+    fun Sequence<Int>.sortedBy(label: String): String = label
+    fun Sequence<Int>.sortedByDescending(label: String): String = label
+    println(sequenceOf(1).sortedBy(label = "user-ascending"))
+    println(sequenceOf(1).sortedByDescending(label = "user-descending"))
+}
+
 private fun caseSequenceIdentityLazyIterator() {
     val iterable = sequenceOf(1, 2, 3).asIterable()
     println(iterable.toList())
@@ -581,7 +682,7 @@ private class SequenceLastIndexKey(val id: Int, val onCompare: ((Int) -> Unit)? 
 
 private fun caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne() {
     val ints = sequenceOf(1, 2, 3, 2)
-    println(ints.lastIndexOf(2))
+    println(ints.sequenceLastIndexOf(element = 2))
     println(ints.lastIndexOf(4))
 
     val words = sequenceOf("alpha", "beta", "alpha")
@@ -863,6 +964,31 @@ private fun caseEdgeSequenceRunningReduceIndexed() {
 
     println(reduced)
     println(empty)
+}
+
+private fun caseSequenceRunningReduceLaziness() {
+    var read = 0
+    var calls = 0
+    val source = sequenceOf(1, 2, 3).map { read++; it }
+    val reduced: Sequence<Number> = source.runningReduce(operation = { acc: Number, item: Int ->
+        calls++
+        acc.toDouble() + item
+    })
+    val first = reduced.iterator()
+    println("$read:$calls")
+    println(first.hasNext())
+    println(first.hasNext())
+    println("$read:$calls")
+    println(first.next())
+    println(first.next())
+    println("$read:$calls")
+    println(reduced.iterator().next())
+    println("$read:$calls")
+
+    val nullable: Sequence<Int?> = sequenceOf<Int?>(null, 2, 3).runningReduceIndexed(
+        operation = { index, acc, item -> (acc ?: 0) + (item ?: 0) + index }
+    )
+    println(nullable.toList())
 }
 
 private fun caseEdgeSequenceToCollectionEdgeCases() {
@@ -1513,6 +1639,27 @@ private fun caseEdgeSequenceRequireNoNullsEdgeCases() {
 private fun caseEdgeSequenceReversedEdgeCases() {
     println(sequenceOf(1, 2, 3, 4).toList().reversed())
     println(emptySequence<Int>().toList().reversed())
+}
+
+private fun caseSeededSequenceRunningFoldsAreLazy() {
+    var read = 0
+    var calls = 0
+    val source = sequenceOf(1, 2, 3).map { read++; it }
+    val scan = source.scan(operation = { acc: Int, item: Int -> calls++; acc + item }, initial = 10)
+    val iterator = scan.iterator()
+    println("$read:$calls")
+    println(iterator.hasNext())
+    println(iterator.next())
+    println("$read:$calls")
+    println(iterator.hasNext())
+    println(iterator.hasNext())
+    println(iterator.next())
+    println("$read:$calls")
+    println(scan.iterator().next())
+    println("$read:$calls")
+    println(source.runningFoldIndexed(initial = 7) { i, acc, item -> i + acc + item }.take(3).toList())
+    println(emptySequence<Int>().scanIndexed(initial = 9) { i, acc, item -> i + acc + item }.toList())
+    println(sequenceOf(2, 3).runningFold(initial = null as Int?) { acc, item -> (acc ?: 0) + item }.toList())
 }
 
 private fun caseEdgeSequenceRunningFoldEdgeCases() {
@@ -2628,6 +2775,14 @@ fun main() {
     caseSequenceConversionsAfterSorting()
     println("[sequence_comparator_sort_replay]")
     caseSequenceComparatorSortReplay()
+    println("[sequence_selector_sort_replay]")
+    caseSequenceSelectorSortReplay()
+    println("[sequence_selector_sort_nullable]")
+    caseSequenceSelectorSortNullable()
+    println("[sequence_selector_sort_contract]")
+    caseSequenceSelectorSortContract()
+    println("[sequence_selector_sort_shadow]")
+    caseSequenceSelectorSortShadow()
     println("[SequenceIdentityLazyIterator]")
     caseSequenceIdentityLazyIterator()
     println("[SequenceAsIterableConsumer]")
@@ -2750,6 +2905,7 @@ fun main() {
     caseEdgeSourceSeqTerminalHof()
     println("[edge_sequence_running_reduce_indexed]")
     caseEdgeSequenceRunningReduceIndexed()
+    caseSequenceRunningReduceLaziness()
     println("[edge_sequence_to_collection_edge_cases]")
     caseEdgeSequenceToCollectionEdgeCases()
     println("[edge_sequence_flat_map_indexed_edge_cases]")
@@ -2832,6 +2988,7 @@ fun main() {
     caseEdgeSequenceReversedEdgeCases()
     println("[edge_sequence_running_fold_edge_cases]")
     caseEdgeSequenceRunningFoldEdgeCases()
+    caseSeededSequenceRunningFoldsAreLazy()
     println("[edge_sequence_first_not_null_of_or_null_edge_cases]")
     caseEdgeSequenceFirstNotNullOfOrNullEdgeCases()
     println("[edge_sequence_first_not_null_of]")
@@ -3113,11 +3270,24 @@ private fun caseSequencePredicateIndexTraversal() {
 }
 
 private fun caseEdgeSequenceTerminalOps() {
+    println("[sequence_signed_aggregate_boundaries]")
+    println(sequenceOf(1, 2, 3, 4).sum())
+    println(emptySequence<Int>().sum())
+    println(sequenceOf(Int.MAX_VALUE, 1).sum())
+    println(sequenceOf(Int.MAX_VALUE, Int.MAX_VALUE).average())
+    println(emptySequence<Int>().average().isNaN())
+
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
     println(seq.count())
-    println(seq.indexOf(3))
+    println(seq.sequenceIndexOf(element = 3))
     println(seq.indexOf(99))
+    var pulls = 0
+    val nullable = sequenceOf<Int?>(null, 2, null).map { pulls++; it }
+    println(nullable.sequenceIndexOf(element = 2))
+    println(pulls)
+    println(nullable.sequenceIndexOf(element = null))
+    println(pulls)
     println(seq.indexOfFirst { it % 2 == 0 })
     println(seq.indexOfFirst { it > 10 })
     println(seq.indexOfLast { it % 2 == 0 })

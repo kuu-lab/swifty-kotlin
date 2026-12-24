@@ -28,6 +28,16 @@ package final class MetadataEncoder {
         let serializationMemberSymbolIDs = Self.serializationMemberSymbolIDs(serializationClasses, functionLinkNames: functionLinkNames)
         let exported = symbols.allSymbols()
             .filter { symbol in
+                // Source-free array reads are compiler intrinsics, not exported
+                // declarations. Their shell members and parameters must not
+                // appear in library or runtime reflection metadata.
+                if symbol.flags.contains(.arrayReadIntrinsic)
+                    || (symbol.kind == .valueParameter
+                        && symbols.parentSymbolIfKnown(for: symbol.id)
+                            .flatMap { symbols.symbol($0)?.flags.contains(.arrayReadIntrinsic) } == true)
+                {
+                    return false
+                }
                 if runtimeReflectionOnly,
                    symbol.flags.contains(.precomputedRuntimeReflection)
                 {
@@ -1332,6 +1342,12 @@ package final class MetadataEncoder {
     }
 
     package func serialize(_ records: [MetadataRecord]) -> String {
+        serializedMetadataLines(records).joined(separator: "\n") + "\n"
+    }
+
+    // Keep the legacy line construction shared with compact metadata so the
+    // latter does not need to join and split a second full-sized text buffer.
+    func serializedMetadataLines(_ records: [MetadataRecord]) -> [String] {
         var lines = ["symbols=\(records.count)"]
         for record in records {
             var fields: [String] = [
@@ -1578,7 +1594,7 @@ package final class MetadataEncoder {
             }
             lines.append(fields.joined(separator: " "))
         }
-        return lines.joined(separator: "\n") + "\n"
+        return lines
     }
 
     package func serializeIndexed(_ records: [MetadataRecord]) -> String {

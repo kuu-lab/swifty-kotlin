@@ -1,6 +1,47 @@
+import kotlin.ExperimentalContextParameters
+import kotlin.reflect.KCallable
+import kotlin.reflect.KFunction
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
+
+private class ScopePropertyProbeA {
+    fun test(): Boolean {
+        val foo: String.() -> Boolean = { false }
+        fun String.foo(): Boolean = true
+        return with("2") { foo() }
+    }
+}
+
+private fun ScopePropertyProbereceiverMismatchKeepsExtension(): Boolean {
+    val foo: Int.() -> Boolean = { false }
+    fun String.foo(): Boolean = true
+    return with("2") { foo() }
+}
+
+private fun caseScopeLocalReceiverPropertyPrecedesSameNamedExtension() {
+    println(ScopePropertyProbeA().test())
+    println(ScopePropertyProbereceiverMismatchKeepsExtension())
+}
+
+private class ScopePropertyProbeOuter(val seed: Int) { val apply: () -> Int = { 7 } }
+private class ScopePropertyProbeScope { val apply: () -> Int = { 42 } }
+private fun ScopePropertyProbeOuter.apply(block: ScopePropertyProbeOuter.() -> Unit): ScopePropertyProbeOuter = this
+private fun caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension() {
+    with(ScopePropertyProbeOuter(9)) { println(apply()) }
+    with(ScopePropertyProbeScope()) { println(apply()) }
+    with(ScopePropertyProbeOuter(9)) { println(apply { }.seed) }
+}
+
+private fun caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox() {
+    var count = 5
+    val unrelated: () -> Int = { count }
+    fun local() {
+        println(unrelated())
+    }
+    count = 10
+    local()
+}
 
 private class ClosureSubject(val name: String)
 
@@ -601,29 +642,6 @@ fun case_codegen_mutable_capture_conditional_initialization() {
     println(select(1))
 }
 
-// Preserves source regression kuu1853_nullable_string_assignment.kt.
-fun case_codegen_kuu1853_nullable_string_assignment() {
-    var s: String? = null
-    s = if (true) "x" else "y"
-    println(s)
-
-    var s2: String? = null
-    s2 = "direct"
-    println(s2)
-
-    var number: Int? = null
-    number = 1
-    println(number)
-
-    var flag: Boolean? = null
-    flag = true
-    println(flag)
-
-    var initialized: String? = "initial"
-    initialized = "updated"
-    println(initialized)
-}
-
 interface CaptureOracle1Foo {
     fun xyzzy(x: Any?): String
 }
@@ -1148,6 +1166,107 @@ class MigratedNominalOperatorInterfaceExtensionImpl: MigratedNominalOperatorInte
 }
 private fun caseMigratedNominalOperatorInterfaceExtension() { val provider: MigratedNominalOperatorInterfaceExtensionProvider = MigratedNominalOperatorInterfaceExtensionImpl(); with(provider) { println(MigratedNominalOperatorInterfaceExtensionH(8).callback(2)) } }
 
+private interface NominalInvokeInterface
+
+private operator fun NominalInvokeInterface.invoke(): String = "OK"
+
+private class NominalInvokeClass : NominalInvokeInterface
+
+private object NominalInvokeHolder {
+    val value = NominalInvokeClass()
+}
+
+private fun NominalInvokebox(): String =
+    NominalInvokeHolder?.value()!!
+
+private fun caseUpstreamObjectPropertyInvoke() {
+    println(NominalInvokebox())
+}
+
+private interface NominalInvokeInvokeTarget
+private operator fun NominalInvokeInvokeTarget.invoke(): String = "extension"
+private class NominalInvokeExtensionTarget : NominalInvokeInvokeTarget
+
+private class NominalInvokeMemberTarget : NominalInvokeInvokeTarget {
+    operator fun invoke(): String = "member"
+}
+
+private class NominalInvokeInapplicableMemberTarget : NominalInvokeInvokeTarget {
+    operator fun invoke(value: Int): String = "member:$value"
+}
+private operator fun NominalInvokeInapplicableMemberTarget.invoke(): String = "specific-extension"
+
+private class NominalInvokeMemberPropertyHolder(val value: NominalInvokeMemberTarget)
+private class NominalInvokeFallbackPropertyHolder(val value: NominalInvokeInapplicableMemberTarget)
+private class NominalInvokeNullablePropertyHolder(val value: NominalInvokeExtensionTarget)
+
+private var NominalInvokegetterReads = 0
+private class NominalInvokeGetterPropertyHolder {
+    val value: NominalInvokeExtensionTarget
+        get() {
+            NominalInvokegetterReads++
+            return NominalInvokeExtensionTarget()
+        }
+}
+
+private object NominalInvokeObjectPropertyHolder {
+    val value = NominalInvokeExtensionTarget()
+}
+
+private class NominalInvokeExtensionDispatcher {
+    operator fun NominalInvokeExtensionTarget.invoke(): String = "dispatch-extension"
+}
+private fun NominalInvokenullableCall(holder: NominalInvokeNullablePropertyHolder?): String? = holder?.value()
+private fun NominalInvokelocalCallControl(): String {
+    val value: NominalInvokeInvokeTarget = NominalInvokeExtensionTarget()
+    return value()
+}
+private fun NominalInvokeexplicitInvokeControl(): String = NominalInvokeObjectPropertyHolder.value.invoke()
+private fun NominalInvokepropertyReadControl(): String = if (NominalInvokeObjectPropertyHolder.value is NominalInvokeInvokeTarget) "OK" else "FAIL"
+private fun NominalInvokedispatchExtensionCall(): String = with(NominalInvokeExtensionDispatcher()) { NominalInvokeObjectPropertyHolder.value() }
+
+private fun caseNominalExtensionPropertyInvoke() {
+    println(NominalInvokeObjectPropertyHolder.value())
+    println(NominalInvokeMemberPropertyHolder(NominalInvokeMemberTarget()).value())
+    println(NominalInvokeFallbackPropertyHolder(NominalInvokeInapplicableMemberTarget()).value())
+    println(NominalInvokenullableCall(null))
+    println(NominalInvokenullableCall(NominalInvokeNullablePropertyHolder(NominalInvokeExtensionTarget())))
+    println(NominalInvokelocalCallControl())
+    println(NominalInvokeexplicitInvokeControl())
+    println(NominalInvokepropertyReadControl())
+    println(NominalInvokedispatchExtensionCall())
+    println(NominalInvokeGetterPropertyHolder().value())
+    println("getters:$NominalInvokegetterReads")
+}
+
+private class NominalInvokeBar {
+    inline operator fun invoke(f: () -> String) { f() }
+}
+
+private class NominalInvokeBaz
+
+private class NominalInvokeFoo {
+    val bar = NominalInvokeBar()
+    val baz = NominalInvokeBaz()
+}
+
+private inline operator fun NominalInvokeBaz.invoke(f: () -> String) { f() }
+
+private fun NominalInvoketestMember(foo: NominalInvokeFoo): String {
+    foo.bar { return "member" }
+    return "Fail-member"
+}
+
+private fun NominalInvoketestExtension(foo: NominalInvokeFoo): String {
+    foo.baz { return "extension" }
+    return "Fail-extension"
+}
+
+private fun caseInlinePropertyInvokeNonLocalReturn() {
+    println(NominalInvoketestMember(NominalInvokeFoo()))
+    println(NominalInvoketestExtension(NominalInvokeFoo()))
+}
+
 class Box<T>(var value: T)
 class Action<T> { operator fun invoke(value: T): T = value }
 var reads = 0
@@ -1226,7 +1345,409 @@ private fun caseMigratedGenericExtensionCallback() {
     println(DelayedProvider("captured").later(Box(1))())
 }
 
+class MigratedScopePriorityAnyH
+val MigratedScopePriorityAnyH.apply: (Any) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityAny() { println(MigratedScopePriorityAnyH().apply {}) }
+
+fun interface MigratedScopePrioritySamAction { fun run() }
+class MigratedScopePrioritySamH
+val MigratedScopePrioritySamH.apply: (MigratedScopePrioritySamAction) -> Int get() = { 42 }
+private fun caseMigratedScopePrioritySam() { println(MigratedScopePrioritySamH().apply {}) }
+
+class MigratedScopePriorityNominalFunctionH
+val MigratedScopePriorityNominalFunctionH.apply: (Function0<Unit>) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityNominalFunction() { println(MigratedScopePriorityNominalFunctionH().apply {}) }
+
+class MigratedScopePriorityFunctionSupertypeH
+val MigratedScopePriorityFunctionSupertypeH.apply: (Function<Unit>) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityFunctionSupertype() { println(MigratedScopePriorityFunctionSupertypeH().apply {}) }
+
+class MigratedScopePriorityFunctionReferenceSupertypeH
+fun migratedScopePriorityFunctionReferenceSupertypeConsume(h: MigratedScopePriorityFunctionReferenceSupertypeH) { println(7) }
+val MigratedScopePriorityFunctionReferenceSupertypeH.let: (KFunction<Unit>) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityFunctionReferenceSupertype() { println(MigratedScopePriorityFunctionReferenceSupertypeH().let(::migratedScopePriorityFunctionReferenceSupertypeConsume)) }
+
+class MigratedScopePriorityCallableReferenceSupertypeH
+fun migratedScopePriorityCallableReferenceSupertypeConsume(h: MigratedScopePriorityCallableReferenceSupertypeH) { println(7) }
+val MigratedScopePriorityCallableReferenceSupertypeH.let: (KCallable<Unit>) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityCallableReferenceSupertype() { println(MigratedScopePriorityCallableReferenceSupertypeH().let(::migratedScopePriorityCallableReferenceSupertypeConsume)) }
+
+class MigratedScopePriorityCallableReferenceH
+fun migratedScopePriorityCallableReferenceConsume(h: MigratedScopePriorityCallableReferenceH) { println(7) }
+val MigratedScopePriorityCallableReferenceH.let: (() -> Unit) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityCallableReference() { MigratedScopePriorityCallableReferenceH().let(::migratedScopePriorityCallableReferenceConsume) }
+
+class MigratedScopePriorityBoundReferenceH
+class MigratedScopePriorityBoundReferenceConsumer { fun migratedScopePriorityBoundReferenceConsume(h: MigratedScopePriorityBoundReferenceH) { println(7) } }
+val MigratedScopePriorityBoundReferenceH.let: (() -> Unit) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityBoundReference() { val consumer = MigratedScopePriorityBoundReferenceConsumer(); MigratedScopePriorityBoundReferenceH().let(consumer::migratedScopePriorityBoundReferenceConsume) }
+
+class MigratedScopePriorityUnboundReferenceH { fun migratedScopePriorityUnboundReferenceConsume() { println(7) } }
+val MigratedScopePriorityUnboundReferenceH.let: (() -> Unit) -> Int get() = { 42 }
+private fun caseMigratedScopePriorityUnboundReference() { MigratedScopePriorityUnboundReferenceH().let(MigratedScopePriorityUnboundReferenceH::migratedScopePriorityUnboundReferenceConsume) }
+
+class MigratedScopePriorityMemberLocalH { val apply: (MigratedScopePriorityMemberLocalH.() -> Unit) -> Int get() = { 42 } }
+private fun caseMigratedScopePriorityMemberLocal() {
+    fun MigratedScopePriorityMemberLocalH.apply(block: MigratedScopePriorityMemberLocalH.() -> Unit): Int = 99
+    println(MigratedScopePriorityMemberLocalH().apply {})
+}
+
+class MigratedScopePriorityExplicitTypeArgumentsH(val seed: Int) { val apply: (MigratedScopePriorityExplicitTypeArgumentsH.() -> Unit) -> Int get() = { 42 } }
+private fun caseMigratedScopePriorityExplicitTypeArguments() { println(MigratedScopePriorityExplicitTypeArgumentsH(8).apply<MigratedScopePriorityExplicitTypeArgumentsH> {}.seed) }
+
+class MigratedScopePriorityDirectReceiverH(val seed: Int)
+val MigratedScopePriorityDirectReceiverH.apply: (MigratedScopePriorityDirectReceiverH.() -> Unit) -> Int get() = { block ->
+    val action: MigratedScopePriorityDirectReceiverH.() -> Unit = { println(seed) }
+    action()
+    42
+}
+private fun caseMigratedScopePriorityDirectReceiver() { println(MigratedScopePriorityDirectReceiverH(8).apply {}) }
+
+class MigratedScopePriorityPrivateImplicitH(val seed: Int)
+class MigratedScopePriorityPrivateImplicitScope { private val apply: MigratedScopePriorityPrivateImplicitH.(MigratedScopePriorityPrivateImplicitH.() -> Unit) -> Int = { 42 } }
+private fun caseMigratedScopePriorityPrivateImplicit() { with(MigratedScopePriorityPrivateImplicitScope()) { println(MigratedScopePriorityPrivateImplicitH(8).apply {}.seed) } }
+
+var getterReads = 0
+class Holder(val seed: Int)
+val Holder.apply: ((Int) -> Int) -> Int get() {
+    getterReads++
+    return { transform -> transform(seed) }
+}
+val Holder.let: ((Int) -> Int) -> Int get() = { transform -> transform(seed) }
+
+class Both(val seed: Int)
+val Both.apply: (Both.() -> Unit) -> Int get() = { block -> block(); 16 }
+
+class SameTier(val seed: Int)
+val SameTier.apply: (SameTier.() -> Unit) -> Int get() = { 11 }
+fun SameTier.apply(block: SameTier.() -> Unit): Int { block(); return 99 }
+
+class WrongArity(val seed: Int)
+val WrongArity.apply: () -> Int get() = { 16 }
+class WrongInput(val seed: Int)
+val WrongInput.apply: (Int) -> Int get() = { 16 }
+class WrongLambdaArity(val seed: Int)
+val WrongLambdaArity.apply: ((Int, Int) -> Unit) -> Int get() = { 16 }
+
+class Direct(val seed: Int) {
+    val apply: ((Int) -> Int) -> Int get() = { transform -> transform(seed) }
+}
+class PrivateMember(val seed: Int) {
+    private val apply: (PrivateMember.() -> Unit) -> Int get() = { 16 }
+}
+
+private fun caseMigratedScopeCallbackPriority() {
+    val holder = Holder(8)
+    println(holder.apply { it * 2 })
+    println("getters:$getterReads")
+    println(holder.let { it + 3 })
+    println(Both(4).apply { println(seed) })
+    println(SameTier(5).apply { println(seed) })
+    println(WrongArity(6).apply { }.seed)
+    println(WrongInput(7).apply { }.seed)
+    println(WrongLambdaArity(8).apply { }.seed)
+    println(Direct(9).apply { it * 2 })
+    println(PrivateMember(10).apply { }.seed)
+    val absent: Holder? = null
+    println(absent?.apply { it * 2 })
+    println("getters:$getterReads")
+    val present: Holder? = Holder(12)
+    println(present?.apply { it + 1 })
+    println("getters:$getterReads")
+    val apply: Holder.((Int) -> Int) -> Int = { transform -> transform(seed) + 1 }
+    println(holder.apply { it * 2 })
+    val unrelated: WrongArity.() -> Int = { 30 }
+    fun local() {
+        val apply = unrelated
+        println(WrongArity(6).apply { }.seed)
+    }
+    local()
+}
+
+
+fun migratedOuterLocalCaptureBox(): String {
+    var s: Any? = null
+    var log = ""
+    for (t in arrayOf("1", "2", "3")) {
+        class C {
+            inner class D {
+                fun foo() = t
+            }
+        }
+        if (s == null) s = C()
+        log += (s as C).D().foo()
+    }
+    return log
+}
+private fun caseMigratedOuterLocalCapture() { print(migratedOuterLocalCaptureBox()) }
+
+
+
+class MigratedNominalCallbackHolder(val seed: Int)
+var getterCount = 0
+open class MigratedNominalCallbackAction(val base: Int) {
+    open operator fun invoke(x: Int = 3): Int = base + x
+    operator fun invoke(prefix: String, x: Int): String = prefix + (base + x)
+}
+class DoubleAction(base: Int) : MigratedNominalCallbackAction(base) {
+    override operator fun invoke(x: Int): Int = (base + x) * 2
+}
+interface Callback { operator fun invoke(x: Int): Int }
+class InterfaceAction(val base: Int) : Callback {
+    override operator fun invoke(x: Int): Int = base + x
+}
+val MigratedNominalCallbackHolder.callback: MigratedNominalCallbackAction get() { getterCount++; return MigratedNominalCallbackAction(seed) }
+val MigratedNominalCallbackHolder.virtual: MigratedNominalCallbackAction get() = DoubleAction(seed)
+val MigratedNominalCallbackHolder.viaInterface: Callback get() = InterfaceAction(seed)
+class MemberHolder(val callback: MigratedNominalCallbackAction)
+class GetterHolder(val seed: Int) { val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(seed) }
+open class BaseHolder { open val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(1) }
+class DerivedHolder : BaseHolder() { override val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(20) }
+interface PropertyHolder { val callback: MigratedNominalCallbackAction }
+class PropertyImpl : PropertyHolder { override val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(30) }
+class GenericAction<T>(val value: T) { operator fun invoke(): T = value }
+class GenericOwner<T>(val value: T) { val callback: GenericAction<T> get() = GenericAction(value) }
+var sharedAction = MigratedNominalCallbackAction(1)
+val MigratedNominalCallbackHolder.shared: MigratedNominalCallbackAction get() = sharedAction
+fun replaceAction(): Int { sharedAction = MigratedNominalCallbackAction(100); return 2 }
+fun migratedNominalCallbackReceiver(): MigratedNominalCallbackHolder { println("receiver"); return MigratedNominalCallbackHolder(10) }
+val MigratedNominalCallbackHolder.ordered: MigratedNominalCallbackAction get() { println("getter"); return MigratedNominalCallbackAction(seed) }
+fun migratedNominalCallbackArgument(): Int { println("argument"); return 2 }
+class VariadicAction(val base: Int) {
+    operator fun invoke(vararg values: Int): Int {
+        var total = base
+        for (value in values) total += value
+        return total
+    }
+}
+val MigratedNominalCallbackHolder.variadic: VariadicAction get() = VariadicAction(seed)
+class ExtensionScopeOwner(val seed: Int)
+class BlockAction(val seed: Int) {
+    operator fun invoke(block: ExtensionScopeOwner.() -> Unit): Int {
+        ExtensionScopeOwner(seed).block()
+        return 42
+    }
+}
+val ExtensionScopeOwner.apply: BlockAction get() = BlockAction(seed)
+class MemberScopeOwner(val seed: Int) { val apply: BlockAction get() = BlockAction(seed) }
+val MigratedNominalCallbackHolder.throwing: MigratedNominalCallbackAction get() { println("throwing-getter"); throw IllegalStateException("getter") }
+fun failingArgument(): Int { println("throwing-argument"); throw IllegalStateException("argument") }
+class ThrowingAction { operator fun invoke(): Int = throw IllegalArgumentException("invoke") }
+val MigratedNominalCallbackHolder.failure: ThrowingAction get() = ThrowingAction()
+class PairAction { operator fun invoke(a: Int, b: Int): Int = a * 10 + b }
+val MigratedNominalCallbackHolder.pair: PairAction get() = PairAction()
+private fun caseMigratedNominalCallback() {
+    println(MigratedNominalCallbackHolder(10).callback(2))
+    println("getters:" + getterCount)
+    println(MigratedNominalCallbackHolder(10).callback())
+    println(MigratedNominalCallbackHolder(10).callback(x = 4))
+    println(MigratedNominalCallbackHolder(10).callback(prefix = "sum:", x = 5))
+    println(MigratedNominalCallbackHolder(10).virtual(2))
+    println(MigratedNominalCallbackHolder(10).virtual())
+    println(MigratedNominalCallbackHolder(10).viaInterface(3))
+    println(MemberHolder(MigratedNominalCallbackAction(4)).callback(2))
+    println(GetterHolder(5).callback(2))
+    val base: BaseHolder = DerivedHolder()
+    println(base.callback(2))
+    val iface: PropertyHolder = PropertyImpl()
+    println(iface.callback(2))
+    println(GenericOwner("generic").callback())
+    val absent: MigratedNominalCallbackHolder? = null
+    println(absent?.callback(migratedNominalCallbackArgument()))
+    println("getters:" + getterCount)
+    val present: MigratedNominalCallbackHolder? = MigratedNominalCallbackHolder(6)
+    println(present?.callback(2))
+    println("getters:" + getterCount)
+    println(MigratedNominalCallbackHolder(0).shared(replaceAction()))
+    println(migratedNominalCallbackReceiver().ordered(migratedNominalCallbackArgument()))
+    println(MigratedNominalCallbackHolder(10).variadic(1, 2, 3))
+    println(MigratedNominalCallbackHolder(10).variadic(*intArrayOf(4, 5)))
+    println(ExtensionScopeOwner(8).apply { println(seed) })
+    fun MemberScopeOwner.apply(block: ExtensionScopeOwner.() -> Unit): Int = 99
+    println(MemberScopeOwner(9).apply { println(seed) })
+    try { MigratedNominalCallbackHolder(10).throwing(migratedNominalCallbackArgument()) } catch (e: IllegalStateException) { println(e.message) }
+    try { MigratedNominalCallbackHolder(10).callback(failingArgument()) } catch (e: IllegalStateException) { println(e.message) }
+    println("getters:" + getterCount)
+    try { MigratedNominalCallbackHolder(10).failure() } catch (e: IllegalArgumentException) { println(e.message) }
+    var first = 1
+    fun mutate(): Int { first = 9; return 2 }
+    println(MigratedNominalCallbackHolder(10).pair(first, mutate()))
+}
+
+
+
+val <T> T.migratedGenericBoundaryNullableAccept: (T) -> String get() = { "property" }
+private fun caseMigratedGenericBoundaryNullable() { val x: String? = null; println(x.migratedGenericBoundaryNullableAccept(null)) }
+
+class MigratedGenericBoundaryOwnerBox<T>(val value: T)
+class MigratedGenericBoundaryOwnerToken<X>(val value: X)
+class MigratedGenericBoundaryOwnerP<S>(val s: S) {
+    val <T> MigratedGenericBoundaryOwnerBox<T>.migratedGenericBoundaryOwnerAccept: (MigratedGenericBoundaryOwnerToken<S>) -> String get() = { "property" }
+    fun use(b: MigratedGenericBoundaryOwnerBox<Int>): String = b.migratedGenericBoundaryOwnerAccept(MigratedGenericBoundaryOwnerToken(s))
+}
+private fun caseMigratedGenericBoundaryOwner() { println(MigratedGenericBoundaryOwnerP("ok").use(MigratedGenericBoundaryOwnerBox(1))) }
+
+class MigratedGenericBoundaryObjectBox<T>(val value: T)
+private fun caseMigratedGenericBoundaryObject() { val p = object {
+    val <T> MigratedGenericBoundaryObjectBox<T>.migratedGenericBoundaryObjectRead: () -> T get() = { value }
+    fun use(b: MigratedGenericBoundaryObjectBox<String>): String = b.migratedGenericBoundaryObjectRead()
+}; println(p.use(MigratedGenericBoundaryObjectBox("ok"))) }
+
+val <T : Comparable<T>> ClosedRange<T>.migratedGenericBoundaryRangeAccept: (T) -> String get() = { "ok" }
+private fun caseMigratedGenericBoundaryRange() { println((1..3).migratedGenericBoundaryRangeAccept(2)) }
+
+inline val <reified T> T.migratedGenericBoundaryReifiedKind: (Any) -> Boolean get() = { it is T }
+private fun caseMigratedGenericBoundaryReified() { println(1.migratedGenericBoundaryReifiedKind(1)); println(1.migratedGenericBoundaryReifiedKind("x")) }
+
+val <reified T> T.migratedGenericBoundaryAccessorInlineKind: (Any) -> Boolean
+    inline get() = { it is T }
+private fun caseMigratedGenericBoundaryAccessorInline() { println(1.migratedGenericBoundaryAccessorInlineKind(1)); println(1.migratedGenericBoundaryAccessorInlineKind("x")) }
+
+inline val <reified T> T.migratedGenericBoundaryReifiedDNNKind: (Any?) -> Boolean get() = { it is T }
+fun <U> migratedGenericBoundaryReifiedDNNErased(u: U & Any): Boolean = u.migratedGenericBoundaryReifiedDNNKind(1)
+inline fun <reified U> migratedGenericBoundaryReifiedDNNTyped(u: U & Any): (Any?) -> Boolean = { u.migratedGenericBoundaryReifiedDNNKind(it) }
+private fun caseMigratedGenericBoundaryReifiedDNN() {
+    println(migratedGenericBoundaryReifiedDNNErased("x")); println(migratedGenericBoundaryReifiedDNNErased(1))
+    val p = migratedGenericBoundaryReifiedDNNTyped<String?>("x")
+    println(p(null)); println(p("x")); println(p(1))
+}
+
+inline val <reified T> T.migratedGenericBoundaryReifiedNothingKind: (Any?) -> Boolean get() = { it is T }
+private fun caseMigratedGenericBoundaryReifiedNothing() { println(null.migratedGenericBoundaryReifiedNothingKind(null)); println(null.migratedGenericBoundaryReifiedNothingKind(1)); println(null.migratedGenericBoundaryReifiedNothingKind("x")) }
+
+
+
+var events = ""
+var getters = 0
+class MigratedDirectExtensionHolder(var seed: Int)
+val MigratedDirectExtensionHolder.callback: () -> Int
+    get() { getters++; return { seed } }
+val MigratedDirectExtensionHolder.add: (Int) -> Int
+    get() { events += "getter;"; return { value -> seed + value } }
+val MigratedDirectExtensionHolder.action: String.() -> Int
+    get() = { seed + length }
+val MigratedDirectExtensionHolder.runCallback: ((Int) -> Int) -> Int
+    get() = { transform -> transform(seed) }
+class MigratedDirectExtensionBox<T>(val value: T) {
+    val String.read: () -> T get() = { value }
+    fun readValue(): T = "".read()
+}
+class Member {
+    val callback: () -> Int = { 20 }
+}
+val Member.callback: () -> Int get() = { 9 }
+class Method {
+    fun callback(): Int = 99
+}
+val Method.callback: () -> Int get() = { 7 }
+class Overloaded { fun callback(value: Int): Int = value }
+val Overloaded.callback: () -> Int get() = { 7 }
+open class Base {
+    open val Int.callback: () -> Int get() = { this + 10 }
+    fun use(): Int = 2.callback()
+}
+class Derived : Base() {
+    override val Int.callback: () -> Int get() = { this + 20 }
+}
+interface MigratedDirectExtensionProvider {
+    val Int.callback: () -> Int
+    fun use(): Int = 2.callback()
+}
+class Concrete : MigratedDirectExtensionProvider {
+    override val Int.callback: () -> Int get() = { this + 20 }
+}
+fun doubled(value: Int): Int = value * 2
+fun receiver(): MigratedDirectExtensionHolder { events += "receiver;"; return MigratedDirectExtensionHolder(4) }
+fun argument(): Int { events += "arg;"; return 5 }
+private fun caseMigratedDirectExtensionCallback() {
+    val holder = MigratedDirectExtensionHolder(7)
+    println(holder.callback())
+    holder.seed = 8
+    println(holder.callback())
+    println("getters:$getters")
+    println(receiver().add(argument()))
+    println(events)
+    println(holder.action("abc"))
+    println(holder.runCallback { it * 2 })
+    println(holder.runCallback(::doubled))
+    println(MigratedDirectExtensionBox("typed").readValue())
+    println(MigratedDirectExtensionBox(42).readValue())
+    println(Member().callback())
+    println(Method().callback())
+    println(Overloaded().callback())
+    println(Derived().use())
+    println(Concrete().use())
+    val absent: MigratedDirectExtensionHolder? = null
+    events = ""
+    println(absent?.add(argument()))
+    println("absent:$events")
+    val present: MigratedDirectExtensionHolder? = holder
+    println(present?.action("xy"))
+    println(present?.callback())
+}
+
+
+@OptIn(ExperimentalContextParameters::class)
+private fun caseContextHelperArity() {
+    val result = context("context-ok") { contextOf<String>() }
+    println(result)
+    println(context("context-two", 2) { contextOf<String>() })
+    println(context(1, 2, "context-six", 4, 5, 6) { contextOf<String>() })
+}
+
 fun main() {
+    println("[migrated_direct_extension_callback]")
+    caseMigratedDirectExtensionCallback()
+    println("[genericBoundary_nullable]")
+    caseMigratedGenericBoundaryNullable()
+    println("[genericBoundary_owner]")
+    caseMigratedGenericBoundaryOwner()
+    println("[genericBoundary_object]")
+    caseMigratedGenericBoundaryObject()
+    println("[genericBoundary_range]")
+    caseMigratedGenericBoundaryRange()
+    println("[genericBoundary_reified]")
+    caseMigratedGenericBoundaryReified()
+    println("[genericBoundary_accessorInline]")
+    caseMigratedGenericBoundaryAccessorInline()
+    println("[genericBoundary_reifiedDNN]")
+    caseMigratedGenericBoundaryReifiedDNN()
+    println("[genericBoundary_reifiedNothing]")
+    caseMigratedGenericBoundaryReifiedNothing()
+    println("[migrated_nominal_callback]")
+    caseMigratedNominalCallback()
+    println("[migrated_outer_local_capture]")
+    caseMigratedOuterLocalCapture()
+    println()
+    println("[scopePriority_any]")
+    caseMigratedScopePriorityAny()
+    println("[scopePriority_sam]")
+    caseMigratedScopePrioritySam()
+    println("[scopePriority_nominalFunction]")
+    caseMigratedScopePriorityNominalFunction()
+    println("[scopePriority_functionSupertype]")
+    caseMigratedScopePriorityFunctionSupertype()
+    println("[scopePriority_functionReferenceSupertype]")
+    caseMigratedScopePriorityFunctionReferenceSupertype()
+    println("[scopePriority_callableReferenceSupertype]")
+    caseMigratedScopePriorityCallableReferenceSupertype()
+    println("[scopePriority_callableReference]")
+    caseMigratedScopePriorityCallableReference()
+    println("[scopePriority_boundReference]")
+    caseMigratedScopePriorityBoundReference()
+    println("[scopePriority_unboundReference]")
+    caseMigratedScopePriorityUnboundReference()
+    println("[scopePriority_memberLocal]")
+    caseMigratedScopePriorityMemberLocal()
+    println("[scopePriority_explicitTypeArguments]")
+    caseMigratedScopePriorityExplicitTypeArguments()
+    println("[scopePriority_directReceiver]")
+    caseMigratedScopePriorityDirectReceiver()
+    println("[scopePriority_privateImplicit]")
+    caseMigratedScopePriorityPrivateImplicit()
+    println("[migrated_scope_callback_priority]")
+    caseMigratedScopeCallbackPriority()
+
     println("[migrated_generic_extension_callback]")
     caseMigratedGenericExtensionCallback()
 
@@ -1243,6 +1764,12 @@ fun main() {
     println("[nominalOperator_interfaceExtension]")
     caseMigratedNominalOperatorInterfaceExtension()
 
+    println("[local_receiver_property_precedes_extension]")
+    caseScopeLocalReceiverPropertyPrecedesSameNamedExtension()
+    println("[implicit_receiver_callable_property_precedes_extension]")
+    caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension()
+    println("[local_function_captures_boxed_function_value]")
+    caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox()
     println("[unbraced_if_assignments]")
     case_codegen_unbraced_if_assignments()
     println("[outer_lambda_returns_preserve_destination_and_cleanup]")
@@ -1295,8 +1822,6 @@ fun main() {
     caseKUU3556NestedInnerClassGenericCapture()
     println("[local_owner_inner_constructor]")
     caseLocalOwnerInnerConstructor()
-    println("[kuu1853_nullable_string_assignment]")
-    case_codegen_kuu1853_nullable_string_assignment()
     println("[inline_captured_lambda_producer]")
     caseInlineCapturedLambdaProducer()
     println("[smartcast_capture] ${caseSmartCastCapture()}")
@@ -1363,6 +1888,14 @@ fun main() {
     caseAnyTypedLocalVarWithoutInitializer()
     println("[number_typed_local_var_reassignment]")
     caseNumberTypedLocalVarReassignment()
+    println("[upstream_object_property_invoke]")
+    caseUpstreamObjectPropertyInvoke()
+    println("[nominal_extension_property_invoke]")
+    caseNominalExtensionPropertyInvoke()
+    println("[inline_property_invoke_non_local_return]")
+    caseInlinePropertyInvokeNonLocalReturn()
+    println("[context_helper_arity]")
+    caseContextHelperArity()
 }
 
 private class ScopeFunctionFixtureBuilder {

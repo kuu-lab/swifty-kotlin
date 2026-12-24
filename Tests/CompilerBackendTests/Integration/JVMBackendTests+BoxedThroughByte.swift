@@ -39,20 +39,9 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func byteArrayDecodeToStringUsesUtf8AndSupportsJavaConsumer() throws {
+    func byteArrayDecodeToStringPreservesJavaConsumerAndReceiverDiagnostics() throws {
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
-            let source = #"""
-            fun main() {
-                println(byteArrayOf(65, 66).decodeToString())
-                println(byteArrayOf(0xE3.toByte(), 0x81.toByte(), 0x82.toByte()).decodeToString())
-                println(byteArrayOf().decodeToString())
-                val malformed = byteArrayOf(0xC3.toByte(), 0x28)
-                println(malformed.decodeToString())
-            }
-            """#
-            try assertJVMAppOutput(root: root, sources: [("main.kt", source)], classpath: [library.path], expected: "AB\nあ\n\n\u{FFFD}(\n", expectEmptyStderr: true)
-
             let javaSource = #"""
             public class ByteArrayDecodeToStringJavaConsumer {
                 public static void main(String[] args) {

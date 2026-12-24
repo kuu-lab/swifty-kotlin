@@ -1,6 +1,9 @@
 import java.nio.charset.Charset
+import kotlin.enumValueOf
+import kotlin.enumValueOf as namedEnumValue
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
+import kotlin.enums.enumEntries as reifiedEntries
 
 // A source declaration named like the stdlib class must keep its own constructor.
 class ArrayList(val value: Int)
@@ -11,12 +14,29 @@ private fun caseUserArrayListConstructor() {
 
 enum class Color { RED, GREEN, BLUE }
 
+private inline fun <reified T : Enum<T>> reifiedValue(name: String): T = namedEnumValue<T>(name)
+
+private enum class CapturedEntriesEmpty
+
+private inline fun <reified T : Enum<T>> capturedEntries(): () -> EnumEntries<T> =
+    { reifiedEntries<T>() }
+
 private fun caseEnumValueOfAndValues() {
-    println(enumValueOf<Color>("GREEN"))
+    println(enumValueOf<Color>(name = "GREEN").name)
+    println(reifiedValue<Color>("BLUE").name)
+    try {
+        reifiedValue<Color>("MISSING")
+    } catch (e: IllegalArgumentException) {
+        println(e.message ?: "null")
+    }
     val values = enumValues<Color>()
     println(values.size)
     println(values.get(0))
     println(values.get(1))
+    val entries = capturedEntries<Color>()()
+    println(entries[1].name)
+    println(entries === Color.entries)
+    println(capturedEntries<CapturedEntriesEmpty>()() === CapturedEntriesEmpty.entries)
 }
 
 private val initializationEvents = mutableListOf<String>()
@@ -1297,6 +1317,7 @@ private fun casePackagePropertyStores(): String {
 }
 
 fun main() {
+    caseNestedSingletonScope()
     println("[basic_hello]")
     caseFixtureBasicHello()
     println("[package_property_stores] ${casePackagePropertyStores()}")
@@ -1397,4 +1418,72 @@ fun main() {
     caseEnumValuesForInConstructorProperty()
     println("[native_nullable_zero]")
     caseNativeNullableZero()
+}
+
+
+// Source port of JetBrains Kotlin compiler/testData/diagnostics/tests/inner/nestedClassInObject.kt
+// at commit 679366a83f99851b42f64795f10ed803ff011c73, with execution controls.
+object NestedSingletonScopeObject {
+    class NestedClass {
+        fun test() {
+            outerFun()
+            outerVal
+            OuterObject
+            OuterClass()
+        }
+    }
+
+    fun outerFun() {}
+    val outerVal = 4
+    object OuterObject
+    class OuterClass
+}
+
+object NestedSingletonScopeOwner {
+    fun answer(): Int = 1
+    fun answerFromBody(): Int = answer()
+
+    class Nested {
+        fun answerFromOwner(): Int = answer()
+        fun inferredAnswerFromOwner() = answer()
+        fun qualifiedAnswer(): Int = NestedSingletonScopeOwner.answer()
+        val answerAtInitialization: Int = answer()
+    }
+}
+
+class NestedSingletonScopeRegularOwner {
+    fun answer(): Int = 2
+
+    class Nested {
+        fun qualifiedAnswer(owner: NestedSingletonScopeRegularOwner): Int = owner.answer()
+    }
+}
+
+class NestedSingletonScopeInstanceOwner {
+    fun answer(): Int = 3
+
+    inner class Nested {
+        fun answerFromOwner(): Int = answer()
+    }
+}
+
+fun nestedSingletonScopeBox(): String {
+    NestedSingletonScopeObject.NestedClass().test()
+    val nested = NestedSingletonScopeOwner.Nested()
+    val inner = NestedSingletonScopeInstanceOwner().Nested()
+    return if (
+        nested.answerFromOwner() == 1 &&
+        nested.inferredAnswerFromOwner() == 1 &&
+        nested.answerAtInitialization == 1 &&
+        nested.qualifiedAnswer() == 1 &&
+        NestedSingletonScopeOwner.answer() == 1 &&
+        NestedSingletonScopeOwner.answerFromBody() == 1 &&
+        NestedSingletonScopeRegularOwner.Nested().qualifiedAnswer(NestedSingletonScopeRegularOwner()) == 2 &&
+        inner.answerFromOwner() == 3
+    ) "OK" else "FAIL"
+}
+
+private fun caseNestedSingletonScope() {
+    println(nestedSingletonScopeBox())
+    println(NestedSingletonScopeOwner.Nested().answerFromOwner())
 }

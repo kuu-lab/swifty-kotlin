@@ -74,6 +74,9 @@ for mode in ["cli-default-timed", "cli-default-untimed", "jobs8-timed", "jobs8-c
     assert r["frontend_jobs_mode"] == ("compiler-default" if mode.startswith("cli-default") else "explicit")
     assert r["jobs"] == (None if mode.startswith("cli-default") else 8)
     assert r["codegen_parallel"] == ("codegen-parallel" in mode)
+    assert r["codegen_jobs_requested"] is None
+    assert r["codegen_jobs_effective"] == (8 if r["codegen_parallel"] else 1)
+    assert not any(flag.startswith("codegen-jobs=") for flag in r["argv"])
     assert r["runtime_cache"]["mode"] == "fresh"
 failure = json.loads((root / "failed/receipt.json").read_text())
 assert failure["exit_code"] == 9 and not failure["success"]

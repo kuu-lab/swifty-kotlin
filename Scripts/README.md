@@ -12,12 +12,21 @@
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
 | `diff_kotlinc.sh` | ✓ | Compare `kswiftc` E2E behavior with the real `kotlinc` oracle over compact domain suites |
-| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically |
+| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically; optional bounded workers via `KSWIFTK_SCRIPT_TEST_JOBS` |
 | `merge_lean_domains.py` | – | Plan Lean module consolidation by domain; manual maintenance only |
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
 | `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, compiler-cache flags, Testing plugin paths |
 | `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
+
+## Script regression concurrency
+
+`bash Scripts/test_all.sh` runs scripts serially by default, streaming their
+output. To use bounded parallel batches for independently isolated regression
+scripts, run `KSWIFTK_SCRIPT_TEST_JOBS=4 bash Scripts/test_all.sh`. Parallel
+output is buffered per script and printed in discovery order, and every failure
+still contributes to the final summary and nonzero exit status. CI keeps the
+serial default until measured runner capacity justifies changing it.
 
 ## Manual Lean domain consolidation
 
@@ -53,6 +62,10 @@ unfiltered SwiftPM target paths and exclusions and emits the selection as JSON.
 With `KSWIFTK_CI_TEST_SOURCES_JSON` set to that output, the post-build FFI check
 verifies every filter against the discovered test IDs before executing it.
 Leave the variable unset for ordinary local builds and nightly's full suite.
+Nightly sets `LEAN_CHECK_VERIFY_DISCOVERY=1` with `--skip-build` to check
+each selected manifest filter against the full, already-built test bundle
+before running grouped checks. Without this check, a combined filter can
+succeed even when one of its constituent filters matches no test.
 
 ## swift_test.sh
 
@@ -291,7 +304,21 @@ For a small instrumentation check without building the stdlib, use the same
 explicit-jobs arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
 enables the stdlib-build prohibition. To compare against the existing packaged
 producer, leave `--codegen-parallel` off; add it for the explicitly parallel
-Native backend. The frontend worker count is explicit; `--sema-serial` disables
+Native backend. For a controlled compiler invocation with an independent
+Native function-body worker cap, pass `-Xfrontend jobs=8 -Xfrontend codegen-parallel
+-Xfrontend codegen-jobs=2`. The effective cap is the smaller of the frontend
+worker count and the first valid positive cap; a cap alone does not enable
+parallel emission, and a cap of 1 selects serial emission. Partitioned object
+emission still schedules its separate primary-globals task, and the instruction
+budget can produce more object partitions than the worker count. The cap does
+not change Lex/Parse/BuildAST or Sema worker counts. In the benchmark recorder,
+use `--jobs 8 --codegen-parallel --codegen-jobs 2` with a compiler that supports
+`codegen-jobs=N`. The recorder requires explicit jobs and parallel opt-in for
+a cap, preserves the exact argv, and records `codegen_jobs_requested` and
+`codegen_jobs_effective` (the configured limit, not measured worker concurrency).
+Omitting the cap preserves the existing serial or uncapped parallel command;
+`--cli-default` continues to preserve the packaged producer flags.
+The frontend worker count is explicit; `--sema-serial` disables
 eligible Sema workers, but Lex/Parse are not controlled by that flag. Use
 `--no-phase-timing` for an otherwise identical untimed comparison. The phase
 summary is saved verbatim in stderr; nested/accumulated subphases overlap and

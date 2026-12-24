@@ -9,7 +9,6 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID {
-        defer { markResolvedCloseableUse(request) }
         if request.calleeName == request.knownNames.async,
            isCoroutineScopeType(receiverType, sema: request.sema, interner: request.interner)
         {
@@ -57,18 +56,6 @@ extension CallTypeChecker {
                 interner: request.interner
             ) == .ulongRange
             && driver.callChecker.isContextualizableUnsignedIntegerLiteral(request.args[0].expr, ast: request.ast)
-        let isLongBitwiseOperator: Bool = switch request.calleeName {
-        case request.knownNames.and, request.knownNames.or, request.knownNames.xor: true
-        default: false
-        }
-        let isLongBitwiseLiteralCall = isLongBitwiseOperator
-            && request.args.count == 1
-            && request.sema.types.makeNonNullable(receiverType) == request.sema.types.longType
-            && driver.callChecker.isContextualizableIntegerLiteral(request.args[0].expr, ast: request.ast)
-        contextualizeArrayComparatorArgument(
-            calleeName: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
-            args: request.args, ctx: request.ctx, locals: &locals
-        )
         // Skip lambda literals and callable refs so that their first inference
         // happens inside prepareCallArguments with a contextual expected type,
         // preventing a stale no-expectedType binding from poisoning the cache.
@@ -110,8 +97,25 @@ extension CallTypeChecker {
             }
         }
         var memberArgumentCtx = request.ctx
+        var conditionalProbeErrors: [ExprID: Set<Diagnostic>] = [:]
         let argTypes = request.args.enumerated().map { index, arg -> TypeID in
             memberArgumentCtx.callArgumentExprBeingInferred = arg.expr
+            // Nested retries can remove earlier diagnostics, so use identity
+            // rather than their ordinal position to isolate this probe's errors.
+            let preProbeErrors: Set<Diagnostic>? = if case .ifExpr = request.ast.arena.expr(arg.expr) {
+                Set(request.sema.diagnostics.diagnostics.filter { $0.severity == .error })
+            } else {
+                nil
+            }
+            defer {
+                if let preProbeErrors {
+                    let errors = Set(request.sema.diagnostics.diagnostics.filter { $0.severity == .error })
+                        .subtracting(preProbeErrors)
+                    if !errors.isEmpty {
+                        conditionalProbeErrors[arg.expr] = errors
+                    }
+                }
+            }
             if let expected = nestedSAMExpectedTypes[index],
                samConstructorLambdaArgument(arg.expr, ctx: request.ctx) != nil {
                 let checkpoint = request.sema.diagnostics.checkpoint()
@@ -149,14 +153,6 @@ extension CallTypeChecker {
                     ctx: memberArgumentCtx,
                     locals: &locals,
                     expectedType: request.sema.types.ulongType
-                )
-            }
-            if isLongBitwiseLiteralCall {
-                return driver.inferExpr(
-                    arg.expr,
-                    ctx: memberArgumentCtx,
-                    locals: &locals,
-                    expectedType: request.sema.types.longType
                 )
             }
             let inferredType: TypeID
@@ -213,6 +209,16 @@ extension CallTypeChecker {
             } else {
                 lookupReceiverType = baseLookupReceiverType
             }
+        } else if case let .kClassType(classReference) = request.sema.types.kind(of: baseLookupReceiverType),
+                  let kClassSymbol = request.sema.types.kClassInterfaceSymbol
+        {
+            // Keep the structural class-literal type for lowering and use its
+            // declared KClass<T> view for member and extension resolution.
+            lookupReceiverType = request.sema.types.make(.classType(ClassType(
+                classSymbol: kClassSymbol,
+                args: [.invariant(classReference.argument)],
+                nullability: classReference.nullability
+            )))
         } else {
             lookupReceiverType = driver.helpers.actualImplementationType(
                 of: baseLookupReceiverType,
@@ -338,9 +344,21 @@ extension CallTypeChecker {
 
         let progressionExtremumLookupType = isSuperCall ? nil
             : progressionExtremumSourceLookupType(request, receiverType: lookupReceiverType)
+        let declaredRangeSource = !isSuperCall && request.ast.arena.isExplicitCall(request.id)
+            ? declaredRangeSourceLookup(
+                named: request.calleeName, receiverExpr: request.receiverID,
+                receiverType: lookupReceiverType, rangesPackage: request.knownNames.kotlinRangesPackage,
+                ctx: request.ctx
+            ) : nil
         let rangeSourceMemberLookupType: TypeID? = if let progressionExtremumLookupType {
             progressionExtremumLookupType
-        } else if !isSuperCall, isBundledRangeSourceMember(request.calleeName, interner: request.interner) {
+        } else if let declaredRangeSource {
+            declaredRangeSource.receiverType
+        } else if !isSuperCall,
+                  isSyntacticRangeCollectionMember || request.calleeName == request.knownNames.contains
+        {
+            // Operator syntax and cross-width containment also need the
+            // normalized range receiver when no ordinary declaration exists.
             sourceLevelRangeMemberLookupType(
                 receiverExpr: request.receiverID,
                 receiverType: lookupReceiverType,
@@ -351,7 +369,9 @@ extension CallTypeChecker {
         } else {
             nil
         }
-        let rangeExtensionLookupType: TypeID? = if !isSuperCall,
+        // The alternate extension receiver is only used after the concrete
+        // source receiver lookup fails; do not classify that receiver again.
+        let rangeExtensionLookupType: TypeID? = if rangeSourceMemberLookupType == nil, !isSuperCall,
                                                   case .primitive = request.sema.types.kind(of: lookupReceiverType)
         {
             floatingPointRangeArgumentType(
@@ -586,6 +606,7 @@ extension CallTypeChecker {
             lookupReceiverType: lookupReceiverType,
             memberLookupType: memberLookupType,
             rangeSourceMemberLookupType: rangeSourceMemberLookupType,
+            declaredRangeCandidates: declaredRangeSource?.candidates,
             isSourceBackedProgressionExtremum: progressionExtremumLookupType != nil,
             isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
             callableReferenceFunctionType: callableReferenceFunctionType,
@@ -673,6 +694,7 @@ extension CallTypeChecker {
             request,
             candidates: candidates,
             argTypes: argTypes,
+            conditionalProbeErrors: conditionalProbeErrors,
             effectiveReceiverType: effectiveReceiverType,
             callableReferenceFunctionType: callableReferenceFunctionType,
             isClassNameReceiver: isClassNameReceiver,

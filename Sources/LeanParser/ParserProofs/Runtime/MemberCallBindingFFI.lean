@@ -1,4 +1,4 @@
-import ParserProofs.MemberCallBinding
+import ParserProofs.MemberCallCandidatePlans
 
 set_option warningAsError true
 

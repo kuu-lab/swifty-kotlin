@@ -147,14 +147,21 @@ extension DataFlowSemaPhase {
         )
         let binaryOperations = [("and", "kk_bitwise_and"), ("or", "kk_bitwise_or"), ("xor", "kk_bitwise_xor")]
         registerSyntheticFunctionStubs(
-            binaryOperations.map { name, externalLinkName in
+            [SyntheticFunctionStubSpec(
+                name: "not",
+                externalLinkName: "kk_op_not",
+                receiverType: .boolean,
+                parameters: [],
+                returnType: .boolean,
+                flags: [.synthetic, .operatorFunction, .compilerDefinedMember]
+            )] + binaryOperations.map { name, externalLinkName in
                 SyntheticFunctionStubSpec(
                     name: name,
                     externalLinkName: externalLinkName,
                     receiverType: .boolean,
                     parameters: [SyntheticStubParameterSpec(name: "other", type: .boolean)],
                     returnType: .boolean,
-                    flags: [.synthetic, .infixFunction]
+                    flags: [.synthetic, .infixFunction, .compilerDefinedMember]
                 )
             },
             context: context,
@@ -162,6 +169,76 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
+    }
+
+    func registerSyntheticIntegralBitwiseOperators(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let owners = [
+            ("Int", types.intType), ("Long", types.longType),
+            ("UInt", types.uintType), ("ULong", types.ulongType),
+            ("UByte", types.ubyteType), ("UShort", types.ushortType),
+        ]
+        let operations: [(String, String, Bool)] = [
+            ("inv", "kk_op_inv", false),
+            ("and", "kk_bitwise_and", true),
+            ("or", "kk_bitwise_or", true),
+            ("xor", "kk_bitwise_xor", true),
+        ]
+        for (name, type) in owners {
+            let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
+            for (operation, link, takesOperand) in operations {
+                registerSyntheticFunctionStub(
+                    named: operation,
+                    ownerFQName: kotlinPkg + [interner.intern(name)],
+                    parentSymbol: owner,
+                    receiverType: type,
+                    parameters: takesOperand ? [(name: "other", type: type, hasDefault: false, isVararg: false)] : [],
+                    returnType: type,
+                    externalLinkName: link,
+                    flags: takesOperand ? [.synthetic, .infixFunction, .compilerDefinedMember] : [.synthetic, .compilerDefinedMember],
+                    matchReturnType: true,
+                    types: types,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+        }
+    }
+
+    func registerSyntheticIntegralShifts(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let shifts = [("shl", "kk_op_shl"), ("shr", "kk_op_shr")]
+        for (name, type, isSigned) in [
+            ("Int", types.intType, true), ("Long", types.longType, true),
+            ("UInt", types.uintType, false), ("ULong", types.ulongType, false),
+        ] {
+            let memberShifts = isSigned ? shifts + [("ushr", "kk_op_ushr")] : shifts
+            let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
+            for (shift, link) in memberShifts {
+                registerSyntheticFunctionStub(
+                    named: shift,
+                    ownerFQName: kotlinPkg + [interner.intern(name)],
+                    parentSymbol: owner,
+                    receiverType: type,
+                    parameters: [(name: "bitCount", type: types.intType, hasDefault: false, isVararg: false)],
+                    returnType: type,
+                    externalLinkName: link,
+                    flags: [.synthetic, .infixFunction, .compilerDefinedMember],
+                    matchReturnType: true,
+                    types: types,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+        }
     }
 
     func setupPrimitiveComparableImplementations(
@@ -649,43 +726,9 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
-        registerSyntheticNativeUnhandledExceptionHookStubs(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
         registerSyntheticNativeByteArrayAccessorStubs(
             symbols: symbols,
             types: types,
-            interner: interner
-        )
-    }
-}
-
-extension DataFlowSemaPhase {
-    func registerNativeThreadLocalAnnotationConstructor(
-        packageFQName: [InternedString],
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        guard let annotationSymbol = symbols.lookup(
-            fqName: packageFQName + [interner.intern("ThreadLocal")]
-        ) else {
-            return
-        }
-
-        let annotationType = types.make(.classType(ClassType(
-            classSymbol: annotationSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        registerNativeConcurrentConstructor(
-            ownerSymbol: annotationSymbol,
-            ownerType: annotationType,
-            parameters: [],
-            defaultValues: [],
-            symbols: symbols,
             interner: interner
         )
     }
@@ -929,6 +972,24 @@ extension DataFlowSemaPhase {
             )
         }
     }
+    func registerBootstrapStringComparison(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let stringClass = types.stringClassSymbol,
+              let owner = symbols.symbol(stringClass)
+        else { return }
+        // Bootstrap Native/Wasm when no stdlib source or archive supplies
+        // this operator. JVM uses its own declarations and emit path.
+        registerSyntheticFunctionStub(
+            named: "compareTo", ownerFQName: owner.fqName, parentSymbol: stringClass,
+            receiverType: types.stringType,
+            parameters: [("other", types.stringType, false, false)],
+            returnType: types.intType, externalLinkName: "__kk_string_compareTo_member",
+            flags: [.synthetic, .operatorFunction],
+            types: types, symbols: symbols, interner: interner
+        )
+    }
+
     private func ensureKotlinTextPackage(
         symbols: SymbolTable,
         interner: StringInterner

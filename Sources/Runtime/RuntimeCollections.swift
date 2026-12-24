@@ -877,16 +877,25 @@ public func kk_list_iterator_hasPrevious(_ iterRaw: Int) -> Int {
 }
 
 @_cdecl("kk_list_iterator_previous")
-public func kk_list_iterator_previous(_ iterRaw: Int) -> Int {
-    guard let iter = runtimeListIteratorBox(from: iterRaw) else {
-        return 0
+public func kk_list_iterator_previous(
+    _ iterRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeExceptionCaughtSentinel) {
+        guard let iter = runtimeListIteratorBox(from: iterRaw) else {
+            return runtimeThrowIteratorExhausted(outThrown)
+        }
+        guard iter.isInSyncWithBackingCollection() else {
+            runtimeSetThrown(outThrown, runtimeAllocateConcurrentModificationException(message: nil))
+            return runtimeExceptionCaughtSentinel
+        }
+        guard listIteratorCanGoBack(iter) else {
+            return runtimeThrowIteratorExhausted(outThrown)
+        }
+        iter.index -= 1
+        iter.lastReturnedIndex = iter.index
+        return runtimeCollectionABIValue(iter.currentValue?(iter.index) ?? iter.values[iter.index])
     }
-    guard listIteratorCanGoBack(iter) else {
-        return 0
-    }
-    iter.index -= 1
-    iter.lastReturnedIndex = iter.index
-    return runtimeCollectionABIValue(iter.currentValue?(iter.index) ?? iter.values[iter.index])
 }
 
 @_cdecl("kk_list_iterator_nextIndex")
@@ -1490,30 +1499,6 @@ func runtimeMutableSetAddAllSequence(setRaw: Int, sequenceRaw: Int) -> Int {
         return kk_box_bool(0)
     }
     return runtimeMutableSetAddAllSequence(set: set, sequenceRaw: sequenceRaw)
-}
-
-@_cdecl("__kk_mutable_collection_addAll_iterable")
-public func kk_mutable_collection_addAll_iterable(_ collectionRaw: Int, _ iterableRaw: Int) -> Int {
-    guard let values = runtimeIterableValues(from: iterableRaw) else {
-        return kk_box_bool(0)
-    }
-    if let list = runtimeListBox(from: collectionRaw) {
-        if values.isEmpty {
-            return kk_box_bool(0)
-        }
-        list.withMutableValues { $0.append(contentsOf: values) }
-        return kk_box_bool(1)
-    }
-    if let set = runtimeSetBox(from: collectionRaw) {
-        var modified = false
-        for value in values {
-            if set.insert(value: value) {
-                modified = true
-            }
-        }
-        return kk_box_bool(modified ? 1 : 0)
-    }
-    return kk_box_bool(0)
 }
 
 @_cdecl("__kk_mutable_list_removeAll")

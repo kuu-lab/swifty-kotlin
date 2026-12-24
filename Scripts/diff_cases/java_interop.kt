@@ -1,6 +1,10 @@
+import java.io.Reader
+import java.io.BufferedReader
 import java.util.ArrayDeque
 import java.lang.IllegalArgumentException as JavaIllegalArgumentException
 import java.lang.IllegalArgumentException
+import java.security.MessageDigest
+import java.security.NoSuchAlgorithmException
 import java.util.NoSuchElementException
 import java.util.NoSuchElementException as JavaNoSuchElementException
 
@@ -386,6 +390,170 @@ private fun caseJvmClassMappingIssue2391() {
     println(ClassMappingProbebox())
 }
 
+private fun digestContractHexSha1(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+private fun caseDigestSha1() {
+    val md = MessageDigest.getInstance("SHA-1")
+    println(md.algorithm)
+    println(md.digestLength)
+    println(digestContractHexSha1(md.digest("abc".encodeToByteArray())))
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA-1").digest()))
+
+    val incremental = MessageDigest.getInstance("SHA-1")
+    incremental.update("a".encodeToByteArray())
+    incremental.update('b'.code.toByte())
+    incremental.update("c".encodeToByteArray())
+    println(digestContractHexSha1(incremental.digest()))
+    println(digestContractHexSha1(incremental.digest()))
+
+    // JDK digest(data) appends to buffered input rather than resetting.
+    incremental.update("zzz".encodeToByteArray())
+    println(digestContractHexSha1(incremental.digest("abc".encodeToByteArray())))
+
+    val multiBlock = ByteArray(200) { (it % 256).toByte() }
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA-1").digest(multiBlock)))
+
+    // Inputs straddling the 56-byte padding boundary and the
+    // 64-byte block edge.
+    for (size in listOf(55, 56, 64, 65)) {
+        val boundary = ByteArray(size) { (it * 7 + 3).toByte() }
+        println(digestContractHexSha1(MessageDigest.getInstance("SHA-1").digest(boundary)))
+    }
+
+    val output = ByteArray(30)
+    val written = MessageDigest.getInstance("SHA-1").digest(output, 4, 20)
+    println(written)
+    println(digestContractHexSha1(output))
+
+    println(MessageDigest.getInstance("sha-1").digestLength)
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA1").digest("abc".encodeToByteArray())))
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA").digest("abc".encodeToByteArray())))
+
+    val sliced = MessageDigest.getInstance("SHA-1")
+    val wrapped = "xxabcxx".encodeToByteArray()
+    sliced.update(wrapped, 2, 3)
+    println(digestContractHexSha1(sliced.digest()))
+
+    println(digestContractHexSha1(MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())))
+    println(MessageDigest.getInstance("MD5").digestLength)
+    println(digestContractHexSha1(MessageDigest.getInstance("SHA-256").digest("abc".encodeToByteArray())))
+
+    try {
+        MessageDigest.getInstance("FOO")
+    } catch (e: NoSuchAlgorithmException) {
+        println(e.message)
+    }
+}
+
+private fun digestContractHexSha256(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+private fun caseDigestSha256() {
+    val md = MessageDigest.getInstance("SHA-256")
+    println(md.algorithm)
+    println(md.digestLength)
+    println(digestContractHexSha256(md.digest("abc".encodeToByteArray())))
+    println(digestContractHexSha256(MessageDigest.getInstance("SHA-256").digest()))
+
+    val incremental = MessageDigest.getInstance("SHA-256")
+    incremental.update("a".encodeToByteArray())
+    incremental.update('b'.code.toByte())
+    incremental.update("c".encodeToByteArray())
+    println(digestContractHexSha256(incremental.digest()))
+    println(digestContractHexSha256(incremental.digest()))
+
+    // JDK digest(data) appends to buffered input rather than resetting.
+    incremental.update("zzz".encodeToByteArray())
+    println(digestContractHexSha256(incremental.digest("abc".encodeToByteArray())))
+
+    val multiBlock = ByteArray(200) { (it % 256).toByte() }
+    println(digestContractHexSha256(MessageDigest.getInstance("SHA-256").digest(multiBlock)))
+
+    val output = ByteArray(40)
+    val written = MessageDigest.getInstance("SHA-256").digest(output, 4, 32)
+    println(written)
+    println(digestContractHexSha256(output))
+
+    println(MessageDigest.getInstance("sha-256").digestLength)
+    println(digestContractHexSha256(MessageDigest.getInstance("SHA256").digest("abc".encodeToByteArray())))
+
+    println(digestContractHexSha256(MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())))
+    println(MessageDigest.getInstance("MD5").digestLength)
+
+    try {
+        MessageDigest.getInstance("FOO")
+    } catch (e: NoSuchAlgorithmException) {
+        println(e.message)
+    }
+}
+
+private fun digestContractHexMessageDigestSha2(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+private fun caseDigestMessageDigestSha2() {
+    // JDK canonical vectors for "abc" and the empty message across
+    // the SHA-2 family, MD2, and the SHA-3 family.
+    val algorithms = listOf(
+        "SHA-224", "SHA-384", "SHA-512", "SHA-512/224", "SHA-512/256",
+        "MD2", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512"
+    )
+    for (name in algorithms) {
+        val md = MessageDigest.getInstance(name)
+        println(name + "|" + md.digestLength + "|" + digestContractHexMessageDigestSha2(md.digest("abc".encodeToByteArray())) + "|" + digestContractHexMessageDigestSha2(md.digest()))
+    }
+
+    // Incremental update and the JDK digest(data) append contract.
+    val incremental = MessageDigest.getInstance("SHA-512")
+    incremental.update("ab".encodeToByteArray())
+    incremental.update(byteArrayOf('c'.code.toByte()))
+    incremental.update("d".encodeToByteArray())
+    println(digestContractHexMessageDigestSha2(incremental.digest()))
+
+    val appended = MessageDigest.getInstance("SHA3-256")
+    appended.update("zzz".encodeToByteArray())
+    println(digestContractHexMessageDigestSha2(appended.digest("abc".encodeToByteArray())))
+
+    // JDK-accepted alias spellings.
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA512").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA512/224").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA512/256").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("sha3-256").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("md2").digest("abc".encodeToByteArray())))
+
+    // Inputs straddling the SHA-512 128-byte block edge and the
+    // SHA-3 rate boundaries.
+    for (size in listOf(111, 112, 113, 127, 128, 129)) {
+        val boundary = ByteArray(size) { (it * 7 + 3).toByte() }
+        println("SHA-512|" + size + "|" + digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA-512").digest(boundary)))
+        println("SHA3-256|" + size + "|" + digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA3-256").digest(boundary)))
+    }
+
+    // Multi-block input.
+    val multiBlock = ByteArray(200) { (it % 256).toByte() }
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("MD2").digest(multiBlock)))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA-384").digest(multiBlock)))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA3-512").digest(multiBlock)))
+
+    // digest(output, offset, length) writes digestLength bytes.
+    val output = ByteArray(80)
+    val written = MessageDigest.getInstance("SHA-512").digest(output, 8, 64)
+    println(written)
+    println(digestContractHexMessageDigestSha2(output))
+
+    // Existing algorithms keep working.
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())))
+    println(MessageDigest.getInstance("MD5").digestLength)
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA-1").digest("abc".encodeToByteArray())))
+    println(digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA-256").digest("abc".encodeToByteArray())))
+
+    for (name in listOf("SHA3", "FOO", "SHA_512", "SHA-512-256", "SHA512256", "SHAKE-128", "SHAKE128256")) {
+        try {
+            MessageDigest.getInstance(name)
+            println(name + "|NO-THROW")
+        } catch (e: NoSuchAlgorithmException) {
+            println(name + "|" + e.message)
+        }
+    }
+}
+
 private fun caseMessageDigestIsEqualComparisonContract() {
     val digest = java.security.MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())
     val copy = digest.copyOf()
@@ -408,6 +576,49 @@ private fun caseMessageDigestIsEqualComparisonContract() {
     println(java.security.MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
 }
 
+class TrackingReader : Reader() {
+    private var next = 0
+    var closed = false
+        private set
+
+    override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+        check(!closed)
+        if (length == 0) return 0
+        val text = "one\r\ntwo\n"
+        if (next >= text.length) return -1
+        val count = minOf(length, text.length - next)
+        for (i in 0 until count) buffer[offset + i] = text[next + i]
+        next += count
+        return count
+    }
+
+    override fun close() { closed = true }
+}
+
+private fun caseReaderUseLinesContracts() {
+    val success = TrackingReader()
+    val raw: Reader = success
+    val lines = raw.useLines { values: Sequence<String> -> values.toList().joinToString("|") }
+    println("$lines/${success.closed}")
+    val failure = TrackingReader()
+    val buffered = BufferedReader(failure)
+    try {
+        buffered.useLines<Unit> { values ->
+            println(values.first())
+            throw IllegalArgumentException("callback")
+        }
+    } catch (problem: IllegalArgumentException) { println("${problem.message}/${failure.closed}") }
+    val once = TrackingReader()
+    println(once.useLines { values ->
+        val first = values.first()
+        val second = try { values.first(); "reused" } catch (_: IllegalStateException) { "once" }
+        "$first/$second"
+    })
+    val absent: Reader? = null
+    println(absent?.useLines { println("unexpected") })
+    println(once.closed)
+}
+
 fun main() {
     println("[jvm_class_mapping]")
     caseJvmClassMappingIssue2062()
@@ -415,6 +626,13 @@ fun main() {
     caseJavaClassHandlesAreInternedForSameRuntimeType()
     println("[java_void_primitive_type]")
     caseJvmClassMappingIssue2391()
+    println("[sha1_message_digest_contract]")
+    caseDigestSha1()
+    println("[sha256_message_digest_contract]")
+    caseDigestSha256()
+    println("[sha2_family_message_digest_contract]")
+    caseDigestMessageDigestSha2()
+
     println("[kuu_2296_java_no_such_element_exception]")
     caseKUU2296JavaNoSuchElementException()
     println("[migrated_java_uuid_to_kotlin_uuid_preserves_both_halves_and_nil]")
@@ -451,6 +669,8 @@ fun main() {
     caseArtifactJavaArrayDeque()
     println("[message_digest_is_equal]")
     caseMessageDigestIsEqualComparisonContract()
+    println("[reader_use_lines_contracts]")
+    caseReaderUseLinesContracts()
 }
 
 private fun caseJavaUtilRandomMembers() {
