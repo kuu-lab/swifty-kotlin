@@ -2475,7 +2475,7 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_string_capitalize", "__kk_wasm_string_decapitalize":
             extraLocals = 6
             emitStringCapitalizeBody(&code, ctx: ctx, argumentCount: argumentCount,
-                                     upper: name.hasSuffix("capitalize"))
+                                     upper: name == "__kk_wasm_string_capitalize")
         case "kk_char_code":
             extraLocals = 0
             code.localGet(0)
