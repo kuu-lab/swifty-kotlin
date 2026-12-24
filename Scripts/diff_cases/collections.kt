@@ -1380,6 +1380,11 @@ private fun case_list_flat_map_indexed() {
     val values = listOf(10, 20, 30)
     val result = values.flatMapIndexed { index, value -> listOf(index, value) }
     println(result)
+    println(values.flatMapIndexed(transform = { index, value -> sequenceOf(index, value) }))
+    val absent: List<Int>? = null
+    println(absent?.flatMapIndexed { index, value -> sequenceOf(index, value) })
+    val sequenceTransform: (Int, Int) -> Sequence<Int> = { index, value -> sequenceOf(index, value) }
+    println(values.flatMapIndexed(sequenceTransform))
 }
 
 private fun case_list_flat_map_non_list_transforms() {
@@ -2037,6 +2042,16 @@ private fun caseIterableRunningReduceGenericOverloads() {
 
     println(listOf(1, 2, 3).runningReduce { acc, value -> acc + value })
     println(listOf(1, 2, 3).asSequence().runningReduce { acc, value -> acc + value }.toList())
+}
+
+private fun caseIterableRunningReductionsUseDeclaredOverloads() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+    val nullableValues: Iterable<Int?> = listOf(null, 2, 3)
+    println(values.runningReduce(operation = { acc: Number, item: Int -> acc.toDouble() + item }))
+    println(values.runningReduce<Number, Int>(operation = { acc, item -> acc.toDouble() + item }))
+    println(nullableValues.runningReduceIndexed<Int?, Int?>(operation = { i, acc, item ->
+        i + (acc ?: 0) + (item ?: 0)
+    }))
 }
 
 private fun printScans(values: List<Int>) {
@@ -4367,6 +4382,43 @@ private fun caseDeclaredMapGetValue() {
     println(defaulted.getValue(key = 9))
     println(defaulted.getValue(key = 2))
     println(lexicalMapGetValueControl(input))
+}
+
+private fun lexicalMapGetOrDefaultControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.getOrDefault(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrDefault(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrDefault() {
+    val input: Map<Int, String?> = linkedMapOf(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrDefault(7, fallback()))
+    println(input.getOrDefault(2, fallback()))
+    println(input.getOrDefault(9, fallback()))
+    val optional: Map<Int, String?>? = null
+    println(optional?.getOrDefault(7, fallback()))
+    println(evaluations)
+    println(lexicalMapGetOrDefaultControl(input))
+    println(Result.success("original").getOrDefault("fallback"))
+}
+
+private fun lexicalMapContainsKeyControl(source: Map<Int, String?>): Boolean {
+    fun Map<Int, String?>.containsKey(marker: Pair<String, Int>): Boolean = marker.second == size
+    return source.containsKey("local" to 2)
+}
+
+private fun caseDeclaredMapContainsKey() {
+    val raw = linkedMapOf<Int, String?>(2 to null, 7 to "seven")
+    val projected: Map<out Number, String?> = raw
+    println(projected.containsKey(key = 2))
+    println(projected.containsKey(key = 9))
+    val nullable: Map<Number?, String?> = mapOf(null to null, 3 to "three")
+    println(nullable.containsKey(key = null))
+    val missing: Map<Int, String?>? = null
+    println(missing?.containsKey(key = 3))
+    println(lexicalMapContainsKeyControl(raw))
+    println(raw.containsValue("seven"))
 }
 
 private fun caseMapMaxByOrNullEmptyMap() {
@@ -6997,6 +7049,8 @@ fun main() {
     caseCodegenCollectionRunningReduceIndexedUsesListRuntimeForParameterReceiver()
     println("[iterable_running_reduce_generic_overloads]")
     caseIterableRunningReduceGenericOverloads()
+    println("[iterable_running_reductions_use_declared_overloads]")
+    caseIterableRunningReductionsUseDeclaredOverloads()
     println("[codegen_collection_scan_uses_list_runtime_for_parameter_receiver]")
     caseCodegenCollectionScanUsesListRuntimeForParameterReceiver()
     println("[codegen_collection_scan_indexed_uses_list_runtime]")
@@ -7259,6 +7313,10 @@ fun main() {
     caseDeclaredMapToList()
     println("[declared_map_get_value]")
     caseDeclaredMapGetValue()
+    println("[declared_map_get_or_default]")
+    caseDeclaredMapGetOrDefault()
+    println("[declared_map_contains_key]")
+    caseDeclaredMapContainsKey()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
