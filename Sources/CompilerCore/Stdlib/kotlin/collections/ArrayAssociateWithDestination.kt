@@ -1,3 +1,5 @@
+@file:kotlin.jvm.JvmName("ArraysKt")
+
 package kotlin.collections
 
 @SinceKotlin("1.3")
