@@ -137,6 +137,52 @@ extension JVMBackendTests {
     }
 
     @Test
+    func stockKotlinConsumesGenericExtensionPropertiesFromEmittedMetadata() throws {
+        try withWorkspace { root in
+            let producer = """
+            package fixture
+
+            val <T> Array<out T>.extent: Int get() = size - 1
+            val <T> List<T>.lastValue: T get() = this[size - 1]
+            val <T : CharSequence> T.tailChar: Char get() = this[length - 1]
+            var <T> MutableList<T>.lastSlot: T
+                get() = this[size - 1]
+                set(value) { this[size - 1] = value }
+            class Holder<T>(val item: T)
+            """
+            let (library, exit, diagnostics) = try m22Build(
+                root: root, sources: [("GenericProperties.kt", producer)], name: "library.jar", mode: .jvmJar
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+
+            let consumer = """
+            import fixture.Holder
+            import fixture.extent
+            import fixture.lastSlot
+            import fixture.lastValue
+            import fixture.tailChar
+
+            fun main() {
+                println(arrayOf("a", "b", "c").extent)
+                println(emptyArray<String>().extent)
+                println(listOf("a", "b").lastValue)
+                println("Kotlin".tailChar)
+                val values = mutableListOf("before")
+                values.lastSlot = "after"
+                println(values.lastSlot)
+                println(Holder("item").item.length)
+            }
+            """
+            try consumer.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let classpath = library.path + ":" + (try m11Runtime())
+            _ = try jvmTool("kotlinc", ["consumer.kt", "-cp", classpath, "-d", "consumer.jar"], root: root)
+            let output = try java(["-Xverify:all", "-cp", root.appendingPathComponent("consumer.jar").path + ":" + classpath, "ConsumerKt"])
+            #expect(output.stdout == "2\n-1\nb\nn\nafter\n4\n")
+            #expect(output.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func genericPropertyWithoutExtensionReceiverIsRejectedBySema() throws {
         try assertJVMDiagnostics("val <T> invalid: T get() = null as T", code: "KSWIFTK-SEMA-0005")
     }

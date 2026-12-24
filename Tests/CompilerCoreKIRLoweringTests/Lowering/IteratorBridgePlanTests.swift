@@ -9,6 +9,39 @@ struct IteratorBridgePlanTests {
         case list, set, map, ulongRange, builder
     }
 
+    @Test
+    func trackedListIteratorPreviousKeepsCheckedChannelButHasPreviousDoesNot() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let ctx = makeKIRContext(interner: interner)
+        let registry = CollectionLiteralLoweringRegistry(interner: interner)
+        let iterator = arena.appendTemporary(type: nil)
+        let result = arena.appendTemporary(type: nil)
+        let thrown = arena.appendTemporary(type: nil)
+        var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+        state.listIteratorExprIDs.insert(iterator.rawValue)
+        var body: KIRLoweringEmitContext = []
+        func rewrite(_ callee: String, canThrow: Bool, thrownResult: KIRExprID?) -> Bool {
+            registry.constructionPass.rewriteArrayAndIteratorBridgeCall(
+                symbol: nil, callee: interner.intern(callee), arguments: [iterator], result: result,
+                canThrow: canThrow, thrownResult: thrownResult, module: module, ctx: ctx,
+                lookup: registry.lookupRegistry.tables, state: &state, loweredBody: &body
+            )
+        }
+        try #require(rewrite("previous", canThrow: true, thrownResult: thrown))
+        try #require(rewrite("previous", canThrow: false, thrownResult: nil))
+        try #require(rewrite("hasPrevious", canThrow: true, thrownResult: thrown))
+        #expect(Array(body) == [
+            .call(callee: interner.intern("kk_list_iterator_previous"), arguments: [iterator], result: result,
+                  canThrow: true, thrownResult: thrown),
+            .call(callee: interner.intern("kk_list_iterator_previous"), arguments: [iterator], result: result,
+                  canThrow: true),
+            .call(callee: interner.intern("kk_list_iterator_hasPrevious"), arguments: [iterator], result: result,
+                  canThrow: false),
+        ])
+    }
+
     @Test(arguments: Origin.allCases)
     func rangeBridgeTracksIteratorOriginAndPreservesTheThrowingABI(origin: Origin) throws {
         let interner = StringInterner()

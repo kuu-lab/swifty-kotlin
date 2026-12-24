@@ -802,7 +802,7 @@ extension CallLowerer {
                     sema: sema,
                     interner: interner
                 ) ?? runtimeBackedKClassMemberCallee(
-                    memberName: interner.resolve(sourceCalleeName),
+                    chosenCallee: chosen,
                     receiverType: implicitReceiverType,
                     sema: sema,
                     interner: interner
@@ -903,6 +903,7 @@ extension CallLowerer {
             finalArgIDs = appendClosureArgumentsIfNeeded(
                 finalArgIDs,
                 originalArgs: args,
+                callBinding: callBinding,
                 chosenCallee: chosen,
                 sema: sema,
                 arena: arena,

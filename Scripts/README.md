@@ -7,15 +7,35 @@
 | `build_lean.sh` | ✓ | Build the Lean parser resource bundled by SwiftPM |
 | `check_lean.sh` | ✓ | Run Lean regression checks declared in `lean_checks.tsv` (via `check_lean.py`) |
 | `resolve_ci_test_sources.py` | ✓ | Select Swift test sources and shared helpers for the PR FFI gate |
+| `check_test_growth.py <base> [head]` | ✓ | Advisory review of newly added simple stdout wrappers, literal KIR presence pins, and stdlib opt-in in the FFI smoke file. Existing tests are not reported; the runtime FFI guard remains the enforcement mechanism. |
 | `swift_test.sh` | ✓ | `swift test` wrapper: parallel defaults, grouped failure summary, golden-update hint, GitHub annotations, crash-signal retry |
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
 | `diff_kotlinc.sh` | ✓ | Compare `kswiftc` E2E behavior with the real `kotlinc` oracle over compact domain suites |
-| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically |
+| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically; optional bounded workers via `KSWIFTK_SCRIPT_TEST_JOBS` |
+| `merge_lean_domains.py` | – | Plan Lean module consolidation by domain; manual maintenance only |
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
 | `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, compiler-cache flags, Testing plugin paths |
 | `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
+
+## Script regression concurrency
+
+`bash Scripts/test_all.sh` runs scripts serially by default, streaming their
+output. To use bounded parallel batches for independently isolated regression
+scripts, run `KSWIFTK_SCRIPT_TEST_JOBS=4 bash Scripts/test_all.sh`. Parallel
+output is buffered per script and printed in discovery order, and every failure
+still contributes to the final summary and nonzero exit status. CI keeps the
+serial default until measured runner capacity justifies changing it.
+
+## Manual Lean domain consolidation
+
+Run `python3 Scripts/merge_lean_domains.py` from the repository root to print a
+plan and write it to `.audit/lean-domain-merge-plan.txt` without changing
+sources. Use `--apply` only from a clean worktree after reviewing the plan, then
+review the affected imports and Lean bridge changes, and run targeted Lake
+builds and Lean source-layout checks. The tool reorganizes source modules; it
+is not a build prerequisite or a CI self-test.
 
 ## Lean regression checks
 
@@ -42,6 +62,10 @@ unfiltered SwiftPM target paths and exclusions and emits the selection as JSON.
 With `KSWIFTK_CI_TEST_SOURCES_JSON` set to that output, the post-build FFI check
 verifies every filter against the discovered test IDs before executing it.
 Leave the variable unset for ordinary local builds and nightly's full suite.
+Nightly sets `LEAN_CHECK_VERIFY_DISCOVERY=1` with `--skip-build` to check
+each selected manifest filter against the full, already-built test bundle
+before running grouped checks. Without this check, a combined filter can
+succeed even when one of its constituent filters matches no test.
 
 ## swift_test.sh
 
@@ -202,6 +226,18 @@ Nightly CI pins Kotlin 2.4.20 and JDK 21. The two coroutine suites use the
 checksum-verified kotlinx-coroutines 1.11.0 JVM jar, cached under `.build/`.
 The candidate stdlib is built once per runner invocation, or supplied through
 `DIFF_STDLIB_LIBRARY`, `DIFF_JVM_STDLIB_JAR`, or `DIFF_WASM_STDLIB`.
+For repeated local native runs, build an artifact once with the exact
+candidate compiler and its bundled resources, then pass the same explicit
+path on subsequent runs:
+
+```bash
+"$KSWIFTC" --stdlib-only --emit library -o "$scratch/KSwiftKStdlib.kklib"
+DIFF_STDLIB_LIBRARY="$scratch/KSwiftKStdlib.kklib" bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+```
+
+Use a fresh output path whenever the compiler, its bundled resources,
+toolchain, or relevant build settings change. Nightly provides the artifact
+paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
 
@@ -220,6 +256,98 @@ bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^CompilerCore(Fr
   --list-exclude '^CompilerCoreTests\.(FrontendParallelBenchmarkTests|SmokeTests)/' \
   --target-prefix CompilerCoreTests \
   --shard-index 0 --shard-count 6
-bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests \
+# RuntimeTests is one test target, with separate Nightly execution cohorts.
+bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests \
+  --exclude-subdirectory Parallel --target-prefix RuntimeTests -- --no-parallel
+bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel \
   --target-prefix RuntimeTests
 ```
+
+### Record a reproducible Native stdlib benchmark
+
+`benchmark_native_stdlib.py` is a manual measurement tool, not a CI gate or a
+replacement for the existing producer. Use the compiler binary and its **actual**
+resource files (a macOS bundle's `Contents/Resources`, or the equivalent Linux
+SwiftPM resource directory). For example:
+
+```bash
+python3 Scripts/benchmark_native_stdlib.py \
+  --compiler "$KSWIFTC" --compiler-revision "$(git rev-parse HEAD)" \
+  --compiler-build release --package-root "$PWD" \
+  --stdlib-root "$COMPILER_RESOURCES/Stdlib" \
+  --lean-library "$COMPILER_LEAN_LIBRARY" \
+  --profile full --jobs 8 --opt O0 \
+  --output-dir "$SCRATCH/native-j8-serial-codegen"
+```
+
+Use the revision of the **binary**, not automatically the checkout revision
+if reusing a binary from a different checkout. The compiler, declared stdlib
+source tree and Lean library are hashed; the declared resource paths must
+belong to the supplied compiler. This is input provenance, not an inspection
+of dynamically loaded libraries. Specify `--llvm-library` if overriding LLVM
+discovery (including when `KSWIFTK_LLVM_DYLIB` is already set). Otherwise LLVM
+discovery is left to the compiler.
+
+Each run creates a previously nonexistent directory, with `receipt.json`,
+`stdout.log`, `stderr.log`, a fresh runtime cache, and the measured artifact.
+The tool does not remove pre-existing files or caches. Use
+`--warm-runtime-cache PATH` deliberately to reuse an existing runtime cache.
+Fresh runtime cache does not mean cold OS page cache; it also does not clear
+unrelated process or system caches. Explicit-jobs runs disable incremental
+compilation. The `--cli-default` mode preserves the packaged producer CLI
+defaults (including its default incremental policy) and is recorded separately.
+A failed compile retains its entry and exit status in the receipt; a zero exit
+without an artifact (or without phase timing when requested) is not reported
+as a successful measurement.
+
+For a small instrumentation check without building the stdlib, use the same
+explicit-jobs arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
+enables the stdlib-build prohibition. To compare against the existing packaged
+producer, leave `--codegen-parallel` off; add it for the explicitly parallel
+Native backend. For a controlled compiler invocation with an independent
+Native function-body worker cap, pass `-Xfrontend jobs=8 -Xfrontend codegen-parallel
+-Xfrontend codegen-jobs=2`. The effective cap is the smaller of the frontend
+worker count and the first valid positive cap; a cap alone does not enable
+parallel emission, and a cap of 1 selects serial emission. Partitioned object
+emission still schedules its separate primary-globals task, and the instruction
+budget can produce more object partitions than the worker count. The cap does
+not change Lex/Parse/BuildAST or Sema worker counts. In the benchmark recorder,
+use `--jobs 8 --codegen-parallel --codegen-jobs 2` with a compiler that supports
+`codegen-jobs=N`. The recorder requires explicit jobs and parallel opt-in for
+a cap, preserves the exact argv, and records `codegen_jobs_requested` and
+`codegen_jobs_effective` (the configured limit, not measured worker concurrency).
+Omitting the cap preserves the existing serial or uncapped parallel command;
+`--cli-default` continues to preserve the packaged producer flags.
+The frontend worker count is explicit; `--sema-serial` disables
+eligible Sema workers, but Lex/Parse are not controlled by that flag. Use
+`--no-phase-timing` for an otherwise identical untimed comparison. The phase
+summary is saved verbatim in stderr; nested/accumulated subphases overlap and
+must not be summed as independent wall times. Whole-process wall time includes
+work outside the driver's phase timer. CPU and peak RSS use the child resource
+usage (RSS normalized to bytes on macOS/Linux); peak RSS is the maximum
+process RSS, not a sum of simultaneously live process RSS.
+
+Compare repeated successful runs on the same host/runner and same revision,
+compiler build, resource hashes, target/profile, optimization, cache condition
+and jobs. Report wall/user/system CPU and peak RSS alongside phase timings.
+Do not compare failed producers, different machine types, or mixed release/debug
+binaries as an optimization result. The tool deliberately does not dump the
+process environment or credentials.
+
+For the existing Nightly Full Verification workflow, the manual
+`native_stdlib_benchmark` input defaults to **off**. Scheduled and ordinary
+manual runs retain the existing packaged Native and Wasm producer commands.
+Select one of the measurement modes only when an extra full Native build is
+wanted: `cli-default-timed`, `cli-default-untimed`, `jobs8-timed`, or
+`jobs8-codegen-parallel-timed`. The two CLI-default modes add no explicit
+jobs, profile, optimization or incremental flags to the normal producer
+arguments; timing (if selected), output directory and fresh runtime cache are
+the deliberate differences. The explicit-jobs modes are separate experiments,
+not the same as the existing packaged step. The optional Native-only measurement
+uses the already-built, unstripped release compiler and actual adjacent
+resources before release archive packaging; it does not measure Wasm and can
+add substantial runtime. The measurement's failure is recorded in the step
+summary but does not suppress the regular packaging or other verification.
+Only receipt/stdout/stderr are uploaded in the separate
+`native-stdlib-benchmark-<run>-<attempt>` artifact, not the full producer
+archive. An optional measurement failure is not a successful timing result.

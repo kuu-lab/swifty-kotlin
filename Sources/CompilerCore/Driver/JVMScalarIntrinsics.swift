@@ -7,6 +7,67 @@ extension JVMFunctionBuilder {
         "toUByte": .ubyte, "toUShort": .ushort, "toUInt": .uint, "toULong": .ulong,
     ]
 
+    private static let scalarBinaryOperations: [String: BinaryOp] = [
+        "plus": .add, "minus": .subtract, "times": .multiply, "div": .divide, "rem": .modulo,
+        "and": .bitwiseAnd, "or": .bitwiseOr, "xor": .bitwiseXor, "shl": .shl, "shr": .shr, "ushr": .ushr,
+    ]
+
+    func implicitCompilerDefinedScalarCall(
+        _ symbolID: SymbolID, args: [CallArgument], id: ExprID
+    ) throws -> JVMIntrinsicResult? {
+        let sema = program.sema
+        guard let symbol = sema.symbols.symbol(symbolID),
+              symbol.flags.contains(.compilerDefinedMember),
+              let signature = sema.symbols.functionSignature(for: symbolID),
+              let receiverType = signature.receiverType,
+              case .primitive = sema.types.kind(of: receiverType),
+              let receiver = implicitExtensionReceiver(id)
+        else { return nil }
+        if isCompilerDefinedBooleanNot(symbolID, args: args) {
+            return try emitBooleanNot(receiver)
+        }
+        if args.isEmpty, signature.parameterTypes.isEmpty,
+           sema.symbols.externalLinkName(for: symbolID) == "kk_op_inv" {
+            return try emitIntegralInverse(receiver, type: program.type(signature.returnType))
+        }
+        guard let op = Self.scalarBinaryOperations[context.interner.resolve(symbol.name)],
+              signature.parameterTypes.count == 1, args.count == 1, !args[0].isSpread
+        else { return nil }
+        return try emitScalarBinaryMember(op, receiver: receiver, argument: args[0].expr, resultType: program.expressionType(id))
+    }
+
+    private func isCompilerDefinedBooleanNot(_ symbol: SymbolID, args: [CallArgument]) -> Bool {
+        let sema = program.sema
+        return args.isEmpty
+            && sema.symbols.symbol(symbol)?.flags.contains(.compilerDefinedMember) == true
+            && sema.symbols.externalLinkName(for: symbol) == "kk_op_not"
+    }
+
+    private func emitBooleanNot(_ receiver: JVMValue) throws -> JVMIntrinsicResult {
+        let operand = try convert(receiver, to: .boolean)
+        let result = try value(.boolean)
+        instructions.append(.unary(.not, operand, result))
+        return JVMIntrinsicResult(value: result)
+    }
+
+    private func emitIntegralInverse(_ receiver: JVMValue, type: JVMValueType) throws -> JVMIntrinsicResult {
+        let source = try convert(receiver, to: type), result = try value(type)
+        let bits = try constant(type.width == 2 ? .long(-1) : .int(-1), type)
+        instructions.append(.binary(.bitwiseXor, source, bits, result))
+        return JVMIntrinsicResult(value: result)
+    }
+
+    private func emitScalarBinaryMember(
+        _ op: BinaryOp, receiver: JVMValue, argument: ExprID, resultType: JVMValueType
+    ) throws -> JVMIntrinsicResult {
+        let result = try value(resultType)
+        let source = try convert(receiver, to: resultType)
+        let argumentType: JVMValueType = [.shl, .shr, .ushr].contains(op) ? .int : resultType
+        let operand = try convert(requireValue(argument), to: argumentType)
+        instructions.append(.binary(op, source, operand, result))
+        return JVMIntrinsicResult(value: result)
+    }
+
     func charNumericConversionTarget(_ symbolID: SymbolID, args: [CallArgument]) throws -> JVMValueType? {
         guard args.isEmpty,
               let symbol = program.sema.symbols.symbol(symbolID),
@@ -59,6 +120,10 @@ extension JVMFunctionBuilder {
     func scalarMember(_ receiver: ExprID, name: String, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         guard let rawType = evaluatedOperands[receiver]?.type ?? (try? program.expressionType(receiver)) else { return nil }
         let sourceType = rawType.numericCarrier ?? rawType
+        if let binding = program.sema.bindings.callBinding(for: id),
+           isCompilerDefinedBooleanNot(binding.chosenCallee, args: args) {
+            return try emitBooleanNot(requireValue(receiver))
+        }
         if let target = Self.numericConversions[name], sourceType.isNumeric, args.isEmpty {
             return JVMIntrinsicResult(value: try convert(requireValue(receiver), to: target))
         }
@@ -138,18 +203,14 @@ extension JVMFunctionBuilder {
                 return JVMIntrinsicResult(value: try jdkCall(owner, unsigned ? "compareUnsigned" : "compare", [parameter, parameter], .int, arguments: [convert(source, to: type), convert(argument, to: type)]))
             }
             if name == "inv", args.isEmpty {
-                let source = try convert(requireValue(receiver), to: sourceType), result = try value(sourceType)
-                let bits = try constant(sourceType.width == 2 ? .long(-1) : .int(-1), sourceType)
-                instructions.append(.binary(.bitwiseXor, source, bits, result)); return JVMIntrinsicResult(value: result)
+                return try emitIntegralInverse(requireValue(receiver), type: sourceType)
             }
-            let binaryOps: [String: BinaryOp] = ["plus": .add, "minus": .subtract, "times": .multiply, "div": .divide, "rem": .modulo, "and": .bitwiseAnd, "or": .bitwiseOr, "xor": .bitwiseXor, "shl": .shl, "shr": .shr, "ushr": .ushr]
-            if let op = binaryOps[name], args.count == 1 {
+            if let op = Self.scalarBinaryOperations[name], args.count == 1 {
                 let resultType: JVMValueType
                 if case .safeMemberCall = arena.expr(id), let semantic = program.sema.bindings.exprType(for: id) {
                     resultType = try program.type(program.sema.types.makeNonNullable(semantic))
                 } else { resultType = try program.expressionType(id) }
-                let result = try value(resultType), source = try convert(requireValue(receiver), to: result.type), argument = try convert(requireValue(args[0].expr), to: [.shl, .shr, .ushr].contains(op) ? .int : result.type)
-                instructions.append(.binary(op, source, argument, result)); return JVMIntrinsicResult(value: result)
+                return try emitScalarBinaryMember(op, receiver: requireValue(receiver), argument: args[0].expr, resultType: resultType)
             }
         }
         return nil

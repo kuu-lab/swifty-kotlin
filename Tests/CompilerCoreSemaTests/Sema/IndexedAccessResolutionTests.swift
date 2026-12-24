@@ -434,6 +434,94 @@ struct IndexedMemberExtensionScopeTests {
 @Suite
 struct IndexedLibraryPackageLookupTests {
     @Test
+    func findsTopLevelFunctionExtensionsWithoutRelyingOnLegacyOverlapKeys() throws {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let receiver = ["demo", "Receiver"].map(interner.intern)
+        let receiverFQName = "demo.Receiver"
+        let records = [
+            MetadataRecord(kind: .interface, fqName: receiverFQName),
+            MetadataRecord(kind: .class, fqName: "demo.Owner"),
+            MetadataRecord(kind: .function, fqName: "demo.Receiver.shared", receiverOwnerFQName: receiverFQName),
+            MetadataRecord(kind: .function, fqName: "extensions.shared", arity: 1, receiverOwnerFQName: receiverFQName),
+            MetadataRecord(kind: .function, fqName: "extensions.extensionFunction", receiverOwnerFQName: receiverFQName),
+            MetadataRecord(kind: .function, fqName: "demo.Owner.memberExtension", isMemberExtension: true,
+                           receiverOwnerFQName: receiverFQName),
+            MetadataRecord(kind: .property, fqName: "extensions.extensionProperty", receiverOwnerFQName: receiverFQName),
+            MetadataRecord(kind: .function, fqName: "extensions.wrongReceiver", receiverOwnerFQName: "demo.Other"),
+            MetadataRecord(kind: .function, fqName: "extensions.rejected", receiverOwnerFQName: receiverFQName),
+            MetadataRecord(kind: .function, fqName: "demo.Owner.oldMember", receiverOwnerFQName: receiverFQName),
+            MetadataRecord(kind: .function, fqName: "extensions.noReceiverOwner"),
+        ]
+        let file = try #require(IndexedMetadataFile(data: MetadataEncoder().serializeCompactIndexed(records)))
+        let provider = DataFlowSemaPhase.IndexedLibrarySource(
+            importOrder: 0, indexedFile: file, interner: interner,
+            moduleFQN: nil, symbols: symbols, rejectedEntryIndices: [8]
+        ) { _, _ in
+            Issue.record("A provenance lookup must not register a symbol")
+            return nil
+        }
+
+        func matches(_ name: String, _ arity: Int = 0) -> Bool {
+            provider.containsTopLevelFunctionExtension(
+                receiverOwnerFQName: receiver, name: interner.intern(name), arity: arity
+            )
+        }
+
+        let legacyIndex = try #require(PrecomputedBundledMemberIndex(
+            data: BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: interner),
+            interner: interner
+        ))
+        #expect(legacyIndex.contains(owner: receiver, name: interner.intern("shared"), arity: 0))
+        #expect(legacyIndex.contains(owner: receiver, name: interner.intern("extensionFunction"), arity: 0))
+        #expect(!matches("shared"))
+        #expect(matches("shared", 1))
+        #expect(matches("extensionFunction"))
+        for name in ["memberExtension", "extensionProperty", "wrongReceiver", "rejected", "oldMember", "noReceiverOwner"] {
+            #expect(!matches(name))
+        }
+    }
+
+    @Test
+    func eagerStdlibExtensionLookupRequiresDeclarationEvidence() {
+        let interner = StringInterner()
+        let owner = ["demo", "Collection"].map(interner.intern)
+        let nominalParent = ["demo", "OtherOwner"].map(interner.intern)
+        let lexicalParent = ["demo", "extensions"].map(interner.intern)
+        func row(
+            _ path: [InternedString], kind: SymbolKind = .function, receiver: [InternedString]? = nil,
+            memberExtension: Bool = false, stdlib: Bool = true
+        ) -> DataFlowSemaPhase.ImportedLibraryBinding {
+            DataFlowSemaPhase.ImportedLibraryBinding(
+                record: .init(kind: kind, fqName: path, isMemberExtension: memberExtension, receiverOwnerFQName: receiver),
+                symbol: SymbolID(rawValue: 0), metadataPath: "", inlineKIRDir: nil, isStdlibArtifact: stdlib
+            )
+        }
+        let work = DataFlowSemaPhase.LibraryImportDeferredWork(
+            pendingSupertypeEdges: [],
+            importedBindings: [
+                row(nominalParent, kind: .interface),
+                row(owner + [interner.intern("member")], receiver: owner),
+                row(nominalParent + [interner.intern("underNominal")], receiver: owner),
+                row(lexicalParent + [interner.intern("declaredExtension")], receiver: owner),
+                row(lexicalParent + [interner.intern("missingReceiver")]),
+                row(lexicalParent + [interner.intern("memberExtension")], receiver: owner, memberExtension: true),
+                row(lexicalParent + [interner.intern("otherLibrary")], receiver: owner, stdlib: false),
+            ],
+            lazyLoaderState: nil, stdlibModuleName: interner.intern("stdlib"), klibModules: []
+        )
+        func matches(_ name: String) -> Bool {
+            work.containsStdlibTopLevelFunctionExtension(
+                BundledMemberKey(ownerFQName: owner, name: interner.intern(name), arity: 0)
+            )
+        }
+        #expect(matches("declaredExtension"))
+        for name in ["member", "underNominal", "missingReceiver", "memberExtension", "otherLibrary"] {
+            #expect(!matches(name))
+        }
+    }
+
+    @Test
     func repeatedChildQueriesPreserveOrderAndLazyDeclarations() throws {
         let records = [
             MetadataRecord(kind: .class, fqName: "demo.zebra.Inner"),

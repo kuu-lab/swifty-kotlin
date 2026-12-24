@@ -44,4 +44,31 @@ struct CollectionElementAccessResolutionTests {
         fun probe(values: List<Int>) = values.\(name)("not an index")
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
     }
+
+    @Test(arguments: ["0", "\"bad\"", "bad = 0", "0, 1"])
+    func rejectsUndeclaredSequenceElementAtOrNull(_ arguments: String) throws {
+        let ctx = try semaContext(from: """
+        fun probe(values: Sequence<Int>): Int? = values.elementAtOrNull(\(arguments))
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
+    @Test func selectsVisibleSequenceElementAtOrNullWithoutStdlib() throws {
+        let ctx = try semaContext(from: """
+        private fun Sequence<Int>.elementAtOrNull(index: String): String = index
+        fun probe(values: Sequence<Int>): String = values.elementAtOrNull(index = "custom")
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, callee, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(callee) == "elementAtOrNull"
+        }
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let file = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee))
+        #expect(ctx.sourceManager.path(of: file) == ctx.inputPath())
+    }
 }

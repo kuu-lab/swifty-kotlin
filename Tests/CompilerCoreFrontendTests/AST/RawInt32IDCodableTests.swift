@@ -24,10 +24,16 @@ struct RawInt32IDCodableTests {
     }
 
     @Test
-    func testDecodesLegacyObjectForm() throws {
-        #expect(try decode(ExprID.self, from: #"{"rawValue": 42}"#) == ExprID(rawValue: 42))
-        #expect(try decode(FileID.self, from: #"{"rawValue": -1}"#) == FileID(rawValue: -1))
-        #expect(try decode(InternedString.self, from: #"{"rawValue": 0}"#) == InternedString(rawValue: 0))
+    func testRejectsLegacyObjectForm() {
+        #expect(throws: DecodingError.self) {
+            try decode(ExprID.self, from: #"{"rawValue": 42}"#)
+        }
+        #expect(throws: DecodingError.self) {
+            try decode(FileID.self, from: #"{"rawValue": -1}"#)
+        }
+        #expect(throws: DecodingError.self) {
+            try decode(InternedString.self, from: #"{"rawValue": 0}"#)
+        }
     }
 
     @Test
@@ -71,12 +77,15 @@ struct RawInt32IDCodableTests {
     }
 
     @Test
-    func testMixedBareAndLegacyArrayDecodes() throws {
-        let legacy = #"[{"rawValue": 1}, {"rawValue": 2}, {"rawValue": 3}]"#
-        #expect(try decode([ExprID].self, from: legacy) == [ExprID(rawValue: 1), .init(rawValue: 2), .init(rawValue: 3)])
-
+    func testArraysRequireBareNumbers() throws {
         let current = #"[1, 2, 3]"#
         #expect(try decode([ExprID].self, from: current) == [ExprID(rawValue: 1), .init(rawValue: 2), .init(rawValue: 3)])
+        #expect(throws: DecodingError.self) {
+            try decode([ExprID].self, from: #"[{"rawValue": 1}, {"rawValue": 2}]"#)
+        }
+        #expect(throws: DecodingError.self) {
+            try decode([ExprID].self, from: #"[1, {"rawValue": 2}]"#)
+        }
     }
 
     private func assertBareNumberRoundTrip<ID: RawInt32ID>(_ id: ID) throws {

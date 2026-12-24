@@ -288,7 +288,7 @@ struct TypeConstraintBoundsTests {
             = v.toString()
         """
 
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try requireTestValue(ctx.ast, "Missing AST")

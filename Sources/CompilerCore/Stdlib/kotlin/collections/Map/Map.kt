@@ -8,18 +8,19 @@ package kotlin.collections
 
 import kotlin.internal.KsSymbolName
 
-// KSP-703: The runtime-backed property links remain residual symbols because
-// built-in map boxes bypass itable registration; see
-// SyntheticMapRuntimeResiduals.swift.
+// Runtime-backed properties need a direct bridge for built-in map boxes,
+// which do not register an itable. Unmigrated links remain in the residual registry.
 public interface Map<K, out V> {
     public interface Entry<out K, out V> {
         public val key: K
         public val value: V
     }
 
+    @KsSymbolName("__kk_map_size_checked")
     public val size: Int
     public val keys: Set<K>
     public val values: Collection<V>
+    @KsSymbolName("__kk_map_entries_checked")
     public val entries: Set<Map.Entry<K, V>>
 
     @KsSymbolName("__kk_map_is_empty")

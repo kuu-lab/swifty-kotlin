@@ -25,6 +25,24 @@ private external fun AtomicLong.__kkAtomicLongStore(value: Long): Unit
 
 @SinceKotlin("1.9")
 public class AtomicLong private constructor() {
+    @KsSymbolName("__kk_atomic_long_load")
+    public external fun load(): Long
+
+    public fun store(value: Long) {
+        __kkAtomicLongStore(value)
+    }
+
+    @KsSymbolName("__kk_atomic_long_exchange")
+    public external fun exchange(new: Long): Long
+
+    public fun get(): Long = load()
+
+    public fun set(value: Long) {
+        store(value)
+    }
+
+    public fun getAndSet(newValue: Long): Long = exchange(newValue)
+
     public fun compareAndExchange(expectedValue: Long, newValue: Long): Long =
         __kkAtomicLongCompareAndExchange(expectedValue, newValue)
 
@@ -36,6 +54,15 @@ public class AtomicLong private constructor() {
 
     public fun getAndIncrement(): Long =
         getAndAdd(1L)
+
+    @KsSymbolName("__kk_atomic_long_addAndFetch")
+    public external fun addAndFetch(delta: Long): Long
+
+    @KsSymbolName("__kk_atomic_long_incrementAndFetch")
+    public external fun incrementAndFetch(): Long
+
+    @KsSymbolName("__kk_atomic_long_decrementAndFetch")
+    public external fun decrementAndFetch(): Long
 
     public override fun toString(): String =
         __kkAtomicLongLoad().toString()
