@@ -31,15 +31,11 @@ internal fun <R> CharSequence.kswiftkWindowedTransform(
     val result = ArrayList<R>()
     var index = 0
     while (index < length) {
-        val end = index + size
-        if (end > length) {
-            if (partialWindows) {
-                result.add(transform(this.subSequence(index, length)))
-            }
-        } else {
+        val end = clampedCharSequenceWindowEnd(index, length, size)
+        if (end - index == size || partialWindows) {
             result.add(transform(this.subSequence(index, end)))
         }
-        index += step
+        index = clampedCharSequenceWindowEnd(index, length, step)
     }
     return result
 }
@@ -56,9 +52,9 @@ public fun CharSequence.chunked(size: Int): List<String> {
     val result = mutableListOf<String>()
     var index = 0
     while (index < length) {
-        val end = if (index + size < length) index + size else length
+        val end = clampedCharSequenceWindowEnd(index, length, size)
         result.add(charSequenceWindow(this, index, end))
-        index += size
+        index = end
     }
     return result
 }
@@ -69,10 +65,9 @@ public fun <R> CharSequence.chunked(size: Int, transform: (CharSequence) -> R): 
     val result = ArrayList<R>()
     var index = 0
     while (index < length) {
-        val end = index + size
-        val coercedEnd = if (end < 0 || end > length) length else end
-        result.add(transform(this.subSequence(index, coercedEnd)))
-        index += size
+        val end = clampedCharSequenceWindowEnd(index, length, size)
+        result.add(transform(this.subSequence(index, end)))
+        index = end
     }
     return result
 }
@@ -89,9 +84,9 @@ public fun CharSequence.chunkedSequence(size: Int): Sequence<String> {
 
             override fun next(): String {
                 if (!hasNext()) throw NoSuchElementException()
-                val end = if (index + size < length) index + size else length
+                val end = clampedCharSequenceWindowEnd(index, length, size)
                 val result = charSequenceWindow(source, index, end)
-                index += size
+                index = end
                 return result
             }
         }
@@ -113,9 +108,9 @@ public fun <R> CharSequence.chunkedSequence(
 
             override fun next(): R {
                 if (!hasNext()) throw NoSuchElementException()
-                val end = if (index + size < length) index + size else length
+                val end = clampedCharSequenceWindowEnd(index, length, size)
                 val result = transform(charSequenceWindow(source, index, end))
-                index += size
+                index = end
                 return result
             }
         }
@@ -133,11 +128,11 @@ public fun CharSequence.windowed(
     val result = mutableListOf<String>()
     var index = 0
     while (index < length) {
-        val end = if (index + size < length) index + size else length
+        val end = clampedCharSequenceWindowEnd(index, length, size)
         if (end - index == size || partialWindows) {
             result.add(charSequenceWindow(this, index, end))
         }
-        index += step
+        index = clampedCharSequenceWindowEnd(index, length, step)
     }
     return result
 }
@@ -154,11 +149,11 @@ public fun <R> CharSequence.windowed(
     val result = mutableListOf<R>()
     var index = 0
     while (index < length) {
-        val end = if (index + size < length) index + size else length
+        val end = clampedCharSequenceWindowEnd(index, length, size)
         if (end - index == size || partialWindows) {
             result.add(transform(charSequenceWindow(this, index, end)))
         }
-        index += step
+        index = clampedCharSequenceWindowEnd(index, length, step)
     }
     return result
 }
@@ -186,16 +181,16 @@ public fun <R> CharSequence.windowedSequence(
 
             private fun hasWindow(): Boolean {
                 if (index >= length) return false
-                return partialWindows || index + size <= length
+                return partialWindows || size <= length - index
             }
 
             override fun hasNext(): Boolean = hasWindow()
 
             override fun next(): R {
                 if (!hasWindow()) throw NoSuchElementException()
-                val end = if (index + size < length) index + size else length
+                val end = clampedCharSequenceWindowEnd(index, length, size)
                 val result = transform(charSequenceWindow(source, index, end))
-                index += step
+                index = clampedCharSequenceWindowEnd(index, length, step)
                 return result
             }
         }
@@ -249,4 +244,11 @@ public fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
         index++
     }
     return result
+}
+
+// The caller has checked a positive size/step and index < length.
+// Subtract first, so neither an oversized window nor a large next step wraps.
+private fun clampedCharSequenceWindowEnd(index: Int, length: Int, amount: Int): Int {
+    val remaining = length - index
+    return index + if (amount < remaining) amount else remaining
 }
