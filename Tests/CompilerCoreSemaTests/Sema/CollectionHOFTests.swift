@@ -73,11 +73,15 @@ struct DestinationCollectionHOFBoundsTests {
         let boundErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.message.contains("destination has type")
         }
-        #expect(boundErrors.count == 3, "Expected one contravariant bound error per call, got: \(boundErrors)")
+        #expect(boundErrors.count == 2, "Expected one contravariant bound error per list call, got: \(boundErrors)")
         #expect(boundErrors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" })
         #expect(boundErrors[0].message.contains("MutableCollection<in String>"))
         #expect(boundErrors[1].message.contains("MutableCollection<in Int>"))
-        #expect(boundErrors[2].message.contains("MutableMap<in Int, in String>"))
+        let mapBoundErrors = ctx.diagnostics.diagnostics.filter {
+            $0.severity == .error && $0.code == "KSWIFTK-TYPE-0001" && $0.message.contains("Conflicting bounds")
+        }
+        #expect(mapBoundErrors.count == 1)
+        #expect(mapBoundErrors.contains { $0.message.contains("inferred String is not a subtype of") && $0.message.contains("Int") })
     }
 
     /// KUU-3955: destinations whose element types are supertypes of the
@@ -235,11 +239,12 @@ struct DestinationCollectionHOFBoundsTests {
         """, includeStdlib: true)
         try runSema(ctx)
 
-        let boundErrors = ctx.diagnostics.diagnostics.filter {
-            $0.severity == .error && $0.message.contains("destination has type")
-        }
-        #expect(boundErrors.count == 7, "Expected one destination-bound error per invalid call, got: \(boundErrors)")
-        #expect(boundErrors.allSatisfy { $0.code == "KSWIFTK-SEMA-0473" || $0.code == "KSWIFTK-TYPE-0001" })
+        let errors = ctx.errorDiagnostics
+        #expect(errors.filter { $0.code == "KSWIFTK-TYPE-0001" }.count == 6,
+                "Expected a constraint error for each of the six incompatible destinations")
+        #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0469" }.count == 1,
+                "Expected a lambda result error for the final groupByTo value transform")
+        #expect(errors.count == 7)
     }
 
     /// KUU-4292: valid `MutableMap` destinations — including supertyped key

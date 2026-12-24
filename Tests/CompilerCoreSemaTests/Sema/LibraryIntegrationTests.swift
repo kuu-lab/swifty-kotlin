@@ -374,7 +374,7 @@ extension LibMetadataImportIntegrationTests {
 /// A single source file with unresolved kmath dependencies must report Sema
 /// diagnostics instead of trapping while compiling a library.
 @Suite
-struct KUU4421UnresolvedDependencyLibraryEmissionTests {
+struct UnresolvedDependencyLibraryEmissionTests {
     @Test
     func reportsUnresolvedDependenciesWithoutTrappingDuringLibraryEmit() throws {
         TestStdlibCache.shared.prepare()

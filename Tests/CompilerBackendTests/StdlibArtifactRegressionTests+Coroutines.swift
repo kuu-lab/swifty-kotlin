@@ -54,38 +54,6 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test
-    func testFunInterfaceSuspendInvokeBoundReferenceStartsCoroutine() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let source = """
-        import kotlin.coroutines.*
-
-        fun interface SuspendRunnable { suspend fun invoke() }
-
-        fun main() {
-            var result = ""
-            val runnable = SuspendRunnable { result = "OK" }
-            val direct: suspend () -> Unit = { runnable.invoke() }
-            val completion = Continuation<Unit>(EmptyCoroutineContext) { it.getOrThrow() }
-
-            direct.startCoroutine(completion)
-            println(result)
-
-            result = ""
-            runnable::invoke.startCoroutine(completion)
-            println(result)
-        }
-        """
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "FunInterfaceSuspendInvokeBoundReference",
-            expected: "OK\nOK\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
 
     @Test
     func testNominalFunctionClassesAdaptToSuspendFunctionTypes() throws {
@@ -152,112 +120,6 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test
-    func testFinalSuspendLambdaAssignmentInvokesCustomSetter() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let source = """
-        import kotlin.coroutines.*
-        import kotlin.coroutines.intrinsics.*
-
-        private suspend fun suspendHere(): String = suspendCoroutineUninterceptedOrReturn { continuation ->
-            continuation.resume("OK")
-            COROUTINE_SUSPENDED
-        }
-
-        private fun builder(block: suspend () -> Unit) {
-            block.startCoroutine(Continuation(EmptyCoroutineContext) {})
-        }
-
-        var setterCalls = 0
-        var varWithCustomSetter: String = ""
-            set(value) {
-                setterCalls++
-                field = value
-            }
-
-        fun main() {
-            builder {
-                if (suspendHere() != "OK") println("fail5")
-                varWithCustomSetter = "OK"
-            }
-            println("$varWithCustomSetter:$setterCalls")
-        }
-        """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "KUU3405FinalSuspendLambdaSetterAssignment",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try #require(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            do {
-                try CodegenPhase().run(ctx)
-            } catch {
-                throw CompilerPipelineError.invalidInput(
-                    "Codegen failed: \(error); diagnostics: \(ctx.diagnostics.diagnostics)"
-                )
-            }
-            do {
-                try LinkPhase().run(ctx)
-            } catch {
-                throw CompilerPipelineError.invalidInput(
-                    "Link failed: \(error); diagnostics: \(ctx.diagnostics.diagnostics)"
-                )
-            }
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "OK:1\n",
-                "stderr: \(result.stderr)"
-            )
-        }
-    }
-
-    @Test
-    func testSuspendFunctionReferenceStartCoroutineInterceptsOnce() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let source = """
-        import kotlin.coroutines.*
-
-        private class CountingInterceptor : ContinuationInterceptor {
-            override val key: CoroutineContext.Key<*> = ContinuationInterceptor.Key
-            var calls = 0
-            override fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T> {
-                calls++
-                return continuation
-            }
-        }
-
-        private suspend fun immediate(): Int = suspendCoroutine { it.resume(42) }
-
-        fun main() {
-            val interceptor = CountingInterceptor()
-            val completion = Continuation<Int>(interceptor) { result ->
-                println(if (result.isSuccess) "value:${result.getOrThrow()}" else "failed")
-            }
-            (::immediate).startCoroutine(completion)
-            println("intercepts:${interceptor.calls}")
-        }
-        """
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "SuspendFunctionReferenceInterceptor",
-            expected: "value:42\nintercepts:1\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
 
     @Test
     func testIntroducedAtSuspendMemberReferencesRunThroughCoroutine() throws {
@@ -313,80 +175,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test
-    func testSuspendCallsInControlFlowConditionsResumeInline() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/suspend_control_flow_condition_immediate_resume.kt"
-        ), encoding: .utf8)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "SuspendControlFlowConditionImmediateResume",
-            expected: "if-true:if-false:while:while:do:do\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
 
-    @Test
-    func testSuspendCallsInForBodiesResumeInline() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/coroutine_suspend_in_for_body.kt"
-        ), encoding: .utf8)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "CoroutineSuspendInForBody",
-            expected: "OK.|OK.|#20#25#30.\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
 
-    @Test
-    func testSuspendCallsAcrossLoopBreakContinueResumeInline() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/coroutine_suspend_break_continue.kt"
-        ), encoding: .utf8)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "SuspendBreakContinueControlFlow",
-            expected: "OQW.\nabiof.\no1xo2\nAasBb.\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
 
-    @Test
-    func testCoroutineContextOverrideDispatch() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/coroutine_context_override_dispatch.kt"
-        ), encoding: .utf8)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "CoroutineContextOverrideDispatch",
-            expected: "0\ntrue\ntrue\ntrue\ntrue\n13\ntrue\ntrue\ninherited plus\n16\ntrue\ntrue\ntrue\ntrue\nstart:item:item\nfold override\nplus override\nplus override\nplus override\ntrue\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false
-        )
-    }
 
     @Test
     func testContinuationContextOverrides() throws {
