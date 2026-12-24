@@ -1,0 +1,67 @@
+@testable import CompilerCore
+import TestStdlibCache
+import Testing
+
+@Suite(.serialized)
+struct NestedInitOuterMemberCallTests {
+    @Test(arguments: [0, 2])
+    func outerMemberCallFromObjectInitInsideRunPreservesEnclosingReceiver(optimization: Int) throws {
+        TestStdlibCache.shared.prepare()
+        try compileAndRunKotlin(
+            diffCaseSource("kuu_3590_outer_member_call_nested_object_init.kt", file: #filePath),
+            expectedOutput: "OK\n",
+            moduleName: "KUU3590NestedInitOuterMemberCall",
+            allowDefaultStdlibLibrary: true,
+            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            expectedStderr: "",
+            requireNoCompilerDiagnostics: true
+        )
+    }
+}
+
+@Suite(.serialized)
+struct ValueClassExplicitEqualsTests {
+    @Test(arguments: [0, 2])
+    func longBackedValueClassExplicitEqualsMatchesItsPayload(optimization: Int) throws {
+        TestStdlibCache.shared.prepare()
+        try compileAndRunKotlin(
+            """
+            value class FL(val x: Long)
+            value class FI(val x: Int)
+
+            fun main() {
+                println(FL(42L).equals(FL(42L)))
+                println(FL(42L).equals(FL(43L)))
+                println(FI(42).equals(FI(42)))
+                println(FL(42L) == FL(42L))
+                val nullable: FL? = FL(42L)
+                println(nullable?.equals(FL(42L)))
+            }
+            """,
+            expectedOutput: "true\nfalse\ntrue\ntrue\ntrue\n",
+            moduleName: "KUU3622ValueClassExplicitEquals",
+            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+        )
+    }
+}
+
+@Suite(.serialized)
+struct ValueClassMemberExtensionPropertyTests {
+    @Test
+    func memberExtensionPropertyMayReuseBackingFieldName() throws {
+        TestStdlibCache.shared.prepare()
+
+        try compileAndRunKotlin(
+            """
+            // KUU-3623: the member extension is distinct from the constructor-backed property.
+            value class Z(val s: String) {
+                val Int.s: Int get() = 42
+            }
+
+            fun main() { println(Z("a").toString() == "Z(s=a)") }
+            """,
+            expectedOutput: "true\n",
+            moduleName: "KUU3623ValueClassMemberExtensionProperty"
+        )
+    }
+}

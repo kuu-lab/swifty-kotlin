@@ -1,12 +1,6 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
-    private func isOrdinaryImplicitMember(_ candidate: SymbolID, sema: SemaModule) -> Bool {
-        guard let symbol = sema.symbols.symbol(candidate) else { return false }
-        return !symbol.flags.contains(.synthetic)
-            || symbol.flags.contains(.compilerDefinedMember)
-            || sema.symbols.isSourceBackedSymbol(candidate)
-    }
     func collectCallExprCandidates(
         _ id: ExprID,
         args: [CallArgument],
@@ -61,9 +55,9 @@ extension CallTypeChecker {
             // A nearer implicit receiver carrying a DslMarker annotation hides
             // farther receivers marked with the same annotation. Scope
             // candidates must not bind to those hidden receivers.
-            let dslHiddenReceiverTypes = ctx.dslHiddenImplicitReceiverTypes()
-            let matchingReceiverEntries = ctx.implicitReceiverMemberLookupEntries().filter { entry in
-                !dslHiddenReceiverTypes.contains(entry.type)
+            let tower = ctx.implicitReceiverLookupTower()
+            let matchingReceiverEntries = tower.entries.filter { entry in
+                !tower.hiddenReceiverTypes.contains(entry.type)
                     && allCallCandidates.contains { candidate in
                         callCandidateDeclaredReceiver(
                             candidate, matchesTowerEntryType: entry.type, ctx: ctx
@@ -103,7 +97,7 @@ extension CallTypeChecker {
                 ctx.isCandidateBlockedByDslMarker(candidate)
                     || isCallCandidateBlockedByDslHiddenReceivers(
                         candidate,
-                        hiddenReceiverTypes: dslHiddenReceiverTypes,
+                        tower: tower,
                         ctx: ctx
                     )
             }
@@ -128,7 +122,6 @@ extension CallTypeChecker {
                 // `flow.internal` must not stay hidden behind the bundled
                 // stdlib's internal `flow.combineInternal` (KUU-4262).
                 let blocked = Set(allCallCandidates).union(invis.map(\.id))
-                let receiverEntries = ctx.implicitReceiverMemberLookupEntries()
                 let outerTierCandidates = ctx.scope.lookup(calleeName, matching: { candidate in
                     guard !blocked.contains(candidate),
                           let symbol = ctx.cachedSymbol(candidate),
@@ -138,7 +131,7 @@ extension CallTypeChecker {
                         return true
                     }
                     guard isScopeExtensionCandidate(candidate, ctx: ctx) else { return false }
-                    return receiverEntries.contains { entry in
+                    return tower.entries.contains { entry in
                         callCandidateDeclaredReceiver(
                             candidate, matchesTowerEntryType: entry.type, ctx: ctx
                         )
@@ -147,7 +140,7 @@ extension CallTypeChecker {
                     !ctx.isCandidateBlockedByDslMarker($0)
                         && !isCallCandidateBlockedByDslHiddenReceivers(
                             $0,
-                            hiddenReceiverTypes: dslHiddenReceiverTypes,
+                            tower: tower,
                             ctx: ctx
                         )
                 }
@@ -171,7 +164,8 @@ extension CallTypeChecker {
                 }
                 let sourceMembers = memberCandidates.filter {
                     !scopeSelection.excludedMembers.contains($0)
-                        && isOrdinaryImplicitMember($0, sema: sema)
+                        && (sema.symbols.isSourceBackedSymbol($0)
+                            || sema.symbols.symbol($0)?.flags.contains(.synthetic) == false)
                 }
                 let visibleMembers = ctx.filterByVisibility(sourceMembers).visible
                 if !visibleMembers.isEmpty {
@@ -266,7 +260,8 @@ extension CallTypeChecker {
                         }
                         membersAtLevel.append(members.filter {
                             !scopeSelection.excludedMembers.contains($0)
-                                && isOrdinaryImplicitMember($0, sema: sema)
+                                && (sema.symbols.isSourceBackedSymbol($0)
+                                    || sema.symbols.symbol($0)?.flags.contains(.synthetic) == false)
                         })
                     }
                     for levelIndex in 0..<nearestScopeLevel {
