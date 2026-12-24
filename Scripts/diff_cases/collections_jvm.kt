@@ -665,6 +665,27 @@ private fun escapeFindLast(source: Array<Int>): String {
     source.findLast { if (it == 2) return "escaped"; false }
     return "unexpected"
 }
+private fun firstPositiveArrayDistinct(values: Array<Int>): Int {
+    values.distinctBy { if (it > 0) return it; it }
+    return -1
+}
+
+private fun caseArrayDistinctBy() {
+    val values: Array<out String?> = arrayOf("ab", null, "c", "zz", null, "d")
+    val trace = mutableListOf<String?>()
+    println(values.distinctBy(selector = { trace.add(it); it?.length }))
+    println(trace)
+    println(emptyArray<String>().distinctBy { error("unexpected") })
+    val mutable = arrayOf("a", "b", "cc")
+    println(mutable.distinctBy { if (it == "a") mutable[1] = "long"; it.length })
+    println(mutable.toList())
+    trace.clear()
+    try {
+        values.distinctBy { trace.add(it); if (it == null) error("stop"); it.length }
+    } catch (e: IllegalStateException) { println("$trace:${e.message}") }
+    println(firstPositiveArrayDistinct(arrayOf(-1, 4, 8)))
+}
+
 private fun caseGenericArrayFindLastInline() {
     val visits = mutableListOf<String?>()
     val values = arrayOf<String?>("a", null, "b", "a", "c")
@@ -2416,6 +2437,8 @@ fun main() {
     caseIterableLastPredicate()
     println("[iterable_first_predicate]")
     caseIterableFirstPredicate()
+    println("[array_distinct_by]")
+    caseArrayDistinctBy()
     println("[generic_array_find_last_inline]")
     caseGenericArrayFindLastInline()
     println("[unsigned_array_index_properties]")

@@ -39,6 +39,7 @@
     "kotlin/time/InstantParsing.kt",
     "kotlin/collections/ArrayToHashSet.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
+    "kotlin/collections/ArrayDistinctBy.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
     "kotlin/collections/MapPutAll/Maps.kt"
@@ -948,6 +949,14 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/ArrayDistinctBy.kt",
+      "virtualPath": "<kswiftk-jvm>/array-distinct-by-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/ArraySearch.kt",

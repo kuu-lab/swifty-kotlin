@@ -2,9 +2,6 @@ package kotlin.collections
 
 public fun <T> Array<out T>.distinct(): List<T> = asIterable().distinct()
 
-public inline fun <T, K> Array<out T>.distinctBy(selector: (T) -> K): List<T> =
-    asIterable().distinctBy(selector)
-
 public inline fun <T, R : Comparable<R>> Array<out T>.minByOrNull(selector: (T) -> R): T? {
     if (size == 0) return null
     if (size == 1) return this[0]
