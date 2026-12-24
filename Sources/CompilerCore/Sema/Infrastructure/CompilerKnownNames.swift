@@ -393,7 +393,6 @@ package struct KnownCompilerNames {
     let mapValues: InternedString
     let mapKeys: InternedString
     let takeWhile: InternedString
-    let takeLastWhile: InternedString
     let dropWhile: InternedString
     let onEach: InternedString
     let drop: InternedString
@@ -1551,7 +1550,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         mapOnlyMembers = Set([
             "containsKey",
-            "getValue",
             "getOrDefault",
         ].map { interner.intern($0) })
         // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
@@ -1568,8 +1566,6 @@ package struct KnownCompilerNames {
             "filter",
             "getOrElse",
             "containsKey",
-            "getValue",
-            "getOrDefault",
             "getOrPut",
             "putAll",
         ].map { interner.intern($0) })
@@ -1700,9 +1696,7 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "count",
-            "associateTo",
             "associateByTo",
-            "associateWithTo",
             "groupByTo",
             "filterTo",
             "filterNotTo",
@@ -1736,14 +1730,11 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "sortedArrayWith",
-            "takeLastWhile",
             "distinctBy",
             "zipWithNext",
-            "asSequence",
             "sum",
             "average",
             "reversed",
-            "asReversed",
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
@@ -1780,7 +1771,6 @@ package struct KnownCompilerNames {
             "sortByDescending",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "takeLastWhile",
             "reversed",
             "reduceRight",
             "reduceRightIndexed",
@@ -1812,7 +1802,6 @@ package struct KnownCompilerNames {
             "mapIndexedTo",
             "mapIndexedNotNullTo",
             "flatMapIndexedTo",
-            "associateTo",
             "filterIndexedTo",
         ].map { interner.intern($0) })
         sourceBackedListFilterNames = []
@@ -2029,8 +2018,6 @@ package struct KnownCompilerNames {
             "first",
             "single",
             "transform",
-            "takeWhile",
-            "dropWhile",
             "flatMapConcat",
             "flatMapMerge",
             "flatMapLatest",
@@ -2220,7 +2207,6 @@ package struct KnownCompilerNames {
         mapValues = interner.intern("mapValues")
         mapKeys = interner.intern("mapKeys")
         takeWhile = interner.intern("takeWhile")
-        takeLastWhile = interner.intern("takeLastWhile")
         dropWhile = interner.intern("dropWhile")
         onEach = interner.intern("onEach")
         js = interner.intern("js")

@@ -232,9 +232,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.runningReduce:
-            // List's declaration owns the distinct accumulator and element
-            // variables, including their declared subtype constraint.
-            if !isSequenceReceiver, receiverClassifier.isConcreteListLikeType(receiverType) {
+            // List and Sequence declarations own the accumulator/element
+            // constraint and, for Sequence, the lazy callback body.
+            if isSequenceReceiver || receiverClassifier.isConcreteListLikeType(receiverType) {
                 didReturnNil = true
                 return nil
             }
@@ -246,9 +246,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 )
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
-            let isIterableRunningReduce = !isSequenceReceiver
-            let accumulatorType: TypeID = if isIterableRunningReduce,
-                                              let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
+            let accumulatorType: TypeID = if let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
                                                   args[0].expr,
                                                   ctx: ctx,
                                                   paramCount: 2
@@ -267,14 +265,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: collectionElementType
-                )
-            } else if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
+            if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
                 resultType = sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.invariant(accumulatorType)],
@@ -283,21 +274,17 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 resultType = sema.types.anyType
             }
-            if isIterableRunningReduce,
-               bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
+            if bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
             {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
             }
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            }
 
         case knownNames.runningReduceIndexed:
-            // List's declaration owns the distinct accumulator and element
-            // variables, including their declared subtype constraint.
-            if !isSequenceReceiver, receiverClassifier.isConcreteListLikeType(receiverType) {
+            // List and Sequence declarations own the accumulator/element
+            // constraint and, for Sequence, the lazy callback body.
+            if isSequenceReceiver || receiverClassifier.isConcreteListLikeType(receiverType) {
                 didReturnNil = true
                 return nil
             }
@@ -309,9 +296,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 )
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
-            let isIterableRunningReduce = !isSequenceReceiver
-            let accumulatorType: TypeID = if isIterableRunningReduce,
-                                              let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
+            let accumulatorType: TypeID = if let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
                                                   args[0].expr,
                                                   ctx: ctx,
                                                   paramCount: 3
@@ -330,14 +315,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: collectionElementType
-                )
-            } else if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
+            if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
                 resultType = sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.invariant(accumulatorType)],
@@ -346,19 +324,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 resultType = sema.types.anyType
             }
-            if isIterableRunningReduce,
-               bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
+            if bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
             {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
             }
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            }
 
-        case knownNames.associateByTo, knownNames.associateWithTo, knownNames.groupByTo:
-            guard args.count == 2 || (args.count == 3 && calleeName != knownNames.associateWithTo) else {
+        case knownNames.associateByTo, knownNames.groupByTo:
+            guard args.count == 2 || args.count == 3 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
@@ -427,7 +401,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             let firstLambdaReturnType: TypeID = destinationNeedsDeferredInference
                 ? sema.types.nullableAnyType
-                : ((calleeName == knownNames.associateWithTo) ? destValueType : destKeyType)
+                : destKeyType
             let firstLambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType],
                 returnType: firstLambdaReturnType,
@@ -469,12 +443,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             if destinationNeedsDeferredInference,
                let mapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner) {
-                let keyType = calleeName == knownNames.associateWithTo ? collectionElementType : firstLambdaReturn
                 let inferredValueType = args.count == 3 ? valueType : collectionElementType
                 let mapValueType: TypeID
-                if calleeName == knownNames.associateWithTo {
-                    mapValueType = firstLambdaReturn
-                } else if calleeName == knownNames.groupByTo,
+                if calleeName == knownNames.groupByTo,
                           let listSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner) {
                     mapValueType = sema.types.make(.classType(ClassType(
                         classSymbol: listSymbol,
@@ -486,7 +457,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 let boundType = sema.types.make(.classType(ClassType(
                     classSymbol: mapSymbol,
-                    args: [.invariant(keyType), .invariant(mapValueType)],
+                    args: [.invariant(firstLambdaReturn), .invariant(mapValueType)],
                     nullability: .nonNull
                 )))
                 if let destinationExpectedType = concreteNestedCallExpectedType(
@@ -536,10 +507,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let requiredValueType: TypeID?
             let requiredGroupElementType: TypeID?
             switch calleeName {
-            case knownNames.associateWithTo:
-                requiredKeyType = receiverDeclaresElementArgument ? collectionElementType : nil
-                requiredValueType = producedLambdaReturn(args[1].expr)
-                requiredGroupElementType = nil
             case knownNames.associateByTo:
                 requiredKeyType = producedLambdaReturn(args[1].expr)
                 requiredValueType = args.count == 3

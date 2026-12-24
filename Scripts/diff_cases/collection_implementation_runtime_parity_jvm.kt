@@ -563,7 +563,66 @@ private fun caseMutableCollectionBulkCallsAcceptRangeArguments() {
     println(collection)
 }
 
+private fun caseReferenceArrayAsIterable() {
+    val source = arrayOf<String?>("a", null)
+    val iterable = source.asIterable()
+    println(iterable.joinToString(","))
+    source[0] = "changed"
+    println(iterable.joinToString(","))
+    println(emptyArray<String>().asIterable().joinToString(","))
+    println(emptyArray<String>().asIterable() is List<*>)
+}
+
+private fun caseReferenceArrayAsList() {
+    val source = arrayOf<String?>("ready", null)
+    val view = source.asList()
+    println(view)
+    source[0] = "changed"
+    println(view)
+    println(emptyArray<String>().asList())
+    println(arrayOf(arrayOf("nested")).asList()[0][0])
+}
+
+class CollectionCopyOracleParser<T>
+fun collectionCopyOracleMutation(map: Map<String, Int>) {
+    try {
+        val changed = map as MutableMap<String, Int>
+        changed["z"] = 9
+        println("mutable")
+    } catch (e: ClassCastException) { println("cast") }
+      catch (e: UnsupportedOperationException) { println("immutable") }
+}
+private fun caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI() {
+    val list = listOf(1, 2, 2, 3)
+    println(list + 4); println(list.plus(4))
+    println(list + listOf(4, 5)); println(list.plus(listOf(4, 5)))
+    println(list - 2); println(list.minus(2))
+    println(list - setOf(1, 3)); println(list.minus(listOf(1, 3)))
+    println(list)
+    val map = mapOf("a" to 1, "b" to 2, "c" to 3)
+    println(map - "b"); println(map.minus("missing"))
+    println(map - setOf("a", "c"))
+    println(map + ("b" to 7)); println(map.plus(mapOf("d" to 4)))
+    println(map)
+    val nullable = mapOf<String?, Int?>(null to null, "a" to 1)
+    println(nullable - "a"); println(nullable + ("b" to null))
+    val nullableList = listOf<Int?>(null, 1, null)
+    println(nullableList - null); println(nullableList - listOf(null))
+    val values: List<Any?> = emptyList()
+    println((values + CollectionCopyOracleParser<Boolean>()).size)
+    collectionCopyOracleMutation(mapOf("a" to 1) - "a")
+    collectionCopyOracleMutation(mapOf("a" to 1, "b" to 2) - "a")
+    collectionCopyOracleMutation(emptyMap<String, Int>() + ("a" to 1))
+    collectionCopyOracleMutation(emptyMap<String, Int>() + mapOf("a" to 1))
+}
+
 fun main() {
+    println("[collection_operators_preserve_copies_and_official_runtime_abi]")
+    caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI()
+    println("[referenceArrayAsIterable]")
+    caseReferenceArrayAsIterable()
+    println("[referenceArrayAsList]")
+    caseReferenceArrayAsList()
     println("[mutableCollectionBulkCallsAcceptRangeArguments]")
     caseMutableCollectionBulkCallsAcceptRangeArguments()
     println("[collection_array_operands_expand_elements_and_remove_all_matches]")

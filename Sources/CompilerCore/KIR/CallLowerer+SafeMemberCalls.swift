@@ -277,42 +277,6 @@ extension CallLowerer {
             return nullableResult
         }
 
-        if calleeStr == "inv",
-           args.isEmpty,
-           sema.bindings.callBinding(for: exprID) == nil
-        {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
-                let nonNullLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-                let callResultType = sema.types.makeNonNullable(boundType ?? sema.types.anyType)
-                let nullableResultType = sema.types.makeNullable(callResultType)
-                let nullValue = arena.appendExpr(.unit, type: nullableResultType)
-                instructions.append(.constValue(result: nullValue, value: .null))
-                let nullableResult = arena.appendTemporary(type: nullableResultType)
-                instructions.append(.copy(from: nullValue, to: nullableResult))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
-                let nonNullResult = arena.appendTemporary(type: callResultType)
-                var receiverArgument = loweredReceiverID
-                if receiverType != nonNullReceiverType {
-                    receiverArgument = arena.appendTemporary(type: nonNullReceiverType)
-                    instructions.append(.copy(from: loweredReceiverID, to: receiverArgument))
-                }
-                emitNonThrowingCall(
-                    callee: interner.intern("kk_op_inv"),
-                    arg: receiverArgument,
-                    result: nonNullResult,
-                    into: &instructions.instructions
-                )
-                instructions.append(.copy(from: nonNullResult, to: nullableResult))
-                instructions.append(.label(endLabel))
-                return nullableResult
-            }
-        }
-
         let selectsUserNumericExtension = selectsUserNumericExtension(
             calleeStr, chosenCallee: sema.bindings.callBinding(for: exprID)?.chosenCallee, sema: sema, interner: interner
         )
@@ -1291,8 +1255,7 @@ extension CallLowerer {
             )
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
-            // is a narrow Sema-set flag (only a handful of HOF names opt in via
-            // markDeferredCollectionHOFLambdaIfNeeded), not a general "is this
+            // is a narrow Sema-set flag for collection HOFs, not a general "is this
             // syntactically a lambda" check. loweredMemberCalleeName's dispatch
             // key must be computed the same way here as in the regular
             // (non-safe) path, or it can resolve to a mismatched runtime entry

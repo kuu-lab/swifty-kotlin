@@ -324,6 +324,7 @@ public final class SymbolTable {
         var symbolVersions: [SymbolID: Int] = [:]
         var memberVersions: [SymbolID: Int] = [:]
         var fqNameVersions: [[InternedString]: Int] = [:]
+        var bundledMemberFacts: [BundledMemberKey: Bool] = [:]
         var propertyTypes: [SymbolID: TypeID?] = [:]
         var extensionPropertyReceiverTypes: [SymbolID: TypeID?] = [:]
         let importConfigurationVersion: UInt64
@@ -384,6 +385,17 @@ public final class SymbolTable {
             if previous != version { overloadReads?.changedDuringRead = true }
         } else {
             overloadReads?.fqNameVersions[name] = version
+        }
+    }
+
+    /// The caller owns the bundled declaration index; record only membership
+    /// facts actually consulted by overload evaluation, including misses.
+    func recordOverloadBundledMemberRead(_ key: BundledMemberKey, present: Bool) {
+        guard overloadReads != nil else { return }
+        if let previous = overloadReads?.bundledMemberFacts[key] {
+            if previous != present { overloadReads?.changedDuringRead = true }
+        } else {
+            overloadReads?.bundledMemberFacts[key] = present
         }
     }
 

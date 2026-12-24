@@ -689,7 +689,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
+        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform,
              knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest,
              knownNames.catchName, knownNames.retryWhen:
             let lambdaArgIndex: Int
@@ -708,7 +708,7 @@ extension CallTypeChecker {
                 true
             }
             let lambdaReturnType: TypeID = switch calleeName {
-            case knownNames.filter, knownNames.takeWhile, knownNames.dropWhile:
+            case knownNames.filter:
                 sema.types.booleanType
             case knownNames.collect, knownNames.collectLatest:
                 sema.types.unitType
@@ -732,7 +732,7 @@ extension CallTypeChecker {
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: lambdaParameterTypes,
                 returnType: lambdaReturnType,
-                isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.takeWhile, knownNames.dropWhile, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest, knownNames.retryWhen].contains(calleeName),
+                isSuspend: [knownNames.collect, knownNames.collectLatest, knownNames.mapMember, knownNames.filter, knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest, knownNames.retryWhen].contains(calleeName),
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {
