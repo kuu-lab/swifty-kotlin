@@ -1,4 +1,4 @@
-import ParserProofs.ChannelCallPlans
+import ParserProofs.CoroutineCallLoweringPlans
 
 namespace ParserProofs.Runtime.BroadcastChannelPropertyGetterDispatch
 

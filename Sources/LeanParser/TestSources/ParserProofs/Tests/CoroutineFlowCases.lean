@@ -1,7 +1,6 @@
 import ParserProofs.CoroutineCallLoweringPlans
 import ParserProofs.CoroutineGC
 import ParserProofs.Flow
-import ParserProofs.ChannelCallPlans
 import Lean
 
 section
