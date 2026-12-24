@@ -94,6 +94,21 @@ struct PrimitiveBitFunctionTypeTests {
     }
 
     @Test
+    func implicitBooleanNotBindsTheDeclaredOperator() throws {
+        let context = try semaContext(from: """
+        fun Boolean.probe(): Boolean = not()
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "not", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let declaration = try #require(sema.symbols.symbol(callee))
+        #expect(declaration.fqName.map(context.interner.resolve) == ["kotlin", "Boolean", "not"])
+        #expect(declaration.flags.contains(.operatorFunction))
+        #expect(declaration.flags.contains(.compilerDefinedMember))
+    }
+
+    @Test
     func compilerDefinedBooleanRegistrationPreservesSourceDeclarationAndUpgradesArchiveStub() throws {
         let interner = StringInterner()
         let types = TypeSystem()

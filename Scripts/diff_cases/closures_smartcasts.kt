@@ -1575,6 +1575,47 @@ private fun caseMigratedNominalCallback() {
 
 
 
+val <T> T.migratedGenericBoundaryNullableAccept: (T) -> String get() = { "property" }
+private fun caseMigratedGenericBoundaryNullable() { val x: String? = null; println(x.migratedGenericBoundaryNullableAccept(null)) }
+
+class MigratedGenericBoundaryOwnerBox<T>(val value: T)
+class MigratedGenericBoundaryOwnerToken<X>(val value: X)
+class MigratedGenericBoundaryOwnerP<S>(val s: S) {
+    val <T> MigratedGenericBoundaryOwnerBox<T>.migratedGenericBoundaryOwnerAccept: (MigratedGenericBoundaryOwnerToken<S>) -> String get() = { "property" }
+    fun use(b: MigratedGenericBoundaryOwnerBox<Int>): String = b.migratedGenericBoundaryOwnerAccept(MigratedGenericBoundaryOwnerToken(s))
+}
+private fun caseMigratedGenericBoundaryOwner() { println(MigratedGenericBoundaryOwnerP("ok").use(MigratedGenericBoundaryOwnerBox(1))) }
+
+class MigratedGenericBoundaryObjectBox<T>(val value: T)
+private fun caseMigratedGenericBoundaryObject() { val p = object {
+    val <T> MigratedGenericBoundaryObjectBox<T>.migratedGenericBoundaryObjectRead: () -> T get() = { value }
+    fun use(b: MigratedGenericBoundaryObjectBox<String>): String = b.migratedGenericBoundaryObjectRead()
+}; println(p.use(MigratedGenericBoundaryObjectBox("ok"))) }
+
+val <T : Comparable<T>> ClosedRange<T>.migratedGenericBoundaryRangeAccept: (T) -> String get() = { "ok" }
+private fun caseMigratedGenericBoundaryRange() { println((1..3).migratedGenericBoundaryRangeAccept(2)) }
+
+inline val <reified T> T.migratedGenericBoundaryReifiedKind: (Any) -> Boolean get() = { it is T }
+private fun caseMigratedGenericBoundaryReified() { println(1.migratedGenericBoundaryReifiedKind(1)); println(1.migratedGenericBoundaryReifiedKind("x")) }
+
+val <reified T> T.migratedGenericBoundaryAccessorInlineKind: (Any) -> Boolean
+    inline get() = { it is T }
+private fun caseMigratedGenericBoundaryAccessorInline() { println(1.migratedGenericBoundaryAccessorInlineKind(1)); println(1.migratedGenericBoundaryAccessorInlineKind("x")) }
+
+inline val <reified T> T.migratedGenericBoundaryReifiedDNNKind: (Any?) -> Boolean get() = { it is T }
+fun <U> migratedGenericBoundaryReifiedDNNErased(u: U & Any): Boolean = u.migratedGenericBoundaryReifiedDNNKind(1)
+inline fun <reified U> migratedGenericBoundaryReifiedDNNTyped(u: U & Any): (Any?) -> Boolean = { u.migratedGenericBoundaryReifiedDNNKind(it) }
+private fun caseMigratedGenericBoundaryReifiedDNN() {
+    println(migratedGenericBoundaryReifiedDNNErased("x")); println(migratedGenericBoundaryReifiedDNNErased(1))
+    val p = migratedGenericBoundaryReifiedDNNTyped<String?>("x")
+    println(p(null)); println(p("x")); println(p(1))
+}
+
+inline val <reified T> T.migratedGenericBoundaryReifiedNothingKind: (Any?) -> Boolean get() = { it is T }
+private fun caseMigratedGenericBoundaryReifiedNothing() { println(null.migratedGenericBoundaryReifiedNothingKind(null)); println(null.migratedGenericBoundaryReifiedNothingKind(1)); println(null.migratedGenericBoundaryReifiedNothingKind("x")) }
+
+
+
 var events = ""
 var getters = 0
 class MigratedDirectExtensionHolder(var seed: Int)
@@ -1648,6 +1689,22 @@ private fun caseMigratedDirectExtensionCallback() {
 fun main() {
     println("[migrated_direct_extension_callback]")
     caseMigratedDirectExtensionCallback()
+    println("[genericBoundary_nullable]")
+    caseMigratedGenericBoundaryNullable()
+    println("[genericBoundary_owner]")
+    caseMigratedGenericBoundaryOwner()
+    println("[genericBoundary_object]")
+    caseMigratedGenericBoundaryObject()
+    println("[genericBoundary_range]")
+    caseMigratedGenericBoundaryRange()
+    println("[genericBoundary_reified]")
+    caseMigratedGenericBoundaryReified()
+    println("[genericBoundary_accessorInline]")
+    caseMigratedGenericBoundaryAccessorInline()
+    println("[genericBoundary_reifiedDNN]")
+    caseMigratedGenericBoundaryReifiedDNN()
+    println("[genericBoundary_reifiedNothing]")
+    caseMigratedGenericBoundaryReifiedNothing()
     println("[migrated_nominal_callback]")
     caseMigratedNominalCallback()
     println("[migrated_outer_local_capture]")

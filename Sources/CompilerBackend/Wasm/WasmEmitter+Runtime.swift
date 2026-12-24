@@ -6,6 +6,7 @@ enum WasmRuntimeHelpers {
 
     static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
     static let wasiCloseBridge = "__kk_io_fs_close"
+    static let wasiReadBridge = "__kk_io_fs_read"
 
     static let wasiClockBridgeArities = [
         "__kk_time_source_monotonic_mark_now": 1,
@@ -375,6 +376,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_bits", "kk_bits_to_double",
         "__kk_math_fma_float",
         "__kk_math_hypot",
+        "__kk_math_nextTowards", "__kk_math_nextTowards_float",
         "__kk_math_scalb", "__kk_math_scalb_float",
         "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate",
         "__kk_double_ulp", "__kk_float_ulp",
@@ -496,7 +498,8 @@ enum WasmRuntimeHelpers {
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
-            || name == wasiRandomSeedBridge || name == wasiCloseBridge || instantAccessorOffsets[name] != nil
+            || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge
+            || instantAccessorOffsets[name] != nil
             || throwableHelperKind(for: name) != nil
     }
 
@@ -1228,6 +1231,10 @@ enum WasmRuntimeHelpers {
             emitThrow(&code, ctx: ctx, ctorName: "$__kk_wasm_io_exception_new_message")
             code.end()
             code.i64Const(0)
+        case wasiReadBridge:
+            guard let fdReadImport = ctx.fdReadImport, argumentCount == 4 else { return nil }
+            extraLocals = 4
+            emitWASIFileReadBody(&code, ctx: ctx, fdReadImport: fdReadImport)
         case wasiRandomSeedBridge:
             guard let randomGetImport = ctx.randomGetImport, argumentCount == 0 else { return nil }
             extraLocals = 1
@@ -2140,6 +2147,9 @@ enum WasmRuntimeHelpers {
         case "__kk_math_hypot":
             extraLocals = 13
             emitHypotBody(&code, firstLocal: argumentCount)
+        case "__kk_math_nextTowards", "__kk_math_nextTowards_float":
+            extraLocals = 0
+            emitNextTowardsBody(&code, isFloat: name == "__kk_math_nextTowards_float")
         case "__kk_math_scalb", "__kk_math_scalb_float":
             extraLocals = 7
             emitScalbBody(&code, localBase: argumentCount, fractionBits: name == "__kk_math_scalb_float" ? 23 : 52)
@@ -2947,6 +2957,238 @@ enum WasmRuntimeHelpers {
         }
     }
 
+    private static func emitWASIFileReadBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, fdReadImport: Int
+    ) {
+        let descriptor = 0, destination = 1, offset = 2, byteCount = 3
+        let requested = 4, errno = 5, bytesRead = 6, index = 7
+        let ioException = "$__kk_wasm_io_exception_new_message"
+
+        code.localGet(descriptor)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Stream Closed")
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+        // The source descriptor is a signed Kotlin Int, not an arbitrary
+        // i64 whose low 32 bits could name a different guest descriptor.
+        code.localGet(descriptor)
+        code.i64Const(Int64(Int32.max))
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Read failed: Bad file descriptor")
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+        code.localGet(byteCount)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "byteCount (")
+        code.localGet(byteCount)
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, ") < 0")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+        code.end()
+        code.localGet(byteCount)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // Check heap address, header and full backing extent before narrowing
+        // addresses or touching host I/O. The allocation end is inclusive for
+        // a zero-sized array, which still cannot satisfy a positive read.
+        code.op(WasmOpcode.memorySize)
+        code.u(0)
+        code.i64ExtendFromComparison()
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Shl)
+        code.localTee(requested)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf(result: .i64)
+        code.globalGet(ctx.heapGlobal)
+        code.elseBranch()
+        code.localGet(requested)
+        code.end()
+        code.localSet(requested) // effective heap end until host length is known
+        code.localGet(destination)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(destination)
+        code.localGet(requested)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(destination)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i32)
+        code.i32Const(1)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: destination, byteOffset: L.typeIDOffset)
+        code.localTee(index)
+        code.i64Const(L.arrayTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.localGet(index)
+        code.i64Const(stableNominalTypeID("kotlin.ByteArray"))
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i32)
+        code.i32Const(1)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: destination, byteOffset: L.metaOffset)
+        code.localTee(index)
+        code.localGet(requested)
+        code.localGet(destination)
+        code.op(WasmOpcode.i64Sub)
+        code.i64Const(3)
+        code.op(WasmOpcode.i64ShrU)
+        code.op(WasmOpcode.i64GtU)
+        // Compare by subtraction so offset + byteCount cannot wrap.
+        code.localGet(offset)
+        code.localGet(index)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i32)
+        code.i32Const(1)
+        code.elseBranch()
+        code.localGet(byteCount)
+        code.localGet(index)
+        code.localGet(offset)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.end()
+        code.end()
+        code.end()
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Destination range [")
+        code.localGet(offset)
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, ", ")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.localGet(offset)
+        code.localGet(byteCount)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, ") is out of bounds.")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+        code.end()
+
+        // The Kotlin FileSource requests at most one Buffer tail segment.
+        // A larger low-level request can legally return a short read.
+        // Preview 1 iovec (8 bytes) and nread (4) both require 4-byte alignment.
+        let chunkSize: Int64 = 8_192
+        let storage = ctx.dataOffset(for: Array(repeating: 0, count: Int(chunkSize) + 15))
+        let iovec = Int32(truncatingIfNeeded: (storage + 3) & ~3)
+        let nread = iovec &+ 8
+        let buffer = nread &+ 4
+        code.localGet(byteCount)
+        code.i64Const(chunkSize)
+        code.op(WasmOpcode.i64GtS)
+        code.openIf(result: .i64)
+        code.i64Const(chunkSize)
+        code.elseBranch()
+        code.localGet(byteCount)
+        code.end()
+        code.localSet(requested)
+        code.i32Const(iovec)
+        code.i32Const(buffer)
+        code.i32Store(offset: 0, align: 2)
+        code.i32Const(iovec)
+        code.localGet(requested)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Store(offset: 4, align: 2)
+
+        code.openLoop()
+        code.i32Const(nread)
+        code.i32Const(0)
+        code.i32Store(offset: 0, align: 2)
+        code.localGet(descriptor)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(iovec)
+        code.i32Const(1)
+        code.i32Const(nread)
+        code.call(fdReadImport)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localTee(errno)
+        code.i64Const(27) // WASI errno::intr
+        code.op(WasmOpcode.i64Eq)
+        code.brIf(0)
+        code.end()
+        code.localGet(errno)
+        code.i64Truthy()
+        code.openIf()
+        code.localGet(errno)
+        code.i64Const(8) // WASI errno::badf
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLiteralString(&code, ctx: ctx, "Read failed: Bad file descriptor")
+        code.elseBranch()
+        emitLiteralString(&code, ctx: ctx, "Read failed: WASI errno ")
+        code.localGet(errno)
+        code.i64Const(1)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.end()
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+
+        code.i32Const(nread)
+        code.i32Load(offset: 0, align: 2)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localTee(bytesRead)
+        code.localGet(requested)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Read failed: invalid WASI byte count")
+        emitThrow(&code, ctx: ctx, ctorName: ioException)
+        code.end()
+        code.i64Const(0)
+        code.localSet(index)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(index)
+        code.localGet(bytesRead)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(destination)
+        code.localGet(offset)
+        code.localGet(index)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(buffer)
+        code.localGet(index)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i32Add)
+        code.i64Load8S()
+        code.i64Store(offset: 0)
+        code.localGet(index)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(index)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(bytesRead)
+    }
+
     static func emitAddress(
         _ code: inout WasmCode,
         baseLocal: Int,
@@ -3159,6 +3401,88 @@ extension WasmRuntimeHelpers {
         value(&code, backscale)
         code.op(WasmOpcode.f64Mul)
         code.op(WasmOpcode.i64ReinterpretF64)
+    }
+
+    /// IEEE nextafter: compare values, then adjust the magnitude by one ULP.
+    static func emitNextTowardsBody(_ code: inout WasmCode, isFloat: Bool) {
+        let signBit: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        let magnitudeMask: Int64 = isFloat ? 0x7FFF_FFFF : Int64.max
+        let infinity: Int64 = isFloat ? 0x7F80_0000 : 0x7FF0_0000_0000_0000
+        let nan: Int64 = isFloat ? 0x7FC0_0000 : 0x7FF8_0000_0000_0000
+
+        // NaN inputs produce NaN.
+        for index in 0..<2 {
+            code.localGet(index)
+            code.i64Const(magnitudeMask)
+            code.op(WasmOpcode.i64And)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64GtU)
+        }
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(nan)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        func emitValue(_ code: inout WasmCode, local: Int) {
+            code.localGet(local)
+            if isFloat {
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.f32ReinterpretI32)
+            } else {
+                code.op(WasmOpcode.f64ReinterpretI64)
+            }
+        }
+        // Equal values include opposite signed zeros: return the target bits.
+        emitValue(&code, local: 0)
+        emitValue(&code, local: 1)
+        code.op(isFloat ? WasmOpcode.f32Eq : WasmOpcode.f64Eq)
+        code.openIf()
+        code.localGet(1)
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // From either zero, take the least subnormal in the target direction.
+        code.localGet(0)
+        code.i64Const(magnitudeMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.localGet(1)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Or)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // The raw representation increases with positive numbers, decreases
+        // with negative numbers. XOR "towards greater" with the sign bit.
+        emitValue(&code, local: 0)
+        emitValue(&code, local: 1)
+        code.op(isFloat ? WasmOpcode.f32Lt : WasmOpcode.f64Lt)
+        code.localGet(0)
+        code.i64Const(signBit)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Eq)
+        code.openIf(result: .i64)
+        code.localGet(0)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.elseBranch()
+        code.localGet(0)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.end()
+        if isFloat {
+            code.i64Const(0xFFFF_FFFF)
+            code.op(WasmOpcode.i64And)
+        }
     }
 
     /// Math.scalb uses one correctly rounded power-of-two scaling. Normalize
