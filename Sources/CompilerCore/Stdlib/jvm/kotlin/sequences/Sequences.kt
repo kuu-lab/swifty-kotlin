@@ -1,7 +1,5 @@
 package kotlin.sequences
 
-import kotlin.contracts.InvocationKind
-import kotlin.contracts.contract
 private object EmptySequence: Sequence<Any?> {
     override fun iterator(): Iterator<Any?> = object: Iterator<Any?> {
         override fun hasNext(): Boolean = false
@@ -48,15 +46,3 @@ private class GeneratorSequence<T: Any>(val seed: () -> T?, val advance: (T) -> 
 public fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence({ seed }, nextFunction)
 public fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence(seedFunction, nextFunction)
 public fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = GeneratorSequence(nextFunction, { nextFunction() }).constrainOnce()
-
-public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
-    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
-    if (index < 0) return defaultValue(index)
-    val iterator = iterator()
-    var count = 0
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (index == count++) return element
-    }
-    return defaultValue(index)
-}

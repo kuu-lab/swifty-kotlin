@@ -1698,7 +1698,6 @@ package struct KnownCompilerNames {
             "runningReduceIndexed",
             "sortedBy",
             "count",
-            "associateTo",
             "associateByTo",
             "associateWithTo",
             "groupByTo",
@@ -1808,7 +1807,6 @@ package struct KnownCompilerNames {
             "mapIndexedTo",
             "mapIndexedNotNullTo",
             "flatMapIndexedTo",
-            "associateTo",
             "filterIndexedTo",
         ].map { interner.intern($0) })
         sourceBackedListFilterNames = []
