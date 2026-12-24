@@ -70,24 +70,6 @@ public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
     return result
 }
 
-public infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> {
-    val result = toMutableSet()
-    result.retainAll(other)
-    return result
-}
-
-public infix fun <T> Iterable<T>.union(other: Iterable<T>): Set<T> {
-    val result = toMutableSet()
-    for (element in other) result.add(element)
-    return result
-}
-
-public infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> {
-    val result = toMutableSet()
-    for (element in other) result.remove(element)
-    return result
-}
-
 public fun <T> List<T>.takeLast(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return emptyList<T>()
