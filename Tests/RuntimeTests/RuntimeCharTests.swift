@@ -61,6 +61,22 @@ struct RuntimeCharTests {
         #expect(__kk_char_titlecase_code(0xD800) == -1)
     }
 
+    @Test func categoryReadersAgreeForEveryUTF16CodeUnit() {
+        let mismatches = (0 ... 0xFFFF).filter {
+            kk_char_category($0) != __kk_char_unicode_category($0)
+        }
+        #expect(mismatches.count == 0)
+        #expect((0xD800 ... 0xDFFF).allSatisfy { kk_char_category($0) == 18 })
+    }
+
+    @Test func categoryReadersKeepTheirInvalidRawFallbacks() {
+        for code in [-1, 0x110000] {
+            #expect(kk_char_category(code) == -1)
+            #expect(__kk_char_unicode_category(code) == 0)
+        }
+        #expect(kk_char_category(0x10000) == __kk_char_unicode_category(0x10000))
+    }
+
     @Test func nullableDoubleDigitConversionReturnsValueOrNullSentinel() throws {
         for (code, expected) in [(0x30, 0.0), (0x39, 9.0), (0x0665, 5.0), (0xFF14, 4.0)] {
             let raw = kk_char_toDoubleOrNull(code)

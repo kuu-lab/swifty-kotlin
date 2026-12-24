@@ -68,13 +68,7 @@ private func charScalarIsIdentifierIgnorable(_ scalar: UnicodeScalar) -> Bool {
 /// SURROGATE (18) を明示的に返す。範囲外は UNASSIGNED (0)。
 @_cdecl("__kk_char_unicode_category")
 public func __kk_char_unicode_category(_ code: Int) -> Int {
-    if code >= 0xD800 && code <= 0xDFFF {
-        return 18
-    }
-    guard let scalar = runtimeUnicodeScalar(code) else {
-        return 0
-    }
-    return charCategoryToInt(scalar.properties.generalCategory)
+    charCategoryOrdinal(for: code) ?? 0
 }
 
 /// Unicode "Uppercase" 派生プロパティ: UPPERCASE_LETTER に加え Other_Uppercase
@@ -245,11 +239,7 @@ public func kk_char_code(_ value: Int) -> Int {
 
 @_cdecl("kk_char_category")
 public func kk_char_category(_ value: Int) -> Int {
-    guard let scalar = runtimeUnicodeScalar(value) else {
-        return -1
-    }
-    let category = scalar.properties.generalCategory
-    return charCategoryToInt(category)
+    charCategoryOrdinal(for: value) ?? -1
 }
 
 @_cdecl("kk_char_directionality")
@@ -394,6 +384,16 @@ private let charCategoryOrdinals: [Unicode.GeneralCategory] = [
     .connectorPunctuation, .otherPunctuation, .mathSymbol, .currencySymbol, .modifierSymbol,
     .otherSymbol, .initialPunctuation, .finalPunctuation
 ]
+
+// A Kotlin Char is a UTF-16 code unit, including surrogate code units.
+// Preserve the callers' different sentinels for invalid raw scalar values.
+private func charCategoryOrdinal(for code: Int) -> Int? {
+    if (0xD800 ... 0xDFFF).contains(code) {
+        return charCategoryToInt(.surrogate)
+    }
+    guard let scalar = runtimeUnicodeScalar(code) else { return nil }
+    return charCategoryToInt(scalar.properties.generalCategory)
+}
 
 private func charCategoryToInt(_ category: Unicode.GeneralCategory) -> Int {
     charCategoryOrdinals.firstIndex(of: category) ?? 0
