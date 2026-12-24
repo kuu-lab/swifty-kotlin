@@ -13,7 +13,7 @@ struct CharArrayConcatToStringCompatibilityTests {
         let body = try findKIRFunctionBody(named: "concat", in: try #require(ctx.kir), interner: ctx.interner)
         let calls = body.filter { instruction in
             guard case let .call(_, name, _, _, _, _, _, _) = instruction else { return false }
-            return ctx.interner.resolve(name) == "kk_chararray_concatToString"
+            return ctx.interner.resolve(name) == "__kk_chararray_concatToString"
         }
         try #require(calls.count == 1)
         guard case let .call(symbol, _, arguments, result, canThrow, thrown, _, _) = calls[0] else {

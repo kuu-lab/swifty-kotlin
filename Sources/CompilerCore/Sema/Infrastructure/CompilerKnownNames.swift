@@ -1426,7 +1426,6 @@ package struct KnownCompilerNames {
             ["kotlin", "collections", "Iterator"],
             ["kotlin", "collections", "Map", "Entry"],
             ["kotlin", "collections", "MutableMap", "MutableEntry"],
-            ["kotlin", "native", "ref", "WeakReference"],
             ["kotlin", "native", "runtime", "RootSetStatistics"],
             ["kotlin", "native", "runtime", "Debugging"],
             ["kotlin", "ranges", "IntProgression"],
@@ -1471,7 +1470,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "filterNotNullTo",
             "foldRight",
             "foldIndexed",
             "foldRightIndexed",
@@ -1533,7 +1531,6 @@ package struct KnownCompilerNames {
         // bundled declarations and their exact result types.
         mapMembers = Set([
             "iterator",
-            "filter",
         ].map { interner.intern($0) })
         collectionReturningMembers = Set([
             "asSequence",
@@ -1574,7 +1571,6 @@ package struct KnownCompilerNames {
             "retainAll",
         ].map { interner.intern($0) })
         destinationCollectionReturningMembers = Set([
-            "filterNotNullTo",
             "reduceTo",
             "toCollection",
         ].map { interner.intern($0) })
@@ -1641,7 +1637,6 @@ package struct KnownCompilerNames {
             "flatMapIndexedTo",
             "mapIndexedNotNullTo",
             "filterIndexedTo",
-            "filterNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
             "sumOf",

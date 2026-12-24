@@ -105,7 +105,6 @@ public extension RuntimeABISpec {
         durationABI.nt("kk_duration_inWholeMilliseconds", "durationRaw"),
         durationABI.th("kk_duration_inWholeNanoseconds", "durationRaw"),
         durationABI.th("kk_duration_toDuration_long", "value unitOrdinal"),
-        durationABI.th("kk_duration_plus", "lhsRaw rhsRaw"),
         durationABI.nt("__kk_time_source_mark_now_boxed", "receiver"),
         durationABI.nt("__kk_time_source_monotonic_mark_now_boxed", "receiver"),
         durationABI.nt("__kk_time_mark_now_reading_nanos"),
@@ -250,13 +249,13 @@ public extension RuntimeABISpec {
         operatorABI.nt("__kk_kclass_of", "value fallbackToken nameHint"),
         operatorABI.nt("__kk_kclass_simple_name", "kclassRaw"),
         operatorABI.nt("__kk_kclass_qualified_name", "kclassRaw"),
-        operatorABI.th("__kk_kclass_register_display_name", "typeToken displayNameRaw"),
-        operatorABI.th("__kk_kclass_register_cast_name", "typeToken castNameRaw"),
+        operatorABI.nt("__kk_kclass_register_display_name", "typeToken displayNameRaw"),
+        operatorABI.nt("__kk_kclass_register_cast_name", "typeToken castNameRaw"),
         operatorABI.nt("__kk_kclass_register_object", "typeToken objectRaw initializerRaw"),
         operatorABI.th("__kk_kclass_object_instance", "kclassRaw outThrown"),
         operatorABI.nt("__kk_kclass_register_sealed_subclass", "typeToken subclassToken nameHint"),
         operatorABI.nt("__kk_kclass_sealed_subclasses", "kclassRaw"),
-        operatorABI.th("__kk_kclass_register_metadata", "typeToken qualifiedNameRaw simpleNameRaw supertypeNameRaw flags fieldCount memberCount constructorCount"),
+        operatorABI.nt("__kk_kclass_register_metadata", "typeToken qualifiedNameRaw simpleNameRaw supertypeNameRaw flags fieldCount memberCount constructorCount"),
         operatorABI.nt("__kk_kclass_register_type_parameter", "typeToken index identity nameRaw varianceOrdinal isReified upperBoundsRaw"),
         operatorABI.nt("__kk_kclass_register_enclosing_metadata", "typeToken enclosingClassNameRaw declaringClassNameRaw memberKind memberNameRaw memberSignatureRaw"),
         operatorABI.nt("__kk_kclass_is_data", "kclassRaw"),
@@ -570,7 +569,7 @@ public extension RuntimeABISpec {
         // `val`, so every read has to observe the same comparator instance
         // (BUG-036/BUG-154), which the runtime singleton guarantees.
         comparatorABI.th("kk_string_case_insensitive_order_trampoline", "closureRaw a b outThrown"),
-        comparatorABI.th("__kk_string_case_insensitive_order"),
+        comparatorABI.nt("__kk_string_case_insensitive_order"),
         comparatorABI.nt("kk_primitive_compareTo", "lhsRaw rhsRaw kindRaw:int32"),
     ]
 }
