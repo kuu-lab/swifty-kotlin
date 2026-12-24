@@ -513,6 +513,7 @@ enum WasmRuntimeHelpers {
     private static let fixedArityHelpers = [
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
+        "__kk_char_numeric_value": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_string_compareTo_member": 2,
@@ -2523,6 +2524,9 @@ enum WasmRuntimeHelpers {
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
+        case "__kk_char_numeric_value":
+            extraLocals = 5
+            emitCharNumericValueBody(&code, ctx: ctx)
         case "kk_char_toIntOrNull":
             // The radix helper also recognizes Latin letters; the nullable
             // base-ten conversion accepts only decimal digits 0...9.
