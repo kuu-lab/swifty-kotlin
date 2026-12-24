@@ -12,43 +12,50 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private def writeAll (context : USize) (values : List UInt64) : IO UInt64 := do
-  for pair in values.zipIdx do
-    writeOutput context (UInt64.ofNat pair.2) pair.1
-  return UInt64.ofNat values.length
-
-private def readNat (context : USize) (inputCount index : Nat) (label : String) : IO Nat := do
-  if index >= inputCount then
-    throw (IO.userError s!"Wasm box/unbox classification expects {label}")
-  return (readInput context (UInt64.ofNat index)).toNat
-
 private def familyTag : WBUNameFamily → UInt64
   | .none => 0
   | .box => 1
   | .unbox => 2
 
-/-- Input is one byte count followed by the UTF-8 callee-name bytes. Output is
-    the family tag (none=0, box=1, unbox=2), then a helper byte count and the
-    selected helper's UTF-8 bytes. A family member with no exact helper mapping
-    has a zero helper byte count. -/
-@[export kswiftk_lean_wasm_box_unbox_classify]
-def classify (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let total := inputCount.toNat
-  let byteCount ← readNat context total 0 "a name byte count"
+/-- Input: UTF-8 byte count and bytes. Output: family tag, helper byte count and bytes. -/
+private def plan (read : Nat → UInt64) (total : Nat) : Except String (Array UInt64) := do
+  if total == 0 then throw "Wasm box/unbox classification expects a name byte count"
+  let byteCount := (read 0).toNat
   if byteCount + 1 != total then
-    throw (IO.userError "Wasm box/unbox classification input has trailing or missing words")
+    throw "Wasm box/unbox classification input has trailing or missing words"
   let mut reversed : WBUBytes := []
   for offset in [:byteCount] do
-    let word := readInput context (UInt64.ofNat (offset + 1))
+    let word := read (offset + 1)
     if word > 255 then
-      throw (IO.userError "Wasm box/unbox classification input is not a byte sequence")
+      throw "Wasm box/unbox classification input is not a byte sequence"
     reversed := word.toUInt8 :: reversed
   let name := reversed.reverse
   let family := wbuFamily name
   let helper := (wbuHelperFor family name).getD []
-  writeAll context (
-    [familyTag family, UInt64.ofNat helper.length] ++
-      helper.map fun byte => UInt64.ofNat byte.toNat)
+  return ([familyTag family, UInt64.ofNat helper.length] ++ helper.map UInt8.toUInt64).toArray
+
+-- Compatibility ABI shares the same plan as the generated typed route.
+@[export kswiftk_lean_wasm_box_unbox_classify]
+def classify (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let words ← match plan (fun i => readInput context i.toUInt64) inputCount.toNat with
+    | .error message => throw (IO.userError message)
+    | .ok words => pure words
+  for i in [:words.size] do
+    writeOutput context i.toUInt64 (words[i]?.getD 0)
+  return words.size.toUInt64
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.WasmBoxUnboxFFI.run
+def run (input : Input) : Result :=
+  match plan (fun i => input.words[i]?.getD 0xFFFFFFFFFFFFFFFF) input.words.size with
+  | .error _ => ⟨false, #[]⟩
+  | .ok words => ⟨true, words⟩
 
 end ParserProofs.Runtime.WasmBoxUnboxFFI
 
@@ -316,41 +323,57 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-/-- The first word encodes the optional parameter count (zero for absent,
-    count + 1 otherwise). Remaining words are length-prefixed UTF-8 components.
+/-- Input: optional parameter count, then length-prefixed UTF-8 name components.
     Output is empty for no match, or the arity followed by the helper's UTF-8 bytes. -/
-@[export kswiftk_lean_wasm_member_thunk_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let total := inputCount.toNat
+private def plan (read : Nat → UInt64) (total : Nat) : Except String (Array UInt64) := do
   if total == 0 then
-    throw (IO.userError "Wasm member thunk input is missing the parameter count")
-  let parameterCount := match (readInput context 0).toNat with
+    throw "Wasm member thunk input is missing the parameter count"
+  let parameterCount := match (read 0).toNat with
     | 0 => none
     | count + 1 => some count
   let mut components := #[]
   let mut index := 1
   for _ in [:total - 1] do
     if index == total then break
-    let count := (readInput context (UInt64.ofNat index)).toNat
+    let count := (read index).toNat
     index := index + 1
     if count > total - index then
-      throw (IO.userError "Wasm member thunk input ended inside a name component")
+      throw "Wasm member thunk input ended inside a name component"
     let mut bytes := ByteArray.empty
     for offset in [:count] do
-      let word := readInput context (UInt64.ofNat (index + offset))
+      let word := read (index + offset)
       if word > 255 then
-        throw (IO.userError "Wasm member thunk name contains a non-byte word")
+        throw "Wasm member thunk name contains a non-byte word"
       bytes := bytes.push word.toUInt8
     let some component := String.fromUTF8? bytes
-      | throw (IO.userError "Wasm member thunk name is not UTF-8")
+      | throw "Wasm member thunk name is not UTF-8"
     components := components.push component
     index := index + count
-  let some thunk := WasmMemberThunk.select components.toList parameterCount | return 0
-  writeOutput context 0 (UInt64.ofNat thunk.arity)
-  let helper := thunk.helper.toUTF8
-  for i in [:helper.size] do
-    writeOutput context (UInt64.ofNat (i + 1)) (UInt64.ofNat helper[i]!.toNat)
-  return UInt64.ofNat (helper.size + 1)
+  let some thunk := WasmMemberThunk.select components.toList parameterCount | return #[]
+  return #[UInt64.ofNat thunk.arity] ++ thunk.helper.toUTF8.data.map UInt8.toUInt64
+
+-- Compatibility ABI shares the same plan as the generated typed route.
+@[export kswiftk_lean_wasm_member_thunk_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let words ← match plan (fun i => readInput context i.toUInt64) inputCount.toNat with
+    | .error message => throw (IO.userError message)
+    | .ok words => pure words
+  for i in [:words.size] do
+    writeOutput context i.toUInt64 (words[i]?.getD 0)
+  return words.size.toUInt64
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.WasmMemberThunkFFI.run
+def run (input : Input) : Result :=
+  match plan (fun i => input.words[i]?.getD 0xFFFFFFFFFFFFFFFF) input.words.size with
+  | .error _ => ⟨false, #[]⟩
+  | .ok words => ⟨true, words⟩
 
 end ParserProofs.Runtime.WasmMemberThunkFFI
 

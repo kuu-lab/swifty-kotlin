@@ -34,6 +34,28 @@ struct CollectionAllResolutionTests {
         ])
     }
 
+    @Test func sequenceAndIterableAllRequireDeclarationsWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun sequence(values: Sequence<Int>, predicate: (Int) -> Boolean) = values.all(predicate)
+        fun <S : Sequence<Int>> bounded(values: S, predicate: (Int) -> Boolean) = values.all(predicate)
+        fun iterable(values: Iterable<Int>, predicate: (Int) -> Boolean) = values.all(predicate)
+        fun unsupported(values: Sequence<Int>) = values.all()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
+    }
+
+    @Test func userSequenceAllDoesNotRequireStdlib() throws {
+        let ctx = try semaContext(from: """
+        package witness
+        fun Sequence<Int>.all(single: Int): Int = single + 1
+        fun <S : Sequence<Int>> use(values: S): Int = values.all(single = 7)
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let name = ["witness", "all"].map(ctx.interner.intern)
+        #expect(sema.bindings.callBindings.values.contains {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == name
+        })
+    }
+
     @Test func localPredicateOverloadKeepsItsOwnArgumentAndResultTypes() throws {
         _ = try semaContext(from: """
         private fun List<Int>.all(predicate: (String) -> Boolean): String =

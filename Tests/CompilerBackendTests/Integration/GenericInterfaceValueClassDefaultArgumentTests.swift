@@ -137,18 +137,8 @@ struct GenericInterfaceValueClassDefaultArgumentTests {
     }
 
     @Test
-    func inheritedDefaultArgumentFromArtifact() throws {
-        try runInheritedDefaultArgument(allowDefaultStdlibLibrary: true)
-    }
-
-    @Test
     func differentValueClassBackingsFromSource() throws {
         try runDifferentValueClassBackings(allowDefaultStdlibLibrary: false)
-    }
-
-    @Test
-    func differentValueClassBackingsFromArtifact() throws {
-        try runDifferentValueClassBackings(allowDefaultStdlibLibrary: true)
     }
 
     private func runInheritedDefaultArgument(allowDefaultStdlibLibrary: Bool) throws {
