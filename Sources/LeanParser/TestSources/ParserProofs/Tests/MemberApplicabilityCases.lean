@@ -1,4 +1,4 @@
-import ParserProofs.MemberApplicabilityScope
+import SemaProofs.MemberCallCandidatePlans
 import ParserProofs.NullableAnyExtensionFallback
 
 section

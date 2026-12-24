@@ -321,14 +321,6 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
 
 end ParserProofs.Runtime.AndroidXMLAttributeOrderFFI
 
-namespace ParserProofs.Runtime.AndroidXMLEscapeFFI
-
-@[export kswiftk_lean_android_xml_escape_compute]
-def compute (input : ByteArray) : ByteArray :=
-  ParserProofs.AndroidXMLEscape.escape input
-
-end ParserProofs.Runtime.AndroidXMLEscapeFFI
-
 /-
 Byte-array Android XML serialization for the generated word binding.
 Input is a flat preorder event stream with explicit depths and child counts.

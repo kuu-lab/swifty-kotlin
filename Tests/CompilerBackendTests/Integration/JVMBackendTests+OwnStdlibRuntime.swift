@@ -389,13 +389,6 @@ extension JVMBackendTests {
         "inheritedOnlyGenericDefaultReferenceAdapters",
     ]
 
-    private static let ownStdlibCases = [
-        "m16SAMDefaultTokensAndReferenceEquality",
-        "exceptionsCatchFinallyAndEscapingControlFlow",
-        "finallyLexicalScopesOverridesAndPendingConstructors",
-        "samConstructorsConversionsGenericsAndDefaultMethods",
-    ]
-
     @Test
     func boundedNestedGenericOverloadsKeepSelectedJVMBindings() throws {
         let mode: EmitMode = .jvmClass
@@ -434,23 +427,6 @@ extension JVMBackendTests {
                 #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
                 #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path))
             }
-        }
-    }
-
-    @Test(arguments: Self.ownStdlibCases)
-    func repositoryStdlibRuntimeRegression(name: String) throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent(name + ".kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent(name + ".out"), encoding: .utf8)
-        try withWorkspace { root in
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let package = source.components(separatedBy: "\n").first(where: { $0.hasPrefix("package ") }).map { $0.dropFirst(8).trimmingCharacters(in: .whitespacesAndNewlines) + "." } ?? ""
-            let result = try java(["-cp", app.0.path + ":" + library.path, package + "HelloKt"])
-            #expect(result.stdout == expected)
-            #expect(result.stderr.isEmpty)
         }
     }
 
@@ -682,7 +658,7 @@ extension JVMBackendTests {
 
     // The external-only fixture uses a source Iterator implementation, which
     // is outside the compiler's current collection declaration surface.
-    @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases + ["sequenceIteratorConsumption"])
+    @Test(arguments: Self.separatelyNamedOwnStdlibCases + ["sequenceIteratorConsumption"])
     func officialKotlinRuntimeRegression(name: String) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")

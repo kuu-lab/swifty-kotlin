@@ -108,8 +108,8 @@ func runtimeAnyToStringOverrideRaw(_ raw: Int, outThrown: UnsafeMutablePointer<I
     return result
 }
 
-func runtimeAnyToStringOverride(_ raw: Int) -> UnsafeMutableRawPointer? {
-    guard let result = runtimeAnyToStringOverrideRaw(raw) else {
+func runtimeAnyToStringOverride(_ raw: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> UnsafeMutableRawPointer? {
+    guard let result = runtimeAnyToStringOverrideRaw(raw, outThrown: outThrown) else {
         return nil
     }
     if result == runtimeNullSentinelInt {
@@ -118,8 +118,8 @@ func runtimeAnyToStringOverride(_ raw: Int) -> UnsafeMutableRawPointer? {
     return UnsafeMutableRawPointer(bitPattern: result)
 }
 
-func runtimeAnyToStringOverrideText(_ raw: Int) -> String? {
-    guard let result = runtimeAnyToStringOverrideRaw(raw) else {
+func runtimeAnyToStringOverrideText(_ raw: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> String? {
+    guard let result = runtimeAnyToStringOverrideRaw(raw, outThrown: outThrown) else {
         return nil
     }
     if result == runtimeNullSentinelInt {

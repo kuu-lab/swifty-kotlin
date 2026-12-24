@@ -29,14 +29,6 @@ extension DataFlowSemaPhase {
             symbols: symbols
         )
 
-        registerWeakReferenceStub(
-            packageFQName: nativeRefPkg,
-            experimentalNativeApiSymbol: experimentalNativeApiSymbol,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-
         registerRootSetStatisticsStub(
             packageFQName: nativeRuntimePkg,
             nativeRuntimeApiSymbol: nativeRuntimeApiSymbol,
@@ -61,77 +53,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-    }
-
-    private func registerWeakReferenceStub(
-        packageFQName: [InternedString],
-        experimentalNativeApiSymbol: SymbolID?,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let className = interner.intern("WeakReference")
-        let classFQName = packageFQName + [className]
-        let pkgSymbol = symbols.lookup(fqName: packageFQName)
-
-        let classSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: classFQName) {
-            classSymbol = existing
-        } else {
-            classSymbol = symbols.define(
-                kind: .class,
-                name: className,
-                fqName: classFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-        if let pkgSymbol {
-            symbols.setParentSymbol(pkgSymbol, for: classSymbol)
-        }
-
-        attachExperimentalNativeApi(
-            to: classSymbol,
-            markerFQName: experimentalNativeApiSymbol.flatMap {
-                symbols.symbol($0)?.fqName.map { interner.resolve($0) }.joined(separator: ".")
-            } ?? "kotlin.experimental.ExperimentalNativeApi",
-            symbols: symbols
-        )
-
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "T",
-            in: classFQName,
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setParentSymbol(classSymbol, for: typeParamSymbol)
-
-        let tType = types.make(.typeParam(TypeParamType(
-            symbol: typeParamSymbol,
-            nullability: .nonNull
-        )))
-        let ownerType = types.make(.classType(ClassType(
-            classSymbol: classSymbol,
-            args: [.invariant(tType)],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(ownerType, for: classSymbol)
-        types.setNominalTypeParameterSymbols([typeParamSymbol], for: classSymbol)
-        types.setNominalTypeParameterVariances([.invariant], for: classSymbol)
-
-        let weakReferenceContext = SyntheticStubRegistrationContext(
-            ownerFQName: classFQName,
-            parentSymbol: classSymbol,
-            typeParameterSymbolsByName: ["T": typeParamSymbol]
-        )
-        registerSyntheticFunctionStubs(
-            SyntheticNativeRefRuntimeSurfaceSpec.weakReferenceMembers,
-            context: weakReferenceContext,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
     }
 
     private func registerRootSetStatisticsStub(

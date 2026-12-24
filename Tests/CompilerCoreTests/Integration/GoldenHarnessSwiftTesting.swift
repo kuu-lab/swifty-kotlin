@@ -157,18 +157,22 @@ struct GoldenDiagnosticsGoldenTests {
     }
 }
 
-/// Path of the shared prebuilt stdlib `.kklib`, prepared once per test
-/// process. Feeding it to each golden worker makes every case resolve stdlib
-/// symbols from serialized metadata instead of re-running the bundled-stdlib
-/// source pipeline (the dominant per-case cost). `nil` keeps the historical
-/// source-injection behavior, e.g. when the artifact cannot be built locally.
-private func goldenStdlibLibraryPath() -> String? {
+/// Only semantic cases that use the implicit or artifact profile need the
+/// shared prebuilt stdlib. Lexer/parser and explicit source/no-stdlib batches
+/// never consume that artifact, so don't trigger a cold build for them.
+private func goldenStdlibLibraryPath(suiteName: String, batch: GoldenHarnessCaseBatch) -> String? {
+    guard suiteName == "Sema" || suiteName == "Diagnostics",
+          batch.cases.contains(where: {
+              $0.spec?.stdlibProfile == nil || $0.spec?.stdlibProfile == .artifact
+          })
+    else { return nil }
+
     TestStdlibCache.shared.prepare()
     return CompilerOptions.defaultStdlibLibraryPath
 }
 
 private func runGoldenTests(suiteName: String, batch: GoldenHarnessCaseBatch) throws {
-    let stdlibLibraryPath = goldenStdlibLibraryPath()
+    let stdlibLibraryPath = goldenStdlibLibraryPath(suiteName: suiteName, batch: batch)
     // Committed Sema/Diagnostics goldens are artifact-mode renders. When the
     // shared stdlib artifact is unavailable, workers silently fall back to
     // bundled-source injection, whose output legitimately diverges for

@@ -769,17 +769,37 @@ extension LeanParser {
         let operation: Int
     }
 
-    private typealias JVMMetadataStrings = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<Int>
-    ) -> UnsafeMutablePointer<UInt64>?
-
-    private static let jvmMetadataStringsEntry = featureSymbol(
-        "kswiftk_lean_parser_jvm_metadata_strings", as: JVMMetadataStrings.self
-    )
+    private static let jvmMetadataPredefinedMaxUnits: Int? =
+        JVMMetadataPredefinedBoundScalar(resolve: resolveFeatureSymbol)?
+            .call(JVMMetadataPredefinedBoundInput(reserved: false))
+            .map { Int($0.maxUnits) }
 
     static func resolveJVMMetadataStrings(_ strings: [String], records: [JVMMetadataStringRecord]) -> [String]? {
-        guard let resolve = jvmMetadataStringsEntry else {
-            preconditionFailure("Lean JVM metadata string resolution is unavailable")
+        // Every record resolves exactly one name per covered d2 string.
+        // A literal may be repeated by its range, and predefined names
+        // can be longer than the raw source. Count those expansions before
+        // allocating the generated output buffer; invalid ranges cannot expand it.
+        var capacityBoost = 0
+        var remaining = strings.count
+        for record in records {
+            guard record.count > 0, record.count <= remaining else { return nil }
+            remaining -= record.count
+            // UTF-16 unit count of a valid UTF-8 literal cannot exceed its
+            // byte count. The predefined maximum is generated from the same
+            // Lean table rather than duplicating the table or a magic bound.
+            let extra: Int
+            if let literal = record.literal {
+                extra = literal.count
+            } else if record.predefined != nil {
+                guard let maximum = jvmMetadataPredefinedMaxUnits else { return nil }
+                extra = maximum
+            } else {
+                extra = 0
+            }
+            let (expanded, overflow) = extra.multipliedReportingOverflow(by: record.count)
+            let (total, sumOverflow) = capacityBoost.addingReportingOverflow(expanded)
+            guard !overflow, !sumOverflow else { return nil }
+            capacityBoost = total
         }
 
         func optionalWord(_ value: Int?) -> UInt64 {
@@ -808,12 +828,14 @@ extension LeanParser {
             }
         }
 
-        var written = 0
-        guard let pointer = input.withUnsafeBufferPointer({ resolve($0.baseAddress, $0.count, &written) }) else {
-            return nil
-        }
-        defer { free(pointer) }
-        var output = UnsafeBufferPointer(start: pointer, count: written)[...]
+        let (headers, headerOverflow) = strings.count.multipliedReportingOverflow(by: 2)
+        let (boost, boostOverflow) = capacityBoost.addingReportingOverflow(headers)
+        guard !headerOverflow, !boostOverflow, input.count <= Int.max - 128,
+              boost <= Int.max - input.count - 128,
+              let result = runScan(JVMMetadataStringTableInput(words: input), capacityBoost: boost),
+              result.valid
+        else { return nil }
+        var output = result.names[...]
         var names: [String] = []
         names.reserveCapacity(strings.count)
         for _ in strings {
