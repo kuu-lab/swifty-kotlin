@@ -1580,7 +1580,6 @@ package struct KnownCompilerNames {
             "filter",
             "toList",
             "plus",
-            "minus",
             "getOrElse",
             "containsKey",
             "getValue",
