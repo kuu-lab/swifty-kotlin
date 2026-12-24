@@ -134,10 +134,13 @@ extension JVMClasspathIndex {
                     guard type.descriptor.hasPrefix("[") else { return nil }
                     return try? JVMDescriptor.parse("()" + type.descriptor.dropFirst()).1
                 }
-                if let component, component.referenceName == nil, let carrier {
-                    guard let marker = remaining.first, marker == component.descriptor.first else { return nil }
+                if let marker = remaining.first, "BCDFIJSZ".contains(marker),
+                   let array = try? JVMDescriptor.parse("()[" + String(marker)).1 {
+                    // A generic argument has no independent erased carrier.
+                    // Its array component still has an exact JVM descriptor.
+                    guard carrier == nil || carrier?.descriptor == array.descriptor else { return nil }
                     remaining.removeFirst()
-                    return kotlinType(carrier)
+                    return kotlinType(array)
                 }
                 guard let element = parseType(component, depth: depth + 1) else { return nil }
                 return "kotlin.Array<" + element + ">"

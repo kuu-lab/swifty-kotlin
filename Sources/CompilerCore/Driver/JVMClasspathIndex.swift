@@ -758,8 +758,13 @@ final class JVMClasspathIndex {
         if JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
             return false
         }
-        if method.isReifiedGlanceAction || method.isReifiedWorkBuilder || JVMAndroidXContextService.isEntry(method) { return false }
-        if Self.isReifiedHiltViewModel(owner: method.owner, name: method.name, descriptor: method.descriptor) { return false }
+        if isReifiedGlanceAction(method) || isReifiedWorkBuilder(method) { return false }
+        // Reified ContextService and Hilt entry shapes are reserved only
+        // for Kotlin-origin classfiles, as in the classfile access planner.
+        if classes[method.owner]?.hasKotlinMetadata == true {
+            if JVMAndroidXContextService.isEntry(method) { return false }
+            if Self.isReifiedHiltViewModel(owner: method.owner, name: method.name, descriptor: method.descriptor) { return false }
+        }
         if method.isSynthetic, method.isStatic, method.owner == JVMMetro.facade,
            JVMMetro(rawValue: method.name) != nil { return false }
         let exposedName = memberSourceName(for: method)
@@ -2033,9 +2038,14 @@ final class JVMClasspathIndex {
             return isJavaCollectionOrMapClass(method.owner)
         }
         /// JavaBeans accessor shape: `getX()` -> property `x` with candidate
-        /// setter `setX`; `isX()` -> boolean property `isX` with setter `setX`.
+        /// setter `setX`; Java `isX()` -> property `isX` with setter `setX`.
         func propertyShape(_ method: JVMForeignMethod) -> (name: String, setterName: String?)? {
             guard method.kotlinSuspendFunction == nil, method.genericResultParameter == nil else { return nil }
+            let declaringOwner = declaringClass(for: method) ?? info
+            let isJavaDeclaration = declaringOwner.isKotlinFileFacade == nil && !declaringOwner.hasKotlinMetadata
+            // Java synthetic properties require a value-producing getter.
+            // Kotlin's own metadata remains authoritative for Kotlin members.
+            if isJavaDeclaration && method.result == .unit { return nil }
             if isJavaConcurrentMapClass(info.name) {
                 switch method.name {
                 case "keySet": return ("keys", nil)
@@ -2050,7 +2060,8 @@ final class JVMClasspathIndex {
                 guard let name = Self.javaGetterPropertyName(method.name) else { return nil }
                 return (name, "set" + String(suffix.prefix(1)).uppercased() + suffix.dropFirst())
             }
-            if method.name.hasPrefix("is"), method.name.dropFirst(2).first?.isUppercase == true, method.result == .boolean {
+            if method.name.hasPrefix("is"), method.name.dropFirst(2).first?.isUppercase == true,
+               method.result == .boolean || isJavaDeclaration {
                 return (method.name, "set" + method.name.dropFirst(2))
             }
             return nil
