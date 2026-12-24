@@ -1,4 +1,4 @@
-import ParserProofs.InlineLowering
+import KIRProofs.InlineAndAliasLoweringPlans
 import ParserProofs.Runtime.LeanBatch
 
 namespace ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI
@@ -139,37 +139,43 @@ def run (input : SelectionInput) : SelectionResult :=
 
 end ParserProofs.Runtime.InlineLambdaReturnSelection
 
-namespace ParserProofs.Runtime.InlineParameterRebindingFFI
+namespace ParserProofs.Runtime.InlineParameterRebinding
 
 open ParserProofs.InlineParameterRebinding
-open ParserProofs.Runtime.LeanBatch
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  symbols : Array UInt64
 
 /- Each row is [tag, destination, operand]. A copy's operand is its source expression.
    A symbol reference's operand is its symbol. Expression and symbol IDs carry Int32 bit patterns. -/
-private def readEvents (context count : USize) : IO (Array Event) := do
-  let size := count.toNat
-  unless size % 3 == 0 do throw (IO.userError "Incomplete inline rebinding event")
+private def readEvents (words : Array UInt64) : Option (Array Event) := do
+  let size := words.size
+  if size % 3 != 0 then failure
   let mut events := Array.mkEmpty (size / 3)
   for offset in [:size:3] do
-    let tag ← read context offset.toUSize
-    let destination ← read context (offset + 1).toUSize
-    let operand ← read context (offset + 2).toUSize
+    let tag := words[offset]!
+    let destination := words[offset + 1]!
+    let operand := words[offset + 2]!
     let event ← match tag with
-      | 0 => pure Event.label
-      | 1 => pure (Event.copy destination operand)
-      | 2 => pure (Event.symbolRef destination operand)
-      | 3 => pure (Event.write destination)
-      | _ => throw (IO.userError "Invalid inline rebinding event tag")
+      | 0 => some Event.label
+      | 1 => some (Event.copy destination operand)
+      | 2 => some (Event.symbolRef destination operand)
+      | 3 => some (Event.write destination)
+      | _ => none
     events := events.push event
   return events
 
-@[export kswiftk_lean_inline_parameter_rebinding_compute]
-def compute (context count : USize) : IO Unit := do
-  let events ← readEvents context count
-  for symbol in (scan events).toArray do
-    append context symbol
+-- @describe word ParserProofs.Runtime.InlineParameterRebinding.run
+def run (input : Input) : Result :=
+  match readEvents input.words with
+  | none => ⟨false, #[]⟩
+  | some events => ⟨true, (scan events).toArray⟩
 
-end ParserProofs.Runtime.InlineParameterRebindingFFI
+end ParserProofs.Runtime.InlineParameterRebinding
 
 namespace ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI
 

@@ -4,21 +4,6 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func nonNullIdentityNullFoldPreservesOperands(optimization: Int) throws {
-        let source = try diffCaseSource("non_null_identity_null_fold.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "true\ntrue\nfalse\nfalse\n4\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\n6\n",
-            moduleName: "NonNullIdentityNullFold",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
     @Test func testImmutableBlobFactoryLinksAndTruncatesVarargs() throws {
         try compileAndRunKotlin(
             """

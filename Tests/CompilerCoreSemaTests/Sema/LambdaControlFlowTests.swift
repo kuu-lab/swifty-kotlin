@@ -215,7 +215,7 @@ struct LambdaBreakContinueScopeTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(ctx)
 
             // 0: break crossing the lambda boundary
