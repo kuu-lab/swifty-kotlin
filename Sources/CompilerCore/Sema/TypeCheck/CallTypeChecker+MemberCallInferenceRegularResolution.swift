@@ -360,9 +360,21 @@ extension CallTypeChecker {
 
         let progressionExtremumLookupType = isSuperCall ? nil
             : progressionExtremumSourceLookupType(request, receiverType: lookupReceiverType)
+        let declaredRangeSource = !isSuperCall && request.ast.arena.isExplicitCall(request.id)
+            ? declaredRangeSourceLookup(
+                named: request.calleeName, receiverExpr: request.receiverID,
+                receiverType: lookupReceiverType, rangesPackage: request.knownNames.kotlinRangesPackage,
+                ctx: request.ctx
+            ) : nil
         let rangeSourceMemberLookupType: TypeID? = if let progressionExtremumLookupType {
             progressionExtremumLookupType
-        } else if !isSuperCall, isBundledRangeSourceMember(request.calleeName, interner: request.interner) {
+        } else if let declaredRangeSource {
+            declaredRangeSource.receiverType
+        } else if !isSuperCall,
+                  isSyntacticRangeCollectionMember || request.calleeName == request.knownNames.contains
+        {
+            // Operator syntax and cross-width containment also need the
+            // normalized range receiver when no ordinary declaration exists.
             sourceLevelRangeMemberLookupType(
                 receiverExpr: request.receiverID,
                 receiverType: lookupReceiverType,
@@ -373,7 +385,9 @@ extension CallTypeChecker {
         } else {
             nil
         }
-        let rangeExtensionLookupType: TypeID? = if !isSuperCall,
+        // The alternate extension receiver is only used after the concrete
+        // source receiver lookup fails; do not classify that receiver again.
+        let rangeExtensionLookupType: TypeID? = if rangeSourceMemberLookupType == nil, !isSuperCall,
                                                   case .primitive = request.sema.types.kind(of: lookupReceiverType)
         {
             floatingPointRangeArgumentType(
@@ -608,6 +622,7 @@ extension CallTypeChecker {
             lookupReceiverType: lookupReceiverType,
             memberLookupType: memberLookupType,
             rangeSourceMemberLookupType: rangeSourceMemberLookupType,
+            declaredRangeCandidates: declaredRangeSource?.candidates,
             isSourceBackedProgressionExtremum: progressionExtremumLookupType != nil,
             isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
             callableReferenceFunctionType: callableReferenceFunctionType,

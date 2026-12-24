@@ -1198,6 +1198,18 @@ extension CallTypeChecker {
         case .resolveViableContextually:
             return resolve(viableSymbols, expectedType: contextualExpectedType)
         case .ambiguous:
+            // A low-priority overload must not make a usable regular overload
+            // ambiguous before the constraint solver can check applicability.
+            // Keep the legacy ambiguity if no regular overload actually wins.
+            let regularSymbols = viableSymbols.filter {
+                !isLowPriorityInOverloadResolution($0, symbols: ctx.sema.symbols)
+            }
+            if regularSymbols.count == 1, viableSymbols.count > 1 {
+                let ordinary = resolve(regularSymbols, expectedType: contextualExpectedType)
+                if ordinary.diagnostic == nil, ordinary.chosenCallee != nil {
+                    return ordinary
+                }
+            }
             // Identical unconstrained () -> T parameters contribute no relative
             // specificity. Distinguish the candidates by the ordinary argument
             // shape without selecting a different lambda return contract.

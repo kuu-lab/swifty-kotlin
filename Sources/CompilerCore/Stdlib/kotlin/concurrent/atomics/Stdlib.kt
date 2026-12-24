@@ -39,6 +39,8 @@ public class AtomicBoolean private constructor() {
     public fun store(newValue: Boolean): Unit {
         __kkAtomicBooleanStoreMember(this, newValue)
     }
+
+    public override fun toString(): String = this.load().toString()
 }
 
 // The native store ABI returns an Int; the Kotlin member API returns Unit.

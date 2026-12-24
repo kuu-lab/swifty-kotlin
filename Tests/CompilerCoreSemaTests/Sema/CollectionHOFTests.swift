@@ -239,11 +239,12 @@ struct DestinationCollectionHOFBoundsTests {
         """, includeStdlib: true)
         try runSema(ctx)
 
-        let boundErrors = ctx.diagnostics.diagnostics.filter {
-            $0.severity == .error && $0.message.contains("destination has type")
-        }
-        #expect(boundErrors.count == 7, "Expected one destination-bound error per invalid call, got: \(boundErrors)")
-        #expect(boundErrors.allSatisfy { $0.code == "KSWIFTK-SEMA-0473" || $0.code == "KSWIFTK-TYPE-0001" })
+        let errors = ctx.errorDiagnostics
+        #expect(errors.filter { $0.code == "KSWIFTK-TYPE-0001" }.count == 6,
+                "Expected a constraint error for each of the six incompatible destinations")
+        #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0469" }.count == 1,
+                "Expected a lambda result error for the final groupByTo value transform")
+        #expect(errors.count == 7)
     }
 
     /// KUU-4292: valid `MutableMap` destinations — including supertyped key

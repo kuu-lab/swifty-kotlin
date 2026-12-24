@@ -22,28 +22,74 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.CRC32
 
-namespace ParserProofs.Runtime.ContentAddressedEntryHeader
+namespace ParserProofs.Runtime.ContentAddressedHeaderPrefix
 
 open ParserProofs.ContentAddressedEntryHeader
 
-@[export kswiftk_lean_cas_compute_header_prefix_size]
-def headerPrefixSize (size : USize) : USize :=
-  min size headerSize.toUSize
+structure Input where
+  size : UInt64
 
-@[export kswiftk_lean_cas_compute_payload_offset]
-def payloadOffset (header : ByteArray) : USize :=
-  if (scanHeader header.data.toList).isSome then headerSize.toUSize else 0
+structure Result where
+  count : UInt8
 
-@[export kswiftk_lean_cas_compute_digest_match]
-def digestMatches (header digest : ByteArray) : Bool :=
-  matchesDigest header.data.toList digest.data.toList
+-- @describe scalar ParserProofs.Runtime.ContentAddressedHeaderPrefix.run
+def run (input : Input) : Result :=
+  ⟨UInt8.ofNat (min input.size.toNat headerSize)⟩
 
-@[export kswiftk_lean_cas_compute_header]
-def headerBytes (digest : ByteArray) : ByteArray :=
-  let bytes := digest.data.toList
-  if validDigest bytes then ⟨(encodeHeader bytes).toArray⟩ else ByteArray.empty
+end ParserProofs.Runtime.ContentAddressedHeaderPrefix
 
-end ParserProofs.Runtime.ContentAddressedEntryHeader
+namespace ParserProofs.Runtime.ContentAddressedHeaderScan
+
+open ParserProofs.ContentAddressedEntryHeader
+
+structure Input where
+  bytes : ByteArray
+
+structure Result where
+  offset : UInt64
+
+-- @describe word ParserProofs.Runtime.ContentAddressedHeaderScan.run
+def run (input : Input) : Result :=
+  ⟨if (scanHeader input.bytes.data.toList).isSome then headerSize.toUInt64 else 0⟩
+
+end ParserProofs.Runtime.ContentAddressedHeaderScan
+
+namespace ParserProofs.Runtime.ContentAddressedHeaderDigestMatch
+
+open ParserProofs.ContentAddressedEntryHeader
+
+structure Input where
+  bytes : ByteArray
+  headerCount : UInt64
+
+structure Result where
+  matched : Bool
+
+-- @describe word ParserProofs.Runtime.ContentAddressedHeaderDigestMatch.run
+def run (input : Input) : Result :=
+  let count := input.headerCount.toNat
+  if count > input.bytes.size then ⟨false⟩
+  else ⟨matchesDigest (input.bytes.data.extract 0 count).toList
+      (input.bytes.data.extract count input.bytes.size).toList⟩
+
+end ParserProofs.Runtime.ContentAddressedHeaderDigestMatch
+
+namespace ParserProofs.Runtime.ContentAddressedHeaderEncode
+
+open ParserProofs.ContentAddressedEntryHeader
+
+structure Input where
+  digest : ByteArray
+
+structure Result where
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.ContentAddressedHeaderEncode.run
+def run (input : Input) : Result :=
+  let bytes := input.digest.data.toList
+  if validDigest bytes then ⟨(encodeHeader bytes).toArray.map UInt8.toUInt64⟩ else ⟨#[]⟩
+
+end ParserProofs.Runtime.ContentAddressedHeaderEncode
 
 namespace ParserProofs.Runtime.ContentAddressedKey
 

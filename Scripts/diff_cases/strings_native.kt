@@ -4318,6 +4318,29 @@ private fun caseMigratedCharSequenceIfEmptyOnlyReadsLength() {
     println(migratedIfEmptyChoose(emptyBuilder) { builderFallback } === builderFallback)
 }
 
+private fun caseSingleByteCharsetControls() {
+    val all = ByteArray(256) { it.toByte() }
+    val latin = String(all, Charsets.ISO_8859_1)
+    val ascii = String(all, Charsets.US_ASCII)
+    check(latin.length == 256 && ascii.length == 256)
+    for (i in 0 until 256) {
+        check(latin[i].code == i)
+        check(ascii[i].code == (if (i < 128) i else 0xfffd))
+    }
+    println(String(byteArrayOf(), Charsets.US_ASCII).length)
+    println(String(byteArrayOf(), Charsets.ISO_8859_1).length)
+    val bytes = byteArrayOf(0, 13, 10, 127, -128, -1)
+    println(bytes.toString(Charsets.US_ASCII).map { it.code }.joinToString(","))
+    println(bytes.toString(Charsets.ISO_8859_1).map { it.code }.joinToString(","))
+    val text = String(charArrayOf(
+        65.toChar(), 233.toChar(), 0xD83D.toChar(), 0xDE00.toChar(),
+        0xD800.toChar(), 66.toChar(), 0xDC00.toChar()
+    ))
+    println(text.toByteArray(Charsets.US_ASCII).joinToString(","))
+    println(text.toByteArray(Charsets.ISO_8859_1).joinToString(","))
+    println(String(byteArrayOf(0xED.toByte(), 0xA0.toByte(), 0x80.toByte()), Charsets.UTF_8).length)
+}
+
 fun main() {
     println("[migrated_char_sequence_if_empty_only_reads_length]")
     caseMigratedCharSequenceIfEmptyOnlyReadsLength()
@@ -4669,6 +4692,8 @@ fun main() {
     case_string_materialization()
     println("[string_replace_first_char_char_sequence]")
     case_string_replace_first_char_char_sequence()
+    println("[llvm_replace_first_char_remaining]")
+    caseLLVMReplaceFirstCharRemaining()
     println("[string_replace_first_range]")
     case_string_replace_first_range()
     caseBigDecimalIntegerNarrowing()
@@ -4797,6 +4822,8 @@ fun main() {
     caseFloatingPointPredicatesExecuteThroughBundledKotlin()
     println("[bundled_float_bit_conversions]")
     caseFloatingPointBitConversionsExecuteThroughBundledKotlin()
+    println("[single_byte_charset_controls]")
+    caseSingleByteCharsetControls()
 }
 
 private fun printConcrete(decimal: java.math.BigDecimal) {
@@ -4972,4 +4999,28 @@ private fun caseStringMapIndexedNotNullMixedCharAndInt() {
     println("7sx".mapIndexedNotNull { _, c -> if (c.isDigit()) c else digits[c.toString()] }.joinToString())
     println("7s".mapIndexedNotNull { _, c -> if (c.isDigit()) null else digits["six"] }.joinToString())
     println("7s".mapIndexedNotNull { _, c -> if (c.isDigit()) c else null }.joinToString())
+}
+
+
+private fun caseLLVMReplaceFirstCharRemaining() {
+    println("ßeta".replaceFirstChar { it.uppercase() })
+    val titlecase: (Char) -> String = Char::titlecase
+    println("ßeta".replaceFirstChar(titlecase))
+    val replacement: CharSequence = "ZZ"
+    println("hello".replaceFirstChar { replacement })
+    val stringReplacement = "SS"
+    println("hello".replaceFirstChar { stringReplacement })
+    println("hello".replaceFirstChar { "" })
+    var calls = 0
+    println("".replaceFirstChar { calls++; it.uppercase() })
+    println("".replaceFirstChar { calls++; it.uppercaseChar() })
+    println(calls)
+    try {
+        "hello".replaceFirstChar {
+            if (it == 'h') throw IllegalArgumentException("transform")
+            it.uppercase()
+        }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
 }

@@ -150,8 +150,8 @@ struct PrimitiveBitFunctionTypeTests {
         #expect(compilerMember.intersection([.importedCompiledKotlinBody, .importedWithoutKotlinBody, .requiresLexicalExtensionScope]).isEmpty)
     }
 
-    @Test(arguments: ["Int", "Long"])
-    func implicitSignedInverseBindsThePrimitiveMember(primitive: String) throws {
+    @Test(arguments: ["Int", "Long", "UInt", "ULong", "UByte", "UShort"])
+    func implicitIntegralInverseBindsThePrimitiveMember(primitive: String) throws {
         let context = try semaContext(from: """
         fun \(primitive).probe(): \(primitive) = inv()
         """, includeStdlib: false)
@@ -160,6 +160,47 @@ struct PrimitiveBitFunctionTypeTests {
         let call = try #require(nameRefCallExprID(named: "inv", in: ast, interner: context.interner))
         let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
         #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, "inv"])
+    }
+
+    @Test(arguments: ["Int", "Long"], ["shl", "shr", "ushr"])
+    func implicitSignedShiftBindsThePrimitiveMember(primitive: String, name: String) throws {
+        let context = try semaContext(from: """
+        fun \(primitive).probe(count: Int): \(primitive) = \(name)(bitCount = count)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, name])
+        #expect(sema.symbols.functionSignature(for: callee)?.parameterTypes == [sema.types.intType])
+    }
+
+    @Test(arguments: ["UInt", "ULong"], ["shl", "shr"])
+    func implicitUnsignedShiftBindsThePrimitiveMember(primitive: String, name: String) throws {
+        let context = try semaContext(from: """
+        fun \(primitive).probe(count: Int): \(primitive) = \(name)(bitCount = count)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, name])
+        #expect(sema.symbols.functionSignature(for: callee)?.parameterTypes == [sema.types.intType])
+    }
+
+    @Test(arguments: ["Int", "Long", "UInt", "ULong", "UByte", "UShort"], ["and", "or", "xor"])
+    func implicitIntegralBitwiseCallBindsThePrimitiveMember(primitive: String, name: String) throws {
+        let context = try semaContext(from: """
+        fun \(primitive).probe(operand: \(primitive)): \(primitive) = \(name)(other = operand)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, name])
+        let signature = try #require(sema.symbols.functionSignature(for: callee))
+        #expect(signature.parameterTypes == [signature.returnType])
+        #expect(signature.receiverType == signature.returnType)
     }
 
     @Test
