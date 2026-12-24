@@ -100,6 +100,10 @@ extension WasmRuntimeHelpers {
             return .ctor(fqName: "java.lang.ArrayStoreException", messageArg: nil, causeArg: nil)
         case "__kk_array_store_exception_new_message":
             return .ctor(fqName: "java.lang.ArrayStoreException", messageArg: 0, causeArg: nil)
+        case "__kk_jdbc_sql_exception_new":
+            return .ctor(fqName: "java.sql.SQLException", messageArg: nil, causeArg: nil)
+        case "__kk_jdbc_sql_exception_new_message":
+            return .ctor(fqName: "java.sql.SQLException", messageArg: 0, causeArg: nil)
         case "$__kk_wasm_io_exception_new_message":
             return .ctor(fqName: "kotlinx.io.IOException", messageArg: 0, causeArg: nil)
         case "__kk_throwable_message", "__kkThrowableMessage": return .message
@@ -179,10 +183,16 @@ extension WasmRuntimeHelpers {
                 ("kotlinx.io.IOException", "java.io.IOException"),
                 ("java.io.IOException", "kotlin.Exception"),
             ] : []
-            let arrayStoreEdges = fqName == "java.lang.ArrayStoreException" ? [
-                ("java.lang.ArrayStoreException", "kotlin.RuntimeException"),
-            ] : []
-            for (child, parent) in throwableHierarchyEdges + ioEdges + arrayStoreEdges {
+            let platformEdges: [(String, String)]
+            switch fqName {
+            case "java.lang.ArrayStoreException":
+                platformEdges = [("java.lang.ArrayStoreException", "kotlin.RuntimeException")]
+            case "java.sql.SQLException":
+                platformEdges = [("java.sql.SQLException", "kotlin.Exception")]
+            default:
+                platformEdges = []
+            }
+            for (child, parent) in throwableHierarchyEdges + ioEdges + platformEdges {
                 code.i64Const(stableNominalTypeID(child))
                 code.i64Const(stableNominalTypeID(parent))
                 code.call(edgeHelper)

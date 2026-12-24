@@ -5,7 +5,7 @@ import Testing
 
 extension WasmCodegenTests {
     @Test
-    func arrayStoreExceptionConstructorsAndNullableThrowableFields() throws {
+    func platformExceptionConstructorsAndNullableThrowableFields() throws {
         let arena = KIRArena(), type = TypeSystem().anyType
         var declarations: [KIRDeclID] = []
         func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
@@ -15,6 +15,8 @@ extension WasmCodegenTests {
             ))))
         }
         let wrappers: [(name: String, callee: String, arity: Int)] = [
+            ("sql", "__kk_jdbc_sql_exception_new", 0),
+            ("sqlMessage", "__kk_jdbc_sql_exception_new_message", 1),
             ("new", "__kk_array_store_exception_new", 0),
             ("newMessage", "__kk_array_store_exception_new_message", 1),
             ("control", "__kk_illegal_state_exception_new", 0),
@@ -42,7 +44,7 @@ extension WasmCodegenTests {
             body.append(.returnValue(result))
             function(Int32(index + 1), wrapper.name, params, body)
         }
-        for (index, text) in ["", "wrong component", "root"].enumerated() {
+        for (index, text) in ["", "wrong component", "root", "java.lang.ArrayStoreException", "java.sql.SQLException", "database operation"].enumerated() {
             let literal = KIRExprKind.stringLiteral(interner.intern(text))
             let value = arena.appendExpr(literal)
             function(Int32(20 + index), "literal\(index)", [], [
@@ -51,7 +53,7 @@ extension WasmCodegenTests {
         }
         let types = [
             "java.lang.ArrayStoreException", "kotlin.RuntimeException", "kotlin.Exception",
-            "kotlin.Throwable", "kotlin.IndexOutOfBoundsException",
+            "kotlin.Throwable", "kotlin.IndexOutOfBoundsException", "java.sql.SQLException", "kotlin.Error",
         ]
         for (index, name) in types.enumerated() {
             function(Int32(30 + index), "type\(index)", [], [
@@ -71,6 +73,11 @@ extension WasmCodegenTests {
         #expect(WasmRuntimeHelpers.isEmittedHelperName("__kk_array_store_exception_new_message", argumentCount: 1))
         #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_array_store_exception_new_message", argumentCount: 0))
         #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_array_store_exception_new_cause"))
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("__kk_jdbc_sql_exception_new", argumentCount: 0))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_jdbc_sql_exception_new", argumentCount: 1))
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("__kk_jdbc_sql_exception_new_message", argumentCount: 1))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_jdbc_sql_exception_new_message", argumentCount: 0))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_jdbc_sql_exception_new_cause"))
         for name in ["__kk_throwable_message", "__kkThrowableMessage", "__kk_throwable_cause", "__kkThrowableCause"] {
             #expect(WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 1))
             #expect(!WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 0))
@@ -103,6 +110,18 @@ extension WasmCodegenTests {
          const empty=e.newMessage(e.literal0());assert.notEqual(e.message(empty),n);assert.equal(text(e.message(empty)),"");
          assert.notEqual(e.new(),e.new());
         }
+
+        for(const obj of [e.sql(),e.sqlMessage(n),e.sqlMessage(e.literal0()),e.sqlMessage(e.literal5())]){
+         assert.notEqual(obj,0n);
+         assert.equal(e.typeID(obj),e.type5());
+         assert.equal(e.assignable(e.typeID(obj),e.type3()),1n);
+         const types=[2,1,6].map(i=>e.assignable(e.typeID(obj),e["type"+i]())===1n);
+         console.log([e.message(obj)===n,e.cause(obj)===n,text(e.toString(obj)),...types].join(":"));
+        }
+        {
+         const sql=e.sql();e.initCause(sql,cause);console.log([e.cause(sql)===cause,e.message(sql)===n].join(":"));
+         assert.notEqual(e.sql(),e.sql());
+        }
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
@@ -113,6 +132,11 @@ extension WasmCodegenTests {
         false:true:java.lang.ArrayStoreException: :true:true:true
         false:true:java.lang.ArrayStoreException: wrong component:true:true:true
         true:true
+        true:true
+        true:true:java.sql.SQLException:true:false:false
+        true:true:java.sql.SQLException:true:false:false
+        false:true:java.sql.SQLException: :true:false:false
+        false:true:java.sql.SQLException: database operation:true:false:false
         true:true
         """
         #expect(output.stdout == expected + "\n")
