@@ -2759,6 +2759,20 @@ fun case_unsigned_iterable_sums() {
     println(empty.sum().toLong())
 }
 
+fun case_iterable_scalar_extrema() {
+    val words: Iterable<String> = listOf("x", "abc", "z")
+    val floats: Iterable<Float> = listOf(-0.0f, 0.0f)
+    val doubles: Iterable<Double> = listOf(-3.5, 1.0, 4.5)
+    println(words.maxOrNull())
+    println(words.minOrNull())
+    println(floats.maxOrNull())
+    println(floats.minOrNull())
+    println(doubles.maxOrNull())
+    println(doubles.minOrNull())
+    val empty: Iterable<Double> = listOf()
+    println(empty.minOrNull()); println(empty.maxOrNull())
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 fun caseUnsignedArrayCollectionEmptiness() {
     println(ubyteArrayOf(0u).isNotEmpty())
@@ -3038,6 +3052,8 @@ fun main() {
     case_iterable_numeric_aggregates()
     println("[unsigned_iterable_sums]")
     case_unsigned_iterable_sums()
+    println("[iterable_scalar_extrema]")
+    case_iterable_scalar_extrema()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
