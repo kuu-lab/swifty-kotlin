@@ -1,6 +1,5 @@
-import ParserProofs.NativeDirectCallSymbolSelection
+import ParserProofs.NativeObjectEmissionPlans
 import Std.Data.HashSet
-import ParserProofs.NativeSourceLocationPlan
 import ParserProofs.Runtime.NativeLinkerRuntime
 import ParserProofs.NativeLinker
 
