@@ -27,6 +27,16 @@ struct CoroutineStartRuntimeLoweringTests {
             async(start = \(start)) { captured }
         }
         """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let asyncFQName = ["kotlinx", "coroutines", "async"].map(ctx.interner.intern)
+        let owners = sema.symbols.lookupAll(fqName: asyncFQName).filter {
+            sema.symbols.symbol($0)?.kind == .function
+        }
+        #expect(owners.count == 2)
+        let signatures = owners.compactMap { sema.symbols.functionSignature(for: $0) }
+        #expect(signatures.map { $0.parameterTypes.count }.sorted() == [1, 2])
+        #expect(signatures.allSatisfy { $0.receiverType == nil })
+        #expect(owners.allSatisfy { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true })
         let module = try #require(ctx.kir)
         let function = try findKIRFunction(named: "build", in: module, interner: ctx.interner)
         let selected = extractCallees(from: function.body, interner: ctx.interner).filter {

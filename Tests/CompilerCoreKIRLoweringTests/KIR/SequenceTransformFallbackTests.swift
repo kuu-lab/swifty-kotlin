@@ -5,21 +5,16 @@ import Testing
 @Suite
 struct SequenceTransformFallbackTests {
     @Test(arguments: [
-        "map", "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending",
-        "mapNotNull", "mapIndexedNotNull", "mapIndexed", "filterIndexed",
+        "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending",
     ])
     func capturingCallKeepsFunctionEnvironmentAndEffect(_ member: String) throws {
         let lambda = switch member {
         case "filter": "value -> value >= cutoff"
         case "flatMap": "value -> if (value >= cutoff) values else values"
         case "flatMapIndexed": "index, value -> if (index + value >= cutoff) values else values"
-        case "mapNotNull": "value -> if (value >= cutoff) value else null"
-        case "mapIndexedNotNull": "index, value -> if (value >= cutoff) value + index else null"
-        case "mapIndexed": "index, value -> index + value + cutoff"
-        case "filterIndexed": "index, value -> index + value >= cutoff"
         default: "value -> value + cutoff"
         }
-        let canThrowExpected = !["map", "filter", "flatMap", "flatMapIndexed"].contains(member)
+        let canThrowExpected = !["filter", "flatMap", "flatMapIndexed"].contains(member)
         let context = makeContextFromSource("""
         fun probe(values: Sequence<Int>, cutoff: Int) = values.\(member) { \(lambda) }
         """, includeStdlib: false)
@@ -63,5 +58,42 @@ struct SequenceTransformFallbackTests {
             return symbol == function.symbol
         })
         #expect(!extractCallees(from: probe, interner: context.interner).contains("kk_sequence_filter"))
+    }
+
+    @Test(arguments: ["map", "mapNotNull", "mapIndexed", "mapIndexedNotNull", "filterIndexed"])
+    func migratedTransformsRequireAndPreserveOrdinaryDeclarations(_ member: String) throws {
+        let (callbackType, body, lambda) = switch member {
+        case "map":
+            ("(Int) -> Int", "userTransform(7)", "value -> value + cutoff")
+        case "mapNotNull":
+            ("(Int) -> Int?", "userTransform(7) ?: 9", "value -> if (value >= cutoff) value else null")
+        case "mapIndexed":
+            ("(Int, Int) -> Int", "userTransform(0, 7)", "index, value -> index + value + cutoff")
+        case "mapIndexedNotNull":
+            ("(Int, Int) -> Int?", "userTransform(0, 7) ?: 9", "index, value -> if (value >= cutoff) value + index else null")
+        default:
+            ("(Int, Int) -> Boolean", "if (userTransform(0, 7)) 1 else 0", "index, value -> index + value >= cutoff")
+        }
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, cutoff: Int) = values.\(member) { \(lambda) }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)],
+            includeStdlib: false
+        )
+        let context = makeContextFromSource("""
+        fun Sequence<Int>.\(member)(userTransform: \(callbackType)): Int = \(body)
+        fun probe(values: Sequence<Int>, cutoff: Int): Int =
+            values.\(member)(userTransform = { \(lambda) })
+        """, includeStdlib: false)
+        try runToKIR(context)
+        #expect(!context.diagnostics.hasError)
+        let module = try #require(context.kir)
+        let source = try findKIRFunction(named: member, in: module, interner: context.interner)
+        let probe = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
+        #expect(probe.contains {
+            guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+            return symbol == source.symbol
+        })
     }
 }
