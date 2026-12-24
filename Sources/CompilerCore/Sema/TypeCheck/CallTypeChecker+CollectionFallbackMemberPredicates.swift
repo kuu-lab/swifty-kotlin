@@ -269,8 +269,6 @@ extension CallTypeChecker {
             return argCount == 1
         case knownNames.reduceTo:
             return argCount == 2
-        case knownNames.containsKey:
-            return isMapReceiver && argCount == 1
         case knownNames.getValue:
             return isMapReceiver && argCount == 1
         case knownNames.getOrElse:
@@ -392,7 +390,7 @@ extension CallTypeChecker {
     }
 
     /// KUU-4330: Map members admitted by the synthetic fallback
-    /// (`contains`/`containsKey`/`containsValue`/`getValue`/
+    /// (`contains`/`containsValue`/`getValue`/
     /// `getOrElse`/`getOrPut`/`putAll`) are not in
     /// `sourceBackedCollectionMemberNames`, so they bind here before regular
     /// overload resolution without consulting their real `K`/`V` parameter
@@ -413,7 +411,7 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
 
         guard [
-            knownNames.containsKey, knownNames.containsValue, knownNames.getValue,
+            knownNames.containsValue, knownNames.getValue,
             knownNames.getOrElse, knownNames.getOrPut,
             knownNames.putAll,
         ].contains(memberName) else {
@@ -475,7 +473,7 @@ extension CallTypeChecker {
                 }
             }
             switch (memberName, position) {
-            case (knownNames.containsKey, 0), (knownNames.getValue, 0):
+            case (knownNames.getValue, 0):
                 return [keyType]
             case (knownNames.containsValue, 0):
                 return [valueType]
