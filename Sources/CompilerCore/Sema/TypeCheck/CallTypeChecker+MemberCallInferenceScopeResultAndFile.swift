@@ -264,7 +264,7 @@ extension CallTypeChecker {
             let isReaderUseLines = !isFileReceiver
                 && request.calleeName == request.knownNames.useLines
                 && isBufferedReader
-            if (isFileReceiver && request.calleeName == request.knownNames.useLines) || isReaderUseLines
+            if isReaderUseLines
             {
                 if let lambdaExpr = request.ast.arena.expr(request.args[0].expr), case .lambdaLiteral = lambdaExpr {
                     request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)

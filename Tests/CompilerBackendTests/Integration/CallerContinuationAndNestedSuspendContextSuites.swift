@@ -3,7 +3,7 @@ import TestStdlibCache
 import Testing
 
 @Suite(.serialized)
-struct KUU2924CallerContinuationTests {
+struct CallerContinuationTests {
     @Test
     func dynamicUninterceptedStartResumesThroughCallerContinuation() throws {
         try compileAndRunKotlin(
@@ -58,7 +58,7 @@ struct KUU2924CallerContinuationTests {
 }
 
 @Suite(.serialized)
-struct KUU3179NestedInitLambdaCaptureTests {
+struct NestedInitLambdaCaptureTests {
     @Test(arguments: [0, 2])
     func nestedObjectInitBlockForwardsEnclosingCaptures(optimization: Int) throws {
         TestStdlibCache.shared.prepare()
