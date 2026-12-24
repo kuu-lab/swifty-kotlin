@@ -1,10 +1,10 @@
 import RuntimeABI
 
 extension CallTypeChecker {
-    /// Source-backed List callbacks need ordinary applicability checks for
+    /// Source-backed List and nominal Set callbacks need ordinary applicability checks for
     /// non-lambda arguments and unusual arities. Keep lambda contextual
     /// inference and the stdlib-free compatibility path separate.
-    func requiresDeclaredListCallbackShape(
+    func requiresDeclaredCollectionCallbackShape(
         named name: InternedString,
         args: [CallArgument],
         receiverType: TypeID,
@@ -13,8 +13,15 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         let names = KnownCompilerNames(interner: interner)
-        guard name == names.count || name == names.forEach,
-              ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
+        guard name == names.count || name == names.forEach else { return false }
+        let isNominalSet: Bool = {
+            guard let (classType, symbol) = resolveClassTypeSymbol(
+                sema.types.makeNonNullable(receiverType), sema: sema
+            ) else { return false }
+            return classType.args.count == 1 && symbol.fqName == names.kotlinCollectionsSetFQName
+        }()
+        guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
+            || isNominalSet
         else { return false }
         if name == names.count, args.isEmpty { return false }
         if args.count == 1,
