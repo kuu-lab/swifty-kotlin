@@ -390,9 +390,6 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
-        "m11ValueClassesBoxingDispatchAndDefaults",
-        "m11ReferenceAndWideValueClasses",
-        "m13ArrayValueClasses",
         "m14ReferenceSuspendResultsAndDelayedResume",
         "m15InlineSuspendResumesAndReifies",
         "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
