@@ -231,19 +231,29 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        // Each named UTF decoder has one concrete receiver in the bundled
-        // source. The overloaded toKString aliases below deliberately retain
-        // their separate compatibility registration: the shape index cannot
-        // distinguish CPointer<ShortVar> from CPointer<UShortVar>.
+        // Match the complete concrete receiver and exact ABI link. The
+        // coarse owner/name/arity index cannot distinguish overloaded
+        // CPointer<T> extensions. Imported declarations are checked by their
+        // actual semantic signatures rather than by the coarse index.
         let decoderIndex = BundledSyntheticStubRegistration.bundledIndex
         let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
-        func hasDeclaredDecoder(_ spelling: String) -> Bool {
+        func hasDeclaredDecoder(
+            _ spelling: String, elementName: String, receiverType: TypeID, link: String
+        ) -> Bool {
             let name = interner.intern(spelling)
-            return decoderIndex.contains(ownerFQName: pointerOwner, name: name, arity: 0)
-                || decoderIndex.contains(ownerFQName: cinteropPkg, name: name, arity: 0)
+            let receiver = BundledLinkedNominalType(
+                pointerOwner, arguments: [BundledLinkedNominalType(cinteropPkg + [interner.intern(elementName)])]
+            )
+            let result = BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("String")])
+            let signature = BundledLinkedZeroArgExtensionSignature(
+                packageFQName: cinteropPkg, name: name, receiver: receiver, result: result, link: link
+            )
+            return decoderIndex.containsLinkedZeroArgExtension(
+                signature, receiverType: receiverType, resultType: types.stringType,
+                canThrow: false, symbols: symbols
+            )
         }
-        if !hasDeclaredDecoder("toKStringFromUtf32"),
-           let intVarSymbolForUtf32 = symbols.lookup(fqName: cinteropPkg + [interner.intern("IntVar")]) {
+        if let intVarSymbolForUtf32 = symbols.lookup(fqName: cinteropPkg + [interner.intern("IntVar")]) {
             let intVarTypeForUtf32 = types.make(.classType(ClassType(
                 classSymbol: intVarSymbolForUtf32,
                 args: [],
@@ -254,16 +264,21 @@ extension DataFlowSemaPhase {
                 args: [.invariant(intVarTypeForUtf32)],
                 nullability: .nonNull
             )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKStringFromUtf32",
-                packageFQName: cinteropPkg,
-                receiverType: toKStringFromUtf32ReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKStringFromUtf32",
-                symbols: symbols,
-                interner: interner
-            )
+            if !hasDeclaredDecoder(
+                "toKStringFromUtf32", elementName: "IntVar",
+                receiverType: toKStringFromUtf32ReceiverType, link: "kk_cpointer_toKStringFromUtf32"
+            ) {
+                registerSyntheticNativeTopLevelFunction(
+                    named: "toKStringFromUtf32",
+                    packageFQName: cinteropPkg,
+                    receiverType: toKStringFromUtf32ReceiverType,
+                    parameters: [],
+                    returnType: types.stringType,
+                    externalLinkName: "kk_cpointer_toKStringFromUtf32",
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
         }
 
         if let shortVarSymbolForToKString = symbols.lookup(fqName: cinteropPkg + [interner.intern("ShortVar")]) {
@@ -277,20 +292,24 @@ extension DataFlowSemaPhase {
                 args: [.invariant(shortVarTypeForToKString)],
                 nullability: .nonNull
             )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKString",
-                packageFQName: cinteropPkg,
-                receiverType: toKStringShortVarReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKStringFromUtf16",
-                symbols: symbols,
-                interner: interner
-            )
+            if !hasDeclaredDecoder(
+                "toKString", elementName: "ShortVar",
+                receiverType: toKStringShortVarReceiverType, link: "kk_cpointer_toKStringFromUtf16"
+            ) {
+                registerSyntheticNativeTopLevelFunction(
+                    named: "toKString",
+                    packageFQName: cinteropPkg,
+                    receiverType: toKStringShortVarReceiverType,
+                    parameters: [],
+                    returnType: types.stringType,
+                    externalLinkName: "kk_cpointer_toKStringFromUtf16",
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
         }
 
-        if !hasDeclaredDecoder("toKStringFromUtf16"),
-           let uShortVarSymbolForUtf16 = symbols.lookup(fqName: cinteropPkg + [interner.intern("UShortVar")]) {
+        if let uShortVarSymbolForUtf16 = symbols.lookup(fqName: cinteropPkg + [interner.intern("UShortVar")]) {
             let uShortVarTypeForUtf16 = types.make(.classType(ClassType(
                 classSymbol: uShortVarSymbolForUtf16,
                 args: [],
@@ -301,16 +320,21 @@ extension DataFlowSemaPhase {
                 args: [.invariant(uShortVarTypeForUtf16)],
                 nullability: .nonNull
             )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKStringFromUtf16",
-                packageFQName: cinteropPkg,
-                receiverType: toKStringFromUtf16UShortReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKStringFromUtf16",
-                symbols: symbols,
-                interner: interner
-            )
+            if !hasDeclaredDecoder(
+                "toKStringFromUtf16", elementName: "UShortVar",
+                receiverType: toKStringFromUtf16UShortReceiverType, link: "kk_cpointer_toKStringFromUtf16"
+            ) {
+                registerSyntheticNativeTopLevelFunction(
+                    named: "toKStringFromUtf16",
+                    packageFQName: cinteropPkg,
+                    receiverType: toKStringFromUtf16UShortReceiverType,
+                    parameters: [],
+                    returnType: types.stringType,
+                    externalLinkName: "kk_cpointer_toKStringFromUtf16",
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
         }
         if let uShortVarSymbolForToKString = symbols.lookup(fqName: cinteropPkg + [interner.intern("UShortVar")]) {
             let uShortVarTypeForToKString = types.make(.classType(ClassType(
@@ -323,16 +347,21 @@ extension DataFlowSemaPhase {
                 args: [.invariant(uShortVarTypeForToKString)],
                 nullability: .nonNull
             )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKString",
-                packageFQName: cinteropPkg,
-                receiverType: toKStringUShortVarReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKStringFromUtf16",
-                symbols: symbols,
-                interner: interner
-            )
+            if !hasDeclaredDecoder(
+                "toKString", elementName: "UShortVar",
+                receiverType: toKStringUShortVarReceiverType, link: "kk_cpointer_toKStringFromUtf16"
+            ) {
+                registerSyntheticNativeTopLevelFunction(
+                    named: "toKString",
+                    packageFQName: cinteropPkg,
+                    receiverType: toKStringUShortVarReceiverType,
+                    parameters: [],
+                    returnType: types.stringType,
+                    externalLinkName: "kk_cpointer_toKStringFromUtf16",
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
         }
         if let uByteVarSymbol = symbols.lookup(fqName: cinteropPkg + [interner.intern("UByteVar")]) {
             let uByteVarType = types.make(.classType(ClassType(
