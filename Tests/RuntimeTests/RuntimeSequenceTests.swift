@@ -646,7 +646,9 @@ struct RuntimeSequenceTests {
 
         // After going back to beginning, no more previous
         #expect(kk_list_iterator_hasPrevious(iterHandle) == 0)
-        #expect(kk_list_iterator_previous(iterHandle) == 0)
+        var thrown = 0
+        #expect(kk_list_iterator_previous(iterHandle, &thrown) == 0)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NoSuchElementException")
     }
 
     // MARK: - Sequence reduction tests (STDLIB-SEQ-FN-093, STDLIB-SEQ-FN-094, STDLIB-556, STDLIB-SEQ-015)
