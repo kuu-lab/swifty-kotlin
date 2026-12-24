@@ -333,7 +333,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // destination inference and contextual callbacks.
             let isFlatMapDestination = calleeName == knownNames.flatMapTo || calleeName == knownNames.flatMapIndexedTo
             if isFlatMapDestination || calleeName == knownNames.mapTo
-                || calleeName == knownNames.filterTo || calleeName == knownNames.mapNotNullTo,
+                || calleeName == knownNames.filterTo || calleeName == knownNames.mapNotNullTo
+                || calleeName == knownNames.mapIndexedTo || calleeName == knownNames.filterIndexedTo
+                || calleeName == knownNames.mapIndexedNotNullTo,
                !destinationNeedsDeferredInference,
                let (_, destinationSymbol) = resolveClassTypeSymbol(nonNullableDestinationType, sema: sema),
                destinationSymbol.fqName == knownNames.kotlinCollectionsMutableListFQName,

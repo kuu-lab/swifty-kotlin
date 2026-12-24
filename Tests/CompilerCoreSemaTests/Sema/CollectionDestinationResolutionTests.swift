@@ -167,34 +167,42 @@ extension CollectionDestinationResolutionTests {
         #expect(returned.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
     }
 
-    @Test(arguments: ["List", "Set"], ["mapTo", "filterTo", "mapNotNullTo"])
+    @Test(arguments: ["List", "Set"], [
+        "mapTo", "filterTo", "mapNotNullTo",
+        "mapIndexedTo", "filterIndexedTo", "mapIndexedNotNullTo",
+    ])
     func eagerDestinationRejectsScalarCallback(receiver: String, member: String) throws {
         _ = try semaContext(from: """
             fun invalid(xs: \(receiver)<Int>, dest: MutableList<Int>) = xs.\(member)(dest,1)
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
-    @Test func eagerDestinationPreservesTypedCallbacksAndLexicalScalarOverloads() throws {
+    @Test(arguments: [false, true])
+    func eagerDestinationPreservesTypedCallbacksAndLexicalScalarOverloads(indexed: Bool) throws {
+        let map = indexed ? "mapIndexedTo" : "mapTo"
+        let filter = indexed ? "filterIndexedTo" : "filterTo"
+        let nullableMap = indexed ? "mapIndexedNotNullTo" : "mapNotNullTo"
+        let params = indexed ? "Int,Int" : "Int"
         let ctx = try semaContext(from: """
             package probe
-            fun List<Int>.mapTo(dest: MutableList<Int>, a:Int): String = "listMap:"+a
-            fun Set<Int>.filterTo(dest: MutableList<Int>, a:Int): String = "setFilter:"+a
-            fun List<Int>.mapNotNullTo(dest: MutableList<Int>, a:Int): String = "listNotNull:"+a
-            fun a(xs:List<Int>, dest:MutableList<Int>, f:(Int)->Int): MutableList<Int> = xs.mapTo(dest,f)
-            fun b(xs:List<Int>, dest:MutableList<Int>, f:(Int)->Boolean): MutableList<Int> = xs.filterTo(dest,f)
-            fun c(xs:List<Int>, dest:MutableList<Int>, f:(Int)->Int?): MutableList<Int> = xs.mapNotNullTo(dest,f)
-            fun d(xs:Set<Int>, dest:MutableList<Int>, f:(Int)->Int): MutableList<Int> = xs.mapTo(dest,f)
-            fun e(xs:Set<Int>, dest:MutableList<Int>, f:(Int)->Boolean): MutableList<Int> = xs.filterTo(dest,f)
-            fun f(xs:Set<Int>, dest:MutableList<Int>, f:(Int)->Int?): MutableList<Int> = xs.mapNotNullTo(dest,f)
-            fun l(xs:List<Int>, dest:MutableList<Int>): String = xs.mapTo(dest,3)
-            fun s(xs:Set<Int>, dest:MutableList<Int>): String = xs.filterTo(dest,4)
-            fun n(xs:List<Int>, dest:MutableList<Int>): String = xs.mapNotNullTo(dest,5)
+            fun List<Int>.\(map)(dest: MutableList<Int>, a:Int): String = "listMap:"+a
+            fun Set<Int>.\(filter)(dest: MutableList<Int>, a:Int): String = "setFilter:"+a
+            fun List<Int>.\(nullableMap)(dest: MutableList<Int>, a:Int): String = "listNotNull:"+a
+            fun a(xs:List<Int>, dest:MutableList<Int>, f:(\(params))->Int): MutableList<Int> = xs.\(map)(dest,f)
+            fun b(xs:List<Int>, dest:MutableList<Int>, f:(\(params))->Boolean): MutableList<Int> = xs.\(filter)(dest,f)
+            fun c(xs:List<Int>, dest:MutableList<Int>, f:(\(params))->Int?): MutableList<Int> = xs.\(nullableMap)(dest,f)
+            fun d(xs:Set<Int>, dest:MutableList<Int>, f:(\(params))->Int): MutableList<Int> = xs.\(map)(dest,f)
+            fun e(xs:Set<Int>, dest:MutableList<Int>, f:(\(params))->Boolean): MutableList<Int> = xs.\(filter)(dest,f)
+            fun f(xs:Set<Int>, dest:MutableList<Int>, f:(\(params))->Int?): MutableList<Int> = xs.\(nullableMap)(dest,f)
+            fun l(xs:List<Int>, dest:MutableList<Int>): String = xs.\(map)(dest,3)
+            fun s(xs:Set<Int>, dest:MutableList<Int>): String = xs.\(filter)(dest,4)
+            fun n(xs:List<Int>, dest:MutableList<Int>): String = xs.\(nullableMap)(dest,5)
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
             guard case let .memberCall(_, name, _, _, _) = expression else { return false }
-            return ["mapTo", "filterTo", "mapNotNullTo"].contains(ctx.interner.resolve(name))
+            return [map, filter, nullableMap].contains(ctx.interner.resolve(name))
         }
         var names: [String] = []
         for call in calls {
@@ -203,10 +211,10 @@ extension CollectionDestinationResolutionTests {
             names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
         }
         #expect(names.sorted() == [
-            "kotlin.collections.filterTo", "kotlin.collections.filterTo",
-            "kotlin.collections.mapNotNullTo", "kotlin.collections.mapNotNullTo",
-            "kotlin.collections.mapTo", "kotlin.collections.mapTo",
-            "probe.filterTo", "probe.mapNotNullTo", "probe.mapTo",
+            "kotlin.collections.\(filter)", "kotlin.collections.\(filter)",
+            "kotlin.collections.\(nullableMap)", "kotlin.collections.\(nullableMap)",
+            "kotlin.collections.\(map)", "kotlin.collections.\(map)",
+            "probe.\(filter)", "probe.\(nullableMap)", "probe.\(map)",
         ])
     }
 }
