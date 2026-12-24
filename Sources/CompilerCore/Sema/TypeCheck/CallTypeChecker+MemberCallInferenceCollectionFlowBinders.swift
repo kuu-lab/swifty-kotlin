@@ -874,14 +874,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
     }
 
-    @discardableResult
-    func bindBundledGenericOnEachSourceFunction(typeArguments: [TypeID]) -> Bool {
+    func bundledGenericOnEachSourceFunction(typeArgumentCount: Int) -> SymbolID? {
         guard !isSequenceReceiver,
               !isArrayReceiver,
               args.count == 1,
-              typeArguments.count == (isMapReceiver ? 3 : 2)
+              typeArgumentCount == (isMapReceiver ? 3 : 2)
         else {
-            return false
+            return nil
         }
         let ownerName = isMapReceiver ? "Map" : "Iterable"
         let ownerFQName = [
@@ -895,13 +894,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             calleeName,
         ]
         let sourceCandidates = sema.symbols.lookupAll(fqName: sourceFQName)
-        guard let chosenCallee = sourceCandidates.first(where: { candidate in
+        return sourceCandidates.first(where: { candidate in
             guard let symbol = sema.symbols.symbol(candidate),
                   symbol.kind == .function,
                   sema.symbols.isSourceBackedSymbol(candidate),
                   let signature = sema.symbols.functionSignature(for: candidate),
                   signature.parameterTypes.count == args.count,
-                  signature.typeParameterSymbols.count == typeArguments.count,
+                  signature.typeParameterSymbols.count == typeArgumentCount,
                   let signatureReceiver = signature.receiverType,
                   case let .typeParam(receiverParameter) = sema.types.kind(of: sema.types.makeNonNullable(signatureReceiver)),
                   signature.typeParameterSymbols.last == receiverParameter.symbol,
@@ -927,7 +926,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 return boundSymbol.fqName == ownerFQName
             }
-        }) else {
+        })
+    }
+
+    @discardableResult
+    func bindBundledGenericOnEachSourceFunction(typeArguments: [TypeID]) -> Bool {
+        guard let chosenCallee = bundledGenericOnEachSourceFunction(typeArgumentCount: typeArguments.count) else {
             return false
         }
         sema.bindings.bindCall(id, binding: CallBinding(
