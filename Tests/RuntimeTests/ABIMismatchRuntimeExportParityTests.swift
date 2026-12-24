@@ -117,6 +117,29 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testCharCodeAndCaseReadersHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["kk_char_code", "__kk_char_is_uppercase", "__kk_char_is_lowercase"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+
+        // Checked indexing and invalid Char progression steps must still throw.
+        for name in ["kk_char_sequence_get", "__kk_char_progression_fromClosedRange"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(spec.parameters.contains(where: \.isThrownResult))
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        }
+    }
+
+    @Test
     func testMigratedBridgeExportsPreserveThrowingChannelContract() throws {
         let expected: [(spec: RuntimeABIFunctionSpec, isThrowing: Bool)] = [
             (RuntimeABISpec.sequenceFilterNotSpec, false),
