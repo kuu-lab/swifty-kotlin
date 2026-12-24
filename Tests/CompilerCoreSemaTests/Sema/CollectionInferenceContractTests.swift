@@ -439,8 +439,8 @@ extension CollectionInferenceContractTests {
 #endif
 
 extension CollectionInferenceContractTests {
-    @Test(arguments: ["Sequence<Int>", "Sequence<Int>?"])
-    func sequenceOrEmptyRequiresADeclaration(_ receiver: String) throws {
+    @Test(arguments: ["Sequence<Int>", "Sequence<Int>?", "String?", "List<Int>?"])
+    func orEmptyRequiresADeclaration(_ receiver: String) throws {
         _ = try semaContext(
             from: "fun probe(s: \(receiver)) = s.orEmpty()",
             expecting: [.error("KSWIFTK-SEMA-0024", containing: "orEmpty")],
@@ -458,6 +458,16 @@ extension CollectionInferenceContractTests {
                 value.ifEmpty(fallback)
             """,
             expecting: [.error("KSWIFTK-SEMA-0024", containing: "ifEmpty")],
+            includeStdlib: false
+        )
+    }
+
+    @Test(arguments: ["Sequence", "Iterable", "Collection", "List"], [false, true])
+    func lastRequiresADeclaration(_ receiver: String, _ hasPredicate: Bool) throws {
+        let call = hasPredicate ? "s.last { it > 0 }" : "s.last()"
+        _ = try semaContext(
+            from: "fun probe(s: \(receiver)<Int>) = \(call)",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "last")],
             includeStdlib: false
         )
     }
@@ -484,5 +494,20 @@ extension CollectionInferenceContractTests {
         let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
         #expect(callee.fqName == ctx.interner.internQualifiedName("user.ifEmpty"))
         #expect(binding.parameterMapping.isEmpty)
+    }
+}
+
+extension CollectionInferenceContractTests {
+    @Test
+    func mapOrEmptyRequiresAnExtensionEvenWithANominalMapType() throws {
+        _ = try semaContext(
+            from: """
+            package kotlin.collections
+            interface Map<K, out V>
+            fun probe(s: Map<Int, String>?) = s.orEmpty()
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "orEmpty")],
+            includeStdlib: false
+        )
     }
 }

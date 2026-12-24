@@ -4,7 +4,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
         case knownNames.mapMember, knownNames.filterKeys, knownNames.filterValues, knownNames.mapNotNull,
-             knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull, knownNames.forEach, knownNames.flatMap,
+             knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
              knownNames.associate, knownNames.mapValues, knownNames.mapKeys,
              knownNames.takeLastWhile, knownNames.dropLastWhile, knownNames.onEach,
@@ -156,7 +156,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 case knownNames.forEach, knownNames.onEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
                 case knownNames.mapMember, knownNames.mapKeys, knownNames.mapValues, knownNames.associateBy, knownNames.associateWith,
-                     knownNames.mapNotNull, knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull: sema.types.nullableAnyType
+                     knownNames.mapNotNull: sema.types.nullableAnyType
                 default: sema.types.anyType
                 }
                 let lambdaParameterTypes: [TypeID] = switch calleeName {
@@ -541,24 +541,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     resultType = sema.types.makeNonNullable(receiverType)
                 case knownNames.filterValues where isMapReceiver:
                     resultType = sema.types.makeNonNullable(receiverType)
-                case knownNames.firstNotNullOf:
-                    resultType = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        sema.types.makeNonNullable(sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType)
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        sema.types.makeNonNullable(fnType.returnType)
-                    } else {
-                        sema.types.anyType
-                    }
-                case knownNames.firstNotNullOfOrNull:
-                    if let expectedType {
-                        resultType = sema.types.makeNullable(sema.types.makeNonNullable(expectedType))
-                    } else if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        resultType = sema.types.makeNullable(sema.types.makeNonNullable(sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType))
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        resultType = sema.types.makeNullable(sema.types.makeNonNullable(fnType.returnType))
-                    } else {
-                        resultType = sema.types.nullableAnyType
-                    }
                 default: resultType = sema.types.anyType
                 }
 
