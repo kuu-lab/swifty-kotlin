@@ -375,7 +375,6 @@ extension CallTypeChecker {
         isNullLiteralReceiver: Bool,
         isFlowReceiver: Bool,
         flowElementType: TypeID,
-        hasLeadingLocaleArgument: Bool,
         invisibleCandidates: [SemanticSymbol],
         isSuperCall: Bool,
         locals: inout LocalBindings
@@ -540,27 +539,6 @@ extension CallTypeChecker {
         }
 
         let knownNames = request.knownNames
-        if request.calleeName == knownNames.format, !hasLeadingLocaleArgument {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType) {
-                if let boundType = tryBindSyntheticStringFormatFallback(
-                    request.id,
-                    calleeName: request.calleeName,
-                    receiverType: receiverTypeForCheck,
-                    args: request.args,
-                    argTypes: argTypes,
-                    range: request.range,
-                    ctx: request.ctx,
-                    expectedType: request.expectedType,
-                    explicitTypeArgs: request.explicitTypeArgs,
-                    safeCall: request.safeCall
-                ) {
-                    return boundType
-                }
-            }
-        }
         if let result = tryInferCallableMemberPropertyInvocation(
             request, memberLookupType: memberLookupType, argTypes: argTypes,
             isClassNameReceiver: isClassNameReceiver, locals: &locals

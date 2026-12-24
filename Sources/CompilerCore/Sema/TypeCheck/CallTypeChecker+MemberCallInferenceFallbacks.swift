@@ -53,32 +53,6 @@ extension CallTypeChecker {
         return signature.receiverType == sema.types.stringType
     }
 
-    func tryBindSyntheticStringFormatFallback(
-        _ id: ExprID,
-        calleeName: InternedString,
-        receiverType: TypeID,
-        args: [CallArgument],
-        argTypes: [TypeID],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        expectedType: TypeID?,
-        explicitTypeArgs: [TypeID],
-        safeCall: Bool
-    ) -> TypeID? {
-        tryBindSyntheticStringMemberFallback(
-            id,
-            calleeName: calleeName,
-            receiverType: receiverType,
-            args: args,
-            argTypes: argTypes,
-            range: range,
-            ctx: ctx,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            safeCall: safeCall
-        )
-    }
-
     func tryBindSyntheticStringMemberFallback(
         _ id: ExprID,
         calleeName: InternedString,

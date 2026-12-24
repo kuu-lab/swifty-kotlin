@@ -354,6 +354,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
+        "__kk_math_fma_float",
         "__kk_math_scalb", "__kk_math_scalb_float",
         "__kk_math_ceil", "__kk_math_floor", "__kk_math_round", "__kk_math_truncate",
         "__kk_double_ulp", "__kk_float_ulp",
@@ -1972,6 +1973,9 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.f32ReinterpretI32)
             code.op(WasmOpcode.f64PromoteF32)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "__kk_math_fma_float":
+            extraLocals = 5
+            emitFloatFmaBody(&code, localBase: argumentCount)
         case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
@@ -2993,6 +2997,122 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Add)
         code.localGet(sign)
         code.op(WasmOpcode.i64Or)
+    }
+
+    /// Float FMA needs a single rounding; merely promoting, multiplying,
+    /// adding in f64 and demoting can double-round a midpoint incorrectly.
+    /// A finite f32 product is exact in f64 (at most 48 significand bits).
+    /// All its possible sums with a finite f32 addend and residuals fit the
+    /// normal f64 range, so use error-free TwoSum for the addition. Rounding
+    /// that exact sum to odd in f64 before demotion avoids double rounding.
+    /// See Boldo and Melquiond, "Emulation of FMA and correctly-rounded sums:
+    /// proved algorithms using rounding to odd", IEEE TC 57(4), 2008.
+    static func emitFloatFmaBody(_ code: inout WasmCode, localBase: Int) {
+        let product = localBase
+        let addend = localBase + 1
+        let sum = localBase + 2
+        let z = localBase + 3
+        let residual = localBase + 4
+
+        func promote(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f64PromoteF32)
+        }
+        func loadDouble(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            code.op(WasmOpcode.f64ReinterpretI64)
+        }
+        func storeDouble(_ code: inout WasmCode, _ local: Int) {
+            code.op(WasmOpcode.i64ReinterpretF64)
+            code.localSet(local)
+        }
+        func demote(_ code: inout WasmCode) {
+            code.op(WasmOpcode.f32DemoteF64)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
+        }
+
+        promote(&code, 0)
+        promote(&code, 1)
+        code.op(WasmOpcode.f64Mul)
+        storeDouble(&code, product)
+        promote(&code, 2)
+        storeDouble(&code, addend)
+        loadDouble(&code, product)
+        loadDouble(&code, addend)
+        code.op(WasmOpcode.f64Add)
+        storeDouble(&code, sum)
+
+        // Non-finite arithmetic already gives the specified NaN/infinity.
+        // An odd finite rounded sum is already the round-to-odd value,
+        // whether exact or inexact; neither path requires a residual.
+        code.localGet(sum)
+        code.i64Const(Int64.max)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(0x7FF0_0000_0000_0000)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        loadDouble(&code, sum)
+        demote(&code)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // TwoSum: z = sum - product;
+        // residual = (product - (sum - z)) + (addend - z).
+        loadDouble(&code, sum)
+        loadDouble(&code, product)
+        code.op(WasmOpcode.f64Sub)
+        storeDouble(&code, z)
+        loadDouble(&code, product)
+        loadDouble(&code, sum)
+        loadDouble(&code, z)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Sub)
+        loadDouble(&code, addend)
+        loadDouble(&code, z)
+        code.op(WasmOpcode.f64Sub)
+        code.op(WasmOpcode.f64Add)
+        storeDouble(&code, residual)
+
+        code.localGet(residual)
+        code.i64Const(Int64.max)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        // Exact, including signed zero: no intermediate rounding adjustment.
+        loadDouble(&code, sum)
+        demote(&code)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // An inexact even sum moves to the adjacent odd f64 in the exact
+        // result's direction. Nearest-even demotion now rounds only once.
+        code.localGet(residual)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.localGet(sum)
+        code.i64Const(Int64.min)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.elseBranch()
+        code.localGet(sum)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.end()
+        code.op(WasmOpcode.f64ReinterpretI64)
+        demote(&code)
     }
 
     /// Compute positive spacing from the unbiased magnitude, keeping the raw-bit ABI.
