@@ -146,6 +146,129 @@ extension WasmRuntimeHelpers {
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
 
+    /// A collection receiver is an allocated Kotlin object. Unlike the
+    /// general itable helper, this path need not admit static String boxes.
+    static func emitCollectionHeapReceiverGuard(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        missingResult: Int64,
+        missingThrowable: String? = nil
+    ) {
+        // Like the runtime nominal type check, reject non-heap carriers before
+        // reading headers. Also require both object slots used by itable lookup.
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        if let missingThrowable {
+            emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
+            code.globalSet(ctx.thrownGlobal)
+        }
+        code.i64Const(missingResult)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
+    /// Dynamic source objects and boxed collections both enter here. Box
+    /// itables point at the separate storage helper, never at this wrapper.
+    static func emitMutableContainerDispatch(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int,
+        interface: String,
+        methodSlot: Int64,
+        storageHelper: String,
+        missingResult: Int64,
+        unregisteredStorageTypes: [Int64],
+        missingThrowable: String? = nil
+    ) {
+        func emitMissingReceiver(_ code: inout WasmCode) {
+            if let missingThrowable {
+                emitHelperCall(&code, ctx: ctx, missingThrowable, 0)
+                code.globalSet(ctx.thrownGlobal)
+            }
+            code.i64Const(missingResult)
+            code.op(WasmOpcode.return)
+        }
+
+        let methodLocal = argumentCount
+        emitCollectionHeapReceiverGuard(&code, ctx: ctx, missingResult: missingResult, missingThrowable: missingThrowable)
+        code.localGet(0)
+        code.i64Const(stableNominalTypeID(interface))
+        code.i64Const(methodSlot)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
+        code.localTee(methodLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        // A legacy raw view can lack itable registration. Only exact known
+        // storage types may call a helper that reads the boxed layout.
+        for typeID in unregisteredStorageTypes {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(typeID)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            for arg in 0..<argumentCount { code.localGet(arg) }
+            emitHelperCall(&code, ctx: ctx, storageHelper, argumentCount)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        emitMissingReceiver(&code)
+        code.end()
+        for arg in 0..<argumentCount { code.localGet(arg) }
+        code.localGet(methodLocal)
+        code.op(WasmOpcode.i32WrapI64)
+        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(argumentCount)))
+    }
+
+    /// Resolve the ordinary Iterable iterator method when a Set is source-defined.
+    /// Native-layout sets retain their existing iteration implementation.
+    static func emitCheckedSetIteratorBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        let methodLocal = argumentCount
+        code.localGet(0)
+        code.i64Const(stableNominalTypeID("kotlin.collections.Iterable"))
+        code.i64Const(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
+        code.localTee(methodLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        for fqName in [
+            "kotlin.collections.Set", "kotlin.collections.MutableSet",
+            "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
+        ] {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(stableNominalTypeID(fqName))
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_list_iterator", 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        emitLiteralString(&code, ctx: ctx, "Set.iterator is unavailable")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_state_exception_new_message")
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.localGet(methodLocal)
+        code.op(WasmOpcode.i32WrapI64)
+        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+    }
+
     /// list/set boxes carry `count@24`, map boxes `count@32`; anything else
     /// falls back to the `Collection` itable getter (method slot 4).
     static func emitCollectionSizeBody(
@@ -205,6 +328,50 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.unreachable)
         code.end()
         code.localGet(typeLocal)
+        code.op(WasmOpcode.i32WrapI64)
+        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+    }
+
+    /// Checked Map properties follow the registered getter, not an assumed
+    /// map-box layout. Wasm's ordinary exception channel travels through the
+    /// normal single-receiver indirect call.
+    static func emitCheckedMapPropertyBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int,
+        methodSlot: Int64,
+        propertyName: String,
+        fallbackHelper: String
+    ) {
+        let methodLocal = argumentCount
+        code.localGet(0)
+        code.i64Const(stableNominalTypeID("kotlin.collections.Map"))
+        code.i64Const(methodSlot)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
+        code.localTee(methodLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        // Only recognized built-in map layouts may use their direct
+        // nonthrowing helper when no source getter is registered.
+        for fqName in [
+            "kotlin.collections.Map", "kotlin.collections.MutableMap",
+            "kotlin.collections.HashMap", "kotlin.collections.LinkedHashMap",
+        ] {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(stableNominalTypeID(fqName))
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, fallbackHelper, 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        emitLiteralString(&code, ctx: ctx, "Map.\(propertyName) getter is unavailable")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_state_exception_new_message")
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.localGet(methodLocal)
         code.op(WasmOpcode.i32WrapI64)
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
     }
@@ -782,7 +949,7 @@ extension WasmRuntimeHelpers {
         method(0, 6, "__kk_map_size", arity: 1)
         method(0, 7, "__kk_map_values", arity: 1)
         reg("kotlin.collections.MutableMap", slot: 1)
-        method(1, 0, "__kk_mutable_map_put", arity: 3)
+        method(1, 0, "__kk_wasm_mutable_map_put_storage", arity: 3)
         method(1, 1, "__kk_mutable_map_putAll", arity: 2)
         method(1, 2, "__kk_mutable_map_remove", arity: 2)
         method(1, 3, "__kk_mutable_map_clear", arity: 1)

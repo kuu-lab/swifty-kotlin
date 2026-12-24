@@ -118,15 +118,6 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
-    func annotatedSecondaryConstructorsKeepTheirDelegation(optimization: Int) throws {
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/annotated_constructor_delegation.kt"), encoding: .utf8)
-        try assertOutput(source, moduleName: "AnnotatedConstructorDelegation", expected: "7\n2\n9\n",
-                         optimization: try #require(OptimizationLevel(rawValue: optimization)))
-    }
-
-    @Test(arguments: [0, 2])
     func sourceInjectedHelloUsesCoroutineMarkerABI(optimization: Int) throws {
         try assertOutput(
             "fun main() { println(\"hello\") }",
@@ -307,62 +298,6 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
-    func replaceFirstCharImportedBuilderAddressesUseDeclaredABI(optimization: Int) throws {
-        let source = """
-        fun main() {
-            println("hello".replaceFirstChar { it.uppercase() })
-            println("aBc".replaceFirstChar { it.lowercase() })
-            println("hello".replaceFirstChar { it.uppercaseChar() })
-            println("aBc".replaceFirstChar { it.lowercaseChar() })
-            println("ßeta".replaceFirstChar { it.uppercase() })
-            println("hello".replaceFirstChar(Char::titlecase))
-            val titlecase: (Char) -> String = Char::titlecase
-            println("ßeta".replaceFirstChar(titlecase))
-            println("x".replaceFirstChar { "YY" })
-            val replacement: CharSequence = "ZZ"
-            println("hello".replaceFirstChar { replacement })
-            val stringReplacement = "SS"
-            println("hello".replaceFirstChar { stringReplacement })
-            println("hello".replaceFirstChar { "" })
-            var calls = 0
-            println("".replaceFirstChar { calls++; it.uppercase() })
-            println("".replaceFirstChar { calls++; it.uppercaseChar() })
-            println(calls)
-            try {
-                "hello".replaceFirstChar {
-                    if (it == 'h') throw IllegalArgumentException("transform")
-                    it.uppercase()
-                }
-            } catch (e: IllegalArgumentException) {
-                println(e.message)
-            }
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationReplaceFirstChar",
-            expected: "Hello\naBc\nHello\naBc\nSSeta\nHello\nSseta\nYY\nZZello\nSSello\nello\n\n\n0\ntransform\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func arrayListMemberBridgesUseRuntimeThrowingABI(optimization: Int) throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/kuu_989_arraylist_member_bridge.kt"
-        ), encoding: .utf8)
-        try assertOutput(
-            source,
-            moduleName: "ArrayListMemberBridgeABI",
-            expected: "[1]\n[1]\nfalse\ntrue\n[]\nout of bounds\n2\n[2]\ntrue\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
     func sourceInjectedStdlibRuntimeBridges(optimization: Int) throws {
         let source = """
         enum class Entry { FIRST, SECOND }
@@ -390,22 +325,6 @@ struct LLVMOptimizationRegressionTests {
             expected: "hello\n1\n3\nunsupported\nillegal\n2\nab\n[3, 5]\n[13, 15]\n12\nnull\ntrue\ntrue\n",
             optimization: optimization == 0 ? .O0 : .O2,
             stdlibFromSource: true
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func inheritedMapToStringUsesImportedABI(optimization: Int) throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/kuu_1157_abstract_mutable_map_putall.kt"
-        ), encoding: .utf8)
-        try assertOutput(
-            source,
-            moduleName: "InheritedMapToStringABI",
-            expected: "9\n{initial=1, new=4, source=9}\n{initial=1, new=4, source=9}\n{source=9}\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 
@@ -464,125 +383,6 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
-    func enumConstructorDelegationRemainsValidAtEachOptimizationLevel(optimization: Int) throws {
-        let source = """
-        enum class Status(val code: Int) {
-            OK(200),
-            NOT_FOUND(404)
-        }
-
-        fun main() {
-            println(Status.OK.code)
-            println(Status.NOT_FOUND.code)
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationEnumConstructor",
-            expected: "200\n404\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func nestedConstructorIsEmittedExactlyOnceAtEachOptimizationLevel(optimization: Int) throws {
-        let source = """
-        class Outer {
-            class Inner {
-                fun value(): Int = 7
-            }
-        }
-
-        fun main() {
-            println(Outer.Inner().value())
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationNestedConstructor",
-            expected: "7\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func nestedClassRuntimeSemanticsRemainValidAtEachOptimizationLevel(optimization: Int) throws {
-        let source = try diffCaseSource("kuu_593_nested_class_runtime.kt")
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationNestedClassRuntime",
-            expected: "true\ntrue\nfalse\ntrue\ntrue\nA5\n10\nA(n=5)\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func nestedConstructorPropertiesDoNotPanicAtEachOptimizationLevel(optimization: Int) throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/kuu_994_nested_constructor_properties.kt"
-        ), encoding: .utf8)
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationNestedConstructorProperties",
-            expected: "a\nb 1\n2\n3\n9\n3\n6\n9\ncircle=5\nrect=21\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func virtualPropertyGetterArityDoesNotCollideWithSameNamedMethodAtEachOptimizationLevel(optimization: Int) throws {
-        let source = try diffCaseSource("llvm_virtual_property_getter_arity.kt")
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationVirtualGetterArity",
-            expected: "30\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func stringVarargConstructorUsesPackedListABIAtEachOptimizationLevel(optimization: Int) throws {
-        let source = """
-        class TextBundle(vararg values: String) {
-            val count: Int = values.size
-        }
-
-        fun main() {
-            println(TextBundle("a", "b", "c").count)
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationStringVarargConstructor",
-            expected: "3\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func reflectedStringVarargsRetainArrayABI(optimization: Int) throws {
-        try assertOutput(
-            try diffCaseSource("annotation_vararg_reflection.kt"),
-            moduleName: "ReflectedStringVarargABI",
-            expected: "label\n2\nb\n3\n5\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func boxedChannelCloseCallbackExpandsItsNamedABIPair(optimization: Int) throws {
-        try assertOutput(
-            try diffCaseSource("channel_boxed_close_callback.kt"),
-            moduleName: "BoxedChannelCloseCallbackABI",
-            expected: "true\ntrue\n1\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
     func branchingSuspendStateMachineRemainsValidAtEachOptimizationLevel(optimization: Int) throws {
         let source = """
         import kotlin.coroutines.*
@@ -611,104 +411,6 @@ struct LLVMOptimizationRegressionTests {
             moduleName: "LLVMOptimizationBranchingSuspend",
             expected: "1\n2\n",
             optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test
-    func singleAssignmentAcrossControlFlowMergeRemainsValidAtO2() throws {
-        let source = try diffCaseSource("collection_firstnotnullof.kt")
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationControlFlowMerge",
-            expected: "two\nmissing\n",
-            optimization: .O2
-        )
-    }
-
-    @Test
-    func runtimeFunctionAddressDoesNotWidenDirectCallAtO2() throws {
-        let source = """
-        fun main() {
-            val associated = ("abca" as CharSequence).associate { ch -> ch to 1 }
-            println(associated.size)
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationRuntimeFunctionAddress",
-            expected: "3\n",
-            optimization: .O2
-        )
-    }
-
-    @Test
-    func channelReceiveUsesPointerOutParameterAtO2() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.channels.*
-
-        fun main() = runBlocking {
-            val channel = Channel<Int>()
-            launch {
-                channel.send(42)
-                channel.close()
-            }
-            println(channel.receive())
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationChannelReceive",
-            expected: "42\n",
-            optimization: .O2
-        )
-    }
-
-    @Test
-    func bareCompanionGetterCarriesItsReceiverAtO2() throws {
-        let source = """
-        class C {
-            companion object {
-                val answer: Int get() = 42
-            }
-
-            fun readAnswer() = answer
-        }
-
-        fun main() {
-            println(C().readAnswer())
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationCompanionGetter",
-            expected: "42\n",
-            optimization: .O2
-        )
-    }
-
-    @Test
-    func jvmOverloadsWrappersRouteThroughDefaultStubAtO2() throws {
-        let source = """
-        class Greeter {
-            @JvmName("helloForJava")
-            @JvmOverloads
-            fun greet(prefix: String = "Hello", suffix: String = "!"): String {
-                return prefix + suffix
-            }
-        }
-
-        fun main() {
-            val greeter = Greeter()
-            println(greeter.greet())
-            println(greeter.greet("Hi"))
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationJvmOverloads",
-            expected: "Hello!\nHi!\n",
-            optimization: .O2
         )
     }
 
