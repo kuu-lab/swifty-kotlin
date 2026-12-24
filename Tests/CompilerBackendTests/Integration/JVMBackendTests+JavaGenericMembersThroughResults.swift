@@ -81,4 +81,60 @@ extension JVMBackendTests {
         }
     }
 }
+
+extension JVMBackendTests {
+    @Test
+    func javaGenericSignaturesRetainNestedPrimitiveArrayComponents() throws {
+        let own = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            package interop;
+            import java.util.*;
+            public final class ArraysApi {
+                public static List<int[]> ints() { return Collections.singletonList(new int[]{4, 7}); }
+                public static Map<String,long[]> longs() { return Collections.singletonMap("l", new long[]{1234567890123L}); }
+                public static List<Integer[]> boxed() { return Collections.singletonList(new Integer[]{3, 9}); }
+                public static int sum(List<int[]> arrays) { return arrays.get(0)[0] + arrays.get(1)[0]; }
+                public static List<boolean[]> booleans() { return Collections.singletonList(new boolean[]{true,false}); }
+                public static List<char[]> chars() { return Collections.singletonList(new char[]{'x','y'}); }
+                public static List<int[][]> matrices() { return Collections.singletonList(new int[][]{{1,2},{3,4}}); }
+            }
+            """.write(to: root.appendingPathComponent("ArraysApi.java"), atomically: true, encoding: .utf8)
+            let classes = root.appendingPathComponent("dependency").path
+            let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "ArraysApi.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+            let source = """
+            import interop.ArraysApi
+            fun main() {
+                val ints: List<IntArray> = ArraysApi.ints()
+                println(ints[0][1])
+                val longs: Map<String, LongArray> = ArraysApi.longs()
+                println(longs["l"]!![0])
+                val boxed: List<Array<Int>> = ArraysApi.boxed()
+                println(boxed[0][1])
+                val matrices: List<Array<IntArray>> = ArraysApi.matrices()
+                println(matrices[0][1][0])
+                println(ArraysApi.sum(listOf(intArrayOf(5),intArrayOf(6))))
+                println(ArraysApi.booleans()[0][1])
+                println(ArraysApi.chars()[0][0])
+            }
+            """
+            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app-classes", mode: .jvmClass, classpath: [classes, own.path])
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            for runtime in [own.path, try m11Runtime()] {
+                let run = try java(["-Xverify:all", "-cp", [app.path, classes, runtime].joined(separator: ":"), "MainKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stderr.isEmpty)
+                #expect(run.stdout == "7\n1234567890123\n9\n3\n11\nfalse\nx\n")
+            }
+            let rejected = """
+            import interop.ArraysApi
+            fun invalid() = ArraysApi.sum(listOf(arrayOf(5),arrayOf(6)))
+            """
+            let (_, failure, errors) = try m22Build(root: root, sources: [("Reject.kt", rejected)], name: "reject.jar", classpath: [classes, own.path])
+            #expect(failure != 0)
+            #expect(errors.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0473" })
+        }
+    }
+}
 #endif
