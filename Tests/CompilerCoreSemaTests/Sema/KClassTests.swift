@@ -353,6 +353,28 @@ struct KClassInvariantReceiverTests {
 
 @Suite
 struct KClassIsInstanceTests {
+    @Test func classHandlesAndUserExtensionsUseTheirDeclaredArgumentMappings() throws {
+        let ctx = try semaContext(from: """
+        package sample
+        import kotlin.reflect.KClass
+        fun KClass<*>.isInstance(marker: String, count: Int): String = marker
+        fun literal(): Boolean = Int::class.isInstance(value = 42)
+        fun typed(k: KClass<*>): Boolean = k.isInstance(value = null)
+        fun safe(k: KClass<*>?): Boolean? = k?.isInstance(value = 42)
+        fun extensionCall(): String = Int::class.isInstance(count = 2, marker = "user")
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let member = ["kotlin", "reflect", "KClass", "isInstance"].map(ctx.interner.intern)
+        let user = ["sample", "isInstance"].map(ctx.interner.intern)
+        let bindings = sema.bindings.callBindings.values
+        let memberCalls = bindings.filter { sema.symbols.symbol($0.chosenCallee)?.fqName == member }
+        #expect(memberCalls.count == 3)
+        #expect(memberCalls.allSatisfy { $0.parameterMapping == [0: 0] })
+        let extensionCall = try #require(bindings.first { sema.symbols.symbol($0.chosenCallee)?.fqName == user })
+        #expect(extensionCall.parameterMapping == [0: 1, 1: 0])
+    }
+
     @Test func starReceiverIssue1988() throws {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KClass
@@ -666,6 +688,29 @@ struct KClassSingletonPropertyTests {
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
+    }
+
+    @Test func typeOfBootstrapUsesNormalTypeArgumentChecking() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KType
+        import kotlin.reflect.typeOf
+        import kotlin.reflect.typeOf as reflected
+        inline fun <reified T : CharSequence> bounded(): KType = reflected<T>()
+        fun direct(): KType = typeOf<String?>()
+        fun qualified(): KType = kotlin.reflect.typeOf<String>()
+        fun missing() = typeOf()
+        fun excess() = typeOf<String, Int>()
+        """, expecting: [
+            .anySeverity("KSWIFTK-SEMA-INFER", atLeast: true),
+            .anySeverity("KSWIFTK-SEMA-0002", atLeast: true),
+        ], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 2)
+        let sema = try #require(ctx.sema)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.wellKnownSymbols.reflectIntrinsic(for: $0.chosenCallee) == .typeOf
+        }
+        #expect(calls.count == 3)
+        #expect(calls.allSatisfy { $0.substitutedTypeArguments.count == 1 })
     }
 
     @Test func userTypeOfStillShadowsTheStdlibIntrinsic() throws {
