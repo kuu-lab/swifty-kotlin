@@ -56,12 +56,18 @@ fun String.trimStart(vararg chars: Char): String = null!!
 fun String.trimEnd(): String = null!!
 fun String.trimEnd(vararg chars: Char): String = null!!
 fun String.startsWith(prefix: String, ignoreCase: Boolean = null!!): Boolean = null!!
-fun String.startsWith(prefix: Char, ignoreCase: Boolean = null!!): Boolean = null!!
+// Keep the old String-specific named argument while using the CharSequence declaration.
+@kotlin.internal.InlineOnly
+inline fun String.startsWith(prefix: Char, ignoreCase: Boolean = false): Boolean =
+    (this as CharSequence).startsWith(char = prefix, ignoreCase = ignoreCase)
 fun CharSequence.endsWith(suffix: CharSequence, ignoreCase: Boolean = false): Boolean = null!!
 infix fun CharSequence?.contentEquals(other: CharSequence?): Boolean = null!!
 fun CharSequence?.contentEquals(other: CharSequence?, ignoreCase: Boolean): Boolean = null!!
 fun String.endsWith(suffix: String, ignoreCase: Boolean = null!!): Boolean = null!!
-fun String.endsWith(suffix: Char, ignoreCase: Boolean = null!!): Boolean = null!!
+// Keep the old String-specific named argument while using the CharSequence declaration.
+@kotlin.internal.InlineOnly
+inline fun String.endsWith(suffix: Char, ignoreCase: Boolean = false): Boolean =
+    (this as CharSequence).endsWith(char = suffix, ignoreCase = ignoreCase)
 operator fun String.contains(other: CharSequence, ignoreCase: Boolean = null!!): Boolean = null!!
 operator fun String.contains(char: Char, ignoreCase: Boolean = null!!): Boolean = null!!
 operator fun CharSequence.contains(other: CharSequence): Boolean = null!!
