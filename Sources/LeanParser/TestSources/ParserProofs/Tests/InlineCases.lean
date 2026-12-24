@@ -1,7 +1,8 @@
+import ParserProofs.Runtime.InlineTypeSubstitution
 import ParserProofs.ObjectAccessorScan
 import ParserProofs.Runtime.InlineAccessorBodyBoundary
 import ParserProofs.InlineAnalysis
-import ParserProofs.InlineLowering
+import KIRProofs.InlineAndAliasLoweringPlans
 import ParserProofs.Runtime.InlineLoweringRuntime
 import Batteries.Tactic.OpenPrivate
 
@@ -34,6 +35,22 @@ example : ParserProofs.Runtime.InlineAccessorBodyBoundary.findFast
     #[2, 5, 0, 5, 0, 6, 7] = 0 := by native_decide
 
 end ParserProofs.Tests
+
+end
+
+
+section
+
+open ParserProofs.Runtime.InlineTypeSubstitution
+
+-- A sparse variable domain is bounded by the decoded graph, not its declared range.
+#guard (run ⟨#[3, 0xffffffffffffffff, 2, 0, 2, 1, 2,
+    1, 0xfffffffffffffffe, 1, 2, 0]⟩).valid
+#guard (run ⟨#[3, 0xffffffffffffffff, 2, 0, 2, 1, 2,
+    1, 0xfffffffffffffffe, 1, 2, 0]⟩).pairs == #[2, 2, 0xfffffffffffffffe, 2]
+#guard !(run ⟨#[0xffffffffffffffff, 0, 0]⟩).valid
+#guard !(run ⟨#[0, 0, 0xffffffffffffffff]⟩).valid
+#guard !(run ⟨#[1, 1, 0, 1, 1]⟩).valid
 
 end
 
@@ -465,7 +482,7 @@ section
 namespace ParserProofs.Tests.InlineParameterRebinding
 
 open ParserProofs.InlineParameterRebinding
-open private recordWrite overwrite from ParserProofs.InlineLowering
+open private recordWrite overwrite from KIRProofs.InlineAndAliasLoweringPlans
 
 private def chain (length : Nat) : ExprMap := Id.run do
   let mut edges : ExprMap := {}

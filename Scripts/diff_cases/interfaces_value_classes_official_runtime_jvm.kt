@@ -245,6 +245,13 @@ private object M13WideGenericAndMultipleMaskConstructorsFixture {
     }
 }
 
+fun <T> definitelyNonNullProbe(value: T & Any): T & Any = value
+fun <T> definitelyNullableIdentityProbe(value: T): T = value
+private fun caseDefinitelyNonNullTypeParameters() {
+    println(definitelyNonNullProbe<String>("ok"))
+    println(definitelyNullableIdentityProbe<String?>(null) ?: "ordinary-null")
+}
+
 fun main() {
     println("[m11LocalClassAndDataClassDeclarations]")
     officialNominalResults.clear()
@@ -320,4 +327,6 @@ fun main() {
     check(officialNominalResults == listOf(
         "Many(value=132)", "Wide(value=9)", "Wide(value=6)", "Wide(value=20)", "hi", "Nested(value=9)", "default", "0", "Checked(value=7)", "1"
     ))
+    println("[definitelyNonNullTypeParameters]")
+    caseDefinitelyNonNullTypeParameters()
 }

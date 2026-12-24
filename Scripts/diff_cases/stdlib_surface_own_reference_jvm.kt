@@ -1220,6 +1220,7 @@ fun main() {
     caseOwnCharProgressionStep()
     println("[own_materialized_long_range]")
     caseOwnMaterializedLongRange()
+    caseOwnLongRangeMembership()
     println("[own_primitive_range_bounds]")
     caseOwnPrimitiveRangeBounds()
     println("[bundled_triple]")
@@ -1306,4 +1307,14 @@ fun main() {
     caseM17UnsignedArraysBoxingGenericsAndCapture()
     println("[unsigned_array_view_conversions]")
     caseUnsignedArrayViewConversions()
+}
+
+private fun ownedLongRangeOngoing(start: Long, end: Long, now: Long): Boolean = now in start..end
+private fun caseOwnLongRangeMembership() {
+    val start = 1518076800000L
+    val end = start + 1L
+    println(ownedLongRangeOngoing(start, end, start))
+    println(ownedLongRangeOngoing(start, end, end))
+    println(ownedLongRangeOngoing(start, end, end + 1L))
+    println(ownedLongRangeOngoing(end, start, start))
 }

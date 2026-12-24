@@ -4,6 +4,63 @@ import Testing
 @testable import CompilerTestSupport
 
 extension BuildKIRRegressionTests {
+    @Test
+    func testPrimitiveConversionPlanUsesExactRepresentationAndResultType() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let types = fixture.types
+        func plan(_ name: String, _ receiver: TypeID, _ result: TypeID) -> PrimitiveMemberConversionPlan? {
+            primitiveMemberConversionPlan(
+                name, receiverType: receiver, resultType: result,
+                types: types, interner: fixture.interner
+            )
+        }
+        #expect(plan("toChar", types.charType, types.charType) == .identity)
+        #expect(plan("toInt", types.charType, types.intType) == .representationPreserving)
+        #expect(plan("toLong", types.ulongType, types.longType) == .representationPreserving)
+        #expect(plan("toULong", types.longType, types.ulongType) == .representationPreserving)
+        #expect(plan("toInt", types.shortType, types.intType) == .representationPreserving)
+        #expect(plan("toChar", types.intType, types.intType) == nil)
+        #expect(plan("toInt", types.charType, types.charType) == nil)
+        #expect(plan("toInt", types.booleanType, types.booleanType) == nil)
+        #expect(plan("unrelated", types.charType, types.charType) == nil)
+        if case .runtime? = plan("toInt", types.doubleType, types.intType) {
+            // The numeric conversion is still a runtime operation, not a copy.
+        } else {
+            Issue.record("Expected a narrowing runtime operation")
+        }
+    }
+
+    @Test
+    func testSafeCharConversionsUseTheSharedPrimitiveRepresentationPlan() throws {
+        let context = try kirContext(from: """
+        fun same(value: Char?): Char? = value?.toChar()
+        fun code(value: Char?): Int? = value?.toInt()
+        """, includeStdlib: false)
+        let module = try #require(context.kir)
+        let same = try findKIRFunctionBody(named: "same", in: module, interner: context.interner)
+        #expect(same.contains {
+            if case .copy = $0 { return true }
+            return false
+        })
+        #expect(!same.contains {
+            if case .call = $0 { return true }
+            return false
+        })
+        let code = try findKIRFunctionBody(named: "code", in: module, interner: context.interner)
+        #expect(code.contains {
+            if case .jumpIfNotNull = $0 { return true }
+            return false
+        })
+        #expect(code.contains {
+            if case .constValue(_, .null) = $0 { return true }
+            return false
+        })
+        #expect(!code.contains {
+            guard case let .call(symbol?, _, _, _, _, _, _, _) = $0 else { return false }
+            return context.sema?.symbols.symbol(symbol)?.name == context.interner.intern("toInt")
+        })
+    }
+
     @Test func testBug211CharSequenceLengthUsesDynamicItableDispatch() throws {
         let source = """
         fun lengthOf(value: CharSequence): Int = value.length

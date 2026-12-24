@@ -213,8 +213,16 @@ private fun caseSequenceDistinct() {
 }
 
 private fun caseSequenceDistinctBy() {
-    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy { it % 2 }.toList()
-    println(result)
+    var selectorCalls = 0
+    val result = sequenceOf(3, 1, 2, 5, 4, 7).distinctBy {
+        selectorCalls++
+        it % 2
+    }
+    println(selectorCalls)
+    println(result.toList())
+    println(selectorCalls)
+    println(result.toList())
+    println(selectorCalls)
 }
 
 private fun caseSequenceZip() {
@@ -2145,6 +2153,13 @@ private fun case_sequence_plus_minus_collection_inputs() {
     println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
 
+    // The selected element overload must not flatten collection-valued T.
+    val nestedList: Sequence<List<Int>> = sequenceOf(listOf(1))
+    println(nestedList.plus<List<Int>>(element = listOf(2, 3)).toList())
+    val nestedArray: Sequence<Array<Int>> = sequenceOf(arrayOf(1))
+    println(nestedArray.plus<Array<Int>>(element = arrayOf(2, 3)).map { it.toList() }.toList())
+    val nestedSequence: Sequence<Sequence<Int>> = sequenceOf(sequenceOf(1))
+    println(nestedSequence.plus<Sequence<Int>>(element = sequenceOf(2, 3)).map { it.toList() }.toList())
     val mapping = mapOf("key" to 1)
     println(sequenceOf(mapping).plus(mapping).toList())
     println(sequenceOf(mapping, mapping).minus(mapping).toList())
@@ -2754,6 +2769,8 @@ private fun caseFixtureSequencesTerminalAndCollectionOperations() {
 }
 
 fun main() {
+    println("[checked_sequence_materializers]")
+    caseCheckedSequenceMaterializers()
     println("[sequences_terminal_and_collection_operations]")
     caseFixtureSequencesTerminalAndCollectionOperations()
     println("[migrated_sequence_builder_rewrite]")
@@ -3262,6 +3279,13 @@ private fun caseSequencePredicateIndexTraversal() {
 }
 
 private fun caseEdgeSequenceTerminalOps() {
+    println("[sequence_signed_aggregate_boundaries]")
+    println(sequenceOf(1, 2, 3, 4).sum())
+    println(emptySequence<Int>().sum())
+    println(sequenceOf(Int.MAX_VALUE, 1).sum())
+    println(sequenceOf(Int.MAX_VALUE, Int.MAX_VALUE).average())
+    println(emptySequence<Int>().average().isNaN())
+
     val seq = sequenceOf(1, 2, 3, 4, 5)
 
     println(seq.count())
@@ -3318,4 +3342,28 @@ private fun caseSequenceMapTakeLazy() {
         .toList()
     println(result)
     println(edgeSequenceMapTakeLazyCounter)
+}
+
+private class MaterializationFailureSequence : Sequence<Pair<Int, Int>> {
+    var advances = 0
+    override fun iterator(): Iterator<Pair<Int, Int>> = object : Iterator<Pair<Int, Int>> {
+        override fun hasNext(): Boolean = true
+        override fun next(): Pair<Int, Int> {
+            advances++
+            if (advances > 1) throw IllegalStateException("sequence materialization")
+            return Pair(7, 9)
+        }
+    }
+}
+
+private fun caseCheckedSequenceMaterializers() {
+    val list = MaterializationFailureSequence()
+    try { println(list.toMutableList()) } catch (e: IllegalStateException) { println(e.message) }
+    println(list.advances)
+    val unzip = MaterializationFailureSequence()
+    try { println(unzip.unzip()) } catch (e: IllegalStateException) { println(e.message) }
+    println(unzip.advances)
+    val copy = sequenceOf(Pair(7, 9), Pair(8, 10)).toMutableList()
+    println(copy.joinToString())
+    println(sequenceOf(Pair(7, 9), Pair(8, 10)).unzip())
 }

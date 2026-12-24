@@ -46,7 +46,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 interner: interner,
                 bundledIndex: context.bundledIndex,
                 importedStdlibTopLevelFunctionExtension: context.importedStdlibTopLevelFunctionExtension,
-                skipStats: context.skipStats
+                skipStats: context.skipStats,
+                isJVMTarget: context.isJVMTarget
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "KClassBootstrapProperties") { phase, symbols, types, interner, context in
@@ -174,8 +175,8 @@ private func extendedStdlibRegistryEntries() -> [SyntheticStubRegistryEntry] {
         SyntheticStubRegistryEntry(name: "NativeConcurrent") { phase, symbols, types, interner in
             phase.registerSyntheticNativeConcurrentStubs(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticStubRegistryEntry(name: "ExperimentalMarker") { phase, symbols, types, interner in
-            phase.registerSyntheticExperimentalMarkerStubs(symbols: symbols, types: types, interner: interner)
+        SyntheticStubRegistryEntry(name: "ExperimentalMarker") { phase, symbols, _, interner in
+            phase.registerSyntheticExperimentalMarkerStubs(symbols: symbols, interner: interner)
         },
     ]
 }

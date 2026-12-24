@@ -107,14 +107,25 @@ struct PrecomputedBundledMemberIndex: Sendable {
         ) == .orderedSame
     }
 
+    private struct EncodedKey {
+        let owner: [[UInt8]]
+        let name: [UInt8]
+        let arity: Int
+    }
+
     static func encode(keys: Set<BundledMemberKey>, interner: StringInterner) -> Data {
-        let sortedKeys = keys.sorted { lhs, rhs in
-            let ownerOrder = compareStrings(
-                lhs.ownerFQName.map { interner.resolve($0) },
-                rhs.ownerFQName.map { interner.resolve($0) }
+        // Resolve and encode each name before sorting. The interner is immutable
+        // for existing IDs, and the wire order compares UTF-8 bytes.
+        let sortedKeys = keys.map { key in
+            EncodedKey(
+                owner: key.ownerFQName.map { Array(interner.resolve($0).utf8) },
+                name: Array(interner.resolve(key.name).utf8),
+                arity: key.arity
             )
+        }.sorted { lhs, rhs in
+            let ownerOrder = compareOwnerBytes(lhs.owner, rhs.owner)
             if ownerOrder != .orderedSame { return ownerOrder == .orderedAscending }
-            let nameOrder = compareUTF8(interner.resolve(lhs.name), interner.resolve(rhs.name))
+            let nameOrder = compareUTF8(lhs.name, rhs.name)
             if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
             return lhs.arity < rhs.arity
         }
@@ -123,11 +134,11 @@ struct PrecomputedBundledMemberIndex: Sendable {
         appendUInt32(Self.version, to: &result)
         appendUInt32(UInt32(clamping: sortedKeys.count), to: &result)
         for key in sortedKeys {
-            appendUInt32(UInt32(clamping: key.ownerFQName.count), to: &result)
-            for component in key.ownerFQName {
-                appendString(interner.resolve(component), to: &result)
+            appendUInt32(UInt32(clamping: key.owner.count), to: &result)
+            for component in key.owner {
+                appendBytes(component, to: &result)
             }
-            appendString(interner.resolve(key.name), to: &result)
+            appendBytes(key.name, to: &result)
             appendUInt32(UInt32(clamping: key.arity), to: &result)
         }
         return result
@@ -206,7 +217,7 @@ struct PrecomputedBundledMemberIndex: Sendable {
         return lhs.count < rhs.count ? .orderedAscending : .orderedDescending
     }
 
-    private static func compareStrings(_ lhs: [String], _ rhs: [String]) -> ComparisonResult {
+    private static func compareOwnerBytes(_ lhs: [[UInt8]], _ rhs: [[UInt8]]) -> ComparisonResult {
         let sharedCount = min(lhs.count, rhs.count)
         for index in 0 ..< sharedCount {
             let order = compareUTF8(lhs[index], rhs[index])
@@ -216,9 +227,7 @@ struct PrecomputedBundledMemberIndex: Sendable {
         return lhs.count < rhs.count ? .orderedAscending : .orderedDescending
     }
 
-    private static func compareUTF8(_ lhs: String, _ rhs: String) -> ComparisonResult {
-        let left = Array(lhs.utf8)
-        let right = Array(rhs.utf8)
+    private static func compareUTF8(_ left: [UInt8], _ right: [UInt8]) -> ComparisonResult {
         let sharedCount = min(left.count, right.count)
         for index in 0 ..< sharedCount where left[index] != right[index] {
             return left[index] < right[index] ? .orderedAscending : .orderedDescending
@@ -249,8 +258,7 @@ struct PrecomputedBundledMemberIndex: Sendable {
             | UInt32(data[offset + 3]) << 24
     }
 
-    private static func appendString(_ value: String, to data: inout Data) {
-        let bytes = Array(value.utf8)
+    private static func appendBytes(_ bytes: [UInt8], to data: inout Data) {
         appendUInt32(UInt32(clamping: bytes.count), to: &data)
         data.append(contentsOf: bytes)
     }
