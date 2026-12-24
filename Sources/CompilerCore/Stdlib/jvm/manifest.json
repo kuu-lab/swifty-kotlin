@@ -8,6 +8,7 @@
     "kotlin/collections/ArrayMapFilterDestinations.kt",
     "kotlin/collections/ArrayUnzip.kt",
     "kotlin/collections/IterableUnzip.kt",
+    "kotlin/collections/ArrayGenericExtrema.kt",
     "kotlin/collections/IterableFilterDestinations.kt",
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/sequences/SequenceFilterDestinations.kt",
@@ -1544,6 +1545,14 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayGenericExtrema.kt",
+      "virtualPath": "<kswiftk-jvm>/array-generic-extrema-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/sequences/SequenceFilterNotNull.kt",
