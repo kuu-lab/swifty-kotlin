@@ -198,7 +198,7 @@ extension CallLowerer {
         )
         let safeReceiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullSafeReceiverType = sema.types.makeNonNullable(safeReceiverType)
-        let isCoroutineReceiver = if case .primitive = sema.types.kind(of: nonNullSafeReceiverType) {
+        let isNonPrimitiveReceiver = if case .primitive = sema.types.kind(of: nonNullSafeReceiverType) {
             false
         } else {
             true
@@ -209,6 +209,9 @@ extension CallLowerer {
             calleeName
         }
         let calleeStr = interner.resolve(effectiveCalleeName)
+        let isUnresolvedCoroutineHandleMember = Self.unresolvedCoroutineHandleMemberNames.contains(calleeStr)
+            && ReceiverClassifier(sema: sema, interner: interner)
+                .isCoroutineHandleReceiverType(nonNullSafeReceiverType)
 
         // KClass handles are runtime boxes with no source itable, so member
         // calls reached through `?.` must use the same runtime registry
@@ -1092,7 +1095,7 @@ extension CallLowerer {
             }
             finalArguments.insert(receiverArgument, at: 0)
         } else if chosen == nil {
-            if Self.unresolvedCoroutineHandleMemberNames.contains(calleeStr), isCoroutineReceiver {
+            if isUnresolvedCoroutineHandleMember {
                 finalArguments.insert(loweredReceiverID, at: 0)
             }
         }
@@ -1271,36 +1274,21 @@ extension CallLowerer {
                !externalLinkName.isEmpty
             {
                 resolvedCalleeName = interner.intern(externalLinkName)
-            } else if chosen == nil, isCoroutineReceiver {
-                switch calleeStr {
-                case "await":
-                    resolvedCalleeName = interner.intern("kk_kxmini_async_await")
-                case "join":
-                    resolvedCalleeName = interner.intern("kk_job_join")
-                case "awaitCompletion":
-                    resolvedCalleeName = interner.intern("kk_job_await_completion")
-                case "cancel":
-                    resolvedCalleeName = args.isEmpty
-                        // swiftlint:disable:next void_function_in_ternary
-                        ? interner.intern("kk_job_cancel")
-                        : interner.intern("kk_job_cancel_with_cause")
-                case "complete":
-                    resolvedCalleeName = interner.intern("kk_job_complete")
-                case "completeExceptionally":
-                    resolvedCalleeName = interner.intern("kk_job_complete_exceptionally")
-                default:
-                    resolvedViaGeneralCollectionFallback = true
-                    resolvedCalleeName = loweredMemberCalleeName(
-                        chosenCallee: nil,
-                        fallback: effectiveCalleeName,
-                        receiverExpr: receiverExpr,
-                        argumentCount: finalArguments.count,
-                        sourceArgumentCount: args.count,
-                        hasHOFLambdaArg: hasHOFLambdaArg,
-                        sema: sema,
-                        interner: interner
-                    )
-                }
+            } else if chosen == nil, isNonPrimitiveReceiver {
+                // The ordinary unresolved-member resolver owns the coroutine
+                // compatibility ABI as well as the receiver classification.
+                // Its coroutine arity includes the receiver inserted above.
+                resolvedViaGeneralCollectionFallback = !isUnresolvedCoroutineHandleMember
+                resolvedCalleeName = loweredMemberCalleeName(
+                    chosenCallee: nil,
+                    fallback: effectiveCalleeName,
+                    receiverExpr: receiverExpr,
+                    argumentCount: finalArguments.count,
+                    sourceArgumentCount: args.count,
+                    hasHOFLambdaArg: hasHOFLambdaArg,
+                    sema: sema,
+                    interner: interner
+                )
             } else {
                 resolvedCalleeName = effectiveCalleeName
             }

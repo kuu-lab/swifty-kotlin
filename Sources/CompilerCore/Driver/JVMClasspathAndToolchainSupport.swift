@@ -459,16 +459,19 @@ extension JVMProgramBuilder {
     }
 }
 
-extension JVMForeignMethod {
-    var isReifiedWorkBuilder: Bool {
-        owner == "androidx/work/OneTimeWorkRequestKt" && isStatic && name == "OneTimeWorkRequestBuilder"
-            && descriptor == "()Landroidx/work/OneTimeWorkRequest$Builder;"
-    }
-}
-
 extension JVMClasspathIndex {
+    func isReifiedWorkBuilder(_ method: JVMForeignMethod) -> Bool {
+        // A Java class can have the same facade name and descriptor. Only
+        // Kotlin-origin classfile metadata identifies the reified ABI contract,
+        // consistently with the classfile access planner.
+        classes[method.owner]?.hasKotlinMetadata == true
+            && method.owner == "androidx/work/OneTimeWorkRequestKt"
+            && method.isStatic && method.name == "OneTimeWorkRequestBuilder"
+            && method.descriptor == "()Landroidx/work/OneTimeWorkRequest$Builder;"
+    }
+
     var oneTimeWorkRequestConstructor: JVMForeignMethod? {
-        guard classes["androidx/work/OneTimeWorkRequestKt"]?.methods.contains(where: \.isReifiedWorkBuilder) == true,
+        guard classes["androidx/work/OneTimeWorkRequestKt"]?.methods.contains(where: isReifiedWorkBuilder) == true,
               let builder = classes["androidx/work/OneTimeWorkRequest$Builder"] else { return nil }
         return builder.methods.first {
             $0.isConstructor && !$0.isProtected && $0.descriptor == "(Ljava/lang/Class;)V"
