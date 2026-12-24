@@ -1,4 +1,4 @@
-import ParserProofs.NativeObjectEmissionPlans
+import BackendProofs.NativeObjectEmissionPlans
 import Std.Data.HashSet
 import ParserProofs.Runtime.NativeLinkerRuntime
 import ParserProofs.NativeLinker
