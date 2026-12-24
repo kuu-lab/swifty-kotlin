@@ -39,6 +39,7 @@
     "kotlin/random/Random.kt",
     "kotlin/collections/IterableShuffled.kt",
     "kotlin/collections/MapForEach/Maps.kt",
+    "kotlin/collections/ArrayNaturalSortResults.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
@@ -1005,6 +1006,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/collections/ArrayNaturalSortResults.kt",
+      "virtualPath": "<kswiftk-jvm>/array-natural-sort-results-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/ArraySearch.kt",
