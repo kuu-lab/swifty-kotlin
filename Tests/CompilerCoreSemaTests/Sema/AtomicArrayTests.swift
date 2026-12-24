@@ -693,6 +693,19 @@ struct AtomicNativePtrAtomicsConstructorSourceTests {
         #expect(sema.symbols.isSourceBackedSymbol(field))
         #expect(sema.symbols.symbol(field)?.flags.contains(.mutable) == true)
     }
+
+    @Test
+    func noStdlibDoesNotInventAtomicNativePtrNominal() throws {
+        let ctx = makeContextFromSource("""
+        import kotlin.concurrent.atomics.AtomicNativePtr
+        fun probe(value: AtomicNativePtr): AtomicNativePtr = value
+        """)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let name = ["kotlin", "concurrent", "atomics", "AtomicNativePtr"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: name).isEmpty)
+    }
 }
 
 @Suite
