@@ -659,7 +659,8 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         ctx: TypeInferenceContext,
         requireCompanionExtension: Bool = false,
-        emitUnresolvedDiagnostics: Bool = true
+        emitUnresolvedDiagnostics: Bool = true,
+        requireInScope: Bool = false
     ) -> SymbolID? {
         let sema = ctx.sema
         let scopedCandidates = ctx.cachedScopeLookup(calleeName)
@@ -693,9 +694,10 @@ extension CallTypeChecker {
                   symbol.kind == .property,
                   !requireSynthetic || symbol.flags.contains(.synthetic),
                   !requireCompanionExtension || isCompanionExtension(candidate, ctx: ctx),
-                  !requiresUserExtensionPropertyScope(candidate, sema: sema)
+                  (!requiresUserExtensionPropertyScope(candidate, sema: sema) && !requireInScope)
                       || reachableScopeCandidates.contains(candidate)
-                      || isExtensionPropertyPackageReachable(candidate, named: calleeName, ctx: ctx),
+                      || isExtensionPropertyPackageReachable(candidate, named: calleeName, ctx: ctx)
+                      || sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
                   let receiver = sema.symbols.extensionPropertyReceiverType(for: candidate),
                   extensionSyntheticFallbackReceiverMatches(
                       callSiteReceiver: receiverType,

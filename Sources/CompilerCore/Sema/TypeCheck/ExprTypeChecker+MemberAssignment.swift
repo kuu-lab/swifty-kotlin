@@ -89,6 +89,23 @@ extension ExprTypeChecker {
                 }
             }
         }
+        // The non-null member setter is inapplicable on a direct nullable
+        // receiver. Try a visible extension setter before typing the RHS as
+        // the member property type or reporting unsafe access.
+        if memberResult != nil, classNameOwnerNominal == nil, !isSafeCall,
+           sema.types.nullability(of: receiverType) == .nullable
+        {
+            let errorsBeforeResolution = sema.diagnostics.errorCount
+            let setter = driver.callChecker.resolveExtensionPropertySetter(
+                id: id, calleeName: name, range: range, receiverType: receiverType,
+                value: value, locals: &locals, ctx: ctx,
+                emitUnresolvedDiagnostics: false, requireInScope: true
+            )
+            if setter != nil || sema.diagnostics.errorCount != errorsBeforeResolution {
+                sema.bindings.bindExprType(id, type: sema.types.unitType)
+                return sema.types.unitType
+            }
+        }
         if let member = memberResult {
             let writeSymbol = member.writeSymbol ?? member.symbol
             let writeType = driver.helpers.memberPropertyWriteType(
