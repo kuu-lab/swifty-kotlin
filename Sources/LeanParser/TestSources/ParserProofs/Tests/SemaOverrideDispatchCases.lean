@@ -1,4 +1,5 @@
 import ParserProofs.SemaOverrideDispatch
+import ParserProofs.Runtime.SemaOverrideDispatchRuntime
 
 section
 namespace ParserProofs.Tests.ArgumentMapping
@@ -155,3 +156,76 @@ example : (plan 3 (.vtable 7) true).argumentPositions = [0, 1, 2] := rfl
 end ParserProofs.VirtualCallPlan.Tests
 
 end
+
+
+namespace ParserProofs.Tests.DiamondSpecificity
+
+open ParserProofs.DiamondOverride
+
+private def provider (implementation branch owner depth : Nat) (concrete overrides : Bool) :
+    InterfaceProvider := ⟨implementation, branch, owner, depth, concrete, overrides⟩
+
+private def ancestors : Std.HashMap Nat (Std.HashSet Nat) :=
+  ({} : Std.HashMap Nat (Std.HashSet Nat)).insert 2 (Std.HashSet.ofList [1])
+
+private def inherits (child parent : Nat) : Bool :=
+  child == 2 && parent == 1
+
+private def uncovered (_ : Nat) : Bool := false
+
+private def directDiamond : List InterfaceProvider :=
+  [provider 10 1 1 0 true false, provider 20 2 2 0 true true,
+   provider 10 2 1 1 true false]
+
+-- Override ancestry removes the ancestor even when directly listed.
+example : ParserProofs.DiamondOverride.decide inherits uncovered [] directDiamond = none := by decide
+-- Exercise the compiled hash-map path, without introducing a proof axiom.
+#guard decide (ParserProofs.Runtime.DiamondOverrideFFI.fastDecide ancestors uncovered [] directDiamond = none)
+
+private def unevenDiamond : List InterfaceProvider :=
+  [provider 10 1 3 1 true false, provider 20 2 4 0 true false]
+
+-- An unrelated default reached through a longer path still conflicts.
+#guard decide (ParserProofs.DiamondOverride.decide inherits uncovered [] unevenDiamond =
+    some (.interfaces [1, 2]))
+#guard decide (ParserProofs.Runtime.DiamondOverrideFFI.fastDecide ancestors uncovered [] unevenDiamond =
+    some (.interfaces [1, 2]))
+
+-- Multiple paths to a single implementation are not competing overrides.
+private def commonProvider : List InterfaceProvider :=
+  [provider 10 1 3 1 true false, provider 10 2 3 1 true false]
+#guard decide (ParserProofs.Runtime.DiamondOverrideFFI.fastDecide ancestors uncovered [] commonProvider = none)
+
+-- Keep an abstract/concrete conflict between unrelated interfaces.
+private def mixedProviders : List InterfaceProvider :=
+  [provider 10 1 3 0 false false, provider 20 2 4 0 true false]
+#guard decide (ParserProofs.Runtime.DiamondOverrideFFI.fastDecide ancestors uncovered [] mixedProviders =
+    some (.interfaces [1, 2]))
+
+
+-- Compare the indexed runtime path with the pure ancestry predicate over
+-- a small exhaustive set of provider subsets, including duplicate
+-- declarations, several overrides, covered interfaces and a superclass.
+private def subsets {α : Type} : List α → List (List α)
+  | [] => [[]]
+  | x :: xs => let rest := subsets xs; rest ++ rest.map (x :: ·)
+
+private def deeperAncestors : Std.HashMap Nat (Std.HashSet Nat) :=
+  ancestors.insert 3 (Std.HashSet.ofList [1, 2])
+
+private def possibleProviders : List InterfaceProvider :=
+  [provider 10 1 1 0 true false, provider 10 2 1 1 true false,
+   provider 20 2 2 0 true true, provider 21 2 2 0 false true,
+   provider 30 3 3 1 true true, provider 40 4 4 0 true false,
+   provider 41 4 4 0 false false]
+
+#guard ([{}, ancestors, deeperAncestors] : List (Std.HashMap Nat (Std.HashSet Nat))).all fun graph =>
+  (subsets possibleProviders).all fun providers =>
+    ([[], [1], [2, 3]] : List (List Nat)).all fun coveredOwners =>
+      ([[], [99]] : List (List Nat)).all fun superclass =>
+        let isCovered := fun owner => coveredOwners.contains owner
+        let inheritsOwner := fun child parent => (graph.getD child {}).contains parent
+        decide (ParserProofs.Runtime.DiamondOverrideFFI.fastDecide graph isCovered superclass providers =
+          ParserProofs.DiamondOverride.decide inheritsOwner isCovered superclass providers)
+
+end ParserProofs.Tests.DiamondSpecificity

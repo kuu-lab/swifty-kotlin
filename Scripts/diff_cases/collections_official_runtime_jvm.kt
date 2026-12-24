@@ -170,12 +170,32 @@ private fun caseDownToProgressionUsesJvmFactory() {
     check(actual.toString() == "[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]")
 }
 
+private fun typedLongProgressionStep(value: LongProgression, stride: Long): LongProgression =
+    value.step(step = stride)
+
+private fun typedIntProgressionStep(value: IntProgression): IntProgression = value step 3
+private fun typedCharProgressionStep(value: CharProgression): CharProgression = value.step(step = 2)
+
 private fun caseSteppedRangeAndProgressionExpressions() {
     observeCollectionOfficial(officialCollectionAppendResults, (1..10 step 2).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (1..10).step(3).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (10 downTo 1).step(3).toList())
     observeCollectionOfficial(officialCollectionAppendResults, (1L..6L step 2L).toList())
+    observeCollectionOfficial(officialCollectionAppendResults, typedLongProgressionStep(1L..10L, 4L).toList())
     observeCollectionOfficial(officialCollectionAppendResults, ('a'..'f' step 2).toList())
+    observeCollectionOfficial(officialCollectionAppendResults, typedIntProgressionStep(10 downTo 2).toList())
+    observeCollectionOfficial(officialCollectionAppendResults, typedCharProgressionStep('b'..'h').toList())
+}
+
+private fun reversedLongProgression(value: LongProgression): LongProgression = value.reversed()
+private fun reversedCharProgression(value: CharProgression): CharProgression = value.reversed()
+
+private fun caseReversedWideProgressions() {
+    println(reversedLongProgression(1L..7L step 2L).toList())
+    println(reversedLongProgression(Long.MAX_VALUE - 2L..Long.MAX_VALUE).toList())
+    println(reversedLongProgression(3L..2L).toList())
+    println(reversedCharProgression('a'..'h' step 3).toList())
+    println(reversedCharProgression('b'..'a').toList())
 }
 
 private fun caseMaterializedLongAndCharRangeExpressions() {
@@ -260,7 +280,127 @@ private fun caseListSliceIterableIndices() {
     }
 }
 
+@OptIn(ExperimentalStdlibApi::class)
+private fun earlyMapNullAwareJvmNull(values: Map<String, Int?>): Int {
+    values.getOrElseIfNull("missing") { return 7 }
+    return 8
+}
+@OptIn(ExperimentalStdlibApi::class)
+private fun earlyMapNullAwareJvmMissing(values: Map<String, Int?>): Int {
+    values.getOrElseIfMissing("missing") { return 9 }
+    return 10
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseMapNullAwareLookup24Jvm() {
+    val original: MutableMap<String, Int?> = mutableMapOf("null" to null, "present" to 5)
+    val read: Map<String, Int?> = original
+    var count = 0
+    println(read.getOrElseIfNull("null") { count++; 11 })
+    println(read.getOrElseIfNull("present") { count++; 12 })
+    println(read.getOrElseIfNull("missing") { count++; 13 })
+    println(read.getOrElseIfMissing("null") { count++; 14 })
+    println(read.getOrElseIfMissing("present") { count++; 15 })
+    println(read.getOrElseIfMissing("missing") { count++; 16 })
+    println(count)
+    println(original)
+    println(original.getOrPutIfMissing("null") { count++; 17 })
+    println(original.getOrPutIfMissing("present") { count++; 18 })
+    println(original.getOrPutIfMissing("missing") { count++; 19 })
+    println(original.getOrPutIfNull("null") { count++; 20 })
+    println(original.getOrPutIfNull("present") { count++; 21 })
+    println(original.getOrPutIfNull("other") { count++; 22 })
+    println(count)
+    println(original)
+    println(original.getOrPutIfMissing("explicit-null") { count++; null })
+    println(original.containsKey("explicit-null"))
+    println(original.getOrPutIfMissing("explicit-null") { count++; 23 })
+    println(original.getOrPutIfNull("explicit-null") { count++; 24 })
+    println(count)
+    println(earlyMapNullAwareJvmNull(emptyMap()))
+    println(earlyMapNullAwareJvmMissing(emptyMap()))
+    val bound: (String, () -> Int?) -> Int? = read::getOrElseIfMissing
+    println(bound("present") { count++; 25 })
+    println(bound("last") { count++; 26 })
+    println(count)
+}
+
+private fun caseM11MapEntryDestructuringIteration() {
+    val m = mapOf("b" to 2, "a" to 1)
+    for ((k, v) in m) print("$k$v ")
+    println()
+}
+
+private fun caseKuu2832IterableWithIndexDestructuring() {
+    for ((i, v) in listOf("a", "b").withIndex()) print("$i=$v ")
+    println()
+    val indexed = listOf("c", "d").withIndex()
+    for ((i, v) in indexed) print("$i=$v ")
+    println()
+}
+
+fun officialPredicateNonLocalReturnFromAny(): Int {
+    listOf(1, 2, 3).any { if (it == 2) return 20; false }
+    return -1
+}
+
+private fun caseIterablePredicatesMatchKotlinStdlib() {
+    val values = listOf(1, 2, 3)
+    val iterable: Iterable<Int> = values
+    val collection: Collection<Int> = values
+    val lazyIterable: Iterable<Int> = sequenceOf(1, 2, 3).asIterable()
+
+    println(values.any { it > 2 })
+    println(iterable.none { it > 5 })
+    println(collection.all { it > 0 })
+    println(lazyIterable.any { it == 2 })
+    println(values.any { it > 5 })
+    println(iterable.all { it < 3 })
+    println(collection.none { it == 2 })
+    println(emptyList<Int>().any { it > 0 })
+    println(emptyList<Int>().all { it > 0 })
+    println(emptyList<Int>().none { it > 0 })
+
+    println(values.any())
+    println(emptyList<Int>().any())
+    println(values.none())
+    println(emptyList<Int>().none())
+
+    var anyCalls = 0
+    println(values.any { anyCalls++; it == 2 })
+    println(anyCalls)
+    var allCalls = 0
+    println(values.all { allCalls++; it < 2 })
+    println(allCalls)
+    var noneCalls = 0
+    println(values.none { noneCalls++; it == 2 })
+    println(noneCalls)
+    println(officialPredicateNonLocalReturnFromAny())
+}
+
+private fun caseCollectionToByteArray() {
+    val input = mutableListOf<Byte>(-128, 127)
+    val collection: Collection<Byte> = input
+    val snapshot = collection.toByteArray()
+    input[0] = 0
+    println(snapshot[0])
+    println(snapshot[1])
+    println(snapshot.size)
+    val empty: Collection<Byte> = emptyList()
+    println(empty.toByteArray().size)
+}
+
 fun main() {
+    println("[collection_to_byte_array]")
+    caseCollectionToByteArray()
+    println("[iterable_predicates_match_kotlin_stdlib]")
+    caseIterablePredicatesMatchKotlinStdlib()
+    println("[map_null_aware_lookup_2_4]")
+    caseMapNullAwareLookup24Jvm()
+    println("[m11_map_entry_destructuring_iteration]")
+    caseM11MapEntryDestructuringIteration()
+    println("[kuu2832_iterable_with_index_destructuring]")
+    caseKuu2832IterableWithIndexDestructuring()
     println("[list_slice_iterable_indices]")
     caseListSliceIterableIndices()
     println("[iterableForEachIndexedPreservesOrderAndReturns]")
@@ -305,8 +445,10 @@ fun main() {
     officialCollectionAppendResults.clear()
     caseSteppedRangeAndProgressionExpressions()
     check(officialCollectionAppendResults == listOf(
-        "[1, 3, 5, 7, 9]", "[1, 4, 7, 10]", "[10, 7, 4, 1]", "[1, 3, 5]", "[a, c, e]"
+        "[1, 3, 5, 7, 9]", "[1, 4, 7, 10]", "[10, 7, 4, 1]", "[1, 3, 5]", "[1, 5, 9]", "[a, c, e]", "[10, 7, 4]", "[b, d, f, h]"
     ))
+    println("[reversedWideProgressions]")
+    caseReversedWideProgressions()
     println("[materializedLongAndCharRangeExpressions]")
     officialCollectionAppendResults.clear()
     caseMaterializedLongAndCharRangeExpressions()
