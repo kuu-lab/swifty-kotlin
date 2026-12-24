@@ -539,13 +539,23 @@ extension LeanParser {
 }
 
 package func encodeWasmCodeSectionWithLean(_ bodies: [[UInt8]?]) -> [UInt8]? {
-    let lengths: [UInt64] = bodies.map { body in
-        body.map { UInt64($0.count) } ?? UInt64.max
+    var lengths: [UInt64] = []
+    lengths.reserveCapacity(bodies.count)
+    var payloadCount = 0
+    for body in bodies {
+        lengths.append(body.map { UInt64($0.count) } ?? UInt64.max)
+        payloadCount += body?.count ?? 0
     }
-    let payload = bodies.lazy.compactMap { $0 }.flatMap { $0 }
+    // Copy the already contiguous body buffers once into the transport
+    // payload, rather than flattening them byte by byte through a lazy view.
+    var payload: [UInt8] = []
+    payload.reserveCapacity(payloadCount)
+    for body in bodies {
+        if let body { payload.append(contentsOf: body) }
+    }
     // Each ULEB128 uses at most ten bytes. Missing bodies also need two default bytes.
     return LeanParser.wasmCodeDataSection(
-        10, words: lengths, payload: Array(payload), framingCapacity: 10 + 12 * bodies.count
+        10, words: lengths, payload: payload, framingCapacity: 10 + 12 * bodies.count
     )
 }
 
