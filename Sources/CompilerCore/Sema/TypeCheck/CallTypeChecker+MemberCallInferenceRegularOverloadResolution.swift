@@ -107,7 +107,18 @@ extension CallTypeChecker {
             candidates: candidates, request: request, lookupReceiverType: lookupReceiverType,
             memberLookupType: memberLookupType, includesNominalListMembers: true
         )
-        if !hasSourceBackedCandidate, let fallbackType = tryCollectionMemberFallback(
+        let hasClosedBoundedExtension: Bool
+        if !isSuperCall,
+           let lookupType = boundedCollectionExtensionLookupType(request, receiverType: lookupReceiverType)
+        {
+            hasClosedBoundedExtension = candidates.contains {
+                isClosedBoundedCollectionExtension($0, receiverType: lookupType, request: request)
+            }
+        } else {
+            hasClosedBoundedExtension = false
+        }
+        if !hasSourceBackedCandidate, !hasClosedBoundedExtension,
+           let fallbackType = tryCollectionMemberFallback(
             request.id,
             calleeName: request.calleeName,
             isClassNameReceiver: isClassNameReceiver,
@@ -309,6 +320,7 @@ extension CallTypeChecker {
             originalExpectedTypeOverrides: argumentExpectedTypeOverrides,
             explicitTypeArgs: resolutionTypeArgs,
             implicitReceiverType: receiverTypeForResolution,
+            callRange: request.range,
             lambdaLiteralIndices: preparedArgs.lambdaLiteralIndices,
             ctx: request.ctx,
             locals: locals
@@ -443,6 +455,7 @@ extension CallTypeChecker {
                     originalExpectedTypeOverrides: extensionExpectedTypeOverrides,
                     explicitTypeArgs: request.explicitTypeArgs,
                     implicitReceiverType: callableReferenceFunctionType ?? receiverTypeForResolution,
+                    callRange: request.range,
                     lambdaLiteralIndices: extensionArgs.lambdaLiteralIndices,
                     ctx: request.ctx,
                     locals: locals

@@ -181,14 +181,14 @@ def conversion (hasType exactString stringBase nullable : Bool) : Conversion :=
   else if stringBase && nullable then .nullableString
   else .runtime
 
-theorem empty_template : plan ⟨#[]⟩ = #[.empty] := by native_decide
+theorem empty_template : plan ⟨#[]⟩ = #[.empty] := by decide +kernel
 
-theorem single_part_is_returned : plan ⟨#[1]⟩ = #[.interpolate 0, .useFirst] := by native_decide
+theorem single_part_is_returned : plan ⟨#[1]⟩ = #[.interpolate 0, .useFirst] := by decide +kernel
 
 theorem all_parts_are_lowered_before_left_associated_concatenation :
     plan ⟨#[0, 1, 1, 0]⟩ =
       #[.literal 0, .interpolate 1, .interpolate 2, .literal 3,
-        .useFirst, .concatenate 1, .concatenate 2, .concatenate 3] := by native_decide
+        .useFirst, .concatenate 1, .concatenate 2, .concatenate 3] := by decide +kernel
 
 theorem absent_type_and_exact_string_are_identity :
     conversion false false false false = .identity ∧ conversion true true true false = .identity :=
