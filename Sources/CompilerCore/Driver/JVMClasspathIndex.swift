@@ -751,6 +751,22 @@ final class JVMClasspathIndex {
         return false
     }
 
+    /// Kotlin metadata owns facade classification. Keep the historical
+    /// metadata-free Java utility shim only for a static class shape; an
+    /// ordinary Java class with a nominal instance contract is never a
+    /// Kotlin file facade merely because its name ends in Kt.
+    private func projectsFileFacade(_ info: JVMClassInfo) -> Bool {
+        if let isFacade = info.isKotlinFileFacade { return isFacade }
+        guard info.name.hasSuffix("Kt"), !info.isAnnotation, !info.isInterface else { return false }
+        let declared = hierarchyClasses[info.name] ?? info
+        guard declared.superclass == nil || declared.superclass == "java/lang/Object",
+              declared.interfaces.isEmpty,
+              !declared.fields.contains(where: { !$0.isStatic }),
+              !declared.methods.contains(where: { !$0.isStatic && (!$0.isConstructor || !$0.parameters.isEmpty) })
+        else { return false }
+        return true
+    }
+
     private func memberSourceName(for method: JVMForeignMethod) -> String {
         kotlinFunction(method)?.name ?? method.sourceName
     }
@@ -1784,7 +1800,7 @@ final class JVMClasspathIndex {
             }
             let metadata = kotlinMetadata(info)
             let typeAliases = metadata?.typeAliases ?? []
-            let isFileFacade = info.isKotlinFileFacade ?? (short.hasSuffix("Kt") && !info.isAnnotation)
+            let isFileFacade = projectsFileFacade(info)
             if info.flags & 0x4000 != 0 {
                 source += enumDeclaration(info, name: short)
             } else if isComposer {
@@ -2751,7 +2767,7 @@ final class JVMClasspathIndex {
             let short = parts.last!
             if !name.contains("$") {
                 lazyTopLevelByPackage[package, default: []].append((short, name))
-                if let info = classes[name], info.isKotlinFileFacade ?? (short.hasSuffix("Kt") && !info.isAnnotation) {
+                if let info = classes[name], projectsFileFacade(info) {
                     for method in info.methods where method.isStatic && isExposed(method) {
                         lazyTopLevelFunctionsByPackage[package, default: []].append((method.sourceName, name))
                     }

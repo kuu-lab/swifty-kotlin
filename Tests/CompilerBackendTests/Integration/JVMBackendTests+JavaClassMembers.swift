@@ -228,5 +228,52 @@ extension JVMBackendTests {
             #expect(run.stderr.isEmpty)
         }
     }
+
+    @Test
+    func javaKtNamedNominalClassRetainsItsInstanceContract() throws {
+        try withWorkspace { root in
+            try """
+            package interop;
+            public final class CounterKt {
+                public int value;
+                public CounterKt(int value) { this.value = value; }
+                public int increment() { return ++value; }
+                public static CounterKt create(int value) { return new CounterKt(value); }
+            }
+            """.write(to: root.appendingPathComponent("CounterKt.java"), atomically: true, encoding: .utf8)
+            try """
+            package interop;
+            public class LegacyKt {
+                public static String decorate(String input) { return "["+input+"]"; }
+            }
+            """.write(to: root.appendingPathComponent("LegacyKt.java"), atomically: true, encoding: .utf8)
+            try """
+            package genuine
+            fun metadataFunction(value: Int): String = "metadata:$value"
+            """.write(to: root.appendingPathComponent("Actual.kt"), atomically: true, encoding: .utf8)
+            let dependency = root.appendingPathComponent("deps")
+            let javac = try jvmTool("javac", ["--release", "8", "-d", dependency.path, "CounterKt.java", "LegacyKt.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+            let kotlinc = try jvmTool("kotlinc", ["Actual.kt", "-d", dependency.path], root: root)
+            try #require(kotlinc.exitCode == 0, "\(kotlinc.stderr)")
+            let runtime = try m11Runtime()
+            let source = """
+            import interop.CounterKt
+            import interop.LegacyKt
+            import genuine.metadataFunction
+            fun main() {
+                val counter = CounterKt(10)
+                println(counter.increment())
+                counter.value = 41
+                println(counter.increment())
+                val second = CounterKt.create(7)
+                println(second.increment())
+                println(LegacyKt.decorate("java"))
+                println(metadataFunction(13))
+            }
+            """
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [dependency.path, runtime], expected: "11\n42\n8\n[java]\nmetadata:13\n", expectEmptyStderr: true)
+        }
+    }
 }
 #endif
