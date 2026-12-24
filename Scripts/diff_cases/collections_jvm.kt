@@ -341,6 +341,38 @@ private fun primitiveIndexedFoldUnsignedReturn(values: ULongArray): String {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun firstPositiveArrayReduction(values: Array<Int>): Int {
+    values.reduce { acc, value -> if (value > 0) return value; acc }
+    return -1
+}
+
+private fun caseArrayForwardReductions() {
+    val values: Array<out String?> = arrayOf("a", null, "c")
+    val trace = mutableListOf<String?>()
+    println(values.reduce(operation = { acc, value -> trace.add(value); "($acc:$value)" }))
+    println(trace)
+    val indexedTrace = mutableListOf<String>()
+    println(values.reduceIndexed { index, acc, value -> indexedTrace.add("$index:$value"); "$acc:$index:$value" })
+    println(indexedTrace)
+    println(emptyArray<String>().reduceOrNull { _, _ -> error("unexpected") })
+    println(emptyArray<String>().reduceIndexedOrNull { _, _, _ -> error("unexpected") })
+    println(arrayOf<String?>(null).reduceOrNull { _, _ -> error("unexpected") })
+    println(arrayOf("one").reduceIndexedOrNull { _, _, _ -> error("unexpected") })
+    println(arrayOf("one").reduce { _, _ -> error("unexpected") })
+    println(arrayOf("one").reduceIndexed { _, _, _ -> error("unexpected") })
+    try { emptyArray<String>().reduce { acc, _ -> acc } }
+    catch (e: UnsupportedOperationException) { println(e.message) }
+    try { emptyArray<String>().reduceIndexed { _, acc, _ -> acc } }
+    catch (e: UnsupportedOperationException) { println(e.message) }
+    val mutable = arrayOf(1, 2, 3)
+    println(mutable.reduceIndexedOrNull { index, acc, value -> if (index == 1) mutable[2] = 9; acc + value })
+    println(mutable.toList())
+    val broad: Any? = arrayOf(1, 2).reduceOrNull<Any, Int> { acc, value -> "$acc:$value" }
+    println(broad)
+    println(values.reduceIndexedOrNull { index, acc, _ -> if (index == 2) null else acc })
+    println(firstPositiveArrayReduction(arrayOf(-1, 4, 8)))
+}
+
 private fun casePrimitiveArrayIndexedFold() {
     println(byteArrayOf(-128, 127).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
     println(shortArrayOf(-32768, 32767).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
@@ -3066,6 +3098,8 @@ fun main() {
     case_list_associate_by()
     println("[list_associate_with]")
     case_list_associate_with()
+    println("[array_forward_reductions]")
+    caseArrayForwardReductions()
     println("[primitive_array_indexed_fold]")
     casePrimitiveArrayIndexedFold()
     println("[primitive_array_last_index]")

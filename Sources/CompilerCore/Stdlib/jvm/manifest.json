@@ -21,6 +21,7 @@
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
+    "kotlin/collections/ArrayForwardReductions.kt",
     "kotlin/sequences/SequenceReductions.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
@@ -1184,6 +1185,14 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
       "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/ArrayForwardReductions.kt",
+      "virtualPath": "<kswiftk-jvm>/array-forward-reductions-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
