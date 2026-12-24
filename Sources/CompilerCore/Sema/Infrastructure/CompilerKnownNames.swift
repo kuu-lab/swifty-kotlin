@@ -1569,7 +1569,6 @@ package struct KnownCompilerNames {
         mapMembers = Set([
             "iterator",
             "filter",
-            "toList",
             "getOrElse",
             "containsKey",
             "getValue",
