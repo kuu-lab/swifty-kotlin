@@ -2427,10 +2427,10 @@ enum WasmRuntimeHelpers {
             extraLocals = 7
             emitStringRepeatBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_trim":
-            extraLocals = 4
+            extraLocals = 7
             emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_trim_start", "__kk_wasm_string_trim_end":
-            extraLocals = 4
+            extraLocals = 7
             emitStringTrimBody(&code, ctx: ctx, argumentCount: argumentCount,
                                trimStart: name.hasSuffix("_start"),
                                trimEnd: name.hasSuffix("_end"))
@@ -2514,12 +2514,12 @@ enum WasmRuntimeHelpers {
                                      upper: !name.contains("lowercase"))
         case "__kk_wasm_string_is_empty", "__kk_wasm_string_is_not_empty":
             extraLocals = 3
-            emitStringIsEmptyOrBlankBody(&code, blank: false,
+            emitStringIsEmptyOrBlankBody(&code, ctx: ctx, blank: false,
                                          negate: name.hasSuffix("not_empty"),
                                          argumentCount: argumentCount)
         case "__kk_wasm_string_is_blank", "__kk_wasm_string_is_not_blank":
-            extraLocals = 3
-            emitStringIsEmptyOrBlankBody(&code, blank: true,
+            extraLocals = 5
+            emitStringIsEmptyOrBlankBody(&code, ctx: ctx, blank: true,
                                          negate: name.hasSuffix("not_blank"),
                                          argumentCount: argumentCount)
         case "__kk_wasm_string_reversed":
