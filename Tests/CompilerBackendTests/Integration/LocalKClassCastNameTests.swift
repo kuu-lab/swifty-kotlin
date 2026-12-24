@@ -1,6 +1,7 @@
 import Testing
 
-extension BundledStdlibExecutionTests {
+@Suite
+struct LocalKClassCastNameTests {
     @Test
     func localKClassCastNamesAcrossFiles() throws {
         let entry = #"""

@@ -126,4 +126,28 @@ struct ImplicitExtensionImportTierTests {
         }
     }
 
+    @Test
+    func ambiguousImplicitExtensionRetryDoesNotFallThroughToPackage() throws {
+        _ = try semaContext(from: [
+            """
+            package first
+            import witness.Box
+            fun Box.choose(marker: String = "first"): String = marker
+            """,
+            """
+            package second
+            import witness.Box
+            fun Box.choose(marker: String = "second"): String = marker
+            """,
+            """
+            package witness
+            import first.choose
+            import second.choose
+            class Box { fun choose(required: Int): String = "member" }
+            private fun Box.choose(): String = "package"
+            fun Box.retry(): String = choose()
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+    }
+
 }
