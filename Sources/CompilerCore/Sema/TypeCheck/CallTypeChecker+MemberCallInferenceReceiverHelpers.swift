@@ -362,92 +362,6 @@ extension CallTypeChecker {
         return argumentCount < fixedCount
     }
 
-    func preferListUnzipCandidates(
-        _ candidates: [SymbolID],
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        guard let listSymbol = sema.symbols.lookupNominal(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("List"),
-        ]),
-        let iterableSymbol = sema.symbols.lookupNominal(fqName: [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Iterable"),
-        ]),
-        let receiverNominal = driver.helpers.nominalSymbol(
-            of: sema.types.makeNonNullable(receiverType),
-            types: sema.types
-        ),
-        sema.types.isNominalSubtypeSymbol(receiverNominal, of: listSymbol),
-        candidates.contains(where: { candidate in
-            guard sema.symbols.isSourceBackedSymbol(candidate),
-                  let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let candidateNominal = driver.helpers.nominalSymbol(
-                      of: sema.types.makeNonNullable(receiver),
-                      types: sema.types
-                  )
-            else {
-                return false
-            }
-            return candidateNominal == listSymbol
-        })
-        else {
-            return candidates
-        }
-
-        return candidates.filter { candidate in
-            guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let candidateNominal = driver.helpers.nominalSymbol(
-                      of: sema.types.makeNonNullable(receiver),
-                      types: sema.types
-                  )
-            else {
-                return true
-            }
-            return candidateNominal != iterableSymbol
-        }
-    }
-
-    func preferListTakeCandidates(
-        _ candidates: [SymbolID],
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        let listFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("List"),
-        ]
-        guard let listSymbol = sema.symbols.lookupNominal(fqName: listFQName),
-              let receiverNominal = driver.helpers.nominalSymbol(
-                  of: sema.types.makeNonNullable(receiverType),
-                  types: sema.types
-              ),
-              sema.types.isNominalSubtypeSymbol(receiverNominal, of: listSymbol)
-        else {
-            return candidates
-        }
-
-        let listTakeCandidates = candidates.filter { candidate in
-            guard sema.symbols.isSourceBackedSymbol(candidate),
-                  let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  let candidateNominal = driver.helpers.nominalSymbol(
-                      of: sema.types.makeNonNullable(receiver),
-                      types: sema.types
-                  )
-            else {
-                return false
-            }
-            return candidateNominal == listSymbol
-        }
-        return listTakeCandidates.isEmpty ? candidates : listTakeCandidates
-    }
-
     func collectDispatchReceiverMemberExtensionCandidates(
         named calleeName: InternedString,
         extensionReceiverType: TypeID,
@@ -793,12 +707,11 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.take, knownNames.buffer, knownNames.debounce, knownNames.flowOn:
+        case knownNames.buffer:
             guard args.count == 1 else {
                 return nil
             }
-            let expectedArgType: TypeID = calleeName == knownNames.flowOn ? sema.types.anyType : sema.types.intType
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedArgType)
+            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
             sema.bindings.markFlowExpr(id)
             sema.bindings.bindFlowElementType(receiverElementType, forExpr: id)
             let flowType = driver.helpers.makeFlowType(

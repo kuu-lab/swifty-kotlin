@@ -6,6 +6,7 @@ import java.util.NoSuchElementException as JavaNoSuchElementException
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
+import java.util.Arrays
 import java.util.Collections
 import java.util.Comparator
 import java.util.Optional
@@ -178,6 +179,96 @@ private fun caseJavaStreamOptionalBounds() {
     println(Optional.ofNullable<String>(null).isEmpty())
 }
 
+private fun <T> arraySliceStream(values: Array<out T>, start: Int, end: Int): Stream<T> =
+    Arrays.stream(values, start, end)
+
+private fun <T> materializeStream(stream: Stream<T>): Array<Any?> = stream.toArray()
+
+private fun caseJavaGenericStreamArrayMaterialization() {
+    val values = arrayOf<String?>("before", null, "inside", "after")
+    val selected = arraySliceStream(values, 1, 3)
+    println(materializeStream(selected).joinToString())
+    try {
+        selected.count()
+        println("second: missed")
+    } catch (e: IllegalStateException) {
+        println("second: rejected")
+    }
+    println(materializeStream(arraySliceStream(values, 2, 2)).size)
+    try {
+        arraySliceStream(values, -1, 2)
+        println("bounds: missed")
+    } catch (e: IndexOutOfBoundsException) {
+        println("bounds: rejected")
+    }
+    val boxed: Array<Any?> = materializeStream(Stream.of<Any?>(Long.MIN_VALUE, 17, null, "tail"))
+    println(boxed.joinToString())
+    println(boxed[0] is Long)
+    println(boxed[1] is Int)
+    println(boxed[2] == null)
+    println(materializeStream(Stream.empty<String>()).size)
+}
+
+open class JavaClassBase {
+    fun inheritedVisible(): String = "base"
+    private fun inheritedHidden(): String = "hidden"
+}
+
+class JavaClassDerived : JavaClassBase() {
+    fun declaredVisible(): String = "derived"
+    private fun declaredHidden(): String = "hidden"
+}
+
+class JavaClassUnrelated
+
+private fun hasJavaClassMethod(methods: Array<java.lang.reflect.Method>, name: String): Boolean {
+    for (method in methods) {
+        if (method.getName() == name) return true
+    }
+    return false
+}
+
+private fun caseJavaClassAssignabilityAndInheritedMethods() {
+    println(JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java))
+    println(JavaClassDerived::class.java.isAssignableFrom(JavaClassDerived::class.java))
+    println(JavaClassBase::class.java.isAssignableFrom(JavaClassUnrelated::class.java))
+    println(Any::class.java.isAssignableFrom(JavaClassDerived::class.java))
+
+    val methods = JavaClassDerived::class.java.getMethods()
+    println(hasJavaClassMethod(methods, "declaredVisible"))
+    println(hasJavaClassMethod(methods, "inheritedVisible"))
+    println(!hasJavaClassMethod(methods, "declaredHidden"))
+    println(!hasJavaClassMethod(methods, "inheritedHidden"))
+
+    println("x".javaClass.isInstance("y"))
+    println("x".javaClass.simpleName)
+    println("x".javaClass.getSimpleName())
+}
+
+private class JavaClassAssignabilityShadow {
+    fun isAssignableFrom(other: JavaClassAssignabilityShadow): Int = if (other === this) 7 else 9
+}
+private fun typedJavaClassAssignable(base: java.lang.Class<*>, derived: java.lang.Class<*>): kotlin.Boolean = base.isAssignableFrom(derived)
+private fun nullableJavaClassAssignable(base: java.lang.Class<*>?, derived: java.lang.Class<*>): kotlin.Boolean? = base?.isAssignableFrom(derived)
+private fun caseJavaClassAssignabilityBooleanType() {
+    val a: kotlin.Boolean = JavaClassBase::class.java.isAssignableFrom(JavaClassDerived::class.java)
+    val b: kotlin.Boolean = JavaClassDerived::class.java.isAssignableFrom(JavaClassBase::class.java)
+    println(a)
+    println(b)
+    println(typedJavaClassAssignable(JavaClassBase::class.java, JavaClassDerived::class.java))
+    println(typedJavaClassAssignable(JavaClassBase::class.java, JavaClassUnrelated::class.java))
+    println(!b && a)
+    println(if (a) "yes" else "no")
+    println(nullableJavaClassAssignable(null, JavaClassBase::class.java))
+    println(nullableJavaClassAssignable(JavaClassBase::class.java, JavaClassDerived::class.java))
+    val boxed: Any = a
+    println(boxed)
+    val shadow = JavaClassAssignabilityShadow()
+    println(shadow.isAssignableFrom(shadow))
+    println(shadow.isAssignableFrom(JavaClassAssignabilityShadow()))
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -295,6 +386,28 @@ private fun caseJvmClassMappingIssue2391() {
     println(ClassMappingProbebox())
 }
 
+private fun caseMessageDigestIsEqualComparisonContract() {
+    val digest = java.security.MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())
+    val copy = digest.copyOf()
+    val differentFirst = digest.copyOf()
+    differentFirst[0] = (differentFirst[0] + 1).toByte()
+    val differentLast = digest.copyOf()
+    differentLast[15] = (differentLast[15] + 1).toByte()
+    val shorter = digest.copyOfRange(0, 15)
+    val longer = digest + byteArrayOf(0)
+
+    println(java.security.MessageDigest.isEqual(digest, copy))
+    println(java.security.MessageDigest.isEqual(digest, digest))
+    println(java.security.MessageDigest.isEqual(digest, differentFirst))
+    println(java.security.MessageDigest.isEqual(digest, differentLast))
+    println(java.security.MessageDigest.isEqual(digest, shorter))
+    println(java.security.MessageDigest.isEqual(digest, longer))
+    println(java.security.MessageDigest.isEqual(null, null))
+    println(java.security.MessageDigest.isEqual(digest, null))
+    println(java.security.MessageDigest.isEqual(null, digest))
+    println(java.security.MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
+}
+
 fun main() {
     println("[jvm_class_mapping]")
     caseJvmClassMappingIssue2062()
@@ -324,12 +437,20 @@ fun main() {
     println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
     println("[java_stream_optional_bounds]")
     caseJavaStreamOptionalBounds()
+    println("[java_generic_stream_array_materialization]")
+    caseJavaGenericStreamArrayMaterialization()
+    println("[java_class_assignability_and_inherited_methods]")
+    caseJavaClassAssignabilityAndInheritedMethods()
+    println("[java_class_assignability_boolean_type]")
+    caseJavaClassAssignabilityBooleanType()
     println("[collection_copy_constructor_delegation]")
     caseCollectionCopyConstructorDelegation()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
     println("[artifact_java_array_deque]")
     caseArtifactJavaArrayDeque()
+    println("[message_digest_is_equal]")
+    caseMessageDigestIsEqualComparisonContract()
 }
 
 private fun caseJavaUtilRandomMembers() {

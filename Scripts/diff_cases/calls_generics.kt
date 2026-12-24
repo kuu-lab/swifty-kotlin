@@ -1,3 +1,5 @@
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.Int.Companion.MAX_VALUE
 import kotlin.Long.Companion.MIN_VALUE as longMin
 import kotlin.time.Duration
@@ -1438,6 +1440,151 @@ private fun readEarlierDefault(a: Int, b: Int = a + 1): Int = a + b
 
 private fun caseDefaultValueReferencesEarlierParameter() = readEarlierDefault(10)
 
+// KUU-3893: a non-reified generic result crosses the call boundary in erased
+// form, and Kotlin/JVM claims it (checkcast) only where the substituted type
+// is actually required — raw consumers like `!=`/`==`/`===`, `is`/`as`,
+// `!!`, `throw`, string templates, and discarded statements never claim,
+// while `when` subjects and declared-typed destinations still do.
+private interface ErasedClaimProbeI1
+private interface ErasedClaimProbeI2
+private open class ErasedClaimProbeC {
+    override fun toString(): String = "C"
+}
+private class ErasedClaimProbeCI1I2 : ErasedClaimProbeC(), ErasedClaimProbeI1, ErasedClaimProbeI2 {
+    override fun toString(): String = "CI1I2"
+}
+private class ErasedClaimProbeOtherCI1I2 : ErasedClaimProbeC(), ErasedClaimProbeI1, ErasedClaimProbeI2
+
+private fun <R : ErasedClaimProbeC> Any?.ErasedClaimProbeuncheckedCast(): R where R : ErasedClaimProbeI1, R : ErasedClaimProbeI2 = this as R
+private fun <R : ErasedClaimProbeC> Any?.ErasedClaimProbeuncheckedSafeCast(): R? where R : ErasedClaimProbeI1, R : ErasedClaimProbeI2 = this as? R
+private fun <T : Throwable> Any?.ErasedClaimProbeuncheckedCastThrowable(): T = this as T
+private fun ErasedClaimProbetakeAny(x: Any?): Boolean = x is ErasedClaimProbeCI1I2
+private fun <T : ErasedClaimProbeC?> ErasedClaimProbetakeTyped(x: T): Boolean = x is ErasedClaimProbeCI1I2
+
+private fun caseErasedGenericClaimConsumers() {
+    // An erased result consumed at Any? survives uncast (heap pollution).
+    val raw: Any? = ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>()
+    // Equality and identity consume the raw erased value.
+    println("ne:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() != null}")
+    println("eq-null:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() == null}")
+    println("id-eq-self:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() === (ErasedClaimProbeCI1I2() as ErasedClaimProbeC)}")
+    println("id-ne-null:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() !== null}")
+    println("eq-other:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() == ErasedClaimProbeOtherCI1I2()}")
+    // `is` checks the runtime class on the raw value; a same-nominal
+    // claim-type check folds to a null check, supertype targets keep a real
+    // instanceof, and nullable targets keep `x == null || x instanceof T`.
+    println("is-claimed:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() is ErasedClaimProbeOtherCI1I2}")
+    println("is-ci:${raw is ErasedClaimProbeCI1I2}")
+    println("is-c:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() is ErasedClaimProbeC}")
+    println("is-i1:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() is ErasedClaimProbeI1}")
+    println("not-is-claimed:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() !is ErasedClaimProbeOtherCI1I2}")
+    println("is-claimed-nullable:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() is ErasedClaimProbeOtherCI1I2?}")
+    println("is-c-nullable:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() is ErasedClaimProbeC?}")
+    println("null-is-nullable:${(null as Any?).ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() is ErasedClaimProbeOtherCI1I2?}")
+    // `as`/`as?` run their own cast against the claim type.
+    println(try { ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() as ErasedClaimProbeOtherCI1I2; "as-ok" } catch (e: ClassCastException) { "as:CCE" })
+    println("safe-as-claimed:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() as? ErasedClaimProbeOtherCI1I2 == null}")
+    println("safe-as-c:${(ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>() as? ErasedClaimProbeC) != null}")
+    // `!!` asserts null only, then the member call dispatches the raw value.
+    println("bang:${(ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>())!!.toString()}")
+    // String templates append the raw value.
+    println("template:${ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>()}")
+    // `throw` consumes the erased value directly.
+    println(try { throw (RuntimeException().ErasedClaimProbeuncheckedCastThrowable<AssertionError>()) } catch (e: ClassCastException) { "claim-cce" } catch (e: RuntimeException) { "thrown-re" } catch (e: AssertionError) { "thrown-ae" })
+    // A `when` subject still claims into its synthetic typed local.
+    println(try { when (ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>()) { is ErasedClaimProbeC -> "when-c"; else -> "when-else" } } catch (e: ClassCastException) { "when:CCE" })
+    // Declared-type and erased-parameter consumers still claim.
+    println(try { val t: ErasedClaimProbeOtherCI1I2? = ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>(); "typed-ok" } catch (e: ClassCastException) { "typed:CCE" })
+    println("typed-arg:${ErasedClaimProbetakeTyped<ErasedClaimProbeOtherCI1I2?>(ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>())}")
+    println("any-arg:${ErasedClaimProbetakeAny(ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedSafeCast<ErasedClaimProbeOtherCI1I2>())}")
+    println("raw-is-ci:${raw is ErasedClaimProbeCI1I2}")
+    println("raw-ne:${raw != null}")
+    // Discarded statements do not claim.
+    ErasedClaimProbeCI1I2().ErasedClaimProbeuncheckedCast<ErasedClaimProbeOtherCI1I2>()
+    println("stmt-ok")
+}
+
+// KUU-4594: a `List<Int>` heap-polluted into `List<String>` through an
+// unchecked generic cast must throw ClassCastException when an element is read
+// through a typed member call (`[0]` / `get`) or claimed by the for-loop
+// iterator as String — not silently print `null`. Valid generic reads and
+// primitive-element iteration must keep working.
+private fun caseErasedGenericMemberResultClaim() {
+    val li: Any = listOf(1, 2, 3)
+    @Suppress("UNCHECKED_CAST")
+    val unchecked = li as List<String>
+
+    println("size:${unchecked.size}")
+    println("index:" + try { val s: String = unchecked[0]; "ok:$s" } catch (e: ClassCastException) { "CCE" })
+    println("get:" + try { val s: String = unchecked.get(0); "ok:$s" } catch (e: ClassCastException) { "CCE" })
+    println("iter:" + try { var acc = ""; for (s in unchecked) { acc += s }; "ok:$acc" } catch (e: ClassCastException) { "CCE" })
+
+    // Valid String lists keep working through the same paths.
+    val ok: Any = listOf("a", "b")
+    @Suppress("UNCHECKED_CAST")
+    val checked = ok as List<String>
+    println("valid-index:${checked[0]}")
+    println("valid-get:${checked.get(1)}")
+    println("valid-iter:" + try { var acc = ""; for (s in checked) { acc += s }; "ok:$acc" } catch (e: ClassCastException) { "CCE" })
+
+    // Primitive element iteration is unaffected by the reference-type claim.
+    var sum = 0
+    for (i in listOf(1, 2, 3)) { sum += i }
+    println("int-sum:$sum")
+}
+
+private fun caseErasedGenericDiscardedStatementResult() {
+    val m = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    m.putIfAbsent("a", 1)
+    m.putIfAbsent("a", 2)
+    m.replace("a", 9)
+    m.putIfAbsent("b", 3)
+    println(m["a"])
+    println(m["b"])
+    val kept = m.putIfAbsent("a", 7)
+    println(kept)
+    for (i in 1..2) {
+        m.putIfAbsent("c", i)
+    }
+    println(m["c"])
+}
+
+private fun <C : R, R> C.nonInlineDependentReturn(keep: Boolean, fallback: () -> R): R =
+    if (keep) this else fallback()
+
+private inline fun <C : R, R> C.inlineDependentReturn(keep: Boolean, fallback: () -> R): R =
+    if (keep) this else fallback()
+
+private fun <T> unknownDependentReturn(value: T): Any? =
+    value.inlineDependentReturn(false) { null }
+
+private class DependentReturnProducer<out T>(val value: T)
+
+private fun caseInlineDependentReturnCarrier() {
+    val text = "kept"
+    val sequence: CharSequence = "sequence"
+    val regular: Any = text.nonInlineDependentReturn(true) { 41 }
+    val spliced: Any = text.inlineDependentReturn(true) { 42 }
+    val splicedSequence: Any = sequence.inlineDependentReturn(true) { 43 }
+    val fallback: Any = text.inlineDependentReturn(false) { 44 }
+    val nullable: Any? = text.inlineDependentReturn(true) { null }
+    val missing: Any? = text.inlineDependentReturn(false) { null }
+    val control: Any = "control"
+    val covariant: DependentReturnProducer<Any> =
+        DependentReturnProducer(text.inlineDependentReturn(true) { 45 })
+    println(regular is String)
+    println(spliced is String)
+    println(splicedSequence is String)
+    println(fallback)
+    println(nullable is String)
+    println(missing == null)
+    println(control is String)
+    println(covariant.value is String)
+    println(unknownDependentReturn("unknown") == null)
+    val primitive: Any = 7.inlineDependentReturn<Int, Any>(true) { "fallback" }
+    println(primitive)
+}
+
 private fun caseDirectImportsCallSingletonExtensionGetters() {
     println(MAX_VALUE)
     println(longMin)
@@ -1461,7 +1608,138 @@ private fun caseDirectImportsKeepSingletonReceiverInOtherReceiverScopes() {
     println(MAX_VALUE)
 }
 
+// KUU-2148: ordinary recursive callbacks need emitted native bodies.
+fun process(value: Int, handler: (Int) -> Int): Int {
+    return if (value == 0) handler(value) else process(value - 1, handler)
+}
+
+fun Int.processExtension(handler: (Int) -> Int): Int {
+    return if (this == 0) handler(this) else (this - 1).processExtension(handler)
+}
+
+fun even(value: Int, handler: (Int) -> Int): Int {
+    return if (value == 0) handler(value) else odd(value - 1, handler)
+}
+
+fun odd(value: Int, handler: (Int) -> Int): Int {
+    return if (value == 0) handler(value + 1) else even(value - 1, handler)
+}
+
+fun defaultProcess(value: Int, handler: (Int) -> Int = { it + 3 }): Int {
+    return if (value == 0) handler(value) else defaultProcess(value - 1, handler)
+}
+
+fun wrappedProcess(value: Int, handler: (Int) -> Int): Int {
+    return if (value == 0) handler(value) else inlineStep(value - 1, handler)
+}
+inline fun inlineStep(value: Int, noinline handler: (Int) -> Int): Int = wrappedProcess(value, handler)
+
+fun plain(value: Int, handler: (Int) -> Int): Int = handler(value)
+inline fun explicitInline(value: Int, handler: (Int) -> Int): Int = handler(value)
+
+private fun caseMigratedNoninlineRecursiveCallback() {
+    println(process(5) { it + 7 })
+    val offset = 11
+    val captured: (Int) -> Int = { it + offset }
+    println(process(value = 4, handler = captured))
+    println(3.processExtension(captured))
+    println(even(4, captured))
+    println(even(3, captured))
+    println(defaultProcess(4))
+    println(wrappedProcess(4, captured))
+    val reference = ::process
+    println(reference(3, captured))
+    println(plain(2, captured))
+    println(explicitInline(3, captured))
+    try {
+        process(3) { throw IllegalArgumentException("callback") }
+    } catch (e: IllegalArgumentException) {
+        println("caught")
+    }
+}
+
+// KUU-3786: an unchecked cast into a generic superclass erases the type
+// argument, so a `T`-bounded member used inside the callee can receive an
+// object that violates the bound. Kotlin/JVM inserts `checkcast` on the
+// member's declaring type for the erased receiver, producing a catchable
+// ClassCastException — without it the native vtable/itable lookup indexed
+// a foreign layout and trapped (`Virtual dispatch failed`).
+// Mirrors kotlin/testData/codegen/box/casts/uncheckedCast8.kt.
+interface I1
+interface I2 { val z: Int }
+interface I3 { var w: Int }
+open class Bound { open fun member(): Int = 7 }
+open class MigratedCheckcastBase<T : I1> { open fun call(x: T): I1 = x }
+open class Contra<in T : I1> { open fun call(x: T): I1 = x }
+open class NullableBase<T : I1> { open fun call(x: T?): I1? = x }
+
+class IfaceGet<T> : MigratedCheckcastBase<T>() where T : I1, T : I2 {
+    override fun call(x: T): I1 { println(x.z); return x }
+}
+class IfaceSet<T> : MigratedCheckcastBase<T>() where T : I1, T : I3 {
+    override fun call(x: T): I1 { x.w = 9; println(x.w); return x }
+}
+class ClassBound<T> : MigratedCheckcastBase<T>() where T : I1, T : Bound {
+    override fun call(x: T): I1 { println(x.member()); return x }
+}
+class ContraBound<in T> : Contra<T>() where T : I1, T : I2 {
+    override fun call(x: T): I1 { println(x.z); return x }
+}
+class SafeBound<T> : NullableBase<T>() where T : I1, T : I2 {
+    override fun call(x: T?): I1? { println(x?.z); return x }
+}
+
+class Wrong : I1
+class GetD : I1, I2 { override val z = 42 }
+class SetD : I1, I3 { override var w = 5 }
+class ClassD : I1, Bound()
+
+private fun caseMigratedGenericBoundCheckcast() {
+    println(try { (IfaceGet<GetD>() as MigratedCheckcastBase<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "iface-get OK" })
+    println(try { (IfaceSet<SetD>() as MigratedCheckcastBase<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "iface-set OK" })
+    println(try { (ClassBound<ClassD>() as MigratedCheckcastBase<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "class-bound OK" })
+    println(try { (ContraBound<GetD>() as Contra<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "contra-bound OK" })
+    println(try { (SafeBound<GetD>() as NullableBase<Wrong>).call(Wrong()); "FAIL" }
+        catch (e: ClassCastException) { "safe-bound OK" })
+    // Valid receivers still dispatch through the same erased boundary.
+    (IfaceGet<GetD>() as MigratedCheckcastBase<GetD>).call(GetD())
+    (ClassBound<ClassD>() as MigratedCheckcastBase<ClassD>).call(ClassD())
+    (IfaceSet<SetD>() as MigratedCheckcastBase<SetD>).call(SetD())
+}
+
+fun <T : List<String>> dynamicIndexOf(list: T, target: String): Int = list.indexOf(target)
+fun <T : List<String>> dynamicLastIndexOf(list: T, target: String): Int = list.lastIndexOf(target)
+
+private fun caseMigratedPrelinkedDefaults() {
+    val items = listOf("a", "b", "a")
+    println(dynamicIndexOf(items, "a"))
+    println(dynamicLastIndexOf(items, "a"))
+    val ctx = EmptyCoroutineContext
+    println(ctx[ContinuationInterceptor] == null)
+    println(ctx.minusKey(ContinuationInterceptor) === EmptyCoroutineContext)
+}
+
 fun main() {
+    println("[migrated_generic_bound_checkcast]")
+    caseMigratedGenericBoundCheckcast()
+    println("[migrated_prelinked_defaults]")
+    caseMigratedPrelinkedDefaults()
+
+    println("[migrated_noninline_recursive_callback]")
+    caseMigratedNoninlineRecursiveCallback()
+
+    println("[inline_dependent_return_carrier]")
+    caseInlineDependentReturnCarrier()
+    println("[erased_generic_claim_consumers]")
+    caseErasedGenericClaimConsumers()
+    println("[erased_generic_member_result_claim]")
+    caseErasedGenericMemberResultClaim()
+    println("[erased_generic_discarded_statement_result]")
+    caseErasedGenericDiscardedStatementResult()
     println("[bundled_nullable_unit]")
     caseBundledNullableUnitValues()
     println("[DirectImportsCallSingletonExtensionGetters]")

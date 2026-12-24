@@ -68,6 +68,56 @@ extension CallTypeChecker {
             return nil
         }
 
+        // Concrete range windows and step calls have real declarations. Let
+        // regular resolution own applicability instead of inventing a result.
+        // Keep the step property and the separate collection transform path.
+        if calleeName == knownNames.chunked || calleeName == knownNames.windowed
+            || (calleeName == knownNames.step && args.count == 1),
+           !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
+           ctx.builderInference == nil,
+           let receiverType,
+           let lookupType = sourceLevelRangeMemberLookupType(
+               receiverExpr: receiverID, receiverType: receiverType,
+               sema: sema, interner: interner, allowSyntacticRangeExpression: true
+           )
+        {
+            // Reuse the regular candidates without adding builder constraints
+            // during this early probe. The resolver still owns applicability.
+            let candidates = collectRangeSourceExtensionCandidates(
+                named: calleeName, receiverType: lookupType, sema: sema, interner: interner
+            ) + collectExtensionCallCandidates(
+                named: calleeName, memberLookupType: lookupType,
+                isSuperCall: false, supertypeSymbols: [], ctx: ctx, locals: locals,
+                sema: sema, interner: interner
+            )
+            let (visible, _) = ctx.filterByVisibility(candidates)
+            if visible.contains(where: { candidate in
+                sema.symbols.isSourceBackedSymbol(candidate)
+                    && !sema.symbols.isSyntheticStubSymbol(candidate)
+                    && !ctx.isImportedSymbolShadowedBySource(candidate)
+                    && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+            }) {
+                return nil
+            }
+        }
+
+        if calleeName == knownNames.take || calleeName == knownNames.drop,
+           eligibility.sourceLookup, let rangeKind = typedReceiver
+        {
+            let candidates = sourceRangeHOFCandidates(
+                calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
+                ctx: ctx, sema: sema, interner: interner
+            )
+            if !candidates.isEmpty {
+                // Don't fall back to a fabricated collection result when a declared
+                // overload requires ordinary applicability or ambiguity diagnostics.
+                return bindDeclaredRangeCountCall(
+                    id, calleeName: calleeName, receiverID: receiverID, receiverType: receiverType, args: args,
+                    safeCall: safeCall, candidates: candidates, ctx: ctx, locals: &locals
+                )
+            }
+        }
+
         if let sourceType = bindSourceRangeHOFCall(
             id,
             calleeName: calleeName,
@@ -80,15 +130,6 @@ extension CallTypeChecker {
             return sourceType
         }
 
-        if sema.bindings.isFloatingPointRangeExpr(receiverID),
-           args.isEmpty,
-           calleeName == knownNames.start || calleeName == knownNames.endInclusive,
-           let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID)
-        {
-            let resultType = safeCall ? sema.types.makeNullable(elementType) : elementType
-            sema.bindings.bindExprType(id, type: resultType)
-            return resultType
-        }
         if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
             calleeName: calleeName,
@@ -119,11 +160,17 @@ extension CallTypeChecker {
         {
             return sourceType
         }
+        // The unbound intrinsic path models only the current element type,
+        // never a cross-width overload. Those require a scoped declaration.
+        let openEndContainsElementType = isOpenEndRangeReceiver ? receiverType.flatMap {
+            driver.helpers.rangeLikeDeclaredElementType(for: $0, sema: sema, interner: interner)
+        } : nil
         if isOpenEndRangeReceiver,
            let openEndResult = tryRangeMembershipFallback(
             calleeName: calleeName,
             knownNames: knownNames,
             args: args,
+            containsParameterType: openEndContainsElementType,
             safeCall: safeCall,
             ctx: ctx,
             locals: &locals
@@ -131,6 +178,11 @@ extension CallTypeChecker {
         {
             sema.bindings.bindExprType(id, type: openEndResult)
             return openEndResult
+        }
+        if isOpenEndRangeReceiver,
+           calleeName == knownNames.contains,
+           openEndContainsElementType != nil {
+            return nil
         }
         if calleeName == knownNames.step, !args.isEmpty || ctx.ast.arena.isExplicitCall(id) {
             // Only signed/Char range boxes have a declarationless member-call
@@ -261,6 +313,58 @@ extension CallTypeChecker {
         return finalType
     }
 
+    private func bindDeclaredRangeCountCall(
+        _ id: ExprID,
+        calleeName: InternedString,
+        receiverID: ExprID,
+        receiverType: TypeID?,
+        args: [CallArgument],
+        safeCall: Bool,
+        candidates: [SymbolID],
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> TypeID? {
+        let sema = ctx.sema
+        guard let receiverType, safeCall || sema.types.nullability(of: receiverType) == .nonNull,
+              let receiver = sourceLevelRangeMemberLookupType(
+                  receiverExpr: receiverID, receiverType: receiverType,
+                  sema: sema, interner: ctx.interner, allowSyntacticRangeExpression: true
+              ),
+              let range = ctx.ast.arena.exprRange(id),
+              let argument = args.first, args.count == 1,
+              ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef != true
+        else { return nil }
+
+        let candidateSet = Set(candidates)
+        let nearest = ctx.scope.lookup(calleeName, matching: candidateSet.contains)
+        // If this is only a subset, normal member/extension collection owns
+        // scope-tier applicability and declared-member precedence.
+        guard nearest.isEmpty || Set(nearest) == candidateSet else { return nil }
+
+        let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+        let literal = integerArgumentValues(argument.expr, ctx: ctx)
+        let resolved = ctx.resolver.resolveCall(
+            candidates: candidates,
+            call: CallExpr(range: range, calleeName: calleeName, args: [
+                CallArg.source(
+                    argument, type: argumentType, callRange: range, ast: ctx.ast,
+                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
+                ),
+            ]),
+            expectedType: nil,
+            implicitReceiverType: sema.types.makeNonNullable(receiver),
+            ctx: sema
+        )
+        guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else { return nil }
+        let returnType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
+        if isBundledRangePackageExtension(chosen, sema: sema) {
+            sema.bindings.markCollectionExpr(id)
+        }
+        let result = safeCall ? sema.types.makeNullable(returnType) : returnType
+        sema.bindings.bindExprType(id, type: result)
+        return result
+    }
+
     private func bindSourceOpenEndRangeContainsCall(
         _ id: ExprID,
         receiverID: ExprID,
@@ -282,61 +386,50 @@ extension CallTypeChecker {
         else {
             return nil
         }
-        let argumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-
-        let candidates = sema.symbols.lookupByShortName(interner.intern("contains")).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
+        let name = KnownCompilerNames(interner: interner).contains
+        let lookupReceiver = sema.types.makeNonNullable(receiverType)
+        let candidates = ctx.scope.lookup(name, matching: { candidate in
+            guard let symbol = ctx.cachedSymbol(candidate),
                   symbol.kind == .function,
                   sema.symbols.isSourceBackedSymbol(candidate),
+                  !ctx.isImportedSymbolShadowedBySource(candidate),
+                  ctx.visibilityChecker.isAccessible(
+                      symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                  ),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let declaredReceiver = signature.receiverType,
                   signature.parameterTypes.count == 1,
-                  signature.parameterTypes[0] == sema.types.makeNonNullable(argumentType),
-                  let declaredElementType = driver.helpers.rangeLikeDeclaredElementType(
-                      for: declaredReceiver,
-                      sema: sema,
-                      interner: interner
+                  let declaredElement = driver.helpers.rangeLikeDeclaredElementType(
+                      for: declaredReceiver, sema: sema, interner: interner
                   ),
-                  declaredElementType == receiverElementType,
-                  driver.helpers.isOpenEndRangeType(
-                      declaredReceiver,
-                      sema: sema,
-                      interner: interner
-                  )
+                  declaredElement == receiverElementType,
+                  driver.helpers.isOpenEndRangeType(declaredReceiver, sema: sema, interner: interner)
             else {
                 return false
             }
-
             return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: receiverType,
-                declaredReceiver: declaredReceiver,
-                sema: sema
+                callSiteReceiver: lookupReceiver, declaredReceiver: declaredReceiver, sema: sema
             )
-        }
+        })
+        guard !candidates.isEmpty,
+              let range = ctx.ast.arena.exprRange(id) ?? ctx.ast.arena.exprRange(receiverID)
+        else { return nil }
 
-        guard let chosen = candidates.first,
-              let signature = sema.symbols.functionSignature(for: chosen)
-        else {
-            return nil
-        }
-
-        _ = driver.inferExpr(
-            args[0].expr,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: signature.parameterTypes[0]
-        )
-        let returnType = bindCallAndResolveReturnType(
-            id,
-            chosen: chosen,
-            resolved: ResolvedCall(
-                chosenCallee: chosen,
-                substitutedTypeArguments: [:],
-                parameterMapping: [0: 0],
-                diagnostic: nil
+        let argumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
+        let resolved = ctx.resolver.resolveCall(
+            candidates: candidates,
+            call: CallExpr(
+                range: range,
+                calleeName: name,
+                args: [CallArg.source(args[0], type: argumentType, callRange: range, ast: ctx.ast)]
             ),
-            sema: sema
+            expectedType: nil,
+            implicitReceiverType: lookupReceiver,
+            ctx: sema
         )
+        guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else { return nil }
+        let returnType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
         let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
@@ -964,13 +1057,36 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
+        let candidates = sourceRangeHOFCandidates(
+            calleeName: calleeName, rangeKind: rangeKind, argCount: argCount,
+            argumentTypes: argumentTypes, argumentLabels: argumentLabels,
+            ctx: ctx, sema: sema, interner: interner
+        )
+        if let preferred = candidates.first(where: { preferredCandidates.contains($0) }) {
+            return preferred
+        }
+        return candidates.first {
+            sema.symbols.externalLinkName(for: $0)?.isEmpty == false
+        } ?? candidates.first
+    }
+
+    private func sourceRangeHOFCandidates(
+        calleeName: InternedString,
+        rangeKind: MemberDispatchReceiverKind,
+        argCount: Int,
+        argumentTypes: [TypeID]? = nil,
+        argumentLabels: [InternedString?]? = nil,
+        ctx: TypeInferenceContext,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> [SymbolID] {
         guard let expectedReceiverFQ = expectedRangeClassFQ(rangeKind: rangeKind, interner: interner) else {
-            return nil
+            return []
         }
 
         let scopedCandidates = Set(ctx.scope.lookupMergingChain(calleeName))
         let rangesPackage = KnownCompilerNames(interner: interner).kotlinRangesPackage
-        let candidates = sema.symbols.lookupByShortName(calleeName).filter { candidate in
+        return sema.symbols.lookupByShortName(calleeName).filter { candidate in
             guard let symbolInfo = sema.symbols.symbol(candidate),
                   symbolInfo.kind == .function,
                   sema.symbols.isSourceBackedSymbol(candidate),
@@ -1036,15 +1152,6 @@ extension CallTypeChecker {
             return isReceiverMember || isBundledRangeExtension || scopedCandidates.contains(candidate)
         }
 
-        func hasLink(_ candidate: SymbolID) -> Bool {
-            guard let linkName = sema.symbols.externalLinkName(for: candidate) else { return false }
-            return !linkName.isEmpty
-        }
-
-        if let preferred = candidates.first(where: { preferredCandidates.contains($0) }) {
-            return preferred
-        }
-        return candidates.first { hasLink($0) } ?? candidates.first
     }
 
     private func expectedRangeClassFQ(

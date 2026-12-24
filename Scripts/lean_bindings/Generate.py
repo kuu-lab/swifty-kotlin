@@ -1027,6 +1027,13 @@ def swift_fixed_variable_operation(name, inputs, outputs, key):
     return swift
 
 
+# Preserve the shipped raw manifest-resolution word-plan export.
+LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ManifestResolutionFFI.run"] = (
+    "kswiftk_lean_parser_manifest_resolution",
+    "kswiftk_lean_manifest_resolution_compute",
+)
+
+
 LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI.run"] = (
     "kswiftk_lean_parser_reified_type_token_capture",
     "kswiftk_lean_reified_type_token_capture_compute",
@@ -1085,6 +1092,19 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.StdlibArtifactCompatibilityFFI.ru
     "kswiftk_lean_parser_stdlib_artifact_compatibility",
     "kswiftk_lean_stdlib_artifact_compatibility_compute",
 )
+
+
+# Preserve the raw stdlib artifact lookup exports.
+LEGACY_WORD_PLAN_EXPORTS.update({
+    "ParserProofs.Runtime.StdlibArtifactCandidatePaths.run": (
+        "kswiftk_lean_parser_stdlib_artifact_candidate_paths",
+        "kswiftk_lean_stdlib_artifact_candidate_paths_compute",
+    ),
+    "ParserProofs.Runtime.StdlibArtifactResolutionAction.run": (
+        "kswiftk_lean_parser_stdlib_artifact_resolution",
+        "kswiftk_lean_stdlib_artifact_resolution_compute",
+    ),
+})
 
 
 def generate(operations, out):

@@ -5,6 +5,8 @@ import CompilerCore
 public final class CodegenPhase: CompilerPhase {
     public static let name = "Codegen"
 
+    static let targetKotlinLanguageVersion = (major: 2, minor: 4, patch: 20)
+
     private let session: LLVMBackendSession?
 
     public init() { session = nil }
@@ -237,7 +239,7 @@ public final class CodegenPhase: CompilerPhase {
         var manifestDict: [String: Any] = [
             "formatVersion": 2,
             "moduleName": ctx.options.moduleName,
-            "kotlinLanguageVersion": "2.4.20",
+            "kotlinLanguageVersion": "\(Self.targetKotlinLanguageVersion.major).\(Self.targetKotlinLanguageVersion.minor).\(Self.targetKotlinLanguageVersion.patch)",
             "compilerVersion": CompilerBuildInfo.version,
             "sourceVarargStorageABI": "array-v1",
             "target": targetString,
@@ -288,9 +290,6 @@ public final class CodegenPhase: CompilerPhase {
     }
 
     private func makeBackend(ctx: CompilationContext) throws -> LLVMBackend {
-        let parallelJobs = ctx.options.frontendFlags.contains("codegen-parallel")
-            ? ctx.frontendJobs
-            : 1
         return try LLVMBackend(
             target: ctx.options.target,
             optLevel: ctx.options.optLevel,
@@ -298,7 +297,7 @@ public final class CodegenPhase: CompilerPhase {
             diagnostics: ctx.diagnostics,
             moduleName: ctx.options.moduleName,
             phaseTimer: ctx.phaseTimer,
-            parallelJobs: parallelJobs,
+            parallelJobs: ctx.options.codegenWorkers,
             maxInstructionsPerObjectPartition: ctx.options.codegenPartitionInstructions,
             session: session ?? LLVMBackendSession()
         )

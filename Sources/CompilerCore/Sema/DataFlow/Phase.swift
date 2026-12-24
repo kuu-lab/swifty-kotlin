@@ -167,7 +167,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
 
         if ctx.options.emit.isJVM && ctx.options.stdlibOnly {
@@ -208,12 +209,25 @@ final class DataFlowSemaPhase: CompilerPhase {
                     types: types,
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
+                    importedStdlibTopLevelFunctionExtension: importDeferredWork.containsStdlibTopLevelFunctionExtension,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
                 )
+                if !ctx.options.emit.isJVM, !ctx.options.target.isWasm,
+                   !ctx.options.includeStdlib, ctx.options.stdlibLibraryPath == nil,
+                   !ctx.sourceManager.fileIDs().contains(where: {
+                       ctx.sourceManager.origin(of: $0) == .bundledStdlib
+                   }) {
+                    registerNativeBootstrapStringComparison(
+                        symbols: symbols, types: types, interner: ctx.interner
+                    )
+                }
             }
         }
+        // Genuine primitive operators are compiler-owned even when a previously
+        // generated stdlib artifact supplies the rest of the synthetic surface.
+        registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: [ctx.interner.intern("kotlin")])
         // Apply imported class/interface layouts after synthetic bootstrap
         // registration and before bundled source headers are collected, so
         // imported vtable/itable slots can resolve against final symbols.
@@ -241,7 +255,8 @@ final class DataFlowSemaPhase: CompilerPhase {
                 initializeSourceBackedCloseableTypes(
                     symbols: symbols,
                     types: types,
-                    interner: ctx.interner
+                    interner: ctx.interner,
+                    jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
                 )
             }
         }
@@ -286,7 +301,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
-        registerMissingCInteropPointerGetFallbacks(
+        registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
         // Validate before normalization erases projections in function aliases.
@@ -300,20 +315,19 @@ final class DataFlowSemaPhase: CompilerPhase {
                 .validate(type: underlying)
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
+        registerMissingCInteropNativeNullPointerFallback(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,
             bundledIndex: bundledIndex
         )
-        patchKTypeParameterUpperBoundsType(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner
-        )
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
             types: types,
-            interner: ctx.interner
+            interner: ctx.interner,
+            jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]

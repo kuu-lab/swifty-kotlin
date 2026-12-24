@@ -25,12 +25,13 @@ struct LibraryMetadataImportIntegrationTests {
             actual fun platformAnswer(): Int = 42
             """
             try withTemporaryFile(contents: appSource) { appPath in
-                let appCtx = makeCompilationContext(
+                let appCtx = CompilerTestSupport.makeCompilationContext(
                     inputs: [appPath],
                     moduleName: "PlatformApp",
                     emit: .kirDump,
                     searchPaths: [libraryPath],
-                    includeStdlib: false
+                    includeStdlib: false,
+                    allowDefaultStdlibLibrary: true
                 )
                 try runSema(appCtx)
 
@@ -186,7 +187,7 @@ struct LibraryMetadataImportIntegrationTests {
             }
             """
             try withTemporaryFile(contents: platformSource) { platformPath in
-                let platformCtx = makeCompilationContext(
+                let platformCtx = CompilerTestSupport.makeCompilationContext(
                     inputs: [platformPath],
                     moduleName: "CounterPlatform",
                     emit: .kirDump,
@@ -235,7 +236,7 @@ struct LibraryMetadataImportIntegrationTests {
             }
             """
             try withTemporaryFile(contents: platformSource) { platformPath in
-                let platformCtx = makeCompilationContext(
+                let platformCtx = CompilerTestSupport.makeCompilationContext(
                     inputs: [platformPath],
                     moduleName: "CounterPlatform",
                     emit: .kirDump,
