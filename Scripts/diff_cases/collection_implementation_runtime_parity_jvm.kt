@@ -321,7 +321,58 @@ private fun casePrecompiledIterableRemoveAll() {
     println(values)
 }
 
+var builderOracleEscapedList: MutableList<Int>? = null
+var builderOracleEscapedMap: MutableMap<Int, String>? = null
+fun builderOracleResult(label: String, action: () -> Unit) {
+    try { action(); println(label + "=OK") }
+    catch (failure: Throwable) { println(label + "=" + failure::class.simpleName) }
+}
+fun builderOracleLeaveList(): Int {
+    buildList<Int> { builderOracleEscapedList = this; add(11); return 7 }
+    return -1
+}
+fun builderOracleLeaveMap(): Int {
+    buildMap<Int, String> { builderOracleEscapedMap = this; put(11, "eleven"); return 8 }
+    return -1
+}
+private fun caseCollectionBuildersPreserveCompletionReturnsAndEscapedReceiverState() {
+    val numbers = buildList { add(1); add(2) }
+    val labels = buildMap { put(1, "one"); put(2, "two"); put(1, "ONE") }
+    println(numbers); println(labels)
+    val assigned: Int
+    val built = buildList<Int> { assigned = 12; builderOracleEscapedList = this; add(3); add(4) }
+    println(assigned); println(built)
+    println(built === builderOracleEscapedList)
+    builderOracleResult("list-add") { builderOracleEscapedList!!.add(5) }
+    builderOracleResult("list-set") { builderOracleEscapedList!![0] = 5 }
+    builderOracleResult("list-remove") { builderOracleEscapedList!!.remove(99) }
+    builderOracleResult("list-clear") { builderOracleEscapedList!!.clear() }
+    println(built)
+    val mapped = buildMap<Int, String>(capacity = 2) { builderOracleEscapedMap = this; put(3, "three") }
+    println(mapped); println(mapped === builderOracleEscapedMap)
+    builderOracleResult("map-put") { builderOracleEscapedMap!!.put(4, "four") }
+    builderOracleResult("map-remove") { builderOracleEscapedMap!!.remove(99) }
+    builderOracleResult("map-clear") { builderOracleEscapedMap!!.clear() }
+    println(mapped)
+    var called = 0
+    builderOracleResult("negative-list") { buildList<Int>(-1) { called++ } }
+    builderOracleResult("negative-map") { buildMap<Int, String>(-1) { called++ } }
+    println(called)
+    println(buildList<Int>(0) { add(6); return@buildList; add(9) })
+    println(buildMap<Int, String>(0) { put(6, "six"); return@buildMap; put(9, "nine") })
+    builderOracleResult("throw-list") { buildList<Int> { builderOracleEscapedList = this; add(9); throw IllegalStateException("stop") } }
+    builderOracleEscapedList!!.add(10); println(builderOracleEscapedList)
+    builderOracleResult("throw-map") { buildMap<Int, String> { builderOracleEscapedMap = this; put(9, "nine"); throw IllegalStateException("stop") } }
+    builderOracleEscapedMap!!.put(10, "ten"); println(builderOracleEscapedMap)
+    println(builderOracleLeaveList()); builderOracleEscapedList!!.add(12); println(builderOracleEscapedList)
+    println(builderOracleLeaveMap()); builderOracleEscapedMap!!.put(12, "twelve"); println(builderOracleEscapedMap)
+    println(buildList<Int> { } == emptyList<Int>())
+    println(buildMap<Int, String> { } == emptyMap<Int, String>())
+}
+
 fun main() {
+    println("[collection_builders_preserve_completion_returns_and_escaped_receiver_state]")
+    caseCollectionBuildersPreserveCompletionReturnsAndEscapedReceiverState()
     println("[PrecompiledMutableListReverse]")
     casePrecompiledMutableListReverse()
     println("[PrecompiledIterableRemoveAll]")

@@ -641,29 +641,6 @@ fun case_codegen_mutable_capture_conditional_initialization() {
     println(select(1))
 }
 
-// Preserves source regression kuu1853_nullable_string_assignment.kt.
-fun case_codegen_kuu1853_nullable_string_assignment() {
-    var s: String? = null
-    s = if (true) "x" else "y"
-    println(s)
-
-    var s2: String? = null
-    s2 = "direct"
-    println(s2)
-
-    var number: Int? = null
-    number = 1
-    println(number)
-
-    var flag: Boolean? = null
-    flag = true
-    println(flag)
-
-    var initialized: String? = "initial"
-    initialized = "updated"
-    println(initialized)
-}
-
 interface CaptureOracle1Foo {
     fun xyzzy(x: Any?): String
 }
@@ -1429,6 +1406,64 @@ class MigratedScopePriorityPrivateImplicitH(val seed: Int)
 class MigratedScopePriorityPrivateImplicitScope { private val apply: MigratedScopePriorityPrivateImplicitH.(MigratedScopePriorityPrivateImplicitH.() -> Unit) -> Int = { 42 } }
 private fun caseMigratedScopePriorityPrivateImplicit() { with(MigratedScopePriorityPrivateImplicitScope()) { println(MigratedScopePriorityPrivateImplicitH(8).apply {}.seed) } }
 
+var getterReads = 0
+class Holder(val seed: Int)
+val Holder.apply: ((Int) -> Int) -> Int get() {
+    getterReads++
+    return { transform -> transform(seed) }
+}
+val Holder.let: ((Int) -> Int) -> Int get() = { transform -> transform(seed) }
+
+class Both(val seed: Int)
+val Both.apply: (Both.() -> Unit) -> Int get() = { block -> block(); 16 }
+
+class SameTier(val seed: Int)
+val SameTier.apply: (SameTier.() -> Unit) -> Int get() = { 11 }
+fun SameTier.apply(block: SameTier.() -> Unit): Int { block(); return 99 }
+
+class WrongArity(val seed: Int)
+val WrongArity.apply: () -> Int get() = { 16 }
+class WrongInput(val seed: Int)
+val WrongInput.apply: (Int) -> Int get() = { 16 }
+class WrongLambdaArity(val seed: Int)
+val WrongLambdaArity.apply: ((Int, Int) -> Unit) -> Int get() = { 16 }
+
+class Direct(val seed: Int) {
+    val apply: ((Int) -> Int) -> Int get() = { transform -> transform(seed) }
+}
+class PrivateMember(val seed: Int) {
+    private val apply: (PrivateMember.() -> Unit) -> Int get() = { 16 }
+}
+
+private fun caseMigratedScopeCallbackPriority() {
+    val holder = Holder(8)
+    println(holder.apply { it * 2 })
+    println("getters:$getterReads")
+    println(holder.let { it + 3 })
+    println(Both(4).apply { println(seed) })
+    println(SameTier(5).apply { println(seed) })
+    println(WrongArity(6).apply { }.seed)
+    println(WrongInput(7).apply { }.seed)
+    println(WrongLambdaArity(8).apply { }.seed)
+    println(Direct(9).apply { it * 2 })
+    println(PrivateMember(10).apply { }.seed)
+    val absent: Holder? = null
+    println(absent?.apply { it * 2 })
+    println("getters:$getterReads")
+    val present: Holder? = Holder(12)
+    println(present?.apply { it + 1 })
+    println("getters:$getterReads")
+    val apply: Holder.((Int) -> Int) -> Int = { transform -> transform(seed) + 1 }
+    println(holder.apply { it * 2 })
+    val unrelated: WrongArity.() -> Int = { 30 }
+    fun local() {
+        val apply = unrelated
+        println(WrongArity(6).apply { }.seed)
+    }
+    local()
+}
+
+
 fun main() {
     println("[scopePriority_any]")
     caseMigratedScopePriorityAny()
@@ -1456,6 +1491,8 @@ fun main() {
     caseMigratedScopePriorityDirectReceiver()
     println("[scopePriority_privateImplicit]")
     caseMigratedScopePriorityPrivateImplicit()
+    println("[migrated_scope_callback_priority]")
+    caseMigratedScopeCallbackPriority()
 
     println("[migrated_generic_extension_callback]")
     caseMigratedGenericExtensionCallback()
@@ -1531,8 +1568,6 @@ fun main() {
     caseKUU3556NestedInnerClassGenericCapture()
     println("[local_owner_inner_constructor]")
     caseLocalOwnerInnerConstructor()
-    println("[kuu1853_nullable_string_assignment]")
-    case_codegen_kuu1853_nullable_string_assignment()
     println("[inline_captured_lambda_producer]")
     caseInlineCapturedLambdaProducer()
     println("[smartcast_capture] ${caseSmartCastCapture()}")

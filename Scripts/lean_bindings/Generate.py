@@ -1084,6 +1084,15 @@ LEGACY_WORD_PLAN_EXPORTS.update({
     ),
 })
 
+# The old table export has no input buffer. Preserve its exact two-argument
+# prototype while new Swift callers use a typed length/distance request.
+LEGACY_NULLARY_WORD_PLAN_EXPORTS = {
+    "ParserProofs.Runtime.DeflateBackReferenceFFI.run": (
+        "kswiftk_lean_parser_deflate_back_reference_tables",
+        "kswiftk_lean_deflate_back_reference_tables_compute",
+    ),
+}
+
 DISPATCH_SHARDS = 8
 
 
@@ -1133,6 +1142,17 @@ def generate(operations, out):
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
 
+        if function in LEGACY_NULLARY_WORD_PLAN_EXPORTS:
+            if op["abi"] != "word" or inputs != [["distance", "Bool"]] or outputs != [["words", "Array UInt64"]]:
+                raise ValueError("legacy nullary word-plan export shape changed")
+            entry, compute = LEGACY_NULLARY_WORD_PLAN_EXPORTS[function]
+            c_legacy_exports.extend([
+                "",
+                f"uint64_t {entry}(uint64_t *output, size_t capacity) {{",
+                "    return kswiftk_lean_bridge_run_word_plan(NULL, 0, output, capacity,",
+                f"                                             {compute});",
+                "}",
+            ])
         if function in LEGACY_WORD_PLAN_EXPORTS:
             if op["abi"] != "word":
                 raise ValueError("legacy word-plan export requires word ABI")
