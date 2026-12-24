@@ -248,7 +248,7 @@ extension CallTypeChecker {
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast,
              knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull,
              knownNames.sortedByDescending, knownNames.sortedWith,
-             knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
+             knownNames.sortBy, knownNames.sortByDescending,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,
              knownNames.maxOfOrNull, knownNames.minOfOrNull,
              knownNames.maxOf, knownNames.minOf,
