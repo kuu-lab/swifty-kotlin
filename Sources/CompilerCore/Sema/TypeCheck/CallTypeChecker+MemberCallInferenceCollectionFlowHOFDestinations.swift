@@ -30,15 +30,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         guard let actualReturnFQName = resolveClassTypeSymbol(returnType, sema: sema)?.symbol.fqName
         else { return false }
         let iterableFQName = knownNames.kotlinCollectionsIterableFQName
-        // The nominal List interface extends Collection/Iterable; its
-        // callback value uses the declared Iterable-returning overload.
         let requiredReturnFQName: [InternedString]
-        switch actualReturnFQName {
-        case sequenceFQName:
+        if actualReturnFQName == sequenceFQName {
             requiredReturnFQName = sequenceFQName
-        case iterableFQName, knownNames.kotlinCollectionsListFQName:
+        } else if receiverClassifier.isIterableSubtypeType(returnType) {
+            // Follow declared nominal inheritance rather than a collection-name whitelist.
             requiredReturnFQName = iterableFQName
-        default:
+        } else {
             return false
         }
         return sema.symbols.lookupAll(fqName: [
