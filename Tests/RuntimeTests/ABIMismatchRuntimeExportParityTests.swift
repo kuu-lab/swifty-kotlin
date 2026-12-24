@@ -213,6 +213,21 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testDispatchTableLookupsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "kk_itable_lookup", "kk_itable_lookup_dynamic", "kk_vtable_lookup", "kk_vtable_lookup_or_default",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testSchedulerClockUsesWordABI() throws {
         for name in [RuntimeABISpec.testScopeCurrentTimeSpec, RuntimeABISpec.testSchedulerCurrentTimeSpec] {
             let spec = try name.requireRegistration()
