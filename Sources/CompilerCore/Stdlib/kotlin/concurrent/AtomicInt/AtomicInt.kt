@@ -90,4 +90,28 @@ public class AtomicInt private constructor() {
         set(value) {
             __kkAtomicIntStore(value)
         }
+
+    public fun getAndUpdate(transform: (Int) -> Int): Int {
+        while (true) {
+            val old = __kkAtomicIntLoad()
+            val newValue = transform(old)
+            if (__kkAtomicIntCompareAndExchange(old, newValue) == old) return old
+        }
+    }
+
+    public fun updateAndGet(transform: (Int) -> Int): Int {
+        while (true) {
+            val old = __kkAtomicIntLoad()
+            val newValue = transform(old)
+            if (__kkAtomicIntCompareAndExchange(old, newValue) == old) return newValue
+        }
+    }
+
+    public fun fetchAndUpdate(transform: (Int) -> Int): Int {
+        while (true) {
+            val old = __kkAtomicIntLoad()
+            val newValue = transform(old)
+            if (__kkAtomicIntCompareAndExchange(old, newValue) == old) return old
+        }
+    }
 }
