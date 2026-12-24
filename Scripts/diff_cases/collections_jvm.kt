@@ -2067,6 +2067,50 @@ private fun caseJvmSequenceMinusLaziness() {
     try { constrained.toList(); println("unexpected") } catch (e: IllegalStateException) { println("once-rejected") }
 }
 
+private class SortedSetTrace : Iterable<Int> {
+    var steps = 0
+    override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+        private var index = 0
+        override fun hasNext(): Boolean = index < 4
+        override fun next(): Int {
+            index++
+            steps++
+            return when (index) {
+                1 -> 3
+                2 -> 1
+                3 -> 3
+                else -> 2
+            }
+        }
+    }
+}
+
+private class SortedSetKey(val label: String, val rank: Int) {
+    override fun toString(): String = label
+}
+
+private fun caseIterableSortedSetOverloads() {
+    val source = SortedSetTrace()
+    val natural: java.util.SortedSet<Int> = source.toSortedSet()
+    println("natural=$natural:${source.steps}:${natural.comparator() == null}")
+    println("endpoints=${natural.first()}:${natural.last()}")
+    val values = listOf(SortedSetKey("first", 2), SortedSetKey("one", 1), SortedSetKey("second", 2))
+    val order: Comparator<SortedSetKey> = Comparator { a, b -> b.rank.compareTo(a.rank) }
+    val sorted: java.util.SortedSet<SortedSetKey> = values.toSortedSet(comparator = order)
+    println("comparator=$sorted:${sorted.comparator() === order}:$values")
+    val empty = emptyList<Int>().toSortedSet()
+    println("empty=$empty:${empty.isEmpty()}")
+    val failing: Comparator<SortedSetKey> = Comparator { a, b ->
+        if (a.label == "bad" || b.label == "bad") throw IllegalStateException("compare")
+        a.rank.compareTo(b.rank)
+    }
+    try {
+        listOf(SortedSetKey("first", 1), SortedSetKey("bad", 2), SortedSetKey("later", 3)).toSortedSet(failing)
+    } catch (e: IllegalStateException) {
+        println("throw=${e.message}")
+    }
+}
+
 private fun caseIterableSetAlgebra() {
     val source: Iterable<String?> = listOf("b", null, "a", "b", "c")
     val other: Iterable<String?> = listOf("a", null, "d", "a")
@@ -2456,6 +2500,8 @@ fun main() {
     caseMutableCollectionBulkFiltering()
     println("[iterable_minus_overloads]")
     caseIterableMinusOverloads()
+    println("[iterable_sorted_set_overloads]")
+    caseIterableSortedSetOverloads()
     println("[iterable_plus_overloads]")
     caseIterablePlusOverloads()
     println("[iterable_set_algebra]")

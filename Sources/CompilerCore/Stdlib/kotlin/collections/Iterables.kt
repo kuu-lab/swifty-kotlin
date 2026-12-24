@@ -100,18 +100,6 @@ public fun <T> Iterable<T>.toHashSet(): HashSet<T> {
     return result
 }
 
-public fun <T : Comparable<T>> Iterable<T>.toSortedSet(): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>()
-    for (element in this) result.add(element)
-    return result
-}
-
-public fun <T> Iterable<T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>(comparator)
-    for (element in this) result.add(element)
-    return result
-}
-
 @IgnorableReturnValue
 public fun <T, C : MutableCollection<in T>> Iterable<T>.toCollection(destination: C): C {
     for (element in this) destination.add(element)
