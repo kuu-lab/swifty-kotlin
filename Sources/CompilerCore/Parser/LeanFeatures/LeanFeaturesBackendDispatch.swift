@@ -1329,13 +1329,12 @@ extension LeanParser {
     private typealias PlanArrayComponent = @convention(c) (
         UnsafeMutableRawPointer, UInt32, UInt32, UInt8, ComponentQuery, EmitComponent
     ) -> Int32
-    private typealias ProjectArrayComponent = @convention(c) (UInt64, UInt32) -> UInt64
 
     private static let arrayComponentPlanEntry = featureSymbol(
         "kswiftk_lean_parser_array_component_plan", as: PlanArrayComponent.self
     )
-    private static let arrayComponentProjectionEntry = featureSymbol(
-        "kswiftk_lean_parser_array_component_project", as: ProjectArrayComponent.self
+    private static let arrayComponentProjectionBinding = RuntimeArrayComponentFFIScalar(
+        resolve: resolveFeatureSymbol
     )
 
     private struct ArrayComponentIO {
@@ -1377,12 +1376,12 @@ extension LeanParser {
     }
 
     static func runtimeArrayProjectedElement(_ projection: TypeArg, anyType: TypeID) -> TypeID {
-        guard let project = arrayComponentProjectionEntry else {
-            preconditionFailure("Lean array component projection is unavailable")
+        guard let result = arrayComponentProjectionBinding?.call(RuntimeArrayComponentFFIInput(
+            word: encodeArrayProjection(projection), anyType: UInt32(bitPattern: anyType.rawValue)
+        ))?.element else {
+            preconditionFailure("Lean array component projection is unavailable or failed")
         }
-        let result = project(encodeArrayProjection(projection), UInt32(bitPattern: anyType.rawValue))
-        precondition(result >> 32 == 1, "Lean array component projection failed")
-        return TypeID(rawValue: Int32(truncatingIfNeeded: result))
+        return TypeID(rawValue: Int32(bitPattern: result))
     }
 
     static func runtimeArrayComponentPlan(
