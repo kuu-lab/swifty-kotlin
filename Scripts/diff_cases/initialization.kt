@@ -1,6 +1,9 @@
 import java.nio.charset.Charset
+import kotlin.enumValueOf
+import kotlin.enumValueOf as namedEnumValue
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
+import kotlin.enums.enumEntries as reifiedEntries
 
 // A source declaration named like the stdlib class must keep its own constructor.
 class ArrayList(val value: Int)
@@ -11,12 +14,29 @@ private fun caseUserArrayListConstructor() {
 
 enum class Color { RED, GREEN, BLUE }
 
+private inline fun <reified T : Enum<T>> reifiedValue(name: String): T = namedEnumValue<T>(name)
+
+private enum class CapturedEntriesEmpty
+
+private inline fun <reified T : Enum<T>> capturedEntries(): () -> EnumEntries<T> =
+    { reifiedEntries<T>() }
+
 private fun caseEnumValueOfAndValues() {
-    println(enumValueOf<Color>("GREEN"))
+    println(enumValueOf<Color>(name = "GREEN").name)
+    println(reifiedValue<Color>("BLUE").name)
+    try {
+        reifiedValue<Color>("MISSING")
+    } catch (e: IllegalArgumentException) {
+        println(e.message ?: "null")
+    }
     val values = enumValues<Color>()
     println(values.size)
     println(values.get(0))
     println(values.get(1))
+    val entries = capturedEntries<Color>()()
+    println(entries[1].name)
+    println(entries === Color.entries)
+    println(capturedEntries<CapturedEntriesEmpty>()() === CapturedEntriesEmpty.entries)
 }
 
 private val initializationEvents = mutableListOf<String>()
@@ -1271,9 +1291,35 @@ private fun caseFixtureBasicHello() {
     println("hello")
 }
 
+private var packageStoreCount = 0
+private var packageStoreEffects = 0
+private fun packageStoreSeed(): Int { packageStoreEffects += 1; return 4 }
+private var packageStoreInitialized = packageStoreSeed()
+private var packageStoreNullable: Int? = null
+private var packageStoreBacking = 0
+private var packageStoreAccessor: Int
+    get() = packageStoreBacking + 1
+    set(value) { packageStoreEffects += 1; packageStoreBacking = value + 2 }
+private fun packageStoreAdd(amount: Int): Int { packageStoreCount += amount; return packageStoreCount }
+
+private fun casePackagePropertyStores(): String {
+    val first = packageStoreAdd(2)
+    var packageStoreCount = 3
+    packageStoreCount += 4
+    val second = packageStoreAdd(packageStoreCount)
+    packageStoreInitialized += 2
+    packageStoreNullable = 8
+    val value = packageStoreNullable ?: -1
+    packageStoreNullable = null
+    packageStoreAccessor = 3
+    val readAccessor = packageStoreAccessor
+    return "$first,$second,$packageStoreCount,$packageStoreInitialized,$value,$readAccessor,${packageStoreNullable == null},$packageStoreEffects"
+}
+
 fun main() {
     println("[basic_hello]")
     caseFixtureBasicHello()
+    println("[package_property_stores] ${casePackagePropertyStores()}")
     println("[secondary_constructor_default_object_super_call] " + caseSecondaryConstructorDefaultInObjectSuperCall())
     println("[super_constructor_closure_capture1]")
     caseSuperConstructorClosureCapture1()

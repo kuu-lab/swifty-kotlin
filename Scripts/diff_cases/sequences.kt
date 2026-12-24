@@ -1,4 +1,6 @@
 import kotlin.random.Random
+import kotlin.sequences.lastIndexOf
+import kotlin.sequences.lastIndexOf as sequenceLastIndexOf
 
 private fun case_stdlib_kotlin_collections_Sequence_n() {
     val source = sequenceOf("first" to 1, "second" to 2, "first" to 3)
@@ -481,6 +483,95 @@ private fun caseSequenceComparatorSortReplay() {
     }
 }
 
+private fun caseSequenceSelectorSortReplay() {
+    var reads = 0
+    var selects = 0
+    val values = mutableListOf(3, 1, 2)
+    val ordered = values.asSequence().map {
+        reads++
+        it
+    }.sortedBy {
+        selects++
+        it
+    }
+    println("create:$reads:$selects")
+    val first = ordered.iterator()
+    println("iterator:$reads:${selects > 0}")
+    println("first:${first.next()}:$reads")
+    val previous = selects
+    values.add(0)
+    val second = ordered.iterator()
+    println("replay:$reads:${selects > previous}:${second.next()}")
+    println("original:${first.next()}:${first.next()}:${first.hasNext()}")
+    var downReads = 0
+    var downSelects = 0
+    val down = sequenceOf(3, 1, 2).map {
+        downReads++
+        it
+    }.sortedByDescending {
+        downSelects++
+        it
+    }
+    println("descending-create:$downReads:$downSelects")
+    println("descending:${down.toList()}:$downReads:${downSelects > 0}")
+    val prev = downSelects
+    println("descending-replay:${down.toList()}:$downReads:${downSelects > prev}")
+}
+
+private class SequenceSelectorSortRow(val key: Int?, val name: String)
+
+private fun sequenceSelectorSortKey(row: SequenceSelectorSortRow): Int? = row.key
+
+private fun caseSequenceSelectorSortNullable() {
+    val rows = sequenceOf(
+        SequenceSelectorSortRow(2, "a"), SequenceSelectorSortRow(null, "b"),
+        SequenceSelectorSortRow(1, "c"), SequenceSelectorSortRow(2, "d"),
+        SequenceSelectorSortRow(null, "e")
+    )
+    println(rows.sortedBy { it.key }.map { it.name }.toList())
+    println(rows.sortedByDescending { it.key }.map { it.name }.toList())
+    val nullableSelector: (SequenceSelectorSortRow) -> Int? = { it.key }
+    println(rows.sortedBy(selector = nullableSelector).map { it.name }.toList())
+    println(rows.sortedByDescending(::sequenceSelectorSortKey).map { it.name }.toList())
+    println(emptySequence<SequenceSelectorSortRow>().sortedBy { it.key }.toList().size)
+    println(sequenceOf("a", "b", "c").sortedBy { null as Int? }.toList())
+    println(sequenceOf("a", "b", "c").sortedByDescending { null as Int? }.toList())
+}
+
+private fun caseSequenceSelectorSortContract() {
+    var attempts = 0
+    val failing = sequenceOf(2, 1).sortedBy {
+        attempts++
+        if (attempts == 1) throw IllegalStateException("first")
+        it
+    }
+    println("attempts-at-create:$attempts")
+    try {
+        failing.iterator()
+        println("unexpected")
+    } catch (e: IllegalStateException) {
+        println("caught:${e.message}")
+    }
+    println("retry:${failing.toList()}:${attempts > 1}")
+    val once = sequenceOf(2, 1).constrainOnce().sortedByDescending { it }
+    println(once.toList())
+    try {
+        once.iterator()
+        println("unexpected-once")
+    } catch (e: IllegalStateException) {
+        println("once-rejected")
+    }
+    val singleton = sequenceOf(7).sortedBy { error("selector should not run for singleton") as Int }
+    println(singleton.toList())
+}
+
+private fun caseSequenceSelectorSortShadow() {
+    fun Sequence<Int>.sortedBy(label: String): String = label
+    fun Sequence<Int>.sortedByDescending(label: String): String = label
+    println(sequenceOf(1).sortedBy(label = "user-ascending"))
+    println(sequenceOf(1).sortedByDescending(label = "user-descending"))
+}
+
 private fun caseSequenceIdentityLazyIterator() {
     val iterable = sequenceOf(1, 2, 3).asIterable()
     println(iterable.toList())
@@ -581,7 +672,7 @@ private class SequenceLastIndexKey(val id: Int, val onCompare: ((Int) -> Unit)? 
 
 private fun caseMigratedSequenceLastIndexOfReturnsFinalMatchingIndexOrMinusOne() {
     val ints = sequenceOf(1, 2, 3, 2)
-    println(ints.lastIndexOf(2))
+    println(ints.sequenceLastIndexOf(element = 2))
     println(ints.lastIndexOf(4))
 
     val words = sequenceOf("alpha", "beta", "alpha")
@@ -1423,6 +1514,83 @@ private fun caseSeededRandomSharedShuffleAndRangeState() {
 private fun caseEdgeSequenceShuffledEdgeCases() {
     println(sequenceOf(3, 1, 2).shuffled().toList().sorted())
     println(sequenceOf(6, 4, 5).shuffled(Random(42)).toList().sorted())
+}
+
+private class ShuffleCountingRandom : Random() {
+    var calls = 0
+    override fun nextBits(bitCount: Int): Int = 0
+    override fun nextInt(until: Int): Int {
+        calls++
+        return 0
+    }
+}
+
+private fun caseShuffledSeededTraversal() {
+    var pulled = 0
+    val source = sequenceOf(1, 2, 3, 4).map { pulled++; it }
+    val result = source.shuffled(Random(17))
+    println("seeded-create:$pulled")
+    val iterator = result.iterator()
+    println("seeded-iterator:$pulled")
+    println("seeded-hasNext:${iterator.hasNext()}:$pulled")
+    println("seeded-first:${iterator.next()}:$pulled")
+    println("seeded-repeat:${result.toList()}:$pulled")
+}
+
+private fun caseShuffledDefaultTraversal() {
+    var pulled = 0
+    val result = sequenceOf<String?>("a", null, "b").map { pulled++; it }.shuffled()
+    println("default-create:$pulled")
+    println("default-iterator:${result.iterator().hasNext()}:$pulled")
+    println("default-all:${result.toList().map { it ?: "null" }.sorted()}:$pulled")
+}
+
+private fun caseShuffledRandomConsumption() {
+    val random = ShuffleCountingRandom()
+    val result = sequenceOf(1, 2, 3).shuffled(random)
+    val i = result.iterator()
+    println("random-start:${random.calls}")
+    println("random-first:${i.next()}:${random.calls}")
+    println("random-second:${i.next()}:${random.calls}")
+    println("random-third:${i.next()}:${random.calls}")
+    println("random-empty:${i.hasNext()}:${random.calls}")
+    println("random-replay:${result.toList()}:${random.calls}")
+    val empty = emptySequence<Int>().shuffled(random)
+    println("random-empty-sequence:${empty.toList()}:${random.calls}")
+}
+
+private class ShuffleThrowingRandom : Random() {
+    override fun nextBits(bitCount: Int): Int = 0
+    override fun nextInt(until: Int): Int = throw IllegalArgumentException("random")
+}
+
+private fun caseShuffledDeferredFailure() {
+    var reads = 0
+    val seq = sequenceOf(1, 2).map {
+        reads++
+        if (it == 2) throw IllegalStateException("source")
+        it
+    }.shuffled(Random(1))
+    println("created:$reads")
+    val iterator = seq.iterator()
+    println("iterator:$reads")
+    try {
+        println(iterator.hasNext())
+    } catch (failure: IllegalStateException) {
+        println("caught:${failure.message}:$reads")
+    }
+    val other = sequenceOf(1, 2).shuffled(ShuffleThrowingRandom())
+    println("random-created")
+    try {
+        println(other.iterator().next())
+    } catch (failure: IllegalArgumentException) {
+        println("caught:${failure.message}")
+    }
+}
+
+private fun caseShuffledLocalExtension() {
+    fun Sequence<Int>.shuffled(): String = "local"
+    println(sequenceOf(1, 2, 3).shuffled())
 }
 
 private fun caseEdgeSequenceRequireNoNullsEdgeCases() {
@@ -2551,6 +2719,14 @@ fun main() {
     caseSequenceConversionsAfterSorting()
     println("[sequence_comparator_sort_replay]")
     caseSequenceComparatorSortReplay()
+    println("[sequence_selector_sort_replay]")
+    caseSequenceSelectorSortReplay()
+    println("[sequence_selector_sort_nullable]")
+    caseSequenceSelectorSortNullable()
+    println("[sequence_selector_sort_contract]")
+    caseSequenceSelectorSortContract()
+    println("[sequence_selector_sort_shadow]")
+    caseSequenceSelectorSortShadow()
     println("[SequenceIdentityLazyIterator]")
     caseSequenceIdentityLazyIterator()
     println("[SequenceAsIterableConsumer]")
@@ -2737,6 +2913,16 @@ fun main() {
     caseEdgeSequenceOrEmptyEdgeCases()
     println("[edge_sequence_shuffled_edge_cases]")
     caseEdgeSequenceShuffledEdgeCases()
+    println("[sequence_shuffled_seeded_traversal]")
+    caseShuffledSeededTraversal()
+    println("[sequence_shuffled_default_traversal]")
+    caseShuffledDefaultTraversal()
+    println("[sequence_shuffled_random_consumption]")
+    caseShuffledRandomConsumption()
+    println("[sequence_shuffled_deferred_failure]")
+    caseShuffledDeferredFailure()
+    println("[sequence_shuffled_local_extension]")
+    caseShuffledLocalExtension()
     println("[seeded_random_shared_shuffle_and_range_state]")
     caseSeededRandomSharedShuffleAndRangeState()
     println("[edge_sequence_require_no_nulls_edge_cases]")
