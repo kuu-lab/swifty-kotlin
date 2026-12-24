@@ -27,6 +27,7 @@
     "kotlin/uuid/ExperimentalUuidApi.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
     "kotlin/collections/MapNullableMapping/Maps.kt",
+    "kotlin/collections/ArrayEmptyQuantifiers.kt",
     "kotlin/collections/MapCount/Maps.kt",
     "kotlin/collections/IterableSortedSet.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
@@ -1210,6 +1211,13 @@
       "path": "declarations/Deque.kt",
       "virtualPath": "<kswiftk-jvm>/m20-deque-runtime.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/ArrayEmptyQuantifiers.kt",
+      "virtualPath": "<kswiftk-jvm>/array-empty-quantifiers-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/UnsignedArrayWithIndex.kt",
