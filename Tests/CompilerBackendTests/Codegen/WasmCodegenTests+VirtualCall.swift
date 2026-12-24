@@ -5,7 +5,7 @@ import Testing
 extension WasmCodegenTests {
 
     @Test
-    func joinToStringStopsAtFirstExceptionFromUserCode() throws {
+    func joinToStringHonorsLimitAndStopsAtFirstException() throws {
         let arena = KIRArena()
         let type = TypeSystem().anyType
         let stage = SymbolID(rawValue: 30)
@@ -13,9 +13,10 @@ extension WasmCodegenTests {
         let firstError = SymbolID(rawValue: 32)
         let lastError = SymbolID(rawValue: 33)
         let renderObject = SymbolID(rawValue: 34)
+        let size = SymbolID(rawValue: 35)
         // Iterator factory, hasNext, next, transform, rendering.
         let counts = (0..<5).map { SymbolID(rawValue: Int32(40 + $0)) }
-        var declarations = ([stage, iterator, firstError, lastError, renderObject] + counts).map {
+        var declarations = ([stage, iterator, firstError, lastError, renderObject, size] + counts).map {
             arena.appendDecl(.global(KIRGlobal(symbol: $0, type: type)))
         }
         func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
@@ -47,7 +48,9 @@ extension WasmCodegenTests {
             success(&body)
             body.append(.label(10))
             let error = call("__kk_illegal_state_exception_new", [], &body)
-            body.append(.jumpIfEqual(lhs: next, rhs: int(1), target: 11))
+            let previousError = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: previousError, symbol: firstError))
+            body.append(.jumpIfEqual(lhs: previousError, rhs: int(0), target: 11))
             body.append(.rethrow(value: error))
             body.append(.label(11))
             body.append(.storeGlobal(value: error, symbol: firstError))
@@ -62,13 +65,24 @@ extension WasmCodegenTests {
         callback(1, "hasNext") { body in
             let value = arena.appendExpr(.unit)
             body.append(.loadGlobal(result: value, symbol: counts[2]))
-            let has = call("kk_op_lt", [value, int(3)], &body)
+            let count = arena.appendExpr(.unit)
+            body.append(.loadGlobal(result: count, symbol: size))
+            let has = call("kk_op_lt", [value, count], &body)
             body.append(.returnValue(has))
         }
         callback(2, "next") { body in
             let currentStage = arena.appendExpr(.unit)
             let value = arena.appendExpr(.unit)
+            let nextCount = arena.appendExpr(.unit)
             body.append(.loadGlobal(result: currentStage, symbol: stage))
+            // Stage 6 throws specifically while pulling the discarded
+            // third element for a limit of two.
+            body.append(.jumpIfEqual(lhs: currentStage, rhs: int(6), target: 22))
+            body.append(.jump(23))
+            body.append(.label(22))
+            body.append(.loadGlobal(result: nextCount, symbol: counts[2]))
+            body.append(.jumpIfEqual(lhs: nextCount, rhs: int(3), target: 10))
+            body.append(.label(23))
             body.append(.jumpIfEqual(lhs: currentStage, rhs: int(5), target: 20))
             body.append(.returnValue(int(7)))
             body.append(.label(20))
@@ -80,9 +94,18 @@ extension WasmCodegenTests {
 
         let stageParam = SymbolID(rawValue: 101)
         let stageExpr = arena.appendExpr(.symbolRef(stageParam))
+        let limitParam = SymbolID(rawValue: 102)
+        let limit = arena.appendExpr(.symbolRef(limitParam))
+        let sizeParam = SymbolID(rawValue: 103)
+        let sizeExpr = arena.appendExpr(.symbolRef(sizeParam))
+        let maskParam = SymbolID(rawValue: 104)
+        let mask = arena.appendExpr(.symbolRef(maskParam))
         var body: [KIRInstruction] = [
             .constValue(result: stageExpr, value: .symbolRef(stageParam)),
             .storeGlobal(value: stageExpr, symbol: stage),
+            .constValue(result: limit, value: .symbolRef(limitParam)),
+            .constValue(result: sizeExpr, value: .symbolRef(sizeParam)),
+            .storeGlobal(value: sizeExpr, symbol: size),
         ]
         for global in counts + [firstError, lastError] {
             body.append(.storeGlobal(value: int(0), symbol: global))
@@ -115,13 +138,22 @@ extension WasmCodegenTests {
         body.append(.label(50))
         body.append(.constValue(result: transform, value: .intLiteral(0)))
         body.append(.label(51))
+        let params = [stageParam, limitParam, sizeParam].map { KIRParameter(symbol: $0, type: type) }
+        let arguments = [source, str(","), str("["), str("]"), limit, str("..."), transform]
+        var maskedBody = body
         let thrown = arena.appendExpr(.unit)
-        let result = call("__kk_wasm_join_to_string_full",
-                          [source, str(","), str("["), str("]"), int(-1), str("..."), transform],
-                          &body, thrown: thrown)
+        let result = call("__kk_wasm_join_to_string_full", arguments, &body, thrown: thrown)
         body.append(.storeGlobal(value: thrown, symbol: lastError))
         body.append(.returnValue(result))
-        function(6, "join", [KIRParameter(symbol: stageParam, type: type)], body)
+        function(6, "join", params, body)
+
+        let maskedThrown = arena.appendExpr(.unit)
+        maskedBody.append(.constValue(result: mask, value: .symbolRef(maskParam)))
+        let maskedResult = call("__kk_wasm_join_to_string_full", arguments + [mask],
+                                &maskedBody, thrown: maskedThrown)
+        maskedBody.append(.storeGlobal(value: maskedThrown, symbol: lastError))
+        maskedBody.append(.returnValue(maskedResult))
+        function(7, "joinMasked", params + [KIRParameter(symbol: maskParam, type: type)], maskedBody)
         for (index, global) in (counts + [firstError, lastError]).enumerated() {
             let value = arena.appendExpr(.unit)
             function(Int32(50 + index), "state\(index)", [], [
@@ -139,35 +171,50 @@ extension WasmCodegenTests {
         import assert from "node:assert/strict";
         import fs from "node:fs";
         const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
-        const expectedCounts = [
-            [1, 4, 3, 3, 0], [1, 0, 0, 0, 0], [1, 1, 0, 0, 0],
-            [1, 1, 1, 0, 0], [1, 1, 1, 1, 0], [1, 1, 1, 0, 1],
-        ];
-        for (let stage = 0; stage < expectedCounts.length; ++stage) {
+        const cases = [];
+        for (const size of [0, 3])
+            for (const limit of [-2, -1, 0, 1, 2, 3, 4]) cases.push([0, limit, size, 0]);
+        cases.push([6, 2, 3, 0], [0, 0, 3, 8]);
+        for (const stage of [1, 2, 3, 4, 5]) cases.push([stage, -1, 3, 0]);
+        const failureCounts = {
+            1: [1, 0, 0, 0, 0], 2: [1, 1, 0, 0, 0], 3: [1, 1, 1, 0, 0],
+            4: [1, 1, 1, 1, 0], 5: [1, 1, 1, 0, 1], 6: [1, 3, 3, 2, 0],
+        };
+        let tested = 0;
+        for (const masked of [false, true]) for (const [stage, limit, size, mask] of cases) {
+            if (!masked && mask !== 0) continue;
             const instance = await WebAssembly.instantiate(module);
             const e = instance.exports;
-            const result = e.join(BigInt(stage));
-            assert.deepEqual(expectedCounts[stage],
-                [0, 1, 2, 3, 4].map(i => Number(e["state" + i]())));
+            const result = masked
+                ? e.joinMasked(BigInt(stage), BigInt(limit), BigInt(size), BigInt(mask))
+                : e.join(BigInt(stage), BigInt(limit), BigInt(size));
+            const counts = [0, 1, 2, 3, 4].map(i => Number(e["state" + i]()));
             if (stage === 0) {
+                const effective = mask === 8 ? -1 : limit;
+                const take = effective < 0 ? size : Math.min(size, effective);
+                const truncated = effective >= 0 && size > effective;
+                const visited = take + Number(truncated);
+                assert.deepEqual(counts, [1, visited + Number(!truncated), visited, take, 0]);
                 const p = Number(result), view = new DataView(e.memory.buffer);
                 const data = Number(view.getBigInt64(p, true));
                 const length = Number(view.getBigInt64(p + 16, true));
-                assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)),
-                    "[ok,ok,ok]");
+                const expected = "[" + Array(take).fill("ok").concat(truncated ? ["..."] : []).join(",") + "]";
+                assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)), expected);
                 assert.equal(e.state5(), 0n);
                 assert.equal(e.state6(), 0n);
             } else {
+                assert.deepEqual(counts, failureCounts[stage]);
                 assert.equal(result, 0n);
                 assert.notEqual(e.state5(), 0n);
                 assert.equal(e.state6(), e.state5());
             }
+            ++tested;
         }
-        console.log("all five user-call failures stopped");
+        console.log(tested + " joinToString cases");
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "all five user-call failures stopped\n")
+        #expect(output.stdout == "41 joinToString cases\n")
     }
 
     @Test
