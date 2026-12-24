@@ -52,21 +52,6 @@ def phaseFromCode : UInt8 → Option Phase
   | 3 => some .afterArgument
   | _ => none
 
-def actionCode : Action → UInt8
-  | .reject => 0
-  | .opened => 1
-  | .close => 2
-  | .comma => 3
-  | .star => 4
-  | .invariant => 5
-  | .inProjection => 6
-  | .outProjection => 7
-
-def decideCode (phase kind : UInt8) : UInt8 :=
-  match phaseFromCode phase with
-  | none => 0
-  | some phase => actionCode (decide phase (decodeKind kind))
-
 def cursorAfter (index parsedTypeEnd : Nat) (action : Action) : Nat :=
   match action with
   | .opened | .close | .comma | .star => index + 1
