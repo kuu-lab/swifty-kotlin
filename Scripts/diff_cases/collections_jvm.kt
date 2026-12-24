@@ -1748,6 +1748,40 @@ private fun caseDeclaredMapTransformDestinations() {
     println(inferredValues)
 }
 
+private fun caseObjectArrayComparatorSort() {
+    val comparator = Comparator<CharSequence?> { left, right ->
+        (left?.length ?: -1).compareTo(right?.length ?: -1)
+    }
+    for (source in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("bbbb", "a", "cc", "b", null, "aa"), arrayOf<String?>("b", "a"), arrayOf<String?>("a", "b"))) {
+        val result = source.sortedWith(comparator)
+        if (source.isNotEmpty()) source[0] = "changed"
+        println("$result:${source.contentToString()}")
+        val writable = result as MutableList<String?>
+        if (writable.isNotEmpty()) {
+            writable[0] = "set"
+            println("set:$writable")
+        }
+        try {
+            writable.add("extra")
+            println("add:$writable")
+        } catch (_: UnsupportedOperationException) {
+            println("fixed:add")
+        }
+    }
+    val source = arrayOf("bbb", "a", "cc", "d")
+    val ordered = source.sortedWith(Comparator<CharSequence> { left, right ->
+        source[3] = "changed"
+        left.length.compareTo(right.length)
+    })
+    println("$ordered:${source.contentToString()}")
+    val failure = arrayOf("a", "bb", "c")
+    try {
+        failure.sortedWith(Comparator<CharSequence> { _, _ -> throw IllegalStateException("compare:stop") })
+    } catch (e: IllegalStateException) {
+        println("${e.message}:${failure.contentToString()}")
+    }
+}
+
 private fun case_list_sort_by_nullable_stable_keys() {
     val keys = mutableListOf("bad", "22", "2", "1", "xx", "02")
     val selector: (String) -> Int? = { it.toIntOrNull() }
@@ -2742,6 +2776,8 @@ fun main() {
     case_list_plus_minus()
     println("[iterable_sorted_with_comparator]")
     case_iterable_sorted_with_comparator()
+    println("[object_array_comparator_sort]")
+    caseObjectArrayComparatorSort()
     println("[list_sort_by_nullable_stable_keys]")
     case_list_sort_by_nullable_stable_keys()
     println("[list_reversed_view]")
