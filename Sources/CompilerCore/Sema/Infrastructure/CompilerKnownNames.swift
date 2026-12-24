@@ -1067,6 +1067,7 @@ package struct KnownCompilerNames {
             [kotlin, kotlinConcurrent, atomicArrayName],
             // These scalar classes already declare their core members.
             // Their helper extensions must follow ordinary import scope.
+            [kotlin, kotlinConcurrent, atomicReferenceName], // Ordinary legacy members.
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
