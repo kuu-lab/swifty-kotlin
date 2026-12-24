@@ -85,6 +85,21 @@ public class AtomicLongArray {
     public fun weakCompareAndSet(index: Int, expectedValue: Long, update: Long): Boolean =
         compareAndSet(index, expectedValue, update)
 
+    public fun exchangeAt(index: Int, newValue: Long): Long {
+        checkIndex(index)
+        return __kk_exchange(index, newValue)
+    }
+
+    public fun compareAndExchangeAt(index: Int, expectedValue: Long, update: Long): Long {
+        checkIndex(index)
+        return __kk_compareAndExchange(index, expectedValue, update)
+    }
+
+    public fun compareAndSetAt(index: Int, expectedValue: Long, update: Long): Boolean {
+        checkIndex(index)
+        return __kk_compareAndExchange(index, expectedValue, update) == expectedValue
+    }
+
     public fun getAndAdd(index: Int, delta: Long): Long = fetchAndAddAt(index, delta)
 
     public fun addAndGet(index: Int, delta: Long): Long = addAndFetchAt(index, delta)
