@@ -1,4 +1,9 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: JVM suspend-entry facade and both runtime compatibility.
+// DIFF_JVM_RUNTIME_PARITY: class
+
 import kotlin.coroutines.*
+
 
 @JvmInline value class Counter(val value: Int)
 
@@ -39,7 +44,7 @@ fun finalized(): Int {
 }
 fun <T> identity(value: T): T { val result: T; result = value; return result }
 suspend fun resumed(): Int = suspendCoroutine<Int> { continuation -> continuation.resume(11) }
-suspend fun main() {
+private suspend fun caseDeferredLocalsExecuteWithRepositoryStdlib() {
     var direct: Int; direct = 1; println(direct)
     val flag: Boolean; flag = true; println(flag)
     val byte: Byte; byte = 2; println(byte)
@@ -70,4 +75,18 @@ suspend fun main() {
     val unsigned: UInt; unsigned = 42u; println(unsigned)
     val nullableInt: Int?; nullableInt = 17; println(nullableInt)
     val counter: Counter; counter = Counter(18); println(counter.value)
+}
+
+private suspend fun caseKuu4734SuspendConvertedTextReference() {
+    val trim: suspend (String) -> String = String::trimIndent
+    println(trim("  a"))
+    val take: suspend (String, Int) -> String = String::take
+    println(take("hello", 2))
+}
+
+suspend fun main() {
+    println("[deferred_locals_execute_with_repository_stdlib]")
+    caseDeferredLocalsExecuteWithRepositoryStdlib()
+    println("[kuu4734_suspend_converted_text_reference]")
+    caseKuu4734SuspendConvertedTextReference()
 }

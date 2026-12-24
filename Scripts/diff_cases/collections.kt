@@ -860,6 +860,9 @@ private fun case_list_binary_search() {
     println(list.binarySearch { it - 4 })
     fun comparison(value: Int): Int = value - 2
     println(list.binarySearch(comparison = ::comparison))
+    println(list.binarySearch(toIndex = 2, element = 5, fromIndex = 0))
+    val comparator = Comparator<Int> { left, right -> left - right }
+    println(list.binarySearch(comparator = comparator, element = 5, toIndex = 2))
 }
 
 // KUU-1306: source-backed selectors use the erased function-value ABI.
@@ -4457,21 +4460,24 @@ private fun caseDeclaredMapGetOrElse() {
     println(listOf(2, 7).getOrElse(5) { it + 1 })
 }
 
-private fun caseDeclaredMapFlatMap() {
-    val source: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null)
-    val seen = mutableListOf<Number>()
-    val list: List<String?> = source.flatMap(transform = {
-        seen.add(it.key)
-        listOf(it.value)
-    })
-    val seq: List<String?> = source.flatMap(transform = { sequenceOf(it.value, "tail") })
-    val typed: (Map.Entry<Number, String?>) -> Sequence<Number> = { sequenceOf(it.key) }
-    println(list)
-    println(seq)
-    println(source.flatMap(typed))
-    println(seen)
-    val absent: Map<out Number, String?>? = null
-    println(absent?.flatMap { listOf(it.value) })
+private fun lexicalMutableMapGetOrPutControl(source: MutableMap<Int, String?>): String {
+    fun MutableMap<Int, String?>.getOrPut(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrPut(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrPut() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrPut(key = 7, defaultValue = ::fallback))
+    println(input.getOrPut(defaultValue = { fallback() }, key = 2))
+    println(input.getOrPut(9) { fallback() })
+    println(input.getOrPut(9) { "unused" })
+    val optional: MutableMap<Int, String?>? = null
+    println(optional?.getOrPut(7) { fallback() })
+    println(evaluations)
+    println(input.values.toList())
+    println(lexicalMutableMapGetOrPutControl(input))
 }
 
 private fun caseMapMaxByOrNullEmptyMap() {
@@ -6737,6 +6743,23 @@ private fun caseDeclaredSetIterator() {
     }
 }
 
+private fun caseDeclaredMapFlatMap() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null)
+    val seen = mutableListOf<Number>()
+    val list: List<String?> = source.flatMap(transform = {
+        seen.add(it.key)
+        listOf(it.value)
+    })
+    val seq: List<String?> = source.flatMap(transform = { sequenceOf(it.value, "tail") })
+    val typed: (Map.Entry<Number, String?>) -> Sequence<Number> = { sequenceOf(it.key) }
+    println(list)
+    println(seq)
+    println(source.flatMap(typed))
+    println(seen)
+    val absent: Map<out Number, String?>? = null
+    println(absent?.flatMap { listOf(it.value) })
+}
+
 fun main() {
     println("[migrated_deferred_stdlib_inline]")
     caseMigratedDeferredStdlibInline()
@@ -7374,8 +7397,8 @@ fun main() {
     caseDeclaredMapContainsKey()
     println("[declared_map_get_or_else]")
     caseDeclaredMapGetOrElse()
-    println("[declared_map_flat_map]")
-    caseDeclaredMapFlatMap()
+    println("[declared_map_get_or_put]")
+    caseDeclaredMapGetOrPut()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
@@ -8128,4 +8151,6 @@ private fun caseLLVMFirstNotNullControlFlow() {
 private fun caseLLVMCharSequenceAssociateAddress() {
     val associated = ("abca" as CharSequence).associate { ch -> ch to 1 }
     println(associated.size)
+    println("[declared_map_flat_map]")
+    caseDeclaredMapFlatMap()
 }
