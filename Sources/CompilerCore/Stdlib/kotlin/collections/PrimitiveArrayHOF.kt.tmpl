@@ -443,36 +443,6 @@ public inline fun <C : MutableCollection<in {{T}}>> {{T}}Array.filterIndexedTo(
 
 //@ end
 //@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
-//@ else
-public fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
-//@ end
-    val result = mutableListOf<{{T}}>()
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(i, element)) result.add(element)
-        i++
-    }
-    return result
-}
-
-//@ only UByte UShort UInt ULong
-public inline fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
-//@ else
-public fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
-//@ end
-    val result = mutableListOf<{{T}}>()
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (!predicate(element)) result.add(element)
-        i++
-    }
-    return result
-}
-
-//@ only UByte UShort UInt ULong
 @SinceKotlin("1.3")
 @ExperimentalUnsignedTypes
 @kotlin.internal.InlineOnly

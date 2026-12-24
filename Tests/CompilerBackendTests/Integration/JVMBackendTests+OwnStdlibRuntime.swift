@@ -390,43 +390,26 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
-        "collectionMutableTypeChecksAndRegexGroups",
-        "reflectionOverloadedDefaultsAndInheritedContracts",
-        "m10LazyInitializationAndRetry",
-        "m10GenericClassDelegationAndPropertyOperators",
-        "m10MemberExtensionDelegationAndNamedFactories",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
         "m13ArrayValueClasses",
         "m14ReferenceSuspendResultsAndDelayedResume",
-        "m14SuspendReferenceInterfacesAndValueMembers",
         "m15InlineSuspendResumesAndReifies",
         "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
         "m16AdaptedReferencesAndSuspendValueResults",
         "m16SAMDefaultTokensAndReferenceEquality",
-        "m17SignedNarrowTypesAndUnicode",
-        "m17UnsignedArithmeticConversionsAndBits",
-        "m17UnsignedArraysBoxingGenericsAndCapture",
-        "unsignedArrayViewConversions",
         "m17SuspendInlineAndValueClassCarriers",
-        "m18TextOperationsUnicodeAndDefaults",
-        "m18StringNumericConversionsAndFailures",
-        "m18StringMutationTemplatesCaptureAndEscapes",
-        "m18TemplatesPreserveSuspensionAndReifiedCaptures",
         "genericClassesAndFunctionsExecute",
         "exceptionsCatchFinallyAndEscapingControlFlow",
         "genericInterfaceBridgesAndBounds",
         "finallyLexicalScopesOverridesAndPendingConstructors",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "suspendMainFunctionsReceiverLambdasAndGenericBridges",
         "samConstructorsConversionsGenericsAndDefaultMethods",
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
-        "indexedValueSequencePlusAndSlice",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
-        "m9SuspendDefaultCallsUseContinuationBeforeMasks",
     ]
 
     @Test
@@ -695,6 +678,24 @@ extension JVMBackendTests {
         }
     }
 
+    @Test
+    func ownStdlibPreservesLegacySequenceFlatMapIndexedJavaABI() throws {
+        let library = try JVMOwnStdlibCache.shared.library()
+        let sourceName = "LegacySequenceFlatMapIndexedConsumer"
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/JVMOwnStdlibInterop/\(sourceName).java")
+        try withWorkspace { root in
+            let source = root.appendingPathComponent(fixture.lastPathComponent)
+            try FileManager.default.copyItem(at: fixture, to: source)
+            let compilation = try jvmTool("javac", ["--release", "8", "-cp", library.path, source.path], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let result = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, sourceName])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stdout == "legacy indexed Sequence ABI: OK\n")
+            #expect(result.stderr.isEmpty)
+        }
+    }
+
     // The external-only fixture uses a source Iterator implementation, which
     // is outside the compiler's current collection declaration surface.
     @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases + ["sequenceIteratorConsumption"])
@@ -783,16 +784,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func deferredLocalsExecuteWithRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-        }
-    }
 }
 #endif

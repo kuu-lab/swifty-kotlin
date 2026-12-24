@@ -55,5 +55,35 @@ struct FlowTransformResolutionTests {
         #expect(!ctx.diagnostics.hasError)
     }
 
+    @Test func collectLatestBindsTheDeclaredSuspendAction() throws {
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.flow.Flow
+        import kotlinx.coroutines.flow.collectLatest
+        import kotlinx.coroutines.flow.collectLatest as newest
+
+        suspend fun action(value: Int) { println(value) }
+        suspend fun direct(source: Flow<Int>) { source.collectLatest(action = ::action) }
+        suspend fun safe(source: Flow<Int>?): Unit? = source?.newest { _: Int -> }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let sema = try #require(ctx.sema)
+        let qualifiedName = ["kotlinx", "coroutines", "flow", "collectLatest"].map(ctx.interner.intern)
+        let bindings = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == qualifiedName
+        }
+        #expect(bindings.count == 2)
+        #expect(bindings.allSatisfy {
+            $0.substitutedTypeArguments == [sema.types.intType] && $0.parameterMapping == [0: 0]
+        })
+    }
+
+    @Test(arguments: [true, false])
+    func missingImportDoesNotInventCollectLatest(includeStdlib: Bool) throws {
+        _ = try semaContext(from: """
+        import kotlinx.coroutines.flow.Flow
+        suspend fun missing(source: Flow<Int>) { source.collectLatest { _: Int -> } }
+        """, expecting: [.error("KSWIFTK-SEMA-0024")],
+            includeStdlib: includeStdlib, allowDefaultStdlibLibrary: includeStdlib)
+    }
+
 }
 #endif
