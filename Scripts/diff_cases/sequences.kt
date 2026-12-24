@@ -483,6 +483,95 @@ private fun caseSequenceComparatorSortReplay() {
     }
 }
 
+private fun caseSequenceSelectorSortReplay() {
+    var reads = 0
+    var selects = 0
+    val values = mutableListOf(3, 1, 2)
+    val ordered = values.asSequence().map {
+        reads++
+        it
+    }.sortedBy {
+        selects++
+        it
+    }
+    println("create:$reads:$selects")
+    val first = ordered.iterator()
+    println("iterator:$reads:${selects > 0}")
+    println("first:${first.next()}:$reads")
+    val previous = selects
+    values.add(0)
+    val second = ordered.iterator()
+    println("replay:$reads:${selects > previous}:${second.next()}")
+    println("original:${first.next()}:${first.next()}:${first.hasNext()}")
+    var downReads = 0
+    var downSelects = 0
+    val down = sequenceOf(3, 1, 2).map {
+        downReads++
+        it
+    }.sortedByDescending {
+        downSelects++
+        it
+    }
+    println("descending-create:$downReads:$downSelects")
+    println("descending:${down.toList()}:$downReads:${downSelects > 0}")
+    val prev = downSelects
+    println("descending-replay:${down.toList()}:$downReads:${downSelects > prev}")
+}
+
+private class SequenceSelectorSortRow(val key: Int?, val name: String)
+
+private fun sequenceSelectorSortKey(row: SequenceSelectorSortRow): Int? = row.key
+
+private fun caseSequenceSelectorSortNullable() {
+    val rows = sequenceOf(
+        SequenceSelectorSortRow(2, "a"), SequenceSelectorSortRow(null, "b"),
+        SequenceSelectorSortRow(1, "c"), SequenceSelectorSortRow(2, "d"),
+        SequenceSelectorSortRow(null, "e")
+    )
+    println(rows.sortedBy { it.key }.map { it.name }.toList())
+    println(rows.sortedByDescending { it.key }.map { it.name }.toList())
+    val nullableSelector: (SequenceSelectorSortRow) -> Int? = { it.key }
+    println(rows.sortedBy(selector = nullableSelector).map { it.name }.toList())
+    println(rows.sortedByDescending(::sequenceSelectorSortKey).map { it.name }.toList())
+    println(emptySequence<SequenceSelectorSortRow>().sortedBy { it.key }.toList().size)
+    println(sequenceOf("a", "b", "c").sortedBy { null as Int? }.toList())
+    println(sequenceOf("a", "b", "c").sortedByDescending { null as Int? }.toList())
+}
+
+private fun caseSequenceSelectorSortContract() {
+    var attempts = 0
+    val failing = sequenceOf(2, 1).sortedBy {
+        attempts++
+        if (attempts == 1) throw IllegalStateException("first")
+        it
+    }
+    println("attempts-at-create:$attempts")
+    try {
+        failing.iterator()
+        println("unexpected")
+    } catch (e: IllegalStateException) {
+        println("caught:${e.message}")
+    }
+    println("retry:${failing.toList()}:${attempts > 1}")
+    val once = sequenceOf(2, 1).constrainOnce().sortedByDescending { it }
+    println(once.toList())
+    try {
+        once.iterator()
+        println("unexpected-once")
+    } catch (e: IllegalStateException) {
+        println("once-rejected")
+    }
+    val singleton = sequenceOf(7).sortedBy { error("selector should not run for singleton") as Int }
+    println(singleton.toList())
+}
+
+private fun caseSequenceSelectorSortShadow() {
+    fun Sequence<Int>.sortedBy(label: String): String = label
+    fun Sequence<Int>.sortedByDescending(label: String): String = label
+    println(sequenceOf(1).sortedBy(label = "user-ascending"))
+    println(sequenceOf(1).sortedByDescending(label = "user-descending"))
+}
+
 private fun caseSequenceIdentityLazyIterator() {
     val iterable = sequenceOf(1, 2, 3).asIterable()
     println(iterable.toList())
@@ -2630,6 +2719,14 @@ fun main() {
     caseSequenceConversionsAfterSorting()
     println("[sequence_comparator_sort_replay]")
     caseSequenceComparatorSortReplay()
+    println("[sequence_selector_sort_replay]")
+    caseSequenceSelectorSortReplay()
+    println("[sequence_selector_sort_nullable]")
+    caseSequenceSelectorSortNullable()
+    println("[sequence_selector_sort_contract]")
+    caseSequenceSelectorSortContract()
+    println("[sequence_selector_sort_shadow]")
+    caseSequenceSelectorSortShadow()
     println("[SequenceIdentityLazyIterator]")
     caseSequenceIdentityLazyIterator()
     println("[SequenceAsIterableConsumer]")
