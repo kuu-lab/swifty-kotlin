@@ -348,6 +348,33 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testEmptySortedCollectionsAndDescendingViewsDoNotInvokeComparators() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_tree_set_new",
+            "__kk_tree_set_init",
+            "__kk_tree_map_new",
+            "__kk_tree_map_init",
+            "__kk_sorted_set_descending",
+            "__kk_sorted_map_descending",
+            "__kk_sorted_map_descending_key_set",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        for name in ["__kk_sorted_set_sub_set", "__kk_sorted_map_first_key"] {
+            let checked = try #require(RuntimeABISpec.byName[name])
+            #expect(checked.isThrowing)
+            let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+        }
+    }
+
+    @Test
     func testArrayBackedListViewFactoriesHaveNoThrownResultChannel() throws {
         let names = [
             "__kk_array_asList", "__kk_intArray_asList", "__kk_longArray_asList",
