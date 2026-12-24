@@ -523,16 +523,14 @@ public struct CompilerOptions: Equatable {
     }
 
     /// Default frontend worker count when `-Xfrontend jobs=N` is absent.
-    /// Matches the stdlib artifact builder's default and lets BuildAST use the
-    /// same parallelism Lex/Parse already get from `DispatchQueue.concurrentPerform`.
+    /// Matches the stdlib artifact builder's default for each frontend phase.
     public static let defaultFrontendJobs = min(max(ProcessInfo.processInfo.activeProcessorCount, 1), 8)
 
     /// The number of frontend parallel jobs parsed from `-Xfrontend jobs=N`.
-    /// Controls BuildASTPhase concurrency and, when `semaParallelEnabled`,
-    /// independent Sema preparation/body workers. LexPhase and ParsePhase
-    /// always submit all file tasks concurrently (unchanged from pre-PR
-    /// behaviour). Returns `defaultFrontendJobs` when no valid jobs flag is
-    /// present; `jobs=1` forces sequential BuildAST.
+    /// Controls Lex, Parse and BuildAST per-file concurrency and, when
+    /// `semaParallelEnabled`, independent Sema preparation/body workers.
+    /// Returns `defaultFrontendJobs` when no valid jobs flag is present;
+    /// `jobs=1` forces sequential frontend execution.
     public var frontendJobs: Int {
         for flag in frontendFlags {
             if flag.hasPrefix("jobs="),
@@ -543,6 +541,20 @@ public struct CompilerOptions: Equatable {
             }
         }
         return Self.defaultFrontendJobs
+    }
+
+    /// Maximum Native function-body workers when parallel Codegen is explicitly
+    /// enabled. The cap never increases the frontend worker count or enables
+    /// parallel Codegen on its own. Partitioned object emission retains its
+    /// separate primary-globals task; the cap is not a total-context limit.
+    public var codegenWorkers: Int {
+        guard frontendFlags.contains("codegen-parallel") else { return 1 }
+        for flag in frontendFlags where flag.hasPrefix("codegen-jobs=") {
+            if let n = Int(flag.dropFirst("codegen-jobs=".count)), n >= 1 {
+                return min(frontendJobs, n)
+            }
+        }
+        return frontendJobs
     }
 
     public static let defaultCodegenPartitionInstructions = 131_072
