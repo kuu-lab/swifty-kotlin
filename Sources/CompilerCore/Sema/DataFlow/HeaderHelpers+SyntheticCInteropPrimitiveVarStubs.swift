@@ -231,7 +231,19 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        if let intVarSymbolForUtf32 = symbols.lookup(fqName: cinteropPkg + [interner.intern("IntVar")]) {
+        // Each named UTF decoder has one concrete receiver in the bundled
+        // source. The overloaded toKString aliases below deliberately retain
+        // their separate compatibility registration: the shape index cannot
+        // distinguish CPointer<ShortVar> from CPointer<UShortVar>.
+        let decoderIndex = BundledSyntheticStubRegistration.bundledIndex
+        let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
+        func hasDeclaredDecoder(_ spelling: String) -> Bool {
+            let name = interner.intern(spelling)
+            return decoderIndex.contains(ownerFQName: pointerOwner, name: name, arity: 0)
+                || decoderIndex.contains(ownerFQName: cinteropPkg, name: name, arity: 0)
+        }
+        if !hasDeclaredDecoder("toKStringFromUtf32"),
+           let intVarSymbolForUtf32 = symbols.lookup(fqName: cinteropPkg + [interner.intern("IntVar")]) {
             let intVarTypeForUtf32 = types.make(.classType(ClassType(
                 classSymbol: intVarSymbolForUtf32,
                 args: [],
@@ -277,7 +289,8 @@ extension DataFlowSemaPhase {
             )
         }
 
-        if let uShortVarSymbolForUtf16 = symbols.lookup(fqName: cinteropPkg + [interner.intern("UShortVar")]) {
+        if !hasDeclaredDecoder("toKStringFromUtf16"),
+           let uShortVarSymbolForUtf16 = symbols.lookup(fqName: cinteropPkg + [interner.intern("UShortVar")]) {
             let uShortVarTypeForUtf16 = types.make(.classType(ClassType(
                 classSymbol: uShortVarSymbolForUtf16,
                 args: [],
