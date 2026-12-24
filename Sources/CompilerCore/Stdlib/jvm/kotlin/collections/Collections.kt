@@ -70,24 +70,6 @@ public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
     return result
 }
 
-public infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> {
-    val result = toMutableSet()
-    result.retainAll(other)
-    return result
-}
-
-public infix fun <T> Iterable<T>.union(other: Iterable<T>): Set<T> {
-    val result = toMutableSet()
-    for (element in other) result.add(element)
-    return result
-}
-
-public infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> {
-    val result = toMutableSet()
-    for (element in other) result.remove(element)
-    return result
-}
-
 public fun <T> List<T>.takeLast(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return emptyList<T>()
@@ -173,13 +155,6 @@ public inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNu
 
 public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
 
-public operator fun <T> Iterable<T>.contains(element: T): Boolean {
-    @Suppress("UNCHECKED_CAST")
-    if (this is Collection<*>) return (this as Collection<T>).contains(element)
-    for (value in this) if (value == element) return true
-    return false
-}
-
 public fun Collection<Boolean>.toBooleanArray(): BooleanArray {
     val result = BooleanArray(size)
     var index = 0
@@ -225,26 +200,6 @@ public fun <T> List<T>.last(): T {
     if (this.isEmpty()) throw NoSuchElementException("List is empty.")
     return this[this.size - 1]
 }
-
-public fun <T> Iterable<T>.firstOrNull(): T? {
-    if (this is List<*>) return (this as List<T>).firstOrNull()
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    return iterator.next()
-}
-
-public fun <T> List<T>.firstOrNull(): T? = if (this.isEmpty()) null else this[0]
-
-public fun <T> Iterable<T>.lastOrNull(): T? {
-    if (this is List<*>) return (this as List<T>).lastOrNull()
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = iterator.next()
-    return result
-}
-
-public fun <T> List<T>.lastOrNull(): T? = if (this.isEmpty()) null else this[this.size - 1]
 
 public fun <T> Iterable<T>.elementAt(index: Int): T {
     if (this is List<*>) {
@@ -561,16 +516,6 @@ private class ReversedListView<T>(private val source: List<T>) : AbstractList<T>
 // Precompiled Kotlin callers can link the static facade even for a List receiver.
 public fun <T> List<T>.indexOf(element: T): Int = this.indexOf(element)
 
-public fun <T> Iterable<T>.indexOf(element: T): Int {
-    if (this is List<T>) return this.indexOf(element)
-    var index = 0
-    for (item in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        if (item == element) return index
-        index++
-    }
-    return -1
-}
 public fun <T : Comparable<T>> List<T?>.binarySearch(element: T?, fromIndex: Int = 0, toIndex: Int = size): Int {
     return binarySearch(fromIndex, toIndex) { compareValues(it, element) }
 }

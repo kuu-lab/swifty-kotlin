@@ -1,12 +1,41 @@
 // DIFF_WASM
 
 import kotlin.math.hypot
+import kotlin.math.nextTowards
 import kotlin.math.nextDown
 import kotlin.math.nextUp
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.ulp
 import kotlin.math.IEEErem
+import kotlin.system.measureTimeMillis
+import kotlin.system.measureNanoTime
+import kotlin.time.measureTime
+import kotlin.time.measureTimedValue
+
+private fun caseSystemTiming() {
+    println("[system_timing]")
+    var calls = 0
+    val millis = measureTimeMillis { calls = calls * 10 + 1; println("millis") }
+    // Wall time may be adjusted by the host; do not assert a nonnegative delta.
+    println(calls)
+    val nanos = measureNanoTime { calls = calls * 10 + 2; println("nanos") }
+    println(nanos >= 0L)
+    val duration = measureTime { calls = calls * 10 + 3; println("duration") }
+    println(!duration.isNegative())
+    val timed = measureTimedValue { calls = calls * 10 + 4; 17 }
+    println(timed.value)
+    println(!timed.duration.isNegative())
+    println(calls)
+    try {
+        measureNanoTime { calls = calls * 10 + 5; throw IllegalStateException("timing block") }
+        println("missed exception")
+    } catch (e: IllegalStateException) {
+        println("caught exception")
+    }
+    println(calls)
+}
+
 
 private fun caseCurrentKotlinVersionABI() {
     println("[kotlin_version_current_abi]")
@@ -474,10 +503,134 @@ private fun caseStaticCharCompare() {
     charCompareRow(Char.MAX_VALUE)
 }
 
+private fun compareInt(a: Int, b: Int): Int = a.compareTo(b)
+private fun compareLong(a: Long, b: Long): Int = a.compareTo(b)
+private fun compareUInt(a: UInt, b: UInt): Int = a.compareTo(b)
+private fun compareULong(a: ULong, b: ULong): Int = a.compareTo(b)
+private fun compareBool(a: Boolean, b: Boolean): Int = a.compareTo(b)
+private fun compareFloat(a: Float, b: Float): Int = a.compareTo(b)
+private fun compareDouble(a: Double, b: Double): Int = a.compareTo(b)
+private fun compareOperand(marker: Int, value: Int): Int {
+    println(marker)
+    return value
+}
+private fun caseStaticPrimitiveCompare() {
+    println("[static_primitive_compare]")
+    println(compareOperand(101, 2).compareTo(compareOperand(102, 5)))
+    println(compareInt(Int.MIN_VALUE, Int.MAX_VALUE))
+    println(compareInt(Int.MAX_VALUE, Int.MIN_VALUE))
+    println(compareInt(-1, -1))
+    println(compareLong(Long.MIN_VALUE, Long.MAX_VALUE))
+    println(compareLong(Long.MAX_VALUE, Long.MIN_VALUE))
+    println(compareLong(Long.MIN_VALUE, Long.MIN_VALUE))
+    println(compareUInt(UInt.MAX_VALUE, 1u))
+    println(compareUInt(1u, UInt.MAX_VALUE))
+    println(compareUInt(UInt.MAX_VALUE, UInt.MAX_VALUE))
+    println(compareULong(ULong.MAX_VALUE, 1uL))
+    println(compareULong(1uL, ULong.MAX_VALUE))
+    println(compareULong(ULong.MAX_VALUE, ULong.MAX_VALUE))
+    println(compareBool(false, true))
+    println(compareBool(true, false))
+    println(compareBool(true, true))
+    println(compareFloat(Float.fromBits(Int.MIN_VALUE + 0x7FC0_0001), Float.NaN))
+    println(compareFloat(Float.fromBits(0x7F80_0001), Float.POSITIVE_INFINITY))
+    println(compareDouble(Double.fromBits(Long.MIN_VALUE + 0x7FF8_0000_0000_0001L), Double.NaN))
+    println(compareDouble(Double.fromBits(0x7FF0_0000_0000_0001L), Double.POSITIVE_INFINITY))
+    for (a in floatArrayOf(Float.NEGATIVE_INFINITY, -1.5f, -Float.MIN_VALUE, -0.0f, 0.0f, Float.MIN_VALUE, 1.5f, Float.POSITIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(Float.NEGATIVE_INFINITY, -0.0f, 0.0f, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(compareFloat(a, b))
+        }
+    }
+    for (a in doubleArrayOf(Double.NEGATIVE_INFINITY, -1.5, -Double.MIN_VALUE, -0.0, 0.0, Double.MIN_VALUE, 1.5, Double.POSITIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(Double.NEGATIVE_INFINITY, -0.0, 0.0, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(compareDouble(a, b))
+        }
+    }
+}
+
+private fun narrowByteOperand(marker: Int, value: Byte): Byte { println(marker); return value }
+private fun narrowShortOperand(marker: Int, value: Short): Short { println(marker); return value }
+private fun narrowUByteOperand(marker: Int, value: UByte): UByte { println(marker); return value }
+private fun narrowUShortOperand(marker: Int, value: UShort): UShort { println(marker); return value }
+
+private fun narrowByteRow(a: Byte) {
+    println(a.compareTo(Byte.MIN_VALUE))
+    println(a.compareTo((-1).toByte()))
+    println(a.compareTo(0.toByte()))
+    println(a.compareTo(1.toByte()))
+    println(a.compareTo(Byte.MAX_VALUE))
+}
+private fun narrowShortRow(a: Short) {
+    println(a.compareTo(Short.MIN_VALUE))
+    println(a.compareTo((-1).toShort()))
+    println(a.compareTo(0.toShort()))
+    println(a.compareTo(1.toShort()))
+    println(a.compareTo(Short.MAX_VALUE))
+}
+private fun narrowUByteRow(a: UByte) {
+    println(a.compareTo(UByte.MIN_VALUE))
+    println(a.compareTo(1u.toUByte()))
+    println(a.compareTo(127u.toUByte()))
+    println(a.compareTo(128u.toUByte()))
+    println(a.compareTo(UByte.MAX_VALUE))
+}
+private fun narrowUShortRow(a: UShort) {
+    println(a.compareTo(UShort.MIN_VALUE))
+    println(a.compareTo(1u.toUShort()))
+    println(a.compareTo(32767u.toUShort()))
+    println(a.compareTo(32768u.toUShort()))
+    println(a.compareTo(UShort.MAX_VALUE))
+}
+private fun caseStaticNarrowCompare() {
+    println("[static_narrow_compare]")
+    println(narrowByteOperand(201, Byte.MIN_VALUE).compareTo(narrowByteOperand(202, Byte.MAX_VALUE)))
+    println(narrowShortOperand(203, Short.MAX_VALUE).compareTo(narrowShortOperand(204, Short.MIN_VALUE)))
+    println(narrowUByteOperand(205, UByte.MAX_VALUE).compareTo(narrowUByteOperand(206, 1u.toUByte())))
+    println(narrowUShortOperand(207, UShort.MIN_VALUE).compareTo(narrowUShortOperand(208, UShort.MAX_VALUE)))
+    narrowByteRow(Byte.MIN_VALUE)
+    narrowByteRow((-1).toByte())
+    narrowByteRow(0.toByte())
+    narrowByteRow(1.toByte())
+    narrowByteRow(Byte.MAX_VALUE)
+    narrowShortRow(Short.MIN_VALUE)
+    narrowShortRow((-1).toShort())
+    narrowShortRow(0.toShort())
+    narrowShortRow(1.toShort())
+    narrowShortRow(Short.MAX_VALUE)
+    narrowUByteRow(UByte.MIN_VALUE)
+    narrowUByteRow(1u.toUByte())
+    narrowUByteRow(127u.toUByte())
+    narrowUByteRow(128u.toUByte())
+    narrowUByteRow(UByte.MAX_VALUE)
+    narrowUShortRow(UShort.MIN_VALUE)
+    narrowUShortRow(1u.toUShort())
+    narrowUShortRow(32767u.toUShort())
+    narrowUShortRow(32768u.toUShort())
+    narrowUShortRow(UShort.MAX_VALUE)
+}
+
+private fun caseNextTowards() {
+    println("[floating_next_towards]")
+    for (a in doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 1.0, -1.0, Double.MAX_VALUE, -Double.MAX_VALUE, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
+        for (b in doubleArrayOf(-1.0, -0.0, 0.0, 1.0, Double.POSITIVE_INFINITY, Double.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+    for (a in floatArrayOf(0.0f, -0.0f, Float.MIN_VALUE, -Float.MIN_VALUE, 1.0f, -1.0f, Float.MAX_VALUE, -Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN)) {
+        for (b in floatArrayOf(-1.0f, -0.0f, 0.0f, 1.0f, Float.POSITIVE_INFINITY, Float.NaN)) {
+            println(a.nextTowards(b).toBits())
+        }
+    }
+}
+
 fun main() {
+    caseSystemTiming()
     caseBooleanNotABI()
+    caseNextTowards()
     caseFloatFma()
     caseStaticCharCompare()
+    caseStaticNarrowCompare()
+    caseStaticPrimitiveCompare()
     caseMathScalb()
     caseFloatingUlp()
     caseFloatAdjacentValues()

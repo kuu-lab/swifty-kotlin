@@ -308,6 +308,24 @@ private fun case_sequence_generator_unbounded() {
     }
 }
 
+private fun case_sequence_concat_join() {
+    val trace = mutableListOf<String>()
+    val left = sequenceOf("a", "b").onEach { trace.add("L$it") }
+    val right = sequenceOf("r", "s").onEach { trace.add("R$it") }
+    val both = left + right
+    println(trace)
+    println(both.take(1).toList())
+    println(trace)
+    trace.clear()
+    println(both.toList())
+    println(trace)
+    println((sequenceOf("x") + listOf("y")).toList())
+    println((sequenceOf("x") + arrayOf("y")).toList())
+    println((sequenceOf("x") + "y").toList())
+    println(both.joinToString(separator = "/", prefix = "{", postfix = "}", limit = 2, truncated = "END") { it.uppercase() })
+    println(emptySequence<String>().joinToString(prefix = "<", postfix = ">"))
+}
+
 private fun case_sequence_join_to_string() {
     println(sequenceOf(1, 2, 3).joinToString(", "))
     println(sequenceOf("a", "b", "c").joinToString("-"))
@@ -499,6 +517,27 @@ private fun case_sequence_sorted() {
     println(sequenceOf(3, 1, 2).sortedDescending().toList())
 }
 
+private class SequenceNaturalSortRanked(val rank: Int, val label: String) : Comparable<SequenceNaturalSortRanked> {
+    override fun compareTo(other: SequenceNaturalSortRanked): Int = rank.compareTo(other.rank)
+    override fun toString(): String = label
+}
+private fun case_sequence_natural_sort() {
+    var reads = 0
+    val input = sequenceOf(SequenceNaturalSortRanked(2, "b1"), SequenceNaturalSortRanked(1, "a1"), SequenceNaturalSortRanked(2, "b2"), SequenceNaturalSortRanked(1, "a2")).onEach { reads++ }
+    val asc = input.sorted()
+    val desc = input.sortedDescending()
+    println(reads)
+    println(asc.toList())
+    println(reads)
+    println(desc.toList())
+    println(reads)
+    println(asc.toList())
+    println(reads)
+    println(sequenceOf(3, 1, 2, 1).sorted().toList())
+    println(sequenceOf(3, 1, 2, 1).sortedDescending().toList())
+    println(emptySequence<Int>().sorted().toList())
+}
+
 private fun case_sequence_sorted_by_descending() {
     println(sequenceOf("cc", "a", "bbb").sortedByDescending { it.length }.toList())
     println(sequenceOf(1, 2, 3).sortedByDescending {
@@ -508,6 +547,49 @@ private fun case_sequence_sorted_by_descending() {
             else -> "carrot"
         }
     }.toList())
+}
+
+private fun escapeSequenceSelectorExtrema(source: Sequence<String>, mode: Int): String {
+    when (mode) {
+        0 -> source.maxBy { if (it == "escape") return "max"; it.length }
+        1 -> source.minBy { if (it == "escape") return "min"; it.length }
+        2 -> source.maxByOrNull { if (it == "escape") return "maxOrNull"; it.length }
+        else -> source.minByOrNull { if (it == "escape") return "minOrNull"; it.length }
+    }
+    return "unexpected"
+}
+
+private fun case_sequence_selector_extrema() {
+    var calls = 0
+    val one = sequenceOf("only")
+    println(one.maxBy { calls++; it.length })
+    println(one.minBy { calls++; it.length })
+    println(one.maxByOrNull { calls++; it.length })
+    println(one.minByOrNull { calls++; it.length })
+    println(calls)
+    val empty = emptySequence<String>()
+    println(empty.maxByOrNull { calls++; it.length })
+    println(empty.minByOrNull { calls++; it.length })
+    try { empty.maxBy { calls++; it.length }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-max") }
+    try { empty.minBy { calls++; it.length }; println("unexpected") }
+    catch (_: NoSuchElementException) { println("empty-min") }
+    println(calls)
+    var iterators = 0
+    val source = object : Sequence<String> {
+        override fun iterator(): Iterator<String> {
+            iterators++
+            return listOf("long", "same", "x").iterator()
+        }
+    }
+    val visited = mutableListOf<String>()
+    println(source.maxBy { visited.add(it); it.length })
+    println(visited)
+    visited.clear()
+    println(source.minByOrNull { visited.add(it); it.length })
+    println(visited)
+    println(iterators)
+    for (m in 0..3) println(escapeSequenceSelectorExtrema(sequenceOf("escape", "other"), m))
 }
 
 private fun case_sequence_sorted_descending() {
@@ -585,6 +667,28 @@ private fun case_sequence_inline_aggregates() {
     try { emptySequence<Int>().first { true }; println("unexpected") }
     catch (_: NoSuchElementException) { println("empty-first") }
     for (kind in 0..6) println(escapeSequenceAggregate(numbers, kind))
+}
+
+private fun escapeFindLast(source: Sequence<Int>, visits: MutableList<Int>): String {
+    source.findLast {
+        visits.add(it)
+        if (it == 2) return "escaped"
+        it % 2 == 1
+    }
+    return "unexpected"
+}
+private fun case_sequence_inline_find_last() {
+    val visits = mutableListOf<Int>()
+    val values = sequenceOf(1, 2, 3, 4)
+    println(values.findLast { visits.add(it); it % 2 == 1 })
+    println(visits)
+    visits.clear()
+    println(escapeFindLast(values, visits))
+    println(visits)
+    println(sequenceOf<String?>(null, "a", null).findLast { it == null })
+    println(values.findLast { it > 9 })
+    println(emptySequence<Int>().findLast { visits.add(it); true })
+    println(visits)
 }
 
 private fun case_sequence_take() {
@@ -861,6 +965,8 @@ fun main() {
     case_sequence_contains()
     println("[sequence_generator_unbounded]")
     case_sequence_generator_unbounded()
+    println("[sequence_concat_join]")
+    case_sequence_concat_join()
     println("[sequence_join_to_string]")
     case_sequence_join_to_string()
     println("[sequence_lazy_eval]")
@@ -879,8 +985,12 @@ fun main() {
     case_sequence_single_or_null()
     println("[sequence_sorted]")
     case_sequence_sorted()
+    println("[sequence_natural_sort]")
+    case_sequence_natural_sort()
     println("[sequence_sorted_by_descending]")
     case_sequence_sorted_by_descending()
+    println("[sequence_selector_extrema]")
+    case_sequence_selector_extrema()
     println("[sequence_sorted_descending]")
     case_sequence_sorted_descending()
     println("[sequence_sum]")
@@ -889,6 +999,8 @@ fun main() {
     case_sequence_sumby()
     println("[sequence_inline_aggregates]")
     case_sequence_inline_aggregates()
+    println("[sequence_inline_find_last]")
+    case_sequence_inline_find_last()
     println("[sequence_take]")
     case_sequence_take()
     println("[sequence_take_drop_negative]")

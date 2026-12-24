@@ -943,6 +943,63 @@ private fun unsignedArrayAssociateWithNonLocal(): String {
     return "missed"
 }
 
+private fun caseArrayReduceRightIndexed() {
+    val indices = mutableListOf<Int>()
+    println(arrayOf(10, 20, 30, 40).reduceRightIndexed(operation = { index, value, accumulator ->
+        indices.add(index)
+        index + value - accumulator
+    }))
+    println(indices)
+    println(arrayOf(1, 2, 3).reduceRightIndexed<Any, Int> { index, value, accumulator ->
+        if (index == 0) "first:" + value else accumulator
+    })
+    val widened: Any = arrayOf(1, 2, 3).reduceRightIndexed { index: Int, value: Int, accumulator: Any ->
+        if (index == 0) "inferred:" + value else accumulator
+    }
+    println(widened)
+    println(arrayOf<String?>(null, "a", null).reduceRightIndexed { index, value, accumulator ->
+        value ?: accumulator ?: index.toString()
+    })
+    println(arrayOf(7).reduceRightIndexed { _, _, _ -> error("singleton must not invoke the callback") })
+
+    println(byteArrayOf(1, 2, 3).reduceRightIndexed { index, value, accumulator ->
+        (index + value - accumulator).toByte()
+    })
+    println(shortArrayOf(1, 2, 3).reduceRightIndexed { index, value, accumulator ->
+        (index + value - accumulator).toShort()
+    })
+    println(intArrayOf(1, 2, 3).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(longArrayOf(1L, 2L, 3L).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(floatArrayOf(1.5f, 2.5f, 3.5f).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(doubleArrayOf(1.25, 2.5, 5.0).reduceRightIndexed { index, value, accumulator ->
+        index + value - accumulator
+    })
+    println(charArrayOf('a', 'b', 'c').reduceRightIndexed { index, value, accumulator ->
+        if (index == 0) accumulator else value
+    })
+    println(booleanArrayOf(true, false, true).reduceRightIndexed { index, value, accumulator ->
+        if (index == 0) value && accumulator else value || accumulator
+    })
+    println(doubleArrayOf(3.5).reduceRightIndexed { _, _, _ -> error("singleton must not invoke the callback") })
+
+    try {
+        emptyArray<Int>().reduceRightIndexed { _, value, accumulator -> value + accumulator }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+    try {
+        doubleArrayOf().reduceRightIndexed { _, value, accumulator -> value + accumulator }
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+}
+
 private fun caseArrayIterableExtensions() {
     println(inlineArrayReturn())
     println(arrayOf(1).zip("user"))
@@ -3990,6 +4047,36 @@ private fun caseUnsignedArrayReverseRange() {
     println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
 }
 
+private class UnsignedShuffleRandom : Random() {
+    var trace = ""
+    override fun nextBits(bitCount: Int): Int = error("unexpected nextBits")
+    override fun nextInt(until: Int): Int {
+        trace += "$until;"
+        return 0
+    }
+}
+
+private fun caseUnsignedArrayShuffle() {
+    println("[unsigned_array_shuffle]")
+    val r = UnsignedShuffleRandom()
+    val a = ubyteArrayOf(255u, 2u, 3u)
+    val b = ushortArrayOf(65535u, 2u, 3u)
+    val c = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val d = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    a.shuffle(r); b.shuffle(r); c.shuffle(r); d.shuffle(r)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    println(r.trace)
+    ubyteArrayOf().shuffle(r); ushortArrayOf(1u).shuffle(r)
+    uintArrayOf().shuffle(r); ulongArrayOf(1uL).shuffle(r)
+    println(r.trace)
+    val aa = ubyteArrayOf(255u, 2u, 3u)
+    val bb = ushortArrayOf(65535u, 2u, 3u)
+    val cc = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val dd = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    aa.shuffle(); bb.shuffle(); cc.shuffle(); dd.shuffle()
+    println(aa.sorted()); println(bb.sorted()); println(cc.sorted()); println(dd.sorted())
+}
+
 private fun unsignedInlineUByteAll(): String {
     ubyteArrayOf(255u, 2u).all { it -> return "UByte:all:$it" }
     return "fell-through"
@@ -6127,6 +6214,7 @@ fun main() {
     caseUnsignedArrayGroupByTo()
     println("[unsigned_array_selector_sum]")
     caseUnsignedArraySelectorSum()
+    caseUnsignedArrayShuffle()
     println("[unsigned_array_on_each]")
     caseUnsignedArrayInlineContracts()
     caseUnsignedArrayOnEach()
@@ -6204,6 +6292,8 @@ fun main() {
     unsignedArrayMapDestination()
     println("[primitive_array_as_iterable]")
     casePrimitiveArrayAsIterable()
+    println("[array_reduce_right_indexed]")
+    caseArrayReduceRightIndexed()
     println("[unsigned_array_associate_with]")
     unsignedArrayAssociateWith()
     println("[array_iterable_extensions]")
