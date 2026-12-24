@@ -373,7 +373,7 @@ struct AnnotationRetentionMetadataTests {
 }
 
 @Suite
-struct AnnotationMemberTypeLeanMigrationTests {
+struct AnnotationMemberTypeValidationTests {
     private func makeNoStdlibContext(_ source: String) -> CompilationContext {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path

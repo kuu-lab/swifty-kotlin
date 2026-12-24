@@ -1,4 +1,4 @@
-import ParserProofs.StringBodyScan
+import ParserProofs.StringTemplateLexing
 
 namespace ParserProofs
 
