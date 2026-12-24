@@ -256,17 +256,6 @@ public fun <T> Array<out T>.none(predicate: (T) -> Boolean): Boolean {
 
 public fun <T> Array<out T>.count(): Int = this.size
 
-public fun <T> Array<out T>.count(predicate: (T) -> Boolean): Int {
-    var count = 0
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (predicate(this[i])) count++
-        i++
-    }
-    return count
-}
-
 @ExperimentalUnsignedTypes
 public operator fun UByteArray.contains(element: UByte): Boolean {
     var index = 0
