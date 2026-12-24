@@ -1,3 +1,7 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: Preserve external-only Kotlin producer and own JVM runtime.
+// DIFF_JVM_RUNTIME_PARITY: m22-own-stock-only
+
 var checks = 0
 var reads = 0
 fun source(): Sequence<Int> = object: Sequence<Int> {
