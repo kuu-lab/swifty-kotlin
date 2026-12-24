@@ -1,4 +1,6 @@
 import ParserProofs.TypeGraph
+import ParserProofs.Runtime.PrimitiveUpperBound
+import ParserProofs.PlatformInterop
 
 namespace ParserProofs.Tests.TypeGraph
 
@@ -60,3 +62,73 @@ private def cyclicQueries : Queries Id where
 #guard (firstMatchingNominal cyclicQueries [1, 2] {}).run == none
 
 end ParserProofs.Tests.TypeGraph
+
+namespace ParserProofs.Tests.CollectionFallbackElement
+
+open ParserProofs.CollectionFallbackElement
+
+example : select #[.parameter [1, 3], .parameter [0, 2],
+    .nominal ⟨false, 1, some 5, none, none⟩, .nominal ⟨false, 1, some 9, none, none⟩]
+    0 none false = .element 5 := by decide
+
+example : select #[.intersection [1, 2], .nominal ⟨false, 1, none, none, none⟩,
+    .nominal ⟨false, 1, some 9, none, none⟩] 0 none false = .element 0 := by decide
+
+example : select #[.nominal ⟨true, 2, none, some 9, none⟩] 0 none true = .entry 0 9 := by decide
+
+example : select #[.nominal ⟨true, 2, some 5, some 9, none⟩] 0 none false = .element 0 := by decide
+
+example : select #[.intersection [1, 2], .parameter [0, 3],
+    .nominal ⟨false, 1, some 5, none, none⟩, .nominal ⟨false, 1, some 9, none, none⟩]
+    0 none false = .element 5 := by decide
+
+end ParserProofs.Tests.CollectionFallbackElement
+
+namespace ParserProofs.Tests.PrimitiveUpperBound
+
+open ParserProofs.PrimitiveUpperBound
+
+-- Declared bound cycles are valid. Every new parameter starts another
+-- structural segment while the global visited symbol set survives.
+private def cyclicBounds : Array Node :=
+  #[.parameter .nonNull 100 #[1],
+    .capture .nonNull 2,
+    .parameter .nonNull 101 #[0, 3],
+    .primitive ⟨7, .nonNull⟩]
+
+#guard resolve cyclicBounds .arithmetic == some ⟨7, .nonNull⟩
+#guard resolve cyclicBounds .value == some ⟨7, .nonNull⟩
+
+-- Visiting an already ambiguous branch must still record its parameter before
+-- a sibling considers that symbol. The sibling's unique primitive wins.
+private def sharedParameter : Array Node :=
+  #[.intersection #[1, 2, 5],
+    .intersection #[3, 4, 2],
+    .parameter .nonNull 100 #[4],
+    .primitive ⟨3, .nonNull⟩,
+    .primitive ⟨4, .nonNull⟩,
+    .primitive ⟨7, .nonNull⟩]
+
+#guard resolve sharedParameter .arithmetic == some ⟨7, .nonNull⟩
+#guard resolve sharedParameter .value == some ⟨7, .nonNull⟩
+
+-- A repeated structural node in different parameter segments is allowed.
+-- A cycle entirely within one structural segment is not a valid interned graph.
+private def repeatedStructuralNode : Array Node :=
+  #[.intersection #[1, 2],
+    .parameter .nonNull 100 #[0],
+    .primitive ⟨7, .nonNull⟩]
+
+#guard resolve repeatedStructuralNode .arithmetic == some ⟨7, .nonNull⟩
+
+private def malformedCycle : Array Node :=
+  #[.intersection #[0, 1], .primitive ⟨7, .nonNull⟩]
+
+#guard resolve malformedCycle .arithmetic == none
+
+open ParserProofs.Runtime.PrimitiveUpperBound in
+#guard
+  let result := run ⟨#[4, 5, 0, 100, 1, 1, 4, 0, 2, 5, 0, 101, 2, 0, 3, 2, 7, 0], true⟩
+  result.status == 2 && result.identity == 7 && result.nullability == .nonNull
+
+end ParserProofs.Tests.PrimitiveUpperBound
