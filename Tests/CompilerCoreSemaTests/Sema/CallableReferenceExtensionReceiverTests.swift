@@ -22,6 +22,134 @@ struct CallableReferenceExtensionReceiverTests {
         )
     }
 
+    @Test func testQualifiedReferenceSkipsScopeWithoutAContextuallyApplicableExtension() throws {
+        let ctx = try semaContext(from: [
+            """
+            package library
+            class Receiver
+            fun Receiver.pick(): String = "outer-zero"
+            fun Receiver.pick(value: String): String = value
+            fun Receiver.same(): String = "outer-return"
+            """,
+            """
+            package app
+            import library.*
+
+            fun Receiver.pick(local: Int): String = "local"
+            fun Receiver.same(): Int = 3
+
+            fun test(receiver: Receiver) {
+                val bound: () -> String = receiver::pick
+                val unbound: (Receiver, String) -> String = Receiver::pick
+                val outerReturn: () -> String = receiver::same
+                val local: (Int) -> String = receiver::pick
+                val inferred = receiver::pick
+                val zero: String = bound()
+                val one: String = unbound(receiver, "outer")
+                val outer: String = outerReturn()
+                val nearest: String = local(1)
+                val uncontextual: String = inferred(2)
+            }
+            """,
+        ], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test func testQualifiedReferenceWithNoApplicableExtensionScopeStillDiagnoses() throws {
+        let ctx = try semaContext(from: [
+            """
+            package library
+            class Receiver
+            fun Receiver.pick(): String = "outer"
+            """,
+            """
+            package app
+            import library.*
+
+            fun Receiver.pick(local: Int): String = "near"
+            fun test(receiver: Receiver) {
+                val wrong: (Boolean) -> String = receiver::pick
+            }
+            """,
+        ], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-TYPE-0001" })
+    }
+
+    @Test func testUncontextualQualifiedReferencePrefersTheMoreSpecificExtensionReceiver() throws {
+        let ctx = try semaContext(from: """
+            open class Parent
+            class Child : Parent()
+            fun Parent.select(): Int = 42
+            fun Child.select(): String = "child"
+
+            fun main() {
+                val unbound = Child::select
+                val bound = Child()::select
+                val child: String = unbound(Child())
+                val captured: String = bound()
+                val base = Parent::select
+                val parent: Int = base(Child())
+            }
+            """, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test func testUncontextualQualifiedReferenceDoesNotRankDifferentParameterShapesByReceiver() throws {
+        let ctx = try semaContext(from: """
+            open class Parent
+            class Child : Parent()
+            fun Parent.select(value: Int): String = "parent"
+            fun Child.select(value: String): String = "child"
+
+            fun main() {
+                val reference = Child::select
+            }
+            """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-TYPE-0001" })
+    }
+
+    @Test func testContextualExtensionAndMemberReferencesKeepTheirSelection() throws {
+        let ctx = try semaContext(from: """
+            open class Parent
+            class Child : Parent() { fun marker(): String = "member" }
+
+            fun Parent.select(): Int = 42
+            fun Child.select(): String = "child"
+            fun Parent.marker(): Int = 1
+            fun Child.marker(): Int = 2
+            fun Parent.choice(value: Int): String = "parent"
+            fun Child.choice(value: String): String = "child"
+
+            fun main() {
+                val broad: (Child) -> Int = Child::select
+                val narrow: (Child) -> String = Child::select
+                val boundBroad: () -> Int = Child()::select
+                val choice: (Child, Int) -> String = Child::choice
+                val member = Child::marker
+                val boundMember = Child()::marker
+                val memberResult: String = member(Child())
+                val boundMemberResult: String = boundMember()
+            }
+            """, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test func testUncontextualQualifiedReferenceRetainsIncomparableExtensionAmbiguity() throws {
+        let ctx = try semaContext(from: """
+            interface Left
+            interface Right
+            class Both : Left, Right
+
+            fun Left.select(): String = "left"
+            fun Right.select(): String = "right"
+
+            fun main() {
+                val reference = Both::select
+            }
+            """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-TYPE-0001" })
+    }
+
     @Test func testBareCallableRefRejectsExtensionFunction() throws {
         let source = """
         fun Int.even(): Boolean = this % 2 == 0

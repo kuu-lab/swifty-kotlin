@@ -205,8 +205,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
     @discardableResult
     func bindBundledListBinarySearchSource() -> Bool {
-        let calleeStr = interner.resolve(calleeName)
-        guard calleeStr == "binarySearch" || calleeStr == "binarySearchBy" else { return false }
+        guard calleeName == knownNames.binarySearch else { return false }
         guard (!isSequenceReceiver || isListFactoryReceiver),
               receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
         else {
@@ -256,9 +255,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
               ((allowCollectionReceiver && isCollectionReceiver)
                 || (allowNominalIterableReceiver
                     ? (isIterableReceiver || !isCollectionReceiver)
-                    : (isCollectionReceiver || (isIterableReceiver && (calleeStr == "drop"
-                    || calleeStr == "dropWhile"
-                    || calleeStr == "runningReduce"
+                    : (isCollectionReceiver || (isIterableReceiver && (calleeStr == "runningReduce"
                     || calleeStr == "runningReduceIndexed"
                     || calleeStr == "groupByTo"
                     || calleeStr == "associate"
