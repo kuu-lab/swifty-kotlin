@@ -623,6 +623,38 @@ private fun caseNextTowards() {
     }
 }
 
+private fun printBuilderChars(chars: CharArray) {
+    for (character in chars) {
+        println(when (character) {
+            '\u0000' -> 0
+            'β' -> 946
+            'z' -> 122
+            'x' -> 120
+            else -> -1
+        })
+    }
+}
+
+private fun caseCharArrayBulkCopyABI() {
+    println("[chararray_bulk_copy_abi]")
+    val builder = StringBuilder()
+    builder.append('a')
+    builder.append('β')
+    builder.append('z')
+    val target = CharArray(4)
+    builder.toCharArray(target, 1, 1, 3)
+    printBuilderChars(target)
+    val insertion = CharArray(1)
+    insertion[0] = 'x'
+    builder.insertRange(1, insertion, 0, 1)
+    builder.deleteAt(0)
+    val overlapping = CharArray(3)
+    builder.toCharArray(overlapping, 0, 0, 3)
+    printBuilderChars(overlapping)
+    builder.toCharArray(target, 4, 0, 0)
+    printBuilderChars(target)
+}
+
 fun main() {
     caseSystemTiming()
     caseBooleanNotABI()
@@ -647,6 +679,7 @@ fun main() {
     caseIntShiftABI()
     caseSquareRootABI()
     caseLongShiftABI()
+    caseCharArrayBulkCopyABI()
     caseIEEEremainder()
 }
 
