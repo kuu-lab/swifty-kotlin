@@ -222,6 +222,21 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testAssertionStateControlHasNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        let names = ["__kk_assertions_enabled", "kk_assertions_set_enabled"]
+        for (index, name) in names.enumerated() {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameters.count == index)
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testCdeclExportsAreDetectedWithEitherAttributeOrder() throws {
         let source = """
         @_cdecl("kk_test_after")
