@@ -150,7 +150,7 @@ public func __kk_ulong_range_iterator(_ rangeRaw: Int) -> Int {
 @_cdecl("__kk_ulong_range_hasNext")
 public func __kk_ulong_range_hasNext(_ iterRaw: Int) -> Int {
     if runtimeIteratorBuilderBox(from: iterRaw) != nil {
-        return __kk_iterator_builder_hasNext(iterRaw)
+        return runtimeIteratorBuilderHasNext(iterRaw)
     }
     guard let iterator = runtimeRangeIteratorBox(from: iterRaw) else {
         return 0

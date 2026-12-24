@@ -37,7 +37,7 @@ extension DiagnosticCodeCoverageTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
 
             try runFrontend(ctx)
 
@@ -98,7 +98,7 @@ extension DiagnosticCodeCoverageTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
 
             try runFrontend(ctx)
 

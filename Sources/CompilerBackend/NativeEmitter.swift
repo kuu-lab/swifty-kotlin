@@ -63,6 +63,10 @@ struct NativeEmitter {
     let reusableContext: LLVMCAPIBindings.LLVMContextRef?
     let module: KIRModule
     let declaredGlobalsBySymbol: [SymbolID: KIRGlobal]
+    // KIR is read-only throughout this emitter's lifetime. All object
+    // partitions share the same syntactic reference candidates. Each LLVM
+    // context still performs its own imported-global declaration work.
+    let importedGlobalReferenceCandidates: Set<SymbolID>
     let threadLocalGCGlobalSymbols: Set<SymbolID>
     let interner: StringInterner
     let moduleName: String
@@ -115,6 +119,7 @@ struct NativeEmitter {
             }
         }
         self.declaredGlobalsBySymbol = declaredGlobalsBySymbol
+        self.importedGlobalReferenceCandidates = Self.collectImportedGlobalReferenceCandidates(module: module)
         self.threadLocalGCGlobalSymbols = threadLocalGCGlobalSymbols
         self.interner = interner
         self.moduleName = moduleName
@@ -653,13 +658,7 @@ struct NativeEmitter {
         return symbols.objectInitializerSymbol(for: symbol) == nil
     }
 
-    func ensureImportedGlobalReferences(
-        module: KIRModule,
-        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
-        int64Type: LLVMCAPIBindings.LLVMTypeRef,
-        emitDefinitions: Bool,
-        globalVariables: inout [SymbolID: LLVMCAPIBindings.LLVMValueRef]
-    ) {
+    static func collectImportedGlobalReferenceCandidates(module: KIRModule) -> Set<SymbolID> {
         var referencedSymbols: Set<SymbolID> = []
         for declaration in module.arena.declarations {
             guard case let .function(function) = declaration else {
@@ -681,7 +680,16 @@ struct NativeEmitter {
                 referencedSymbols.insert(symbol)
             }
         }
-        let sortedReferencedSymbols = referencedSymbols
+        return referencedSymbols
+    }
+
+    func ensureImportedGlobalReferences(
+        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
+        int64Type: LLVMCAPIBindings.LLVMTypeRef,
+        emitDefinitions: Bool,
+        globalVariables: inout [SymbolID: LLVMCAPIBindings.LLVMValueRef]
+    ) {
+        let sortedReferencedSymbols = importedGlobalReferenceCandidates
             .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
             .sorted { $0.slotName < $1.slotName }
         for (slotName, symbol) in sortedReferencedSymbols {
@@ -748,7 +756,6 @@ struct NativeEmitter {
             )
 
             ensureImportedGlobalReferences(
-                module: module,
                 llvmModule: llvmModule,
                 int64Type: int64Type,
                 emitDefinitions: true,

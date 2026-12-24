@@ -67,6 +67,29 @@ struct InfixCallModifierTests {
     }
 
     @Test
+    func primitiveInfixCallsUseTheSelectedDeclarationsModifier() throws {
+        let source = """
+        infix fun Int.and(other: String): String = other
+        fun declaredOperators(value: UInt): UInt {
+            val bit: Int = 1 and 2
+            val condition: Boolean = true xor false
+            val shift: Long = 1L ushr 2
+            val custom: String = 1 and "custom"
+            return value shl 2
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = ast.arena.snapshot().infixCallExpressions
+        #expect(calls.count == 5)
+        for id in calls {
+            let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            #expect(sema.symbols.symbol(callee)?.flags.contains(.infixFunction) == true)
+        }
+    }
+
+    @Test
     func unsignedPrimitiveCompareToAllowsInfixAndOrdinaryCalls() throws {
         let source = """
         infix fun UInt.sameAs(other: UInt): Boolean = this == other
