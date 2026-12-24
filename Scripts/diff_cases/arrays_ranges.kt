@@ -3990,6 +3990,36 @@ private fun caseUnsignedArrayReverseRange() {
     println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
 }
 
+private class UnsignedShuffleRandom : Random() {
+    var trace = ""
+    override fun nextBits(bitCount: Int): Int = error("unexpected nextBits")
+    override fun nextInt(until: Int): Int {
+        trace += "$until;"
+        return 0
+    }
+}
+
+private fun caseUnsignedArrayShuffle() {
+    println("[unsigned_array_shuffle]")
+    val r = UnsignedShuffleRandom()
+    val a = ubyteArrayOf(255u, 2u, 3u)
+    val b = ushortArrayOf(65535u, 2u, 3u)
+    val c = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val d = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    a.shuffle(r); b.shuffle(r); c.shuffle(r); d.shuffle(r)
+    println(a.toList()); println(b.toList()); println(c.toList()); println(d.toList())
+    println(r.trace)
+    ubyteArrayOf().shuffle(r); ushortArrayOf(1u).shuffle(r)
+    uintArrayOf().shuffle(r); ulongArrayOf(1uL).shuffle(r)
+    println(r.trace)
+    val aa = ubyteArrayOf(255u, 2u, 3u)
+    val bb = ushortArrayOf(65535u, 2u, 3u)
+    val cc = uintArrayOf(UInt.MAX_VALUE, 2u, 3u)
+    val dd = ulongArrayOf(ULong.MAX_VALUE, 2u, 3u)
+    aa.shuffle(); bb.shuffle(); cc.shuffle(); dd.shuffle()
+    println(aa.sorted()); println(bb.sorted()); println(cc.sorted()); println(dd.sorted())
+}
+
 private fun unsignedInlineUByteAll(): String {
     ubyteArrayOf(255u, 2u).all { it -> return "UByte:all:$it" }
     return "fell-through"
@@ -6127,6 +6157,7 @@ fun main() {
     caseUnsignedArrayGroupByTo()
     println("[unsigned_array_selector_sum]")
     caseUnsignedArraySelectorSum()
+    caseUnsignedArrayShuffle()
     println("[unsigned_array_on_each]")
     caseUnsignedArrayInlineContracts()
     caseUnsignedArrayOnEach()

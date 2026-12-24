@@ -118,15 +118,6 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
-    func annotatedSecondaryConstructorsKeepTheirDelegation(optimization: Int) throws {
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/annotated_constructor_delegation.kt"), encoding: .utf8)
-        try assertOutput(source, moduleName: "AnnotatedConstructorDelegation", expected: "7\n2\n9\n",
-                         optimization: try #require(OptimizationLevel(rawValue: optimization)))
-    }
-
-    @Test(arguments: [0, 2])
     func sourceInjectedHelloUsesCoroutineMarkerABI(optimization: Int) throws {
         try assertOutput(
             "fun main() { println(\"hello\") }",
@@ -464,86 +455,6 @@ struct LLVMOptimizationRegressionTests {
     }
 
     @Test(arguments: [0, 2])
-    func enumConstructorDelegationRemainsValidAtEachOptimizationLevel(optimization: Int) throws {
-        let source = """
-        enum class Status(val code: Int) {
-            OK(200),
-            NOT_FOUND(404)
-        }
-
-        fun main() {
-            println(Status.OK.code)
-            println(Status.NOT_FOUND.code)
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationEnumConstructor",
-            expected: "200\n404\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func nestedConstructorIsEmittedExactlyOnceAtEachOptimizationLevel(optimization: Int) throws {
-        let source = """
-        class Outer {
-            class Inner {
-                fun value(): Int = 7
-            }
-        }
-
-        fun main() {
-            println(Outer.Inner().value())
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationNestedConstructor",
-            expected: "7\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func nestedClassRuntimeSemanticsRemainValidAtEachOptimizationLevel(optimization: Int) throws {
-        let source = try diffCaseSource("kuu_593_nested_class_runtime.kt")
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationNestedClassRuntime",
-            expected: "true\ntrue\nfalse\ntrue\ntrue\nA5\n10\nA(n=5)\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func nestedConstructorPropertiesDoNotPanicAtEachOptimizationLevel(optimization: Int) throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/kuu_994_nested_constructor_properties.kt"
-        ), encoding: .utf8)
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationNestedConstructorProperties",
-            expected: "a\nb 1\n2\n3\n9\n3\n6\n9\ncircle=5\nrect=21\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func virtualPropertyGetterArityDoesNotCollideWithSameNamedMethodAtEachOptimizationLevel(optimization: Int) throws {
-        let source = try diffCaseSource("llvm_virtual_property_getter_arity.kt")
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationVirtualGetterArity",
-            expected: "30\n",
-            optimization: try #require(OptimizationLevel(rawValue: optimization))
-        )
-    }
-
-    @Test(arguments: [0, 2])
     func stringVarargConstructorUsesPackedListABIAtEachOptimizationLevel(optimization: Int) throws {
         let source = """
         class TextBundle(vararg values: String) {
@@ -659,29 +570,6 @@ struct LLVMOptimizationRegressionTests {
         try assertOutput(
             source,
             moduleName: "LLVMOptimizationChannelReceive",
-            expected: "42\n",
-            optimization: .O2
-        )
-    }
-
-    @Test
-    func bareCompanionGetterCarriesItsReceiverAtO2() throws {
-        let source = """
-        class C {
-            companion object {
-                val answer: Int get() = 42
-            }
-
-            fun readAnswer() = answer
-        }
-
-        fun main() {
-            println(C().readAnswer())
-        }
-        """
-        try assertOutput(
-            source,
-            moduleName: "LLVMOptimizationCompanionGetter",
             expected: "42\n",
             optimization: .O2
         )

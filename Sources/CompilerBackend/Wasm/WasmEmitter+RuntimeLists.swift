@@ -241,6 +241,7 @@ extension WasmRuntimeHelpers {
         method(4, 1, "__kk_wasm_mutable_list_set_storage", arity: 3)
         method(4, 2, "__kk_wasm_mutable_list_add_storage", arity: 2)
         method(4, 6, "__kk_wasm_mutable_list_remove_at_storage", arity: 2)
+        method(4, 8, "__kk_wasm_mutable_list_clear_storage", arity: 1)
     }
 
     static func emitIterableItableRegistration(
@@ -489,6 +490,42 @@ extension WasmRuntimeHelpers {
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.listCountOffset, valueLocal: count)
         emitBumpModCount(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
         code.localGet(removed)
+    }
+
+    static func emitMutableListClearBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitEffectiveListReadOnly(&code)
+        code.i64Truthy()
+        code.openIf()
+        emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitViewMutationGuard(&code, ctx: ctx)
+
+        let count = argumentCount
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+        code.localTee(count)
+        code.i64Truthy()
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(0)
+        code.localGet(count)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryFillSubopcode)
+        code.u(0)
+        emitStoreAtConst(&code, baseLocal: 0, byteOffset: L.listCountOffset, value: 0)
+        emitBumpModCount(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
+        code.end()
+        code.i64Const(0)
     }
 
     static func emitMutableListAddBody(

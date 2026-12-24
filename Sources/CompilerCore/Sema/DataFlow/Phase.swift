@@ -310,6 +310,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
+        registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
