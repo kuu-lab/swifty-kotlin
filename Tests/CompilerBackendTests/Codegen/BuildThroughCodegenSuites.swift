@@ -26,7 +26,4 @@ struct BuildMapBFSCodegenTests {
     }
 }
 
-@Suite
-struct CodegenBackendAnyReceiverArrayExtensionOverloadTests {
-}
 #endif

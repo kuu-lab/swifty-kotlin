@@ -505,6 +505,82 @@ private fun caseReferenceArrayToList() {
     println(listOf(1, 2).toList())
 }
 
+private fun caseIntRangeIteratorABI() {
+    val range = kotlin.ranges.IntRange(1, 3)
+    val erasedRange: Any = range
+    println(erasedRange is MutableIterable<*>)
+    val cursor = range.iterator()
+    val erasedCursor: Any = cursor
+    println(erasedCursor is MutableIterator<*>)
+    println(cursor.nextInt())
+    println(cursor.next())
+    println(cursor.nextInt())
+    println(cursor.hasNext())
+    try { cursor.nextInt() } catch (e: NoSuchElementException) { println("exhausted") }
+    val iterable: Iterable<Int> = range
+    for (value in iterable) println(value)
+    for (value in range) println(value)
+    val empty = kotlin.ranges.IntRange(2, 1).iterator()
+    println(empty.hasNext())
+    try { empty.next() } catch (e: NoSuchElementException) { println("empty") }
+    val edge = kotlin.ranges.IntRange(2147483647, 2147483647).iterator()
+    println(edge.nextInt())
+    println(edge.hasNext())
+    for (value in 1..2) println(value)
+}
+
+// KUU-2756: read-only collection factories must expose the same runtime
+// classes as kotlinc (concrete JDK types and bundled Empty* singletons),
+// never Collections.unmodifiable* wrappers.
+private fun caseCollectionFactoryJavaClass() {
+    println(setOf(1, 7, 53).javaClass)
+    println(listOf(1, 7, 53).javaClass)
+    println(mapOf(1 to "one", 7 to "seven", 53 to "fifty-three").javaClass)
+    println(setOf(1).javaClass)
+    println(listOf(1).javaClass)
+    println(mapOf(1 to "one").javaClass)
+    println(emptyList<Int>().javaClass)
+    println(emptySet<Int>().javaClass)
+    println(emptyMap<Int, Int>().javaClass)
+    println(listOf<Int>().javaClass)
+    println(setOf<Int>().javaClass)
+    println(mapOf<Int, Int>().javaClass)
+    println(mutableListOf(1).javaClass)
+    println(mutableSetOf(1).javaClass)
+    println(mutableMapOf(1 to "a").javaClass)
+    println(emptyList<Int>() === emptyList<Int>())
+    println(emptyList<Int>().iterator().javaClass)
+    println(emptyMap<Int, Int>().keys.javaClass)
+    println(emptyMap<Int, Int>().values.javaClass)
+    println(listOf(1, 7, 53))
+    println(setOf(1, 7, 53))
+    println(mapOf(1 to "one", 2 to "two"))
+    println(listOf(1, 7, 53).size)
+    println(setOf(1, 7, 53).contains(7))
+    println(mapOf(1 to "one")[1])
+}
+
+class Strange {
+    override fun equals(other: Any?): Boolean { println("equals"); return true }
+}
+private fun caseNullLiteralComparisonDoesNotCallUserEquals() {
+    val strange = Strange()
+    println(strange == null)
+    println(null == strange)
+    println(strange.equals(null))
+}
+
+private fun caseUnsignedFloatingPointBoundaries() {
+    println(9223372036854776831uL.toDouble())
+    println(9223372036854776832uL.toDouble())
+    println(9223372036854776833uL.toDouble())
+    println(18446744073709550591uL.toDouble())
+    println(18446744073709550592uL.toDouble())
+    println(18446744073709551615uL.toDouble())
+    println(9223372036854776833uL.toFloat())
+    println(4294967295u.toDouble())
+}
+
 data class OwnBooleanRow(val visible: Boolean)
 class OwnBooleanCustom { fun not(): String = "custom" }
 fun ownBooleanNegate(value: Boolean?): Boolean? = value?.not()
@@ -548,7 +624,22 @@ private fun caseOwnCharSurrogatePredicates() {
     println('\uE000'.isLowSurrogate())
 }
 
+private fun caseM22BundledArraySortByFunctionReferences() {
+    val values = arrayOf(1, 2)
+    val sort: ((Int) -> Int?) -> Unit = values::sortBy
+    sort { -it }
+    println(values.toList())
+
+    val sorted: ((Int) -> Int?) -> List<Int> = arrayOf(2, 1)::sortedByDescending
+    println(sorted { it })
+
+    val nullable: ((String) -> Int?) -> List<String> = arrayOf("a", "bb", "c")::sortedByDescending
+    println(nullable { if (it.length == 1) null else it.length })
+}
+
 fun main() {
+    println("[m22_bundled_array_sort_by_function_references]")
+    caseM22BundledArraySortByFunctionReferences()
     println("[own_char_surrogate_predicates]")
     caseOwnCharSurrogatePredicates()
     println("[own_boolean_not_member_matches_unary_not]")
@@ -607,6 +698,14 @@ fun main() {
     caseReferenceArrayIsEmpty()
     println("[reference_array_to_list]")
     caseReferenceArrayToList()
+    println("[int_range_iterator_a_b_i]")
+    caseIntRangeIteratorABI()
+    println("[collection_factory_java_class]")
+    caseCollectionFactoryJavaClass()
+    println("[null_literal_comparison_does_not_call_user_equals]")
+    caseNullLiteralComparisonDoesNotCallUserEquals()
+    println("[unsigned_floating_point_boundaries]")
+    caseUnsignedFloatingPointBoundaries()
     println("[own_numeric_radix_conversions]")
     caseOwnNumericRadixConversions()
     println("[own_collection_numeric_aggregates]")

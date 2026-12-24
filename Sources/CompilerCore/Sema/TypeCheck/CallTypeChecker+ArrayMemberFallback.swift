@@ -32,65 +32,6 @@ extension CallTypeChecker {
         }
     }
 
-    // Seed nested comparator factories before regular argument inference caches
-    // their selector lambda without the Array receiver's element type (KUU-1248).
-    func contextualizeArrayComparatorArgument(
-        calleeName: InternedString, receiverID: ExprID, receiverType: TypeID,
-        args: [CallArgument], ctx: TypeInferenceContext, locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard calleeName == knownNames.sortedWith, args.count == 1,
-              let (_, receiverSymbol) = resolveClassTypeSymbol(
-                  sema.types.makeNonNullable(receiverType), sema: sema
-              ),
-              receiverSymbol.fqName == knownNames.kotlinArrayFQName,
-              ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true,
-              let comparatorSymbol = sema.symbols.lookup(fqName: [
-                  interner.intern("kotlin"), interner.intern("Comparator"),
-              ])
-        else { return }
-        let elementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
-        let expected = sema.types.make(.classType(ClassType(
-            classSymbol: comparatorSymbol, args: [.in(elementType)], nullability: .nonNull
-        )))
-        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expected)
-    }
-
-    // Recheck the callback with the solved accumulator type. Imported generic
-    // parameters otherwise survive in lambda locals and lose numeric boxing.
-    func contextualizeArrayReduceRightLambda(
-        args: [CallArgument], resolved: ResolvedCall,
-        ctx: TypeInferenceContext, locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        guard let chosen = resolved.chosenCallee,
-              let symbol = sema.symbols.symbol(chosen),
-              symbol.name == knownNames.reduceRight,
-              sema.symbols.isSourceBackedSymbol(chosen),
-              symbol.fqName == [ctx.interner.intern("kotlin"), ctx.interner.intern("collections"), symbol.name],
-              let signature = sema.symbols.functionSignature(for: chosen),
-              let receiver = signature.receiverType,
-              let receiverClass = driver.helpers.nominalSymbol(of: receiver, types: sema.types),
-              sema.symbols.symbol(receiverClass)?.fqName == [ctx.interner.intern("kotlin"), ctx.interner.intern("Array")]
-        else { return }
-        let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        for (index, argument) in args.enumerated() {
-            guard case .lambdaLiteral = ctx.ast.arena.expr(argument.expr),
-                  let parameterIndex = resolved.parameterMapping[index],
-                  signature.parameterTypes.indices.contains(parameterIndex)
-            else { continue }
-            let expected = sema.types.substituteTypeParameters(
-                in: signature.parameterTypes[parameterIndex],
-                substitution: resolved.substitutedTypeArguments,
-                typeVarBySymbol: variables
-            )
-            _ = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expected)
-        }
-    }
-
     func collectPrimitiveArraySourceMembers(
         named calleeName: InternedString,
         receiverType: TypeID,
@@ -217,18 +158,28 @@ extension CallTypeChecker {
                 preconditionFailure("Array source-backed candidate lost its function signature")
             }
             let labelMatches: Bool
+            var parameterTypes = signature.parameterTypes
             if let fixedArguments, fixedArguments.count > 1 {
-                // Stay within exact, fully supplied signatures. A reordered
-                // mapping, omitted default, or vararg needs applicability
-                // comparison rather than exact-signature shadowing.
-                if signature.parameterTypes.count == fixedArguments.count,
+                // Compare types in call order after the ordinary mapper
+                // validates labels and default availability. Keep omitted
+                // parameter types in the key so differing full signatures
+                // still compete normally.
+                if signature.parameterTypes.count >= fixedArguments.count,
                    !signature.valueParameterIsVararg.contains(true),
                    let first = fixedArguments.first,
                    let callRange = ctx.ast.arena.exprRange(first.expr),
                    let mapping = parameterMappingForCallArguments(
                        fixedArguments, in: signature, callRange: callRange, ctx: ctx
                    ) {
-                    labelMatches = fixedArguments.indices.allSatisfy { mapping[$0] == $0 }
+                    let mappedIndices = fixedArguments.indices.compactMap { mapping[$0] }
+                    let supplied = Set(mappedIndices)
+                    labelMatches = mappedIndices.count == fixedArguments.count
+                        && supplied.count == fixedArguments.count
+                        && mappedIndices.allSatisfy { parameterTypes.indices.contains($0) }
+                    if labelMatches {
+                        let omitted = signature.parameterTypes.indices.filter { !supplied.contains($0) }
+                        parameterTypes = (mappedIndices + omitted).map { signature.parameterTypes[$0] }
+                    }
                 } else {
                     labelMatches = false
                 }
@@ -245,7 +196,7 @@ extension CallTypeChecker {
                 isSuspend: signature.isSuspend,
                 receiverType: receiver,
                 contextReceiverTypes: signature.contextReceiverTypes,
-                parameterTypes: signature.parameterTypes,
+                parameterTypes: parameterTypes,
                 labelMatches: labelMatches
             )
         }
@@ -314,17 +265,6 @@ extension CallTypeChecker {
         }
 
         let receiverElementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
-        if calleeName == knownNames.get, let argument = args.first {
-            if let label = argument.label, label != interner.intern("index") {
-                sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for call.",
-                    range: ctx.ast.arena.exprRange(argument.expr)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
-        }
         if fallbackDecision.returnsCollection {
             sema.bindings.markCollectionExpr(id)
         }
@@ -376,7 +316,6 @@ extension CallTypeChecker {
         guard isSupportedArrayMember(calleeName, knownNames: knownNames) else { return nil }
         return switch calleeName {
         case knownNames.copyOf: 3
-        case knownNames.get: 8
         case knownNames.concatToString: 11
         default:
             nil

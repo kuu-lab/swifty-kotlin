@@ -260,11 +260,6 @@ public fun <K, V, C : MutableMap<in K, in V>> Map<out K, V>.toMap(destination: C
     return destination
 }
 
-public fun <K, V> Map<K, V>?.orEmpty(): Map<K, V> {
-    if (this == null) return emptyMap<K, V>()
-    return this!!
-}
-
 public fun <K : Comparable<K>, V> Map<out K, V>.toSortedMap(): java.util.SortedMap<K, V> {
     val result = java.util.TreeMap<K, V>()
     result.putAll(this)
