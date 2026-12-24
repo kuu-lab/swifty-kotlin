@@ -484,6 +484,10 @@ extension OverloadResolver {
             )
         }
         cache.prepareCallResolution(in: ctx)
+        // Start before key construction: obtaining lazy signatures/default
+        // owners can itself allocate captures. Never replay a call that
+        // allocated a fresh identity, even if the final result erased it.
+        let captureCount = ctx.types.captureAllocationCount
         let defaultArgumentOwners = Dictionary(uniqueKeysWithValues: Set(candidates).compactMap { candidate in
             let inheritedOwner = implicitReceiverType.flatMap {
                 ctx.symbols.inheritedDefaultsOwner(for: candidate, receiver: ctx.types.makeNonNullable($0))
@@ -499,7 +503,10 @@ extension OverloadResolver {
             ctx: ctx,
             defaultArgumentOwners: defaultArgumentOwners
         )
-        if let cached = cache.cachedCallResolution(for: key, symbols: ctx.symbols) {
+        if captureCount == ctx.types.captureAllocationCount,
+           let cached = cache.cachedCallResolution(for: key, symbols: ctx.symbols),
+           captureCount == ctx.types.captureAllocationCount
+        {
             cache.recordCallResolutionHit()
             ctx.types.attribution?.increment(.overloadMemoHits)
             return cached
@@ -519,7 +526,8 @@ extension OverloadResolver {
                 ctx: ctx
             )
         }
-        if key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
+        if captureCount == ctx.types.captureAllocationCount,
+           key.nominalDirectSupertypesVersion == ctx.types.nominalDirectSupertypesVersion,
            key.nominalLinkVersion == ctx.symbols.nominalLinkMutationVersion,
            key.nominalGenericMetadataVersion == ctx.types.nominalGenericMetadataVersion,
            key.symbolGenericMetadataVersion == ctx.symbols.genericMetadataMutationVersion,
