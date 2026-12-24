@@ -1,4 +1,4 @@
-import ParserProofs.CallableReferenceInferenceContext
+import ParserProofs.Callable
 
 namespace ParserProofs.Runtime.CallableReferenceInferenceContext
 

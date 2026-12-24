@@ -254,28 +254,6 @@ public fun <T> Sequence<T>.maxWith(comparator: Comparator<in T>): T {
     return best
 }
 
-public fun <T> Sequence<T>.minWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) > 0) best = elem
-    }
-    return best
-}
-
-public fun <T> Sequence<T>.maxWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) < 0) best = elem
-    }
-    return best
-}
-
 // KSP-1353/KSP-1354: maxOf delegates pairwise comparisons to
 // kk_max_double/kk_max_float directly, the same way Iterables.kt's own
 // maxOf(Double|Float) does; minOf goes through the comparisonMinOf import
