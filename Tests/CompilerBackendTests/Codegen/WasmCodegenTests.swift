@@ -1554,6 +1554,95 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func signedProgressionStepReportsRejectedValue() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 80)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func stableTypeID(_ fqName: String) -> Int64 {
+            let hash = StableFNV1a64.digest(fqName)
+            let payload = Int64(bitPattern: hash) & ((Int64(1) << 55) - 1)
+            return payload == 0 ? 1 : payload
+        }
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
+                  thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let methods=["__kk_op_step","__kk_op_step","__kk_char_range_step","__kk_uint_step","__kk_ulong_step"]
+        let creators=["__kk_op_rangeTo","__kk_long_rangeTo","__kk_char_rangeTo","__kk_uint_rangeTo","__kk_ulong_rangeTo"]
+        let params=(0..<3).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+        for idx in methods.indices {
+            let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            let range=call(creators[idx],Array(args.prefix(2)),&body)
+            body.append(.storeGlobal(value:int(0),symbol:lastError))
+            let thrown=arena.appendExpr(.unit)
+            // Inspect the Wasm raw helper exception even for the
+            // unsigned ABI controls; source-level require is separate.
+            let result=call(methods[idx],[range,args[2]],&body,thrown:thrown)
+            body.append(.storeGlobal(value:thrown,symbol:lastError))
+            body.append(.returnValue(result));function(Int32(idx+1),"step"+String(idx),params,body)
+        }
+        let error=arena.appendExpr(.unit)
+        function(20,"lastError",[],[.loadGlobal(result:error,symbol:lastError),.returnValue(error)])
+        function(21,"argumentErrorType",[],[.returnValue(int(stableTypeID("kotlin.IllegalArgumentException")))])
+        for (idx,name) in ["__kk_range_first","__kk_range_last","__kk_range_step","__kk_throwable_message","kk_object_type_id"].enumerated() {
+            let p=params[0], arg=arena.appendExpr(.symbolRef(p.symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(p.symbol))]
+            let result=call(name,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+22),"query"+String(idx),[p],body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from 'node:fs';
+        const cases = [[0, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [0, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [0, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [0, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [0, "1", "9", "1", ["1", "9", "1"]], [0, "1", "9", "2", ["1", "9", "2"]], [0, "1", "9", "3", ["1", "7", "3"]], [1, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [1, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [1, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [1, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [1, "1", "9", "1", ["1", "9", "1"]], [1, "1", "9", "2", ["1", "9", "2"]], [1, "1", "9", "3", ["1", "7", "3"]], [1, "1", "9", "-9223372036854775808", ["IllegalArgumentException", "Step must be positive, was: -9223372036854775808."]], [1, "1", "9", "-9223372036854775807", ["IllegalArgumentException", "Step must be positive, was: -9223372036854775807."]], [1, "1", "9", "-4294967313", ["IllegalArgumentException", "Step must be positive, was: -4294967313."]], [2, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [2, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [2, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [2, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [2, "1", "9", "1", ["1", "9", "1"]], [2, "1", "9", "2", ["1", "9", "2"]], [2, "1", "9", "3", ["1", "7", "3"]], [3, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [3, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [3, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [3, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [3, "1", "9", "1", ["1", "9", "1"]], [3, "1", "9", "2", ["1", "9", "2"]], [3, "1", "9", "3", ["1", "7", "3"]], [4, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [4, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [4, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [4, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [4, "1", "9", "1", ["1", "9", "1"]], [4, "1", "9", "2", ["1", "9", "2"]], [4, "1", "9", "3", ["1", "7", "3"]], [4, "1", "9", "-9223372036854775808", ["IllegalArgumentException", "Step must be positive, was: -9223372036854775808."]], [4, "1", "9", "-9223372036854775807", ["IllegalArgumentException", "Step must be positive, was: -9223372036854775807."]], [4, "1", "9", "-4294967313", ["IllegalArgumentException", "Step must be positive, was: -4294967313."]]];
+        const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function read(e,p) {
+            const v=new DataView(e.memory.buffer), ptr=Number(p);
+            const data=Number(v.getBigInt64(ptr,true)), len=Number(v.getBigInt64(ptr+16,true));
+            return new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(e.memory.buffer,data,len));
+        }
+        let failures=0, mismatchedType=0, positives=0;
+        for(const [kind,f,l,s,expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const result=e["step"+kind](BigInt(f),BigInt(l),BigInt(s));
+            const err=e.lastError();
+            let actual;
+            if(expected[0]==="IllegalArgumentException") {
+                if(err===0n){actual=["NO ERROR"];}
+                else {
+                    const type=e.query4(err);
+                    if(type!==e.argumentErrorType())++mismatchedType;
+                    actual=[type===e.argumentErrorType()?"IllegalArgumentException":"WRONG TYPE",read(e,e.query3(err))];
+                }
+            } else {
+                ++positives;
+                actual=err!==0n?["UNEXPECTED ERROR"]:[e.query0(result),e.query1(result),e.query2(result)].map(String);
+            }
+            if(actual.join("|")!==expected.join("|")) {++failures;console.log(kind,s,actual,expected);}
+        }
+        console.log(cases.length+" cases, "+failures+" mismatches, "+mismatchedType+" wrong types, "+positives+" valid controls");
+        assert.deepEqual([failures,mismatchedType],[0,0]);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "41 cases, 0 mismatches, 0 wrong types, 15 valid controls\n")
+    }
+
+    @Test
     func reportsUncaughtExceptionOnStderrUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
