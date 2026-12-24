@@ -79,9 +79,6 @@ extension CallTypeChecker {
         ).isEmpty {
             return nil
         }
-        if hasScopedSeededAggregate(named: request.calleeName, receiverType: receiverType, ctx: request.ctx) {
-            return nil
-        }
         let flowClassSymbol = request.sema.symbols.lookup(fqName: [
             request.interner.intern("kotlinx"), request.interner.intern("coroutines"),
             request.interner.intern("flow"), request.interner.intern("Flow"),
@@ -332,13 +329,6 @@ extension CallTypeChecker {
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
 
-        if isCollectionHOF, request.args.isEmpty, hasApplicableScopedExtensionWithNoArguments(
-            callID: request.id, named: request.calleeName, receiverType: receiverType,
-            safeCall: request.safeCall, ctx: request.ctx
-        ) {
-            return nil
-        }
-
         if isCollectionHOF,
            let lookupType = boundedCollectionExtensionLookupType(request, receiverType: receiverType)
         {
@@ -368,6 +358,12 @@ extension CallTypeChecker {
             && !isStringReceiver
             && (isCollectionReceiver || isIterableReceiver || isMapReceiver)
             && (calleeStr == "onEach" || calleeStr == "onEachIndexed")
+        if isCollectionHOF, hasApplicableScopedCollectionExtension(
+            callID: request.id, named: request.calleeName, args: request.args, receiverType: receiverType,
+            safeCall: request.safeCall, ctx: request.ctx, locals: locals
+        ) {
+            return nil
+        }
         let flow = MemberCallCollectionFlowContext(
             checker: self,
             driver: driver,
@@ -472,7 +468,7 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["buffer", "transform", "takeWhile", "dropWhile", "catch", "retry", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
+           !["transform", "takeWhile", "dropWhile", "catch", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,

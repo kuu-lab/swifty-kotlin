@@ -3,10 +3,10 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
-        case knownNames.mapMember, knownNames.filterKeys, knownNames.filterValues, knownNames.mapNotNull,
+        case knownNames.mapMember, knownNames.mapNotNull,
              knownNames.forEach, knownNames.flatMap,
-             knownNames.flatMapIndexed, knownNames.count, knownNames.associateBy, knownNames.associateWith,
-             knownNames.associate, knownNames.mapValues, knownNames.mapKeys,
+             knownNames.flatMapIndexed, knownNames.count,
+             knownNames.associate,
              knownNames.takeLastWhile, knownNames.onEach,
              knownNames.requireNoNulls, knownNames.asSequence,
              knownNames.sum, knownNames.average, knownNames.reversed, knownNames.asReversed:
@@ -46,12 +46,21 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     )
                     _ = bindBundledAsSequenceSourceIfAvailable(typeArguments: [collectionElementType], locals: &locals)
                 case knownNames.sum:
+                    // A type-parameter receiver still needs an applicable library overload.
+                    if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
+                        didReturnNil = true
+                        return nil
+                    }
                     resultType = (isSequenceReceiver
                         ? bindBundledSequenceSumSource(locals: &locals)
                         : bindBundledIterableSumSource())
                         ?? checker.collectionSumResultType(elementType: collectionElementType, sema: sema)
                         ?? sema.types.intType
                 case knownNames.average:
+                    if case .typeParam = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
+                        didReturnNil = true
+                        return nil
+                    }
                     resultType = sema.types.doubleType
                 case knownNames.reversed:
                     if isSequenceReceiver {
@@ -152,20 +161,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeName {
-                case knownNames.filter, knownNames.filterKeys, knownNames.filterValues, knownNames.takeLastWhile: sema.types.booleanType
+                case knownNames.filter, knownNames.takeLastWhile: sema.types.booleanType
                 case knownNames.forEach, knownNames.onEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
-                case knownNames.mapMember, knownNames.mapKeys, knownNames.mapValues, knownNames.associateBy, knownNames.associateWith,
+                case knownNames.mapMember,
                      knownNames.mapNotNull: sema.types.nullableAnyType
                 default: sema.types.anyType
                 }
                 let lambdaParameterTypes: [TypeID] = switch calleeName {
                 case knownNames.flatMapIndexed:
                     [sema.types.intType, collectionElementType]
-                case knownNames.filterKeys:
-                    [collectionMapTypes.key]
-                case knownNames.filterValues:
-                    [collectionMapTypes.value]
                 default:
                     [collectionElementType]
                 }
@@ -375,73 +380,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         }
                     }
                 case knownNames.count: resultType = sema.types.intType
-                case knownNames.associateBy:
-                    if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
-                        let keyType = inferredLambdaReturnType(
-                            argExpr: args[0].expr, ast: ast, sema: sema
-                        )
-                        let valueType: TypeID
-                        if args.count >= 2 {
-                            let valueLambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                                params: [collectionElementType],
-                                returnType: sema.types.nullableAnyType
-                            )))
-                            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-                            }
-                            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: valueLambdaExpectedType)
-                            valueType = inferredLambdaReturnType(
-                                argExpr: args[1].expr, ast: ast, sema: sema
-                            )
-                        } else {
-                            valueType = collectionElementType
-                        }
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: mapSymbol,
-                            args: [.invariant(keyType), .invariant(valueType)],
-                            nullability: .nonNull
-                        )))
-                        if isSequenceReceiver {
-                            sourceBackedSequenceAggregateTypeArguments = args.count >= 2
-                                ? [collectionElementType, keyType, valueType]
-                                : [collectionElementType, keyType]
-                        }
-                        let associateByTypeArgs: [TypeID] = args.count >= 2
-                            ? [collectionElementType, keyType, valueType]
-                            : [collectionElementType, keyType]
-                        if bindBundledListSourceFunction(typeArguments: associateByTypeArgs)
-                            || bindBundledIterableSourceFunction(typeArguments: associateByTypeArgs) {
-                            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                            }
-                            if args.count >= 2,
-                               let lambdaExpr = ast.arena.expr(args[1].expr),
-                               lambdaExpr.isLambdaOrCallableRef {
-                                sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                            }
-                        }
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                case knownNames.associateWith:
-                    if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
-                        let valueType = inferredLambdaReturnType(
-                            argExpr: args[0].expr, ast: ast, sema: sema
-                        )
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: mapSymbol,
-                            args: [.invariant(collectionElementType), .invariant(valueType)],
-                            nullability: .nonNull
-                        )))
-                        if bindBundledListSourceFunction(typeArguments: [collectionElementType, valueType])
-                            || bindBundledIterableSourceFunction(typeArguments: [collectionElementType, valueType]) {
-                            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                            }
-                        }
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 case knownNames.associate:
                     if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
                         let lambdaBodyType = inferredLambdaReturnType(
@@ -483,64 +421,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = sema.types.anyType
                     }
-                case knownNames.mapValues where isMapReceiver:
-                    let bodyType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        fnType.returnType
-                    } else {
-                        sema.types.anyType
-                    }
-                    let keyType: TypeID = if let classType = resolveClassType(receiverType, sema: sema),
-                                             classType.args.count >= 2
-                    {
-                        switch classType.args[0] {
-                        case let .invariant(id), let .out(id), let .in(id): id
-                        case .star: sema.types.anyType
-                        }
-                    } else {
-                        sema.types.anyType
-                    }
-                    if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: mapSymbol,
-                            args: [.invariant(keyType), .invariant(bodyType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                case knownNames.mapKeys where isMapReceiver:
-                    let bodyType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                        sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType
-                    } else if case let .functionType(fnType) = sema.types.kind(of: sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType) {
-                        fnType.returnType
-                    } else {
-                        sema.types.anyType
-                    }
-                    let valueType: TypeID = if let classType = resolveClassType(receiverType, sema: sema),
-                                               classType.args.count >= 2
-                    {
-                        switch classType.args[1] {
-                        case let .invariant(id), let .out(id), let .in(id): id
-                        case .star: sema.types.anyType
-                        }
-                    } else {
-                        sema.types.anyType
-                    }
-                    if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: mapSymbol,
-                            args: [.invariant(bodyType), .invariant(valueType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
-                case knownNames.filterKeys where isMapReceiver:
-                    resultType = sema.types.makeNonNullable(receiverType)
-                case knownNames.filterValues where isMapReceiver:
-                    resultType = sema.types.makeNonNullable(receiverType)
                 default: resultType = sema.types.anyType
                 }
 

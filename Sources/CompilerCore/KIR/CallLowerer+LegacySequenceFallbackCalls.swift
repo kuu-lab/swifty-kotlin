@@ -2,11 +2,9 @@ extension CallLowerer {
 
     private static let throwingSequenceSingleArgCallees: Set<String> = [
         "kk_sequence_sortedBy", "kk_sequence_sortedByDescending",
-        "kk_sequence_firstNotNullOf", "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_elementAt",
         "kk_sequence_min", "kk_sequence_max",
         "kk_sequence_none",
-        "kk_sequence_indexOfFirst", "kk_sequence_indexOfLast",
         "kk_sequence_mapNotNull", "kk_sequence_mapIndexedNotNull",
         "kk_sequence_mapIndexed", "kk_sequence_filterIndexed",
         "kk_sequence_onEach", "kk_sequence_onEachIndexed",
@@ -16,11 +14,8 @@ extension CallLowerer {
     ]
 
     private static let lambdaSplitSequenceSingleArgCallees: Set<String> = [
-        "kk_sequence_firstNotNullOf", "kk_sequence_firstNotNullOfOrNull",
         "kk_sequence_reduceOrNull",
-        "kk_sequence_indexOfFirst",
         "kk_sequence_reduceRightIndexed", "kk_sequence_reduceRightOrNull",
-        "kk_sequence_indexOfLast",
         "kk_sequence_reduceRight", "kk_sequence_reduce",
         "kk_sequence_reduceRightIndexedOrNull",
     ]
@@ -54,15 +49,7 @@ extension CallLowerer {
             case "flatMapIndexed": runtimeCallee = "kk_sequence_flatMapIndexed"
             case "sortedBy": runtimeCallee = "kk_sequence_sortedBy"
             case "sortedByDescending": runtimeCallee = "kk_sequence_sortedByDescending"
-            case "firstNotNullOf": runtimeCallee = "kk_sequence_firstNotNullOf"
-            case "firstNotNullOfOrNull": runtimeCallee = "kk_sequence_firstNotNullOfOrNull"
-            case "contains": runtimeCallee = "kk_sequence_contains"
-            case "indexOf": runtimeCallee = "kk_sequence_indexOf"
-            case "indexOfFirst": runtimeCallee = "kk_sequence_indexOfFirst"
-            case "lastIndexOf": runtimeCallee = "kk_sequence_lastIndexOf"
-            case "indexOfLast": runtimeCallee = "kk_sequence_indexOfLast"
             case "elementAt": runtimeCallee = "kk_sequence_elementAt"
-            case "elementAtOrNull": runtimeCallee = "kk_sequence_elementAtOrNull"
             case "filterIndexed": runtimeCallee = "kk_sequence_filterIndexed"
             case "min": runtimeCallee = "kk_sequence_min"
             case "max": runtimeCallee = "kk_sequence_max"
@@ -87,8 +74,6 @@ extension CallLowerer {
                 } else {
                     runtimeCallee = "kk_sequence_plus_element"
                 }
-            case "plusElement": runtimeCallee = "kk_sequence_plus_element"
-            case "minus", "minusElement": runtimeCallee = "kk_sequence_minus"
             case "reduceOrNull": runtimeCallee = "kk_sequence_reduceOrNull"
             case "reduceRight": runtimeCallee = "kk_sequence_reduceRight"
             case "reduce": runtimeCallee = "kk_sequence_reduce"

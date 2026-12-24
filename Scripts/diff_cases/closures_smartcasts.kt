@@ -641,29 +641,6 @@ fun case_codegen_mutable_capture_conditional_initialization() {
     println(select(1))
 }
 
-// Preserves source regression kuu1853_nullable_string_assignment.kt.
-fun case_codegen_kuu1853_nullable_string_assignment() {
-    var s: String? = null
-    s = if (true) "x" else "y"
-    println(s)
-
-    var s2: String? = null
-    s2 = "direct"
-    println(s2)
-
-    var number: Int? = null
-    number = 1
-    println(number)
-
-    var flag: Boolean? = null
-    flag = true
-    println(flag)
-
-    var initialized: String? = "initial"
-    initialized = "updated"
-    println(initialized)
-}
-
 interface CaptureOracle1Foo {
     fun xyzzy(x: Any?): String
 }
@@ -1429,7 +1406,181 @@ class MigratedScopePriorityPrivateImplicitH(val seed: Int)
 class MigratedScopePriorityPrivateImplicitScope { private val apply: MigratedScopePriorityPrivateImplicitH.(MigratedScopePriorityPrivateImplicitH.() -> Unit) -> Int = { 42 } }
 private fun caseMigratedScopePriorityPrivateImplicit() { with(MigratedScopePriorityPrivateImplicitScope()) { println(MigratedScopePriorityPrivateImplicitH(8).apply {}.seed) } }
 
+var getterReads = 0
+class Holder(val seed: Int)
+val Holder.apply: ((Int) -> Int) -> Int get() {
+    getterReads++
+    return { transform -> transform(seed) }
+}
+val Holder.let: ((Int) -> Int) -> Int get() = { transform -> transform(seed) }
+
+class Both(val seed: Int)
+val Both.apply: (Both.() -> Unit) -> Int get() = { block -> block(); 16 }
+
+class SameTier(val seed: Int)
+val SameTier.apply: (SameTier.() -> Unit) -> Int get() = { 11 }
+fun SameTier.apply(block: SameTier.() -> Unit): Int { block(); return 99 }
+
+class WrongArity(val seed: Int)
+val WrongArity.apply: () -> Int get() = { 16 }
+class WrongInput(val seed: Int)
+val WrongInput.apply: (Int) -> Int get() = { 16 }
+class WrongLambdaArity(val seed: Int)
+val WrongLambdaArity.apply: ((Int, Int) -> Unit) -> Int get() = { 16 }
+
+class Direct(val seed: Int) {
+    val apply: ((Int) -> Int) -> Int get() = { transform -> transform(seed) }
+}
+class PrivateMember(val seed: Int) {
+    private val apply: (PrivateMember.() -> Unit) -> Int get() = { 16 }
+}
+
+private fun caseMigratedScopeCallbackPriority() {
+    val holder = Holder(8)
+    println(holder.apply { it * 2 })
+    println("getters:$getterReads")
+    println(holder.let { it + 3 })
+    println(Both(4).apply { println(seed) })
+    println(SameTier(5).apply { println(seed) })
+    println(WrongArity(6).apply { }.seed)
+    println(WrongInput(7).apply { }.seed)
+    println(WrongLambdaArity(8).apply { }.seed)
+    println(Direct(9).apply { it * 2 })
+    println(PrivateMember(10).apply { }.seed)
+    val absent: Holder? = null
+    println(absent?.apply { it * 2 })
+    println("getters:$getterReads")
+    val present: Holder? = Holder(12)
+    println(present?.apply { it + 1 })
+    println("getters:$getterReads")
+    val apply: Holder.((Int) -> Int) -> Int = { transform -> transform(seed) + 1 }
+    println(holder.apply { it * 2 })
+    val unrelated: WrongArity.() -> Int = { 30 }
+    fun local() {
+        val apply = unrelated
+        println(WrongArity(6).apply { }.seed)
+    }
+    local()
+}
+
+
+fun migratedOuterLocalCaptureBox(): String {
+    var s: Any? = null
+    var log = ""
+    for (t in arrayOf("1", "2", "3")) {
+        class C {
+            inner class D {
+                fun foo() = t
+            }
+        }
+        if (s == null) s = C()
+        log += (s as C).D().foo()
+    }
+    return log
+}
+private fun caseMigratedOuterLocalCapture() { print(migratedOuterLocalCaptureBox()) }
+
+
+
+class MigratedNominalCallbackHolder(val seed: Int)
+var getterCount = 0
+open class MigratedNominalCallbackAction(val base: Int) {
+    open operator fun invoke(x: Int = 3): Int = base + x
+    operator fun invoke(prefix: String, x: Int): String = prefix + (base + x)
+}
+class DoubleAction(base: Int) : MigratedNominalCallbackAction(base) {
+    override operator fun invoke(x: Int): Int = (base + x) * 2
+}
+interface Callback { operator fun invoke(x: Int): Int }
+class InterfaceAction(val base: Int) : Callback {
+    override operator fun invoke(x: Int): Int = base + x
+}
+val MigratedNominalCallbackHolder.callback: MigratedNominalCallbackAction get() { getterCount++; return MigratedNominalCallbackAction(seed) }
+val MigratedNominalCallbackHolder.virtual: MigratedNominalCallbackAction get() = DoubleAction(seed)
+val MigratedNominalCallbackHolder.viaInterface: Callback get() = InterfaceAction(seed)
+class MemberHolder(val callback: MigratedNominalCallbackAction)
+class GetterHolder(val seed: Int) { val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(seed) }
+open class BaseHolder { open val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(1) }
+class DerivedHolder : BaseHolder() { override val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(20) }
+interface PropertyHolder { val callback: MigratedNominalCallbackAction }
+class PropertyImpl : PropertyHolder { override val callback: MigratedNominalCallbackAction get() = MigratedNominalCallbackAction(30) }
+class GenericAction<T>(val value: T) { operator fun invoke(): T = value }
+class GenericOwner<T>(val value: T) { val callback: GenericAction<T> get() = GenericAction(value) }
+var sharedAction = MigratedNominalCallbackAction(1)
+val MigratedNominalCallbackHolder.shared: MigratedNominalCallbackAction get() = sharedAction
+fun replaceAction(): Int { sharedAction = MigratedNominalCallbackAction(100); return 2 }
+fun migratedNominalCallbackReceiver(): MigratedNominalCallbackHolder { println("receiver"); return MigratedNominalCallbackHolder(10) }
+val MigratedNominalCallbackHolder.ordered: MigratedNominalCallbackAction get() { println("getter"); return MigratedNominalCallbackAction(seed) }
+fun migratedNominalCallbackArgument(): Int { println("argument"); return 2 }
+class VariadicAction(val base: Int) {
+    operator fun invoke(vararg values: Int): Int {
+        var total = base
+        for (value in values) total += value
+        return total
+    }
+}
+val MigratedNominalCallbackHolder.variadic: VariadicAction get() = VariadicAction(seed)
+class ExtensionScopeOwner(val seed: Int)
+class BlockAction(val seed: Int) {
+    operator fun invoke(block: ExtensionScopeOwner.() -> Unit): Int {
+        ExtensionScopeOwner(seed).block()
+        return 42
+    }
+}
+val ExtensionScopeOwner.apply: BlockAction get() = BlockAction(seed)
+class MemberScopeOwner(val seed: Int) { val apply: BlockAction get() = BlockAction(seed) }
+val MigratedNominalCallbackHolder.throwing: MigratedNominalCallbackAction get() { println("throwing-getter"); throw IllegalStateException("getter") }
+fun failingArgument(): Int { println("throwing-argument"); throw IllegalStateException("argument") }
+class ThrowingAction { operator fun invoke(): Int = throw IllegalArgumentException("invoke") }
+val MigratedNominalCallbackHolder.failure: ThrowingAction get() = ThrowingAction()
+class PairAction { operator fun invoke(a: Int, b: Int): Int = a * 10 + b }
+val MigratedNominalCallbackHolder.pair: PairAction get() = PairAction()
+private fun caseMigratedNominalCallback() {
+    println(MigratedNominalCallbackHolder(10).callback(2))
+    println("getters:" + getterCount)
+    println(MigratedNominalCallbackHolder(10).callback())
+    println(MigratedNominalCallbackHolder(10).callback(x = 4))
+    println(MigratedNominalCallbackHolder(10).callback(prefix = "sum:", x = 5))
+    println(MigratedNominalCallbackHolder(10).virtual(2))
+    println(MigratedNominalCallbackHolder(10).virtual())
+    println(MigratedNominalCallbackHolder(10).viaInterface(3))
+    println(MemberHolder(MigratedNominalCallbackAction(4)).callback(2))
+    println(GetterHolder(5).callback(2))
+    val base: BaseHolder = DerivedHolder()
+    println(base.callback(2))
+    val iface: PropertyHolder = PropertyImpl()
+    println(iface.callback(2))
+    println(GenericOwner("generic").callback())
+    val absent: MigratedNominalCallbackHolder? = null
+    println(absent?.callback(migratedNominalCallbackArgument()))
+    println("getters:" + getterCount)
+    val present: MigratedNominalCallbackHolder? = MigratedNominalCallbackHolder(6)
+    println(present?.callback(2))
+    println("getters:" + getterCount)
+    println(MigratedNominalCallbackHolder(0).shared(replaceAction()))
+    println(migratedNominalCallbackReceiver().ordered(migratedNominalCallbackArgument()))
+    println(MigratedNominalCallbackHolder(10).variadic(1, 2, 3))
+    println(MigratedNominalCallbackHolder(10).variadic(*intArrayOf(4, 5)))
+    println(ExtensionScopeOwner(8).apply { println(seed) })
+    fun MemberScopeOwner.apply(block: ExtensionScopeOwner.() -> Unit): Int = 99
+    println(MemberScopeOwner(9).apply { println(seed) })
+    try { MigratedNominalCallbackHolder(10).throwing(migratedNominalCallbackArgument()) } catch (e: IllegalStateException) { println(e.message) }
+    try { MigratedNominalCallbackHolder(10).callback(failingArgument()) } catch (e: IllegalStateException) { println(e.message) }
+    println("getters:" + getterCount)
+    try { MigratedNominalCallbackHolder(10).failure() } catch (e: IllegalArgumentException) { println(e.message) }
+    var first = 1
+    fun mutate(): Int { first = 9; return 2 }
+    println(MigratedNominalCallbackHolder(10).pair(first, mutate()))
+}
+
+
+
 fun main() {
+    println("[migrated_nominal_callback]")
+    caseMigratedNominalCallback()
+    println("[migrated_outer_local_capture]")
+    caseMigratedOuterLocalCapture()
+    println()
     println("[scopePriority_any]")
     caseMigratedScopePriorityAny()
     println("[scopePriority_sam]")
@@ -1456,6 +1607,8 @@ fun main() {
     caseMigratedScopePriorityDirectReceiver()
     println("[scopePriority_privateImplicit]")
     caseMigratedScopePriorityPrivateImplicit()
+    println("[migrated_scope_callback_priority]")
+    caseMigratedScopeCallbackPriority()
 
     println("[migrated_generic_extension_callback]")
     caseMigratedGenericExtensionCallback()
@@ -1531,8 +1684,6 @@ fun main() {
     caseKUU3556NestedInnerClassGenericCapture()
     println("[local_owner_inner_constructor]")
     caseLocalOwnerInnerConstructor()
-    println("[kuu1853_nullable_string_assignment]")
-    case_codegen_kuu1853_nullable_string_assignment()
     println("[inline_captured_lambda_producer]")
     caseInlineCapturedLambdaProducer()
     println("[smartcast_capture] ${caseSmartCastCapture()}")

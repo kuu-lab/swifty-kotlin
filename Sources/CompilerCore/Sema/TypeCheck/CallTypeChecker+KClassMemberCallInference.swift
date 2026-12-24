@@ -42,6 +42,7 @@ extension CallTypeChecker {
         case .java:
             return nil
         case .javaClass:
+            guard !ast.arena.isExplicitCall(id) else { return nil }
             let javaTypeArgument = javaClassTypeArgument(
                 from: classRefTargetType,
                 sema: sema,
@@ -53,6 +54,10 @@ extension CallTypeChecker {
                 sema: sema,
                 interner: interner
             )
+        case .constructors where ast.arena.isExplicitCall(id):
+            // An ordinary same-named function may be visible. A property
+            // read must not stand in for an explicitly invoked function.
+            return nil
         case .objectInstance, .sealedSubclasses, .constructors:
             return bindKClassNativeProperty(
                 id, action: plan.action, name: calleeName, argument: classRefTargetType, sema: sema, interner: interner
@@ -62,8 +67,8 @@ extension CallTypeChecker {
         // Tests/SharedFixtures/Kotlin/kclass_interface_handles.kt relies on freely shadowing
         // it with a real user-declared extension for kotlinc portability.
         case .properties:
-            if !ast.arena.isExplicitCall(id),
-               let extensionType = resolveExtensionPropertyGetter(
+            guard !ast.arena.isExplicitCall(id) else { return nil }
+            if let extensionType = resolveExtensionPropertyGetter(
                    id: id,
                    calleeName: calleeName,
                    range: range,
@@ -120,6 +125,8 @@ extension CallTypeChecker {
         ) else { return nil }
 
         switch plan.action {
+        case .constructors where ctx.ast.arena.isExplicitCall(id):
+            return nil
         case .objectInstance, .sealedSubclasses, .constructors:
             let argumentType = plan.argumentType == .any ? sema.types.anyType : kClassArgumentType
             return bindKClassNativeProperty(
@@ -128,6 +135,7 @@ extension CallTypeChecker {
         case .java:
             return nil
         case .javaClass:
+            guard !ctx.ast.arena.isExplicitCall(id) else { return nil }
             return bindKClassJavaClassPropertyAccess(
                 id,
                 typeArgument: kClassArgumentType,
@@ -135,8 +143,8 @@ extension CallTypeChecker {
                 interner: interner
             )
         case .properties:
-            if !ctx.ast.arena.isExplicitCall(id),
-               let extensionType = resolveExtensionPropertyGetter(
+            guard !ctx.ast.arena.isExplicitCall(id) else { return nil }
+            if let extensionType = resolveExtensionPropertyGetter(
                    id: id,
                    calleeName: calleeName,
                    range: range,

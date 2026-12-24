@@ -190,11 +190,13 @@ def sameSignature (user source : Candidate) : Bool :=
     user.parameterTypes == source.parameterTypes &&
     user.labelMatches
 
+def signatureArityCanShadow (supplied formal : Nat) : Bool :=
+  supplied > 0 && supplied <= formal && (supplied > 1 || formal == 1)
+
 def isSuppressed (request : Request) (source : Candidate) : Bool :=
   request.userCandidates.any fun user =>
     user.symbol == source.symbol ||
-      (request.shadowedSignatureArity > 0 &&
-        source.parameterTypes.size == request.shadowedSignatureArity &&
+      (signatureArityCanShadow request.shadowedSignatureArity source.parameterTypes.size &&
         source.labelMatches &&
         sameSignature user source)
 
@@ -250,8 +252,20 @@ theorem exact_two_argument_shape_shadows_lower_tier :
     collect (singleRequest { baseUser with parameterTypes := #[20, 30] }
       { baseSource with parameterTypes := #[20, 30] } 2) = [1] := rfl
 
-theorem omitted_parameter_does_not_shadow_lower_tier :
+theorem eligible_defaulted_parameter_shadows_lower_tier :
     collect (singleRequest { baseUser with parameterTypes := #[20, 30, 40] }
+      { baseSource with parameterTypes := #[20, 30, 40] } 2) = [1] := rfl
+
+theorem required_omitted_parameter_does_not_shadow_lower_tier :
+    collect (singleRequest { baseUser with parameterTypes := #[20, 30, 40], labelMatches := false }
+      { baseSource with parameterTypes := #[20, 30, 40] } 2) = [1, 2] := rfl
+
+theorem different_full_signatures_do_not_shadow_lower_tier :
+    collect (singleRequest { baseUser with parameterTypes := #[20, 30] }
+      { baseSource with parameterTypes := #[20, 30, 40] } 2) = [1, 2] := rfl
+
+theorem different_omitted_types_do_not_shadow_lower_tier :
+    collect (singleRequest { baseUser with parameterTypes := #[20, 30, 41] }
       { baseSource with parameterTypes := #[20, 30, 40] } 2) = [1, 2] := rfl
 
 end ParserProofs.ArraySourceBackedCandidates

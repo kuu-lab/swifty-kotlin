@@ -19,9 +19,6 @@ import kotlin.jvm.internal.__jvmStringRegionMatches
 import kotlin.jvm.internal.__jvmUpperChar
 import kotlin.jvm.internal.__jvmLowerChar
 import kotlin.jvm.internal.__jvmEqualsIgnoreCase
-import kotlin.jvm.internal.__jvmUtf8String
-import kotlin.jvm.internal.__jvmUtf8Bytes
-import kotlin.jvm.internal.__jvmMalformedInputException
 import kotlin.sequences.Sequence
 
 public fun String.format(vararg args: Any?): String = __jvmStringFormat(this, args)
@@ -123,31 +120,15 @@ public fun String?.isNullOrBlank(): Boolean {
     contract { returns(false) implies (this@isNullOrBlank != null) }
     return this == null || this.isBlank()
 }
-public fun String.slice(indices: IntRange): String {
-    if (indices.isEmpty()) return ""
-    return __jvmSubstring(this, indices.start, indices.endInclusive + 1)
-}
-public fun String.substring(range: IntRange): String = __jvmSubstring(this, range.start, range.endInclusive + 1)
 
 public fun CharSequence.substring(range: IntRange): String =
     this.subSequence(range.start, range.endInclusive + 1).toString()
 
 public fun CharSequence.subSequence(range: IntRange): CharSequence =
     this.subSequence(range.start, range.endInclusive + 1)
-public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
-    val result = StringBuilder()
-    for (index in indices) {
-        result.append(this[index])
-    }
-    return result.toString()
-}
 public fun String.toUpperCase(): String = __jvmUppercase(this, java.util.Locale.getDefault())
 public fun String.toLowerCase(): String = __jvmLowercase(this, java.util.Locale.getDefault())
 
-public fun String.reversed(): String {
-    val builder = StringBuilder(this)
-    return builder.reverse().toString()
-}
 public fun String?.toBoolean(): Boolean = this != null && __jvmEqualsIgnoreCase(this, "true")
 public fun String.toByte(radix: Int = 10): Byte = __jvmParseByte(this, checkRadix(radix))
 public fun String.toByteOrNull(radix: Int = 10): Byte? {
@@ -413,26 +394,6 @@ public fun <C : MutableCollection<in Char>> CharSequence.toCollection(destinatio
 public fun String.trim(): String = (this as CharSequence).trim().toString()
 public fun String.trimStart(): String = (this as CharSequence).trimStart().toString()
 public fun String.trimEnd(): String = (this as CharSequence).trimEnd().toString()
-
-public fun ByteArray.decodeToString(): String = __jvmUtf8String(this, "UTF-8")
-public fun String.encodeToByteArray(): ByteArray = __jvmUtf8Bytes(this, "UTF-8")
-public fun String.encodeToByteArray(startIndex: Int = 0, endIndex: Int = this.length, throwOnInvalidSequence: Boolean = false): ByteArray {
-    if (startIndex < 0 || endIndex > length) throw IndexOutOfBoundsException("startIndex: $startIndex, endIndex: $endIndex, size: $length")
-    if (startIndex > endIndex) throw IllegalArgumentException("startIndex: $startIndex > endIndex: $endIndex")
-    if (throwOnInvalidSequence) {
-        var index = startIndex
-        while (index < endIndex) {
-            val code = this[index].code
-            if (code in 0xD800..0xDBFF && index + 1 < endIndex && this[index + 1].code in 0xDC00..0xDFFF) {
-                index += 2
-                continue
-            }
-            if (code in 0xD800..0xDFFF) throw __jvmMalformedInputException(1)
-            index++
-        }
-    }
-    return __jvmUtf8Bytes(substring(startIndex, endIndex), "UTF-8")
-}
 
 // Match the inline consumer declarations in declarations/TrimPredicates.kt.
 public inline fun CharSequence.trim(predicate: (Char) -> Boolean): CharSequence {

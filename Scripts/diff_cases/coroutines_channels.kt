@@ -29,6 +29,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.*
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.channels.*
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.TimeoutCancellationException
@@ -561,6 +563,31 @@ private fun caseCoroutineExecutorAdapters() {
     })
 }
 
+
+private suspend fun artifactSetterSuspendHere(): String = suspendCoroutineUninterceptedOrReturn { continuation ->
+    continuation.resume("OK")
+    COROUTINE_SUSPENDED
+}
+
+private fun artifactSetterBuilder(block: suspend () -> Unit) {
+    block.startCoroutine(Continuation(EmptyCoroutineContext) {})
+}
+
+private var artifactSetterCalls = 0
+private var artifactSetterProperty: String = ""
+    set(value) {
+        artifactSetterCalls++
+        field = value
+    }
+
+private fun caseArtifactFinalSuspendLambdaSetter() {
+    artifactSetterBuilder {
+        if (artifactSetterSuspendHere() != "OK") println("fail5")
+        artifactSetterProperty = "OK"
+    }
+    println("$artifactSetterProperty:$artifactSetterCalls")
+}
+
 private fun caseMigratedDurationFactoryTimeout() = runBlocking {
     println(1.milliseconds.inWholeNanoseconds)
     println(1L.milliseconds.inWholeNanoseconds)
@@ -686,6 +713,9 @@ fun main() {
     caseGeneratedCoroutineInterception()
     println("[migrated_duration_factory_timeout]")
     caseMigratedDurationFactoryTimeout()
+
+    println("[artifact_final_suspend_lambda_setter]")
+    caseArtifactFinalSuspendLambdaSetter()
 
     println("[nested_dispatcher_results]")
     caseNestedDispatcherResults()
