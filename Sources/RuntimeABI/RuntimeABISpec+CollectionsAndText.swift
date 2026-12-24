@@ -769,7 +769,7 @@ private let base64ABI = RuntimeABISectionBuilder("Base64")
 
 public extension RuntimeABISpec {
     static let base64Functions: [RuntimeABIFunctionSpec] = [
-        base64ABI.th("__kk_output_stream_encodingWith", "streamRaw alphabetRaw addPaddingRaw"),
+        base64ABI.nt("__kk_output_stream_encodingWith", "streamRaw alphabetRaw addPaddingRaw"),
     ]
 }
 
