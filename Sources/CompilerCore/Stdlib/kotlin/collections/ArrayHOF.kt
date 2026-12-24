@@ -11,7 +11,7 @@ public inline fun <T, R> Array<out T>.map(transform: (T) -> R): List<R> {
     return result
 }
 
-public fun <T, R> Array<T>.mapIndexed(transform: (Int, T) -> R): List<R> {
+public fun <T, R> Array<out T>.mapIndexed(transform: (Int, T) -> R): List<R> {
     val result = mutableListOf<R>()
     var i = 0
     val sz = this.size
@@ -34,7 +34,7 @@ public inline fun <T, R : Any> Array<out T>.mapIndexedNotNull(transform: (Int, T
     return result
 }
 
-public fun <T, R : Any> Array<T>.mapNotNull(transform: (T) -> R?): List<R> {
+public fun <T, R : Any> Array<out T>.mapNotNull(transform: (T) -> R?): List<R> {
     val result = mutableListOf<R>()
     var i = 0
     val sz = this.size
@@ -46,7 +46,7 @@ public fun <T, R : Any> Array<T>.mapNotNull(transform: (T) -> R?): List<R> {
     return result
 }
 
-public fun <T, R> Array<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
+public fun <T, R> Array<out T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     var i = 0
     val sz = this.size
@@ -110,4 +110,8 @@ public fun <T> Array<out T>.joinToString(
     transform: (T) -> Any
 ): String = this.asList().joinToString(separator, prefix, postfix, limit, truncated) { transform(it).toString() }
 
-public fun <T> Array<T>.asSequence(): Sequence<T> = this.toList().asSequence()
+public fun <T> Array<out T>.asSequence(): Sequence<T> {
+    if (this.size == 0) return emptySequence<T>()
+    val source = this
+    return Sequence { source.iterator() }
+}

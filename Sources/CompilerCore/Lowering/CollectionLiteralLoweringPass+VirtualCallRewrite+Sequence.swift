@@ -15,33 +15,8 @@ extension CollectionVirtualCallRewriteLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
-        // STDLIB-pipeline §5 / KSP-441〜447: source-backed Sequence calls stay
-        // on their Kotlin implementation unless the receiver is a confirmed
-        // RuntimeSequenceBox. The virtual `toMap` bridge remains the one
-        // representation-specific exception because its iterator failure must
-        // use the ABI outThrown channel.
-        let resolution = SourceBackedCalleeResolution(symbol: symbol, sema: context.sema)
-        if resolution == .sourceBacked {
-            let representation = sequenceRuntimeRepresentationForCall(
-                symbol: symbol,
-                receiver: receiver,
-                state: state,
-                module: module,
-                sema: context.sema,
-                interner: context.interner
-            )
-            if !(callee == lookup.toMapName && representation == .runtimeBox) {
-                return false
-            }
-        }
-
-        // The bundled source iterator cannot propagate an exception thrown from
-        // hasNext(), so the runtime pipeline step (which sets outThrown) is kept.
-        if callee == lookup.requireNoNullsName, arguments.isEmpty,
-           let kkName = lookup.collectionHOFRuntimeName(ownerKind: .sequence, callee: callee, arity: 0) {
-            loweredBody.append(.call(callee: kkName, arguments: [receiver], result: result, canThrow: false))
-            state.tagResult(.sequence, result)
-            return true
+        if SourceBackedCalleeResolution(symbol: symbol, sema: context.sema) == .sourceBacked {
+            return false
         }
 
         if callee == lookup.asSequenceName, arguments.isEmpty,
@@ -51,27 +26,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state.tagResult(.sequence, result)
             return true
         }
-
-        if callee == lookup.mapName || callee == lookup.filterName, arguments.count == 1 {
-            if state.contains(.sequence, receiver) {
-                let kkName = callee == lookup.mapName
-                    ? lookup.kkSequenceMapName : lookup.kkSequenceFilterName
-                loweredBody.append(.call(callee: kkName, arguments: [receiver] + arguments, result: result, canThrow: false))
-                state.tagResult(.sequence, result)
-                return true
-            }
-        }
-
-        if callee == lookup.flatMapName || callee == lookup.flatMapIndexedName, arguments.count == 1 {
-            if state.contains(.sequence, receiver) {
-                let kkName = callee == lookup.flatMapName
-                    ? lookup.kkSequenceFlatMapName : lookup.kkSequenceFlatMapIndexedName
-                loweredBody.append(.call(callee: kkName, arguments: [receiver] + arguments, result: result, canThrow: false))
-                state.tagResult(.sequence, result)
-                return true
-            }
-        }
-
 
         if callee == lookup.chunkedName, arguments.count == 1, state.contains(.list, receiver) {
             let transformResult = module.arena.appendTemporary(type: nil
@@ -200,73 +154,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
                 state.tagListResult(result, temporary: transformResult)
                 loweredBody.append(.copy(from: transformResult, to: result))
             }
-            return true
-        }
-
-        if callee == lookup.shuffledName,
-           arguments.isEmpty || arguments.count == 1,
-           state.contains(.sequence, receiver)
-        {
-            let kkName = arguments.isEmpty
-                ? lookup.kkSequenceShuffledName
-                : lookup.kkSequenceShuffledRandomName
-            loweredBody.append(.call(callee: kkName, arguments: [receiver] + arguments, result: result, canThrow: false))
-            state.tagResult(.sequence, result)
-            return true
-        }
-
-        if callee == lookup.constrainOnceName, arguments.isEmpty, state.contains(.sequence, receiver) {
-            loweredBody.append(.call(callee: lookup.kkSequenceConstrainOnceName, arguments: [receiver], result: result, canThrow: false))
-            state.tagResult(.sequence, result)
-            return true
-        }
-
-        if callee == lookup.toMapName, arguments.isEmpty, state.contains(.sequence, receiver) {
-            let toMapResult = module.arena.appendTemporary(type: nil
-            )
-            let thrownExpr = origThrownResult ?? module.arena.appendTemporary(type: nil)
-            loweredBody.append(.call(
-                callee: lookup.kkSequenceToMapName,
-                arguments: [receiver],
-                result: toMapResult,
-                canThrow: true,
-                thrownResult: thrownExpr
-            ))
-            if let result {
-                state.tagMapResult(result, temporary: toMapResult)
-                loweredBody.append(.copy(from: toMapResult, to: result))
-            }
-            return true
-        }
-
-        if callee == lookup.maxName || callee == lookup.maxOrNullName || callee == lookup.minOrNullName,
-           arguments.isEmpty, state.contains(.sequence, receiver)
-        {
-            let kkName: InternedString
-            if callee == lookup.maxName {
-                kkName = lookup.kkSequenceMaxName
-            } else {
-                kkName = callee == lookup.maxOrNullName
-                    ? lookup.kkSequenceMaxOrNullName : lookup.kkSequenceMinOrNullName
-            }
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(
-                callee: kkName,
-                arguments: [receiver],
-                result: hofResult,
-                canThrow: origCanThrow,
-                thrownResult: origThrownResult
-            ))
-            if let result {
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-
-        if callee == lookup.flattenName, arguments.isEmpty, state.contains(.sequence, receiver) {
-            loweredBody.append(.call(callee: lookup.kkSequenceFlattenName, arguments: [receiver], result: result, canThrow: false))
-            state.tagResult(.sequence, result)
             return true
         }
 

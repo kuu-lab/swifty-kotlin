@@ -75,6 +75,12 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
+        // Sequence.elementAtOrNull is a declared extension, not a compiler
+        // primitive. Legacy recovery would fabricate the API in stdlib-free
+        // contexts and can shadow visible extensions or erase argument checks.
+        if isSequenceReceiver, memberName == knownNames.elementAtOrNull {
+            return false
+        }
         // reversed is not available on Sequence at all.
         if isSequenceReceiver, memberName == knownNames.reversed {
             return false
@@ -117,13 +123,10 @@ extension CallTypeChecker {
             return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
         if memberName == knownNames.getOrElse {
-            return isListReceiver || isMapReceiver
-        }
-        if memberName == knownNames.elementAtOrElse {
-            return isListReceiver
+            return isMapReceiver
         }
         if memberName == knownNames.minus {
-            return isMapReceiver || isListReceiver || isSetReceiver
+            return isListReceiver || isSetReceiver
         }
         if mapOnlyMembers.contains(memberName) {
             return isMapReceiver
@@ -234,12 +237,11 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
-             knownNames.toList, knownNames.toTypedArray, knownNames.reversed,
+             knownNames.toList, knownNames.reversed,
             knownNames.asReversed, knownNames.sorted,
-             knownNames.distinct, knownNames.withIndex,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
-             knownNames.firstOrNull, knownNames.lastOrNull, knownNames.sort,
-             knownNames.toMutableList, knownNames.sum, knownNames.average,
+             knownNames.firstOrNull, knownNames.lastOrNull,
+             knownNames.toMutableList,
              knownNames.requireNoNulls:
             return argCount == 0
         case knownNames.joinToString:
@@ -248,24 +250,21 @@ extension CallTypeChecker {
             return argCount == 0 || argCount == 1
         case knownNames.unzip, knownNames.eachCount:
             return argCount == 0
-        case knownNames.get, knownNames.getOrNull,
+        case knownNames.get,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
-             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
+             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed,
              knownNames.sortedByDescending, knownNames.sortedWith,
              knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,
              knownNames.maxOfOrNull, knownNames.minOfOrNull,
              knownNames.maxOf, knownNames.minOf,
              knownNames.maxWith, knownNames.maxWithOrNull,
-             knownNames.minWith, knownNames.minWithOrNull,
-             knownNames.minusElement:
+             knownNames.minWith, knownNames.minWithOrNull:
             if memberName == knownNames.binarySearch {
                 return (1...4).contains(argCount)
             }
             return argCount == 1
-        case knownNames.binarySearchBy:
-            return argCount == 2 || argCount == 3 || argCount == 4
-        case knownNames.toCollection, knownNames.filterIsInstanceTo, knownNames.filterNotNullTo:
+        case knownNames.toCollection, knownNames.filterNotNullTo:
             return argCount == 1
         case knownNames.reduceTo:
             return argCount == 2
@@ -300,11 +299,9 @@ extension CallTypeChecker {
         case knownNames.plus:
             return isMapReceiver && argCount == 1
         case knownNames.minus:
-            return (isMapReceiver || isListReceiver || isSetReceiver) && argCount == 1
-        case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed, knownNames.scan, knownNames.scanIndexed, knownNames.runningFold, knownNames.runningFoldIndexed, knownNames.subList:
+            return (isListReceiver || isSetReceiver) && argCount == 1
+        case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed, knownNames.scan, knownNames.scanIndexed, knownNames.runningFold, knownNames.runningFoldIndexed:
             return argCount == 2
-        case knownNames.slice:
-            return argCount == 1
         case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
             return argCount == 1
         case knownNames.windowed:
@@ -399,7 +396,7 @@ extension CallTypeChecker {
 
     /// KUU-4330: Map members admitted by the synthetic fallback
     /// (`contains`/`containsKey`/`containsValue`/`getValue`/`getOrDefault`/
-    /// `getOrElse`/`getOrPut`/`putAll`/`plus`/`minus`) are not in
+    /// `getOrElse`/`getOrPut`/`putAll`/`plus`) are not in
     /// `sourceBackedCollectionMemberNames`, so they bind here before regular
     /// overload resolution without consulting their real `K`/`V` parameter
     /// signatures — `map.containsValue(2..4)` compiled even though kotlinc
@@ -421,7 +418,7 @@ extension CallTypeChecker {
         guard [
             knownNames.containsKey, knownNames.containsValue, knownNames.getValue,
             knownNames.getOrDefault, knownNames.getOrElse, knownNames.getOrPut,
-            knownNames.putAll, knownNames.plus, knownNames.minus,
+            knownNames.putAll, knownNames.plus,
         ].contains(memberName) else {
             return true
         }
@@ -477,16 +474,6 @@ extension CallTypeChecker {
             nullability: .nonNull
         )))
 
-        var minusKeyCollectionShapes: [TypeID] = []
-        for fqName in [
-            knownNames.kotlinCollectionsIterableFQName,
-            knownNames.kotlinArrayFQName,
-            knownNames.kotlinSequenceFQName,
-        ] {
-            if let shape = nominalArgumentType(fqName, arguments: [.out(keyType)]) {
-                minusKeyCollectionShapes.append(shape)
-            }
-        }
         var plusPairCollectionShapes: [TypeID] = []
         if let pairArgumentType {
             for fqName in [
@@ -517,7 +504,6 @@ extension CallTypeChecker {
                     }
                 case knownNames.fromLabel where memberName == knownNames.putAll:
                     return mapArgumentType.map { [$0] } ?? []
-                case knownNames.keysLabel where memberName == knownNames.minus: return minusKeyCollectionShapes
                 case knownNames.pairLabel where memberName == knownNames.plus:
                     return pairArgumentType.map { [$0] } ?? []
                 case knownNames.mapMember where memberName == knownNames.plus:
@@ -541,8 +527,6 @@ extension CallTypeChecker {
                 return [defaultValueFunctionType]
             case (knownNames.putAll, 0):
                 return mapArgumentType.map { [$0] } ?? []
-            case (knownNames.minus, 0):
-                return [keyType] + minusKeyCollectionShapes
             case (knownNames.plus, 0):
                 return plusUnlabeledShapes
             default:
