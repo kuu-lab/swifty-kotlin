@@ -157,6 +157,10 @@ extension CallTypeChecker {
             return sourceType
         }
 
+        // A declared overload that failed applicability needs ordinary
+        // resolution or diagnostics, not a synthesized bootstrap result.
+        if earlySource?.candidates.isEmpty == false { return nil }
+
         if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
             calleeName: calleeName,
