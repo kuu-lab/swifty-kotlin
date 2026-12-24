@@ -513,6 +513,7 @@ enum WasmRuntimeHelpers {
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
+        "__kk_enum_entries_from_array": 1,
         "__kk_string_compareTo_member": 2,
         "kk_char_toIntOrNull": 1,
     ]
@@ -1630,6 +1631,9 @@ enum WasmRuntimeHelpers {
         case "kk_enum_make_values_array":
             extraLocals = 3
             emitEnumMakeValuesArrayBody(&code, ctx: ctx)
+        case "__kk_enum_entries_from_array":
+            extraLocals = 2
+            emitEnumEntriesFromArrayBody(&code, ctx: ctx)
         case "kk_enum_make_entries_list_cached":
             extraLocals = 4
             emitEnumMakeEntriesListCachedBody(&code, ctx: ctx, argumentCount: argumentCount)
