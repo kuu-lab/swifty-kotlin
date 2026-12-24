@@ -616,7 +616,36 @@ private fun caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI() {
     collectionCopyOracleMutation(emptyMap<String, Int>() + mapOf("a" to 1))
 }
 
+fun MutableList<Int>.removeAll(elements: Array<Int>): Boolean {
+    println("custom remove")
+    return false
+}
+fun MutableList<Int>.addAll(elements: Array<Int>): Boolean {
+    println("custom add")
+    return false
+}
+fun MutableSet<Int>.removeAll(elements: Array<Int>): Boolean {
+    println("custom set remove")
+    return false
+}
+fun MutableSet<Int>.addAll(elements: Array<Int>): Boolean {
+    println("custom set add")
+    return false
+}
+private fun caseMutableCollectionBulkCallsPreserveUserExtensions() {
+    val values = mutableListOf(1)
+    println(values.removeAll(arrayOf(1)))
+    println(values.addAll(arrayOf(2)))
+    println(values)
+    val set = mutableSetOf(1)
+    println(set.removeAll(arrayOf(1)))
+    println(set.addAll(arrayOf(2)))
+    println(set)
+}
+
 fun main() {
+    println("[mutable_collection_bulk_calls_preserve_user_extensions]")
+    caseMutableCollectionBulkCallsPreserveUserExtensions()
     println("[collection_operators_preserve_copies_and_official_runtime_abi]")
     caseCollectionOperatorsPreserveCopiesAndOfficialRuntimeABI()
     println("[referenceArrayAsIterable]")

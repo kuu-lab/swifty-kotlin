@@ -753,34 +753,10 @@ public fun {{T}}Array.first(): {{T}} {
 }
 //@ end
 
-//@ except UByte UShort UInt ULong
-public fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i++
-    }
-    throw NoSuchElementException("Array contains no element matching the predicate.")
-}
-//@ end
-
 public fun {{T}}Array.firstOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[0]
 }
-
-//@ except UByte UShort UInt ULong
-public fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i++
-    }
-    return null
-}
-//@ end
 
 //@ only UByte UShort UInt ULong
 @SinceKotlin("1.3")
@@ -815,34 +791,10 @@ public fun {{T}}Array.last(): {{T}} {
 }
 //@ end
 
-//@ except UByte UShort UInt ULong
-public fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
-    var i = this.size - 1
-    while (i >= 0) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i--
-    }
-    throw NoSuchElementException("Array contains no element matching the predicate.")
-}
-//@ end
-
 public fun {{T}}Array.lastOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[this.size - 1]
 }
-
-//@ except UByte UShort UInt ULong
-public fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
-    var i = this.size - 1
-    while (i >= 0) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i--
-    }
-    return null
-}
-//@ end
 
 public fun {{T}}Array.single(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
