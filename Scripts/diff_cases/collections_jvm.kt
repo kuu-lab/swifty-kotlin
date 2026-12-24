@@ -30,6 +30,29 @@ private fun case_map_sequence_view() {
     println(second.next().key)
 }
 
+private fun firstPositiveArrayIndexed(values: Array<Int>): Int {
+    values.forEachIndexed { index, value -> if (value > 0) return index }
+    return -1
+}
+
+private fun caseArrayIndexedObservation() {
+    val trace = mutableListOf<String>()
+    val values: Array<out String?> = arrayOf("a", null, "a")
+    values.forEachIndexed(action = { index, value -> trace.add("$index:$value") })
+    println(trace)
+    emptyArray<String>().forEachIndexed { _, _ -> error("unexpected") }
+    println("empty")
+    val mutable = arrayOf(1, 2, 3)
+    val seen = mutableListOf<Int>()
+    mutable.forEachIndexed { index, value -> if (index == 0) mutable[1] = 9; seen.add(value) }
+    println(seen)
+    val indexes = mutableListOf<Int>()
+    try {
+        mutable.forEachIndexed { index, _ -> indexes.add(index); if (index == 1) error("stop") }
+    } catch (e: IllegalStateException) { println("$indexes:${e.message}") }
+    println(firstPositiveArrayIndexed(arrayOf(-1, 0, 4, 8)))
+}
+
 private fun caseSetBackedInterfaceDispatch(): String {
     val collection: Collection<Int> = setOf(1, 2, 3)
     var sum = 0
@@ -2321,6 +2344,8 @@ fun main() {
     caseJvmArrayComponents()
     println("[ordinary_nested_array_flatten]")
     caseOrdinaryNestedArrayFlatten()
+    println("[array_indexed_observation]")
+    caseArrayIndexedObservation()
     println("[primitive_array_index_properties]")
     case_primitive_array_index_properties()
     println("[ordinary_array_get_or_else]")

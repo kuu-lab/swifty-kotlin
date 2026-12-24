@@ -155,11 +155,6 @@ public inline fun <T, K, V> Array<out T>.groupBy(
 }
 
 
-public inline fun <T> Array<out T>.forEachIndexed(action: (Int, T) -> Unit) {
-    var index = 0
-    for (element in this) action(index++, element)
-}
-
 // Keep typed transform calls in Kotlin; forwarding through the collection
 // runtime's HOF adapter loses the Array overload's argument representation.
 public infix fun <T, R> Array<out T>.zip(other: Array<out R>): List<Pair<T, R>> {
