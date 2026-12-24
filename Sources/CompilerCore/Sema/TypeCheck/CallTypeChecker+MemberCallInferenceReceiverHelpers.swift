@@ -689,7 +689,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest, knownNames.transform,
+        case knownNames.mapMember, knownNames.filter, knownNames.collect, knownNames.collectLatest,
              knownNames.flatMapConcat, knownNames.flatMapMerge, knownNames.flatMapLatest:
             let lambdaArgIndex: Int
             if calleeName == knownNames.flatMapMerge && args.count == 2 {
@@ -710,8 +710,6 @@ extension CallTypeChecker {
             case knownNames.filter:
                 sema.types.booleanType
             case knownNames.collect, knownNames.collectLatest:
-                sema.types.unitType
-            case knownNames.transform:
                 sema.types.unitType
             default:
                 sema.types.anyType
@@ -735,8 +733,6 @@ extension CallTypeChecker {
                                                    let mappedType = sema.bindings.exprType(for: bodyExpr)
                 {
                     mappedType
-                } else if calleeName == knownNames.transform {
-                    sema.types.anyType
                 } else if calleeName == knownNames.flatMapConcat || calleeName == knownNames.flatMapMerge || calleeName == knownNames.flatMapLatest,
                           case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[lambdaArgIndex].expr)
                 {

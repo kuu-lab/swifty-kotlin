@@ -6094,6 +6094,8 @@ fun main() {
     unsignedArrayDropLastWhile()
     println("[migrated_uint_range_hof_execution]")
     caseMigratedUIntRangeHOFExecution()
+    println("[primitive_array_reduce_inline_return]")
+    println(primitiveArrayReduceNonLocalReturn())
     println("[unsigned_array_take_while]")
     unsignedArrayTakeWhile()
     println("[migrated_ulong_range_hof_execution]")
@@ -6542,4 +6544,12 @@ fun main() {
     println("[unsigned_array_by_or_null]")
     caseUnsignedArrayByOrNull()
     caseDefaultRangeMaxima()
+}
+
+private fun primitiveArrayReduceNonLocalReturn(): String {
+    intArrayOf(2, 4, 8).reduceIndexed { index, accumulator, element ->
+        if (element == 4) return "$index:$accumulator"
+        element
+    }
+    return "miss"
 }
