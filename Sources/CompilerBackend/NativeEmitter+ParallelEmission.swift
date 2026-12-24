@@ -94,9 +94,10 @@ extension NativeEmitter {
             interner: interner,
             symbols: symbols
         )
-        let emittableFunctions = try collectEmittableFunctionsForPartitioning(
-            runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
-        )
+        let (arenaOrderedNames, emittableFunctions) = PhaseTimer.measureSubPhase("IR/partition function catalog", timer: phaseTimer) {
+            let names = emittableFunctionNames()
+            return (names, names.sorted { $0.1 < $1.1 })
+        }
         guard canEmitFunctionBodiesInParallel(emittableCount: emittableFunctions.count) else {
             let relPath = "objects/\(moduleName)_0.o"
             try emitObject(outputPath: outputObjectsDir + "/\(moduleName)_0.o", bitcodeOutputPath: nil)
@@ -127,9 +128,13 @@ extension NativeEmitter {
         let partitionRelPaths = (0 ..< partitionCount).map { "objects/\(moduleName)_\($0 + 1).o" }
         let partitionOutPaths = (0 ..< partitionCount).map { "\(outputObjectsDir)/\(moduleName)_\($0 + 1).o" }
 
+        let catalog = PhaseTimer.measureSubPhase("IR/partition declaration catalog", timer: phaseTimer) {
+            FunctionDeclarationCatalog(rows: arenaOrderedNames, interner: interner)
+        }
         let driver = PartitionedObjectEmissionDriver(
             emitter: self,
             buckets: buckets,
+            catalog: catalog,
             optimizationLevels: plan.map(\.1),
             outputPaths: partitionOutPaths,
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
@@ -161,32 +166,6 @@ extension NativeEmitter {
             throw LLVMBackendError.nativeEmissionFailed("unable to plan native object partitions with the bundled Lean runtime")
         }
         return plan
-    }
-
-    private func collectEmittableFunctionsForPartitioning(
-        runtimeCallbackRawABISymbols: Set<SymbolID>
-    ) throws -> [(KIRFunction, String)] {
-        guard let probeContext = bindings.createContext(),
-              let probeModule = bindings.createModule(name: "kswiftk_probe", context: probeContext),
-              let int64Type = bindings.int64Type(context: probeContext),
-              let outThrownPointerType = bindings.pointerType(int64Type, addressSpace: 0)
-        else {
-            throw LLVMBackendError.nativeEmissionFailed("failed to probe emittable functions")
-        }
-        defer {
-            bindings.disposeModule(probeModule)
-            bindings.disposeContext(probeContext)
-        }
-        let typeLowering = makeLLVMTypeLowering(context: probeContext, int64Type: int64Type)
-        let declared = try declareFunctions(
-            llvmModule: probeModule,
-            int64Type: int64Type,
-            outThrownPointerType: outThrownPointerType,
-            typeLowering: typeLowering,
-            runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-            definedSymbols: []
-        )
-        return declared.emittableFunctions
     }
 
     fileprivate func emitPrimaryGlobalsObject(outputPath: String) throws {
@@ -246,9 +225,10 @@ extension NativeEmitter {
         }
     }
 
-    private func emitFunctionPartitionModule(
+    func emitFunctionPartitionModule(
         functions: ArraySlice<(KIRFunction, String)>,
-        runtimeCallbackRawABISymbols: Set<SymbolID>
+        runtimeCallbackRawABISymbols: Set<SymbolID>,
+        catalog: FunctionDeclarationCatalog? = nil
     ) throws -> PartitionModule {
         guard let context = bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
@@ -276,17 +256,42 @@ extension NativeEmitter {
                 emitDefinitions: false,
                 globalVariables: &globalVariables
             )
-            let declared = try declareFunctions(
-                llvmModule: llvmModule,
-                int64Type: int64Type,
-                outThrownPointerType: outThrownPointerType,
-                typeLowering: typeLowering,
-                runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-                definedSymbols: Set(functions.map { $0.0.symbol })
-            )
+            let definedSymbols = Set(functions.map { $0.0.symbol })
+            let internalFunctions: InternalFunctionAccess
+            let internalSignatures: [SymbolID: (parameters: [TypeID], returnType: TypeID)]
+            let internalFunctionsByLookupKey: [FunctionLookupKey: [KIRFunction]]
+            if let catalog, catalog.supportsDemandDeclarations {
+                let declarations = DemandFunctionDeclarations(catalog: catalog, ownedSymbols: definedSymbols) { entry, isDefinedHere in
+                    try self.declareFunction(
+                        entry.function, linkName: entry.linkName, llvmModule: llvmModule,
+                        int64Type: int64Type, outThrownPointerType: outThrownPointerType,
+                        typeLowering: typeLowering, runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                        isDefinedHere: isDefinedHere
+                    )
+                }
+                try declarations.declareOwnedFunctions()
+                internalFunctions = .demand(declarations)
+                internalSignatures = catalog.signatures
+                internalFunctionsByLookupKey = catalog.functionsByLookupKey
+            } else {
+                let declared = try declareFunctions(
+                    llvmModule: llvmModule,
+                    int64Type: int64Type,
+                    outThrownPointerType: outThrownPointerType,
+                    typeLowering: typeLowering,
+                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                    definedSymbols: definedSymbols
+                )
+                internalFunctions = .eager(declared.internalFunctions)
+                internalSignatures = declared.internalSignatures
+                internalFunctionsByLookupKey = declared.internalFunctionsByLookupKey
+            }
             let nameCounter = GeneratedNameCounter()
             for (function, _) in functions {
-                guard let llvmFunction = declared.internalFunctions[function.symbol] else { continue }
+                guard let llvmFunction = internalFunctions[function.symbol] else {
+                    try internalFunctions.rethrowFirstError()
+                    continue
+                }
                 let usesRuntimeCallbackRawABI = runtimeCallbackRawABISymbols.contains(function.symbol)
                 let returnsRawStringRuntimeCallback = usesRuntimeCallbackRawABI
                     && isStringAggregateType(
@@ -302,9 +307,9 @@ extension NativeEmitter {
                     int64Type: int64Type,
                     typeLowering: typeLowering,
                     outThrownPointerType: outThrownPointerType,
-                    internalFunctions: declared.internalFunctions,
-                    internalSignatures: declared.internalSignatures,
-                    internalFunctionsByLookupKey: declared.internalFunctionsByLookupKey,
+                    internalFunctions: internalFunctions,
+                    internalSignatures: internalSignatures,
+                    internalFunctionsByLookupKey: internalFunctionsByLookupKey,
                     globalVariables: globalVariables,
                     runtimeCallbackRawReturnSymbols: runtimeCallbackRawABISymbols,
                     usesRuntimeCallbackRawABI: usesRuntimeCallbackRawABI,
@@ -312,6 +317,7 @@ extension NativeEmitter {
                     nameCounter: nameCounter,
                     diContext: nil
                 )
+                try internalFunctions.rethrowFirstError()
             }
             return (context: context, module: llvmModule)
         } catch {
@@ -408,6 +414,7 @@ extension NativeEmitter {
     private final class PartitionedObjectEmissionDriver: @unchecked Sendable {
         let emitter: NativeEmitter
         let buckets: [[(KIRFunction, String)]]
+        let catalog: FunctionDeclarationCatalog
         let optimizationLevels: [OptimizationLevel]
         let outputPaths: [String]
         let runtimeCallbackRawABISymbols: Set<SymbolID>
@@ -418,12 +425,14 @@ extension NativeEmitter {
         init(
             emitter: NativeEmitter,
             buckets: [[(KIRFunction, String)]],
+            catalog: FunctionDeclarationCatalog,
             optimizationLevels: [OptimizationLevel],
             outputPaths: [String],
             runtimeCallbackRawABISymbols: Set<SymbolID>
         ) {
             self.emitter = emitter
             self.buckets = buckets
+            self.catalog = catalog
             self.optimizationLevels = optimizationLevels
             self.outputPaths = outputPaths
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
@@ -450,7 +459,8 @@ extension NativeEmitter {
             do {
                 let partition = try emitter.emitFunctionPartitionModule(
                     functions: ArraySlice(buckets[index]),
-                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                    catalog: catalog
                 )
                 defer {
                     emitter.bindings.disposeModule(partition.module)
