@@ -221,7 +221,7 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
-    func testPrimitivePredicateQuantifiersKeepOnlySignedDeclarationsInTheOwner() throws {
+    func testPrimitiveArrayQuantifiersKeepOnlySignedDeclarationsInTheOwner() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let native = try BundledStdlib.collectBundledStdlibSources()
         for (name, isOwned) in [("SignedArrayQuantifiers", true), ("UnsignedArrayQuantifiers", false)] {
@@ -235,7 +235,11 @@ struct BundledStdlibTemplateTests {
             })
             let source = try JVMStdlibCatalog.readDeclaration(declaration)
             #expect(source == sharedSource.contents)
-            #expect(String(decoding: source, as: UTF8.self).contains("@kotlin.internal.InlineOnly") == !isOwned)
+            let contents = String(decoding: source, as: UTF8.self)
+            #expect(contents.contains("@kotlin.internal.InlineOnly") == !isOwned)
+            let expectedTypeCount = isOwned ? 8 : 4
+            #expect(contents.components(separatedBy: "Array.any(): Boolean").count - 1 == expectedTypeCount)
+            #expect(contents.components(separatedBy: "Array.none(): Boolean").count - 1 == expectedTypeCount)
         }
     }
 
