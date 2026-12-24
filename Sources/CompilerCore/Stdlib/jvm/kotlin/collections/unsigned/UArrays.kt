@@ -1,6 +1,7 @@
-package kotlin.collections.unsigned
+@file:kotlin.jvm.JvmName("UArraysKt")
+@file:kotlin.jvm.JvmPackageName("kotlin.collections.unsigned")
 
-import kotlin.collections.ArrayIndexingIterable
+package kotlin.collections
 
 @ExperimentalUnsignedTypes
 public fun UByteArray.withIndex(): Iterable<IndexedValue<UByte>> = ArrayIndexingIterable(size) { this[it] }

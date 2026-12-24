@@ -78,13 +78,27 @@ extension JVMProgramBuilder {
             return plan
         }
         guard let name = sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve).joined(separator: "."),
-              [
-                  "kotlin.Deprecated", "kotlin.ReplaceWith", "kotlin.SinceKotlin",
-                  "kotlin.DeprecatedSinceKotlin", "kotlin.RequiresOptIn", "kotlin.ExperimentalUnsignedTypes",
-                  KnownCompilerAnnotation.jvmSynchronized.qualifiedName,
-              ].contains(name),
               let declaration = declarationIDsBySymbol[symbol]?.first,
               case let .classDecl(c) = ast.arena.decl(declaration), c.modifiers.contains(.annotationClass) else { return nil }
+        let knownPlatformAnnotation = [
+            "kotlin.Deprecated", "kotlin.ReplaceWith", "kotlin.SinceKotlin",
+            "kotlin.DeprecatedSinceKotlin", "kotlin.RequiresOptIn", "kotlin.ExperimentalUnsignedTypes",
+            KnownCompilerAnnotation.jvmSynchronized.qualifiedName,
+        ].contains(name)
+        // A consumer may use an opt-in marker declared by the bundled JVM
+        // catalog without an explicit classpath. Its source declaration is
+        // the contract for the external annotation class. Only parameterless
+        // BINARY opt-in markers are admitted here; other annotations still
+        // need an emitted class plan or a real foreign classpath definition.
+        let catalogOptInMarker = !context.options.stdlibOnly
+            && context.jvmStdlibDeclarationFiles.contains(c.range.start.file)
+            && sema.symbols.isSourceBackedSymbol(symbol)
+            && c.primaryConstructorParams.isEmpty
+            && annotationRetention(symbol) == "BINARY"
+            && sema.symbols.annotations(for: symbol).contains {
+                KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
+            }
+        guard knownPlatformAnnotation || catalogOptInMarker else { return nil }
         return JVMClassPlan(symbol: symbol, name: name.replacingOccurrences(of: ".", with: "/"), declaration: c)
     }
 
