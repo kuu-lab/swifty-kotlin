@@ -62,7 +62,7 @@ extension CallTypeChecker {
     }
 
     func markDeferredCollectionHOFLambdaIfNeeded(_ request: MemberCallInferenceRequest) {
-        if ["firstNotNullOf", "firstNotNullOfOrNull", "takeLastWhile"].contains(request.calleeStr),
+        if request.knownNames.takeLastWhile == request.calleeName,
            request.args.count == 1,
            let lambdaExpr = request.ast.arena.expr(request.args[0].expr),
            lambdaExpr.isLambdaOrCallableRef
@@ -101,8 +101,7 @@ extension CallTypeChecker {
         }
 
         if let result = tryInferClassRefMemberCall(
-            request.id, receiverID: request.receiverID, calleeName: request.calleeName, args: request.args,
-            explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx,
+            request.id, receiverID: request.receiverID, calleeName: request.calleeName, args: request.args, range: request.range, ctx: request.ctx,
             expectedType: request.expectedType, locals: &locals
         ) {
             return result
@@ -587,6 +586,11 @@ extension CallTypeChecker {
             for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments,
             range: request.range, sema: request.sema
         ) {
+            request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
+            return request.sema.types.errorType
+        }
+
+        if !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: request.range, sema: request.sema) {
             request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
             return request.sema.types.errorType
         }

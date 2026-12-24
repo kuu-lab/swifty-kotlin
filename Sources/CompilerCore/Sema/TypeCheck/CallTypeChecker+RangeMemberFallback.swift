@@ -68,12 +68,13 @@ extension CallTypeChecker {
             return nil
         }
 
-        // Concrete range windows have real declarations. Let regular member
-        // resolution own applicability, named/default arguments and diagnostics
-        // instead of inventing a result or manually binding the first overload.
-        // The transform overload belongs to the separate collection HOF path.
-        if calleeName == knownNames.chunked || calleeName == knownNames.windowed,
-           !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
+        let hasPredicateExtremum = args.count == 1 && ctx.ast.arena.isExplicitCall(id)
+            && knownNames.progressionFirstLastMemberNames.contains(calleeName)
+        // A declared predicate overload, window or explicit step call belongs
+        // to ordinary resolution. Keep property reads and collection transforms.
+        if hasPredicateExtremum || calleeName == knownNames.chunked || calleeName == knownNames.windowed
+            || (calleeName == knownNames.step && args.count == 1),
+           hasPredicateExtremum || !args.contains(where: { ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true }),
            ctx.builderInference == nil,
            let receiverType,
            let lookupType = sourceLevelRangeMemberLookupType(
@@ -130,15 +131,6 @@ extension CallTypeChecker {
             return sourceType
         }
 
-        if sema.bindings.isFloatingPointRangeExpr(receiverID),
-           args.isEmpty,
-           calleeName == knownNames.start || calleeName == knownNames.endInclusive,
-           let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID)
-        {
-            let resultType = safeCall ? sema.types.makeNullable(elementType) : elementType
-            sema.bindings.bindExprType(id, type: resultType)
-            return resultType
-        }
         if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
             calleeName: calleeName,

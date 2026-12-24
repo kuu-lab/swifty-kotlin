@@ -681,6 +681,48 @@ struct ComparatorOverloadResolutionTests {
         #expect(errors.isEmpty, "Expected implicit `it` to resolve in both lambdas, got: \(errors)")
     }
 
+    @Test func conditionalComparatorSelectorsUseTheExtensionReceiverType() throws {
+        let source = """
+        class ConditionalComparatorRow(val rank: Int)
+
+        fun <T> Array<out T>.sortUsing(comparator: Comparator<in T>): List<T> =
+            sortedWith(comparator)
+        fun Array<ConditionalComparatorRow>.sortUsing(label: String): String = label
+
+        fun sample(rows: Array<ConditionalComparatorRow>, ascending: Boolean): List<ConditionalComparatorRow> {
+            val label: String = rows.sortUsing("user")
+            return rows.sortUsing(
+                if (ascending) compareBy { it.rank } else compareByDescending { it.rank }
+            )
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let rowType = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("ConditionalComparatorRow")]))
+        let implicitIt = ctx.interner.intern("it")
+        var selectorReceivers: [TypeID] = []
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .nameRef(name, _) = expr,
+                  name == implicitIt
+            else { continue }
+            selectorReceivers.append(try #require(sema.bindings.exprType(for: id)))
+        }
+
+        #expect(selectorReceivers.count == 2)
+        for receiver in selectorReceivers {
+            guard case let .classType(type) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected the selector receiver to be a concrete row type")
+                continue
+            }
+            #expect(type.classSymbol == rowType)
+        }
+    }
+
     @Test func compareValuesByTrailingSelectorInfersInputFromComparedValues() throws {
         let source = """
         fun main() {

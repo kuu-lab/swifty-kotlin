@@ -372,7 +372,6 @@ package struct KnownCompilerNames {
     let asSequence: InternedString
     let average: InternedString
     let binarySearch: InternedString
-    let binarySearchBy: InternedString
     let chunked: InternedString
     let coerceAtLeast: InternedString
     let coerceAtMost: InternedString
@@ -396,7 +395,6 @@ package struct KnownCompilerNames {
     let takeWhile: InternedString
     let takeLastWhile: InternedString
     let dropWhile: InternedString
-    let dropLastWhile: InternedString
     let onEach: InternedString
     let drop: InternedString
     let eachCount: InternedString
@@ -791,7 +789,6 @@ package struct KnownCompilerNames {
     let coroutineBuilderNames: Set<InternedString>
     let knownJvmPropertyNames: Set<InternedString>
     let inheritedOperatorNames: Set<InternedString>
-    let coroutineHandleBoolProperties: Set<InternedString>
 
     let builtinFlowMemberNames: Set<InternedString>
     let flowChainMemberNames: Set<InternedString>
@@ -1107,7 +1104,6 @@ package struct KnownCompilerNames {
         asSequence = interner.intern("asSequence")
         average = interner.intern("average")
         binarySearch = interner.intern("binarySearch")
-        binarySearchBy = interner.intern("binarySearchBy")
         chunked = interner.intern("chunked")
         coerceAtLeast = interner.intern("coerceAtLeast")
         coerceAtMost = interner.intern("coerceAtMost")
@@ -1535,8 +1531,6 @@ package struct KnownCompilerNames {
             "distinctBy",
             "chunked",
             "windowed",
-            "firstNotNullOf",
-            "firstNotNullOfOrNull",
             "sortedDescending",
             "sortedByDescending",
             "joinToString",
@@ -1546,10 +1540,8 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         listOnlyMembers = Set([
             "get",
-            "subList",
             "slice",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
             "firstOrNull",
@@ -1584,11 +1576,8 @@ package struct KnownCompilerNames {
         // forEach — stays on regular overload resolution, which binds the
         // bundled declarations and their exact result types.
         mapMembers = Set([
-            "contains",
             "iterator",
             "filter",
-            "firstNotNullOf",
-            "firstNotNullOfOrNull",
             "toList",
             "plus",
             "minus",
@@ -1617,7 +1606,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortedWith",
             "toCollection",
-            "subList",
             "slice",
             "scan",
             "scanIndexed",
@@ -1634,7 +1622,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "binarySearch",
-            "binarySearchBy",
         ].map { interner.intern($0) })
         boolReturningMembers = Set([
             "contains",
@@ -1740,7 +1727,6 @@ package struct KnownCompilerNames {
             "sortedBy",
             "count",
             "associateBy",
-            "associateWith",
             "associate",
             "associateTo",
             "associateByTo",
@@ -1765,7 +1751,6 @@ package struct KnownCompilerNames {
             "sumBy",
             "sumByDouble",
             "binarySearch",
-            "binarySearchBy",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -1780,7 +1765,6 @@ package struct KnownCompilerNames {
             "sortedWith",
             "sortedArrayWith",
             "takeLastWhile",
-            "dropLastWhile",
             "distinctBy",
             "zipWithNext",
             "asSequence",
@@ -1829,7 +1813,6 @@ package struct KnownCompilerNames {
             "sortByDescending",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "dropLastWhile",
             "takeLastWhile",
             "reversed",
             "reduceRight",
@@ -1879,26 +1862,17 @@ package struct KnownCompilerNames {
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.
         primitiveArraySourceMemberNames = Set([
-            "mapNotNull",
             "flatMap",
-            "find",
-            "findLast",
-            "first",
-            "firstOrNull",
             "last",
             "lastOrNull",
             "any",
             "all",
             "none",
             "count",
-            "contentEquals",
-            "contentHashCode",
-            "contentToString",
             "indices",
             "lastIndex",
             "iterator",
             "withIndex",
-            "sort",
             "maxOf",
         ].map { interner.intern($0) })
         arraySourceBackedNames = Set([
@@ -2102,7 +2076,6 @@ package struct KnownCompilerNames {
             "flatMapConcat",
             "flatMapMerge",
             "flatMapLatest",
-            "buffer",
             "catch",
             "retry",
             "retryWhen",
@@ -2133,11 +2106,8 @@ package struct KnownCompilerNames {
             "recover",
         ].map { interner.intern($0) })
         arrayFallbackMemberNames = Set([
-            "toMutableList",
             "copyOf",
-            "fill",
             "get",
-            "contains",
             "concatToString",
         ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([
@@ -2297,15 +2267,7 @@ package struct KnownCompilerNames {
         takeWhile = interner.intern("takeWhile")
         takeLastWhile = interner.intern("takeLastWhile")
         dropWhile = interner.intern("dropWhile")
-        dropLastWhile = interner.intern("dropLastWhile")
         onEach = interner.intern("onEach")
-        coroutineHandleBoolProperties = Set([
-            "isActive",
-            "isCompleted",
-            "isCancelled",
-            "isClosedForReceive",
-            "isClosedForSend",
-        ].map { interner.intern($0) })
         js = interner.intern("js")
         javaClass = interner.intern("javaClass")
         objectInstance = interner.intern("objectInstance")
