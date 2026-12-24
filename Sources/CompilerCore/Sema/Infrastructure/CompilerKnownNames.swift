@@ -1566,7 +1566,6 @@ package struct KnownCompilerNames {
             "filter",
             "getOrElse",
             "containsKey",
-            "getOrDefault",
             "getOrPut",
             "putAll",
         ].map { interner.intern($0) })
