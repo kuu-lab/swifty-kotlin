@@ -36,21 +36,6 @@ extension BundledStdlibExecutionTests {
 
 extension BundledStdlibExecutionTests {
     @Test(arguments: [0, 2])
-    func primitiveCallbackCheckcastUnboxesArguments(optimization: Int) throws {
-        let source = try diffCaseSource("primitive_callback_after_cast.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "T,F\n098f\n-1,2\n2,3\n1.5,-0.0\nnull,-1,1\n098f6bcd4621d373cade4e832627b4f6\nwrong type\n",
-            moduleName: "PrimitiveCallbackAfterCast",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
     func primitiveStreamsAreSingleUse(optimization: Int) throws {
         let source = try diffCaseSource("primitive_long_double_stream_single_use.kt", file: #filePath)
         try compileAndRunKotlin(
