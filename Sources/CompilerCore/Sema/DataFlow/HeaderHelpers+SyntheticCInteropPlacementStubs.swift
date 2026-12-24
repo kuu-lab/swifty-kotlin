@@ -182,19 +182,26 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        registerSyntheticNativeMemberFunction(
-            named: "allocRaw",
-            ownerSymbol: nativePlacementSymbol,
-            receiverType: nativePlacementType,
-            parameters: [
-                (name: "size", type: types.longType),
-                (name: "align", type: types.intType),
-            ],
-            returnType: nativePtrType,
-            externalLinkName: "kk_arena_alloc_raw",
-            symbols: symbols,
-            interner: interner
-        )
+        // Source NativePlacement owns the unique arity-two raw member.
+        // Preserve only the declaration-free bootstrap for allocRaw.
+        if !BundledSyntheticStubRegistration.bundledIndex.contains(
+            ownerFQName: cinteropPkg + [interner.intern("NativePlacement")],
+            name: interner.intern("allocRaw"), arity: 2
+        ) {
+            registerSyntheticNativeMemberFunction(
+                named: "allocRaw",
+                ownerSymbol: nativePlacementSymbol,
+                receiverType: nativePlacementType,
+                parameters: [
+                    (name: "size", type: types.longType),
+                    (name: "align", type: types.intType),
+                ],
+                returnType: nativePtrType,
+                externalLinkName: "kk_arena_alloc_raw",
+                symbols: symbols,
+                interner: interner
+            )
+        }
         // NOTE: upstream also declares `alloc(size: Long, align: Int)` on
         // NativePlacement returning COpaquePointer. Omitted here — the bridge
         // returns a NativePtr box, and `allocRaw` covers the raw path.
