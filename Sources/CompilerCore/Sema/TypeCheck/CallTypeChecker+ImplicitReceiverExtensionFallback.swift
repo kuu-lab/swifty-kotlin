@@ -1,4 +1,43 @@
 extension CallTypeChecker {
+    /// Keep nominal members in their existing tier. Group member extensions
+    /// by their first matching implicit receiver, preserving candidate order.
+    func implicitMemberCandidateGroups(
+        _ candidates: [SymbolID],
+        nominalReceiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> (
+        regular: [SymbolID],
+        ordered: [(symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?)]
+    ) {
+        let sema = ctx.sema
+        var regular: [SymbolID] = []
+        var extensions: [(
+            symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
+        )] = []
+        for candidate in candidates {
+            guard let signature = sema.symbols.functionSignature(for: candidate),
+                  sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+                  let declaredReceiver = signature.receiverType
+            else {
+                regular.append(candidate)
+                continue
+            }
+            guard let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
+                implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
+            })
+            else { continue }
+            if let groupIndex = extensions.firstIndex(where: {
+                $0.receiverType == picked.type
+            }) {
+                extensions[groupIndex].symbols.append(candidate)
+            } else {
+                extensions.append(([candidate], picked.type, picked.symbol))
+            }
+        }
+        let nominal = regular.isEmpty ? [] : [(regular, nominalReceiverType, nil as SymbolID?)]
+        return (regular, nominal + extensions)
+    }
+
     func implicitReceiverEntryNullabilityCompatible(
         callSiteReceiver: TypeID,
         declaredReceiver: TypeID,
@@ -203,39 +242,39 @@ extension CallTypeChecker {
         guard let file = ctx.currentASTFile else {
             return candidates
         }
-        let matchingImports = file.imports.filter {
-            !$0.isWildcard && ($0.alias ?? $0.path.last) == name
-        }
-        guard !matchingImports.isEmpty,
-              candidates.contains(where: { candidate in
-                  guard let symbol = sema.symbols.symbol(candidate),
-                        symbol.kind == .function,
-                        !symbol.flags.contains(.localFunction),
-                        Array(symbol.fqName.dropLast()) == file.packageFQName,
-                        let signature = sema.symbols.functionSignature(for: candidate)
-                  else {
-                      return false
-                  }
-                  return signature.receiverType == nil
-              })
-        else {
-            return candidates
-        }
+        guard candidates.contains(where: { candidate in
+            guard let symbol = sema.symbols.symbol(candidate),
+                  symbol.kind == .function,
+                  !symbol.flags.contains(.localFunction),
+                  Array(symbol.fqName.dropLast()) == file.packageFQName,
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else { return false }
+            return signature.receiverType == nil
+        }) else { return candidates }
 
-        var result = candidates
-        var seen = Set(candidates)
-        for importDecl in matchingImports {
-            for imported in sema.symbols.lookupAll(fqName: importDecl.path) {
-                guard let symbol = sema.symbols.symbol(imported),
-                      symbol.kind == .function,
-                      !ctx.isExpectDeclarationSupersededByActual(imported),
-                      let signature = sema.symbols.functionSignature(for: imported),
-                      signature.receiverType == nil,
-                      seen.insert(imported).inserted
-                else {
-                    continue
-                }
-                result.append(imported)
+        let existing = Set(candidates)
+        return candidates + explicitImportFunctionsWithoutReceiver(named: name, ctx: ctx)
+            .filter { !existing.contains($0) }
+    }
+
+    /// Collect explicit imports in source order, including alias spelling,
+    /// without adding an extension or changing the caller's lexical tier.
+    func explicitImportFunctionsWithoutReceiver(
+        named name: InternedString,
+        ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        guard let file = ctx.currentASTFile else { return [] }
+        var result: [SymbolID] = []
+        var seen = Set<SymbolID>()
+        for importDecl in file.imports where !importDecl.isWildcard && (importDecl.alias ?? importDecl.path.last) == name {
+            for candidate in ctx.sema.symbols.lookupAll(fqName: importDecl.path)
+            where seen.insert(candidate).inserted {
+                guard ctx.sema.symbols.symbol(candidate)?.kind == .function,
+                      !ctx.isExpectDeclarationSupersededByActual(candidate),
+                      let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                      signature.receiverType == nil
+                else { continue }
+                result.append(candidate)
             }
         }
         return result
@@ -278,16 +317,16 @@ extension CallTypeChecker {
 
     func isCallCandidateBlockedByDslHiddenReceivers(
         _ candidate: SymbolID,
-        hiddenReceiverTypes: Set<TypeID>,
+        tower: ImplicitReceiverLookupTower,
         ctx: TypeInferenceContext
     ) -> Bool {
-        guard !hiddenReceiverTypes.isEmpty,
+        guard !tower.hiddenReceiverTypes.isEmpty,
               ctx.sema.symbols.functionSignature(for: candidate)?.receiverType != nil
         else { return false }
         var sawMatchingEntry = false
-        for entry in ctx.implicitReceiverMemberLookupEntries()
+        for entry in tower.entries
         where callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx) {
-            guard hiddenReceiverTypes.contains(entry.type) else { return false }
+            guard tower.hiddenReceiverTypes.contains(entry.type) else { return false }
             sawMatchingEntry = true
         }
         return sawMatchingEntry
@@ -305,10 +344,10 @@ extension CallTypeChecker {
     ) -> (resolved: ResolvedCall, receiverSymbol: SymbolID)? {
         let extensions = candidates.filter { isScopeExtensionCandidate($0, ctx: ctx) }
         guard !extensions.isEmpty else { return nil }
-        let dslHiddenReceiverTypes = ctx.dslHiddenImplicitReceiverTypes()
-        for receiver in ctx.implicitReceiverMemberLookupEntries() {
+        let tower = ctx.implicitReceiverLookupTower()
+        for receiver in tower.entries {
             guard let symbol = receiver.symbol,
-                  !dslHiddenReceiverTypes.contains(receiver.type)
+                  !tower.hiddenReceiverTypes.contains(receiver.type)
             else { continue }
             let resolved = resolveCallRespectingLambdaReturnType(
                 candidates: extensions,
@@ -782,40 +821,11 @@ extension CallTypeChecker {
                 interner: ctx.interner
             ).filter { !scopeExtensions.contains($0) }
             guard !memberCandidates.isEmpty else { continue }
-            var regularMemberCandidates: [SymbolID] = []
-            var memberExtensionGroups: [(
-                symbols: [SymbolID], receiverType: TypeID, symbol: SymbolID?
-            )] = []
-            for candidate in memberCandidates {
-                guard let signature = sema.symbols.functionSignature(for: candidate),
-                      sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
-                      let declaredReceiver = signature.receiverType
-                else {
-                    regularMemberCandidates.append(candidate)
-                    continue
-                }
-                guard let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
-                    implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
-                })
-                else { continue }
-                if let groupIndex = memberExtensionGroups.firstIndex(where: {
-                    $0.receiverType == picked.type
-                }) {
-                    memberExtensionGroups[groupIndex].symbols.append(candidate)
-                } else {
-                    memberExtensionGroups.append(([candidate], picked.type, picked.symbol))
-                }
-            }
-            var orderedGroups: [(
-                symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
-            )] = regularMemberCandidates.isEmpty
-                ? []
-                : [(regularMemberCandidates, sema.types.makeNonNullable(receiver.type), nil)]
-            orderedGroups.append(
-                contentsOf: memberExtensionGroups.map {
-                    ($0.symbols, $0.receiverType, $0.symbol)
-                }
+            let groups = implicitMemberCandidateGroups(
+                memberCandidates, nominalReceiverType: sema.types.makeNonNullable(receiver.type), ctx: ctx
             )
+            let regularMemberCandidates = groups.regular
+            let orderedGroups = groups.ordered
             let resolvedArgs = zip(args, argTypes).map { argument, type in
                 CallArg.source(argument, type: type, callRange: range, ast: ctx.ast)
             }

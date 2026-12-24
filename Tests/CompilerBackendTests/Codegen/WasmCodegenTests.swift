@@ -21,6 +21,68 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func tripleAllocationPreservesThreeIndependentSlotsAndNominalType() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func integer(_ value: Int64) -> KIRExprID {
+            let id = arena.appendExpr(.unit)
+            body.append(.constValue(result: id, value: .intLiteral(value)))
+            return id
+        }
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+
+        // Allocate two valid tuple objects and then read all their payload
+        // slots. The second allocation must not overwrite the first's third
+        // component, and both objects must retain Triple's nominal identity.
+        let first = call("__kk_triple_new", [integer(11), integer(22), integer(33)])
+        let second = call("__kk_triple_new", [integer(44), integer(55), integer(66)])
+        let token = integer((WasmRuntimeHelpers.stableNominalTypeID("kotlin.Triple") << 9) | 6)
+        var checks = [
+            call("kk_op_is", [first, token]),
+            call("kk_op_is", [second, token]),
+        ]
+        for (object, expected) in [(first, [11, 22, 33]), (second, [44, 55, 66])] {
+            for (callee, value) in zip(["__kk_triple_first", "__kk_triple_second", "__kk_triple_third"], expected) {
+                checks.append(call("kk_op_eq", [call(callee, [object]), integer(Int64(value))]))
+            }
+        }
+        var result = integer(1)
+        for check in checks {
+            result = call("kk_bitwise_and", [result, check])
+        }
+        body.append(.returnValue(result))
+        let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "checkLayout", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!diagnostics.hasError)
+        try #require(wasm.stubbedCallees.isEmpty)
+        let script = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        const wasi = new WASI({ version: "preview1", args: [], env: {} });
+        const { instance } = await WebAssembly.instantiate(
+          fs.readFileSync(process.argv[2]), { wasi_snapshot_preview1: wasi.wasiImport }
+        );
+        wasi.initialize(instance);
+        console.log(instance.exports.checkLayout().toString());
+        """
+        let output = try runUnderNode(wasm.bytes, script: script)
+        let run = try #require(output)
+        #expect(run.status == 0, Comment(rawValue: run.stderr))
+        #expect(run.stdout == "1\n")
+    }
+
+    @Test
     func stableNominalTypeIDMatchesKnownFNV1aVector() {
         #expect(WasmRuntimeHelpers.stableNominalTypeID("example.Foo") == 9_193_440_343_185_695)
     }
@@ -54,6 +116,86 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func wasmLibraryExportsAndMaterializesNonInlineDefaultArgumentBodies() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let base = directory.appendingPathComponent("DefaultFixture")
+        func lower(_ source: String, options: CompilerOptions) throws -> CompilationContext {
+            let diagnostics = DiagnosticEngine()
+            let sourceManager = SourceManager()
+            let interner = StringInterner()
+            let ctx = CompilationContext(options: options, sourceManager: sourceManager,
+                                         diagnostics: diagnostics, interner: interner)
+            _ = sourceManager.addFile(path: options.moduleName + ".kt", contents: Data(source.utf8), origin: .user)
+            try LexPhase().run(ctx)
+            try ParsePhase().run(ctx)
+            try BuildASTPhase().run(ctx)
+            try SemaPhase().run(ctx)
+            try BuildKIRPhase().run(ctx)
+            try LoweringPhase().run(ctx)
+            try #require(!diagnostics.hasError, Comment(rawValue: String(describing: diagnostics.diagnostics)))
+            return ctx
+        }
+        let producer = try lower("""
+            package tinydefaults
+            private fun seed(n: Int): Int = n + 3
+            fun score(a: Int = 2, b: Int = seed(a)): Int = a * 10 + b
+            fun longScore(a: Long = 7L): Long = a + 1L
+            """, options: CompilerOptions(
+                moduleName: "DefaultFixture", inputs: [], outputPath: base.path,
+                emit: .library, target: .wasmWASI, includeStdlib: false, allowDefaultStdlibLibrary: false
+            ))
+        try CodegenPhase().run(producer)
+        let library = base.appendingPathExtension("kklib")
+        let metadata = try #require(IndexedMetadataFile(data: Data(contentsOf: library.appendingPathComponent("metadata.bin"))))
+        var defaultLinks: [String: Int] = [:]
+        for (name, parameterCount) in [("score", 3), ("longScore", 2)] {
+            let record = try #require(metadata.entries.first { $0.record.fqName == "tinydefaults." + name }?.record)
+            let link = try #require(record.defaultStubExternalLinkName)
+            let path = library.appendingPathComponent("inline-kir")
+                .appendingPathComponent(MetadataEncoder.inlineKIRFileName(for: link))
+            try #require(FileManager.default.fileExists(atPath: path.path))
+            let body = try Data(contentsOf: path)
+            #expect(!body.isEmpty)
+            defaultLinks[link] = parameterCount
+        }
+
+        let consumer = try lower("""
+            import tinydefaults.score
+            import tinydefaults.longScore
+            fun result1(): Int = score()
+            fun result2(): Int = score(7)
+            fun result3(): Int = score(b = 9)
+            fun result4(): Int = score(5, 6)
+            fun result5(): Long = longScore()
+            fun result6(): Long = longScore(11L)
+            """, options: CompilerOptions(
+                moduleName: "DefaultConsumer", inputs: [], outputPath: directory.appendingPathComponent("consumer").path,
+                emit: .executable, searchPaths: [library.path], target: .wasmWASI,
+                includeStdlib: false, allowDefaultStdlibLibrary: false
+            ))
+        let sema = try #require(consumer.sema)
+        let kir = try #require(consumer.kir)
+        let functions = kir.arena.declarations.compactMap { decl -> KIRFunction? in
+            if case let .function(function) = decl { return function }
+            return nil
+        }
+        for (link, parameterCount) in defaultLinks {
+            let thunk = try #require(functions.first {
+                sema.symbols.externalLinkNameIfKnown(for: $0.symbol) == link
+            })
+            #expect(thunk.params.count == parameterCount)
+            // Imported thunks are real executable bodies, not metadata-only
+            // declarations: they must evaluate defaults and invoke the callee.
+            #expect(thunk.body.contains { instruction in
+                if case .call = instruction { return true }
+                return false
+            })
+        }
+    }
+
+    @Test
     func emitsValidModuleSkeleton() throws {
         let (module, entry) = makeHelloModule()
         let diagnostics = DiagnosticEngine()
@@ -74,7 +216,7 @@ struct WasmCodegenTests {
         #expect(text.contains("main"))
         #expect(text.contains("fd_write"))
         #expect(text.contains("proc_exit"))
-        #expect(text.contains("$__kk_println_raw"))
+        #expect(result.stubbedCallees.isEmpty)
     }
 
     @Test
@@ -172,6 +314,76 @@ struct WasmCodegenTests {
         #expect(result.stubbedCallees.contains("kk_some_missing_runtime_fn"))
     }
 
+    @Test
+    func signedIntConsoleOverloadDistinguishesNumericWordsFromReferences() throws {
+        let arena = KIRArena()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let name = interner.intern("println")
+        func overload(_ type: TypeID) -> SymbolID {
+            let symbol = symbols.define(
+                kind: .function, name: name, fqName: ["kotlin", "io", "println"].map(interner.intern),
+                declSite: nil, visibility: .public
+            )
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [type], returnType: types.unitType), for: symbol)
+            return symbol
+        }
+        let typed = overload(types.intType)
+        let erased = overload(types.anyType)
+        let routing = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()),
+            interner: interner, symbols: symbols, types: types, isWASI: true
+        )
+        // The context only routes here; actual helper emission is exercised
+        // below once emitModule has initialized globals and WASI imports.
+        routing.helperIndexByName["__kk_wasm_println_int/1"] = 41
+        routing.helperIndexByName["__kk_println_any/1"] = 42
+        func route(_ symbol: SymbolID, _ argumentType: TypeID) -> Int? {
+            guard case let .emittedHelper(index) = routing.resolveCallee(
+                name: "println", symbol: symbol, argumentCount: 1, argumentTypes: [argumentType]
+            ) else { return nil }
+            return index
+        }
+        // The small isolated module cannot reproduce the full stdlib heap
+        // placement. Verify that the typed and erased calls no longer share
+        // the route, then execute representative ordinary values in Node.
+        let typedRoute = try #require(route(typed, types.intType))
+        let erasedRoute = try #require(route(erased, types.anyType))
+        #expect(typedRoute != erasedRoute)
+        let main = SymbolID(rawValue: 123)
+        let value = arena.appendExpr(.unit)
+        let text = arena.appendExpr(.unit)
+        let boxed = arena.appendExpr(.unit)
+        func write(_ symbol: SymbolID, _ argument: KIRExprID) -> KIRInstruction {
+            .call(symbol: symbol, callee: name, arguments: [argument], result: nil,
+                  canThrow: false, thrownResult: nil)
+        }
+        let body: [KIRInstruction] = [
+            .constValue(result: value, value: .intLiteral(872_415_232)),
+            write(typed, value),
+            .constValue(result: value, value: .intLiteral(-2_147_483_648)),
+            write(typed, value),
+            .constValue(result: value, value: .intLiteral(42)),
+            .call(callee: interner.intern("kk_box_int"), arguments: [value], result: boxed, canThrow: false),
+            write(erased, boxed),
+            .constValue(result: text, value: .stringLiteral(interner.intern("kotlin.Metadata"))),
+            write(erased, text),
+            .returnUnit,
+        ]
+        let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: symbols, types: types,
+            entrySymbol: main, target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        if let run = try runUnderNode(emission.bytes) {
+            #expect(run.status == 0, "\(run.stderr)")
+            #expect(run.stdout == "872415232\n-2147483648\n42\nkotlin.Metadata\n")
+        }
+    }
+
     func nodePath() -> String? {
         let env = ProcessInfo.processInfo.environment["PATH"] ?? ""
         for dir in env.split(separator: ":") {
@@ -199,6 +411,83 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func wasiMonotonicReadingsUseOneRealClockAndSaturateUnsignedReadings() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        func reading(_ name: String, id: Int32, bridge: String, args: [KIRExprID]) -> KIRDeclID {
+            let result = arena.appendExpr(.unit)
+            var body: [KIRInstruction] = []
+            if id == 1 {
+                let prefix = arena.appendExpr(.unit)
+                body.append(.constValue(result: prefix, value: .stringLiteral(interner.intern("x"))))
+            }
+            body += [
+                .call(callee: interner.intern(bridge), arguments: args, result: result, canThrow: false),
+                .returnValue(result),
+            ]
+            return arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: [], body: body)))
+        }
+        let functions = [
+            reading("markReading", id: 1, bridge: "__kk_time_source_monotonic_mark_now",
+                    args: [arena.appendExpr(.intLiteral(0))]),
+            reading("elapsedReading", id: 2, bridge: "__kk_time_mark_now_reading_nanos", args: []),
+        ]
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: functions)], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!diagnostics.hasError)
+        #expect(wasm.stubbedCallees.isEmpty)
+        let runner = """
+        import { WASI } from "node:wasi";
+        import fs from "node:fs";
+        import { setTimeout } from "node:timers/promises";
+        const binary = fs.readFileSync(process.argv[2]);
+        const wasi = new WASI({ version: "preview1", args: [], env: {} });
+        const { instance: host } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: wasi.wasiImport });
+        wasi.initialize(host);
+        const before = host.exports.markReading();
+        await setTimeout(10);
+        console.log(host.exports.elapsedReading() > before);
+
+        let counter = 0;
+        let memory;
+        const bridgeImports = { ...wasi.wasiImport, clock_time_get(id, precision, out) {
+          if (id !== 1 || precision !== 1n || out % 8 !== 0) throw new Error("clock contract");
+          const values = [0n, 123n, 0x7fffffffffffffffn, 0xffffffffffffffffn];
+          if (counter >= values.length) return 1;
+          new DataView(memory.buffer).setBigUint64(out, values[counter++], true);
+          return 0;
+        }};
+        const { instance: fake } = await WebAssembly.instantiate(binary, { wasi_snapshot_preview1: bridgeImports });
+        memory = fake.exports.memory;
+        console.log(fake.exports.markReading().toString());
+        console.log(fake.exports.elapsedReading().toString());
+        console.log(fake.exports.markReading().toString());
+        console.log(fake.exports.elapsedReading().toString());
+        try { fake.exports.markReading(); console.log("missed failure"); }
+        catch (error) { console.log(error instanceof WebAssembly.RuntimeError); }
+        """
+        let output = try runUnderNode(wasm.bytes, script: runner)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == "true\n0\n123\n9223372036854775807\n9223372036854775807\ntrue\n")
+
+        let js = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmJS, diagnostics: nil
+        )
+        #expect(Set(js.stubbedCallees) == ["__kk_time_source_monotonic_mark_now", "__kk_time_mark_now_reading_nanos"])
+        #expect(!String(decoding: js.bytes, as: UTF8.self).contains("clock_time_get"))
+
+        let (helloModule, helloEntry) = makeHelloModule()
+        let hello = try emit(helloModule, entry: helloEntry)
+        #expect(!String(decoding: hello, as: UTF8.self).contains("clock_time_get"))
+    }
+
+    @Test
     func runsSourceUppercaseHelperUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -216,6 +505,41 @@ struct WasmCodegenTests {
         let run = try runUnderNode(emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
         #expect(run?.stdout == "AZé𐐨ß\n")
+    }
+
+    @Test
+    func characterDigitValueHandlesUnicodeDecimalsAndActualCharCodeUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func printInt(_ value: KIRExprID) {
+            let tag = arena.appendExpr(.intLiteral(1))
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [value, tag])))
+        }
+        for codeUnit: UInt32 in [0x30, 0x39, 0x41, 0x7A, 0x663, 0x96F, 0xFF19, 0xFF3A, 0xFF41, 0xD800, 0xDFFF] {
+            let char = arena.appendExpr(.charLiteral(codeUnit))
+            printInt(call("__kk_char_digit_value", [call("kk_char_code", [char])]))
+        }
+        for scalar: Int64 in [-1, 0xB2, 0x2163, 0x1D7D7, 0x1D7D8, 0x110000] {
+            printInt(call("__kk_char_digit_value", [arena.appendExpr(.intLiteral(scalar))]))
+        }
+        body.append(.returnUnit)
+        let declaration = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        let wasm = try emit(module, entry: main)
+        let names = String(decoding: wasm, as: UTF8.self)
+        #expect(!names.contains("$stub___kk_char_digit_value"))
+        #expect(!names.contains("$stub_kk_char_code"))
+        let output = try runUnderNode(wasm)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == "0\n9\n10\n35\n3\n9\n9\n35\n10\n-1\n-1\n-1\n-1\n-1\n9\n0\n-1\n")
     }
 
     func emit(_ module: KIRModule, entry: SymbolID) throws -> [UInt8] {
@@ -349,6 +673,104 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func checksBoxedEnumNominalTypesUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func value(_ kind: KIRExprKind) -> KIRExprID {
+            let id = arena.appendExpr(kind)
+            body.append(.constValue(result: id, value: kind))
+            return id
+        }
+        func call(_ name: String, _ arguments: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: arguments,
+                              result: result, canThrow: false))
+            return result
+        }
+
+        let ordinal = value(.intLiteral(1))
+        let entryName = value(.stringLiteral(interner.intern("ONE")))
+        let declaredClass = value(.intLiteral(100))
+        let ancestor = value(.intLiteral(200))
+        _ = call("kk_type_register_super", [declaredClass, ancestor])
+        let boxed = call("kk_enum_box_ordinal", [ordinal, entryName, declaredClass])
+        let null = value(.null)
+        let cases: [(KIRExprID, Int64)] = [
+            (boxed, 100 << 9 | 6),
+            (boxed, 200 << 9 | 6),
+            (boxed, 300 << 9 | 6),
+            (ordinal, 100 << 9 | 6),
+            (null, 100 << 9 | 6),
+            (null, 100 << 9 | 0x100 | 6),
+        ]
+        for (input, token) in cases {
+            let answer = call("kk_op_is", [input, value(.intLiteral(token))])
+            let rendered = call("kk_any_to_string", [answer])
+            body.append(println(interner.intern("__kk_println_raw"), rendered))
+        }
+        body.append(.returnUnit)
+        let declID = arena.appendDecl(.function(makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let result = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
+        #expect(result.status == 0)
+        #expect(result.stdout == "1\n1\n0\n0\n0\n1\n")
+    }
+
+    @Test
+    func preservesInvocationWhenTaggingAFunctionReferenceUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        let entrySymbol = SymbolID(rawValue: 2)
+        var body: [KIRInstruction] = []
+        func value(_ kind: KIRExprKind) -> KIRExprID {
+            let id = arena.appendExpr(kind)
+            body.append(.constValue(result: id, value: kind))
+            return id
+        }
+        func call(_ name: String, _ arguments: [KIRExprID], canThrow: Bool = false) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: arguments,
+                              result: result, canThrow: canThrow))
+            return result
+        }
+
+        let entry = value(.symbolRef(entrySymbol))
+        let zero = value(.intLiteral(0))
+        let closure = call("kk_function_create_0", [entry, zero])
+        let tagged = call("kk_callable_ref_tag_kfunction", [
+            closure, value(.stringLiteral(interner.intern("entry"))),
+            value(.stringLiteral(interner.intern("String"))), zero, zero,
+        ])
+        body.append(.jumpIfEqual(lhs: closure, rhs: tagged, target: 70))
+        let changed = value(.stringLiteral(interner.intern("changed handle")))
+        body.append(println(interner.intern("__kk_println_raw"), changed))
+        body.append(.returnUnit)
+        body.append(.label(70))
+        let returned = call("kk_function_invoke_0", [tagged], canThrow: true)
+        body.append(println(interner.intern("__kk_println_raw"), returned))
+        body.append(.returnUnit)
+        let main = arena.appendDecl(.function(makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)))
+        let greeting = arena.appendExpr(.unit)
+        let target = arena.appendDecl(.function(makeFunction(
+            symbol: entrySymbol, name: "entry",
+            params: [KIRParameter(symbol: SymbolID(rawValue: 3), type: TypeID(rawValue: 0))],
+            body: [
+                .constValue(result: greeting, value: .stringLiteral(interner.intern("hello"))),
+                .returnValue(greeting),
+            ]
+        )))
+        let module = KIRModule(files: [
+            KIRFile(fileID: FileID(rawValue: 0), decls: [main, target]),
+        ], arena: arena)
+        let run = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
+        #expect(run.status == 0)
+        #expect(run.stdout == "hello\n")
+    }
+
+    @Test
     func runsVirtualDispatchUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -440,6 +862,112 @@ struct WasmCodegenTests {
         #expect(run?.status == 0)
         #expect(run?.stdout.contains("caught") == true)
         #expect(run?.stdout.contains("after") == true)
+    }
+
+    @Test
+    func localClassCastUsesRegisteredNamesAndARealException() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let printlnRaw = interner.intern("__kk_println_raw")
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func string(_ value: String) -> KIRExprID { arena.appendExpr(.stringLiteral(interner.intern(value))) }
+        func call(_ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let out = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: out,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return out
+        }
+        func report(_ value: KIRExprID) {
+            body.append(println(printlnRaw, call("kk_any_to_string", [value, int(1)])))
+        }
+        func token(_ type: Int64, nullable: Bool = false) -> KIRExprID {
+            int(Int64(bitPattern: UInt64(type) << 9 | (nullable ? 0x106 : 6)))
+        }
+        let plainID = WasmRuntimeHelpers.stableNominalTypeID("sample.Plain")
+        let localID = WasmRuntimeHelpers.stableNominalTypeID("sample.__localdecl_Hidden")
+        _ = call("__kk_kclass_register_metadata", [
+            token(plainID), string("sample.Plain"), string("Plain"), int(0),
+            int(0), int(0), int(0), int(1),
+        ])
+        // A token record may also cache an enum entries list. Its storage
+        // must not alias the cast-name slot, even if both share one token.
+        let values = call("kk_array_new", [int(1)])
+        let cached = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        report(call("__kk_list_size", [cached]))
+        // The registration may be emitted with the nullable target token.
+        // It must be found both by that target and by a non-null source.
+        _ = call("__kk_kclass_register_cast_name", [token(localID, nullable: true), string("sample.cast$Hidden")])
+        let cachedAgain = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        report(call("__kk_list_size", [cachedAgain]))
+        report(call("kk_op_eq", [cached, cachedAgain]))
+        let plain = call("kk_object_new", [int(2), int(plainID)])
+        let local = call("kk_object_new", [int(2), int(localID)])
+        let exceptionID = WasmRuntimeHelpers.stableNominalTypeID("kotlin.ClassCastException")
+        for (source, target) in [(plain, token(localID, nullable: true)), (local, token(plainID))] {
+            let error = arena.appendExpr(.unit)
+            _ = call("kk_op_cast", [source, target], thrown: error)
+            report(call("kk_op_is", [error, token(exceptionID)]))
+            body.append(println(printlnRaw, call("__kk_throwable_message", [error])))
+        }
+        // Preserve the generic typed cast and null failures introduced on
+        // master before this more specific naming path.
+        let unknownID = WasmRuntimeHelpers.stableNominalTypeID("sample.Unknown")
+        let nullExceptionID = WasmRuntimeHelpers.stableNominalTypeID("kotlin.NullPointerException")
+        for (source, target, failureID) in [
+            (plain, token(unknownID), exceptionID),
+            (int(0), token(localID), exceptionID),
+            (int(Int64.min), token(localID), nullExceptionID),
+        ] {
+            let error = arena.appendExpr(.unit)
+            _ = call("kk_op_cast", [source, target], thrown: error)
+            report(call("kk_op_is", [error, token(failureID)]))
+            body.append(println(printlnRaw, call("__kk_throwable_message", [error])))
+        }
+        let noError = arena.appendExpr(.unit)
+        let good = call("kk_op_cast", [local, token(localID)], thrown: noError)
+        report(call("kk_op_eq", [good, local]))
+        report(noError)
+        let missing = call("kk_op_safe_cast", [plain, token(localID)])
+        report(call("kk_op_eq", [missing, int(Int64.min)]))
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry])], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let run = try runUnderNode(wasm.bytes)
+        let result = try #require(run)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == [
+            "1", "1", "1",
+            "1", "class sample.Plain cannot be cast to class sample.cast$Hidden",
+            "1", "class sample.cast$Hidden cannot be cast to class sample.Plain",
+            "1", "value cannot be cast to the requested type",
+            "1", "value cannot be cast to the requested type",
+            "1", "null cannot be cast to a non-null type",
+            "1", "0", "1",
+        ].joined(separator: "\n") + "\n")
+
+        let invalidArena = KIRArena()
+        let wrong = makeFunction(symbol: main, name: "main", params: [], body: [
+            .call(callee: interner.intern("__kk_kclass_register_cast_name"),
+                  arguments: [invalidArena.appendExpr(.intLiteral(0))], result: nil, canThrow: false),
+            .returnUnit,
+        ])
+        let invalid = invalidArena.appendDecl(.function(wrong))
+        let invalidModule = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [invalid])], arena: invalidArena
+        )
+        let invalidWasm = try WasmEmitter().emitModule(
+            module: invalidModule, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+            target: .wasmWASI, diagnostics: nil
+        )
+        #expect(invalidWasm.stubbedCallees == ["__kk_kclass_register_cast_name"])
     }
 
     @Test
@@ -1397,6 +1925,66 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func kParameterTypeKeepsTheReflectedValueAndTheLegacyFallbackSeparate() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let entry = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func text(_ value: String) -> KIRExprID { arena.appendExpr(.stringLiteral(interner.intern(value))) }
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func report(_ value: KIRExprID) {
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [value, int(1)])))
+        }
+        func equal(_ a: KIRExprID, _ b: KIRExprID) {
+            report(call("kk_op_eq", [a, b]))
+        }
+        func parameter(_ legacy: KIRExprID, owner: Int64) -> KIRExprID {
+            call("__kk_kparameter_create_typed", [int(0), text("argument"), legacy, int(3), int(3), int(5), int(owner)])
+        }
+        func get(_ parameter: KIRExprID) -> KIRExprID { call("__kk_kparameter_get_type", [parameter]) }
+        let legacy = int(42)
+        let first = parameter(legacy, owner: 1)
+        let otherLegacy = int(84)
+        let second = parameter(otherLegacy, owner: 2)
+        let classifier = call("__kk_kclass_create", [int(5), text("kotlin.Int")])
+        let base = call("__kk_ktype_create", [classifier, int(0), int(0)])
+        let nullable = call("__kk_ktype_with_nullability", [base, int(1)])
+        equal(get(first), legacy)
+        report(call("__kk_kparameter_set_type", [first, base]))
+        equal(get(first), base)
+        _ = call("__kk_kparameter_set_array_component", [first, nullable])
+        equal(get(first), base)
+        equal(get(second), otherLegacy)
+        _ = call("__kk_kparameter_set_type", [first, nullable])
+        equal(get(first), nullable)
+        _ = call("__kk_kparameter_set_type", [first, int(0)])
+        equal(get(first), legacy)
+        report(call("__kk_kparameter_set_type", [classifier, base]))
+        equal(get(classifier), arena.appendExpr(.null))
+        let display = call("__kk_string_concat_flat", [text("display"), text(" fallback")])
+        let legacyStringParameter = parameter(display, owner: 3)
+        body.append(println(interner.intern("__kk_println_raw"), get(legacyStringParameter)))
+        body.append(.returnUnit)
+
+        let main = arena.appendDecl(.function(makeFunction(symbol: entry, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [main])], arena: arena)
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: entry,
+            target: .wasmWASI, diagnostics: nil
+        )
+        try #require(wasm.stubbedCallees.isEmpty)
+        let result = try runUnderNode(wasm.bytes)
+        let output = try #require(result)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == String(repeating: "1\n", count: 9) + "display fallback\n")
+    }
+
+    @Test
     func dispatchesRegisteredAnyOverridesUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -1465,6 +2053,87 @@ struct WasmCodegenTests {
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
         #expect(run?.stdout == "OVR\n1\n")
+    }
+
+    @Test
+    func checkedAnyStringRenderingPreservesOverrideAndTypedFailureUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let successful = SymbolID(rawValue: 2)
+        let throwing = SymbolID(rawValue: 3)
+        let nullable = SymbolID(rawValue: 4)
+        let printlnRaw = interner.intern("__kk_println_raw")
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func str(_ value: String) -> KIRExprID { arena.appendExpr(.stringLiteral(interner.intern(value))) }
+        func call(
+            _ name: String, _ args: [KIRExprID], thrown: KIRExprID? = nil, into body: inout [KIRInstruction]
+        ) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func override(_ id: SymbolID, body: [KIRInstruction]) -> KIRDeclID {
+            arena.appendDecl(.function(makeFunction(
+                symbol: id, name: "renderOverride\(id.rawValue)",
+                params: [KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))], body: body
+            )))
+        }
+
+        let null = arena.appendExpr(.null)
+        let overriding = override(successful, body: [println(printlnRaw, str("called once")), .returnValue(str("shown"))])
+        var failure: [KIRInstruction] = [println(printlnRaw, str("throw called once"))]
+        let throwable = call("__kk_illegal_argument_exception_new_message", [str("checked")], into: &failure)
+        failure.append(.rethrow(value: throwable))
+        let rejecting = override(throwing, body: failure)
+        let returnsNull = override(nullable, body: [.returnValue(null)])
+
+        var body: [KIRInstruction] = []
+        func receiver(_ method: SymbolID) -> KIRExprID {
+            let object = call("kk_object_new", [int(0), int(42)], into: &body)
+            let function = arena.appendExpr(.symbolRef(method))
+            _ = call("kk_object_register_any_to_string", [object, function], into: &body)
+            return object
+        }
+        func render(_ value: KIRExprID, tag: Int64 = 1) -> KIRExprID {
+            let thrown = arena.appendExpr(.unit)
+            let result = call("__kk_any_to_string_throwing", [value, int(tag)], thrown: thrown, into: &body)
+            body.append(println(printlnRaw, result))
+            return thrown
+        }
+        func printInt(_ value: KIRExprID) {
+            body.append(println(printlnRaw, call("kk_any_to_string", [value, int(1)], into: &body)))
+        }
+
+        printInt(call("kk_op_eq", [render(receiver(successful)), int(0)], into: &body))
+        let thrown = render(receiver(throwing))
+        let expectedType = WasmRuntimeHelpers.stableNominalTypeID("kotlin.IllegalArgumentException")
+        let token = int(Int64(bitPattern: UInt64(expectedType) << 9 | 6))
+        printInt(call("kk_op_is", [thrown, token], into: &body))
+        _ = render(receiver(nullable))
+        _ = render(null)
+        _ = render(str("plain"))
+        _ = render(int(-42))
+        _ = render(int(1), tag: 2)
+        let boxed = call("kk_box_double_nonnull", [arena.appendExpr(.doubleLiteral(3.5))], into: &body)
+        _ = render(boxed)
+        printInt(call("kk_op_eq", [render(str("after catch")), int(0)], into: &body))
+        body.append(.returnUnit)
+
+        let entry = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [entry, overriding, rejecting, returnsNull])], arena: arena
+        )
+        let wasm = try emit(module, entry: main)
+        #expect(!String(decoding: wasm, as: UTF8.self).contains("$stub___kk_any_to_string_throwing"))
+        let output = try runUnderNode(wasm)
+        let result = try #require(output)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+        #expect(result.stdout == [
+            "called once", "shown", "1", "throw called once", "", "1",
+            "null", "null", "plain", "-42", "true", "3.5", "after catch", "1", "",
+        ].joined(separator: "\n"))
     }
 
     @Test
