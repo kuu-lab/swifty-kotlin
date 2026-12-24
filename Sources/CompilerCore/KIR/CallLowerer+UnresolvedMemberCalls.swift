@@ -1,6 +1,22 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
+    /// Attribute the receiver-only terminal names to the same runtime
+    /// when reached through generic unresolved lookup. That fallback also
+    /// handles the pre-existing predicate-shaped routing.
+    private func sequenceTerminalCompatibilityRuntimeCallee(
+        memberName: InternedString,
+        interner: StringInterner
+    ) -> InternedString? {
+        switch memberName {
+        case interner.intern("requireNoNulls"): interner.intern("kk_sequence_requireNoNulls")
+        case interner.intern("firstOrNull"): interner.intern("kk_sequence_firstOrNull")
+        case interner.intern("count"): interner.intern("kk_sequence_count")
+        case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
+        default: nil
+        }
+    }
+
     /// These compatibility routes use the ordinary member emitter's ABI.
     /// That emitter splits search callbacks and supplies the no-predicate
     /// sentinel for any()/none(). Iterable-specific links remain separate.
@@ -21,7 +37,7 @@ extension CallLowerer {
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")
             case interner.intern("none"): interner.intern("kk_sequence_none")
-            default: nil
+            default: sequenceTerminalCompatibilityRuntimeCallee(memberName: memberName, interner: interner)
             }
         case 1:
             return switch memberName {
@@ -656,14 +672,12 @@ extension CallLowerer {
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
             if let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
                 memberName: memberName, sourceArgumentCount: hofArity, interner: interner
-            ) {
+            ) ?? sequenceTerminalCompatibilityRuntimeCallee(memberName: memberName, interner: interner) {
                 return runtimeCallee
             }
             let internedMemberName = memberName
             let toListName = interner.intern("toList")
             let firstName = interner.intern("first")
-            let firstOrNullName = interner.intern("firstOrNull")
-            let countName = interner.intern("count")
             switch internedMemberName {
             case toListName:
                 return interner.intern("kk_sequence_to_list")
@@ -682,8 +696,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_none")
             case interner.intern("filterNot"):
                 return interner.intern("kk_sequence_filterNot")
-            case interner.intern("requireNoNulls"):
-                return interner.intern("kk_sequence_requireNoNulls")
             case interner.intern("onEach"):
                 return interner.intern("kk_sequence_onEach")
             case interner.intern("onEachIndexed"):
@@ -692,12 +704,8 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_plus_element")
             case firstName:
                 return interner.intern("kk_sequence_first")
-            case firstOrNullName:
-                return interner.intern("kk_sequence_firstOrNull")
             case interner.intern("lastOrNull"):
                 return interner.intern("kk_sequence_lastOrNull")
-            case countName:
-                return interner.intern("kk_sequence_count")
             case interner.intern("max"):
                 return interner.intern("kk_sequence_max")
             case interner.intern("toCollection"):
@@ -711,8 +719,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_toSortedSet")
             case interner.intern("min"):
                 return interner.intern("kk_sequence_min")
-            case interner.intern("unzip"):
-                return interner.intern("kk_sequence_unzip")
             case interner.intern("reduceOrNull"):
                 return interner.intern("kk_sequence_reduceOrNull")
             case interner.intern("reduce"):

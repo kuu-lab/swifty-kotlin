@@ -113,12 +113,44 @@ extension CallTypeChecker {
             }
         }
 
+        let earlySource: (candidates: [SymbolID], argumentMapping: [Int: Int])?
+        if !args.isEmpty, ctx.ast.arena.isExplicitCall(id),
+           ctx.builderInference == nil, calleeName != knownNames.contains,
+           eligibility.sourceLookup,
+           let rangeKind = MemberRuntimeDispatch.memberCallReceiverKind(
+               typedReceiver, receiverExpr: receiverID, ast: ctx.ast
+           )
+        {
+            let declared = sourceRangeHOFCandidates(
+                calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
+                ctx: ctx, sema: sema, interner: interner
+            )
+            // Let ordinary resolution contextualize and compare overloads.
+            // A speculative early signature could emit diagnostics for a
+            // lambda that is legal in another candidate.
+            guard declared.count <= 1 else { return nil }
+            var argumentMapping: [Int: Int] = [:]
+            if let candidate = declared.first {
+                guard let signature = sema.symbols.functionSignature(for: candidate),
+                      let callRange = ctx.ast.arena.exprRange(id),
+                      let mapping = parameterMappingForCallArguments(
+                          args, in: signature, callRange: callRange, ctx: ctx
+                      )
+                else { return nil }
+                argumentMapping = mapping
+            }
+            earlySource = (declared, argumentMapping)
+        } else {
+            earlySource = nil
+        }
+
         if let sourceType = bindSourceRangeHOFCall(
             id,
             calleeName: calleeName,
             receiverID: receiverID,
             args: args,
             safeCall: safeCall,
+            earlySource: earlySource,
             ctx: ctx,
             locals: &locals
         ) {
@@ -551,6 +583,22 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
+        bindSourceRangeHOFCall(
+            id, calleeName: calleeName, receiverID: receiverID, args: args,
+            safeCall: safeCall, earlySource: nil, ctx: ctx, locals: &locals
+        )
+    }
+
+    private func bindSourceRangeHOFCall(
+        _ id: ExprID,
+        calleeName: InternedString,
+        receiverID: ExprID,
+        args: [CallArgument],
+        safeCall: Bool,
+        earlySource: (candidates: [SymbolID], argumentMapping: [Int: Int])?,
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> TypeID? {
         let sema = ctx.sema
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
@@ -833,6 +881,8 @@ extension CallTypeChecker {
                 let scoped = ctx.scope.lookup(calleeName, matching: visible.contains)
                 candidates = scoped.isEmpty ? declared.filter(visible.contains) : scoped
             }
+        } else if let earlySource {
+            candidates = earlySource.candidates
         } else {
             guard let source = sourceRangeHOFSymbol(
                 calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
@@ -846,7 +896,7 @@ extension CallTypeChecker {
         if !args.isEmpty {
             guard let source = candidates.first,
                   let signature = sema.symbols.functionSignature(for: source),
-                  let parameterMapping = parameterMappingForCallArguments(
+                  let parameterMapping = earlySource?.argumentMapping ?? parameterMappingForCallArguments(
                       args, in: signature, callRange: callRange, ctx: ctx
                   )
             else { return nil }
