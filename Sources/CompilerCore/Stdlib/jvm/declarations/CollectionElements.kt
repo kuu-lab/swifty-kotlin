@@ -4,10 +4,6 @@ package kotlin.collections
 public fun <T> Collection<T>.random(): T = null!!
 public fun <T> Collection<T>.random(random: kotlin.random.Random): T = null!!
 
-fun <T> Iterable<T>.first(): T = null!!
-fun <T> List<T>.first(): T = null!!
-fun <T> Iterable<T>.last(): T = null!!
-fun <T> List<T>.last(): T = null!!
 inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     for (element in this) if (predicate(element)) return element
     return null
