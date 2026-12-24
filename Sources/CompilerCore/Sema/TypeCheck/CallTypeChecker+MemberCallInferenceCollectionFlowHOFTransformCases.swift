@@ -3,7 +3,7 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         if calleeName == knownNames.flatMap,
-           checker.requiresDeclaredListFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)
+           checker.requiresDeclaredCollectionFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)
         {
             didReturnNil = true
             return nil
@@ -123,7 +123,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
 
                 if calleeName == knownNames.flatMap,
-                   checker.requiresDeclaredListFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)
+                   checker.requiresDeclaredCollectionFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)
                 {
                     didReturnNil = true
                     return nil

@@ -3,27 +3,32 @@
 import Testing
 
 @Suite
-struct ListFlatMapArgumentShapeTests {
+struct CollectionFlatMapArgumentShapeTests {
     @Test(arguments: [
         "listOf(1,2).flatMap(1)",
         "listOf(1,2).flatMap()",
         "listOf(1,2).flatMap(1,2)",
+        "setOf(1,2).flatMap(1)",
+        "setOf(1,2).flatMap()",
+        "setOf(1,2).flatMap(1,2)",
     ])
     func rejectsNonTransformAndIncorrectArity(call: String) throws {
         _ = try semaContext(from: "fun invalid() = \(call)",
             expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
-    @Test func resolvesLexicalShapesAndPreservesCallableValues() throws {
+    @Test(arguments: ["List", "Set"])
+    func resolvesLexicalShapesAndPreservesCallableValues(receiver: String) throws {
+        let factory = receiver == "List" ? "listOf" : "setOf"
         let ctx = try semaContext(from: """
         package probe
-        fun List<Int>.flatMap(a: Int, b: Int): String = "own:" + (a+b)
-        fun List<Int>.flatMap(a: Int): String = "scalar:" + a
-        fun ownMulti(): String = listOf(1,2).flatMap(1,2)
-        fun ownScalar(): String = listOf(1,2).flatMap(3)
-        fun lists(f: (Int)->List<Int>): List<Int> = listOf(1,2).flatMap(f)
-        fun sequences(f: (Int)->Sequence<Int>): List<Int> = listOf(1,2).flatMap(f)
-        fun iterables(f: (Int)->Iterable<Int>): List<Int> = listOf(1,2).flatMap(f)
+        fun \(receiver)<Int>.flatMap(a: Int, b: Int): String = "own:" + (a+b)
+        fun \(receiver)<Int>.flatMap(a: Int): String = "scalar:" + a
+        fun ownMulti(): String = \(factory)(1,2).flatMap(1,2)
+        fun ownScalar(): String = \(factory)(1,2).flatMap(3)
+        fun lists(f: (Int)->List<Int>): List<Int> = \(factory)(1,2).flatMap(f)
+        fun sequences(f: (Int)->Sequence<Int>): List<Int> = \(factory)(1,2).flatMap(f)
+        fun iterables(f: (Int)->Iterable<Int>): List<Int> = \(factory)(1,2).flatMap(f)
         """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
