@@ -333,20 +333,14 @@ enum LeanByteScanResult<Value> {
 }
 
 extension LeanParser {
-    private typealias ScanUnicodeEscape = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
-    private typealias ScanUTF8Scalar = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) -> UInt64
-
-    private static let scanUnicodeEscapeEntry = featureSymbol(
-        "kswiftk_lean_parser_scan_unicode_escape", as: ScanUnicodeEscape.self
-    )
-    private static let scanUTF8ScalarEntry = featureSymbol(
-        "kswiftk_lean_parser_scan_utf8_scalar", as: ScanUTF8Scalar.self
-    )
+    private static let unicodeEscapeScalar = LexerUnicodeEscapeScalar(resolve: resolveFeatureSymbol)
 
     static func scanUnicodeEscape(_ input: LeanLexerByteSlice) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
-        guard let scan = scanUnicodeEscapeEntry else { return decodeUnicodeEscapeScanResult(nil) }
-        let result = scan(input.count, input.first, input.second, input.third, input.fourth, input.fifth)
-        return decodeUnicodeEscapeScanResult(result)
+        let result = unicodeEscapeScalar?.call(LexerUnicodeEscapeInput(
+            count: input.count, first: input.first, second: input.second,
+            third: input.third, fourth: input.fourth, fifth: input.fifth
+        ))
+        return decodeUnicodeEscapeScanResult(result.map { UInt64($0.encoded) })
     }
 
     static func decodeUnicodeEscapeScanResult(
@@ -359,21 +353,6 @@ extension LeanParser {
         return .success((scalar: UInt32(result >> 3), length: length))
     }
 
-    static func scanUTF8Scalar(_ input: LeanLexerByteSlice) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
-        guard let scan = scanUTF8ScalarEntry else { return decodeUTF8ScalarScanResult(nil) }
-        let result = scan(input.count, input.first, input.second, input.third, input.fourth, input.fifth)
-        return decodeUTF8ScalarScanResult(result)
-    }
-
-    static func decodeUTF8ScalarScanResult(
-        _ result: UInt64?
-    ) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
-        guard let result, result != UInt64.max else { return .unavailable }
-        guard result != 0 else { return .invalidInput }
-        let length = Int(result & 7)
-        guard (1 ... 4).contains(length) else { return .unavailable }
-        return .success((scalar: UInt32(result >> 3), length: length))
-    }
 }
 
 extension LeanParser {
@@ -409,15 +388,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let multiDollarInterpolationEntry = featureSymbol("kswiftk_lean_parser_multi_dollar_interpolation", as: MultiDollarInterpolation.self)
+    private static let multiDollarScan = MultiDollarScanScalar(resolve: resolveFeatureSymbol)
 
-    private typealias MultiDollarInterpolation = @convention(c) (UInt, UInt, UInt8) -> UInt64
-
-    enum MultiDollarInterpolationKind {
-        case literal
-        case expression
-        case simpleName
-    }
+    typealias MultiDollarInterpolationKind = LeanBindings.MultiDollarInterpolation.InterpolationKind
 
     struct MultiDollarInterpolationDecision {
         let kind: MultiDollarInterpolationKind
@@ -428,24 +401,28 @@ extension LeanParser {
     static func multiDollarInterpolation(
         requiredWidth: Int, consecutiveDollars: Int, followingByteKind: UInt8
     ) -> MultiDollarInterpolationDecision? {
-        guard let multiDollarInterpolationCall = multiDollarInterpolationEntry,
-              let required = UInt(exactly: requiredWidth),
-              let runLength = UInt(exactly: consecutiveDollars)
+        guard let required = UInt64(exactly: requiredWidth),
+              let runLength = UInt64(exactly: consecutiveDollars),
+              let result = multiDollarScan?.call(MultiDollarScanInput(
+                  requiredWidth: required, runLength: runLength, following: followingByteKind
+              ))
         else {
             return nil
         }
 
-        let packed = multiDollarInterpolationCall(required, runLength, followingByteKind)
-        guard let literalDollars = Int(exactly: packed >> 2) else {
-            return nil
+        // A successful interpolation consumes exactly the requested width; a
+        // literal decision leaves the entire run in the string segment.
+        let kind = result.kind
+        let literalRun: UInt64
+        switch kind {
+        case .literal: literalRun = runLength
+        case .expression, .simpleName:
+            guard runLength >= required else { return nil }
+            literalRun = runLength - required
         }
-        let kind: MultiDollarInterpolationKind
-        switch packed & 3 {
-        case 0: kind = .literal
-        case 1: kind = .expression
-        case 2: kind = .simpleName
-        default: return nil
-        }
+        // Match the previous 62-bit packed projection even for synthetic
+        // counts that could not actually fit in a Swift source buffer.
+        guard let literalDollars = Int(exactly: (literalRun << 2) >> 2) else { return nil }
         let consumedLength: Int
         switch kind {
         case .expression: consumedLength = consecutiveDollars + 1
@@ -996,12 +973,6 @@ struct ForHeaderBoundaryScan {
 }
 
 extension LeanParser {
-    private static let forHeaderBoundaryEntry = featureSymbol(
-        "kswiftk_lean_parser_for_header_boundary", as: ForHeaderBoundaryPlan.self
-    )
-
-    private typealias ForHeaderBoundaryPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
     /// Runs the Lean `for` header boundary scan.
     /// Input is `[count, tokenWord...]`; output contains the boundary and all outer comma offsets.
     static func forHeaderBoundary(_ input: [UInt64]) -> ForHeaderBoundaryScan? {
@@ -1412,31 +1383,6 @@ extension LeanParser {
     static func tryHandlerDecide(current: UInt64, next: UInt64) -> TryHandlerOutcome? {
         guard let result = runWordBatch([TryHandlerDecisionInput(current: current, next: next)])?.first else { return nil }
         return TryHandlerOutcome(accepts: result.accepts == 1)
-    }
-}
-
-extension LeanParser {
-    private static func unclosedStatementDelimiterWord(_ kind: TokenKind) -> UInt64 {
-        switch kind {
-        case .symbol(.lParen): return 1
-        case .symbol(.rParen): return 2
-        case .symbol(.lBracket): return 4
-        case .symbol(.rBracket): return 8
-        case .symbol(.lBrace): return 16
-        case .symbol(.rBrace): return 32
-        case .templateExprStart: return 64
-        case .templateExprEnd: return 128
-        case .symbol(.lessThan): return 256
-        case .symbol(.greaterThan): return 512
-        default: return 0
-        }
-    }
-
-    static func unclosedStatementDelimiter(tokenKinds: some Sequence<TokenKind>) -> Bool? {
-        let words = tokenKinds.map(unclosedStatementDelimiterWord)
-        guard let result = runScan(UnclosedStatementDelimiterInput(words: words)) else { return nil }
-        guard result.unclosed <= 1 else { return nil }
-        return result.unclosed == 1
     }
 }
 
