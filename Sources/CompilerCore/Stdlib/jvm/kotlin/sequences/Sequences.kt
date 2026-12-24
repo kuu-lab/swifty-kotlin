@@ -1,10 +1,5 @@
 package kotlin.sequences
 
-import kotlin.jvm.internal.__jvmMinDouble
-import kotlin.jvm.internal.__jvmMaxDouble
-import kotlin.jvm.internal.__jvmMinFloat
-import kotlin.jvm.internal.__jvmMaxFloat
-
 private object EmptySequence: Sequence<Any?> {
     override fun iterator(): Iterator<Any?> = object: Iterator<Any?> {
         override fun hasNext(): Boolean = false
@@ -51,58 +46,3 @@ private class GeneratorSequence<T: Any>(val seed: () -> T?, val advance: (T) -> 
 public fun <T: Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence({ seed }, nextFunction)
 public fun <T: Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T> = GeneratorSequence(seedFunction, nextFunction)
 public fun <T: Any> generateSequence(nextFunction: () -> T?): Sequence<T> = GeneratorSequence(nextFunction, { nextFunction() }).constrainOnce()
-
-
-
-public fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) { val element = iterator.next(); if (result.compareTo(element) > 0) result = element }
-    return result
-}
-public fun <T: Comparable<T>> Sequence<T>.maxOrNull(): T? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) { val element = iterator.next(); if (result.compareTo(element) < 0) result = element }
-    return result
-}
-
-public fun Sequence<Double>.minOrNull(): Double? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = __jvmMinDouble(result, iterator.next())
-    return result
-}
-
-public fun Sequence<Double>.maxOrNull(): Double? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = __jvmMaxDouble(result, iterator.next())
-    return result
-}
-
-public fun Sequence<Float>.minOrNull(): Float? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = __jvmMinFloat(result, iterator.next())
-    return result
-}
-
-public fun Sequence<Float>.maxOrNull(): Float? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = __jvmMaxFloat(result, iterator.next())
-    return result
-}
-public fun Sequence<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException("Sequence is empty.")
-public fun Sequence<Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException("Sequence is empty.")
-public fun <T: Comparable<T>> Sequence<T>.max(): T = maxOrNull() ?: throw NoSuchElementException("Sequence is empty.")
-public fun Sequence<Double>.min(): Double = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")
-public fun Sequence<Float>.min(): Float = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")
-public fun <T: Comparable<T>> Sequence<T>.min(): T = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")

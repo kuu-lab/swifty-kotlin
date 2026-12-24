@@ -24,12 +24,6 @@ public inline fun <K, V> Map<out K, V>.asIterable(): Iterable<Map.Entry<K, V>> {
     return this.entries
 }
 
-public inline fun <K, V> Map<K, V>.forEach(action: (Map.Entry<K, V>) -> Unit) {
-    for (entry in this.entries) {
-        action(entry)
-    }
-}
-
 public inline fun <K, V> Map<K, V>.forEach(action: (K, V) -> Unit) {
     for (entry in this.entries) {
         action(entry.key, entry.value)

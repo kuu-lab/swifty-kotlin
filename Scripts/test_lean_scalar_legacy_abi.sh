@@ -48,6 +48,9 @@ operations = [
         ("CallableConflictFFI", [
             ["incoming", "UInt8"], ["existing", "UInt8"], ["context", "UInt8"],
         ], ["comparison", "UInt8"]),
+        ("LSPReferenceSymbol", [
+            ["identifier", "UInt8"], ["call", "UInt8"], ["callableTarget", "UInt8"], ["callableValue", "UInt8"],
+        ], ["source", "UInt8"]),
     )
 ]
 generate_scalars(operations, out)
@@ -55,7 +58,7 @@ text = (out / "TypedScalar.c").read_text()
 wide = re.findall(r"^extern uint64_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 narrow = re.findall(r"^extern uint16_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
 small = re.findall(r"^extern uint8_t (kswiftk_scalar_[a-f0-9]+_compute)\(", text, re.M)
-assert (len(wide), len(narrow), len(small)) == (1, 4, 4)
+assert (len(wide), len(narrow), len(small)) == (1, 5, 4)
 
 # The historical ABI is a pinned contract, not an alias of the wider generated ABI.
 broken = copy.deepcopy(operations)
@@ -96,6 +99,7 @@ int32_t kswiftk_lean_parser_dispatch_control_flow_body(uint8_t);
 uint8_t kswiftk_lean_parser_klib_external_constructor_argument_storage(uint8_t, uint8_t);
 uint8_t kswiftk_lean_property_reference_get_delegate_plan(uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t);
 uint8_t kswiftk_lean_parser_callable_conflict_comparison(uint8_t, uint8_t, uint8_t);
+uint8_t kswiftk_lean_lsp_reference_symbol(uint8_t, uint8_t, uint8_t, uint8_t);
 #include "TypedScalar.c"
 
 static bool prepared;
@@ -107,6 +111,8 @@ static uint16_t bodyResult;
 static uint16_t storageResult;
 
 static uint16_t callableResult;
+
+static uint16_t referenceResult;
 
 bool kswiftk_lean_bridge_prepare_thread(void) {{ return prepared; }}
 
@@ -175,6 +181,12 @@ uint16_t {narrow[3]}(uint8_t incoming, uint8_t existing, uint8_t context) {{
     return callableResult;
 }}
 
+uint16_t {narrow[4]}(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {{
+    assert(a == 0 && b == 2 && c == UINT8_MAX && d == 1);
+    ++calls;
+    return referenceResult;
+}}
+
 static void checkParser(int32_t predicate, int32_t dispatch) {{
     assert(kswiftk_lean_parser_classify_before_newline(UINT8_MAX) == predicate);
     assert(kswiftk_lean_parser_classify_split_on_newline(UINT8_MAX) == predicate);
@@ -189,6 +201,7 @@ int main(void) {{
     assert(kswiftk_lean_parser_klib_external_constructor_argument_storage(2, UINT8_MAX) == UINT8_MAX);
     assert(kswiftk_lean_property_reference_get_delegate_plan(1, 255, 2, 3, 1, 4, 5) == UINT8_MAX);
     assert(kswiftk_lean_parser_callable_conflict_comparison(65, UINT8_MAX, 7) == UINT8_MAX);
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == UINT8_MAX);
     assert(calls == 0);
     prepared = true;
     boundaryResult = 1;
@@ -218,6 +231,11 @@ int main(void) {{
     callableResult = UINT16_MAX;
     assert(kswiftk_lean_parser_callable_conflict_comparison(65, UINT8_MAX, 7) == UINT8_MAX);
     assert(calls == 17);
+    referenceResult = 2;
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == 2);
+    referenceResult = UINT16_MAX;
+    assert(kswiftk_lean_lsp_reference_symbol(0, 2, UINT8_MAX, 1) == UINT8_MAX);
+    assert(calls == 19);
 }}
 """)
 PY
