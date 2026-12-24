@@ -47,7 +47,7 @@ extension LocalDeclTypeChecker {
         return driver.helpers.arrayElementType(for: receiverType, sema: sema, interner: interner)
     }
 
-    private func builtinArrayWriteElementType(
+    func builtinArrayWriteElementType(
         for receiverType: TypeID,
         sema: SemaModule,
         interner: StringInterner
