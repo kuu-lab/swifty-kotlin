@@ -1550,7 +1550,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         mapOnlyMembers = Set([
             "containsKey",
-            "getValue",
             "getOrDefault",
         ].map { interner.intern($0) })
         // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
@@ -1699,7 +1698,6 @@ package struct KnownCompilerNames {
             "sortedBy",
             "count",
             "associateByTo",
-            "associateWithTo",
             "groupByTo",
             "filterTo",
             "filterNotTo",
@@ -1734,7 +1732,6 @@ package struct KnownCompilerNames {
             "sortedArrayWith",
             "distinctBy",
             "zipWithNext",
-            "asSequence",
             "sum",
             "average",
             "reversed",
