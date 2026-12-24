@@ -474,6 +474,25 @@ private fun case_list_group_by_length_and_value_transform() {
     println(values.groupBy({ it.length }, { it.uppercase() }))
 }
 
+private fun caseListGroupingCapturedSelectorsDuplicatesAndEmptyInputs() {
+    val values = listOf(1, 2, 3, 4, 5)
+    val modulus = 2
+    val offset = 100
+    println(values.groupBy { it % 2 })
+    println(values.groupBy({ it % 2 }, { it * 10 }))
+    println(values.groupBy { it % modulus })
+    println(values.groupBy({ it % modulus }, { it + offset }))
+    println(values.associateBy { it % 2 })
+    println(values.associateBy({ it % 2 }, { it * 10 }))
+    println(values.associateBy { it % modulus })
+    println(values.associateBy({ it % modulus }, { it + offset }))
+    val empty = emptyList<Int>()
+    println(empty.groupBy { it % 2 })
+    println(empty.groupBy({ it % modulus }, { it + offset }))
+    println(empty.associateBy { it % 2 })
+    println(empty.associateBy({ it % modulus }, { it + offset }))
+}
+
 private fun case_list_partition_and_with_index_traversal() {
     val values = listOf(1, 2, 3, 4)
     println(values.partition { it % 2 == 0 })
@@ -6574,6 +6593,8 @@ fun main() {
     case_list_associate_by_integer_overloads()
     println("[list_group_by_length_and_value_transform]")
     case_list_group_by_length_and_value_transform()
+    println("[list_grouping_captured_selectors_duplicates_and_empty_inputs]")
+    caseListGroupingCapturedSelectorsDuplicatesAndEmptyInputs()
     println("[list_partition_and_with_index_traversal]")
     case_list_partition_and_with_index_traversal()
     println("[list_associate_group_hofs]")
