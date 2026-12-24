@@ -17,8 +17,6 @@ fun <T, R> Sequence<T>.flatMap(transform: (T) -> Iterable<R>): Sequence<R> = nul
 @kotlin.jvm.JvmName("flattenSequenceOfIterable")
 fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> = null!!
 fun <T> Sequence<Sequence<T>>.flatten(): Sequence<T> = null!!
-fun <T> Sequence<T>.onEach(action: (T) -> Unit): Sequence<T> = null!!
-fun <T> Sequence<T>.onEachIndexed(action: (Int, T) -> Unit): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedBy(crossinline selector: (T) -> R?): Sequence<T> = null!!
 inline fun <T, R: Comparable<R>> Sequence<T>.sortedByDescending(crossinline selector: (T) -> R?): Sequence<T> = null!!
 fun Sequence<Double>.minOrNull(): Double? = null
