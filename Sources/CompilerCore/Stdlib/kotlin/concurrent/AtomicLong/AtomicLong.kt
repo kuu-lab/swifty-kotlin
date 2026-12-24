@@ -40,6 +40,12 @@ public class AtomicLong private constructor() {
     public override fun toString(): String =
         __kkAtomicLongLoad().toString()
 
+    public fun addAndGet(delta: Long): Long = addAndFetch(delta)
+
+    public fun incrementAndGet(): Long = incrementAndFetch()
+
+    public fun decrementAndGet(): Long = decrementAndFetch()
+
     public var value: Long
         get() = __kkAtomicLongLoad()
         set(value) {

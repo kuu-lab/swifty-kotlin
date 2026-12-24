@@ -40,6 +40,12 @@ public class AtomicInt private constructor() {
     public override fun toString(): String =
         __kkAtomicIntLoad().toString()
 
+    public fun addAndGet(delta: Int): Int = addAndFetch(delta)
+
+    public fun incrementAndGet(): Int = incrementAndFetch()
+
+    public fun decrementAndGet(): Int = decrementAndFetch()
+
     public var value: Int
         get() = __kkAtomicIntLoad()
         set(value) {
