@@ -218,6 +218,46 @@ private fun case_list_associate_with() {
     println(numbers.map { it.toString() }.associateWith { it.length })
 }
 
+private fun primitiveIndexedFoldSignedReturn(values: IntArray): String {
+    values.foldIndexed("") { index, acc, value ->
+        if (value == 4) return "$index:$acc"
+        "$acc$value"
+    }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun primitiveIndexedFoldUnsignedReturn(values: ULongArray): String {
+    values.foldIndexed("") { index, acc, value ->
+        if (value == ULong.MAX_VALUE) return "$index:$acc"
+        "$acc$value"
+    }
+    return "miss"
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayIndexedFold() {
+    println(byteArrayOf(-128, 127).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(shortArrayOf(-32768, 32767).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(intArrayOf(-3, 4).foldIndexed(initial = "", operation = { i, acc, it -> "$acc/$i:$it" }))
+    println(longArrayOf(1L, Long.MAX_VALUE).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(floatArrayOf(-0.0f, 0.0f).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(doubleArrayOf(-0.0, 0.0).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(booleanArrayOf(true, false).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(charArrayOf('a', 'z').foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(ubyteArrayOf(0u, 255u).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(ushortArrayOf(0u, 65535u).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(uintArrayOf(0u, UInt.MAX_VALUE).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(ulongArrayOf(0uL, ULong.MAX_VALUE).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
+    println(primitiveIndexedFoldSignedReturn(intArrayOf(-3, 4, 5)))
+    println(primitiveIndexedFoldUnsignedReturn(ulongArrayOf(1uL, ULong.MAX_VALUE)))
+    println(byteArrayOf().foldIndexed("seed") { _, _, _ -> error("unexpected callback") })
+    println(ulongArrayOf().foldIndexed<String?>(null) { _, _, _ -> error("unexpected callback") })
+    println(intArrayOf(2, 3).foldIndexed<String?>(null) { index, acc, value -> if (index == 0) "$value" else "$acc:$value" })
+    val receiver: ShortArray? = null
+    println(receiver?.foldIndexed("") { _, _, _ -> error("unexpected callback") })
+}
+
 private fun case_list_average_overflow() {
     println(listOf(Int.MAX_VALUE, Int.MAX_VALUE).average())
     println(listOf(2_000_000_000, 2_000_000_000, 2_000_000_000).average())
@@ -1328,6 +1368,50 @@ private fun case_unzip_array_iterable_sequence() {
     println(separated)
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun casePrimitiveArrayScalarQuantifiers() {
+    val bytes = byteArrayOf(-128)
+    val emptyByte = byteArrayOf()
+    println("${bytes.any()}:${bytes.none()}:${emptyByte.any()}:${emptyByte.none()}")
+    val shorts = shortArrayOf(32767)
+    val emptyShort = shortArrayOf()
+    println("${shorts.any()}:${shorts.none()}:${emptyShort.any()}:${emptyShort.none()}")
+    val ints = intArrayOf(0)
+    val emptyInt = intArrayOf()
+    println("${ints.any()}:${ints.none()}:${emptyInt.any()}:${emptyInt.none()}")
+    val longs = longArrayOf(9L)
+    val emptyLong = longArrayOf()
+    println("${longs.any()}:${longs.none()}:${emptyLong.any()}:${emptyLong.none()}")
+    val floats = floatArrayOf(-0.0f)
+    val emptyFloat = floatArrayOf()
+    println("${floats.any()}:${floats.none()}:${emptyFloat.any()}:${emptyFloat.none()}")
+    val doubles = doubleArrayOf(-0.0)
+    val emptyDouble = doubleArrayOf()
+    println("${doubles.any()}:${doubles.none()}:${emptyDouble.any()}:${emptyDouble.none()}")
+    val booleans = booleanArrayOf(false)
+    val emptyBoolean = booleanArrayOf()
+    println("${booleans.any()}:${booleans.none()}:${emptyBoolean.any()}:${emptyBoolean.none()}")
+    val chars = charArrayOf('z')
+    val emptyChar = charArrayOf()
+    println("${chars.any()}:${chars.none()}:${emptyChar.any()}:${emptyChar.none()}")
+    val ubytes = ubyteArrayOf(255u)
+    val emptyUbyte = ubyteArrayOf()
+    println("${ubytes.any()}:${ubytes.none()}:${emptyUbyte.any()}:${emptyUbyte.none()}")
+    val ushorts = ushortArrayOf(65535u)
+    val emptyUshort = ushortArrayOf()
+    println("${ushorts.any()}:${ushorts.none()}:${emptyUshort.any()}:${emptyUshort.none()}")
+    val uints = uintArrayOf(4294967295u)
+    val emptyUint = uintArrayOf()
+    println("${uints.any()}:${uints.none()}:${emptyUint.any()}:${emptyUint.none()}")
+    val ulongs = ulongArrayOf(18446744073709551615uL)
+    val emptyUlong = ulongArrayOf()
+    println("${ulongs.any()}:${ulongs.none()}:${emptyUlong.any()}:${emptyUlong.none()}")
+    val nullable: UIntArray? = null
+    println(nullable?.any())
+    println(nullable?.none())
+    println(charArrayOf('x', 'y').any(predicate = { it == 'y' }))
+}
+
 private fun case_list_zip() {
     // Basic zip
     val a = listOf(1, 2, 3)
@@ -1890,6 +1974,24 @@ private fun caseCollectionCardinality() {
     }
 }
 
+private fun caseCollectionPrimitiveArrays() {
+    val bools: Collection<Boolean> = listOf(true, false, true)
+    val ints: Collection<Int> = linkedSetOf(Int.MIN_VALUE, 4, Int.MAX_VALUE)
+    val bytes: Collection<Byte> = listOf(Byte.MIN_VALUE, -1, Byte.MAX_VALUE)
+    val floats: Collection<Float> = listOf(-0.0f, 0.25f, Float.POSITIVE_INFINITY)
+    val longs: Collection<Long> = listOf(Long.MAX_VALUE, -1L, Long.MIN_VALUE)
+    for (value in bools.toBooleanArray()) println(value)
+    for (value in ints.toIntArray()) println(value)
+    for (value in bytes.toByteArray()) println(value)
+    for (value in floats.toFloatArray()) println(value)
+    for (value in longs.toLongArray()) println(value)
+    println(emptyList<Boolean>().toBooleanArray().size)
+    println(emptyList<Int>().toIntArray().size)
+    println(emptyList<Byte>().toByteArray().size)
+    println(emptyList<Float>().toFloatArray().size)
+    println(emptyList<Long>().toLongArray().size)
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -1901,6 +2003,8 @@ fun main() {
     caseIterableElementAccess()
     println("[collection_cardinality]")
     caseCollectionCardinality()
+    println("[collection_primitive_arrays]")
+    caseCollectionPrimitiveArrays()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[sequence_minus_operators]")
@@ -1939,6 +2043,8 @@ fun main() {
     case_list_associate_by()
     println("[list_associate_with]")
     case_list_associate_with()
+    println("[primitive_array_indexed_fold]")
+    casePrimitiveArrayIndexedFold()
     println("[primitive_array_last_index]")
     case_primitive_array_last_index()
     println("[list_average_overflow]")
@@ -2053,6 +2159,8 @@ fun main() {
     case_unzip_array_iterable_sequence()
     println("[shared_map_or_empty]")
     case_shared_map_or_empty()
+    println("[primitive_array_scalar_quantifiers]")
+    casePrimitiveArrayScalarQuantifiers()
     println("[list_zip]")
     case_list_zip()
 }
