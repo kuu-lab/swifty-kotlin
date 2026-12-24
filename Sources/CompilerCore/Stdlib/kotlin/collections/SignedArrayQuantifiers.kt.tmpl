@@ -5,6 +5,10 @@
 package kotlin.collections
 
 //@ body
+public fun {{T}}Array.any(): Boolean = this.size != 0
+
+public fun {{T}}Array.none(): Boolean = this.size == 0
+
 // The existing owned CharArray.any Java API accepts a covariant Boolean result.
 //@ only Char
 public inline fun {{T}}Array.any(predicate: ({{T}}) -> @kotlin.jvm.JvmWildcard Boolean): Boolean {
