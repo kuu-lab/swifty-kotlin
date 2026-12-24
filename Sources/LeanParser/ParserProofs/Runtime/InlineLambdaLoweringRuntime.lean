@@ -1,4 +1,4 @@
-import ParserProofs.InlineLambdaLowering
+import ParserProofs.LambdaConversionPlans
 
 namespace ParserProofs.Runtime.InlineLambdaCapturePlan
 
