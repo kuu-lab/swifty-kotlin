@@ -50,14 +50,10 @@ def transformPlan (kind : CallKind) (parameters : LambdaParameters) (result : Ca
     invalidTransformTypeArguments := typeArgumentCount > 1 }
 
 def plan (name : String) (argumentCount : Nat) (isString isStringLike : Bool)
-    (typeArgumentCount : Nat) (hasExplicitType hasExpectedType : Bool) : Option CallPlan :=
+    (typeArgumentCount : Nat) (hasExplicitType _hasExpectedType : Bool) : Option CallPlan :=
   if argumentCount != 1 then none
   else if name == "zipWithNext" && (isString || isStringLike) then
     some (transformPlan .zipWithNext .charPair .list typeArgumentCount hasExplicitType)
-  else if isString then
-    match name with
-    | "indexOfFirst" | "indexOfLast" => some ⟨.overload, .char, .boolean, .int, .none, false, false, false⟩
-    | _ => none
   else none
 
 theorem nonNullMapUsesBodyUnlessExplicit (count : Nat) (withinArity : count ≤ 1)

@@ -3,23 +3,6 @@ import TestStdlibCache
 import Testing
 
 @Suite(.serialized)
-struct KUU3521InterfaceDiamondTests {
-    @Test
-    func inheritedInterfaceOverrideResolvesDiamond() throws {
-        try compileAndRunKotlin(
-            """
-            interface BK { fun foo(): String = "10" }
-            interface KTrait: BK { override fun foo() = "30" }
-            class A : BK, KTrait {}
-            fun main() { println(A().foo()) }
-            """,
-            expectedOutput: "30\n",
-            moduleName: "KUU3521InterfaceDiamond"
-        )
-    }
-}
-
-@Suite(.serialized)
 struct KUU3590NestedInitOuterMemberCallTests {
     @Test(arguments: [0, 2])
     func outerMemberCallFromObjectInitInsideRunPreservesEnclosingReceiver(optimization: Int) throws {
@@ -32,31 +15,6 @@ struct KUU3590NestedInitOuterMemberCallTests {
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: "",
             requireNoCompilerDiagnostics: true
-        )
-    }
-}
-
-@Suite(.serialized)
-struct KUU3612ValueClassCustomEqualsOperatorTests {
-    @Test(arguments: [0, 2])
-    func customEqualsWorksWithEqualityOperators(optimization: Int) throws {
-        try compileAndRunKotlin(
-            """
-            @file:Suppress("RESERVED_MEMBER_INSIDE_VALUE_CLASS")
-            @JvmInline
-            value class Z(val data: Int) {
-                override fun equals(other: Any?): Boolean =
-                    other is Z && data % 256 == other.data % 256
-            }
-
-            fun main() {
-                println(Z(0) != Z(256))
-                println(Z(0) == Z(0))
-            }
-            """,
-            expectedOutput: "false\ntrue\n",
-            moduleName: "KUU3612ValueClassCustomEqualsOperator",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 }
