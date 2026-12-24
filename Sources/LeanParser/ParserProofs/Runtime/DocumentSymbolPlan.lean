@@ -1,4 +1,4 @@
-import ParserProofs.LSPRequestPlans
+import ParserProofs.LSPProtocolPlans
 
 namespace ParserProofs.Runtime.DocumentSymbolPlan
 
