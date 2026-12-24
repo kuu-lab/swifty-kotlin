@@ -526,38 +526,17 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testImplicitReceiverOrdinaryFunctionsAreNotInvoked() throws {
-        let ctx = try kirContext(from: """
+        _ = try semaContext(from: """
         fun <T> List<T>.myProp(): Int = 99
 
         fun main() {
-            val l = listOf(1, 2, 3)
-            println(l.run { myProp })
-            println(l.run { first })
+            val user: List<Int>.() -> Int = { myProp }
+            val stdlib: List<Int>.() -> Int = { first }
         }
-        """, includeStdlib: true)
-        let sema = try #require(ctx.sema)
-        let module = try #require(ctx.kir)
-        let forbidden = Set(sema.symbols.lookupByShortName(
-            ctx.interner.intern("myProp")
-        ) + sema.symbols.lookupAll(fqName: [
-            ctx.interner.intern("kotlin"),
-            ctx.interner.intern("collections"),
-            ctx.interner.intern("first"),
-        ]))
-        #expect(!forbidden.isEmpty)
-        let functions = findAllKIRFunctions(in: module)
-        #expect(!functions.contains { function in
-            function.body.contains { instruction in
-                switch instruction {
-                case let .call(symbol, _, _, _, _, _, _, _):
-                    return symbol.map { forbidden.contains($0) } == true
-                case let .virtualCall(symbol, _, _, _, _, _, _, _):
-                    return symbol.map { forbidden.contains($0) } == true
-                default:
-                    return false
-                }
-            }
-        }, "ordinary functions must not be invoked through the property-style path")
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0309", containing: "function invocation 'myProp()' expected"),
+            .error("KSWIFTK-SEMA-0309", containing: "function invocation 'first()' expected"),
+        ], includeStdlib: true)
     }
 }
 #endif
