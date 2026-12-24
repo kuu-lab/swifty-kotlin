@@ -2,6 +2,9 @@
 
 package kotlin.text
 
+import kotlin.OverloadResolutionByLambdaReturnType
+import kotlin.experimental.ExperimentalTypeInference
+import kotlin.jvm.JvmName
 import kotlin.jvm.internal.__jvmIsLowerChar
 import kotlin.jvm.internal.__jvmTitleChar
 import kotlin.jvm.internal.__jvmUpperChar
@@ -27,3 +30,19 @@ public fun String.decapitalize(): String {
     val first = __jvmLowercase(__jvmSubstring(this, 0, 1), java.util.Locale.getDefault())
     return first + __jvmSubstring(this, 1, this.length)
 }
+
+@SinceKotlin("1.5")
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@JvmName("replaceFirstCharWithChar")
+@kotlin.internal.InlineOnly
+public inline fun String.replaceFirstChar(transform: (Char) -> Char): String =
+    if (length != 0) transform(this[0]) + substring(1) else this
+
+@SinceKotlin("1.5")
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@JvmName("replaceFirstCharWithCharSequence")
+@kotlin.internal.InlineOnly
+public inline fun String.replaceFirstChar(transform: (Char) -> CharSequence): String =
+    if (length != 0) transform(this[0]).toString() + substring(1) else this

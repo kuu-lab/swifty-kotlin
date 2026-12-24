@@ -214,6 +214,15 @@ final class DataFlowSemaPhase: CompilerPhase {
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
                 )
+                if !ctx.options.emit.isJVM, !ctx.options.target.isWasm,
+                   !ctx.options.includeStdlib, ctx.options.stdlibLibraryPath == nil,
+                   !ctx.sourceManager.fileIDs().contains(where: {
+                       ctx.sourceManager.origin(of: $0) == .bundledStdlib
+                   }) {
+                    registerNativeBootstrapStringComparison(
+                        symbols: symbols, types: types, interner: ctx.interner
+                    )
+                }
             }
         }
         // Genuine primitive operators are compiler-owned even when a previously
@@ -292,7 +301,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
-        registerMissingCInteropPointerGetFallbacks(
+        registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
         // Validate before normalization erases projections in function aliases.
@@ -313,11 +322,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols,
             interner: ctx.interner,
             bundledIndex: bundledIndex
-        )
-        patchKTypeParameterUpperBoundsType(
-            symbols: symbols,
-            types: types,
-            interner: ctx.interner
         )
         initializeSourceBackedCloseableTypes(
             symbols: symbols,
