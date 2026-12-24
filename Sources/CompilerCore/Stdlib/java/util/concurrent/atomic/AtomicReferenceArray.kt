@@ -8,26 +8,34 @@ public class AtomicReferenceArray<T> {
     @KsSymbolName("kk_atomic_ref_array_new")
     public constructor(size: Int)
 
-    @KsSymbolName("kk_atomic_ref_array_loadAt")
-    public external fun loadAt(index: Int): T?
+    public fun loadAt(index: Int): T? {
+        checkIndex(index)
+        return __kkAtomicRefArrayLoadAt(index)
+    }
 
-    @KsSymbolName("kk_atomic_ref_array_storeAt")
-    public external fun storeAt(index: Int, value: T?): Unit
+    public fun storeAt(index: Int, value: T?): Unit {
+        checkIndex(index)
+        __kkAtomicRefArrayStoreAt(index, value)
+    }
 
-    @KsSymbolName("kk_atomic_ref_array_loadAt")
-    public external operator fun get(index: Int): T?
+    public operator fun get(index: Int): T? = loadAt(index)
 
-    @KsSymbolName("kk_atomic_ref_array_storeAt")
-    public external operator fun set(index: Int, value: T?): Unit
+    public operator fun set(index: Int, value: T?): Unit = storeAt(index, value)
 
-    @KsSymbolName("kk_atomic_ref_array_exchangeAt")
-    public external fun exchangeAt(index: Int, newValue: T?): T?
+    public fun exchangeAt(index: Int, newValue: T?): T? {
+        checkIndex(index)
+        return __kkAtomicRefArrayExchangeAt(index, newValue)
+    }
 
-    @KsSymbolName("kk_atomic_ref_array_compareAndSetAt")
-    public external fun compareAndSetAt(index: Int, expect: T?, update: T?): Boolean
+    public fun compareAndSetAt(index: Int, expect: T?, update: T?): Boolean {
+        checkIndex(index)
+        return __kkAtomicRefArrayCompareAndSetAt(index, expect, update)
+    }
 
-    @KsSymbolName("kk_atomic_ref_array_compareAndExchangeAt")
-    public external fun compareAndExchangeAt(index: Int, expect: T?, update: T?): T?
+    public fun compareAndExchangeAt(index: Int, expect: T?, update: T?): T? {
+        checkIndex(index)
+        return __kkAtomicRefArrayCompareAndExchangeAt(index, expect, update)
+    }
 
     public fun getAndSet(index: Int, newValue: T?): T? =
         exchangeAt(index, newValue)
@@ -44,6 +52,28 @@ public class AtomicReferenceArray<T> {
 
     public val size: Int
         get() = __kkAtomicRefArraySize()
+
+    private fun checkIndex(index: Int) {
+        val count = size
+        if (index < 0 || index >= count) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $count")
+        }
+    }
+
+    @KsSymbolName("kk_atomic_ref_array_loadAt")
+    private external fun __kkAtomicRefArrayLoadAt(index: Int): T?
+
+    @KsSymbolName("kk_atomic_ref_array_storeAt")
+    private external fun __kkAtomicRefArrayStoreAt(index: Int, value: T?): Unit
+
+    @KsSymbolName("kk_atomic_ref_array_exchangeAt")
+    private external fun __kkAtomicRefArrayExchangeAt(index: Int, newValue: T?): T?
+
+    @KsSymbolName("kk_atomic_ref_array_compareAndSetAt")
+    private external fun __kkAtomicRefArrayCompareAndSetAt(index: Int, expect: T?, update: T?): Boolean
+
+    @KsSymbolName("kk_atomic_ref_array_compareAndExchangeAt")
+    private external fun __kkAtomicRefArrayCompareAndExchangeAt(index: Int, expect: T?, update: T?): T?
 
     @KsSymbolName("kk_atomic_ref_array_size")
     private external fun __kkAtomicRefArraySize(): Int
