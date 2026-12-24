@@ -150,8 +150,8 @@ struct PrimitiveBitFunctionTypeTests {
         #expect(compilerMember.intersection([.importedCompiledKotlinBody, .importedWithoutKotlinBody, .requiresLexicalExtensionScope]).isEmpty)
     }
 
-    @Test(arguments: ["Int", "Long"])
-    func implicitSignedInverseBindsThePrimitiveMember(primitive: String) throws {
+    @Test(arguments: ["Int", "Long", "UInt", "ULong", "UByte", "UShort"])
+    func implicitIntegralInverseBindsThePrimitiveMember(primitive: String) throws {
         let context = try semaContext(from: """
         fun \(primitive).probe(): \(primitive) = inv()
         """, includeStdlib: false)
