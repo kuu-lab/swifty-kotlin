@@ -179,6 +179,7 @@ extension CallTypeChecker {
         originalExpectedTypeOverrides: [Int: TypeID],
         explicitTypeArgs: [TypeID],
         implicitReceiverType: TypeID?,
+        callRange: SourceRange,
         lambdaLiteralIndices: Set<Int>,
         ctx: TypeInferenceContext,
         locals: LocalBindings
@@ -200,6 +201,18 @@ extension CallTypeChecker {
         guard !nestedArgumentIndices.isEmpty else {
             return nil
         }
+        // Some recovery paths return a concrete-looking type while reporting
+        // an error in a nested argument (for example, a generic factory whose
+        // callback lacks context). Such a result is not evidence for solving
+        // the enclosing call's type variables. Retry it using the receiver,
+        // explicit type arguments and the other, successfully inferred slots.
+        let provisionalErrorRanges = ctx.sema.diagnostics.diagnostics.compactMap { diagnostic -> SourceRange? in
+            diagnostic.severity == .error ? diagnostic.primaryRange : nil
+        }
+        let erroneousNestedArgumentIndices = Set(nestedArgumentIndices.filter { index in
+            guard let range = ctx.ast.arena.exprRange(args[index].expr) else { return false }
+            return provisionalErrorRanges.contains(where: range.contains)
+        })
         var expectedTypesByCandidate: [SymbolID: [Int: TypeID]] = [:]
         var erasedExpectedIndicesByCandidate: [SymbolID: Set<Int>] = [:]
         var inapplicableCandidates: Set<SymbolID> = []
@@ -207,19 +220,28 @@ extension CallTypeChecker {
             guard let signature = ctx.sema.symbols.functionSignature(for: candidate) else {
                 return nil
             }
+            // Keep the provisional slot lookup for incomplete/error recovery, but
+            // when the whole call maps, contextual inference must use the same
+            // value slots as resolution (in particular after a named vararg).
+            let callMapping = signature.contextParameterSymbols.isEmpty
+                ? parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx)
+                : nil
+            func provisionalParameterIndex(at index: Int) -> Int? {
+                parameterIndexForCallArgument(at: index, label: args[index].label, in: signature, sema: ctx.sema)
+            }
+            func candidateParameterIndex(at index: Int) -> Int? {
+                if let callMapping { return callMapping[index] }
+                return provisionalParameterIndex(at: index)
+            }
             let typeVarBySymbol = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
 
             var knownArgumentTypes: [Int: TypeID] = [:]
             var parameterIndexByArgumentIndex: [Int: Int] = [:]
             for index in args.indices
             where !lambdaLiteralIndices.contains(index) && !callableReferenceIndices.contains(index) {
-                guard originalArgumentTypes.indices.contains(index),
-                      let parameterIndex = parameterIndexForCallArgument(
-                          at: index,
-                          label: args[index].label,
-                          in: signature,
-                          sema: ctx.sema
-                      )
+                guard !erroneousNestedArgumentIndices.contains(index),
+                      originalArgumentTypes.indices.contains(index),
+                      let parameterIndex = candidateParameterIndex(at: index)
                 else {
                     continue
                 }
@@ -234,36 +256,34 @@ extension CallTypeChecker {
                 knownArgumentTypes[parameterIndex] = argumentType
                 parameterIndexByArgumentIndex[index] = parameterIndex
             }
-            var substitution = ctx.resolver.probeArgumentTypeSubstitution(
-                signature: signature,
-                typeVarBySymbol: typeVarBySymbol,
-                knownArgumentTypes: knownArgumentTypes,
-                typeSystem: ctx.sema.types,
-                implicitReceiverType: implicitReceiverType
-            )
-            let explicitTypeArgumentOffset = ctx.sema.symbols.symbol(candidate)?.kind == .constructor
+            let explicitOffset = ctx.sema.symbols.symbol(candidate)?.kind == .constructor
                 ? 0 : signature.classTypeParameterCount
-            for (index, typeArgument) in explicitTypeArgs.enumerated() {
+            let explicitSubstitution = explicitTypeArgs.enumerated().reduce(into: [TypeVarID: TypeID]()) { result, entry in
+                let (index, typeArgument) = entry
+                let signatureIndex = explicitOffset + index
                 guard typeArgument != TypeID.invalid,
-                      signature.typeParameterSymbols.indices.contains(explicitTypeArgumentOffset + index),
-                      let variable = typeVarBySymbol[
-                          signature.typeParameterSymbols[explicitTypeArgumentOffset + index]
-                      ]
+                      signature.typeParameterSymbols.indices.contains(signatureIndex),
+                      let variable = typeVarBySymbol[signature.typeParameterSymbols[signatureIndex]]
                 else {
-                    continue
+                    return
                 }
-                substitution[variable] = typeArgument
+                result[variable] = typeArgument
             }
+            func candidateSubstitution(using arguments: [Int: TypeID]) -> [TypeVarID: TypeID] {
+                ctx.resolver.probeArgumentTypeSubstitution(
+                    signature: signature,
+                    typeVarBySymbol: typeVarBySymbol,
+                    knownArgumentTypes: arguments,
+                    typeSystem: ctx.sema.types,
+                    implicitReceiverType: implicitReceiverType
+                ).merging(explicitSubstitution) { _, explicit in explicit }
+            }
+            let substitution = candidateSubstitution(using: knownArgumentTypes)
 
             var candidateExpectedTypes: [Int: TypeID] = [:]
             var candidateCannotMapArgument = false
             for index in nestedArgumentIndices {
-                guard let parameterIndex = parameterIndexForCallArgument(
-                    at: index,
-                    label: args[index].label,
-                    in: signature,
-                    sema: ctx.sema
-                ), parameterIndex < signature.parameterTypes.count else {
+                guard let parameterIndex = candidateParameterIndex(at: index), parameterIndex < signature.parameterTypes.count else {
                     // The argument binds no parameter of this overload —
                     // e.g. a `maxOf(a, b)` overload next to
                     // `maxOf(a, b, comparator)`, where the trailing
@@ -279,7 +299,13 @@ extension CallTypeChecker {
                 let rawParameterType = contextualCallArgumentType(
                     args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
                 )
-                if let existingOverride = originalExpectedTypeOverrides[index] {
+                // First-pass contextual hints can still contain the
+                // candidate's uninferred variables. If that attempt emitted
+                // an error, prefer the selected candidate's actual parameter
+                // specialized from the successfully inferred sibling slots.
+                if !erroneousNestedArgumentIndices.contains(index),
+                   parameterIndex == provisionalParameterIndex(at: index),
+                   let existingOverride = originalExpectedTypeOverrides[index] {
                     expectedType = existingOverride
                 } else if let parameterType = rawParameterType {
                     expectedType = ctx.sema.types.substituteTypeParameters(
@@ -316,26 +342,7 @@ extension CallTypeChecker {
                 {
                     var reducedKnownArgumentTypes = knownArgumentTypes
                     reducedKnownArgumentTypes[ownParameterIndex] = nil
-                    var reducedSubstitution = ctx.resolver.probeArgumentTypeSubstitution(
-                        signature: signature,
-                        typeVarBySymbol: typeVarBySymbol,
-                        knownArgumentTypes: reducedKnownArgumentTypes,
-                        typeSystem: ctx.sema.types,
-                        implicitReceiverType: implicitReceiverType
-                    )
-                    for (typeArgumentIndex, typeArgument) in explicitTypeArgs.enumerated() {
-                        guard typeArgument != TypeID.invalid,
-                              signature.typeParameterSymbols.indices.contains(
-                                  explicitTypeArgumentOffset + typeArgumentIndex
-                              ),
-                              let variable = typeVarBySymbol[
-                                  signature.typeParameterSymbols[explicitTypeArgumentOffset + typeArgumentIndex]
-                              ]
-                        else {
-                            continue
-                        }
-                        reducedSubstitution[variable] = typeArgument
-                    }
+                    let reducedSubstitution = candidateSubstitution(using: reducedKnownArgumentTypes)
                     let reducedExpectedType = ctx.sema.types.substituteTypeParameters(
                         in: parameterType,
                         substitution: reducedSubstitution,
@@ -415,7 +422,8 @@ extension CallTypeChecker {
         let unresolvedNestedArgumentIndices = Set(nestedArgumentIndices.filter { index in
             guard originalArgumentTypes.indices.contains(index) else { return false }
             let argumentType = originalArgumentTypes[index]
-            return argumentType == ctx.sema.types.errorType
+            return erroneousNestedArgumentIndices.contains(index)
+                || argumentType == ctx.sema.types.errorType
                 || typeContainsErrorType(argumentType, sema: ctx.sema)
                 || typeContainsNothingType(argumentType, sema: ctx.sema)
                 || typeContainsLeakedTypeParameterArgument(argumentType, sema: ctx.sema)
@@ -482,6 +490,13 @@ extension CallTypeChecker {
                     }
                     return nil
                 }
+                // Remove the first-pass errors before measuring this
+                // candidate: diagnostic deduplication otherwise hides an
+                // identical error emitted by the speculative re-inference.
+                // Restore them after rolling back the speculative diagnostics.
+                let removedDiagnostics = ctx.ast.arena.exprRange(args[index].expr).map {
+                    ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: $0)
+                } ?? []
                 let checkpoint = ctx.sema.diagnostics.checkpoint()
                 var candidateLocals = locals
                 var probeContext = ctx
@@ -499,6 +514,7 @@ extension CallTypeChecker {
                     $0.severity == .error
                 }
                 ctx.sema.diagnostics.rollback(to: checkpoint)
+                removedDiagnostics.forEach { ctx.sema.diagnostics.emit($0) }
                 guard !emittedError,
                       argumentType != ctx.sema.types.errorType,
                       !typeContainsErrorType(argumentType, sema: ctx.sema)
@@ -538,19 +554,40 @@ extension CallTypeChecker {
             }
         }
 
-        if !argumentTypesByCandidate.isEmpty {
-            let probedIndices = Set(argumentTypesByCandidate.values.flatMap { $0.keys })
-            for index in nestedArgumentIndices where probedIndices.contains(index) {
-                if let argumentRange = ctx.ast.arena.exprRange(args[index].expr) {
-                    ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: argumentRange)
-                }
-            }
-        }
         return CandidateSpecificNestedCallArgumentTypes(
             argumentTypesByCandidate: argumentTypesByCandidate,
             expectedTypesByCandidate: expectedTypesByCandidate,
             inapplicableCandidates: inapplicableCandidates
         )
+    }
+
+    /// First-pass errors are owned by the selected candidate's recheck,
+    /// not by merely viable probes. Remove them before recording the baseline:
+    /// deduplication would otherwise hide a repeated error, and counting
+    /// diagnostics before removal can hide even a distinct newly emitted error.
+    func recheckSelectedNestedArgumentDiagnostics(
+        in argumentRange: SourceRange?,
+        sema: SemaModule,
+        firstPassErrors: Set<Diagnostic>? = nil,
+        infer: () -> TypeID
+    ) {
+        let rangeErrors = argumentRange.map { sema.diagnostics.removeErrorDiagnostics(containedIn: $0) } ?? []
+        let removed = rangeErrors.filter { diagnostic in
+            guard let firstPassErrors else { return true }
+            guard firstPassErrors.contains(diagnostic) else {
+                sema.diagnostics.emit(diagnostic)
+                return false
+            }
+            return true
+        }
+        let baselineErrors = Set(sema.diagnostics.diagnostics.filter { $0.severity == .error })
+        let type = infer()
+        let emittedError = sema.diagnostics.diagnostics.contains {
+            $0.severity == .error && !baselineErrors.contains($0)
+        }
+        if type == sema.types.errorType || typeContainsErrorType(type, sema: sema) || emittedError {
+            removed.forEach { sema.diagnostics.emit($0) }
+        }
     }
 
     func concreteNestedCallExpectedType(
