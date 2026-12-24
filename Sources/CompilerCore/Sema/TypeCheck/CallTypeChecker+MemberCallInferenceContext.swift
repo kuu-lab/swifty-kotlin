@@ -61,16 +61,6 @@ extension CallTypeChecker {
         }
     }
 
-    func markDeferredCollectionHOFLambdaIfNeeded(_ request: MemberCallInferenceRequest) {
-        if request.knownNames.takeLastWhile == request.calleeName,
-           request.args.count == 1,
-           let lambdaExpr = request.ast.arena.expr(request.args[0].expr),
-           lambdaExpr.isLambdaOrCallableRef
-        {
-            request.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-        }
-    }
-
     func markRegexReplaceLambdaIfNeeded(
         chosenCallee: SymbolID,
         args: [CallArgument],

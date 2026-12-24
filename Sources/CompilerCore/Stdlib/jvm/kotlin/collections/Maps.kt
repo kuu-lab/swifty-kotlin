@@ -47,9 +47,6 @@ public inline operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) { this.
 
 public inline fun <K, V> Map<out K, V>.isNotEmpty(): Boolean = !isEmpty()
 
-@kotlin.internal.InlineOnly
-public inline fun <K, V> Map<K, V>?.orEmpty(): Map<K, V> = this ?: emptyMap<K, V>()
-
 public fun <K, V> Array<out Pair<K, V>>.toMap(): Map<K, V> {
     if (this.size == 0) return emptyMap<K, V>()
     if (this.size == 1) return mapOf(this[0])

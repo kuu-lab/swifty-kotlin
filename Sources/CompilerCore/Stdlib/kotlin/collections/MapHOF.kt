@@ -24,52 +24,16 @@ public inline fun <K, V> Map<out K, V>.asIterable(): Iterable<Map.Entry<K, V>> {
     return this.entries
 }
 
-public inline fun <K, V> Map<K, V>.forEach(action: (Map.Entry<K, V>) -> Unit) {
-    for (entry in this.entries) {
-        action(entry)
-    }
-}
-
 public inline fun <K, V> Map<K, V>.forEach(action: (K, V) -> Unit) {
     for (entry in this.entries) {
         action(entry.key, entry.value)
     }
 }
 
-public inline fun <K, V> Map<K, V>.any(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
-    for (entry in this.entries) {
-        if (predicate(entry)) return true
-    }
-    return false
-}
-
-public inline fun <K, V> Map<K, V>.all(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
-    for (entry in this.entries) {
-        if (!predicate(entry)) return false
-    }
-    return true
-}
-
-public inline fun <K, V> Map<K, V>.none(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
-    for (entry in this.entries) {
-        if (predicate(entry)) return false
-    }
-    return true
-}
-
-public inline fun <K, V, R> Map<K, V>.map(transform: (Map.Entry<K, V>) -> R): List<R> {
+public inline fun <K, V, R> Map<out K, V>.map(transform: (Map.Entry<K, V>) -> R): List<R> {
     val result = mutableListOf<R>()
     for (entry in this.entries) {
         result.add(transform(entry))
-    }
-    return result
-}
-
-public fun <K, V, R : Any> Map<K, V>.mapNotNull(transform: (Map.Entry<K, V>) -> R?): List<R> {
-    val result = mutableListOf<R>()
-    for (entry in this.entries) {
-        val value = transform(entry)
-        if (value != null) result.add(value)
     }
     return result
 }
@@ -158,7 +122,7 @@ public inline fun <K, V, M : MutableMap<in K, in V>> Map<out K, V>.filterNotTo(
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V> Map<K, V>.filterKeys(predicate: (K) -> Boolean): Map<K, V> {
+public inline fun <K, V> Map<out K, V>.filterKeys(predicate: (K) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()
     for (entry in this.entries) {
         if (predicate(entry.key)) result[entry.key] = entry.value
@@ -167,7 +131,7 @@ public inline fun <K, V> Map<K, V>.filterKeys(predicate: (K) -> Boolean): Map<K,
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V> Map<K, V>.filterValues(predicate: (V) -> Boolean): Map<K, V> {
+public inline fun <K, V> Map<out K, V>.filterValues(predicate: (V) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()
     for (entry in this.entries) {
         if (predicate(entry.value)) result[entry.key] = entry.value
@@ -176,7 +140,7 @@ public inline fun <K, V> Map<K, V>.filterValues(predicate: (V) -> Boolean): Map<
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V, R> Map<K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R): Map<R, V> {
+public inline fun <K, V, R> Map<out K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R): Map<R, V> {
     val result = mutableMapOf<R, V>()
     for (entry in this.entries) {
         result[transform(entry)] = entry.value
@@ -185,7 +149,7 @@ public inline fun <K, V, R> Map<K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R)
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V, R> Map<K, V>.mapValues(transform: (Map.Entry<K, V>) -> R): Map<K, R> {
+public inline fun <K, V, R> Map<out K, V>.mapValues(transform: (Map.Entry<K, V>) -> R): Map<K, R> {
     val result = mutableMapOf<K, R>()
     for (entry in this.entries) {
         result[entry.key] = transform(entry)

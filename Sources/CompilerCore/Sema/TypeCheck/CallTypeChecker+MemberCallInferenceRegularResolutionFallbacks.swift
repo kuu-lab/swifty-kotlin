@@ -74,18 +74,6 @@ extension CallTypeChecker {
                 request.ctx.sema.diagnostics.emit(projectionDiagnostic)
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
-            if let fallbackType = tryNativePlacementAllocExtensionFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                explicitTypeArgs: request.explicitTypeArgs,
-                ctx: request.ctx
-            ) {
-                return fallbackType
-            }
             if let fallbackType = tryArrayMemberFallback(
                 request.id,
                 calleeName: request.calleeName,
@@ -836,7 +824,6 @@ extension CallTypeChecker {
             return finalType
         }
 
-        contextualizeArrayReduceRightLambda(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         contextualizeResolvedIntegerArguments(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
         let returnType = bindCallAndResolveReturnType(
             request.id,
