@@ -45,12 +45,13 @@ struct AtomicPrimitiveArraySizeSourceTests {
 
         let sema = try #require(ctx.sema)
         let symbols = sema.symbols
-        for (owner, readerName, rawLink) in [
-            ("AtomicIntArray", "ints", "kk_atomic_int_array_size"),
-            ("AtomicLongArray", "longs", "kk_atomic_long_array_size"),
-            ("AtomicArray", "refs", "kk_atomic_ref_array_size"),
+        for (package, owner, readerName, rawLink) in [
+            (["kotlin", "concurrent", "atomics"], "AtomicIntArray", "ints", "kk_atomic_int_array_size"),
+            (["kotlin", "concurrent", "atomics"], "AtomicLongArray", "longs", "kk_atomic_long_array_size"),
+            (["kotlin", "concurrent", "atomics"], "AtomicArray", "refs", "kk_atomic_ref_array_size"),
+            (["java", "util", "concurrent", "atomic"], "AtomicReferenceArray", "javaRefs", "kk_atomic_ref_array_size"),
         ] {
-            let fqName = ["kotlin", "concurrent", "atomics", owner].map(ctx.interner.intern)
+            let fqName = (package + [owner]).map(ctx.interner.intern)
             let nominal = try #require(symbols.lookupNominal(fqName: fqName))
             let properties = symbols.lookupAll(fqName: fqName + [ctx.interner.intern("size")])
                 .filter { symbols.symbol($0)?.kind == .property }
@@ -90,21 +91,8 @@ struct AtomicPrimitiveArraySizeSourceTests {
             #expect(!ctx.diagnostics.diagnostics.contains {
                 $0.code == "KSWIFTK-SEMA-0102"
                     && $0.message.contains("'size'")
-                    && $0.message.contains("'kotlin.concurrent.atomics.\(owner)'")
+                    && $0.message.contains("'\((package + [owner]).joined(separator: "."))'")
             })
         }
-
-        let javaFQName = ["java", "util", "concurrent", "atomic", "AtomicReferenceArray"].map(ctx.interner.intern)
-        let javaOwner = try #require(symbols.lookupNominal(fqName: javaFQName))
-        let javaProperties = symbols.lookupAll(fqName: javaFQName + [ctx.interner.intern("size")])
-            .filter { symbols.symbol($0)?.kind == .property }
-        #expect(javaProperties.count == 1)
-        let javaProperty = try #require(javaProperties.first)
-        #expect(symbols.parentSymbol(for: javaProperty) == javaOwner)
-        #expect(symbols.propertyType(for: javaProperty) == sema.types.intType)
-        #expect(symbols.externalLinkName(for: javaProperty) == "kk_atomic_ref_array_size")
-        #expect(sema.bindings.identifierSymbols.contains { expression, symbol in
-            symbol == javaProperty && isUserSourceExpr(expression, in: ctx)
-        })
     }
 }

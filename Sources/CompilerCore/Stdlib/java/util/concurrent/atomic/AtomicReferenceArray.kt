@@ -28,4 +28,10 @@ public class AtomicReferenceArray<T> {
 
     @KsSymbolName("kk_atomic_ref_array_compareAndExchangeAt")
     public external fun compareAndExchangeAt(index: Int, expect: T?, update: T?): T?
+
+    public val size: Int
+        get() = __kkAtomicRefArraySize()
+
+    @KsSymbolName("kk_atomic_ref_array_size")
+    private external fun __kkAtomicRefArraySize(): Int
 }
