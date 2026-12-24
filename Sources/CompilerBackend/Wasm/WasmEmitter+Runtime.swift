@@ -511,6 +511,11 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers = [
         "kk_primitive_identity": 1,
+        "kk_atomic_bool_create": 1,
+        "__kk_atomic_bool_load": 1,
+        "__kk_atomic_bool_store": 2,
+        "__kk_atomic_bool_exchange": 2,
+        "__kk_atomic_bool_compareAndExchange": 3,
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
@@ -1700,6 +1705,13 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         // `LazyImpl` field words mirror the class layout
         // `initializer@2, mode@3, lock@4, cached@5, computed@6` (byte 16...48).
+        case "kk_atomic_bool_create":
+            extraLocals = 1
+            emitAtomicBooleanNewBody(&code, ctx: ctx)
+        case "__kk_atomic_bool_load", "__kk_atomic_bool_store",
+             "__kk_atomic_bool_exchange", "__kk_atomic_bool_compareAndExchange":
+            extraLocals = 1
+            emitAtomicBooleanAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_lazy_new":
             if argumentCount >= 6 {
                 extraLocals = 0
