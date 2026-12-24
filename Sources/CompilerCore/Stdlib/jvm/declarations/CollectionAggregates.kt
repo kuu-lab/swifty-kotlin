@@ -1,7 +1,5 @@
 package kotlin.collections
 
-public fun <T, R> Iterable<T>.runningFold(initial: R, operation: (R, T) -> R): List<R> = null!!
-
 @kotlin.jvm.JvmName("sumOfByte")
 public fun Iterable<Byte>.sum(): Int = null!!
 

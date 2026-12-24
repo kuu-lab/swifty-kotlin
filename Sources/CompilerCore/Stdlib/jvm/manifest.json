@@ -38,6 +38,7 @@
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
     "kotlin/collections/IterableShuffled.kt",
+    "kotlin/collections/IterableRunningFolds.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
@@ -1406,6 +1407,14 @@
       "virtualPath": "<kswiftk-jvm>/m20-iterable-reversed.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableRunningFolds.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-running-folds-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/CollectionTerminalFunctions.kt",
