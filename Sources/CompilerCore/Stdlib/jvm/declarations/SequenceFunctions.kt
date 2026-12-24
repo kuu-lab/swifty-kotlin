@@ -48,8 +48,6 @@ fun <T> Sequence<T>.chunked(size: Int): Sequence<List<T>> = null!!
 fun <T, R> Sequence<T>.chunked(size: Int, transform: (List<T>) -> R): Sequence<R> = null!!
 fun <T> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): Sequence<List<T>> = null!!
 fun <T, R> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false, transform: (List<T>) -> R): Sequence<R> = null!!
-fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int = 0
-fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: T): Int = 0
 fun Sequence<Double>.minOrNull(): Double? = null
 fun Sequence<Float>.minOrNull(): Float? = null
 fun Sequence<Double>.maxOrNull(): Double? = null
