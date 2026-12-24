@@ -8,7 +8,7 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) -> Bool {
         guard packageFQName == ["kotlin", "concurrent"].map(interner.intern),
-              ["AtomicInt", "AtomicLong", "AtomicReference"].contains(className)
+              ["AtomicInt", "AtomicLong", "AtomicBoolean", "AtomicReference"].contains(className)
         else { return false }
         return BundledSyntheticStubRegistration.bundledIndex.contains(
             ownerFQName: packageFQName + [interner.intern(className)],
