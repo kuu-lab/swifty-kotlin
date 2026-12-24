@@ -740,6 +740,18 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableElementAccess.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-element-access.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/CollectionCardinality.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-collection-cardinality.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "declarations/IterableFlatten.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-flatten.kt",
       "excludeFromStdlibBuild": true,
@@ -1035,6 +1047,13 @@
     {
       "path": "kotlin/text/TextListMaterialization.kt",
       "virtualPath": "<kswiftk-jvm>/text-list-materialization.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/text/TextSetMaterialization.kt",
+      "virtualPath": "<kswiftk-jvm>/text-set-materialization.kt",
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
