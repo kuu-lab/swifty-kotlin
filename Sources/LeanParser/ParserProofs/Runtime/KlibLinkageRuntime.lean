@@ -234,3 +234,19 @@ def select (context : USize) (argumentCount candidateCount : UInt64) : UInt64 :=
   | some index => (index + 1).toUInt64
 
 end ParserProofs.Runtime.KlibExternalConstructorFFI
+
+namespace ParserProofs.Runtime.KlibConstructorArgumentStorage
+
+structure Input where
+  hasCurrent : Bool
+  hasPre240 : Bool
+
+structure Result where
+  storage : UInt8
+
+-- @describe scalar ParserProofs.Runtime.KlibConstructorArgumentStorage.run
+def run (input : Input) : Result :=
+  ⟨KlibExternalConstructorFFI.storage (if input.hasCurrent then 1 else 0)
+    (if input.hasPre240 then 1 else 0)⟩
+
+end ParserProofs.Runtime.KlibConstructorArgumentStorage

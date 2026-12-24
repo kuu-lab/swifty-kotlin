@@ -16,10 +16,6 @@ fun CharSequence.isEmpty(): Boolean = null!!
 fun CharSequence.isNotEmpty(): Boolean = null!!
 fun CharSequence.isBlank(): Boolean = null!!
 fun CharSequence.isNotBlank(): Boolean = null!!
-fun String.slice(indices: IntRange): String = null!!
-fun CharSequence.slice(indices: Iterable<Int>): CharSequence = null!!
-fun String.reversed(): String = null!!
-fun String.repeat(n: Int): String = null!!
 fun String.toByte(radix: Int = null!!): Byte = null!!
 fun String.toByteOrNull(radix: Int = null!!): Byte? = null!!
 fun String.toShort(radix: Int = null!!): Short = null!!
@@ -50,11 +46,8 @@ fun String?.isNullOrBlank(): Boolean {
     null!!
 }
 fun String.trim(): String = null!!
-fun String.trim(vararg chars: Char): String = null!!
 fun String.trimStart(): String = null!!
-fun String.trimStart(vararg chars: Char): String = null!!
 fun String.trimEnd(): String = null!!
-fun String.trimEnd(vararg chars: Char): String = null!!
 fun String.startsWith(prefix: String, ignoreCase: Boolean = null!!): Boolean = null!!
 // Keep the old String-specific named argument while using the CharSequence declaration.
 @kotlin.internal.InlineOnly

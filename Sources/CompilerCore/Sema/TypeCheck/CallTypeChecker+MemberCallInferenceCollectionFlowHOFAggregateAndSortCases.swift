@@ -231,83 +231,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case knownNames.scan, knownNames.runningFold:
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "\(calleeStr)() expects 2 arguments (initial value and a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [initialType, collectionElementType],
-                returnType: initialType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: initialType
-                )
-            } else if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(initialType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType, initialType]
-            }
-
-        case knownNames.runningFoldIndexed, knownNames.scanIndexed:
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "\(calleeStr)() expects 2 arguments (initial value and a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, initialType, collectionElementType],
-                returnType: initialType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: initialType
-                )
-            } else if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(initialType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType, initialType]
-            }
-
         case knownNames.runningReduce:
+            // List's declaration owns the distinct accumulator and element
+            // variables, including their declared subtype constraint.
+            if !isSequenceReceiver, receiverClassifier.isConcreteListLikeType(receiverType) {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -317,7 +247,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             let isIterableRunningReduce = !isSequenceReceiver
-                && !receiverClassifier.isConcreteListLikeType(receiverType)
             let accumulatorType: TypeID = if isIterableRunningReduce,
                                               let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
                                                   args[0].expr,
@@ -354,13 +283,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 resultType = sema.types.anyType
             }
-            let sourceTypeArguments = isIterableRunningReduce
-                ? [accumulatorType, collectionElementType]
-                : [collectionElementType]
-            let didBindSource = isIterableRunningReduce
-                ? bindBundledIterableSourceFunction(typeArguments: sourceTypeArguments)
-                : bindBundledListSourceFunction(typeArguments: sourceTypeArguments)
-            if didBindSource {
+            if isIterableRunningReduce,
+               bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
+            {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
@@ -370,6 +295,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.runningReduceIndexed:
+            // List's declaration owns the distinct accumulator and element
+            // variables, including their declared subtype constraint.
+            if !isSequenceReceiver, receiverClassifier.isConcreteListLikeType(receiverType) {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -379,7 +310,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             let isIterableRunningReduce = !isSequenceReceiver
-                && !receiverClassifier.isConcreteListLikeType(receiverType)
             let accumulatorType: TypeID = if isIterableRunningReduce,
                                               let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
                                                   args[0].expr,
@@ -416,13 +346,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 resultType = sema.types.anyType
             }
-            let sourceTypeArguments = isIterableRunningReduce
-                ? [accumulatorType, collectionElementType]
-                : [collectionElementType]
-            let didBindSource = isIterableRunningReduce
-                ? bindBundledIterableSourceFunction(typeArguments: sourceTypeArguments)
-                : bindBundledListSourceFunction(typeArguments: sourceTypeArguments)
-            if didBindSource {
+            if isIterableRunningReduce,
+               bindBundledIterableSourceFunction(typeArguments: [accumulatorType, collectionElementType])
+            {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }

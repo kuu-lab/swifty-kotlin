@@ -13,6 +13,24 @@ private fun <T> checkTextRuntime(actual: T, expected: String) {
     println(rendered)
 }
 
+private fun caseCharSequenceReversal() {
+    val original = StringBuilder("A🌙界")
+    val sequence: CharSequence = original
+    val reverseString = String::reversed
+    val boundString = "A🌙界"::reversed
+    checkTextRuntime(reverseString("A🌙界"), "界🌙A")
+    checkTextRuntime(boundString(), "界🌙A")
+    val reverse = CharSequence::reversed
+    val result = reverse(sequence)
+    checkTextRuntime(result, "界🌙A")
+    checkTextRuntime(result is StringBuilder, "true")
+    if (result is StringBuilder) {
+        result.append('!')
+        checkTextRuntime(result, "界🌙A!")
+    }
+    checkTextRuntime(original, "A🌙界")
+}
+
 private val resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes = mutableListOf<String>()
 private fun observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(value: Any?) {
     val text = value.toString()
@@ -314,11 +332,64 @@ private fun casePrecompiledCharSequenceEndsWith() {
     println("x".let { it as CharSequence }.endsWith(filename))
 }
 
+private class OwnedM18ConcatText(val n: Int) {
+    override fun toString(): String { println("str$n"); return "T$n" }
+}
+private fun ownedM18ConcatMake(n: Int): OwnedM18ConcatText { println("arg$n"); return OwnedM18ConcatText(n) }
+
+fun ownedM18Effect() { println("effect") }
+@JvmInline value class U(val value: UInt)
+fun <T> render(value: T): String = "<$value>"
+private fun caseOwnedM18ConcatenationTemplatesAndEvaluationOrder() {
+    val name = "界"; val n = 42
+    println("hello $name: ${n + 1}")
+    println("" + ownedM18ConcatMake(1) + ownedM18ConcatMake(2))
+    println("${ownedM18ConcatMake(3)}:${ownedM18ConcatMake(4)}")
+    println("unit=${ownedM18Effect()}")
+    val missing: String? = null; println(missing + "x"); println("$missing")
+    println("$n/${1.5}/${true}/${'界'}/${255u.toUByte()}/${ULong.MAX_VALUE}")
+    println(render(U(4294967295u)))
+    println("escape\n\t\"\$name")
+    println("${"nested=$n"}")
+    val chars = charArrayOf('A', 'B'); val ints = intArrayOf(1, 2)
+    println("$chars".startsWith("[C@")); println(("" + ints).startsWith("[I@"))
+    println('A' + "BC")
+    var x = 1; val text = "${x++}/${x++}/$x"; println(text)
+}
+
+fun limit(): Int { println("limit"); return 2 }
+fun ownedM19Input(): String { println("input"); return "a,b,c" }
+private fun caseOwnedM19RegexBoundariesAndCallbacks() {
+    val empty = Regex(""); println(empty.findAll("😀").map { it.range.first }.toList())
+    val m = Regex(".").find("😀")!!; println(m.range.first); println(m.range.last); println(m.range.start); println(m.range.endInclusive)
+    println(empty.split("aa")); println(empty.replace("aa", "-"))
+    println(Regex("a*").findAll("aa").map { "${it.value}:${it.range.first}:${it.range.last}" }.toList())
+    val r = Regex("(?<letter>[a-z])([0-9])?"); val match = r.find("a")!!
+    println(match.groups.size); println(match.groups[2]); println(match.groupValues[2]); println(match.groups["letter"]!!.value)
+    val (letter, number) = match.destructured; println("$letter/$number"); println(match.destructured.toList())
+    println(Regex("([a-z])").replace("ab", "$1$1"))
+    println(Regex("([a-z])").replace("ab") { "$1" })
+    var n = 0; val seq = Regex("[a-z]").findAll("a b c").filter { n++; it.value != "b" }.map { it.value.uppercase() }
+    println(n); println(seq.toList()); println(n); println(seq.first()); println(n)
+    println(Regex(",").split(limit = limit(), input = ownedM19Input()))
+    println("a,b,c".split(regex = Regex(","), limit = 2)); println("a,b,".splitToSequence(Regex(",")).toList())
+    println("ABC" matches Regex("abc", setOf(RegexOption.IGNORE_CASE)))
+    println(Regex.fromLiteral("a.b").matches("a.b")); println(Regex.escapeReplacement("$1"))
+    println(Regex("a").find("aa")!!.next()!!.value); println(Regex("a").findAll("bbb").firstOrNull())
+    try { Regex("[") } catch (e: IllegalArgumentException) { println("pattern") }
+    try { Regex("a").find("a", -1) } catch (e: IndexOutOfBoundsException) { println("index") }
+    try { Regex(",").split("a", -1) } catch (e: IllegalArgumentException) { println("split") }
+    try { "abc".windowed(0) } catch (e: IllegalArgumentException) { println("window") }
+    try { "abc".windowed(1, step = 0) } catch (e: IllegalArgumentException) { println("step") }
+}
+
 fun main() {
     println("[PrecompiledCharIndexOfAny]")
     casePrecompiledCharIndexOfAny()
     println("[PrecompiledCharSequenceEndsWith]")
     casePrecompiledCharSequenceEndsWith()
+    println("[charSequenceReversal]")
+    caseCharSequenceReversal()
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
@@ -371,4 +442,8 @@ fun main() {
     caseLocaleFormatting()
     println("[char_is_defined]")
     caseCharIsDefined()
+    println("[owned_m18_concatenation_templates_and_evaluation_order]")
+    caseOwnedM18ConcatenationTemplatesAndEvaluationOrder()
+    println("[owned_m19_regex_boundaries_and_callbacks]")
+    caseOwnedM19RegexBoundariesAndCallbacks()
 }
