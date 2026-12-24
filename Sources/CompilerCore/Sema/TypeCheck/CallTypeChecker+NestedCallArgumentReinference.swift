@@ -527,19 +527,31 @@ extension CallTypeChecker {
             }
         }
 
-        if !argumentTypesByCandidate.isEmpty {
-            let probedIndices = Set(argumentTypesByCandidate.values.flatMap { $0.keys })
-            for index in nestedArgumentIndices where probedIndices.contains(index) {
-                if let argumentRange = ctx.ast.arena.exprRange(args[index].expr) {
-                    ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: argumentRange)
-                }
-            }
-        }
         return CandidateSpecificNestedCallArgumentTypes(
             argumentTypesByCandidate: argumentTypesByCandidate,
             expectedTypesByCandidate: expectedTypesByCandidate,
             inapplicableCandidates: inapplicableCandidates
         )
+    }
+
+    /// First-pass errors are owned by the selected candidate's recheck,
+    /// not by merely viable probes. Remove them before recording the baseline:
+    /// deduplication would otherwise hide a repeated error, and counting
+    /// diagnostics before removal can hide even a distinct newly emitted error.
+    func recheckSelectedNestedArgumentDiagnostics(
+        in argumentRange: SourceRange?,
+        sema: SemaModule,
+        infer: () -> TypeID
+    ) {
+        let removed = argumentRange.map { sema.diagnostics.removeErrorDiagnostics(containedIn: $0) } ?? []
+        let baselineErrors = Set(sema.diagnostics.diagnostics.filter { $0.severity == .error })
+        let type = infer()
+        let emittedError = sema.diagnostics.diagnostics.contains {
+            $0.severity == .error && !baselineErrors.contains($0)
+        }
+        if type == sema.types.errorType || typeContainsErrorType(type, sema: sema) || emittedError {
+            removed.forEach { sema.diagnostics.emit($0) }
+        }
     }
 
     func concreteNestedCallExpectedType(
