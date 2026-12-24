@@ -103,6 +103,16 @@ extension CallLowerer {
             else { return false }
             return declaration.fqName == ["kotlin", "reflect", "findAssociatedObject"].map(interner.intern)
         }
+        // The remaining names denote metadata properties, not functions.
+        // A resolved source extension function may deliberately share a
+        // property name (e.g. `KClass<*>.simpleName()`). Keep its binding.
+        if let chosen = sema.bindings.callBindings[exprID]?.chosenCallee,
+           sema.symbols.symbol(chosen)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosen),
+           !sema.symbols.isSyntheticStubSymbol(chosen),
+           sema.symbols.functionSignature(for: chosen)?.receiverType != nil {
+            return false
+        }
         return true
     }
 

@@ -3,6 +3,27 @@ import Testing
 
 extension KIRInterpreterTests {
     @Test
+    func generatedCalleeClassificationCarriesTheActualBuiltinOperation() {
+        let stringType = TypeSystem().stringType
+        func kind(_ name: String) -> InterpreterCalleeKind? {
+            LeanParser.interpreterCallee(
+                hasBody: false, linkName: name, symbolName: [],
+                signature: nil, stringType: stringType
+            )
+        }
+        #expect(kind("kk_op_add") == .builtinAdd)
+        #expect(kind("__kk_int_range_induction_add") == .builtinAdd)
+        #expect(kind("kk_double_equals") == .builtinBoxedDoubleEqual)
+        #expect(kind("kk_float_equals") == .builtinBoxedFloatEqual)
+        #expect(kind("kk_nullable_primitive_eq") == .builtinNullablePrimitiveEqual)
+        #expect(kind("kk_nullable_primitive_ne") == .builtinNullablePrimitiveNotEqual)
+        #expect(kind("__kk_print_raw") == .builtinPrint)
+        #expect(kind("__kk_println_raw") == .builtinPrintln)
+        #expect(kind("__kk_list_get") == .unsupported)
+        #expect(kind("kk_op_add_unknown") == .unsupported)
+    }
+
+    @Test
     func resolvesBodyAndConsoleBeforeCollidingLinkNames() {
         let program = CalleeTestProgram()
         let println = program.define(["kotlin", "io", "println"], parameters: [])

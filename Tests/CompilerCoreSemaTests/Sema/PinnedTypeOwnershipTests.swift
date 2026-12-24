@@ -36,6 +36,16 @@ func pinnedShapeUsesSourceOrSyntheticNominal(hasSource: Bool) throws {
     let param = try #require(sema.types.nominalTypeParameterSymbols(for: pinned.id).first)
     #expect(sema.types.nominalTypeParameterSymbols(for: pinned.id).count == 1)
     #expect(sema.symbols.typeParameterUpperBounds(for: param) == [sema.types.anyType])
+    // Both lifecycle members must come from the ordinary declaration in
+    // source builds, but retain their existing synthetic ABI path when bare.
+    for name in ["get", "unpin"] {
+        let members = sema.symbols.lookupAll(fqName: fqn + [ctx.interner.intern(name)])
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        #expect(members.count == 1)
+        let symbol = try #require(members.first.flatMap(sema.symbols.symbol))
+        #expect(symbol.flags.contains(.synthetic) == !hasSource)
+        #expect((symbol.declSite != nil) == hasSource)
+    }
     let module = try #require(ctx.kir)
     let dump = module.dump(interner: ctx.interner, symbols: sema.symbols)
     for abi in ["kk_pinned_get", "kk_unpin_object", "kk_pin_object"] {
