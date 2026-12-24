@@ -46,6 +46,9 @@ public class AtomicLong private constructor() {
     public fun compareAndExchange(expectedValue: Long, newValue: Long): Long =
         __kkAtomicLongCompareAndExchange(expectedValue, newValue)
 
+    public fun compareAndSet(expectedValue: Long, newValue: Long): Boolean =
+        __kkAtomicLongCompareAndExchange(expectedValue, newValue) == expectedValue
+
     public fun getAndAdd(delta: Long): Long =
         __kkAtomicLongFetchAndAdd(delta)
 

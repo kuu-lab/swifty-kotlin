@@ -46,6 +46,9 @@ public class AtomicInt private constructor() {
     public fun compareAndExchange(expectedValue: Int, newValue: Int): Int =
         __kkAtomicIntCompareAndExchange(expectedValue, newValue)
 
+    public fun compareAndSet(expectedValue: Int, newValue: Int): Boolean =
+        __kkAtomicIntCompareAndExchange(expectedValue, newValue) == expectedValue
+
     public fun getAndAdd(delta: Int): Int =
         __kkAtomicIntFetchAndAdd(delta)
 
