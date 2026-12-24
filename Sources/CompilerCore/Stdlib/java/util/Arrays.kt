@@ -37,7 +37,7 @@ public object Arrays {
             selected.add(values[index])
             index++
         }
-        return Stream.of(*selected.toTypedArray())
+        return Stream.fromSequence(selected.asSequence())
     }
 
     public fun stream(array: IntArray?): IntStream = IntStream.of(*(array ?: throw NullPointerException()))

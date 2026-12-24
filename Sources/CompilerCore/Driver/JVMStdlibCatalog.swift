@@ -2,7 +2,7 @@ import Foundation
 
 package enum JVMStdlibCatalog {
     private static let rangeFunctionIdentifiers: Set<String> = ["reversed", "step", "contains", "all"]
-    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "CharRange", "IntProgression", "CharProgression"]
+    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "LongRange", "CharRange", "IntProgression", "LongProgression", "CharProgression"]
 
     struct Manifest: Decodable {
         let schemaVersion: Int
@@ -125,7 +125,6 @@ package enum JVMStdlibCatalog {
     private static func isKotlinPathDeclaration(_ path: String) -> Bool {
         path.hasPrefix("kotlin/io/path/")
             || path == "declarations/KotlinIoPath.kt"
-            || path == "declarations/PathPredicates.kt"
     }
 
     private static func sourceReferences(to identifiers: Set<String>, in ctx: CompilationContext) -> Set<String> {
@@ -144,7 +143,7 @@ package enum JVMStdlibCatalog {
             var hasMembershipOperator = false
             var beginsForHeader = false
             var forHeaderParentheses: [Bool] = []
-            var hasCharacterRangeOperator = false
+            var literalRangeTypes: Set<String> = []
             let tokens = lexer.lexAll()
             for (index, token) in tokens.enumerated() {
                 switch token.kind {
@@ -167,8 +166,13 @@ package enum JVMStdlibCatalog {
                     beginsForHeader = false
                 case .symbol(.dotDot), .symbol(.dotDotLt):
                     if identifiers.contains("rangeTo") { fileReferences.insert("rangeTo") }
-                    if index > 0, case .charLiteral = tokens[index - 1].kind {
-                        hasCharacterRangeOperator = true
+                    let operands = [index - 1, index + 1].filter(tokens.indices.contains)
+                    for operand in operands {
+                        switch tokens[operand].kind {
+                        case .charLiteral: literalRangeTypes.insert("CharRange")
+                        case .longLiteral: literalRangeTypes.insert("LongRange")
+                        default: break
+                        }
                     }
                     beginsForHeader = false
                 default:
@@ -182,8 +186,8 @@ package enum JVMStdlibCatalog {
             ) != nil
             let usesDescendingRangeFunctions = hasDescendingRange
                 && (!fileReferences.isDisjoint(with: rangeFunctionIdentifiers) || hasMembershipOperator)
-            if hasCharacterRangeOperator && fileReferences.contains("step") && identifiers.contains("CharRange") {
-                fileReferences.insert("CharRange")
+            if !fileReferences.isDisjoint(with: rangeFunctionIdentifiers) {
+                fileReferences.formUnion(literalRangeTypes.intersection(identifiers))
             }
             let hasRangeContext = hasRangeType || hasKotlinRangesImport || usesDescendingRangeFunctions
                 || fileReferences.contains("rangeTo")
