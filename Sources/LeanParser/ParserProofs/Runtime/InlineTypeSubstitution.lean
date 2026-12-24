@@ -1,4 +1,4 @@
-import ParserProofs.InlineTypeSubstitution
+import ParserProofs.InlineGenericTypePlans
 import ParserProofs.Runtime.LeanBatch
 
 namespace ParserProofs.Runtime.InlineTypeSubstitution
