@@ -351,37 +351,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
         let module = context.module
         let lookup = context.lookup
 
-        if callee == lookup.toCollectionName {
-            guard arguments.count == 1 else {
-                return false
-            }
-
-            let destID = arguments[0]
-            let kkName: InternedString
-            if state.listExprIDs.contains(receiver.rawValue) {
-                kkName = lookup.kkCollectionToCollectionName
-            } else if state.sequenceExprIDs.contains(receiver.rawValue) {
-                kkName = lookup.kkSequenceToCollectionName
-            } else {
-                return false
-            }
-            let hofResult = emitHOFCall(
-                kkName: kkName,
-                receiver: receiver,
-                arguments: [destID],
-                result: result,
-                origCanThrow: false,
-                origThrownResult: nil,
-                module: module,
-                loweredBody: &loweredBody
-            )
-            if let result, state.listExprIDs.contains(destID.rawValue) {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-            }
-            return true
-        }
-
         guard callee == lookup.mapToName || callee == lookup.flatMapToName
             || callee == lookup.mapNotNullToName || callee == lookup.mapIndexedToName
             || callee == lookup.mapIndexedNotNullToName
