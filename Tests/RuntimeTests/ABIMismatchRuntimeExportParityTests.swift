@@ -73,14 +73,16 @@ struct ABIMismatchRuntimeExportParityTests {
 
             let flat = try #require(RuntimeABISpec.byName[name + "_flat"])
             #expect(!flat.isThrowing)
-            #expect(!flat.parameters.contains(where: \.isThrownResult))
+            let flatHasThrownResult = flat.parameters.contains(where: \.isThrownResult)
+            #expect(!flatHasThrownResult)
         }
 
         for name in ["__kk_string_toDouble", "__kk_string_toFloat",
                      "__kk_string_toDouble_flat", "__kk_string_toFloat_flat"] {
             let spec = try #require(RuntimeABISpec.byName[name])
             #expect(spec.isThrowing)
-            #expect(spec.parameters.contains(where: \.isThrownResult))
+            let specHasThrownResult = spec.parameters.contains(where: \.isThrownResult)
+            #expect(specHasThrownResult)
             #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
         }
     }
