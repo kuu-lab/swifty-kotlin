@@ -151,6 +151,10 @@ inputs into executable suites.
 - `data_objects_package_jvm.kt` uses the original package demo and adjacent
   M22 oracle, because the data-object hash output depends on its fully
   qualified class name. A default-package domain would change the contract.
+- `anonymous_object_java_names_jvm.kt` preserves the generated Java binary
+  name `HelloKt$main$o$1` and empty simple name. Moving the object into a
+  domain helper changes its enclosing method and therefore the observed name;
+  retain the isolated class-only `hello.kt` producer and launcher.
 - `char_property_dispatch_standalone_class_jvm.kt` keeps the Char property-value
   invocation and implicit receiver tests isolated from the user-declared
   Char.code() and zero-argument Int.invoke() extensions in the language suite.
