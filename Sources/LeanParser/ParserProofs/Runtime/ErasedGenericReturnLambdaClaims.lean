@@ -1,4 +1,4 @@
-import ParserProofs.ErasedGenericReturnLambdaClaims
+import ParserProofs.LambdaConversionPlans
 
 namespace ParserProofs.Runtime.ErasedGenericReturnLambdaClaims
 
