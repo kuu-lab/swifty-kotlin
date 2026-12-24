@@ -12,7 +12,7 @@ struct DestinationCollectionHOFBoundsTests {
         let ctx = makeContextFromSource("""
         fun invalidDestinations() {
             listOf(1, 2).filterTo(emptyList()) { it > 0 }
-            listOf(1, 2).associateTo(mutableListOf()) { it to it * 3 }
+            listOf(1, 2).associateTo(mutableListOf<Int>()) { it to it * 3 }
             listOf(1, 2).filterTo(mutableMapOf<Int, Int>()) { it > 0 }
         }
         """, includeStdlib: true)
@@ -20,14 +20,26 @@ struct DestinationCollectionHOFBoundsTests {
 
         let errors = ctx.errorDiagnostics
         let boundErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0473" }
-        #expect(boundErrors.count == 3, "Expected one destination-bound error per invalid call, got: \(errors)")
+        #expect(boundErrors.count == 2, "Expected a destination-bound error for each filterTo call, got: \(errors)")
         #expect(boundErrors.allSatisfy { $0.message.contains("destination has type") })
-        // KUU-4002: the two bare factories (`emptyList()`, `mutableListOf()`)
-        // carry no inference evidence, so they also report
-        // KSWIFTK-SEMA-INFER — kotlinc emits the matching "cannot infer type
-        // for type parameter" next to each destination mismatch.
+        let constraintErrors = errors.filter { $0.code == "KSWIFTK-TYPE-0001" }
+        #expect(constraintErrors.count == 1, "Expected an ordinary constraint error for associateTo's non-map destination")
         let inferErrors = errors.filter { $0.code == "KSWIFTK-SEMA-INFER" }
-        #expect(inferErrors.count == 2, "Expected inference errors only for the bare factories, got: \(errors)")
+        #expect(inferErrors.count == 1, "Expected an inference error only for the bare emptyList factory")
+        #expect(errors.count == 4)
+    }
+
+    @Test
+    func associateToRejectsAnUntypedFactoryFromTheWrongDestinationFamily() throws {
+        let ctx = try semaContext(from: """
+        fun invalidDestination() {
+            listOf(1, 2).associateTo(mutableListOf()) { it to it * 3 }
+        }
+        """, expecting: [.error("KSWIFTK-TYPE-0001", containing: "Type constraint could not be satisfied")], includeStdlib: true)
+
+        // Ordinary overload solving reports the impossible map bound once.
+        // The failing trial does not additionally replay the factory's unfixed type argument.
+        #expect(ctx.errorDiagnostics.count == 1)
     }
 
     @Test
@@ -230,7 +242,11 @@ struct DestinationCollectionHOFBoundsTests {
         let boundErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.message.contains("destination has type")
         }
-        #expect(boundErrors.count == 7, "Expected one destination-bound error per invalid call, got: \(boundErrors)")
+        #expect(boundErrors.count == 4, "Expected one destination-bound error per legacy invalid call, got: \(boundErrors)")
+        let ordinaryConstraintErrors = ctx.errorDiagnostics.filter {
+            $0.code == "KSWIFTK-TYPE-0001" && !$0.message.contains("destination has type")
+        }
+        #expect(ordinaryConstraintErrors.count == 3, "Expected both associateByTo calls and the associateWithTo call to fail their declared map bounds")
         #expect(boundErrors.allSatisfy { $0.code == "KSWIFTK-SEMA-0473" || $0.code == "KSWIFTK-TYPE-0001" })
     }
 

@@ -1,3 +1,4 @@
+import kotlin.reflect.full.findAnnotation as lookupFindAnnotationCase
 import kotlin.reflect.KClassifier
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.*
@@ -359,6 +360,29 @@ private fun caseMigratedClassifierCastControls() {
     }
 }
 
+annotation class Tag(val value: String)
+annotation class Absent
+@Tag("native") class Host
+class FindAnnotationPlain
+class Element(override val annotations: List<Annotation>) : KAnnotatedElement
+fun read(k: KClass<*>): Tag? = k.lookupFindAnnotationCase<Tag>()
+fun inferred(k: KClass<*>): Tag? = k.lookupFindAnnotationCase()
+private fun caseFindAnnotationAliasAndAnnotatedElement() {
+    val present: Tag? = Host::class.lookupFindAnnotationCase<Tag>()
+    println(present != null)
+    println(read(Host::class) != null)
+    println(inferred(Host::class) != null)
+    println(Host::class.lookupFindAnnotationCase<Absent>() == null)
+    println(FindAnnotationPlain::class.lookupFindAnnotationCase<Tag>() == null)
+    val element: KAnnotatedElement = Element(listOf(Tag("source")))
+    println(element.lookupFindAnnotationCase<Tag>()?.value)
+    println(element.lookupFindAnnotationCase<Absent>() == null)
+    val empty: KAnnotatedElement = Element(emptyList())
+    println(empty.lookupFindAnnotationCase<Tag>() == null)
+    val native: KAnnotatedElement = Host::class
+    println(native.annotations.size)
+}
+
 fun main() {
     println("[migrated_enclosing_reflection]")
     caseMigratedEnclosingReflection()
@@ -407,4 +431,6 @@ fun main() {
     primitiveValueClassExtension()
     println("[type_of_nothing_kotlin_name]")
     caseTypeOfNothingKotlinName()
+    println("[find_annotation_alias_and_annotated_element]")
+    caseFindAnnotationAliasAndAnnotatedElement()
 }
