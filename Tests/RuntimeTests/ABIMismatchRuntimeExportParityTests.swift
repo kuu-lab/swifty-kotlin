@@ -137,6 +137,23 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testMatchResultDestructuredAccessHasNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_match_result_destructured", "__kk_match_result_destructured_match"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        let compile = try #require(RuntimeABISpec.byName["__kk_regex_create_flat"])
+        #expect(compile.isThrowing)
+        let hasThrownResult = compile.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
+    @Test
     func testCdeclExportsAreDetectedWithEitherAttributeOrder() throws {
         let source = """
         @_cdecl("kk_test_after")
