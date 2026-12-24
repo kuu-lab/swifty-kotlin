@@ -25,6 +25,24 @@ private external fun AtomicInt.__kkAtomicIntStore(value: Int): Unit
 
 @SinceKotlin("1.9")
 public class AtomicInt private constructor() {
+    @KsSymbolName("__kk_atomic_int_load")
+    public external fun load(): Int
+
+    public fun store(value: Int) {
+        __kkAtomicIntStore(value)
+    }
+
+    @KsSymbolName("__kk_atomic_int_exchange")
+    public external fun exchange(new: Int): Int
+
+    public fun get(): Int = load()
+
+    public fun set(value: Int) {
+        store(value)
+    }
+
+    public fun getAndSet(newValue: Int): Int = exchange(newValue)
+
     public fun compareAndExchange(expectedValue: Int, newValue: Int): Int =
         __kkAtomicIntCompareAndExchange(expectedValue, newValue)
 
@@ -36,6 +54,15 @@ public class AtomicInt private constructor() {
 
     public fun getAndIncrement(): Int =
         getAndAdd(1)
+
+    @KsSymbolName("__kk_atomic_int_addAndFetch")
+    public external fun addAndFetch(delta: Int): Int
+
+    @KsSymbolName("__kk_atomic_int_incrementAndFetch")
+    public external fun incrementAndFetch(): Int
+
+    @KsSymbolName("__kk_atomic_int_decrementAndFetch")
+    public external fun decrementAndFetch(): Int
 
     public override fun toString(): String =
         __kkAtomicIntLoad().toString()

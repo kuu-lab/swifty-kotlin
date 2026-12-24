@@ -194,7 +194,8 @@ struct RuntimeBufferedReaderTests {
         #expect(thrown == 0)
         #expect(readerRaw != 0)
 
-        let textRaw = __kk_reader_readText(readerRaw)
+        let textRaw = __kk_reader_readText(readerRaw, &thrown)
+        #expect(thrown == 0)
         #expect(readString(textRaw) == "alpha\nbeta\ngamma")
     }
 
@@ -207,7 +208,8 @@ struct RuntimeBufferedReaderTests {
         #expect(thrown == 0)
 
         #expect(readString(__kk_buffered_reader_readLine(readerRaw)) == "alpha")
-        let textRaw = __kk_reader_readText(readerRaw)
+        let textRaw = __kk_reader_readText(readerRaw, &thrown)
+        #expect(thrown == 0)
         #expect(readString(textRaw) == "beta\ngamma")
     }
 
@@ -219,11 +221,12 @@ struct RuntimeBufferedReaderTests {
         let readerRaw = openBufferedReader(fileURL.path, outThrown: &thrown)
         #expect(thrown == 0)
 
-        let textRaw = __kk_reader_readText(readerRaw)
+        let textRaw = __kk_reader_readText(readerRaw, &thrown)
+        #expect(thrown == 0)
         #expect(readString(textRaw) == "")
     }
 
-    @Test func testReaderReadTextAfterCloseReturnsEmptyString() throws {
+    @Test func testReaderReadTextAfterCloseThrowsIOException() throws {
         let fileURL = try makeTempFile(contents: "alpha\nbeta")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
@@ -232,20 +235,22 @@ struct RuntimeBufferedReaderTests {
         #expect(thrown == 0)
         #expect(__kk_buffered_reader_close(readerRaw) == 0)
 
-        let textRaw = __kk_reader_readText(readerRaw)
-        #expect(readString(textRaw) == "")
+        let textRaw = __kk_reader_readText(readerRaw, &thrown)
+        #expect(textRaw == 0)
+        #expect(runtimeThrowableBox(from: thrown) != nil)
     }
 
     @Test func testReaderReadTextHandlesMultilineUTF8Content() throws {
-        let fileURL = try makeTempFile(contents: "α\nβ\nγ")
+        let fileURL = try makeTempFile(contents: "α😀\nβ\nγ")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
         let readerRaw = openBufferedReader(fileURL.path, outThrown: &thrown)
         #expect(thrown == 0)
 
-        let textRaw = __kk_reader_readText(readerRaw)
-        #expect(readString(textRaw) == "α\nβ\nγ")
+        let textRaw = __kk_reader_readText(readerRaw, &thrown)
+        #expect(thrown == 0)
+        #expect(readString(textRaw) == "α😀\nβ\nγ")
     }
 
     @Test func testBufferedReaderIteratorAfterCloseYieldsNoElements() throws {

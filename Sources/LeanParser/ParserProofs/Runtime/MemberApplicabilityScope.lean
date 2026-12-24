@@ -21,7 +21,7 @@ Selection-plan output is:
 with final = 0, probe = 1, and retry-needed = 2. Admission output is a
 single Boolean word. Malformed input returns `valid = 0`.
 -/
-import ParserProofs.MemberApplicabilityScope
+import SemaProofs.MemberCallCandidatePlans
 
 namespace ParserProofs.Runtime.MemberApplicabilityScope
 

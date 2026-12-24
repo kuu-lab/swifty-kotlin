@@ -51,6 +51,36 @@ struct SequenceAggregateReceiverTypeTests {
     }
 
     @Test
+    func boundedNumericAggregatesRequireDeclaredOverloadsWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        fun nominalSum(values: Sequence<Int>): Int = values.sum()
+        fun nominalAverage(values: Sequence<Int>): Double = values.average()
+        fun <S : Sequence<Int>> sum(values: S): Int = values.sum()
+        fun <S : Sequence<Int>> average(values: S?): Double? = values?.average()
+        fun <S : Sequence<String>> unsupported(values: S): Int = values.sum()
+        fun <C : Collection<Int>> collection(values: C): Double = values.average()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 6)], includeStdlib: false)
+    }
+
+    @Test
+    func boundedNumericCallsUseUserDeclarationsWithoutStdlib() throws {
+        let ctx = try semaContext(from: """
+        package test
+        fun <T> Sequence<T>.sum(): String = "user sum"
+        fun Sequence<String>.average(): String = "user average"
+        fun <S : Sequence<String>> total(values: S): String = values.sum()
+        fun <S : Sequence<String>> mean(values: S?): String? = values?.average()
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let owners = sema.bindings.callBindings.values.compactMap { binding -> [String]? in
+            guard let symbol = sema.symbols.symbol(binding.chosenCallee) else { return nil }
+            return symbol.fqName.map(ctx.interner.resolve)
+        }
+        #expect(owners.contains(["test", "sum"]))
+        #expect(owners.contains(["test", "average"]))
+    }
+
+    @Test
     func intSequenceAggregatesKeepTheirSourceBindings() throws {
         let source = """
         fun intSum(values: Sequence<Int>): Int = values.sum()
@@ -343,5 +373,66 @@ struct SequenceMemberAvailabilityTests {
         let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected user extensions: \(errors)")
+    }
+}
+
+@Suite
+struct SequenceNaturalSortResolutionTests {
+    @Test
+    func sourceSortDeclarationsAndLexicalExtensionsUseNormalResolution() throws {
+        let ctx = try semaContext(from: """
+        fun normal(values: Sequence<Int>): Sequence<Int> = values.sorted()
+        fun descending(values: Sequence<Int>): Sequence<Int> = values.sortedDescending()
+        fun local(): String {
+            fun Sequence<Int>.sorted(): String = "local"
+            return sequenceOf(1, 2).sorted()
+        }
+        fun localDescending(): String {
+            fun Sequence<Int>.sortedDescending(): String = "local"
+            return sequenceOf(1, 2).sortedDescending()
+        }
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        var bundledCalls = 0
+        var userCalls = 0
+        for name in ["sorted", "sortedDescending"] {
+            let ids = memberCallExprIDs(
+                named: name, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+            )
+            #expect(ids.count == 2)
+            for id in ids {
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let callee = binding.chosenCallee
+                #expect(sema.symbols.isSourceBackedSymbol(callee))
+                #expect(!sema.symbols.isSyntheticStubSymbol(callee))
+                let symbol = try #require(sema.symbols.symbol(callee))
+                let candidateFile = sema.symbols.sourceFileID(for: callee) ?? symbol.declSite?.start.file
+                let file = try #require(candidateFile)
+                if ctx.sourceManager.origin(of: file) == .user {
+                    userCalls += 1
+                } else {
+                    bundledCalls += 1
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", name])
+                }
+            }
+        }
+        #expect(bundledCalls == 2)
+        #expect(userCalls == 2)
+    }
+
+    @Test
+    func rejectsNonComparableElementsAndInvalidNaturalSortArguments() throws {
+        let ctx = try semaContext(from: """
+        class NotComparable
+        fun bad(values: Sequence<NotComparable>) = values.sorted()
+        fun badLabel(values: Sequence<Int>) = values.sortedDescending(other = 1)
+        """, expecting: [
+            .anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true),
+            .anySeverity("KSWIFTK-SEMA-0002", atLeast: true),
+        ], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }.count == 1)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 1)
     }
 }

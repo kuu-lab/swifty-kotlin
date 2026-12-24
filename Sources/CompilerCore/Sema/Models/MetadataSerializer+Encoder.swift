@@ -10,6 +10,7 @@ package final class MetadataEncoder {
         interner: StringInterner,
         functionLinkNames: [SymbolID: String],
         inlineFunctionSymbols: Set<SymbolID> = [],
+        callableBodyOrigins: [SymbolID: KotlinCallableBodyOrigin] = [:],
         includeNonPublic: Bool = false,
         requiredNonPublicSymbols: Set<SymbolID> = [],
         includeSynthetic: Bool = true,
@@ -27,6 +28,16 @@ package final class MetadataEncoder {
         let serializationMemberSymbolIDs = Self.serializationMemberSymbolIDs(serializationClasses, functionLinkNames: functionLinkNames)
         let exported = symbols.allSymbols()
             .filter { symbol in
+                // Source-free array reads are compiler intrinsics, not exported
+                // declarations. Their shell members and parameters must not
+                // appear in library or runtime reflection metadata.
+                if symbol.flags.contains(.arrayReadIntrinsic)
+                    || (symbol.kind == .valueParameter
+                        && symbols.parentSymbolIfKnown(for: symbol.id)
+                            .flatMap { symbols.symbol($0)?.flags.contains(.arrayReadIntrinsic) } == true)
+                {
+                    return false
+                }
                 if runtimeReflectionOnly,
                    symbol.flags.contains(.precomputedRuntimeReflection)
                 {
@@ -257,6 +268,7 @@ package final class MetadataEncoder {
                 moduleName: moduleName,
                 interner: interner,
                 functionLinkNames: functionLinkNames,
+                callableBodyOrigin: callableBodyOrigins[symbol.id] ?? .unknown,
                 inlineFunctionSymbols: inlineFunctionSymbols,
                 metadataAnchorOnly: isSyntheticNominalAnchor,
                 runtimeCallbackRawReturnSymbolIDs: runtimeCallbackRawReturnSymbolIDs,
@@ -549,6 +561,7 @@ package final class MetadataEncoder {
         moduleName: String,
         interner: StringInterner,
         functionLinkNames: [SymbolID: String] = [:],
+        callableBodyOrigin: KotlinCallableBodyOrigin = .unknown,
         inlineFunctionSymbols: Set<SymbolID> = [],
         metadataAnchorOnly: Bool = false,
         runtimeCallbackRawReturnSymbolIDs: Set<SymbolID> = [],
@@ -1108,6 +1121,7 @@ package final class MetadataEncoder {
             visibility: symbol.visibility,
             constructorVisibilityInherited: symbol.kind == .constructor
                 && symbol.flags.contains(.constructorVisibilityInherited),
+            callableBodyOrigin: symbol.kind == .function ? callableBodyOrigin : .unknown,
             mangledName: mangled,
             fqName: fqName,
             arity: arity,
@@ -1328,6 +1342,12 @@ package final class MetadataEncoder {
     }
 
     package func serialize(_ records: [MetadataRecord]) -> String {
+        serializedMetadataLines(records).joined(separator: "\n") + "\n"
+    }
+
+    // Keep the legacy line construction shared with compact metadata so the
+    // latter does not need to join and split a second full-sized text buffer.
+    func serializedMetadataLines(_ records: [MetadataRecord]) -> [String] {
         var lines = ["symbols=\(records.count)"]
         for record in records {
             var fields: [String] = [
@@ -1354,6 +1374,9 @@ package final class MetadataEncoder {
                 fields.append("infix=\(record.isInfix ? 1 : 0)")
                 if record.isOverride {
                     fields.append("override=1")
+                }
+                if record.kind == .function, record.callableBodyOrigin != .unknown {
+                    fields.append("callableBodyOrigin=\(record.callableBodyOrigin.rawValue)")
                 }
                 if record.kind == .constructor, record.constructorVisibilityInherited {
                     fields.append("constructorVisibilityInherited=1")
@@ -1571,7 +1594,7 @@ package final class MetadataEncoder {
             }
             lines.append(fields.joined(separator: " "))
         }
-        return lines.joined(separator: "\n") + "\n"
+        return lines
     }
 
     package func serializeIndexed(_ records: [MetadataRecord]) -> String {
@@ -1626,6 +1649,11 @@ package final class MetadataEncoder {
             fields.append("operator=\(record.isOperator ? 1 : 0)")
             fields.append("infix=\(record.isInfix ? 1 : 0)")
             if record.isOverride { fields.append("override=1") }
+            // The evidence is consumed with the callable signature; old
+            // compact readers may ignore this keyed body field.
+            if record.kind == .function, record.callableBodyOrigin != .unknown {
+                fields.append("callableBodyOrigin=\(record.callableBodyOrigin.rawValue)")
+            }
             if record.kind == .constructor, record.constructorVisibilityInherited {
                 fields.append("constructorVisibilityInherited=1")
             }

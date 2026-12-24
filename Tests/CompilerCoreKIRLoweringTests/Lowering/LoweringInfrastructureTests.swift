@@ -69,7 +69,7 @@ struct LoweringInstructionLocationParityTests {
 // `LoweringPhase` takes a `KIRModule.scanFeatures()` snapshot before the pass
 // pipeline and several passes gate `shouldRun` on it. A pass that ran may have
 // synthesized instructions the snapshot never saw, so the driver must
-// invalidate the snapshot after each executed pass. Without that,
+// invalidate the snapshot whenever a pass changes feature-scan inputs. Without that,
 // `IntegerNarrowingPass` skipped modules whose only Int arithmetic was the
 // `hashCode` synthesized by `DataEnumSealedSynthesisPass`, and
 // `P(Int.MAX_VALUE, Int.MAX_VALUE).hashCode()` overflowed in 64 bits instead of
@@ -105,6 +105,40 @@ struct LoweringFeatureRescanTests {
             Comment(rawValue: "IntegerNarrowingPass must narrow the synthesized hashCode arithmetic "
                 + "even though the pre-pipeline feature scan saw no arithmetic")
         )
+    }
+
+    @Test
+    func testFeatureScanInputRevisionTracksOnlyRelevantArenaChanges() {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        _ = makeModule(body: [.returnUnit], interner: interner, arena: arena)
+        let initial = arena.featureScanInputsRevision
+
+        _ = arena.appendExpr(.unit, type: TypeSystem().unitType)
+        arena.transformFunctions { $0 }
+        #expect(arena.featureScanInputsRevision == initial)
+
+        let callee = interner.intern(LoweringTestRuntime.intrinsic("op_add"))
+        arena.transformFunctions { fn in
+            var updated = fn
+            updated.replaceBody(
+                [.call(callee: callee, arguments: [], result: nil, canThrow: false), .returnUnit],
+                locations: [nil, nil]
+            )
+            return updated
+        }
+        let afterBodyChange = arena.featureScanInputsRevision
+        #expect(afterBodyChange != initial)
+
+        arena.transformFunctions { $0 }
+        #expect(arena.featureScanInputsRevision == afterBodyChange)
+
+        guard case let .function(function)? = arena.declarations.last else {
+            Issue.record("Expected a function declaration")
+            return
+        }
+        _ = arena.appendDecl(.function(function))
+        #expect(arena.featureScanInputsRevision != afterBodyChange)
     }
 
     @Test

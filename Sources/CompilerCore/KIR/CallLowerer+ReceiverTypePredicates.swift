@@ -35,13 +35,6 @@ extension CallLowerer {
         return symbolName == "Iterable" || symbolName == "Collection"
     }
 
-    func toMutableListRuntimeCalleeForSequenceOrIterableFallback(
-        useIterableFallback: Bool,
-        interner: StringInterner
-    ) -> InternedString {
-        interner.intern(useIterableFallback ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
-    }
-
     func isConcreteListLikeType(
         _ receiverType: TypeID,
         sema: SemaModule,
