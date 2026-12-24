@@ -14,6 +14,7 @@
     "kotlin/OptIn.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
     "kotlin/collections/MapCount/Maps.kt",
+    "kotlin/collections/MapFirstNotNull/Maps.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/Unit.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
@@ -1203,6 +1204,13 @@
     {
       "path": "kotlin/collections/MapCount/Maps.kt",
       "virtualPath": "<kswiftk-jvm>/map-count.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/MapFirstNotNull/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-first-not-null.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
       "commonSource": true
