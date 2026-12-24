@@ -903,6 +903,7 @@ extension CallLowerer {
             finalArgIDs = appendClosureArgumentsIfNeeded(
                 finalArgIDs,
                 originalArgs: args,
+                callBinding: callBinding,
                 chosenCallee: chosen,
                 sema: sema,
                 arena: arena,

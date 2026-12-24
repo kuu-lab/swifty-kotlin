@@ -1113,6 +1113,16 @@ private fun caseFlowFlatMapOperators() = runBlocking {
     println(flowOf(1, 2).flatMapLatest { flowOf(it * 5) }.toList())
 }
 
+@OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+private fun coroutineStartIsLazy(start: CoroutineStart): Boolean = start.isLazy
+
+private fun caseCoroutineStartIsLazy() {
+    println(coroutineStartIsLazy(CoroutineStart.DEFAULT))
+    println(coroutineStartIsLazy(CoroutineStart.LAZY))
+    println(coroutineStartIsLazy(CoroutineStart.ATOMIC))
+    println(coroutineStartIsLazy(CoroutineStart.UNDISPATCHED))
+}
+
 private fun caseCoroutineStartDefault() = runBlocking {
     val job = launch(start = CoroutineStart.DEFAULT) { println("default body") }
     println("after launch")
@@ -2154,6 +2164,8 @@ fun main() {
     caseCoroutineContextOverrideDispatch()
     println("[coroutine_start_default]")
     caseCoroutineStartDefault()
+    println("[coroutine_start_is_lazy]")
+    caseCoroutineStartIsLazy()
     caseSuspendUnitAfterResume()
     caseCompletionHandler()
     println("[suspend_lambda_defaulted_suspend_functions]")

@@ -37,7 +37,6 @@ extension CallLowerer {
             case interner.intern("sorted"): interner.intern("kk_sequence_sorted")
             case interner.intern("sortedDescending"): interner.intern("kk_sequence_sortedDescending")
             case interner.intern("filterNotNull"): interner.intern("kk_sequence_filterNotNull")
-            case interner.intern("withIndex"): interner.intern("kk_sequence_withIndex")
             case interner.intern("toHashSet"): interner.intern("kk_sequence_toHashSet")
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")
@@ -54,20 +53,13 @@ extension CallLowerer {
             case interner.intern("contains"): interner.intern("kk_sequence_contains")
             case interner.intern("indexOfLast"): interner.intern("kk_sequence_indexOfLast")
             case interner.intern("indexOfFirst"): interner.intern("kk_sequence_indexOfFirst")
-            case interner.intern("firstNotNullOfOrNull"): interner.intern("kk_sequence_firstNotNullOfOrNull")
-            case interner.intern("firstNotNullOf"): interner.intern("kk_sequence_firstNotNullOf")
             case interner.intern("indexOf"): interner.intern("kk_sequence_indexOf")
             case interner.intern("lastIndexOf"): interner.intern("kk_sequence_lastIndexOf")
-            case interner.intern("map"): interner.intern("kk_sequence_map")
             case interner.intern("filter"): interner.intern("kk_sequence_filter")
             case interner.intern("flatMap"): interner.intern("kk_sequence_flatMap")
             case interner.intern("flatMapIndexed"): interner.intern("kk_sequence_flatMapIndexed")
             case interner.intern("sortedBy"): interner.intern("kk_sequence_sortedBy")
             case interner.intern("sortedByDescending"): interner.intern("kk_sequence_sortedByDescending")
-            case interner.intern("mapNotNull"): interner.intern("kk_sequence_mapNotNull")
-            case interner.intern("mapIndexedNotNull"): interner.intern("kk_sequence_mapIndexedNotNull")
-            case interner.intern("mapIndexed"): interner.intern("kk_sequence_mapIndexed")
-            case interner.intern("filterIndexed"): interner.intern("kk_sequence_filterIndexed")
             case interner.intern("elementAtOrNull"): interner.intern("kk_sequence_elementAtOrNull")
             case interner.intern("plusElement"): interner.intern("kk_sequence_plus_element")
             case interner.intern("minus"), interner.intern("minusElement"): interner.intern("kk_sequence_minus")
@@ -88,6 +80,13 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
+        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        if isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner),
+           memberName == interner.intern("flatMap") || memberName == interner.intern("flatMapIndexed") {
+            // No unresolved static Sequence fallback; preserve the selected declaration.
+            // Iterable compatibility is intentionally unchanged.
+            return nil
+        }
         func useIterableFallback(_ nonNullType: TypeID) -> Bool {
             (sema.bindings.isCollectionExpr(receiverExpr)
                 || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
@@ -714,10 +713,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_none")
             case interner.intern("filterNot"):
                 return interner.intern("kk_sequence_filterNot")
-            case interner.intern("onEach"):
-                return interner.intern("kk_sequence_onEach")
-            case interner.intern("onEachIndexed"):
-                return interner.intern("kk_sequence_onEachIndexed")
             case interner.intern("plus"):
                 return interner.intern("kk_sequence_plus_element")
             case firstName:

@@ -10,8 +10,23 @@ struct AtomicBooleanOrdinaryLookupTests {
     func javaBooleanNativeCompatibilityUsesOrdinarySourceWhenAvailable(hasBundledSource: Bool) throws {
         let path = "java-atomic-boolean-native.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let additionalSource = hasBundledSource ? """
+            import java.util.concurrent.atomic.compareAndSet as aliasCompare
+            import java.util.concurrent.atomic.weakCompareAndSet as aliasWeak
+            import java.util.concurrent.atomic.lazySet as aliasLazy
+            fun sourceOnly(a: AtomicBoolean): Boolean {
+                a.compareAndSet(expectedValue = true, newValue = false)
+                a.weakCompareAndSet(expect = false, update = true)
+                a.lazySet(newValue = false)
+                a.aliasCompare(true, false)
+                a.aliasWeak(false, true)
+                a.aliasLazy(false)
+                return a.get()
+            }
+            """ : ""
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
             import java.util.concurrent.atomic.AtomicBoolean
+            \(additionalSource)
             fun probe(): Boolean {
                 val a = AtomicBoolean(size = false)
                 a.value = true
@@ -27,10 +42,10 @@ struct AtomicBooleanOrdinaryLookupTests {
             let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
                 path.deletingLastPathComponent()
             }
-            let source = try Data(contentsOf: root.appendingPathComponent(
-                "Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/AtomicBoolean.kt"
-            ))
-            _ = ctx.sourceManager.addFile(path: "java-atomic-boolean-native-bundled.kt", contents: source, origin: .bundledStdlib)
+            for relative in ["AtomicBoolean.kt", "Atomics.kt"] {
+                let file = root.appendingPathComponent("Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/" + relative)
+                _ = ctx.sourceManager.addFile(path: "bundled/" + relative, contents: try Data(contentsOf: file), origin: .bundledStdlib)
+            }
         }
         try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -51,6 +66,41 @@ struct AtomicBooleanOrdinaryLookupTests {
                 #expect(sema.symbols.symbol(member)?.flags.contains(.mutable) == true)
             }
         }
+        let ast = try #require(ctx.ast)
+        let package = Array(fqName.dropLast())
+        let bool = sema.types.booleanType
+        for (name, alias, labels, result) in [
+            ("compareAndSet", "aliasCompare", ["expectedValue", "newValue"], bool),
+            ("weakCompareAndSet", "aliasWeak", ["expect", "update"], bool),
+            ("lazySet", "aliasLazy", ["newValue"], sema.types.unitType),
+        ] {
+            let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)])
+                .filter { sema.symbols.symbol($0)?.kind == .function }
+            if !hasBundledSource {
+                #expect(members.isEmpty)
+                continue
+            }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(!sema.symbols.isSyntheticStubSymbol(member))
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.parameterTypes == Array(repeating: bool, count: labels.count))
+            #expect(signature.returnType == result)
+            #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let call = try #require(calls.count == 1 ? calls.first : nil)
+            #expect(sema.bindings.callBinding(for: call)?.chosenCallee == member)
+            let aliases = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let aliasCall = try #require(aliases.count == 1 ? aliases.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+            #expect(chosen != member)
+            #expect(sema.symbols.symbol(chosen)?.fqName == package + [ctx.interner.intern(name)])
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+        }
+
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)

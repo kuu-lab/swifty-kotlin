@@ -421,8 +421,6 @@ public fun <T> Iterable<T>.toSet(): Set<T> {
     return result as Set<T>
 }
 
-public fun <T> Collection<T>.isNotEmpty(): Boolean = !isEmpty()
-
 public fun <T> Iterable<T>.first(): T {
     for (element in this) return element
     throw NoSuchElementException("Collection is empty.")
