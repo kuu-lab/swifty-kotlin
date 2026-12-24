@@ -3672,6 +3672,13 @@ private fun caseEdgeKotlinTextToMutableListEdgeCases() {
     println(b)
 }
 
+private class ToCollectionCharWindow : CharSequence {
+    override val length: Int get() = 2
+    override fun get(index: Int): Char = "qr"[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        "qr".substring(startIndex, endIndex)
+}
+
 private fun caseEdgeKotlinTextToCollectionEdgeCases() {
     val list = mutableListOf<Char>('x')
     val returnedList: MutableList<Char> = "ab".toCollection(list)
@@ -3687,6 +3694,15 @@ private fun caseEdgeKotlinTextToCollectionEdgeCases() {
 
     val empty = mutableListOf<Char>('q')
     println("".toCollection(empty))
+
+    val custom: CharSequence = ToCollectionCharWindow()
+    val destination = mutableListOf<Any>()
+    val returned = custom.toCollection(destination)
+    val inferred = custom.toCollection(mutableListOf())
+    val first: Char = inferred[0]
+    println(returned === destination)
+    println(returned)
+    println(first)
 }
 
 private fun caseEdgeKotlinTextToSortedSetEdgeCases() {
@@ -4063,7 +4079,140 @@ private fun caseCharSequenceComparatorMinimum() {
     println(selectedLocalMin(source, narrow))
 }
 
+private fun caseBitCountFunctionsExecuteThroughBundledKotlin() {
+    println(255.countOneBits())
+    println((-1).countOneBits())
+    println(Int.MIN_VALUE.countLeadingZeroBits())
+    println(1.countLeadingZeroBits())
+    println(0.countTrailingZeroBits())
+    println(1024.countTrailingZeroBits())
+    println(255L.countOneBits())
+    println(Long.MAX_VALUE.countOneBits())
+    println(255L.countLeadingZeroBits())
+    println(0L.countLeadingZeroBits())
+    println(0L.countTrailingZeroBits())
+    println(1024L.countTrailingZeroBits())
+}
+
+private fun printBundledIntOneBitOperations(value: Int) {
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledLongOneBitOperations(value: Long) {
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun caseOneBitFunctionsExecuteThroughBundledKotlin() {
+    printBundledIntOneBitOperations(0)
+    printBundledIntOneBitOperations(-1)
+    printBundledIntOneBitOperations(Int.MAX_VALUE)
+    printBundledIntOneBitOperations(Int.MIN_VALUE)
+    printBundledIntOneBitOperations(0x12345678)
+    printBundledLongOneBitOperations(0L)
+    printBundledLongOneBitOperations(-1L)
+    printBundledLongOneBitOperations(Long.MAX_VALUE)
+    printBundledLongOneBitOperations(Long.MIN_VALUE)
+    printBundledLongOneBitOperations(0x12345678L)
+}
+
+private fun printBundledByteBits(value: Byte) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledShortBits(value: Short) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledUByteBits(value: UByte) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledUShortBits(value: UShort) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledUIntBits(value: UInt) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun printBundledULongBits(value: ULong) {
+    println(value.countOneBits())
+    println(value.countLeadingZeroBits())
+    println(value.countTrailingZeroBits())
+    println(value.takeHighestOneBit())
+    println(value.takeLowestOneBit())
+}
+
+private fun caseSmallAndUnsignedBitFunctionsExecuteThroughBundledKotlin() {
+    printBundledByteBits(0.toByte())
+    printBundledByteBits(1.toByte())
+    printBundledByteBits((-1).toByte())
+    printBundledByteBits(64.toByte())
+    printBundledShortBits(0.toShort())
+    printBundledShortBits((-1).toShort())
+    printBundledShortBits(0x1234.toShort())
+    printBundledUByteBits(0u.toUByte())
+    printBundledUByteBits(255u.toUByte())
+    printBundledUByteBits(64u.toUByte())
+    printBundledUShortBits(0u.toUShort())
+    printBundledUShortBits(0xFFFFu.toUShort())
+    printBundledUShortBits(0x1234u.toUShort())
+    printBundledUIntBits(0u)
+    printBundledUIntBits(0xFFFFFFFFu)
+    printBundledUIntBits(0x12345678u)
+    printBundledULongBits(0uL)
+    printBundledULongBits(0xFFFFFFFFFFFFFFFFuL)
+    printBundledULongBits(0x123456789ABCDEFuL)
+}
+
+private fun caseRotateExecutesThroughBundledKotlin() {
+    println(1.rotateLeft(1))
+    println(1.rotateLeft(31))
+    println(1.rotateLeft(32))
+    println(1.rotateLeft(-1))
+    println((-1).rotateLeft(5))
+    println(Int.MIN_VALUE.rotateLeft(1))
+    println(1.rotateRight(1))
+    println(1.rotateRight(32))
+    println(0x12345678.rotateRight(8))
+    println(1L.rotateLeft(63))
+    println(1L.rotateLeft(64))
+    println(1L.rotateRight(1))
+    println(Long.MIN_VALUE.rotateRight(1))
+    println(0x0F0F0F0F.rotateLeft(4).rotateRight(4))
+}
+
 fun main() {
+    println("[bundled_bit_count]")
+    caseBitCountFunctionsExecuteThroughBundledKotlin()
+    println("[bundled_take_one_bit]")
+    caseOneBitFunctionsExecuteThroughBundledKotlin()
+    println("[bundled_small_unsigned_bits]")
+    caseSmallAndUnsignedBitFunctionsExecuteThroughBundledKotlin()
+    println("[bundled_rotate]")
+    caseRotateExecutesThroughBundledKotlin()
     println("[char_code_property_and_same_named_extension]")
     caseCharCodePropertyAndSameNamedExtension()
     println("[char_iso_control_boundaries]")
