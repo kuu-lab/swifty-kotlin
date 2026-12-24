@@ -489,8 +489,8 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
-      "path": "kotlin/text/StringsCountSlices.kt",
-      "virtualPath": "<kswiftk-jvm>/string-count-slices.kt",
+      "path": "kotlin/text/StringsSlices.kt",
+      "virtualPath": "<kswiftk-jvm>/string-slices.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -753,6 +753,12 @@
       "path": "declarations/RestrictsSuspension.kt",
       "virtualPath": "<kswiftk-jvm>/m21-restriction.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceSelectorExtrema.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-selector-extrema-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "declarations/SequenceBuilder.kt",
@@ -1271,6 +1277,12 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/sequences/SequenceNaturalSorting.kt",
+      "virtualPath": "<kswiftk-jvm>/jvm-sequence-natural-sorting.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/SequenceElementOperators.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-element-operators.kt",
       "excludeFromStdlibBuild": true,
@@ -1307,6 +1319,12 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
       "commonSource": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceConcatJoin.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-concat-join.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "declarations/SequenceNullability.kt",

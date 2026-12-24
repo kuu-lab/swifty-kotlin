@@ -14,6 +14,7 @@ value class Result<out T>(val value: Any?) {
     fun exceptionOrNull(): Throwable? = if (value is Failure) value.exception else null
     inline fun <R> map(transform: (T) -> R): Result<R> =
         if (isSuccess) Result.success(transform(getOrThrow())) else this as Result<R>
+    @Deprecated("Binary compatibility bridge; use kotlin.mapCatching", level = DeprecationLevel.HIDDEN)
     inline fun <R> mapCatching(transform: (T) -> R): Result<R> =
         if (isSuccess) runCatching { transform(getOrThrow()) } else this as Result<R>
     inline fun <R> fold(onSuccess: (T) -> R, onFailure: (Throwable) -> R): R {
