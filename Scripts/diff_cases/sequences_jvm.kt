@@ -172,6 +172,18 @@ private fun case_sequence_forEach_flatMap() {
     println(result)
 }
 
+private fun case_sequence_contains() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf("a","b","c").onEach { trace.add(it) }
+    println("b" in input)
+    println(trace)
+    trace.clear()
+    println(input.contains(element = "absent"))
+    println(trace)
+    println(null in sequenceOf<String?>("present", null))
+    println("no" in emptySequence<String>())
+}
+
 private fun case_sequence_generator_unbounded() {
     for (size in listOf(99999, 100000, 100001, 150000)) {
         println(generateSequence(0) { it + 1 }.take(size).last())
@@ -658,6 +670,20 @@ private fun case_sequence_views_laziness_and_once() {
     println(rejectSecond(shortOnce))
 }
 
+private fun case_sequence_materialization() {
+    val source: Sequence<String?> = sequenceOf("b", null, "a", "b")
+    val list = source.toMutableList()
+    val set = source.toMutableSet()
+    list.add("z")
+    set.add("x")
+    println(list)
+    println(set)
+    println(source.toList())
+    println(source.toSet())
+    println(emptySequence<String>().toList())
+    println(sequenceOf(null).toSet())
+}
+
 private fun <T> Sequence<T>.identityThroughReceiver(): Sequence<T> = asSequence()
 private fun case_sequence_identity_view() {
     val source = sequenceOf<Int?>(1, null, 3)
@@ -679,6 +705,8 @@ private fun case_sequence_identity_view() {
 fun main() {
     println("[sequence_identity_view]")
     case_sequence_identity_view()
+    println("[sequence_materialization]")
+    case_sequence_materialization()
     println("[sequence_views_laziness_and_once]")
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
@@ -699,6 +727,8 @@ fun main() {
     case_sequence_factories_source_backed()
     println("[sequence_forEach_flatMap]")
     case_sequence_forEach_flatMap()
+    println("[sequence_contains]")
+    case_sequence_contains()
     println("[sequence_generator_unbounded]")
     case_sequence_generator_unbounded()
     println("[sequence_join_to_string]")
