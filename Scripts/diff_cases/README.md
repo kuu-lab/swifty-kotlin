@@ -1,6 +1,6 @@
 # kotlinc E2E suites
 
-Prefer the 24 existing shared domain suites for new and migrated cases. Keep interacting behavior together
+Prefer existing shared domain suites for new and migrated cases. Keep interacting behavior together
 in `fun caseXxx()` functions and call them from `main()`. Single-result cases
 print one `[case_name] <result>` line. Retained multi-observation bug cases
 print `[case_name]` before their output. `kotlinc` is the reference: the runner
@@ -39,6 +39,10 @@ header `// XFAIL: reason` allows only a successful-run stdout mismatch; matching
 output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
+
+`collection_construction.kt` groups Native collection factories, capacity, copy constructors,
+and builder/freeze behavior. Keep transformations and ordinary collection usage in
+`collections.kt` rather than creating per-regression files.
 
 Every strict JVM parity profile requires exactly one nonempty
 `// DIFF_JVM_RUNTIME_PARITY: <mode>` marker in the first eight lines, and
