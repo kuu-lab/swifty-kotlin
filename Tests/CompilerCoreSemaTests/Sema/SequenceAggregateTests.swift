@@ -7,6 +7,33 @@ import Testing
 /// overload for a receiver with a different element type.
 @Suite
 struct SequenceAggregateReceiverTypeTests {
+    @Test
+    func unrelatedSequenceNameDoesNotEnableTerminalFallback() throws {
+        _ = try semaContext(from: """
+        package shadows
+        class Sequence<T>(val item: T)
+        fun invalid(s: Sequence<Int>): Int = s.first()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "first")], includeStdlib: false)
+    }
+
+    @Test
+    func unrelatedSequenceNameUsesDeclaredMemberAndCanonicalSequenceStillResolves() throws {
+        let ctx = try semaContext(from: """
+        package shadows
+        class Sequence<T>(val item: T) {
+            fun first(): String = "own"
+        }
+        fun probe(s: Sequence<Int>): String = s.first()
+        fun genuine(s: kotlin.sequences.Sequence<Int>): Int = s.first()
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let own = ["shadows", "Sequence", "first"].map(ctx.interner.intern)
+        #expect(sema.bindings.callBindings.values.contains {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == own
+        })
+    }
+
 
     @Test
     func sequenceFirstPredicateInfersIntFromDeclaredOverload() throws {
