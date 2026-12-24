@@ -1615,6 +1615,12 @@ enum DiagnosticRegistry {
             summary: "Import refers to a stdlib package excluded from the minimal profile."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-LIB-0037",
+            pass: "LIB",
+            defaultSeverity: .error,
+            summary: "Unsupported inline KIR artifact format."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-LIB-0032",
             pass: "LIB",
             defaultSeverity: .error,
