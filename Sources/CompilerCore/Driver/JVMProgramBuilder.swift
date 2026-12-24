@@ -880,7 +880,12 @@ final class JVMFunctionBuilder {
             evaluatedOperands[rhs] = container; evaluatedOperands[lhs] = element
             defer { evaluatedOperands = saved }
             let args = [CallArgument(expr: lhs)]
-            let call = try inlineCall(args, receiver: rhs, id: id) ?? sourceCall(args, receiver: rhs, id: id) ?? textLibraryCall(args, receiver: rhs, id: id) ?? intrinsicMember(rhs, name: context.interner.intern("contains"), args: args, id: id)
+            let call: JVMIntrinsicResult?
+            if unsignedArrayCollectionOverride(rhs, id: id) {
+                call = try intrinsicMember(rhs, name: context.interner.intern("contains"), args: args, id: id)
+            } else {
+                call = try inlineCall(args, receiver: rhs, id: id) ?? sourceCall(args, receiver: rhs, id: id) ?? textLibraryCall(args, receiver: rhs, id: id) ?? intrinsicMember(rhs, name: context.interner.intern("contains"), args: args, id: id)
+            }
             guard let result = call?.value else { throw fail("Unsupported JVM membership receiver.", id) }
             if case .notInExpr = expr { let negated = try value(.boolean); instructions.append(.unary(.not, result, negated)); return negated }
             return result
@@ -1196,7 +1201,21 @@ final class JVMFunctionBuilder {
                   context.sourceManager.path(of: site.start.file) == JVMPreparationPhase.consolePath else { throw fail("JVM M6 can call only source functions and print/println.", id) }
             let name = context.interner.resolve(symbol.name)
             guard ["print", "println"].contains(name), args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
-            let argument = try args.first.map { try requireValue($0.expr) }
+            let argument = try args.first.map { arg in
+                let raw = try requireValue(arg.expr)
+                // The blank-classpath JVM route uses the physical long carrier
+                // for non-null Duration, but Kotlin's console API prints the
+                // logical value. Reuse the existing value-class boxing route;
+                // ordinary Long and already boxed nullable values are unchanged.
+                if program.usesLegacyDurationLongMapping(), raw.type == .long,
+                   let semantic = program.sema.bindings.exprType(for: arg.expr),
+                   case let .classType(duration) = program.sema.types.kind(of: program.specialized(semantic)),
+                   program.sema.symbols.symbol(duration.classSymbol)?.fqName
+                       == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
+                    return try convert(raw, to: .reference("kotlin/time/Duration", nullable: false))
+                }
+                return raw
+            }
             instructions.append(.print(argument, newline: name == "println")); return nil
         case let .memberAssign(receiver, _, rhs, _):
             guard let property = propertyBinding(id) else { throw fail("Missing JVM property assignment binding.", id) }

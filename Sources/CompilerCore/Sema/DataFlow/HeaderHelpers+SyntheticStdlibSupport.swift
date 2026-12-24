@@ -171,7 +171,7 @@ extension DataFlowSemaPhase {
         )
     }
 
-    func registerSyntheticIntegralInverseOperators(
+    func registerSyntheticIntegralBitwiseOperators(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -182,25 +182,62 @@ extension DataFlowSemaPhase {
             ("UInt", types.uintType), ("ULong", types.ulongType),
             ("UByte", types.ubyteType), ("UShort", types.ushortType),
         ]
+        let operations: [(String, String, Bool)] = [
+            ("inv", "kk_op_inv", false),
+            ("and", "kk_bitwise_and", true),
+            ("or", "kk_bitwise_or", true),
+            ("xor", "kk_bitwise_xor", true),
+        ]
         for (name, type) in owners {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
-            registerSyntheticFunctionStubs(
-                [SyntheticFunctionStubSpec(
-                    name: "inv",
-                    externalLinkName: "kk_op_inv",
-                    receiverType: .typeID(type),
-                    parameters: [],
-                    returnType: .typeID(type),
-                    flags: [.synthetic, .compilerDefinedMember]
-                )],
-                context: SyntheticStubRegistrationContext(
+            for (operation, link, takesOperand) in operations {
+                registerSyntheticFunctionStub(
+                    named: operation,
                     ownerFQName: kotlinPkg + [interner.intern(name)],
-                    parentSymbol: owner
-                ),
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
+                    parentSymbol: owner,
+                    receiverType: type,
+                    parameters: takesOperand ? [(name: "other", type: type, hasDefault: false, isVararg: false)] : [],
+                    returnType: type,
+                    externalLinkName: link,
+                    flags: takesOperand ? [.synthetic, .infixFunction, .compilerDefinedMember] : [.synthetic, .compilerDefinedMember],
+                    matchReturnType: true,
+                    types: types,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+        }
+    }
+
+    func registerSyntheticIntegralShifts(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let shifts = [("shl", "kk_op_shl"), ("shr", "kk_op_shr")]
+        for (name, type, isSigned) in [
+            ("Int", types.intType, true), ("Long", types.longType, true),
+            ("UInt", types.uintType, false), ("ULong", types.ulongType, false),
+        ] {
+            let memberShifts = isSigned ? shifts + [("ushr", "kk_op_ushr")] : shifts
+            let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
+            for (shift, link) in memberShifts {
+                registerSyntheticFunctionStub(
+                    named: shift,
+                    ownerFQName: kotlinPkg + [interner.intern(name)],
+                    parentSymbol: owner,
+                    receiverType: type,
+                    parameters: [(name: "bitCount", type: types.intType, hasDefault: false, isVararg: false)],
+                    returnType: type,
+                    externalLinkName: link,
+                    flags: [.synthetic, .infixFunction, .compilerDefinedMember],
+                    matchReturnType: true,
+                    types: types,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
         }
     }
 
@@ -689,43 +726,9 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
-        registerSyntheticNativeUnhandledExceptionHookStubs(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
         registerSyntheticNativeByteArrayAccessorStubs(
             symbols: symbols,
             types: types,
-            interner: interner
-        )
-    }
-}
-
-extension DataFlowSemaPhase {
-    func registerNativeThreadLocalAnnotationConstructor(
-        packageFQName: [InternedString],
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        guard let annotationSymbol = symbols.lookup(
-            fqName: packageFQName + [interner.intern("ThreadLocal")]
-        ) else {
-            return
-        }
-
-        let annotationType = types.make(.classType(ClassType(
-            classSymbol: annotationSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        registerNativeConcurrentConstructor(
-            ownerSymbol: annotationSymbol,
-            ownerType: annotationType,
-            parameters: [],
-            defaultValues: [],
-            symbols: symbols,
             interner: interner
         )
     }
