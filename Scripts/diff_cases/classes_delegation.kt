@@ -1521,6 +1521,69 @@ class VirtualFixture1Cat : VirtualFixture1Animal() {
     override fun speak(): String = "cat"
 }
 fun VirtualFixture1callSpeak(animal: VirtualFixture1Animal): String = animal.speak()
+// KUU-1966: a nested singleton's String override must satisfy the erased T-return ABI.
+abstract class NestedGenericReturnBase<T : Any> {
+    abstract fun conv(s: String): T
+    abstract fun name(): String
+    abstract fun num(): Int
+}
+class NestedGenericReturnHolder { object S : NestedGenericReturnBase<String>() {
+    override fun conv(s: String) = s
+    override fun name() = "objname"
+    override fun num() = 7
+} }
+fun caseNestedGenericReturnDispatch() {
+    val b: NestedGenericReturnBase<String> = NestedGenericReturnHolder.S
+    println("conv=${b.conv("hi")}")
+    println("name=${b.name()}")
+    println("num=${b.num()}")
+}
+
+
+// KUU-947: block-bodied interface methods must be executable defaults.
+interface BlockBodyInterface {
+    fun f(): Int { return 1 }
+}
+
+class BlockBodyDefault : BlockBodyInterface
+
+class BlockBodyOverride : BlockBodyInterface {
+    override fun f(): Int = 7
+}
+
+interface BlockBodyChild : BlockBodyInterface {
+    override fun f(): Int { return 3 }
+}
+
+open class BlockBodyBase : BlockBodyChild
+class BlockBodyDerived : BlockBodyBase()
+
+fun blockBodyInvoke(value: BlockBodyInterface): Int = value.f()
+
+interface BlockBodyOperations {
+    fun read(): Int
+    fun compute(value: Int): Int { return read() + value }
+    fun label(name: String): String { return "$name:${compute(1)}" }
+}
+
+class BlockBodyImplementation : BlockBodyOperations {
+    override fun read(): Int = 40
+}
+
+fun caseInterfaceBlockBodyDispatch() {
+    println(BlockBodyDefault().f())
+    println(blockBodyInvoke(BlockBodyDefault()))
+    println(blockBodyInvoke(BlockBodyOverride()))
+    println(BlockBodyDerived().f())
+    println(blockBodyInvoke(BlockBodyDerived()))
+    println(blockBodyInvoke(object : BlockBodyInterface {}))
+
+    val operations: BlockBodyOperations = BlockBodyImplementation()
+    println(operations.compute(2))
+    println(operations.label("total"))
+    println(BlockBodyImplementation().compute(3))
+}
+
 private fun casePortableOpenClassVirtualDispatchRuntime() {
     println(VirtualFixture1callSpeak(VirtualFixture1Dog()))
     println(VirtualFixture1callSpeak(VirtualFixture1Cat()))
@@ -2522,6 +2585,10 @@ fun main() {
     caseLinkedHashMapPropertiesPreserveInsertionOrder()
     println("[portable_open_class_virtual_dispatch]")
     casePortableOpenClassVirtualDispatchRuntime()
+    println("[nested_generic_return_dispatch]")
+    caseNestedGenericReturnDispatch()
+    println("[interface_block_body_dispatch]")
+    caseInterfaceBlockBodyDispatch()
     println("[portable_open_class_to_string_vtable_abi]")
     casePortableOpenClassToStringVtableABI()
     println("[portable_inherited_interface_itable_dispatch]")
