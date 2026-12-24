@@ -547,11 +547,73 @@ private fun caseStaticPrimitiveCompare() {
     }
 }
 
+private fun narrowByteOperand(marker: Int, value: Byte): Byte { println(marker); return value }
+private fun narrowShortOperand(marker: Int, value: Short): Short { println(marker); return value }
+private fun narrowUByteOperand(marker: Int, value: UByte): UByte { println(marker); return value }
+private fun narrowUShortOperand(marker: Int, value: UShort): UShort { println(marker); return value }
+
+private fun narrowByteRow(a: Byte) {
+    println(a.compareTo(Byte.MIN_VALUE))
+    println(a.compareTo((-1).toByte()))
+    println(a.compareTo(0.toByte()))
+    println(a.compareTo(1.toByte()))
+    println(a.compareTo(Byte.MAX_VALUE))
+}
+private fun narrowShortRow(a: Short) {
+    println(a.compareTo(Short.MIN_VALUE))
+    println(a.compareTo((-1).toShort()))
+    println(a.compareTo(0.toShort()))
+    println(a.compareTo(1.toShort()))
+    println(a.compareTo(Short.MAX_VALUE))
+}
+private fun narrowUByteRow(a: UByte) {
+    println(a.compareTo(UByte.MIN_VALUE))
+    println(a.compareTo(1u.toUByte()))
+    println(a.compareTo(127u.toUByte()))
+    println(a.compareTo(128u.toUByte()))
+    println(a.compareTo(UByte.MAX_VALUE))
+}
+private fun narrowUShortRow(a: UShort) {
+    println(a.compareTo(UShort.MIN_VALUE))
+    println(a.compareTo(1u.toUShort()))
+    println(a.compareTo(32767u.toUShort()))
+    println(a.compareTo(32768u.toUShort()))
+    println(a.compareTo(UShort.MAX_VALUE))
+}
+private fun caseStaticNarrowCompare() {
+    println("[static_narrow_compare]")
+    println(narrowByteOperand(201, Byte.MIN_VALUE).compareTo(narrowByteOperand(202, Byte.MAX_VALUE)))
+    println(narrowShortOperand(203, Short.MAX_VALUE).compareTo(narrowShortOperand(204, Short.MIN_VALUE)))
+    println(narrowUByteOperand(205, UByte.MAX_VALUE).compareTo(narrowUByteOperand(206, 1u.toUByte())))
+    println(narrowUShortOperand(207, UShort.MIN_VALUE).compareTo(narrowUShortOperand(208, UShort.MAX_VALUE)))
+    narrowByteRow(Byte.MIN_VALUE)
+    narrowByteRow((-1).toByte())
+    narrowByteRow(0.toByte())
+    narrowByteRow(1.toByte())
+    narrowByteRow(Byte.MAX_VALUE)
+    narrowShortRow(Short.MIN_VALUE)
+    narrowShortRow((-1).toShort())
+    narrowShortRow(0.toShort())
+    narrowShortRow(1.toShort())
+    narrowShortRow(Short.MAX_VALUE)
+    narrowUByteRow(UByte.MIN_VALUE)
+    narrowUByteRow(1u.toUByte())
+    narrowUByteRow(127u.toUByte())
+    narrowUByteRow(128u.toUByte())
+    narrowUByteRow(UByte.MAX_VALUE)
+    narrowUShortRow(UShort.MIN_VALUE)
+    narrowUShortRow(1u.toUShort())
+    narrowUShortRow(32767u.toUShort())
+    narrowUShortRow(32768u.toUShort())
+    narrowUShortRow(UShort.MAX_VALUE)
+}
+
 fun main() {
     caseSystemTiming()
     caseBooleanNotABI()
     caseFloatFma()
     caseStaticCharCompare()
+    caseStaticNarrowCompare()
     caseStaticPrimitiveCompare()
     caseMathScalb()
     caseFloatingUlp()
