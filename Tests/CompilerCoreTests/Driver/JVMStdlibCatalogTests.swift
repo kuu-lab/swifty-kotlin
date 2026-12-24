@@ -72,7 +72,12 @@ struct JVMStdlibCatalogTests {
                 String(decoding: context.sourceManager.contents(of: $0), as: UTF8.self).contains(alias)
             }
             try #require(owners.count == 1)
-            #expect(context.sourceManager.path(of: owners[0]) == "<kswiftk-jvm>/collections.kt")
+            let path = context.sourceManager.path(of: owners[0])
+            if stdlib {
+                #expect(path.hasSuffix("/Stdlib/jvm/kotlin/collections/TypeAliases.kt"))
+            } else {
+                #expect(path == "<kswiftk-jvm>/collection-constructor-aliases.kt")
+            }
         }
     }
 
