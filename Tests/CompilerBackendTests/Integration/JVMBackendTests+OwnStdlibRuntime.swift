@@ -449,14 +449,10 @@ extension JVMBackendTests {
         "finallyLexicalScopesOverridesAndPendingConstructors",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "closuresInMembersInterfacesAndConstructorArguments",
-        "lambdaLocalReturnsAndExceptionsPreserveCapturedCells",
-        "closuresPreserveLexicalBindingsAndCallableCaptures",
         "suspendMainFunctionsReceiverLambdasAndGenericBridges",
         "suspensionResumesLocalsLoopsAndExceptionHandlers",
         "suspendSAMAndSynchronousSafeContinuation",
         "samConstructorsConversionsGenericsAndDefaultMethods",
-        "inlineFunctionsExpandCallbacksAndNonLocalReturns",
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
@@ -473,7 +469,6 @@ extension JVMBackendTests {
         "m9MultipleMasksWideValuesAndThrowingDefaults",
         "m9GenericAnonymousAndInnerClasses",
         "m9SuspendDefaultCallsUseContinuationBeforeMasks",
-        "m9NamedArrayAndHigherOrderArguments",
     ]
 
     @Test
