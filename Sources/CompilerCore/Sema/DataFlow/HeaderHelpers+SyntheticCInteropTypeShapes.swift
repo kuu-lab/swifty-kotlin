@@ -301,15 +301,26 @@ extension DataFlowSemaPhase {
             args: [.invariant(byteVarType)],
             nullability: .nonNull
         )))
-        registerSyntheticNativeTopLevelFunction(
-            named: "toCValues",
-            packageFQName: cinteropPkg,
-            receiverType: byteArrayReceiverType,
-            parameters: [],
-            returnType: byteArrayToCValuesReturnType,
-            externalLinkName: "kk_byteArray_toCValues",
-            symbols: symbols,
-            interner: interner
+        let byteVarNominal = BundledLinkedNominalType(
+            cinteropPkg + [interner.intern("ByteVarOf")],
+            arguments: [BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("Byte")])]
+        )
+        let byteArraySignature = BundledLinkedZeroArgExtensionSignature(
+            packageFQName: cinteropPkg, name: interner.intern("toCValues"),
+            receiver: BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("ByteArray")]),
+            result: BundledLinkedNominalType(
+                cinteropPkg + [interner.intern("CValues")],
+                arguments: [byteVarNominal]
+            ),
+            link: "kk_byteArray_toCValues"
+        )
+        // ByteVar is the existing alias for ByteVarOf<Byte>; claim only an
+        // exact linked return shape, not an arbitrary same-name extension.
+        registerLinkedZeroArgExtensionFallback(
+            byteArraySignature, receiverType: byteArrayReceiverType,
+            resultType: byteArrayToCValuesReturnType,
+            bundledIndex: BundledSyntheticStubRegistration.bundledIndex,
+            symbols: symbols, interner: interner
         )
 
         let cOpaquePointerUnderlyingType = types.make(.classType(ClassType(
