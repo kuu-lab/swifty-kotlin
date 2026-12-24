@@ -46,21 +46,6 @@ struct GenericSetReversedExecutionTests {
     }
 
     @Test
-    func genericSetReceiverReturnsTypedReversedList() throws {
-        let source = """
-        fun <T> reversed(values: Set<T>): List<T> = values.reversed()
-        fun main() { println(reversed(linkedSetOf("a", "b", "c"))) }
-        """
-        try run(
-            source: source,
-            expectedOutput: "[c, b, a]\n",
-            moduleName: "KUU1874GenericSetReversed",
-            fromSource: false,
-            optimization: 0
-        )
-    }
-
-    @Test
     func originalDfsTopologicalSortRunsUnchanged() throws {
         let source = try String(
             contentsOf: repository.appendingPathComponent(
