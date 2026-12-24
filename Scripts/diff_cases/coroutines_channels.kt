@@ -655,7 +655,33 @@ private fun caseGeneratedCoroutineInterception() {
     println("ordinary-calls=${interceptor.calls}")
 }
 
+private class InterceptedSourceBodyProbe : Continuation<String> {
+    override val context: CoroutineContext
+        get() = throw IllegalStateException("context must not be read")
+    override fun resumeWith(result: Result<String>) {
+        println(result.getOrThrow())
+    }
+}
+
+private suspend fun interceptedSourceBodyValue(): Int = 42
+
+private fun caseInterceptedSourceBodyIdentity() {
+    val source: Continuation<String> = InterceptedSourceBodyProbe()
+    println(source.intercepted() === source)
+    source.intercepted().resume("ok")
+    val completion = Continuation<Int>(EmptyCoroutineContext) { result ->
+        println(result.getOrThrow())
+    }
+    println(completion.intercepted() === completion)
+    val pending = (::interceptedSourceBodyValue).createCoroutineUnintercepted(completion)
+    println(pending.intercepted() === pending)
+    println(pending.intercepted() === pending.intercepted())
+    pending.intercepted().resume(Unit)
+}
+
 fun main() {
+    println("[intercepted_source_body_identity]")
+    caseInterceptedSourceBodyIdentity()
     println("[generated_coroutine_interception]")
     caseGeneratedCoroutineInterception()
     println("[migrated_duration_factory_timeout]")

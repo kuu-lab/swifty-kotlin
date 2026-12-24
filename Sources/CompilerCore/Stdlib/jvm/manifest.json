@@ -20,8 +20,10 @@
     "kotlin/io/encoding/Base64.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/random/Random.kt",
+    "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/time/DurationUnit.kt",
+    "kotlin/collections/MapCollectionDestinations/Maps.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
@@ -533,6 +535,13 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
+      "path": "kotlin/text/TextMapping.kt",
+      "virtualPath": "<kswiftk-jvm>/text-mapping.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/TextHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-inline.kt",
       "excludeFromStdlibBuild": true
@@ -781,6 +790,13 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/collections/ArrayGetOrElse/Arrays.kt",
+      "virtualPath": "<kswiftk-jvm>/array-get-or-else.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
       "path": "declarations/ArraySearch.kt",
       "virtualPath": "<kswiftk-jvm>/array-search.kt",
       "excludeFromStdlibBuild": true,
@@ -791,6 +807,13 @@
       "virtualPath": "<kswiftk-jvm>/primitive-array-find.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/UnsignedArrayInlineEndpoints.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-inline-endpoints.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
       "commonSource": true
     },
     {
@@ -956,6 +979,12 @@
       "onlyForStdlibBuild": true
     },
     {
+      "path": "kotlin/text/CharacterBoundaries.kt",
+      "virtualPath": "<kswiftk-jvm>/character-boundaries.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/Serializable.kt",
       "virtualPath": "<kswiftk-jvm>/serializable.kt",
       "excludeFromStdlibBuild": false
@@ -976,6 +1005,13 @@
       "path": "declarations/LateinitException.kt",
       "virtualPath": "<kswiftk-jvm>/lateinit-exception.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/text/TextPredicateSearch.kt",
+      "virtualPath": "<kswiftk-jvm>/text-predicate-search.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "declarations/TextSearchFunctions.kt",
@@ -1182,6 +1218,13 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/collections/MapQuantifiers/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-quantifiers.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
       "path": "declarations/SequenceNullability.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-nullability.kt",
       "excludeFromStdlibBuild": true,
@@ -1192,6 +1235,13 @@
       "virtualPath": "<kswiftk-jvm>/map-plus-pairs.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt"
+    },
+    {
+      "path": "kotlin/collections/MapCollectionDestinations/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-collection-destinations.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/MapsOperators.kt",

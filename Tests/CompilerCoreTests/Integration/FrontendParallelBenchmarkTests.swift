@@ -286,6 +286,34 @@ struct FrontendParallelBenchmarkTests {
         }
     }
 
+    @Test func codegenWorkerCapIsIndependentOfFrontendJobs() {
+        let defaults = CompilerOptions.defaultFrontendJobs
+        let cases: [(flags: [String], frontend: Int, codegen: Int, sema: Bool)] = [
+            ([], defaults, 1, defaults > 1),
+            (["jobs=8", "codegen-jobs=2"], 8, 1, true),
+            (["jobs=8", "codegen-parallel"], 8, 8, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=2"], 8, 2, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=1"], 8, 1, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=999"], 8, 8, true),
+            (["jobs=1", "codegen-parallel", "codegen-jobs=2"], 1, 1, false),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=0"], 8, 8, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=-2"], 8, 8, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=999999999999999999999"], 8, 8, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=invalid", "codegen-jobs=2"], 8, 2, true),
+            (["jobs=8", "codegen-parallel", "codegen-jobs=2", "codegen-jobs=4"], 8, 2, true),
+            (["jobs=8", "sema-serial", "codegen-parallel", "codegen-jobs=2"], 8, 2, false),
+        ]
+        for (flags, frontend, codegen, sema) in cases {
+            let options = CompilerOptions(
+                moduleName: "M", inputs: [], outputPath: "/tmp/out", emit: .kirDump,
+                target: defaultTargetTriple(), frontendFlags: flags, includeStdlib: false
+            )
+            #expect(options.frontendJobs == frontend, "flags=\(flags)")
+            #expect(options.codegenWorkers == codegen, "flags=\(flags)")
+            #expect(options.semaParallelEnabled == sema, "flags=\(flags)")
+        }
+    }
+
     // MARK: - Sequential vs parallel AST equivalence
 
     @Test func testSequentialAndParallelProduceSameAST() throws {

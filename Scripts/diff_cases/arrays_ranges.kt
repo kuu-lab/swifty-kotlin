@@ -3934,6 +3934,37 @@ private fun caseUnsignedArraySelectorSum() {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedArrayGroupByTo() {
+    println("[unsigned_array_group_by_to]")
+    val b = ubyteArrayOf(255u, 2u, 255u)
+    val s = ushortArrayOf(65535u, 2u, 65535u)
+    val i = uintArrayOf(UInt.MAX_VALUE, 2u, UInt.MAX_VALUE)
+    val l = ulongArrayOf(ULong.MAX_VALUE, 2uL, ULong.MAX_VALUE)
+    val bd = linkedMapOf<Int, MutableList<UByte>>(1 to mutableListOf<UByte>(1u))
+    println(b.groupByTo(bd) { it.toInt() % 2 } === bd)
+    println(bd)
+    println(s.groupByTo(mutableMapOf<Int, MutableList<UShort>>()) { it.toInt() % 2 })
+    println(i.groupByTo(mutableMapOf<Int, MutableList<UInt>>()) { it.toInt() and 1 })
+    println(l.groupByTo(mutableMapOf<Int, MutableList<ULong>>()) { it.toInt() and 1 })
+    println(b.groupByTo(mutableMapOf<Int, MutableList<String>>(), { it.toInt() % 2 }) { it.toString() })
+    println(s.groupByTo(mutableMapOf<Int, MutableList<String>>(), { it.toInt() % 2 }) { it.toString() })
+    println(i.groupByTo(mutableMapOf<Int, MutableList<String>>(), { it.toInt() and 1 }) { it.toString() })
+    println(l.groupByTo(mutableMapOf<Int, MutableList<String>>(), { it.toInt() and 1 }) { it.toString() })
+    val empty = mutableMapOf<Int, MutableList<String>>()
+    println(uintArrayOf().groupByTo(empty, { error("key") }) { error("value") } === empty)
+    var trace = ""
+    val out = mutableMapOf<Int, MutableList<Int>>()
+    try {
+        uintArrayOf(1u,2u,3u).groupByTo(out, { trace += "k$it;"; it.toInt() }) {
+            trace += "v$it:" + out.containsKey(it.toInt()) + ";"
+            if (it == 2u) error("value")
+            it.toInt()
+        }
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    println(out)
+}
+
 private fun unsignedInlineUByteAll(): String {
     ubyteArrayOf(255u, 2u).all { it -> return "UByte:all:$it" }
     return "fell-through"
@@ -5685,6 +5716,13 @@ private fun casePrimitiveArrayFindInlineReturns() {
     println(nativePrimitiveArrayFindLastExit(ulongArrayOf(0uL)))
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun caseUnsignedEndpointNonLocalReturns(): String {
+    val values = ulongArrayOf(0uL, ULong.MAX_VALUE)
+    values.firstOrNull(predicate = { if (it != 0uL) return "first:$it"; false })
+    return "miss"
+}
+
 private fun caseNullableReferenceArrayEmptiness() {
     fun summarize(value: Array<out Number>?) {
         println(value.isNullOrEmpty().toString())
@@ -5695,13 +5733,50 @@ private fun caseNullableReferenceArrayEmptiness() {
     summarize(arrayOf(1, 2))
 }
 
+private class Score(val value: Int) : Comparable<Score> {
+    override fun compareTo(other: Score): Int = value.compareTo(other.value)
+}
+
+private fun catchesIllegalArgument(action: () -> Unit): Boolean {
+    return try {
+        action()
+        false
+    } catch (e: IllegalArgumentException) {
+        true
+    }
+}
+
+private fun caseMigratedComparableCoercion() {
+    println(Score(5).coerceIn(null, Score(3)).value)
+    println(Score(5).coerceIn(Score(7), null).value)
+    println(Score(5).coerceIn(null, null).value)
+    println(Score(5).coerceIn(Score(1), Score(10)).value)
+    println(catchesIllegalArgument { Score(5).coerceIn(Score(10), Score(1)) })
+
+    println(9.9.coerceIn(1.0..10.0))
+    println(0.0.coerceIn(1.0..10.0))
+    println(10.0.coerceIn(1.0..10.0))
+    println(Double.NaN.coerceIn(1.0..10.0).isNaN())
+    println(catchesIllegalArgument { 9.9.coerceIn(1.0..Double.NaN) })
+    println(catchesIllegalArgument { 9.9.coerceIn(10.0..1.0) })
+    println(0.0f.coerceIn(1.0f..10.0f))
+    println(Float.NaN.coerceIn(1.0f..10.0f).isNaN())
+    println(catchesIllegalArgument { 9.9f.coerceIn(1.0f..Float.NaN) })
+    println(catchesIllegalArgument { 9.9f.coerceIn(10.0f..1.0f) })
+}
+
 fun main() {
+    println("[migrated_comparable_coercion]")
+    caseMigratedComparableCoercion()
+
     println("[unsigned_array_take_last_while]")
     unsignedArrayTakeLastWhile()
     println("[nullable_reference_array_emptiness]")
     caseNullableReferenceArrayEmptiness()
     println("[readonly_vararg_array_search]")
     readonlyVarargArraySearch("present", "other", "present", "prefix")
+    println("[unsigned_array_predicate_endpoint_non_local_return]")
+    println(caseUnsignedEndpointNonLocalReturns())
     println("[primitive_array_find_inline_returns]")
     casePrimitiveArrayFindInlineReturns()
     println("[array_index_of_first_short_circuit]")
@@ -5854,6 +5929,7 @@ fun main() {
     caseEdgeUnsignedPrimitiveArrayAsListView()
     println("[edge_unsigned_primitive_array_to_typed_array]")
     caseEdgeUnsignedPrimitiveArrayToTypedArray()
+    caseUnsignedArrayGroupByTo()
     println("[unsigned_array_selector_sum]")
     caseUnsignedArraySelectorSum()
     println("[unsigned_array_on_each]")
