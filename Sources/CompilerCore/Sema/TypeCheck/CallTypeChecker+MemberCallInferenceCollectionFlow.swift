@@ -312,9 +312,7 @@ extension CallTypeChecker {
             && (isCollectionReceiver
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
-                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
-                || (calleeStr == "asSequence" && isIterableReceiver)
-                || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
+                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference))
             && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
             && !(calleeStr == "binarySearch"
@@ -402,8 +400,6 @@ extension CallTypeChecker {
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferFilterNotNullToSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferBinarySearchLambdaSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
         if let inferredType = flow.inferGenericOnEachSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferCollectionHOFSpecial(locals: &locals) { return inferredType }
@@ -468,7 +464,6 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["transform", "dropWhile", "catch", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,

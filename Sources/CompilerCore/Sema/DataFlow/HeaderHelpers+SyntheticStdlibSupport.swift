@@ -171,13 +171,18 @@ extension DataFlowSemaPhase {
         )
     }
 
-    func registerSyntheticSignedIntegralInverseOperators(
+    func registerSyntheticIntegralInverseOperators(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
         kotlinPkg: [InternedString]
     ) {
-        for (name, type) in [("Int", types.intType), ("Long", types.longType)] {
+        let owners = [
+            ("Int", types.intType), ("Long", types.longType),
+            ("UInt", types.uintType), ("ULong", types.ulongType),
+            ("UByte", types.ubyteType), ("UShort", types.ushortType),
+        ]
+        for (name, type) in owners {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
             registerSyntheticFunctionStubs(
                 [SyntheticFunctionStubSpec(
@@ -964,14 +969,14 @@ extension DataFlowSemaPhase {
             )
         }
     }
-    func registerNativeBootstrapStringComparison(
+    func registerBootstrapStringComparison(
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) {
         guard let stringClass = types.stringClassSymbol,
               let owner = symbols.symbol(stringClass)
         else { return }
-        // Only Native bootstrap needs this member. When source or an archive
-        // supplies it, leave that declaration in control.
+        // Bootstrap Native/Wasm when no stdlib source or archive supplies
+        // this operator. JVM uses its own declarations and emit path.
         registerSyntheticFunctionStub(
             named: "compareTo", ownerFQName: owner.fqName, parentSymbol: stringClass,
             receiverType: types.stringType,

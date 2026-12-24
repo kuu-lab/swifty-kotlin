@@ -122,6 +122,10 @@ existing backend markers, and merge the case into its domain once the separate
 contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
+- `reified_captured_collection_checks_jvm.kt` and
+  `array_constructor_reified_contracts_jvm.kt` retain original source and
+  output files (only JVM diff markers added), because Swift ABI/official-runtime
+  tests compile these fixtures as exact single or split consumer inputs.
 - `collections_class_runtime_parity_jvm.kt` and
   `stdlib_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
   coverage with official and self-hosted runtimes. Inlined grouping
@@ -131,6 +135,10 @@ inputs into executable suites.
   also covers stdlib calls (including File.resolve, deferred coroutine creation
   and one-shot resume) whose original JAR/runtime pairing must not become
   class emission.
+- `coroutines_runtime_parity_jvm.kt` groups normal-entry JVM continuation
+  cases that require owned and official class runtimes. It cannot be merged
+  into the official-only coroutine domain or suspend-entry launcher without
+  changing the producer/runtime or entrypoint contract.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
@@ -169,3 +177,7 @@ inputs into executable suites.
 - `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
   adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
   would change the candidate scope for other ordinary bulk-operation cases.
+- `value_classes_runtime_parity_jvm.kt` groups strict owned/official JVM
+  value-class carrier and constructor cases with observed generated simple
+  names (Box, Text, V, Wide). Keep the official-only declaration route and
+  separate observed names rather than silently changing expected output.

@@ -24,12 +24,6 @@ public inline fun <K, V> Map<out K, V>.asIterable(): Iterable<Map.Entry<K, V>> {
     return this.entries
 }
 
-public inline fun <K, V> Map<K, V>.forEach(action: (Map.Entry<K, V>) -> Unit) {
-    for (entry in this.entries) {
-        action(entry)
-    }
-}
-
 public inline fun <K, V> Map<K, V>.forEach(action: (K, V) -> Unit) {
     for (entry in this.entries) {
         action(entry.key, entry.value)
@@ -40,15 +34,6 @@ public inline fun <K, V, R> Map<out K, V>.map(transform: (Map.Entry<K, V>) -> R)
     val result = mutableListOf<R>()
     for (entry in this.entries) {
         result.add(transform(entry))
-    }
-    return result
-}
-
-public fun <K, V, R : Any> Map<K, V>.mapNotNull(transform: (Map.Entry<K, V>) -> R?): List<R> {
-    val result = mutableListOf<R>()
-    for (entry in this.entries) {
-        val value = transform(entry)
-        if (value != null) result.add(value)
     }
     return result
 }

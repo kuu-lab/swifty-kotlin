@@ -83,12 +83,43 @@ LEGACY_SCALAR_EXPORTS = {
         ("dispatch", "UInt8"),
         "int32_t", "-1",
     ),
+    "ParserProofs.Runtime.CallableConflictFFI.run": (
+        "kswiftk_lean_parser_callable_conflict_comparison",
+        (("incoming", "UInt8"), ("existing", "UInt8"), ("context", "UInt8")),
+        ("comparison", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.LSPReferenceSymbol.run": (
+        "kswiftk_lean_lsp_reference_symbol",
+        (("identifier", "UInt8"), ("call", "UInt8"), ("callableTarget", "UInt8"), ("callableValue", "UInt8")),
+        ("source", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.LexerUnicodeEscape.run": (
+        "kswiftk_lean_parser_scan_unicode_escape",
+        (
+            ("count", "UInt8"), ("first", "UInt8"), ("second", "UInt8"),
+            ("third", "UInt8"), ("fourth", "UInt8"), ("fifth", "UInt8"),
+        ),
+        ("encoded", "UInt32"),
+        "uint64_t", "UINT64_MAX",
+    ),
+    "ParserProofs.Runtime.LexerUTF8Scalar.run": (
+        "kswiftk_lean_parser_scan_utf8_scalar",
+        (
+            ("count", "UInt8"), ("first", "UInt8"), ("second", "UInt8"),
+            ("third", "UInt8"), ("fourth", "UInt8"), ("fifth", "UInt8"),
+        ),
+        ("encoded", "UInt32"),
+        "uint64_t", "UINT64_MAX",
+    ),
 }
 
 
 LEGACY_SCALAR_RETURN_TYPES = {
     "uint8_t": (8, "UINT8_MAX"),
     "uint32_t": (32, "UINT32_MAX"),
+    "uint64_t": (64, "UINT64_MAX"),
     "int32_t": (31, "INT32_MAX"),
 }
 
