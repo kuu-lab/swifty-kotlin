@@ -514,6 +514,7 @@ enum WasmRuntimeHelpers {
         "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
+        "kk_native_identityHashCode": 1,
         "kk_char_toIntOrNull": 1,
     ]
 
@@ -1156,6 +1157,9 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_identity_hash":
             extraLocals = 0
             emitIdentityHashBody(&code)
+        case "kk_native_identityHashCode":
+            extraLocals = 0
+            emitNativeIdentityHashBody(&code)
         case "__kk_wasm_obj_to_string":
             extraLocals = 0
             emitObjToStringBody(&code, ctx: ctx)
