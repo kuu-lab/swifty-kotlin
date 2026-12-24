@@ -633,56 +633,6 @@ extension CallTypeChecker {
             return result
         }
 
-        if let local = locals[request.calleeName] {
-            let localType = local.type
-            // Support function values that were represented as a regular
-            // function type where the first parameter is the receiver.
-            // Example: `val f: StringBuilder.() -> Unit` may be encoded as
-            // `(StringBuilder) -> Unit` in some contexts. A declared
-            // receiver already owns that role — its `params` are all
-            // ordinary value parameters, so folding `params[0]` into a
-            // synthetic receiver here would accept calls missing one
-            // argument (KUU-3871).
-            if case let .functionType(fnType) = request.sema.types.kind(of: localType),
-               fnType.receiver == nil,
-               !fnType.params.isEmpty,
-               request.args.count == fnType.params.count - 1,
-               request.sema.types.isSubtype(
-                   request.sema.types.makeNonNullable(receiverType),
-                   fnType.params[0]
-               )
-            {
-                for (index, argument) in request.args.enumerated() {
-                    let expectedArgumentType = fnType.params[index + 1]
-                    _ = driver.inferExpr(
-                        argument.expr,
-                        ctx: request.ctx,
-                        locals: &locals,
-                        expectedType: expectedArgumentType
-                    )
-                }
-                let boundFunctionType = request.sema.types.make(.functionType(FunctionType(
-                    receiver: fnType.params[0],
-                    params: Array(fnType.params.dropFirst()),
-                    returnType: fnType.returnType,
-                    isSuspend: fnType.isSuspend,
-                    nullability: fnType.nullability
-                )))
-                let resultType = fnType.returnType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindCallableValueCall(
-                    request.id,
-                    binding: CallableValueCallBinding(
-                        target: .localValue(local.symbol),
-                        functionType: boundFunctionType,
-                        parameterMapping: [:]
-                    )
-                )
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
         if request.args.isEmpty,
            let ownerSymbol = driver.helpers.nominalSymbol(
                of: request.sema.types.makeNonNullable(lookupReceiverType),
