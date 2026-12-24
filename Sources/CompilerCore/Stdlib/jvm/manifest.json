@@ -49,6 +49,7 @@
     "kotlin/time/DurationUnit.kt",
     "kotlin/collections/ArraySetAlgebra.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
+    "kotlin/collections/ArrayPredicateSlices.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
     "kotlin/collections/ArrayToHashSet.kt",
@@ -1240,6 +1241,14 @@
       "virtualPath": "<kswiftk-jvm>/array-slicing.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayPredicateSlices.kt",
+      "virtualPath": "<kswiftk-jvm>/array-predicate-slices-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/ArrayMutations.kt",

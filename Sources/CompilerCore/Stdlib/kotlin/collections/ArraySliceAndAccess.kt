@@ -13,26 +13,6 @@ public fun <T> Array<out T>.drop(n: Int): List<T> = asList().drop(n)
 
 public fun <T> Array<out T>.dropLast(n: Int): List<T> = asList().dropLast(n)
 
-public inline fun <T> Array<out T>.takeWhile(predicate: (T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        if (!predicate(element)) break
-        result.add(element)
-    }
-    return result
-}
-
-public inline fun <T> Array<out T>.dropWhile(predicate: (T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    var dropping = true
-    for (element in this) {
-        if (dropping && predicate(element)) continue
-        dropping = false
-        result.add(element)
-    }
-    return result
-}
-
 // JVM `Array.slice` is `copyOfRange(start, endInclusive + 1).asList()`:
 // it materializes a copy (not a view) and its bounds errors come from the
 // copyOfRange checks.
