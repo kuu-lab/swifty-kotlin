@@ -321,6 +321,10 @@ struct ABIMismatchRuntimeExportParityTests {
     func testSpecOnlyRuntimeABINamesAreExplicitlyAllowed() throws {
         let exportedNames = Set(try runtimeExportedABIs().map { $0.name })
         let specNames = Set(RuntimeABISpec.allFunctions.map { $0.name })
+        // The deprecated Native freeze() is a Kotlin identity. The runtime
+        // registry is exercised through Swift-only test support, not a C export.
+        #expect(!exportedNames.contains("kk_freeze_object"))
+        #expect(!specNames.contains("kk_freeze_object"))
         let unexpected = Set(specNames.filter { !isFlatOnlyExcludedABIName($0) })
             .subtracting(exportedNames)
             .subtracting(try allowedSpecOnlyRuntimeABINames())
