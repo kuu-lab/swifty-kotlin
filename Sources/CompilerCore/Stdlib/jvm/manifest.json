@@ -38,7 +38,8 @@
     "kotlin/time/InstantParsing.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
     "kotlin/text/HexFormatFactory.kt",
-    "kotlin/text/CharDirectionality/CharDirectionality.kt"
+    "kotlin/text/CharDirectionality/CharDirectionality.kt",
+    "kotlin/collections/MapPutAll/Maps.kt"
   ],
   "requiredLazyClassNames": [
     "kotlin/ranges/CharProgression",
@@ -1727,6 +1728,13 @@
     {
       "path": "kotlin/collections/MapNullAwareLookup.kt",
       "virtualPath": "<kswiftk-jvm>/map-null-aware-lookup.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/MapPutAll/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-put-all.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
       "commonSource": true

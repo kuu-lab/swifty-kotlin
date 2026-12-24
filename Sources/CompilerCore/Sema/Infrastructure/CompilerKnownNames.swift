@@ -1552,7 +1552,6 @@ package struct KnownCompilerNames {
         mapMembers = Set([
             "iterator",
             "filter",
-            "putAll",
         ].map { interner.intern($0) })
         collectionReturningMembers = Set([
             "asSequence",
