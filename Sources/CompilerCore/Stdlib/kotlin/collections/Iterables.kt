@@ -764,18 +764,6 @@ public inline fun <T> Iterable<T>.filterIndexed(predicate: (Int, T) -> Boolean):
     return result
 }
 
-public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterIndexedTo(
-    destination: C,
-    predicate: (Int, T) -> Boolean
-): C {
-    var index = 0
-    for (element in this) {
-        if (predicate(index, element)) destination.add(element)
-        index++
-    }
-    return destination
-}
-
 public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
     for (element in this) {
@@ -814,26 +802,6 @@ public fun <C : MutableCollection<in T>, T : Any> Iterable<T?>.filterNotNullTo(
 ): C {
     for (element in this) {
         if (element != null) destination.add(element)
-    }
-    return destination
-}
-
-public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterNotTo(
-    destination: C,
-    predicate: (T) -> Boolean
-): C {
-    for (element in this) {
-        if (!predicate(element)) destination.add(element)
-    }
-    return destination
-}
-
-public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterTo(
-    destination: C,
-    predicate: (T) -> Boolean
-): C {
-    for (element in this) {
-        if (predicate(element)) destination.add(element)
     }
     return destination
 }
