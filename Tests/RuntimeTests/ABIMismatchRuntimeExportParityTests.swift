@@ -522,6 +522,30 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testRuntimeWorkerAndDispatcherHandleOperationsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_cancellable_continuation_state",
+            "kk_worker_new",
+            "kk_worker_is_terminated",
+            "__kk_dispatcher_named",
+            "kk_dispatcher_main",
+            "kk_exception_handler_create",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        let checked = try #require(RuntimeABISpec.byName["__kk_cancellable_continuation_resume"])
+        #expect(checked.isThrowing)
+        let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
+    @Test
     func testULongProgressionStepGetterHasNoThrownResultChannel() throws {
         let name = "__kk_ulong_range_step"
         let spec = try #require(RuntimeABISpec.byName[name])
