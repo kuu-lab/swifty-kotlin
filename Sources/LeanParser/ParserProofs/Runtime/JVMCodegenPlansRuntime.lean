@@ -153,23 +153,41 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.JVMDataObjectSynthesis
 
+namespace ParserProofs.Runtime.JVMEnumEntryDefaultArguments
+
+structure Input where
+  masks : Array UInt64
+
+structure Result where
+  needed : Bool
+
+-- @describe word ParserProofs.Runtime.JVMEnumEntryDefaultArguments.run
+def run (input : Input) : Result :=
+  ⟨ParserProofs.JVMEnumEntryInitialization.needsDefaultArguments (input.masks.map UInt64.toUInt32)⟩
+
+end ParserProofs.Runtime.JVMEnumEntryDefaultArguments
+
 namespace ParserProofs.Runtime.JVMEnumEntryInitialization
 
-private def absent : UInt64 := 0xffffffffffffffff
+structure Input where
+  declared : Array UInt64
+  owner : UInt64
+  name : UInt64
+  bodyOwner : Option UInt64
+  bodyName : Option UInt64
+  bound : Option UInt64
+  primary : Option UInt64
 
-private def optionalID (wire : UInt64) : Option UInt64 :=
-  if wire == absent then none else some wire
+structure Result where
+  constructor : Option UInt64
+  usesEntryClass : Bool
 
-@[export kswiftk_lean_jvm_enum_entry_plan]
-def entryPlan (owner name bodyOwner bodyName bound primary : UInt64) (declared : Array UInt64) : UInt64 :=
-  match ParserProofs.JVMEnumEntryInitialization.plan owner name (optionalID bodyOwner)
-      (optionalID bodyName) (optionalID bound) (optionalID primary) declared with
-  | none => absent
-  | some result => (result.constructor <<< 1) ||| (if result.usesEntryClass then 1 else 0)
-
-@[export kswiftk_lean_jvm_enum_entry_needs_default_arguments]
-def needsDefaultArguments (masks : Array UInt32) : Bool :=
-  ParserProofs.JVMEnumEntryInitialization.needsDefaultArguments masks
+-- @describe word ParserProofs.Runtime.JVMEnumEntryInitialization.run
+def run (input : Input) : Result :=
+  match ParserProofs.JVMEnumEntryInitialization.plan input.owner input.name
+      input.bodyOwner input.bodyName input.bound input.primary input.declared with
+  | none => ⟨none, false⟩
+  | some result => ⟨some result.constructor, result.usesEntryClass⟩
 
 end ParserProofs.Runtime.JVMEnumEntryInitialization
 
