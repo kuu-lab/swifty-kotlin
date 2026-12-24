@@ -857,6 +857,12 @@ private fun case_list_binary_search() {
     println(list.binarySearch(3))
     println(list.binarySearch(1))
     println(list.binarySearch(5))
+    println(list.binarySearch { it - 4 })
+    fun comparison(value: Int): Int = value - 2
+    println(list.binarySearch(comparison = ::comparison))
+    println(list.binarySearch(toIndex = 2, element = 5, fromIndex = 0))
+    val comparator = Comparator<Int> { left, right -> left - right }
+    println(list.binarySearch(comparator = comparator, element = 5, toIndex = 2))
 }
 
 // KUU-1306: source-backed selectors use the erased function-value ABI.
@@ -1380,6 +1386,11 @@ private fun case_list_flat_map_indexed() {
     val values = listOf(10, 20, 30)
     val result = values.flatMapIndexed { index, value -> listOf(index, value) }
     println(result)
+    println(values.flatMapIndexed(transform = { index, value -> sequenceOf(index, value) }))
+    val absent: List<Int>? = null
+    println(absent?.flatMapIndexed { index, value -> sequenceOf(index, value) })
+    val sequenceTransform: (Int, Int) -> Sequence<Int> = { index, value -> sequenceOf(index, value) }
+    println(values.flatMapIndexed(sequenceTransform))
 }
 
 private fun case_list_flat_map_non_list_transforms() {
@@ -4267,6 +4278,20 @@ private fun caseMapMapNotNullFiltersNulls() {
     println(result)
 }
 
+private fun case_projected_map_nullable_mapping() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to null, 8 to "eight", 9 to "n")
+    val order = mutableListOf<Number>()
+    val mapped: List<Int> = source.mapNotNull(transform = { order.add(it.key); it.value?.length })
+    println(mapped)
+    println(order)
+    println(exit_map_nullable_mapping(source))
+}
+
+private fun exit_map_nullable_mapping(source: Map<out Number, String?>): String {
+    source.mapNotNull { if (it.value == null) return "nonlocal:${it.key}"; it.value?.length }
+    return "ordinary"
+}
+
 private fun caseMapMapNotNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.mapNotNull { "${it.key}:${it.value}" }
@@ -4433,6 +4458,26 @@ private fun caseDeclaredMapGetOrElse() {
     println(evaluations)
     println(lexicalMapGetOrElseControl(input))
     println(listOf(2, 7).getOrElse(5) { it + 1 })
+}
+
+private fun lexicalMutableMapGetOrPutControl(source: MutableMap<Int, String?>): String {
+    fun MutableMap<Int, String?>.getOrPut(marker: Pair<Int, String>): String = marker.second + size
+    return source.getOrPut(7 to "local")
+}
+
+private fun caseDeclaredMapGetOrPut() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    var evaluations = 0
+    fun fallback(): String { evaluations += 1; return "fallback" }
+    println(input.getOrPut(key = 7, defaultValue = ::fallback))
+    println(input.getOrPut(defaultValue = { fallback() }, key = 2))
+    println(input.getOrPut(9) { fallback() })
+    println(input.getOrPut(9) { "unused" })
+    val optional: MutableMap<Int, String?>? = null
+    println(optional?.getOrPut(7) { fallback() })
+    println(evaluations)
+    println(input.values.toList())
+    println(lexicalMutableMapGetOrPutControl(input))
 }
 
 private fun caseMapMaxByOrNullEmptyMap() {
@@ -7315,6 +7360,8 @@ fun main() {
     caseDeclaredMapAsIterable()
     println("[MapMapNotNullFiltersNulls]")
     caseMapMapNotNullFiltersNulls()
+    println("[projected_map_nullable_mapping]")
+    case_projected_map_nullable_mapping()
     println("[MapMapNotNullEmptyMap]")
     caseMapMapNotNullEmptyMap()
     println("[declared_map_contains]")
@@ -7333,6 +7380,8 @@ fun main() {
     caseDeclaredMapContainsKey()
     println("[declared_map_get_or_else]")
     caseDeclaredMapGetOrElse()
+    println("[declared_map_get_or_put]")
+    caseDeclaredMapGetOrPut()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
