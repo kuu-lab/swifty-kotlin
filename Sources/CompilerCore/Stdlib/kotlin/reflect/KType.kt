@@ -12,7 +12,8 @@ package kotlin.reflect
 public interface KType : KAnnotatedElement {
     public val classifier: KClassifier?
 
-    public val arguments: List<KTypeProjection>
+    // Preserve the explicit covariant projection in the runtime metadata.
+    public val arguments: List<out KTypeProjection>
 
     public val isMarkedNullable: Boolean
 }
