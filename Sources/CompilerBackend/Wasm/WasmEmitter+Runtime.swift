@@ -510,6 +510,7 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "kk_char_toDouble": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_compareTo_member": 2,
     ]
@@ -2248,6 +2249,13 @@ enum WasmRuntimeHelpers {
             code.localGet(0)
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f64ConvertI32S)
+            code.op(WasmOpcode.i64ReinterpretF64)
+        case "kk_char_toDouble":
+            // Native bridge converts the raw UTF-16 code unit to Double.
+            // Keep the i64 bit-pattern ABI rather than returning an integer.
+            extraLocals = 0
+            code.localGet(0)
+            code.op(WasmOpcode.f64ConvertI64S)
             code.op(WasmOpcode.i64ReinterpretF64)
         case "kk_long_to_double":
             extraLocals = 0
