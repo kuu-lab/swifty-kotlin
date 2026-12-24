@@ -306,7 +306,7 @@ struct NestedGenericFunctionTypeConstraintTests {
             val second: Box<String> = makeBox()
             return consume(Box("first"), second)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let hasErrors = context.diagnostics.hasError
         let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
         #expect(!hasErrors, "Expected earlier argument inference to contextualize the nested factory, got: \(diagnostics)")
@@ -327,7 +327,7 @@ struct NestedGenericFunctionTypeConstraintTests {
             test<Int>().bar(test())
             return result1 + result2
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let hasErrors = context.diagnostics.hasError
         let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
         #expect(!hasErrors, "Expected the extension receiver to contextualize the nested generic call, got: \(diagnostics)")
@@ -345,7 +345,7 @@ struct NestedGenericFunctionTypeConstraintTests {
             val first = Box<Any>(Any())
             choose(first, makeBox(), 0)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errorCodes = context.diagnostics.diagnostics
             .filter { $0.severity == .error }
             .map(\.code)

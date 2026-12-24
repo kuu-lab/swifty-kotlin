@@ -1,4 +1,4 @@
-import ParserProofs.RegularMemberCandidatePlan
+import SemaProofs.MemberCallCandidatePlans
 
 namespace ParserProofs.Runtime.RegularMemberCandidatePlan
 

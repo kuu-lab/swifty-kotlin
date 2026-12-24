@@ -491,15 +491,42 @@ def run (input : ScanInput) : ScanResult :=
 
 end ParserProofs.Runtime.GlanceActivityActionTarget
 
-namespace ParserProofs.Runtime.ComposeCallbackCarriersFFI
+namespace ParserProofs.Runtime.ComposeCallbackCarriers
 
-@[export kswiftk_lean_compose_callback_carriers_compute]
-def compute (descriptors : Array String) (callbacks : Array Nat) (leading : USize) : Bool :=
-  let count := descriptors.size / 2
-  ComposeCallbackCarriers.matchesSignature (descriptors.extract 0 count) (descriptors.extract count descriptors.size)
-    callbacks leading.toNat
+structure Input where
+  words : Array UInt64
+  leading : UInt64
 
-end ParserProofs.Runtime.ComposeCallbackCarriersFFI
+structure Result where
+  valid : Bool
+  matched : Bool
+
+private def decode (words : Array UInt64) : Option (Array String × Array Nat) := do
+  let count ← words[0]?
+  let mut offset := 1
+  let mut descriptors := #[]
+  for _ in [:count.toNat] do
+    let length ← words[offset]?
+    let start := offset + 1
+    let stop := start + length.toNat
+    if stop > words.size then failure
+    let bytes := words.extract start stop
+    if bytes.any (· > 255) then failure
+    let descriptor ← String.fromUTF8? ⟨bytes.map UInt64.toUInt8⟩
+    descriptors := descriptors.push descriptor
+    offset := stop
+  return (descriptors, (words.extract offset words.size).map UInt64.toNat)
+
+-- @describe word ParserProofs.Runtime.ComposeCallbackCarriers.run
+def run (input : Input) : Result :=
+  match decode input.words with
+  | none => ⟨false, false⟩
+  | some (descriptors, callbacks) =>
+    let count := descriptors.size / 2
+    ⟨true, ParserProofs.ComposeCallbackCarriers.matchesSignature
+      (descriptors.extract 0 count) (descriptors.extract count descriptors.size) callbacks input.leading.toNat⟩
+
+end ParserProofs.Runtime.ComposeCallbackCarriers
 
 /-
 Record-shaped compose mask plan for the generated word binding.

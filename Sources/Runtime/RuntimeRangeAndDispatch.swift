@@ -883,7 +883,7 @@ public func kk_range_iterator(_ rangeRaw: Int, _ outThrown: UnsafeMutablePointer
 public func kk_range_hasNext(_ iterRaw: Int) -> Int {
     let object = resolveRuntimeObjectHandle(iterRaw)
     if object is RuntimeIteratorBuilderBox {
-        return __kk_iterator_builder_hasNext(iterRaw)
+        return runtimeIteratorBuilderHasNext(iterRaw)
     }
     if object is RuntimeListIteratorBox {
         return kk_list_iterator_hasNext(iterRaw)
@@ -1530,14 +1530,6 @@ public func __kk_char_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePo
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_char_range_random")
     }
     return runtimeCharRangeRandom(range, randomRaw: 0, outThrown: outThrown)
-}
-
-@_cdecl("__kk_char_range_random_random")
-public func __kk_char_range_random_random(_ rangeRaw: Int, _ randomRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_char_range_random_random")
-    }
-    return runtimeCharRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
 }
 
 

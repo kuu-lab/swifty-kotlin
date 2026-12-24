@@ -35,7 +35,25 @@ struct NativeWorkerNominalTests {
         #expect(symbols.symbol(companion)?.kind == .object)
         #expect(symbols.symbol(companion)?.fqName == workerName + [context.interner.intern("Companion")])
         #expect(symbols.parentSymbol(for: companion) == worker)
+        let propertyName = workerName + [context.interner.intern("isTerminated")]
+        let properties = symbols.lookupAll(fqName: propertyName).filter { symbols.symbol($0)?.kind == .property }
+        #expect(properties.count == 1)
+        let property = try #require(properties.first)
+        #expect(symbols.propertyType(for: property) == sema.types.booleanType)
+        if !useArtifact {
+            #expect(!symbols.isSyntheticStubSymbol(property))
+            #expect(symbols.isSourceBackedSymbol(property))
+            let bridgeName = ["kotlin", "native", "concurrent", "__kkWorkerIsTerminated"].map(context.interner.intern)
+            let bridge = try #require(symbols.lookup(fqName: bridgeName))
+            let signature = try #require(symbols.functionSignature(for: bridge))
+            #expect(symbols.symbol(bridge)?.visibility == .private)
+            #expect(symbols.externalLinkName(for: bridge) == "kk_worker_is_terminated")
+            #expect(signature.returnType == sema.types.intType)
+            #expect(signature.parameterTypes.isEmpty)
+            try checkHandleConstructors(in: context, source: true)
+        }
         if useArtifact {
+            #expect(symbols.isImportedStdlibSymbol(property))
             #expect(symbols.isImportedStdlibSymbol(worker))
             #expect(symbols.isImportedStdlibSymbol(companion))
         } else {
@@ -68,5 +86,25 @@ struct NativeWorkerNominalTests {
         #expect(!symbols.isSourceBackedSymbol(worker))
         #expect(!symbols.isSourceBackedSymbol(companion))
         #expect(symbols.valueClassUnderlyingType(for: worker) == sema.types.intType)
+        let property = try #require(symbols.lookup(fqName: name + [context.interner.intern("isTerminated")]))
+        #expect(symbols.isSyntheticStubSymbol(property))
+        #expect(symbols.propertyType(for: property) == sema.types.booleanType)
+        try checkHandleConstructors(in: context, source: false)
+
     }
+    private func checkHandleConstructors(in context: CompilationContext, source: Bool) throws {
+        let sema = try #require(context.sema)
+        for name in ["Worker", "Future"] {
+            let fqName = ["kotlin", "native", "concurrent", name, "<init>"].map(context.interner.intern)
+            let matching = sema.symbols.lookupAll(fqName: fqName).filter {
+                sema.symbols.symbol($0)?.kind == .constructor &&
+                    sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.intType]
+            }
+            #expect(matching.count == 1)
+            let constructor = try #require(matching.first)
+            #expect(sema.symbols.isSyntheticStubSymbol(constructor) != source)
+            #expect(sema.symbols.symbol(constructor)?.visibility == .internal)
+        }
+    }
+
 }
