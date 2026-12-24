@@ -390,8 +390,6 @@ extension JVMBackendTests {
     ]
 
     private static let ownStdlibCases = [
-        "collectionMutableTypeChecksAndRegexGroups",
-        "reflectionOverloadedDefaultsAndInheritedContracts",
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
         "m13ArrayValueClasses",
@@ -417,7 +415,6 @@ extension JVMBackendTests {
         "singletonAndEnumInitializationFailuresAreCachedByJVM",
         "objectsInheritClassesAndInterfaces",
         "objectsCompanionsInitializationAndPrivateAccess",
-        "indexedValueSequencePlusAndSlice",
         "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
         "m9SuspendDefaultCallsUseContinuationBeforeMasks",
     ]

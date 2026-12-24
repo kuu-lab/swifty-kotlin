@@ -8,6 +8,12 @@ import kotlin.sequences.requireNoNulls as requireChecked
 import kotlin.sequences.indexOf as findFirst
 import kotlin.sequences.lastIndexOf as findLast
 import kotlin.sequences.elementAtOrElse as indexed
+import kotlin.coroutines.*
+import kotlin.reflect.KParameter
+import kotlin.reflect.KFunction
+import kotlin.reflect.KProperty1
+import kotlin.reflect.full.memberFunctions
+import kotlin.reflect.full.memberProperties
 import kotlin.reflect.*
 import kotlin.math.*
 
@@ -953,6 +959,252 @@ private fun caseUnsignedArrayViewConversions() {
     }
 }
 
+enum class CollectionChoice { FIRST, SECOND }
+var safeReceiverCalls = 0
+var safeArgumentCalls = 0
+var safeTouches = 0
+class SafeCollectionTarget(val value: Int) {
+    fun add(amount: Int): Int = value + amount
+    fun touch() { safeTouches++ }
+    inline fun inlineTouch(action: () -> Unit) { try { action() } finally { safeTouches++ } }
+    inline suspend fun inlineSuspendTouch(action: () -> Unit) { try { action() } finally { println("inline-suspend-finally") } }
+}
+fun safeReceiver(present: Boolean): SafeCollectionTarget? {
+    safeReceiverCalls++
+    return if (present) SafeCollectionTarget(10) else null
+}
+fun safeArgument(): Int { safeArgumentCalls++; return 5 }
+
+fun inlineEarly(present: Boolean): String {
+    val target: SafeCollectionTarget? = if (present) SafeCollectionTarget(0) else null
+    try {
+        target?.inlineTouch { return "inline-early" }
+        return "inline-null"
+    } finally { println("inline-outer-finally") }
+}
+class SafeInlineGate {
+    var pending: Continuation<Unit>? = null
+    suspend fun await(): Unit = suspendCoroutine { pending = it }
+    fun release() { pending!!.resume(Unit) }
+}
+class SafeInlineCompletion: Continuation<Unit> {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) { result.getOrThrow(); println("inline-complete") }
+}
+
+fun checkList(value: Any) {
+    println(value is MutableList<*>)
+    println(value as? MutableList<*> == null)
+    try {
+        val list = value as MutableList<Int>
+        println("mutable")
+    } catch (failure: ClassCastException) {
+        println("readonly")
+    }
+}
+
+private fun caseCollectionMutableTypeChecksAndRegexGroups() {
+    checkList(CollectionChoice.entries)
+    checkList(emptyList<Int>())
+    checkList(mutableListOf(1))
+    val set: Any = emptySet<Int>()
+    val map: Any = emptyMap<Int, String>()
+    println(set is MutableSet<*>)
+    println(set as? MutableSet<*> == null)
+    println(map is MutableMap<*, *>)
+    println(map as? MutableMap<*, *> == null)
+    println(mutableSetOf(1) is MutableSet<*>)
+    println(mutableMapOf(1 to "one") is MutableMap<*, *>)
+    val values = emptyMap<Int, String>()
+    println(values.keys is MutableSet<*>)
+    println(values.values is MutableCollection<*>)
+    println(emptyList<Int>().iterator() is MutableIterator<*>)
+    println(emptySet<Int>().iterator() is MutableIterator<*>)
+    println(mutableListOf(1).iterator() is MutableIterator<*>)
+    val absent: Any? = null
+    println(absent is MutableList<*>?)
+    println(absent as? MutableList<*> == null)
+    val iterable: Any = mutableListOf(7)
+    println(iterable is MutableIterable<*>)
+    println((iterable as MutableIterable<Int>).iterator().next())
+    println((iterable as? MutableIterable<Int>)?.iterator()?.next())
+    println((absent as? MutableIterable<Int>)?.iterator()?.hasNext())
+    println(absent as MutableList<Int>? == null)
+    println(absent as MutableSet<Int>? == null)
+    println(absent as MutableMap<Int, String>? == null)
+    println(absent as MutableCollection<Int>? == null)
+    println(absent as MutableIterator<Int>? == null)
+    println(absent as MutableIterable<Int>? == null)
+    try { println((absent as MutableList<Int>).size) } catch (failure: NullPointerException) { println("null list") }
+    try { println((absent as MutableSet<Int>).size) } catch (failure: NullPointerException) { println("null set") }
+    try { println((absent as MutableMap<Int, String>).size) } catch (failure: NullPointerException) { println("null map") }
+    try { println((absent as MutableCollection<Int>).size) } catch (failure: NullPointerException) { println("null collection") }
+    try { println((absent as MutableIterator<Int>).hasNext()) } catch (failure: NullPointerException) { println("null iterator") }
+    try { println((absent as MutableIterable<Int>).iterator().hasNext()) } catch (failure: NullPointerException) { println("null iterable") }
+    println(emptyList<Int>() == emptyList<Int>())
+    println(emptySet<Int>().hashCode())
+    println(emptyMap<Int, String>().hashCode())
+    println(emptySet<Int>().equals(emptySet<Int>()))
+    println(emptyMap<Int, String>().toString())
+    val groups = Regex("(a)(b)?").find("a")!!.groups
+    println(groups.toList())
+    println(groups.toMutableList().size)
+    println(groups.toSet().size)
+    println(groups is MutableCollection<*>)
+    println(groups.iterator() is MutableIterator<*>)
+    println(safeReceiver(false)?.add(safeArgument()))
+    println(safeReceiverCalls); println(safeArgumentCalls)
+    println(safeReceiver(true)?.add(safeArgument()))
+    println(safeReceiverCalls); println(safeArgumentCalls)
+    println(safeReceiver(false)?.value)
+    println(safeReceiver(true)?.value)
+    println(safeReceiver(false)?.touch())
+    println(safeReceiver(true)?.touch())
+    println(safeReceiverCalls); println(safeTouches)
+    safeReceiver(false)?.touch(); safeReceiver(true)?.touch()
+    println(safeReceiverCalls); println(safeTouches)
+    val number: Int? = 19
+    val noNumber: Int? = null
+    println(number?.toInt())
+    println(noNumber?.toInt())
+    println(number?.plus(2))
+    println(noNumber?.plus(2))
+    println(1?.plus(2))
+    val builder: StringBuilder? = StringBuilder("abc")
+    val absentBuilder: StringBuilder? = null
+    println(builder?.setLength(0))
+    println(builder?.length)
+    println(absentBuilder?.setLength(safeArgument()))
+    println(safeArgumentCalls)
+    val inlinePresent: SafeCollectionTarget? = SafeCollectionTarget(0)
+    val inlineAbsent: SafeCollectionTarget? = null
+    println(inlinePresent?.inlineTouch { println("inline-called") })
+    println(inlineAbsent?.inlineTouch { println("inline-never") })
+    println(safeTouches)
+    println(inlineEarly(true)); println(inlineEarly(false)); println(safeTouches)
+    val gate = SafeInlineGate()
+    val work: suspend () -> Unit = {
+        println(inlinePresent?.inlineSuspendTouch { gate.await(); println("inline-resumed") })
+        println(inlineAbsent?.inlineSuspendTouch { println("inline-never") })
+    }
+    work.startCoroutine(SafeInlineCompletion())
+    println("inline-paused")
+    gate.release()
+}
+
+fun pick(value: Int = 7): String = "i:$value"
+fun pick(value: String = "s"): String = "s:$value"
+fun String.suffix(value: Int = 9): String = "$this:$value"
+fun primitiveBy(value: Int): Int = value + 1
+fun unitBy(value: String = "unit-by") { println(value) }
+class DefaultMethods {
+    fun pick(value: Int = 8): String = "mi:$value"
+    fun pick(value: String = "m"): String = "ms:$value"
+}
+class DefaultBox(val text: String, val marker: Boolean) {
+    constructor(value: Int = 7): this("bi:$value", true)
+    constructor(value: String = "s"): this("bs:$value", true)
+}
+open class Parent {
+    open fun overridden(): CharSequence = "parent"
+    fun inherited(value: Int): Int = value + 1
+    open val text: CharSequence get() = "parent-property"
+    val inheritedProperty: Int get() = 42
+    private fun hidden(): Int = 0
+}
+interface Named { fun named(): String }
+interface GenericValue<T> { fun generic(value: T): T }
+class Child: Parent(), Named, GenericValue<String> {
+    override fun overridden(): String = "child"
+    override val text: String get() = "child-property"
+    override fun named(): String = "named"
+    override fun generic(value: String): String = value
+}
+class ParameterA { fun value(value: Int): Int = value }
+class ParameterB { fun value(value: Int): Int = value }
+
+fun namedFunction(functions: Collection<KFunction<*>>, name: String): KFunction<*> {
+    var found: KFunction<*>? = null
+    var count = 0
+    for (function in functions) if (function.name == name) { found = function; count++ }
+    if (count != 1) throw IllegalStateException("Expected one function: $name")
+    return found!!
+}
+fun namedProperty(properties: Collection<KProperty1<Child, *>>, name: String): KProperty1<Child, *> {
+    var found: KProperty1<Child, *>? = null
+    var count = 0
+    for (property in properties) if (property.name == name) { found = property; count++ }
+    if (count != 1) throw IllegalStateException("Expected one property: $name")
+    return found!!
+}
+fun memberCount(name: String): Int {
+    var count = 0
+    for (member in Child::class.members) if (member.name == name) count++
+    return count
+}
+
+private fun caseReflectionOverloadedDefaultsAndInheritedContracts() {
+    val intPick: (Int) -> String = ::pick
+    val stringPick: (String) -> String = ::pick
+    println((intPick as KFunction<*>).callBy(emptyMap<KParameter, Any?>()))
+    println((stringPick as KFunction<*>).callBy(emptyMap<KParameter, Any?>()))
+    val methods = DefaultMethods()
+    val memberInt: (DefaultMethods, Int) -> String = DefaultMethods::pick
+    val memberString: (String) -> String = methods::pick
+    val member = memberInt as KFunction<*>
+    println(member.callBy(mapOf(member.parameters[0] to methods)))
+    println((memberString as KFunction<*>).callBy(emptyMap<KParameter, Any?>()))
+    val suffix = "extension"::suffix
+    println(suffix.callBy(emptyMap()))
+    val intBox: (Int) -> DefaultBox = ::DefaultBox
+    val stringBox: (String) -> DefaultBox = ::DefaultBox
+    println(((intBox as KFunction<*>).callBy(emptyMap<KParameter, Any?>()) as DefaultBox).text)
+    println(((stringBox as KFunction<*>).callBy(emptyMap<KParameter, Any?>()) as DefaultBox).text)
+    println((intBox as KFunction<*>).returnType.classifier == DefaultBox::class)
+    println((stringBox as KFunction<*>).returnType.isMarkedNullable)
+
+    val child = Child()
+    val functions = Child::class.memberFunctions
+    println(namedFunction(functions, "inherited").call(child, 41))
+    println(namedFunction(functions, "overridden").call(child))
+    println(namedFunction(functions, "named").call(child))
+    println(namedFunction(functions, "generic").call(child, "generic"))
+    println(memberCount("hidden") != 0)
+    val properties = Child::class.memberProperties
+    println(namedProperty(properties, "inheritedProperty").get(child))
+    println(namedProperty(properties, "text").get(child))
+    println(memberCount("overridden"))
+    println(memberCount("text"))
+    println(memberCount("generic"))
+
+    val a = ParameterA::value
+    val b = ParameterB::value
+    println(a.parameters[1] == b.parameters[1])
+    println(a.parameters[1] == (ParameterA::value).parameters[1])
+    try {
+        a.callBy(mapOf(a.parameters[0] to ParameterA(), b.parameters[1] to 10))
+    } catch (failure: IllegalArgumentException) { println("wrong parameter rejected") }
+    println(a.callBy(mapOf(a.parameters[0] to ParameterA(), a.parameters[1] to 11)))
+    val primitive = ::primitiveBy
+    println(primitive.callBy(mapOf(primitive.parameters[0] to 11)))
+    val unit = ::unitBy
+    println(unit.callBy(emptyMap<KParameter, Any?>()) == Unit)
+}
+
+private fun caseIndexedValueSequencePlusAndSlice() {
+    for ((i, v) in listOf("a", "b", "c").withIndex()) println("$i=$v")
+    val indexed = listOf("x", "y").withIndex().iterator()
+    while (indexed.hasNext()) { val iv = indexed.next(); println("${iv.index}=${iv.value}") }
+    for (iv in listOf("p").withIndex()) println(iv)
+    println((sequenceOf(1) + sequenceOf(2)).toList())
+    println((sequenceOf(1) + 2).toList())
+    println((sequenceOf(1) + listOf(2, 3)).toList())
+    println((sequenceOf(1) + arrayOf(2, 3)).toList())
+    println("abc".slice(1..2))
+    println("hello".slice(listOf(0, 2, 4)))
+    println("".slice(4..2))
+}
+
 fun main() {
     println("[m22_bundled_array_sort_by_function_references]")
     caseM22BundledArraySortByFunctionReferences()
@@ -1034,6 +1286,12 @@ fun main() {
     caseReflectionMappedTypes()
     println("[reflection_invocation_failures]")
     caseReflectionInvocationFailures()
+    println("[collection_mutable_type_checks_and_regex_groups]")
+    caseCollectionMutableTypeChecksAndRegexGroups()
+    println("[reflection_overloaded_defaults_and_inherited_contracts]")
+    caseReflectionOverloadedDefaultsAndInheritedContracts()
+    println("[indexed_value_sequence_plus_and_slice]")
+    caseIndexedValueSequencePlusAndSlice()
     println("[own_numeric_radix_conversions]")
     caseOwnNumericRadixConversions()
     println("[own_collection_numeric_aggregates]")
