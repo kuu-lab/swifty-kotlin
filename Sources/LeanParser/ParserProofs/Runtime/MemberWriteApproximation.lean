@@ -1,4 +1,4 @@
-import ParserProofs.MemberWriteApproximation
+import SemaProofs.MemberWriteApproximation
 
 namespace ParserProofs.Runtime.MemberWriteApproximation
 

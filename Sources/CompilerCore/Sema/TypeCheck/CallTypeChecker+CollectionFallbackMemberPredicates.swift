@@ -138,7 +138,7 @@ extension CallTypeChecker {
                         && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
                 )
         }
-        if memberName == knownNames.getOrPut || memberName == knownNames.putAll {
+        if memberName == knownNames.putAll {
             return isMutableMapReceiver
         }
         if memberName == knownNames.requireNoNulls {
@@ -265,8 +265,6 @@ extension CallTypeChecker {
             return argCount == 2
         case knownNames.elementAtOrElse:
             return argCount == 2
-        case knownNames.getOrPut:
-            return isMutableMapReceiver && argCount == 2
         case knownNames.add, knownNames.addAll, knownNames.remove, knownNames.removeAll,
              knownNames.retainAll:
             return (
@@ -380,8 +378,7 @@ extension CallTypeChecker {
     }
 
     /// KUU-4330: Map members admitted by the synthetic fallback
-    /// (`contains`/`containsValue`/`getValue`/
-    /// `getOrPut`/`putAll`) are not in
+    /// (`contains`/`containsValue`/`getValue`/`putAll`) are not in
     /// `sourceBackedCollectionMemberNames`, so they bind here before regular
     /// overload resolution without consulting their real `K`/`V` parameter
     /// signatures — `map.containsValue(2..4)` compiled even though kotlinc
@@ -402,7 +399,6 @@ extension CallTypeChecker {
 
         guard [
             knownNames.containsValue, knownNames.getValue,
-            knownNames.getOrPut,
             knownNames.putAll,
         ].contains(memberName) else {
             return true
@@ -440,23 +436,12 @@ extension CallTypeChecker {
             knownNames.kotlinCollectionsMapFQName,
             arguments: [.out(keyType), .out(valueType)]
         )
-        let defaultValueFunctionType = sema.types.make(.functionType(FunctionType(
-            params: [],
-            returnType: valueType,
-            isSuspend: false,
-            nullability: .nonNull
-        )))
 
         func expectationShapes(for argument: CallArgument, position: Int) -> [TypeID] {
             if let label = argument.label {
                 switch label {
                 case knownNames.keyLabel: return [keyType]
                 case knownNames.value where memberName == knownNames.containsValue: return [valueType]
-                case knownNames.defaultValueLabel:
-                    switch memberName {
-                    case knownNames.getOrPut: return [defaultValueFunctionType]
-                    default: return []
-                    }
                 case knownNames.fromLabel where memberName == knownNames.putAll:
                     return mapArgumentType.map { [$0] } ?? []
                 default: return []
@@ -467,10 +452,6 @@ extension CallTypeChecker {
                 return [keyType]
             case (knownNames.containsValue, 0):
                 return [valueType]
-            case (knownNames.getOrPut, 0):
-                return [keyType]
-            case (knownNames.getOrPut, 1):
-                return [defaultValueFunctionType]
             case (knownNames.putAll, 0):
                 return mapArgumentType.map { [$0] } ?? []
             default:
