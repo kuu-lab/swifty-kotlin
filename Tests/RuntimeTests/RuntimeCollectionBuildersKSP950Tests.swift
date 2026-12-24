@@ -5,6 +5,25 @@ import Testing
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeCollectionBuildersKSP950Tests {
     @Test
+    func nullaryFactoriesKeepEmptyIdentityAndFreshArrayStorage() {
+        let list = kk_emptyList()
+        let set = kk_emptySet()
+        let map = kk_emptyMap()
+        #expect(list == kk_emptyList())
+        #expect(set == kk_emptySet())
+        #expect(map == kk_emptyMap())
+        #expect(kk_list_size(list) == 0)
+        #expect(kk_set_size(set) == 0)
+        #expect(kk_map_size(map) == 0)
+
+        let firstArray = kk_empty_array()
+        let secondArray = kk_empty_array()
+        #expect(firstArray != secondArray)
+        #expect(kk_array_size(firstArray) == 0)
+        #expect(kk_array_size(secondArray) == 0)
+    }
+
+    @Test
     func testListRemoveChecksFreezeBeforeElementLookup_emptyList() throws {
         let list = __kk_builder_list_new(0)
         _ = __kk_builder_list_freeze(list)
