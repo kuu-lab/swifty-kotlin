@@ -338,11 +338,16 @@ private def decodeProjection (word : UInt64) : Option Projection :=
   | 4 => some .star
   | _ => none
 
-@[export kswiftk_lean_array_component_project]
-def project (word : UInt64) (anyType : UInt32) : UInt64 :=
-  match decodeProjection word with
-  | none => 0
-  | some projection => ((1 : UInt64) <<< 32) ||| (elementType anyType projection).toUInt64
+structure Input where
+  word : UInt64
+  anyType : UInt32
+
+structure Result where
+  element : Option UInt32
+
+-- @describe scalar ParserProofs.Runtime.RuntimeArrayComponentFFI.run
+def run (input : Input) : Result :=
+  ⟨(decodeProjection input.word).map (elementType input.anyType)⟩
 
 @[export kswiftk_lean_array_component_plan]
 def compute (context : USize) (input anyType : UInt32) (useReified : Bool) : IO Unit := do

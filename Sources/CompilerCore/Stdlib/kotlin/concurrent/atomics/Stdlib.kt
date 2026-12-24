@@ -142,6 +142,16 @@ public class AtomicReference<T> private constructor() {
     @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_ref_load")
     public external fun load(): T
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_ref_store")
+    public external fun store(newValue: T): Unit
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_ref_exchange")
+    public external fun exchange(newValue: T): T
 }
 
 @kotlin.concurrent.atomics.ExperimentalAtomicApi

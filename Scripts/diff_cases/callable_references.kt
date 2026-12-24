@@ -13,6 +13,31 @@ import kotlin.reflect.typeOf
 import kotlin.reflect.KType
 import kotlin.reflect.KParameter
 
+private fun kFunctionMetadataCollisionProbe(): Int = 1
+private fun caseKFunctionSelectedExtension() {
+    fun KFunction<*>.name(): String = "custom-name"
+    fun KFunction<*>.isSuspend(): String = "custom-suspend"
+    val fn: KFunction<*> = ::kFunctionMetadataCollisionProbe
+    println(fn.name())
+    println(fn.isSuspend())
+    println(fn.name)
+    println(fn.isSuspend)
+}
+
+private fun caseOrdinaryReflectionLookalikeClasses() {
+    class KFunction {
+        fun name(): String = "user-name"
+        fun isSuspend(): String = "user-suspend"
+    }
+    class KCallable {
+        fun name(): String = "user-callable"
+    }
+    val f = KFunction()
+    println(f.name())
+    println(f.isSuspend())
+    println(KCallable().name())
+}
+
 private class PrimitiveReferenceLabel {
     override fun toString(): String = "label"
 }
@@ -408,6 +433,25 @@ private fun caseConstructorReflectionToStringRendersJvmSignature() {
     println(C::x.toString())
     println(C::class.constructors.first().name)
     println(C::df)
+}
+
+val kPropertyLookalikeRealProperty: String = "real"
+
+private fun caseKPropertyLookalikeClasses() {
+    open class KProperty0 {
+        open fun get(): String = "user-get"
+        open fun getDelegate(): String = "user-delegate"
+    }
+    open class KProperty1 {
+        open fun getDelegate(value: Int): String = "user-one:$value"
+    }
+    val p = KProperty0()
+    println(p.get())
+    println(p.getDelegate())
+    println(KProperty1().getDelegate(7))
+    val ref: kotlin.reflect.KProperty0<String> = ::kPropertyLookalikeRealProperty
+    println(ref.get())
+    println(ref.getDelegate())
 }
 
 private class MutablePropertyOwner(val c1: Int, var c2: String)
@@ -1002,6 +1046,17 @@ private fun caseAnnotationClass() {
     println(AnnotationIdentityTagged::class.annotations[0].annotationClass)
 }
 
+private fun caseKClassFunctionPropertyCollision() {
+    fun kotlin.reflect.KClass<*>.simpleName(): String = "custom-simple"
+    fun kotlin.reflect.KClass<*>.qualifiedName(): String = "custom-qualified"
+    val klass: kotlin.reflect.KClass<*> = String::class
+    println(klass.simpleName())
+    println(klass.qualifiedName())
+    println(Int::class.simpleName())
+    println(klass.simpleName)
+    println(klass.qualifiedName)
+}
+
 private class CompanionRefProbeSample {
     companion object {
         const val maxValue = 1
@@ -1256,6 +1311,9 @@ private fun caseMigratedExplicitCallableReference() {
 }
 
 fun main() {
+    println("[kfunction_selected_extension]")
+    caseKFunctionSelectedExtension()
+    caseOrdinaryReflectionLookalikeClasses()
     println("[migrated_explicit_callable_reference]")
     caseMigratedExplicitCallableReference()
 
@@ -1266,6 +1324,8 @@ fun main() {
     caseAnnotationReflectionHidesCompilerMetadata()
     println("[annotation_instance_class_identity]")
     caseAnnotationClass()
+    println("[kclass_function_property_collision]")
+    caseKClassFunctionPropertyCollision()
     println("[companion_property_callable_reference]")
     caseCompanionPropertyCallableReference()
     println("[kuu_4092_boolean_bitwise_reference]")
@@ -1292,6 +1352,8 @@ fun main() {
     caseImportedObjectVarargReference()
     println("[constructor_reflection_to_string_renders_jvm_signature]")
     caseConstructorReflectionToStringRendersJvmSignature()
+    println("[kproperty_lookalike_classes]")
+    caseKPropertyLookalikeClasses()
     println("[migrated_function_values_adapt_to_sam_member_parameters]")
     case_migrated_function_values_adapt_to_sam_member_parameters()
     println("[migrated_nullable_function_values_adapt_to_nullable_sam]")

@@ -1,4 +1,4 @@
-import ParserProofs.InheritedMemberPlanning
+import SemaProofs.InheritedMemberPlans
 
 set_option warningAsError true
 

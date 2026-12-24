@@ -88,19 +88,6 @@ public fun <T> Iterable<T>.shuffled(): List<T> {
     return result
 }
 
-public fun <T> Iterable<T>.shuffled(random: Random): List<T> {
-    val result = this.toMutableList()
-    var i = result.size - 1
-    while (i > 0) {
-        val j = random.nextInt(i + 1)
-        val temporary = result[i]
-        result[i] = result[j]
-        result[j] = temporary
-        i -= 1
-    }
-    return result
-}
-
 public fun <T> Iterable<T>.toMutableSet(): MutableSet<T> {
     val result = mutableSetOf<T>()
     for (element in this) result.add(element)
@@ -109,18 +96,6 @@ public fun <T> Iterable<T>.toMutableSet(): MutableSet<T> {
 
 public fun <T> Iterable<T>.toHashSet(): HashSet<T> {
     val result = HashSet<T>()
-    for (element in this) result.add(element)
-    return result
-}
-
-public fun <T : Comparable<T>> Iterable<T>.toSortedSet(): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>()
-    for (element in this) result.add(element)
-    return result
-}
-
-public fun <T> Iterable<T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>(comparator)
     for (element in this) result.add(element)
     return result
 }
@@ -762,18 +737,6 @@ public inline fun <T> Iterable<T>.filterIndexed(predicate: (Int, T) -> Boolean):
     return result
 }
 
-public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterIndexedTo(
-    destination: C,
-    predicate: (Int, T) -> Boolean
-): C {
-    var index = 0
-    for (element in this) {
-        if (predicate(index, element)) destination.add(element)
-        index++
-    }
-    return destination
-}
-
 public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
     for (element in this) {
@@ -812,26 +775,6 @@ public fun <C : MutableCollection<in T>, T : Any> Iterable<T?>.filterNotNullTo(
 ): C {
     for (element in this) {
         if (element != null) destination.add(element)
-    }
-    return destination
-}
-
-public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterNotTo(
-    destination: C,
-    predicate: (T) -> Boolean
-): C {
-    for (element in this) {
-        if (!predicate(element)) destination.add(element)
-    }
-    return destination
-}
-
-public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterTo(
-    destination: C,
-    predicate: (T) -> Boolean
-): C {
-    for (element in this) {
-        if (predicate(element)) destination.add(element)
     }
     return destination
 }
