@@ -1229,6 +1229,12 @@
       "consumerIdentifiers": ["indices", "lastIndex"]
     },
     {
+      "path": "kotlin/sequences/SequenceScalarExtrema.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-scalar-extrema.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "declarations/ArraySequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-source.kt",
       "excludeFromStdlibBuild": true
