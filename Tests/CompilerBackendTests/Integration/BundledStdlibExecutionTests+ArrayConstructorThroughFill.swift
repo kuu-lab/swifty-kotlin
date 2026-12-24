@@ -94,6 +94,18 @@ extension BundledStdlibExecutionTests {
             [a, b, c]
             order:fromIndex(4) > toIndex(3)
             [a, b, c]
+            true
+            true
+            true
+            true
+            ok
+            true
+            order
+            true
+            bounds
+            true
+            bounds
+            true
 
             """,
             moduleName: "KUU2044ArrayFillRange",
