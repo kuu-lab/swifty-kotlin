@@ -526,6 +526,8 @@ fun main() {
     caseMeasureTimeMillisReturnsNonNegativeLong()
     println("[MeasureTimeMillisSideEffectsAreVisible]")
     caseMeasureTimeMillisSideEffectsAreVisible()
+    println("[indexed_postfix_tail_position]")
+    caseIndexedPostfixTailPosition()
 }
 
 private fun caseCombinedMillisNanoTimeCompatibility() {
@@ -782,6 +784,25 @@ private fun getArray(values: Array<Counter>): Array<Counter> {
 private fun getIndex(): Int {
     println("index")
     return 0
+}
+
+private operator fun String.inc() = this + "i"
+private operator fun String.dec() = this + "d"
+
+private object IndexedPostfixTailA {
+    var x = "s"
+    operator fun get(vararg a: String): String { return x }
+    operator fun set(vararg a: String, value: String) { x = value }
+}
+
+private fun caseIndexedPostfixTailPosition() {
+    val increment = { IndexedPostfixTailA["m"]++ }
+    println(increment())
+    println(IndexedPostfixTailA.x)
+
+    val decrement = { IndexedPostfixTailA["n"]-- }
+    println(decrement())
+    println(IndexedPostfixTailA.x)
 }
 
 private fun caseIndexedPrefixAndPostfixEvaluateTargetAndVirtualOperatorOnce() {
