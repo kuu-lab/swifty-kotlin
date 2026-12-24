@@ -61,7 +61,12 @@ struct CollectionFactorySpreadResolutionTests {
             #expect(symbol.fqName == ["kotlin", "collections", ctx.interner.resolve(name)]
                 .map { ctx.interner.intern($0) })
             #expect(sema.symbols.functionSignature(for: symbol.id)?.valueParameterIsVararg == [true])
-            #expect(sema.wellKnownSymbols.collectionFactory(for: symbol.id) != nil)
+            // listOfNotNull is an ordinary bundled Kotlin function, not a
+            // registered runtime-factory rewrite. Both routes must preserve
+            // the declaration's selected vararg shape.
+            if ctx.interner.resolve(name) != "listOfNotNull" {
+                #expect(sema.wellKnownSymbols.collectionFactory(for: symbol.id) != nil)
+            }
             found.insert(ctx.interner.resolve(name))
         }
         #expect(found == expected)
