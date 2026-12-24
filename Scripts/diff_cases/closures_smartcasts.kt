@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import kotlin.ExperimentalContextParameters
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
@@ -17,6 +18,29 @@ private fun ScopePropertyProbereceiverMismatchKeepsExtension(): Boolean {
     val foo: Int.() -> Boolean = { false }
     fun String.foo(): Boolean = true
     return with("2") { foo() }
+}
+
+// KUU-2203: a Unit upper bound makes the lambda result Unit-coercible.
+// Based on JetBrains Kotlin 2.3.10 compiler/testData/diagnostics/tests/inference/UnitUpperboundLambdaReturnType.kt.
+// DIAGNOSTICS: -FINAL_UPPER_BOUND
+private fun <U : Unit> unitUpperboundFork(task: () -> U) {}
+
+private fun <T> unitUpperboundInfer(task: () -> T) {}
+
+private fun unitUpperboundConsume(task: () -> Unit) {}
+
+private fun unitUpperboundTest() {
+    unitUpperboundFork {}
+    unitUpperboundFork { Unit }
+    unitUpperboundFork { 42 }
+    unitUpperboundFork<Unit> { 42 }
+    unitUpperboundConsume { 42 }
+    unitUpperboundInfer { 42 }
+}
+
+private fun caseUnitUpperboundLambdaReturnType() {
+    unitUpperboundTest()
+    println("OK")
 }
 
 private fun caseScopeLocalReceiverPropertyPrecedesSameNamedExtension() {
@@ -1766,6 +1790,8 @@ fun main() {
 
     println("[local_receiver_property_precedes_extension]")
     caseScopeLocalReceiverPropertyPrecedesSameNamedExtension()
+    println("[unit_upperbound_lambda_return_type]")
+    caseUnitUpperboundLambdaReturnType()
     println("[implicit_receiver_callable_property_precedes_extension]")
     caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension()
     println("[local_function_captures_boxed_function_value]")
