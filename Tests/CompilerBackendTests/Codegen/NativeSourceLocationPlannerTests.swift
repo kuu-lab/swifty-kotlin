@@ -9,6 +9,42 @@ import Testing
 struct NativeSourceLocationPlannerTests {
 
     @Test
+    func stackTraceLocationCachePreservesFileAndLineAcrossRepeatedPositions() throws {
+        try #require(loadBundledLeanRuntime())
+        let sourceManager = SourceManager()
+        let first = sourceManager.addFile(
+            path: "/tmp/trace/First.kt", contents: Data("é\r\n日本語\nlast".utf8)
+        )
+        let second = sourceManager.addFile(
+            path: "/tmp/trace/Second.kt", contents: Data("first\nsecond".utf8)
+        )
+        let positions = [
+            SourceLocation(file: first, offset: 0),
+            SourceLocation(file: first, offset: 0),
+            SourceLocation(file: first, offset: 4),
+            SourceLocation(file: first, offset: 4),
+            SourceLocation(file: second, offset: 4),
+            SourceLocation(file: second, offset: 6),
+            SourceLocation(file: first, offset: 4),
+            SourceLocation(file: .invalid, offset: 8),
+            SourceLocation(file: .invalid, offset: 8),
+            SourceLocation(file: first, offset: Int.max),
+        ]
+        var cache = NativeStackTraceLocationCache(sourceManager: sourceManager)
+        for position in positions {
+            let line = sourceManager.lineColumn(of: position).line
+            let fileName = URL(fileURLWithPath: sourceManager.path(of: position.file)).lastPathComponent
+            #expect(cache.lookup(position) == .init(fileName: fileName, line: line))
+        }
+        // Each function owns its own cache and source manager identity.
+        let otherManager = SourceManager()
+        let other = otherManager.addFile(path: "/tmp/Other.kt", contents: Data("line".utf8))
+        var otherCache = NativeStackTraceLocationCache(sourceManager: otherManager)
+        #expect(other == first)
+        #expect(otherCache.lookup(.init(file: other, offset: 0)) == .init(fileName: "Other.kt", line: 1))
+    }
+
+    @Test
     func misalignedPositionTableEmitsFunctionDebugRangeAndDefaultLocalFile() throws {
         let bindings = try #require(LLVMCAPIBindings.loadUsable())
         guard bindings.debugInfoAvailable, bindings.debugLocationAvailable,
