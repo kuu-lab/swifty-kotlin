@@ -6446,7 +6446,16 @@ private fun caseRandomAccessMarkerNominalDeclaration() {
     println(isCollectionMarker(arrayListOf(1, 2)))
 }
 
+private fun caseMigratedDeferredStdlibInline() {
+    println(lazy { 5 }.value)
+    println(listOf(1, 2, 3).map { it * 2 })
+    println(run { 7 })
+}
+
 fun main() {
+    println("[migrated_deferred_stdlib_inline]")
+    caseMigratedDeferredStdlibInline()
+
     println("[random_access_marker_nominal_declaration]")
     caseRandomAccessMarkerNominalDeclaration()
     println("[map_null_aware_lookup_2_4]")
