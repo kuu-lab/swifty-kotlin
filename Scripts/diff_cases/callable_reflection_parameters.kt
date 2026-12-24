@@ -383,7 +383,74 @@ private fun caseFindAnnotationAliasAndAnnotatedElement() {
     println(native.annotations.size)
 }
 
+class CachedModalityPlain
+open class CachedModalityOpen
+abstract class CachedModalityAbstract
+interface CachedModalityIface
+fun interface CachedModalityFunIface { fun run() }
+data class CachedModalityData(val value: Int)
+sealed class CachedModalityEmpty
+sealed class CachedModalityRoot
+open class CachedModalityChild : CachedModalityRoot()
+class CachedModalityGrandchild : CachedModalityChild()
+object CachedModalityLeaf : CachedModalityRoot()
+sealed interface CachedModalitySealedIface
+class CachedModalityImpl : CachedModalitySealedIface
+var CachedModalityInitialized = 0
+object CachedModalityObj {
+    init { CachedModalityInitialized += 1 }
+    val value = 42
+}
+class CachedModalityOwner { companion object { val value = 7 } }
+
+fun CachedModalityFlags(k: KClass<*>) {
+    println(k.isFinal)
+    println(k.isOpen)
+    println(k.isAbstract)
+    println(k.isSealed)
+}
+fun <T : Any> CachedModalityInstance(k: KClass<T>): T? = k.objectInstance
+private fun caseCachedKClassModalityAndSingletons() {
+    val classifier = typeOf<CachedModalityRoot>().classifier as KClass<*>
+    println(classifier.sealedSubclasses.size)
+    println(classifier.isSealed)
+    CachedModalityFlags(CachedModalityPlain::class)
+    CachedModalityFlags(CachedModalityData::class)
+    CachedModalityFlags(CachedModalityObj::class)
+    CachedModalityFlags(CachedModalityOpen::class)
+    CachedModalityFlags(CachedModalityAbstract::class)
+    CachedModalityFlags(CachedModalityIface::class)
+    CachedModalityFlags(CachedModalityFunIface::class)
+    CachedModalityFlags(CachedModalityEmpty::class)
+    CachedModalityFlags(CachedModalitySealedIface::class)
+    val erased: KClass<*> = CachedModalityObj::class
+    println(CachedModalityInitialized)
+    println(erased.objectInstance === CachedModalityObj)
+    println(CachedModalityInitialized)
+    val nullableClassifier = typeOf<CachedModalityObj?>().classifier as KClass<*>
+    println(nullableClassifier == CachedModalityObj::class)
+    println(nullableClassifier.objectInstance === CachedModalityObj)
+    val typed: CachedModalityObj? = CachedModalityInstance(CachedModalityObj::class)
+    println(typed?.value)
+    println(CachedModalityPlain::class.objectInstance == null)
+    println(CachedModalityOwner.Companion::class.objectInstance === CachedModalityOwner.Companion)
+    println(CachedModalityOwner.Companion::class.objectInstance?.value)
+    println(CachedModalityEmpty::class.sealedSubclasses.size)
+    val subclasses: List<KClass<out CachedModalityRoot>> = CachedModalityRoot::class.sealedSubclasses
+    println(subclasses.size)
+    println(subclasses.contains(CachedModalityChild::class))
+    println(subclasses.contains(CachedModalityLeaf::class))
+    println(subclasses.contains(CachedModalityGrandchild::class))
+    println(CachedModalityRoot::class.sealedSubclasses.size)
+    println(CachedModalityPlain::class.sealedSubclasses.size)
+    println(CachedModalitySealedIface::class.sealedSubclasses.contains(CachedModalityImpl::class))
+    CachedModalityFlags(CachedModalityPlain()::class)
+    CachedModalityFlags(CachedModalityOpen()::class)
+}
+
 fun main() {
+    println("[kclass_modality_and_singletons]")
+    caseCachedKClassModalityAndSingletons()
     println("[migrated_enclosing_reflection]")
     caseMigratedEnclosingReflection()
     println("[migrated_classifier_cast_controls]")
