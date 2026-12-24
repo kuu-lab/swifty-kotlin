@@ -399,7 +399,6 @@ extension JVMBackendTests {
         "m11ValueClassesBoxingDispatchAndDefaults",
         "m11ReferenceAndWideValueClasses",
         "m13ArrayValueClasses",
-        "m14SuspendValueClassesDefaultsAndDispatch",
         "m14ReferenceSuspendResultsAndDelayedResume",
         "m14SuspendReferenceInterfacesAndValueMembers",
         "m15InlineSuspendResumesAndReifies",

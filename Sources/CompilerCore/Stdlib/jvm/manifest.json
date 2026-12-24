@@ -10,6 +10,7 @@
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/Function.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
+    "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
@@ -760,8 +761,8 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
-      "path": "declarations/IterableFlatten.kt",
-      "virtualPath": "<kswiftk-jvm>/m20-iterable-flatten.kt",
+      "path": "kotlin/collections/IterableTraversal.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-iterable-traversal.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
@@ -926,6 +927,13 @@
       "virtualPath": "<kswiftk-jvm>/signed-array-predicate-endpoints.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/unsigned-array-nullable-endpoints.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/unsigned/UArraysKt",
       "commonSource": true
     },
     {

@@ -1505,7 +1505,6 @@ package struct KnownCompilerNames {
             "asSequence",
             "toList",
             "toCollection",
-            "reversed",
             "sorted",
             "shuffled",
             "distinctBy",
@@ -1562,7 +1561,6 @@ package struct KnownCompilerNames {
             "reduceTo",
             "zip",
             "toList",
-            "reversed",
             "asReversed",
             "sorted",
             "distinctBy",
@@ -1604,7 +1602,6 @@ package struct KnownCompilerNames {
             "sortedDescending",
             "sortedWith",
             "shuffled",
-            "reversed",
             "asReversed",
             "distinctBy",
         ].map { interner.intern($0) })
