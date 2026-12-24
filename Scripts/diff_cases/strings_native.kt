@@ -4669,6 +4669,8 @@ fun main() {
     case_string_materialization()
     println("[string_replace_first_char_char_sequence]")
     case_string_replace_first_char_char_sequence()
+    println("[llvm_replace_first_char_remaining]")
+    caseLLVMReplaceFirstCharRemaining()
     println("[string_replace_first_range]")
     case_string_replace_first_range()
     caseBigDecimalIntegerNarrowing()
@@ -4972,4 +4974,28 @@ private fun caseStringMapIndexedNotNullMixedCharAndInt() {
     println("7sx".mapIndexedNotNull { _, c -> if (c.isDigit()) c else digits[c.toString()] }.joinToString())
     println("7s".mapIndexedNotNull { _, c -> if (c.isDigit()) null else digits["six"] }.joinToString())
     println("7s".mapIndexedNotNull { _, c -> if (c.isDigit()) c else null }.joinToString())
+}
+
+
+private fun caseLLVMReplaceFirstCharRemaining() {
+    println("ßeta".replaceFirstChar { it.uppercase() })
+    val titlecase: (Char) -> String = Char::titlecase
+    println("ßeta".replaceFirstChar(titlecase))
+    val replacement: CharSequence = "ZZ"
+    println("hello".replaceFirstChar { replacement })
+    val stringReplacement = "SS"
+    println("hello".replaceFirstChar { stringReplacement })
+    println("hello".replaceFirstChar { "" })
+    var calls = 0
+    println("".replaceFirstChar { calls++; it.uppercase() })
+    println("".replaceFirstChar { calls++; it.uppercaseChar() })
+    println(calls)
+    try {
+        "hello".replaceFirstChar {
+            if (it == 'h') throw IllegalArgumentException("transform")
+            it.uppercase()
+        }
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
 }
