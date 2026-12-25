@@ -2226,7 +2226,9 @@ package struct KnownCompilerNames {
     }
 
     func isMapLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == map
+        // A namesake user class is not a Kotlin Map receiver. Keep the
+        // FQN-less compatibility shape used by other collection classifiers.
+        (symbol.fqName.isEmpty && symbol.name == map)
             || symbolMatches(symbol, fqName: kotlinCollectionsMapFQName)
             || isMutableMapSymbol(symbol)
     }
