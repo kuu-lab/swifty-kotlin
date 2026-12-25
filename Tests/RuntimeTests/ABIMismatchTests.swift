@@ -288,6 +288,29 @@ struct ABIMismatchTests {
     }
 
     @Test
+    func throwableFactoriesAreNonthrowingButOperationsKeepTheirThrownChannel() throws {
+        for (name, parameters, result) in [
+            ("__kk_throwable_new", [RuntimeABICType.nullableOpaquePointer], RuntimeABICType.opaquePointer),
+            ("kk_negative_array_size_exception_new", [], .intptr),
+            ("kk_negative_array_size_exception_new_message", [.intptr], .intptr),
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameters.map(\.type) == parameters)
+            #expect(spec.returnType == result)
+        }
+
+        for name in ["kk_array_new_checked", "__kk_throwable_initCause"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            let hasThrownResult = spec.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        }
+    }
+
+    @Test
     func kkThrowableNewCauseSignature() throws {
         let spec = try requireSpec(RuntimeABISpec.bridgeThrowableNewCauseSpec)
         #expect(spec.returnType == .opaquePointer)
