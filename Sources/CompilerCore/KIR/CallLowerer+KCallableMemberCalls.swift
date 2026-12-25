@@ -39,6 +39,35 @@ extension CallLowerer {
             || resolvedName == "KMutableProperty2"
     }
 
+    private func lowerReflectiveMemberRead(
+        _ exprID: ExprID,
+        receiverExpr: ExprID,
+        runtimeCallee: @autoclosure () -> String,
+        fallbackType: @autoclosure () -> TypeID,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let receiverID = driver.exprLowerer.lowerExpr(
+            receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+
+        let resultType = sema.bindings.exprTypes[exprID] ?? fallbackType()
+        let result = arena.appendTemporary(type: resultType)
+        emitNonThrowingCall(
+            callee: interner.intern(runtimeCallee()),
+            arg: receiverID,
+            result: result,
+            into: &instructions
+        )
+        return result
+    }
+
     func tryLowerKPropertyMemberAccess(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -76,24 +105,15 @@ extension CallLowerer {
             return nil
         }
 
-        let receiverID = driver.exprLowerer.lowerExpr(
-            receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+        return lowerReflectiveMemberRead(
+            exprID,
+            receiverExpr: receiverExpr,
+            runtimeCallee: calleeStr == "name" ? "__kk_kcallable_get_name" : "__kk_kcallable_get_return_type",
+            fallbackType: calleeStr == "name" ? sema.types.stringType : sema.types.anyType,
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-
-        let resultType = sema.bindings.exprTypes[exprID]
-            ?? (calleeStr == "name" ? sema.types.stringType : sema.types.anyType)
-        let result = arena.appendTemporary(type: resultType)
-        emitNonThrowingCall(
-            callee: interner.intern(
-                calleeStr == "name" ? "__kk_kcallable_get_name" : "__kk_kcallable_get_return_type"
-            ),
-            arg: receiverID,
-            result: result,
-            into: &instructions
-        )
-        return result
     }
 
     func tryLowerKCallableNameAccess(
@@ -189,22 +209,15 @@ extension CallLowerer {
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         guard isKFunctionReceiverType(receiverType, sema: sema, interner: interner) else { return nil }
 
-        let receiverID = driver.exprLowerer.lowerExpr(
-            receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+        return lowerReflectiveMemberRead(
+            exprID,
+            receiverExpr: receiverExpr,
+            runtimeCallee: runtimeFunc,
+            fallbackType: sema.types.anyType,
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-
-        let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-        let result = arena.appendTemporary(type: resultType
-        )
-        emitNonThrowingCall(
-            callee: interner.intern(runtimeFunc),
-            arg: receiverID,
-            result: result,
-            into: &instructions
-        )
-        return result
     }
 
     private static let kParameterMemberMap: [String: String] = [
@@ -242,22 +255,15 @@ extension CallLowerer {
               sema.symbols.symbol(propertySymbol)?.fqName == parameterOwner + [calleeName]
         else { return nil }
 
-        let receiverID = driver.exprLowerer.lowerExpr(
-            receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+        return lowerReflectiveMemberRead(
+            exprID,
+            receiverExpr: receiverExpr,
+            runtimeCallee: runtimeFunc,
+            fallbackType: sema.types.anyType,
+            ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-
-        let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-        let result = arena.appendTemporary(type: resultType
-        )
-        emitNonThrowingCall(
-            callee: interner.intern(runtimeFunc),
-            arg: receiverID,
-            result: result,
-            into: &instructions
-        )
-        return result
     }
 
     func tryLowerKFunctionCallInvocation(
