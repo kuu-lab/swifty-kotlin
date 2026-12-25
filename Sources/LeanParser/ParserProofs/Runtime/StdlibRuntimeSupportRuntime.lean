@@ -1,6 +1,7 @@
 import ParserProofs.JVMClassfile
 import BackendProofs.PhysicalValueClassPlans
 import ParserProofs.StdlibRuntimeSupport
+import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.BoxingDecision
 
@@ -46,12 +47,8 @@ def readText (bytes : List UInt8) : Option (Text × List UInt8) := do
   let (length, rest) ← readU32 bytes
   takeBytes rest length
 
-def readTextList (bytes : List UInt8) : Nat → Option (List Text × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (text, rest) ← readText bytes
-      let (texts, remaining) ← readTextList rest count
-      some (text :: texts, remaining)
+def readTextList (bytes : List UInt8) (count : Nat) : Option (List Text × List UInt8) :=
+  DescriptionTransport.readMany readText count bytes
 
 def readTextListPrefixed (bytes : List UInt8) : Option (List Text × List UInt8) := do
   let (count, rest) ← readU32 bytes

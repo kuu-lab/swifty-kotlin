@@ -234,6 +234,16 @@ example :
 
 example : readMany (readU64 ByteArray.empty) 0x10000000 0 = none := by decide +kernel
 
+example :
+    ParserProofs.Runtime.BundledPredeclare.readTextList [0xFF] 0 = some ([], [0xFF]) := by decide
+
+example :
+    ParserProofs.Runtime.BundledPredeclare.readTextList
+      [1,0,0,0,65,2,0,0,0,66,67,0xFF] 2 = some ([[65], [66,67]], [0xFF]) := by decide
+
+example :
+    ParserProofs.Runtime.BundledPredeclare.readTextList [1,0,0,0,65,2,0,0,0,66] 2 = none := by decide
+
 example : readStrings ByteArray.empty 0 0 = some ([], 0) := by decide +kernel
 
 example :
