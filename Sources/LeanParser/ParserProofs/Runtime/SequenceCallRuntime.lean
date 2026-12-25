@@ -44,15 +44,9 @@ structure Input where
   lambdaHasCapture : Bool
   hasThrownResult : Bool
 
-structure Result where
-  operation : Option ParserProofs.SequencePipelineRewrite.Operation
-  useRuntimeBridge : Bool
-  lambdaContext : ParserProofs.SequencePipelineRewrite.LambdaContext
-  forwardThrownResult : Bool
-
 -- @describe scalar ParserProofs.Runtime.SequencePipelineRewritePlan.run
-def run (input : Input) : Result :=
-  let decision := ParserProofs.SequencePipelineRewrite.plan {
+def run (input : Input) : ParserProofs.SequencePipelineRewrite.Decision :=
+  ParserProofs.SequencePipelineRewrite.plan {
     symbolOperation := input.symbolOperationCode
     calleeOperation := input.calleeOperationCode
     hasSymbol := input.hasSymbol
@@ -62,12 +56,6 @@ def run (input : Input) : Result :=
     argumentCount := input.argumentCount
     lambdaHasCapture := input.lambdaHasCapture
     hasThrownResult := input.hasThrownResult
-  }
-  {
-    operation := decision.operation
-    useRuntimeBridge := decision.useRuntimeBridge
-    lambdaContext := decision.lambdaContext
-    forwardThrownResult := decision.forwardThrownResult
   }
 
 end ParserProofs.Runtime.SequencePipelineRewritePlan
@@ -87,13 +75,6 @@ structure Input where
   charRangeReceiver : Bool
   deriving DecidableEq
 
-structure Result where
-  action : ParserProofs.SequenceTerminalRewrite.Action
-  trackList : Bool
-  trackRange : Bool
-  trackCharRange : Bool
-  deriving DecidableEq
-
 def operationOfCode (code : UInt8) : Operation :=
   match code with
   | 1 => .toList
@@ -102,19 +83,13 @@ def operationOfCode (code : UInt8) : Operation :=
   | _ => .unknown
 
 -- @describe scalar ParserProofs.Runtime.SequenceTerminalRewrite.run
-def run (input : Input) : Result :=
-  let result := ParserProofs.SequenceTerminalRewrite.plan (operationOfCode input.operation) {
+def run (input : Input) : ParserProofs.SequenceTerminalRewrite.Result :=
+  ParserProofs.SequenceTerminalRewrite.plan (operationOfCode input.operation) {
     sequenceReceiver := input.sequenceReceiver
     arrayReceiver := input.arrayReceiver
     rangeReceiver := input.rangeReceiver
     ulongRangeReceiver := input.ulongRangeReceiver
     charRangeReceiver := input.charRangeReceiver
-  }
-  {
-    action := result.action
-    trackList := result.trackList
-    trackRange := result.trackRange
-    trackCharRange := result.trackCharRange
   }
 
 end ParserProofs.Runtime.SequenceTerminalRewrite

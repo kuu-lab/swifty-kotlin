@@ -188,6 +188,23 @@ private fun caseCodegenCharDirectionalityNames() {
 
 private fun caseCodegenCharDirectionalityArabic() {
     println('\u0627'.directionality)
+    // Every supported class, Unicode 15 unassigned/surrogate cases, and
+    // all four isolate directions rejected by Kotlin's directionality enum.
+    val codes = intArrayOf(
+        0x0378, 0x0041, 0x05BE, 0x0608, 0x0030, 0x002B, 0x0023, 0x0600,
+        0x002C, 0x0300, 0x0000, 0x000A, 0x0009, 0x000C, 0x0021, 0x202A,
+        0x202D, 0x202B, 0x202E, 0x202C, 0x2066, 0x2067, 0x2068, 0x2069,
+        0x05B0, 0x06F5, 0x200E, 0x2060, 0xD800, 0xDFFF, 0xE000, 0xFFFF
+    )
+    for (code in codes) {
+        try {
+            val entry = code.toChar().directionality
+            println("$code:${entry.name}:${entry.ordinal}:${entry === CharDirectionality.entries[entry.ordinal]}")
+        } catch (e: IllegalArgumentException) {
+            println("$code:${e.message}")
+        }
+    }
+    println('A'.directionality::class == CharDirectionality::class)
 }
 
 private fun case_char_is_java_identifier_part_typical_values() {
@@ -260,7 +277,24 @@ private fun case_char_is_identifier_ignorable_matches_expected_output() {
     for (ch in characters) println(ch.isIdentifierIgnorable())
 }
 
+private class SharedSurrogatePairTrace(private val value: String) : CharSequence {
+    val trace = StringBuilder()
+    override val length: Int get() { trace.append("L;"); return value.length }
+    override fun get(index: Int): Char { trace.append("G$index;"); return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
+private fun sharedSurrogatePairProbe() {
+    for (value in listOf("", "\uD800", "\uDC00", "\uD800\uDC00", "A\uD800\uDC00", "\uD800A", "\uDC00\uD800")) {
+        for (offset in listOf(Int.MIN_VALUE, -1, 0, 1, 2, Int.MAX_VALUE)) {
+            val source = SharedSurrogatePairTrace(value)
+            println("${source.hasSurrogatePairAt(offset)}:${source.trace}")
+        }
+    }
+}
+
 private fun case_char_is_surrogate_matches_expected_output() {
+    sharedSurrogatePairProbe()
     println('\uD800'.isSurrogate())
     println('\uDFFF'.isSurrogate())
     println('A'.isSurrogate())
@@ -272,7 +306,27 @@ private fun case_char_is_title_case_matches_expected_output() {
     println('A'.isTitleCase().toString())
 }
 
+private fun sharedDigitToCharProbe() {
+    for (digit in listOf(Int.MIN_VALUE, -1, 0, 9, 10, Int.MAX_VALUE)) {
+        try { println(digit.digitToChar()) } catch (e: IllegalArgumentException) { println(e.message) }
+    }
+    for (radix in 2..36) {
+        val rendered = StringBuilder()
+        for (digit in 0 until radix) rendered.append(digit.digitToChar(radix))
+        println("$radix:$rendered")
+        for (digit in listOf(Int.MIN_VALUE, -1, radix, Int.MAX_VALUE)) {
+            try { println(digit.digitToChar(radix)) } catch (e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+    for (radix in listOf(Int.MIN_VALUE, 0, 1, 37, Int.MAX_VALUE)) {
+        for (digit in listOf(-1, 0, Int.MAX_VALUE)) {
+            try { println(digit.digitToChar(radix)) } catch (e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+}
+
 private fun case_char_case_conversion_helpers_handle_unicode_mappings() {
+    sharedDigitToCharProbe()
     println('a'.uppercaseChar())
     println('A'.lowercaseChar())
     println('\u00DF'.uppercaseChar())
@@ -304,7 +358,46 @@ private fun case_string_get_by_index() {
     println("world"[0].code)
 }
 
+private class SharedVisitTrace(val buffer: StringBuilder) : CharSequence {
+    val trace = StringBuilder()
+    override val length: Int get() { trace.append("L;"); return buffer.length }
+    override fun get(index: Int): Char { trace.append("G$index;"); return buffer[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = buffer.subSequence(startIndex, endIndex)
+}
+
+private fun sharedVisitExit(source: CharSequence): Int {
+    source.forEach { if (it == 'b') return 42 }
+    return -1
+}
+
+private fun sharedVisitIndexedExit(source: CharSequence): Int {
+    source.forEachIndexed { index, value -> if (value == 'b') return index }
+    return -1
+}
+
+private fun sharedVisitProbe() {
+    val first = SharedVisitTrace(StringBuilder("a\uD800\uDC00"))
+    val visited = mutableListOf<Int>()
+    first.forEach { visited.add(it.code); if (it == 'a') first.buffer.append('b') }
+    println("$visited:${first.trace}")
+    val second = SharedVisitTrace(StringBuilder("ab"))
+    val indexed = StringBuilder()
+    second.forEachIndexed { index, value -> indexed.append("$index:$value;"); if (index == 0) second.buffer.append('c') }
+    println("$indexed:${second.trace}")
+    val empty = SharedVisitTrace(StringBuilder())
+    empty.forEach { println("unexpected") }
+    empty.forEachIndexed { _, _ -> println("unexpected") }
+    println(empty.trace)
+    val exit = SharedVisitTrace(StringBuilder("abc"))
+    println("${sharedVisitExit(exit)}:${exit.trace}")
+    val indexedExit = SharedVisitTrace(StringBuilder("abc"))
+    println("${sharedVisitIndexedExit(indexedExit)}:${indexedExit.trace}")
+    val throwing = SharedVisitTrace(StringBuilder("abc"))
+    try { throwing.forEach { if (it == 'b') throw IllegalStateException("callback") } } catch (e: IllegalStateException) { println("${e.message}:${throwing.trace}") }
+}
+
 private fun case_for_loop_string_iteration_member_call() {
+    sharedVisitProbe()
     for (ch in "abc") {
         println(ch.digitToIntOrNull(16))
     }
@@ -635,6 +728,19 @@ private fun caseKotlinTextChunkedSequenceEdgeCases() {
 
     println("".chunkedSequence(3).toList())
     println("abc".chunkedSequence(10).toList())
+
+    val reusable = "abc".chunkedSequence(2)
+    println(reusable.toList())
+    val iterator = reusable.iterator()
+    println(iterator.next())
+    println(iterator.next())
+    println(iterator.hasNext())
+    try {
+        iterator.next()
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println("exhausted")
+    }
 }
 
 fun edgeTextWindowedRender(value: CharSequence, size: Int, step: Int, partial: Boolean): List<String> {
@@ -1211,6 +1317,10 @@ private fun case_string_sequence_bool() {
     println("true".toBooleanStrict())
     println("false".toBooleanStrict())
     try { "yes".toBooleanStrict() } catch (e: IllegalArgumentException) { println("caught: ${e.message}") }
+    for (input in listOf("true", "false", "TRUE", "False", "", " true", "false ", "ｔｒｕｅ")) {
+        println(input.toBooleanStrictOrNull())
+        try { println(input.toBooleanStrict()) } catch (e: IllegalArgumentException) { println("caught: ${e.message}") }
+    }
 }
 
 private fun case_string_single_predicate_early_exit() {
@@ -2241,6 +2351,12 @@ private fun caseCharSequenceLengthAcrossImplementations() {
     println(StringBuilder("xyz").dispatchProbeLengthExtension())
     println(dispatchProbeLength(DispatchProbeCharSequence("custom")))
     println(DispatchProbeCharSequence("custom").dispatchProbeLengthExtension())
+    val empty: CharSequence = ""; println(empty.lastIndex)
+    val builder = StringBuilder("xy"); val selected: CharSequence = builder
+    println(selected.lastIndex); builder.append('z'); println(selected.lastIndex)
+    val counted = MigratedIfEmptyCountingCharSequence("abc")
+    val getter = CharSequence::lastIndex
+    println(getter.get(counted)); println(counted.lengthReads); println(counted.getCalls)
 }
 
 private fun dispatchProbeGetAt(value: CharSequence, index: Int): Char = value[index]
@@ -2458,6 +2574,19 @@ private fun caseEdgeStringHOFFirstLastSingle() {
     println("abc".first { it > 'a' })
     println("abc".last { it < 'c' })
     println("abc".single { it == 'b' })
+
+    val firstVisits = mutableListOf<Int>()
+    val text = "a\uD83D\uDF1Fb"
+    println(text.first { c -> firstVisits.add(c.code); c == 'b' }.code)
+    println(firstVisits)
+    val lastVisits = mutableListOf<Int>()
+    println(text.last { c -> lastVisits.add(c.code); c == 'a' }.code)
+    println(lastVisits)
+    fun nonLocal(): String {
+        "abc".first { c -> if (c == 'b') return "short"; false }
+        return "unexpected"
+    }
+    println(nonLocal())
 }
 
 private fun caseEdgeStringHOFNullable() {
@@ -2479,6 +2608,25 @@ private fun caseEdgeStringHOFNullable() {
     println("abc".getOrNull(-1))
     println("abc".getOrNull(3))
     println("hello🌟".lastOrNull())
+
+    val visited = mutableListOf<Char>()
+    println("abc".firstOrNull { c -> visited.add(c); false })
+    println(visited)
+    visited.clear()
+    println("abc".lastOrNull { c -> visited.add(c); false })
+    println(visited)
+    try {
+        "abc".first { it == 'z' }
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    try {
+        "abc".last { it == 'z' }
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
 }
 
 private fun caseEdgeStringHOFPartition() {
@@ -2889,6 +3037,10 @@ private fun caseEdgeKotlinTextReplaceIndentByMarginEdgeCases() {
         println("IllegalArgumentException")
         println(e.message)
     }
+
+    marker("\r\n\u2003\u00A0\r\n  alpha\r\n  beta\r\n".replaceIndent(">"))
+    marker("\u2003\n  |x\n\u00A0".replaceIndentByMargin(">", "|"))
+    marker("\u00A0\n  ".prependIndent(">"))
 }
 
 fun trimPrefix(value: CharSequence): String {
@@ -3153,6 +3305,11 @@ private fun caseEdgeKotlinTextTrimEdgeCases() {
 
     // single char string, not whitespace
     println("a".trim())
+
+    val spaceText = "\u00A0\u2003a\u2003\u00A0"
+    println("|" + spaceText.trim() + "|")
+    println("|" + spaceText.trimStart() + "|")
+    println("|" + spaceText.trimEnd() + "|")
 }
 
 private fun caseEdgeKotlinTextPadEdgeCases() {
@@ -3661,6 +3818,14 @@ private fun caseEdgeRegexKuu770UsesKotlinCompatibleSignatures() {
     println(regex.matchAt("abcb", 1)?.value)
     println(regex.matchesAt("abcb", 1))
     println(regex.replace("abcb") { it.value as CharSequence })
+    val input: CharSequence = StringBuilder("abcb")
+    val replay = regex.findAll(input, 2)
+    println(replay.map { it.range.first }.toList())
+    println(replay.map { it.range.first }.toList())
+    println(regex.findAll(input, 4).count())
+    println(Regex("").findAll(input, 2).map { it.range.first }.toList())
+    println(regex.replace(input, "X"))
+    println(regex.replaceFirst(input, "X"))
 }
 
 private fun caseEdgeCompilesRegexRuntimeEdgeCases() {
@@ -4234,7 +4399,20 @@ private fun caseCharCodePropertyAndSameNamedExtension() {
 
 private fun classifyISOControl(c: Char): Boolean = c.isISOControl()
 
+private fun sharedISOControlProbe() {
+    var count = 0
+    var sum = 0
+    for (code in 0..65535) {
+        val actual = code.toChar().isISOControl()
+        val expected = code <= 0x1F || code in 0x7F..0x9F
+        check(actual == expected)
+        if (actual) { count++; sum += code }
+    }
+    println("$count:$sum")
+}
+
 private fun caseCharISOControlBoundaries() {
+    sharedISOControlProbe()
     println(classifyISOControl('\u0000'))
     println(classifyISOControl('\u001f'))
     println(classifyISOControl(' '))

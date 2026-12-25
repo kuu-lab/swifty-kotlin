@@ -452,22 +452,22 @@ private def explicitItLambda (body : Nat) : Node := ⟨kindLambdaLiteral, flagLa
 private def explicitOtherLambda (body : Nat) : Node := ⟨kindLambdaLiteral, 0, [body]⟩
 
 -- Direct use at the root.
-#eval usesImplicitIt #[itNode] == true
+#guard usesImplicitIt #[itNode] == true
 
 -- An implicit nested lambda shadows the outer parameter.
-#eval usesImplicitIt #[implicitLambda 1, itNode] == false
+#guard usesImplicitIt #[implicitLambda 1, itNode] == false
 
 -- An explicit parameter named `it` also shadows the outer parameter.
-#eval usesImplicitIt #[explicitItLambda 1, itNode] == false
+#guard usesImplicitIt #[explicitItLambda 1, itNode] == false
 
 -- An explicit parameter with another name does not shadow the outer `it`.
-#eval usesImplicitIt #[explicitOtherLambda 1, itNode] == true
+#guard usesImplicitIt #[explicitOtherLambda 1, itNode] == true
 
 -- A non-`it` reference is ignored even when reachable.
-#eval usesImplicitIt #[explicitOtherLambda 1, otherNameNode] == false
+#guard usesImplicitIt #[explicitOtherLambda 1, otherNameNode] == false
 
 -- Cycles terminate and still report a reachable use exactly once semantically.
-#eval usesImplicitIt #[⟨kindBlockExpr, 0, [0, 1]⟩, itNode] == true
+#guard usesImplicitIt #[⟨kindBlockExpr, 0, [0, 1]⟩, itNode] == true
 
 end ParserProofs.Tests.ImplicitItUsage
 

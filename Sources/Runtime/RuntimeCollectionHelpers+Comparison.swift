@@ -61,7 +61,7 @@ func runtimeCompareValues(_ lhs: RuntimeValue, _ rhs: RuntimeValue) -> Int {
 }
 
 @inline(__always)
-private func runtimeCompareIntegers(_ lhs: Int, _ rhs: Int) -> Int {
+private func runtimeCompareIntegers<T: BinaryInteger>(_ lhs: T, _ rhs: T) -> Int {
     if lhs == rhs {
         return 0
     }
@@ -279,15 +279,9 @@ func runtimeCompareScalarValues(_ lhs: Int, _ rhs: Int) -> Int? {
     case let (.unsignedInteger(lhsValue), .floating(rhsValue)):
         return runtimeCompareFloatingValues(Double(lhsValue), rhsValue)
     case let (.integer(lhsValue), .integer(rhsValue)):
-        if lhsValue == rhsValue {
-            return 0
-        }
-        return lhsValue < rhsValue ? -1 : 1
+        return runtimeCompareIntegers(lhsValue, rhsValue)
     case let (.unsignedInteger(lhsValue), .unsignedInteger(rhsValue)):
-        if lhsValue == rhsValue {
-            return 0
-        }
-        return lhsValue < rhsValue ? -1 : 1
+        return runtimeCompareIntegers(lhsValue, rhsValue)
     // Mixed signed/unsigned integers only arise when comparing values of
     // statically-incompatible Kotlin types (e.g. Long vs ULong through a
     // type-erased Comparable); there is no principled ordering, so fall
@@ -354,13 +348,11 @@ func runtimeComparePrimitiveValues(_ lhs: Int, _ rhs: Int, kind: RuntimePrimitiv
     case .int, .long, .boolean, .char:
         let lhsValue = runtimePrimitiveIntValue(lhs)
         let rhsValue = runtimePrimitiveIntValue(rhs)
-        if lhsValue == rhsValue { return 0 }
-        return lhsValue < rhsValue ? -1 : 1
+        return runtimeCompareIntegers(lhsValue, rhsValue)
     case .uint, .ulong:
         let lhsValue = UInt(bitPattern: runtimePrimitiveIntValue(lhs))
         let rhsValue = UInt(bitPattern: runtimePrimitiveIntValue(rhs))
-        if lhsValue == rhsValue { return 0 }
-        return lhsValue < rhsValue ? -1 : 1
+        return runtimeCompareIntegers(lhsValue, rhsValue)
     case .float, .double:
         return runtimeCompareFloatingValues(
             runtimePrimitiveFloatValue(lhs, kind: kind),
