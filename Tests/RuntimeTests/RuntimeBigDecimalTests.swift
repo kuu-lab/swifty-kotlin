@@ -187,6 +187,30 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testZeroBigDecimalMultiplyClampsOnlyReceiverScaleOverflow() {
+        let cases: [(lhs: String, rhs: String, expected: String?, scale: Int)] = [
+            ("0E+2147483647", "1E+12", "0E+2147483648", Int(Int32.min)),
+            ("0E-2147483647", "1E-12", "0E-2147483647", Int(Int32.max)),
+            ("0E+2147483647", "0E+12", "0E+2147483648", Int(Int32.min)),
+            ("1E+2147483647", "0E+12", nil, 0),
+            ("1E-2147483647", "0E-12", nil, 0),
+            ("1E+2147483647", "1E+12", nil, 0),
+            ("0.00", "-1.0", "0.000", 3),
+        ]
+        for row in cases {
+            var thrown = 0
+            let result = __kk_bignum_multiply(makeBigDecimal(row.lhs), makeBigDecimal(row.rhs), &thrown)
+            if let expected = row.expected {
+                #expect(thrown == 0)
+                #expect(stringValue(__kk_bignum_toString(result)) == expected)
+                #expect(__kk_bignum_scale(result) == row.scale)
+            } else {
+                #expect(thrown != 0)
+            }
+        }
+    }
+
+    @Test
     func testBigDecimalArithmeticPreservesPrecisionAndScale() {
         func box(_ text: String) -> Int {
             var thrown = 0
