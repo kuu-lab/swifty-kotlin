@@ -37,7 +37,8 @@ extension CallTypeChecker {
                let staticMember = resolveClassNameMemberValue(
                    ownerNominalSymbol: classNameReceiverNominalSymbol,
                    memberName: request.calleeName,
-                   sema: request.sema
+                   sema: request.sema,
+                   isExplicitCall: request.ast.arena.isExplicitCall(request.id)
                ),
                !(receiverQualifierIsTypeAlias(receiverID: request.receiverID, ctx: request.ctx)
                    && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
@@ -538,7 +539,8 @@ extension CallTypeChecker {
                let staticMember = resolveClassNameMemberValue(
                    ownerNominalSymbol: classNameReceiverNominalSymbol,
                    memberName: request.calleeName,
-                   sema: request.sema
+                   sema: request.sema,
+                   isExplicitCall: request.ast.arena.isExplicitCall(request.id)
                ),
                !(receiverQualifierIsTypeAlias(receiverID: request.receiverID, ctx: request.ctx)
                    && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
