@@ -786,12 +786,28 @@ extension ExprTypeChecker {
                 else {
                     return false
                 }
-                guard driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                let receiverMatches = driver.callChecker.extensionSyntheticFallbackReceiverMatches(
                     callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
                     sema: sema
-                ) else {
-                    return false
+                )
+                if !receiverMatches {
+                    guard driver.helpers.nullableGenericCallableReferenceReceiver(
+                        actual: effectiveReceiverType, signature: signature,
+                        targetSymbol: symbolID, interner: interner, sema: sema
+                    ) != nil,
+                          driver.helpers.contextualCallableReferenceBinding(
+                              for: signature,
+                              targetSymbol: symbolID,
+                              bindReceiver: unboundClassType == nil,
+                              boundReceiver: unboundClassType == nil ? (symbolID, effectiveReceiverType) : nil,
+                              unboundReceiverType: unboundClassType,
+                              expectedFunctionType: nil,
+                              interner: interner,
+                              availableContextReceiverTypes: availableContextReceiverTypes,
+                              sema: sema
+                          ) != nil
+                    else { return false }
                 }
                 return receiverSatisfiesOwnTypeParameterBounds(
                     declaredReceiver: declaredReceiver,
