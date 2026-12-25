@@ -1,4 +1,6 @@
 import ParserProofs.Hashing
+import ParserProofs.Runtime.HashingRuntime
+import ParserProofs.Runtime.DescriptionTransport
 
 section
 
@@ -37,6 +39,34 @@ example : crc32 (bytes "12345678") = 0x9AE0DAAF := by decide +kernel
 example : crc32 [0, 0, 0, 0] = 0x2144DF1C := by decide +kernel
 
 end ParserProofs.Tests
+
+end
+
+section
+
+/-! ## Content-addressed key word reader -/
+
+namespace ParserProofs.Tests.ContentAddressedKeyReadWire
+
+open ParserProofs.Runtime.ContentAddressedKey
+
+private def readRow (bytes : Array UInt8) (count : UInt64) : Bool × UInt64 × Array UInt64 :=
+  let result := run ⟨ByteArray.mk bytes, count⟩
+  (result.valid, result.byteCount, result.packedBytes)
+
+-- Read the header at each actual offset, with strict frame and count bounds.
+#guard readRow #[1, 0, 0, 0, 0, 0, 0, 0, 97] 1 == (true, 3, #[0x613a31])
+#guard readRow #[0, 0, 0, 0, 0, 0, 0] 1 == (false, 0, #[])
+#guard readRow #[1, 0, 0, 0, 0, 0, 0, 0] 1 == (false, 0, #[])
+#guard readRow #[0, 0, 0, 0, 0, 0, 0, 128] 1 == (false, 0, #[])
+#guard readRow #[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 98] 2 ==
+  (true, 5, #[0x623a313a30])
+#guard readRow #[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] 2 ==
+  (false, 0, #[])
+#guard readRow #[0] 0 == (false, 0, #[])
+#guard ((readRow (#[0, 1, 0, 0, 0, 0, 0, 0] ++ Array.replicate 256 97) 1).2.1) == 260
+
+end ParserProofs.Tests.ContentAddressedKeyReadWire
 
 end
 
