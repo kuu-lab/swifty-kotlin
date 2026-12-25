@@ -1,9 +1,36 @@
-#if canImport(Testing)
 import Foundation
 import Testing
 @testable import CompilerCore
 @testable import CompilerTestSupport
 
+@Suite
+struct OverrideVisibilityComparisonTests {
+    @Test
+    func acceptedOverridesKeepTheirSymbolsAndTypes() throws {
+        let ctx = try semaContext(from: """
+        open class Base {
+            protected open fun value(): Any = 0
+            open var count: Int = 0
+                internal set
+        }
+        class Child : Base() {
+            public override fun value() = 1
+            override var count: Int = 2
+        }
+        """, includeStdlib: false)
+
+        let sema = try #require(ctx.sema)
+        let function = try #require(ctx.symbol("Child.value"))
+        let property = try #require(ctx.symbol("Child.count"))
+        #expect(sema.symbols.symbol(function)?.visibility == .public)
+        #expect(sema.symbols.functionSignature(for: function)?.returnType == sema.types.intType)
+        #expect(sema.symbols.symbol(property)?.visibility == .public)
+        #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
+        #expect(sema.symbols.propertySetterVisibility(for: property) == .internal)
+    }
+}
+
+#if canImport(Testing)
 /// KUU-4153: member-level `override` visibility uses kotlinc's
 /// `Visibilities.compare` partial order — `private` is narrower than every
 /// visibility and `public` wider than every visibility, while `protected`
@@ -312,6 +339,40 @@ import Testing
             $0.code == Self.pairCode
                 && $0.message == "modifier 'override' is incompatible with 'private'."
         }, "expected override×private pair diagnostic in \(diagnostics)")
+    }
+}
+
+@Suite struct PrivateInterfaceMethodOverrideTests {
+    @Test func privateInterfaceMethodIsNotInheritedBySameNamedClassMethod() throws {
+        let privateInterfaceSource = """
+        interface A {
+            private fun foo(): Int = 1
+            fun bar(): Int = foo()
+        }
+
+        class B : A {
+            private fun foo(): Int = 2
+        }
+        """
+        let context = try semaContext(from: privateInterfaceSource, includeStdlib: false)
+
+        assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
+        #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
+    }
+
+    @Test func publicInterfaceMethodStillRequiresOverride() throws {
+        let publicInterfaceSource = """
+        interface A {
+            fun foo(): Int
+        }
+
+        class B : A {
+            fun foo(): Int = 2
+        }
+        """
+        let context = try semaContext(from: publicInterfaceSource, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE", atLeast: true)], includeStdlib: false)
+
+        assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
     }
 }
 #endif
