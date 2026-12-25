@@ -192,10 +192,6 @@ fun __jvmMethodName(method: Any): String = null!!
 fun __jvmMethodReturn(method: Any): Any = null!!
 fun __jvmMethodDefault(method: Any): Any? = null
 fun __jvmMethodInvoke(method: Any, receiver: Any?, arguments: Array<Any?>): Any? = null
-fun __jvmExecutableParams(method: Any): Array<Any> = null!!
-fun __jvmExecutableParamAnnotations(method: Any): Array<Array<Annotation>> = null!!
-fun __jvmExecutableModifiers(method: Any): Int = 0
-fun __jvmExecutableSynthetic(method: Any): Boolean = false
 fun __jvmConstructorInvoke(constructor: Any, arguments: Array<Any?>): Any = null!!
 fun __jvmSetAccessible(element: Any, accessible: Boolean): Unit {}
 fun __jvmInvocationCause(exception: Any): Throwable? = null

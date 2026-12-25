@@ -722,6 +722,43 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryExecutableMembersPreserveReflection() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            @Target(AnnotationTarget.VALUE_PARAMETER)
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Label(val value: String)
+            class Box(@Label("constructor") var value: Int) {
+                fun plus(@Label("method") extra: Int = 5): Int = value + extra
+            }
+            fun main() {
+                val constructor = Box::class.constructors.single()
+                println((constructor.parameters[0].annotations.single() as Label).value)
+                val box = constructor.call(7)
+                val member = Box::class.members.first { it.name == "plus" }
+                println(member.parameters.size)
+                println((member.parameters[1].annotations.single() as Label).value)
+                println(member.parameters[1].isOptional)
+                println(member.call(box, 3))
+                println(member.callBy(mapOf(member.parameters[0] to box)))
+                val property = Box::value
+                property.set(box, 9)
+                println(property.get(box))
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "constructor\n2\nmethod\ntrue\n10\n12\n9\n")
+        }
+    }
+
+    @Test
     func ownStdlibMapEntryTraversalMatchesJavaAndKotlinCallbacks() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

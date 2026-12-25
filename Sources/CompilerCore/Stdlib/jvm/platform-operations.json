@@ -1211,34 +1211,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmExecutableParams",
-    "owner": "java/lang/reflect/Executable",
-    "name": "getParameterTypes",
-    "descriptor": "()[Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmExecutableParamAnnotations",
-    "owner": "java/lang/reflect/Executable",
-    "name": "getParameterAnnotations",
-    "descriptor": "()[[Ljava/lang/annotation/Annotation;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmExecutableModifiers",
-    "owner": "java/lang/reflect/Executable",
-    "name": "getModifiers",
-    "descriptor": "()I",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmExecutableSynthetic",
-    "owner": "java/lang/reflect/Executable",
-    "name": "isSynthetic",
-    "descriptor": "()Z",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmConstructorInvoke",
     "owner": "java/lang/reflect/Constructor",
     "name": "newInstance",

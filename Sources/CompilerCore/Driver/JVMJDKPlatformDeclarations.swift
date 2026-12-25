@@ -594,6 +594,18 @@ extension JVMClasspathIndex {
                 method("java/util/Collections", "reverse", [.reference("java/util/List", nullable: false)], .unit, staticMember: true),
                 method("java/util/Collections", "shuffle", [.reference("java/util/List", nullable: false)], .unit, staticMember: true),
             ]),
+            ("java/lang/reflect/Executable", """
+            package java.lang.reflect
+            abstract class Executable private constructor() {
+                abstract fun getParameterTypes(): Array<java.lang.Class<*>>
+                abstract fun getParameterAnnotations(): Array<Array<Annotation>>
+                abstract fun getModifiers(): Int
+            }
+            """, 0x0401, "java/lang/reflect/AccessibleObject", [
+                method("java/lang/reflect/Executable", "getParameterTypes", [], .reference("[Ljava/lang/Class;", nullable: false)),
+                method("java/lang/reflect/Executable", "getParameterAnnotations", [], .reference("[[Ljava/lang/annotation/Annotation;", nullable: false)),
+                method("java/lang/reflect/Executable", "getModifiers", [], .int),
+            ]),
             ("java/security/InvalidParameterException", """
             package java.security
             open class InvalidParameterException: kotlin.IllegalArgumentException {
