@@ -70,6 +70,7 @@
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/collections/MapFlatMap/Maps.kt",
     "kotlin/collections/ArrayMapIndexedNotNull.kt",
+    "kotlin/collections/ArrayIterableSlice.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/collections/ArrayAllEqual.kt",
     "kotlin/sequences/SequenceIfEmpty.kt",
@@ -1122,6 +1123,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/collections/ArrayIterableSlice.kt",
+      "virtualPath": "<kswiftk-jvm>/array-iterable-slice-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/ArrayUtilities.kt",

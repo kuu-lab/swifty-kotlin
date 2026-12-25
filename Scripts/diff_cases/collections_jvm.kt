@@ -2053,6 +2053,37 @@ private fun case_unzip_array_iterable_sequence() {
     println(separated)
 }
 
+private fun caseObjectArrayIterableSlice() {
+    for (indices in listOf(emptyArray<Int>(), arrayOf(0, 0, 2), arrayOf(1, 2, 1), arrayOf(-1, 0), arrayOf(3, 0))) {
+        val source = arrayOf<String?>("a", null, "c")
+        val trace = mutableListOf<String>()
+        val positions = Iterable {
+            trace.add("iterator")
+            object : Iterator<Int> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    trace.add("has:$index")
+                    return index < indices.size
+                }
+                override fun next(): Int {
+                    trace.add("pull:$index")
+                    if (index == 1) source[0] = "changed"
+                    return indices[index++]
+                }
+            }
+        }
+        try {
+            val result = source.slice(positions)
+            source[0] = "after"
+            println("$result:$trace")
+        } catch (e: IndexOutOfBoundsException) {
+            println("${e.message}:$trace")
+        }
+    }
+    val source = arrayOf("a", "b")
+    println(source.slice(emptyList<Int>()))
+}
+
 private fun caseSizedArrayCopies() {
     val words = arrayOf("alpha", "beta")
     val grown: Array<String?> = words.copyOf(newSize = 3)
@@ -3896,6 +3927,8 @@ fun main() {
     case_shared_map_or_empty()
     println("[primitive_array_scalar_quantifiers]")
     casePrimitiveArrayScalarQuantifiers()
+    println("[object_array_iterable_slice]")
+    caseObjectArrayIterableSlice()
     println("[sized_array_copies]")
     caseSizedArrayCopies()
     println("[array_running_reductions]")

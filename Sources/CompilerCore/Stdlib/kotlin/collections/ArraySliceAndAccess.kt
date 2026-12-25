@@ -22,8 +22,6 @@ public fun <T> Array<out T>.slice(indices: IntRange): List<T> {
     return (this as Array<T>).copyOfRange(indices.start, indices.endInclusive + 1).asList()
 }
 
-public fun <T> Array<out T>.slice(indices: Iterable<Int>): List<T> = asList().slice(indices)
-
 public fun <T> Array<out T>.elementAt(index: Int): T = this[index]
 
 public fun <T> Array<out T>.elementAtOrNull(index: Int): T? =
