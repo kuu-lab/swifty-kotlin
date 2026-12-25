@@ -201,6 +201,9 @@ inputs into executable suites.
   `kuu2840_exception_thrown_in_finally.kt` remain exact-source Swift inputs for
   the source-stdlib route. Native parity runs their cached-stdlib route without
   duplicating the original program or changing its isolated declarations.
+- `nested_initialization.kt` groups nested singleton scope, lazy initialization,
+  constructor receiver capture and nested object access. Keep these together;
+  other initialization cases remain in `initialization.kt`.
 - `annotation_instances.kt` retains `package annotationmethods` because
   annotation rendering includes those fully qualified names.
 - `inferred_mutable_callable_references_jvm.kt` and
