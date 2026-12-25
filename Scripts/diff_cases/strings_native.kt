@@ -2459,6 +2459,54 @@ private fun caseEdgeStringHOFFindFindLast() {
     println("hello".findLast { it == 'l' })
     println("hello".findLast { it == 'z' })
     println("".findLast { it == 'a' })
+    class FindText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (pair in listOf("ab" to "abz", "abc" to "a", "abc" to "abc", "" to "z", "\u0000a" to "\u0000a")) {
+        for (reverse in listOf(false, true)) {
+            val receiver = FindText(pair.first)
+            var calls = 0
+            val predicate: (Char) -> Boolean = { char ->
+                receiver.events.add("predicate:${char.code}")
+                if (calls++ == 0) receiver.value = pair.second
+                char == 'z' || char == '\u0000'
+            }
+            try {
+                val found = if (reverse) receiver.findLast(predicate) else receiver.find(predicate)
+                println(found?.code)
+            } catch (_: IndexOutOfBoundsException) { println("find:index-error") }
+            println(receiver.events)
+        }
+    }
+    for (reverse in listOf(false, true)) {
+        val receiver = FindText("ab")
+        val predicate: (Char) -> Boolean = { char ->
+            receiver.events.add("predicate:${char.code}")
+            error("find:callback")
+        }
+        try {
+            if (reverse) receiver.findLast(predicate) else receiver.find(predicate)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    fun findReturn(): String {
+        "ab".find { if (it == 'a') return "find:nonlocal"; false }
+        return "missed"
+    }
+    fun findLastReturn(): String {
+        "ab".findLast { if (it == 'b') return "findLast:nonlocal"; false }
+        return "missed"
+    }
+    println(findReturn())
+    println(findLastReturn())
 }
 
 class Solver {
