@@ -663,6 +663,39 @@ private fun caseKotlinTextWindowedSequenceTransformEdgeCases() {
     println(edgeTextWindowedTagged("hello"))
 }
 
+private fun caseStringBuilderAndStringChunkWindowZip() {
+    val string = "abcde"
+    val chars: CharSequence = StringBuilder("abcde")
+
+    println(string.chunked(2))
+    println(chars.chunked(2))
+    println(string.chunked(2) { it.toString().uppercase() })
+    println(chars.chunked(2) { it.toString().uppercase() })
+
+    println(string.windowed(3, 2, true))
+    println(chars.windowed(3, 2, true))
+    println(string.windowed(3, 2, true) { it.length })
+    println(chars.windowed(3, 2, true) { it.length })
+
+    println(string.chunkedSequence(2).toList())
+    println(chars.chunkedSequence(2).toList())
+    println(string.chunkedSequence(2) { it.toString().uppercase() }.toList())
+    println(chars.chunkedSequence(2) { it.toString().uppercase() }.toList())
+    println(string.windowedSequence(3, 2, false).toList())
+    println(chars.windowedSequence(3, 2, false).toList())
+    println(string.windowedSequence(3, 2, true) { it.length }.toList())
+    println(chars.windowedSequence(3, 2, true) { it.length }.toList())
+
+    println(string.zip("XYZ"))
+    println(chars.zip("XYZ"))
+    println(string.zip("XYZ") { left, right -> "$left$right" })
+    println(chars.zip("XYZ") { left, right -> "$left$right" })
+    println(string.zipWithNext())
+    println(chars.zipWithNext())
+    println(string.zipWithNext { left, right -> "$left$right" })
+    println(chars.zipWithNext { left, right -> "$left$right" })
+}
+
 private fun case_string_chunked_windowed_transform() {
     println("abcdefg".chunked(3) { it.length })
     println("abcde".windowed(3, 2, true) { it.length })
@@ -1212,6 +1245,26 @@ private fun case_string_split() {
     println("abc".splitToSequence("").toList())
     println("abc".split("", limit = 2))
     println("abc".split("", ignoreCase = true))
+    fun observeSplitLimit(label: String, action: () -> Any?) {
+        try {
+            println("$label accepted=" + action())
+        } catch (failure: IllegalArgumentException) {
+            println("$label:" + failure.message)
+        } catch (failure: Throwable) {
+            println("$label unexpected=" + failure.message)
+        }
+    }
+    val chars: CharSequence = StringBuilder("a,b,c")
+    observeSplitLimit("fixed") { "a,b,c".split(",", limit = -1) }
+    observeSplitLimit("fixed-ignore-case") { "aXbxc".split("x", ignoreCase = true, limit = -2) }
+    observeSplitLimit("fixed-empty") { "abc".split("", limit = Int.MIN_VALUE) }
+    observeSplitLimit("char") { "a,b,c".split(',', limit = -1) }
+    observeSplitLimit("multi-string") { "a,b;c".split(",", ";", limit = -2) }
+    observeSplitLimit("char-sequence") { chars.split(",", limit = -1) }
+    observeSplitLimit("char-sequence-char") { chars.split(',', limit = -2) }
+    // Negative lazy-sequence limits are rejected at creation, not iteration.
+    observeSplitLimit("sequence") { "a,b,c".splitToSequence(",", limit = -1); "created" }
+    observeSplitLimit("char-sequence-sequence") { chars.splitToSequence(',', limit = -2); "created" }
 }
 
 private fun trimMarginLexical(s: String): String {
@@ -3885,7 +3938,77 @@ private fun caseEdgeKotlinTextSplitVarargs() {
     println(source.splitToSequence(*charDelimiters).toList())
 }
 
+// Virtual receiver never allocates its logical Int.MAX_VALUE length.
+private class OverflowWindowText(
+    private val start: Int,
+    override val length: Int,
+    private val budget: IntArray
+) : CharSequence {
+    override fun get(index: Int): Char {
+        if (index < 0 || index >= length) throw IndexOutOfBoundsException("index")
+        return if (start + index == 0) 'a' else 'z'
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        budget[0]++
+        if (budget[0] > 4) throw IllegalStateException("subSequence budget")
+        if (startIndex < 0 || endIndex < startIndex || endIndex > length)
+            throw IndexOutOfBoundsException("invalid slice")
+        return OverflowWindowText(start + startIndex, endIndex - startIndex, budget)
+    }
+    override fun toString(): String {
+        if (length > 8) throw IllegalStateException("unexpected large materialization")
+        val result = StringBuilder()
+        var i = 0
+        while (i < length) { result.append(this[i]); i++ }
+        return result.toString()
+    }
+}
+
+private fun observeOverflowWindow(label: String, body: () -> Any?) {
+    try { println("$label=" + body()) }
+    catch (failure: Exception) { println("$label failed=" + failure.message) }
+}
+private fun caseTextWindowArithmeticBounds() {
+    val text: CharSequence = "abc"
+    observeOverflowWindow("size-max-partial") { text.windowed(Int.MAX_VALUE, 1, true) }
+    observeOverflowWindow("size-max-full") { text.windowed(Int.MAX_VALUE, 1, false) }
+    observeOverflowWindow("size-max-transform") { text.windowed(Int.MAX_VALUE, 1, true) { it.length } }
+    observeOverflowWindow("size-max-sequence") { text.windowedSequence(Int.MAX_VALUE, 1, true).take(4).toList() }
+    observeOverflowWindow("size-max-sequence-transform") { text.windowedSequence(Int.MAX_VALUE, 1, true) { it.length }.take(4).toList() }
+    observeOverflowWindow("size-max-chunk") { text.chunked(Int.MAX_VALUE) }
+    observeOverflowWindow("size-max-chunk-sequence") { text.chunkedSequence(Int.MAX_VALUE).take(2).toList() }
+
+    // The huge logical length is used only with tiny slices or length-only
+    // transforms. Each receiver bounds the number of slices independently.
+    observeOverflowWindow("step-max-eager") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.windowed(1, Int.MAX_VALUE - 1, true).toString() + ":" + budget[0]
+    }
+    observeOverflowWindow("step-max-transform") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.windowed(1, Int.MAX_VALUE - 1, false) { it[0] }.toString() + ":" + budget[0]
+    }
+    observeOverflowWindow("step-max-lazy") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.windowedSequence(1, Int.MAX_VALUE - 1, true).take(3).toList().toString() + ":" + budget[0]
+    }
+    observeOverflowWindow("step-max-lazy-transform") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.windowedSequence(1, Int.MAX_VALUE - 1, false) { it[0] }.take(3).toList().toString() + ":" + budget[0]
+    }
+    observeOverflowWindow("chunk-max-transform") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.chunked(Int.MAX_VALUE - 1) { it.length }.toString() + ":" + budget[0]
+    }
+}
+
 private fun caseEdgeKotlinTextChunkedEdgeCases() {
+    caseTextWindowArithmeticBounds()
     // normal chunked
     println("abcdef".chunked(2))
 
@@ -3915,6 +4038,33 @@ private fun caseEdgeKotlinTextChunkedEdgeCases() {
 
     // windowed with partialWindows=true
     println("abcd".windowed(3, 2, partialWindows = true))
+    class CountingText : CharSequence {
+        var reads = 0
+        override val length: Int get() { reads++; return 3 }
+        override fun get(index: Int): Char = "abc"[index]
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+            "abc".subSequence(startIndex, endIndex)
+    }
+    val text = CountingText()
+    val chars: CharSequence = text
+    var calls = 0
+    fun observeWindowSize(label: String, action: () -> Any?) {
+        try { println("$label accepted=" + action()) }
+        catch (failure: IllegalArgumentException) { println("$label:" + failure.message) }
+    }
+    observeWindowSize("chunked") { chars.chunked(0) }
+    observeWindowSize("chunked-transform") { chars.chunked(-1) { calls++; it.length } }
+    observeWindowSize("chunked-sequence") { chars.chunkedSequence(0); "created" }
+    observeWindowSize("chunked-sequence-transform") { chars.chunkedSequence(-2) { calls++; it.length }; "created" }
+    observeWindowSize("windowed-equal") { chars.windowed(0, 0) }
+    observeWindowSize("windowed-size") { chars.windowed(0, 1) }
+    observeWindowSize("windowed-step") { chars.windowed(2, 0) }
+    observeWindowSize("windowed-transform-equal") { chars.windowed(-1, -1) { calls++; it.length } }
+    observeWindowSize("windowed-transform-step") { chars.windowed(2, -1) { calls++; it.length } }
+    observeWindowSize("windowed-sequence") { chars.windowedSequence(0, 1); "created" }
+    observeWindowSize("windowed-sequence-transform") { chars.windowedSequence(2, 0) { calls++; it.length }; "created" }
+    observeWindowSize("windowed-sequence-equal") { chars.windowedSequence(Int.MIN_VALUE, Int.MIN_VALUE); "created" }
+    println("invalid receiver reads=${text.reads}, transform calls=$calls")
 }
 
 private fun caseEdgeKotlinTextChunkedSequenceTransformEdgeCases() {
@@ -4240,8 +4390,46 @@ private fun caseRotateExecutesThroughBundledKotlin() {
     println(0x0F0F0F0F.rotateLeft(4).rotateRight(4))
 }
 
+private fun hexFormatNumberTokenEscaped(value: String): String =
+    value.replace("\r", "<CR>").replace("\n", "<LF>").replace("\t", "<TAB>")
+
+private fun caseHexFormatNumberBuilderValidation() {
+    val format = HexFormat {
+        number {
+            println("number defaults=${prefix.isEmpty()}:${suffix.isEmpty()}")
+            prefix = "0x"
+            suffix = "h"
+            // Bare DSL writes and explicit receiver writes must fail at the setter,
+            // before updating either previous value or reaching the builder's build().
+            for (token in arrayOf("\n", "\r", "x\ny", "x\ry", "x\r\ny")) {
+                try {
+                    prefix = token
+                    println("prefix accepted " + hexFormatNumberTokenEscaped(token))
+                } catch (failure: IllegalArgumentException) {
+                    println(hexFormatNumberTokenEscaped(failure.message ?: "") + "|prefix=" + hexFormatNumberTokenEscaped(prefix))
+                }
+                try {
+                    this.suffix = token
+                    println("suffix accepted " + hexFormatNumberTokenEscaped(token))
+                } catch (failure: IllegalArgumentException) {
+                    println(hexFormatNumberTokenEscaped(failure.message ?: "") + "|suffix=" + hexFormatNumberTokenEscaped(suffix))
+                }
+            }
+            prefix = "\t"
+            suffix = "中"
+            println("number valid=" + hexFormatNumberTokenEscaped(prefix) + ":" + suffix)
+            prefix = ""
+            suffix = ""
+        }
+    }
+    println("number reset=${format.number.prefix.isEmpty()}:${format.number.suffix.isEmpty()}")
+    val tokens = HexFormat { number { prefix = "0x"; suffix = "h" } }
+    println("number token roundtrip=" + "0XffH".hexToInt(tokens))
+}
+
 // KUU-1106: Kotlin 2.2+ HexFormat APIs are stable without stdlib opt-in.
 private fun caseMigratedHexFormatBuilder() {
+    caseHexFormatNumberBuilderValidation()
     println(255.toHexString())
     println(255L.toHexString())
     println(byteArrayOf(1, 2).toHexString())
@@ -4249,6 +4437,29 @@ private fun caseMigratedHexFormatBuilder() {
     println("ff".hexToLong())
     println("ff".hexToShort())
     println("ff".hexToUByte())
+    val lengthFormat = HexFormat {
+        number {
+            println("minLength default=" + minLength)
+            minLength = 4
+            for (length in intArrayOf(0, -1, Int.MIN_VALUE)) {
+                try {
+                    this.minLength = length
+                    println("minLength accepted=" + minLength)
+                } catch (failure: IllegalArgumentException) {
+                    println((failure.message ?: "") + "|previous=" + minLength)
+                }
+            }
+            minLength = 1
+            println("minLength valid=" + minLength)
+            // Observe the largest valid length without requesting its huge formatted string.
+            minLength = Int.MAX_VALUE
+            println("minLength valid=" + minLength)
+            minLength = 4
+            removeLeadingZeros = true
+        }
+    }
+    println("minLength finalized=" + lengthFormat.number.minLength)
+    println("minLength formatted=" + 255.toHexString(lengthFormat))
     println("ff".hexToUShort())
     println("ff".hexToUInt())
     println("ff".hexToULong())
@@ -4279,6 +4490,35 @@ private fun caseMigratedHexFormatBuilder() {
     println(encoded)
     println(encoded.hexToByteArray(format).toHexString())
     println(255.toHexString(HexFormat { number.removeLeadingZeros = true }))
+}
+
+private fun caseHexFormatDescriptions() {
+    val format = HexFormat.Default
+    println(format.upperCase)
+    println(format.bytes.byteSeparator)
+    println(format.number.minLength)
+    println(format.toString())
+    val custom = HexFormat {
+        upperCase = true
+        bytes {
+            bytesPerLine = 8
+            bytesPerGroup = 2
+            groupSeparator = "a\nb\rc"
+            byteSeparator = ":"
+            bytePrefix = "["
+            byteSuffix = "]"
+        }
+        number {
+            prefix = "0x"
+            suffix = "h"
+            removeLeadingZeros = true
+            minLength = 4
+        }
+    }
+    // Keep embedded newline/CR characters observable despite runner CR normalization.
+    println(custom.toString().replace("\r", "<CR>"))
+    println(custom.bytes.toString().replace("\r", "<CR>"))
+    println(custom.number.toString())
 }
 
 private class MigratedIfEmptyCountingCharSequence(private val value: String) : CharSequence {
@@ -4347,11 +4587,31 @@ private fun caseSingleByteCharsetControls() {
     println(String(byteArrayOf(0xED.toByte(), 0xA0.toByte(), 0x80.toByte()), Charsets.UTF_8).length)
 }
 
+private fun caseBuildStringImplicitReceiverMethods() {
+    println(buildString { append("x"); reverse() })
+    println(buildString { append("abc"); reverse() })
+    println(buildString { append("abc"); clear(); append("z") })
+    println(buildString { append("abc"); deleteAt(1) })
+    println(buildString { append("abc"); deleteCharAt(0) })
+    println(buildString { append("abc"); setCharAt(1, 'Y') })
+    println(buildString { append("abc"); set(2, 'Z') })
+    println(buildString { append("abc"); append(get(1)) })
+    println(buildString { append("ab"); append(capacity() > 0) })
+    println(buildString { append("ab"); ensureCapacity(64); trimToSize(); append("c") })
+    println(buildString { append("abcd"); setRange(1, 3, "XY") })
+    println(buildString { append("abcd"); deleteRange(1, 3) })
+    println(buildString { append("hello"); append(toString().length) })
+}
+
 fun main() {
+    println("[build_string_implicit_receiver_methods]")
+    caseBuildStringImplicitReceiverMethods()
     println("[migrated_char_sequence_if_empty_only_reads_length]")
     caseMigratedCharSequenceIfEmptyOnlyReadsLength()
     println("[migrated_hex_format_builder]")
     caseMigratedHexFormatBuilder()
+    println("[hex_format_descriptions]")
+    caseHexFormatDescriptions()
 
     println("[bundled_bit_count]")
     caseBitCountFunctionsExecuteThroughBundledKotlin()
@@ -4519,6 +4779,8 @@ fun main() {
     caseEdgeBase64PaddingAndAlphabets()
     println("[edge_string_builder_capacity_reservation]")
     caseEdgeStringBuilderCapacityReservation()
+    println("[string_builder_and_string_chunk_window_zip]")
+    caseStringBuilderAndStringChunkWindowZip()
     println("[BuildStringPositionalAndNamedCapacity]")
     caseBuildStringPositionalAndNamedCapacity()
     println("[DeprecatedStringAndCharMembers]")

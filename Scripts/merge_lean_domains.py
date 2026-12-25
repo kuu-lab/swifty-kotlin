@@ -25,6 +25,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 
+from check_lean_native_decide import TOKEN as LEAN_TOKEN, QUOTED, BLOCK_DELIMITER
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "Sources", "LeanParser")
 BUDGET = 1000
@@ -45,9 +47,10 @@ DECL_RE = re.compile(
 )
 NS_RE = re.compile(r"^namespace\s+(\S+)\s*$")
 END_RE = re.compile(r"^end(?:\s+(\S+))?\s*$")
-SECTION_RE = re.compile(r"^section(?:\s+\S+)?\s*$")
+SECTION_RE = re.compile(r"^section(?:\s+(\S+))?\s*$")
 MUTUAL_RE = re.compile(r"^mutual\s*$")
-DESCRIBE_RE = re.compile(r"^-- @describe (word|scalar)(?:\s+(\S+))?\s*$", re.M)
+# The directive is a single comment line; \s would also consume a following end.
+DESCRIBE_RE = re.compile(r"^-- @describe (word|scalar)(?:[ \t]+(\S+))?[ \t]*$", re.M)
 INIT_RE = re.compile(r"initialize_leanParserProofs_ParserProofs_Runtime_([A-Za-z][A-Za-z0-9]*)")
 IDENT_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*")
 
@@ -84,34 +87,43 @@ def split_dotted(name: str) -> list[str]:
 
 
 def strip_comments(text: str) -> str:
+    """Mask Lean comments/literals before scanning declaration and scope syntax."""
     out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        if text.startswith("--", i):
-            nl = text.find("\n", i)
-            if nl == -1:
-                break
-            out.append("\n")
-            i = nl + 1
-            continue
-        if text.startswith("/-", i):
+    pos = 0
+    while match := LEAN_TOKEN.search(text, pos):
+        out.append(text[pos:match.start()])
+        end = match.end()
+        if match[0] == "--":
+            newline = text.find("\n", end)
+            end = len(text) if newline < 0 else newline
+        elif match[0] == "/-":
             depth = 1
-            i += 2
-            while i < n and depth:
-                if text.startswith("/-", i):
-                    depth += 1
-                    i += 2
-                elif text.startswith("-/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    if text[i] == "\n":
-                        out.append("\n")
-                    i += 1
+            while depth:
+                marker = BLOCK_DELIMITER.search(text, end)
+                if marker is None:
+                    raise ScanError("unterminated Lean block comment")
+                end = marker.end()
+                depth += 1 if marker[0] == "/-" else -1
+        elif match["raw"]:
+            terminator = '"' + match["hashes"]
+            close = text.find(terminator, end)
+            if close < 0:
+                raise ScanError("unterminated Lean raw string")
+            end = close + len(terminator)
+        elif match["string"]:
+            close = QUOTED.match(text, end)
+            if close is None:
+                raise ScanError("unterminated Lean string")
+            end = close.end()
+        elif not match["char"]:
+            out.append(match[0])
+            pos = end
             continue
-        out.append(text[i])
-        i += 1
+        # Preserve token separation and newlines, including a comment with no
+        # adjacent whitespace (Lean treats it as a separator).
+        out.append("".join("\n" if char == "\n" else " " for char in text[match.start():end]))
+        pos = end
+    out.append(text[pos:])
     return "".join(out)
 
 
@@ -125,8 +137,8 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
             if MUTUAL_RE.match(raw):
                 stack.append(("mut", None))
                 continue
-            if SECTION_RE.match(raw):
-                stack.append(("sec", None))
+            if section := SECTION_RE.match(raw):
+                stack.append(("sec", section.group(1)))
                 continue
             ns = NS_RE.match(raw)
             if ns:
@@ -136,6 +148,10 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
             end = END_RE.match(raw)
             if end:
                 if end.group(1):
+                    # A named section's scope is not a declaration namespace.
+                    if stack and stack[-1] == ("sec", end.group(1)):
+                        stack.pop()
+                        continue
                     parts = split_dotted(end.group(1))
                     tail = stack[-len(parts) :]
                     if len(tail) != len(parts) or any(

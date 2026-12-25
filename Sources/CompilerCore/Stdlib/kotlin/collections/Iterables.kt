@@ -680,16 +680,6 @@ public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? {
     return last
 }
 
-public inline fun <T> Iterable<T>.filterIndexed(predicate: (Int, T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    var index = 0
-    for (element in this) {
-        if (predicate(index, element)) result.add(element)
-        index++
-    }
-    return result
-}
-
 public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
     for (element in this) {
@@ -757,30 +747,6 @@ public inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> 
         result.add(element)
     }
     return result
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty collection can't be reduced.")
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
 }
 
 public fun <T> Iterable<T>.single(): T {

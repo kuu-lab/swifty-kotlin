@@ -767,6 +767,41 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibDebugMetadataUsesOrdinaryStackTraceElementConstructor() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            public final class DebugFrames {
+                @kotlin.coroutines.jvm.internal.DebugMetadata(c="Example", f="Example.kt", l={11,22}, m="run", n={}, s={}, i={})
+                static final class Frame extends kotlin.coroutines.jvm.internal.BaseContinuationImpl {
+                    private int label;
+                    Frame(int label) { super(null); this.label=label; }
+                    @Override public kotlin.coroutines.CoroutineContext getContext(){ return kotlin.coroutines.EmptyCoroutineContext.INSTANCE; }
+                    @Override public Object invokeSuspend(Object value){ return value; }
+                }
+                static final class Unannotated extends kotlin.coroutines.jvm.internal.BaseContinuationImpl {
+                    Unannotated(){ super(null); }
+                    @Override public kotlin.coroutines.CoroutineContext getContext(){ return kotlin.coroutines.EmptyCoroutineContext.INSTANCE; }
+                    @Override public Object invokeSuspend(Object value){ return value; }
+                }
+                public static void main(String[] args) {
+                    for (int label : new int[]{0,1,2}) {
+                        StackTraceElement row = new Frame(label).getStackTraceElement();
+                        System.out.println(row.getClassName() + ":" + row.getMethodName() + ":" + row.getFileName() + ":" + row.getLineNumber());
+                    }
+                    System.out.println(new Unannotated().getStackTraceElement() == null);
+                }
+            }
+            """.write(to: root.appendingPathComponent("DebugFrames.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["-cp", library.path, "DebugFrames.java"], root: root)
+            let result = try java(["-cp", root.path + ":" + library.path, "DebugFrames"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "Example:run:Example.kt:-1\nExample:run:Example.kt:11\nExample:run:Example.kt:22\ntrue\n")
+        }
+    }
+
+    @Test
     func ownStdlibRepeatableContainerMarker() throws {
         let library = try JVMOwnStdlibCache.shared.library()
         try withWorkspace { root in

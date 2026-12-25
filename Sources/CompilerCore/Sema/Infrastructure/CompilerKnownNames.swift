@@ -1053,7 +1053,10 @@ package struct KnownCompilerNames {
             [kotlin, kotlinConcurrent, atomicArrayName],
             // These scalar classes already declare their core members.
             // Their helper extensions must follow ordinary import scope.
+            [kotlin, kotlinConcurrent, atomicReferenceName], // Ordinary legacy members.
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
+            [kotlin, kotlinConcurrent, atomicIntName], // Ordinary legacy numeric members.
+            [kotlin, kotlinConcurrent, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicReferenceName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
@@ -2226,7 +2229,9 @@ package struct KnownCompilerNames {
     }
 
     func isMapLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == map
+        // A namesake user class is not a Kotlin Map receiver. Keep the
+        // FQN-less compatibility shape used by other collection classifiers.
+        (symbol.fqName.isEmpty && symbol.name == map)
             || symbolMatches(symbol, fqName: kotlinCollectionsMapFQName)
             || isMutableMapSymbol(symbol)
     }

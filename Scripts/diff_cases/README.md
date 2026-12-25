@@ -25,6 +25,10 @@ both `kotlinc` and `kswiftc` return their compilation-error status (1). Timeouts
 signal terminations, tool-launch failures and other exit codes are failures,
 not expected source rejections. Diagnostic text and locations are not compared.
 
+`collection_views.kt` groups Native collection copies versus live views, reversal,
+subList mutation and view type/exception contracts. Keep these together rather
+than creating individual view-regression files.
+
 Run the native lane or one suite:
 
 ```bash
@@ -33,6 +37,10 @@ bash Scripts/diff_kotlinc.sh Scripts/diff_cases
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases/atomics.kt
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 ```
+
+`collection_rendering.kt` owns Native collection rendering, element string
+dispatch, self-reference handling, and the related joinTo/joinToString APIs.
+Keep the domain together rather than adding per-regression files.
 
 `collections_jvm.kt`, `interfaces_value_classes.kt`, `strings_numbers.kt`,
 `sequences_jvm.kt`, and `bug_regressions_jvm.kt` opt into the JVM lane.
@@ -123,6 +131,10 @@ only the unmodified classes plus their respective runtime classpath. A
 stock `kotlinc` build of the same source provides the stdout reference on the
 official runtime. Keep any original fixed expectations as Kotlin checks.
 No option or classpath overrides and no `XFAIL` are allowed.
+
+Keep Java deque and stack collection operations together in
+`java_deque_stack.kt`; sorting, copy-constructor delegation, checked sorted
+navigation and other Java interop remain in `java_interop.kt`.
 
 ## Standalone exceptions
 
@@ -247,6 +259,11 @@ inputs into executable suites.
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
 
+- `bound_int_range_class_literal.kt` and `bound_range_class_identity.kt` retain
+  the original isolated executables. The minimal file has no explicit classifier
+  literal, and the identity matrix performs its initial erased lookup before
+  an explicit IntRange class literal. Combining either with other reflection
+  cases changes classifier metadata and first-lookup process state.
 - `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
   adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
   would change the candidate scope for other ordinary bulk-operation cases.

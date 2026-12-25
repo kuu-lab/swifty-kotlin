@@ -1277,6 +1277,33 @@ private fun CoroutineScope.completionHandlerActor(
     return job
 }
 
+private fun registerMigratedJobCompletion(job: Job, handler: (Throwable?) -> Unit) = job.invokeOnCompletion(handler)
+
+@OptIn(InternalCoroutinesApi::class)
+private fun caseJobCompletionHandlersPreserveCapturedCells() = runBlocking {
+    val job = launch {}
+    var calls = 0
+    job.invokeOnCompletion { calls++ }
+    job.join()
+    println(calls)
+
+    val completed = Job()
+    var total = 0
+    val amount = 2
+    val handler: (Throwable?) -> Unit = { total += amount }
+    registerMigratedJobCompletion(completed, handler)
+    completed.invokeOnCompletion { total += amount }
+    val disposed = completed.invokeOnCompletion { total += 100 }
+    disposed.dispose()
+    completed.invokeOnCompletion { println(it == null) }
+    completed.complete()
+    println(total)
+    completed.invokeOnCompletion(handler)
+    println(total)
+    completed.invokeOnCompletion(false, false) { total += 100 }
+    println(total)
+}
+
 private fun caseCompletionHandler() = runBlocking {
     println("[completion_handler]")
     // Stored handler fires once with a null cause on normal completion.
@@ -1985,6 +2012,42 @@ suspend inline fun Long.longArgs(a: Long, b: Long, c: Long) =
         COROUTINE_SUSPENDED
     }
 
+@OptIn(ExperimentalVersionOverloading::class)
+private class SuspendVersionedHolder {
+    suspend fun member(
+        value: String = "O",
+        @IntroducedAt("1") suffix: String = "K",
+    ): String = value + suffix
+}
+
+@OptIn(ExperimentalVersionOverloading::class)
+private suspend fun String.suspendExtension(
+    @IntroducedAt("1") suffix: String = "K",
+): String = this + suffix
+
+private fun <T> runSuspendVersioned(block: suspend () -> T): T {
+    var result: Result<T>? = null
+    block.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
+    return result!!.getOrThrow()
+}
+
+@OptIn(ExperimentalVersionOverloading::class)
+private fun caseIntroducedAtSuspendMemberReferences() {
+    val holder = SuspendVersionedHolder()
+    println(runSuspendVersioned { holder.member() })
+    println(runSuspendVersioned { with(holder) { "A".suspendExtension() } })
+
+    val memberReference: suspend (SuspendVersionedHolder, String, String) -> String =
+        SuspendVersionedHolder::member
+    println(runSuspendVersioned { memberReference(holder, "O", "K") })
+
+    val boundMemberReference: suspend (String, String) -> String = holder::member
+    println(runSuspendVersioned { boundMemberReference("O", "K") })
+
+    val extensionReference: suspend (String, String) -> String = String::suspendExtension
+    println(runSuspendVersioned { extensionReference("O", "K") })
+}
+
 private fun caseMigratedBoundSuspendInlineReference() {
     println(runBlocking {
         val ref = 1L::longArgs
@@ -2169,6 +2232,8 @@ fun main() {
     caseFixtureCoroutinesFlowKsp499()
     println("[migrated_bound_suspend_inline_reference]")
     caseMigratedBoundSuspendInlineReference()
+    println("[introduced_at_suspend_member_references]")
+    caseIntroducedAtSuspendMemberReferences()
     println("[migrated_suspend_delegation]")
     caseMigratedSuspendDelegation()
 
@@ -2273,6 +2338,8 @@ fun main() {
     caseCoroutineStartIsLazy()
     caseSuspendUnitAfterResume()
     caseCompletionHandler()
+    println("[job_completion_captured_cells]")
+    caseJobCompletionHandlersPreserveCapturedCells()
     println("[suspend_lambda_defaulted_suspend_functions]")
     caseSuspendLambdaCallsDefaultedSuspendFunctions()
     println("[inline_suspend_context_identity]")

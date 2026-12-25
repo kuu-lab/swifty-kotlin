@@ -208,6 +208,10 @@ extension CallTypeChecker {
                 let claimCall = if receiverIsListLike {
                     transformIsFlattenable
                         && !classifier.isConcreteListLikeType(lambdaBodyType)
+                        && !flatMapTransformHasKnownIncompatibleReturn(
+                            lambdaArgExpr: request.args[0].expr, returnType: lambdaBodyType,
+                            ast: request.ast, sema: request.sema, interner: request.interner
+                        )
                 } else {
                     transformIsFlattenable
                 }
@@ -357,6 +361,46 @@ extension CallTypeChecker {
             lambdaReturnsSequence: classifier.isSequenceLikeType(lambdaBodyType),
             candidates: candidates
         )
+    }
+
+    /// A concrete transform result cannot be treated as Iterable or Sequence
+    /// just to make the fast path bind. Unknown/deferred results still use
+    /// existing inference; an incompatible concrete result needs ordinary
+    /// overload resolution (including applicable user extensions).
+    func flatMapTransformHasKnownIncompatibleReturn(
+        lambdaArgExpr: ExprID,
+        returnType: TypeID,
+        ast: ASTModule,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        switch sema.types.kind(of: sema.types.makeNonNullable(returnType)) {
+        case .classType:
+            guard let (_, symbol) = resolveClassTypeSymbol(returnType, sema: sema),
+                  !symbol.fqName.isEmpty else { return false }
+        case .primitive, .stringStruct:
+            break
+        default:
+            return false
+        }
+        let classifier = receiverClassifier(sema: sema, interner: interner)
+        if classifier.isIterableSubtypeType(returnType)
+            || classifier.isSequenceSubtypeType(returnType)
+            || MemberRuntimeDispatch.rangeReceiverKind(
+                for: returnType, sema: sema, interner: interner
+            ) != nil
+        {
+            return false
+        }
+        // Bare discrete ranges can retain their scalar inference type;
+        // floating-point ranges are not iterable.
+        if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(lambdaArgExpr),
+           sema.bindings.isRangeExpr(bodyExpr),
+           !sema.bindings.isFloatingPointRangeExpr(bodyExpr)
+        {
+            return false
+        }
+        return true
     }
 
     private func flatMapTransformIsFlattenable(

@@ -1005,6 +1005,56 @@ private fun case_sequence_windowed() {
 //   inner:2
 //   2
 //   stop early
+private open class SequenceNaturalSortedBase(val score: Int, val label: String, private val trace: MutableList<String>) : Comparable<SequenceNaturalSortedBase> {
+    override fun compareTo(other: SequenceNaturalSortedBase): Int {
+        trace.add("compare:$label:${other.label}")
+        if (label == "stop" || other.label == "stop") throw IllegalStateException("stop")
+        return score.compareTo(other.score)
+    }
+}
+private class SequenceNaturalSortedKey(score: Int, label: String, trace: MutableList<String>) : SequenceNaturalSortedBase(score, label, trace)
+
+private fun <T> sequenceNaturalSortedTrace(values: Array<T>, trace: MutableList<String>): Sequence<T> =
+    object : Sequence<T> {
+        override fun iterator(): Iterator<T> {
+            trace.add("iterator")
+            return object : Iterator<T> {
+                private var index = 0
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): T { trace.add("pull:$index"); return values[index++] }
+            }
+        }
+    }
+
+private fun chooseSequenceNaturalSorted(descending: Boolean, values: Sequence<SequenceNaturalSortedKey>): Boolean =
+    if (descending) values.isSortedDescending<SequenceNaturalSortedKey>() else values.isSorted<SequenceNaturalSortedKey>()
+
+private fun caseSequenceNaturalSorted() {
+    for (descending in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        for (values in listOf(
+            emptyArray<SequenceNaturalSortedKey>(), arrayOf(SequenceNaturalSortedKey(1, "a", trace)),
+            arrayOf(SequenceNaturalSortedKey(1, "a", trace), SequenceNaturalSortedKey(2, "b", trace), SequenceNaturalSortedKey(2, "c", trace)),
+            arrayOf(SequenceNaturalSortedKey(3, "a", trace), SequenceNaturalSortedKey(2, "b", trace), SequenceNaturalSortedKey(1, "c", trace))
+        )) {
+            trace.clear()
+            println("${chooseSequenceNaturalSorted(descending, sequenceNaturalSortedTrace(values, trace))}:$trace")
+        }
+        trace.clear()
+        try {
+            chooseSequenceNaturalSorted(descending, sequenceNaturalSortedTrace(arrayOf(SequenceNaturalSortedKey(1, "a", trace), SequenceNaturalSortedKey(2, "stop", trace), SequenceNaturalSortedKey(3, "c", trace)), trace))
+        } catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    }
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>(null, "a", "bb"), arrayOf<String?>("bb", "a", "ccc"))) {
+        val trace = mutableListOf<String>()
+        val comparator: Comparator<String?> = Comparator { x, y ->
+            trace.add("compare:$x:$y")
+            (x?.length ?: 0).compareTo(y?.length ?: 0)
+        }
+        println("${sequenceNaturalSortedTrace(values, trace).isSortedWith(comparator = comparator)}:$trace")
+    }
+}
+
 private fun case_sequence_observation() {
     val calls = mutableListOf<String>()
     val values = sequenceOf("a", "b")
@@ -1183,7 +1233,17 @@ private fun case_sequence_identity_view() {
     println(iteratorSequence.toList())
 }
 
+private inline fun <reified R> sharedSequenceReifiedSelect(source: Sequence<*>): Sequence<R> = source.filterIsInstance<R>()
+private fun caseSharedSequenceNestedReifiedFilter() {
+    val source: List<Any?> = listOf(listOf(1), "x", null, setOf(2), listOf("y"))
+    println(sharedSequenceReifiedSelect<List<*>>(source.asSequence()).toList())
+    println(sharedSequenceReifiedSelect<List<*>?>(source.asSequence()).toList())
+    println(sharedSequenceReifiedSelect<Set<*>>(source.asSequence()).toList())
+}
+
 fun main() {
+    println("[shared_sequence_nested_reified_filter]")
+    caseSharedSequenceNestedReifiedFilter()
     println("[sequence_identity_view]")
     case_sequence_identity_view()
     println("[sequence_scalar_terminals]")
@@ -1290,6 +1350,8 @@ fun main() {
     case_sequence_windowed()
     println("[sequence_observation]")
     case_sequence_observation()
+    println("[sequence_natural_sorted]")
+    caseSequenceNaturalSorted()
     println("[sequence_yieldall_lazy_order]")
     case_sequence_yieldall_lazy_order()
     println("[sequence_zipwithnext]")

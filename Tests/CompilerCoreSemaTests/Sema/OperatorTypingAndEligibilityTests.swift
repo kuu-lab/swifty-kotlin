@@ -4,6 +4,40 @@ import Testing
 
 #if canImport(Testing)
 struct OperatorEligibilityTests {
+    @Test func explicitOperatorsRequireTheirConventionResultTypes() throws {
+        let ctx = try semaContext(from: """
+        class Bad {
+            operator fun contains(x: Int): Int = 1
+            operator fun compareTo(x: Bad): String = ""
+            operator fun hasNext(): Boolean? = null
+            operator fun plusAssign(x: Int): Int = 1
+        }
+        class N
+        operator fun N.contains(x: Int): Boolean? = null
+        operator fun N.compareTo(x: N) = ""
+        fun local(n: N) {
+            operator fun N.contains(x: String): Int = 1
+        }
+        fun never(): Nothing = never()
+        class Bottom { operator fun contains(x: Int): Nothing = never() }
+        class Generic { operator fun <T: Boolean> contains(x: T): T = x }
+        typealias Bool = Boolean
+        typealias Num = Int
+        class Good {
+            operator fun contains(x: Int): Bool = true
+            operator fun compareTo(x: Good): Num = 0
+            operator fun hasNext() = true
+            operator fun plusAssign(x: Int): Unit {}
+            operator fun set(i: Int, x: Int): Int = x
+        }
+        interface Contract { operator fun contains(x: Int): Boolean }
+        class Inherited : Contract { override fun contains(x: Int): Nothing = never() }
+        @Suppress("INAPPLICABLE_OPERATOR_MODIFIER")
+        class Quiet { operator fun contains(x: Int): Int = 1 }
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", severity: .error).count == 9)
+    }
+
     private func param(defaulted: Bool = false, variadic: Bool = false) -> ValueParamDecl {
         ValueParamDecl(
             name: InternedString(rawValue: 0),
