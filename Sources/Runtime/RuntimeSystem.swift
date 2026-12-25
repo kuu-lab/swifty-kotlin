@@ -188,12 +188,18 @@ public func __kk_system_clearProperty(_ propertyNameRaw: Int) -> Int {
 
 @_cdecl("__kk_system_getenv")
 public func __kk_system_getenv(_ variableNameRaw: Int) -> Int {
-    guard let variableName = runtimeStringFromRaw(variableNameRaw),
-          let value = ProcessInfo.processInfo.environment[variableName]
-    else {
+    guard let variableName = runtimeStringFromRaw(variableNameRaw) else {
         return runtimeNullSentinelInt
     }
-    return runtimeMakeStringRaw(value)
+    let units = runtimeKotlinStringUTF16CodeUnits(variableName)
+    let decodedName = String(decoding: units, as: UTF16.self)
+    // Decode losslessly representable host names; retain the previous
+    // lookup behavior for malformed UTF-16 (a separate host contract).
+    let hostName = decodedName.utf16.elementsEqual(units) ? decodedName : variableName
+    guard let value = ProcessInfo.processInfo.environment[hostName] else {
+        return runtimeNullSentinelInt
+    }
+    return runtimeMakeUTF8StringRaw(value)
 }
 
 @_cdecl("__kk_system_envCount")
@@ -206,7 +212,7 @@ public func __kk_system_envKeyAt(_ index: Int) -> Int {
     guard runtimeSystemEnvironmentEntries.indices.contains(index) else {
         return runtimeNullSentinelInt
     }
-    return runtimeMakeStringRaw(runtimeSystemEnvironmentEntries[index].key)
+    return runtimeMakeUTF8StringRaw(runtimeSystemEnvironmentEntries[index].key)
 }
 
 @_cdecl("__kk_system_envValueAt")
@@ -214,7 +220,7 @@ public func __kk_system_envValueAt(_ index: Int) -> Int {
     guard runtimeSystemEnvironmentEntries.indices.contains(index) else {
         return runtimeNullSentinelInt
     }
-    return runtimeMakeStringRaw(runtimeSystemEnvironmentEntries[index].value)
+    return runtimeMakeUTF8StringRaw(runtimeSystemEnvironmentEntries[index].value)
 }
 
 @_cdecl("__kk_system_currentTimeMillis")

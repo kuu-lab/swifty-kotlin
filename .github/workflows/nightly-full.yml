@@ -22,6 +22,7 @@ on:
           - cli-default-untimed
           - jobs8-timed
           - jobs8-codegen-parallel-timed
+          - jobs8-codegen2-timed
       jvm_stdlib_worker_diagnostic:
         description: 'Compare untimed JVM stdlib jobs=1 and jobs=4 on one release compiler (extra diagnostic job)'
         type: boolean

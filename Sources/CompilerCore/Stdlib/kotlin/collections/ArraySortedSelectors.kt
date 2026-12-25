@@ -1,0 +1,38 @@
+/*
+ * Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Licensed under the Apache License, Version 2.0.
+ *
+ * Derived from kotlin-stdlib libraries/stdlib/common/src/generated/_Arrays.kt.
+ */
+
+package kotlin.collections
+
+import kotlin.comparisons.compareValues
+
+@SinceKotlin("2.4")
+public inline fun <T, R : Comparable<@kotlin.jvm.JvmWildcard R>> Array<out T>.isSortedBy(selector: (T) -> R?): Boolean {
+    if (size < 2) return true
+    var previous = selector(this[0])
+    var index = 1
+    while (index < size) {
+        val current = selector(this[index])
+        if (compareValues(previous, current) > 0) return false
+        previous = current
+        index += 1
+    }
+    return true
+}
+
+@SinceKotlin("2.4")
+public inline fun <T, R : Comparable<@kotlin.jvm.JvmWildcard R>> Array<out T>.isSortedByDescending(selector: (T) -> R?): Boolean {
+    if (size < 2) return true
+    var previous = selector(this[0])
+    var index = 1
+    while (index < size) {
+        val current = selector(this[index])
+        if (compareValues(previous, current) < 0) return false
+        previous = current
+        index += 1
+    }
+    return true
+}

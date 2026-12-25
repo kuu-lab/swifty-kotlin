@@ -444,6 +444,59 @@ private fun caseStringFormattingAndCaseHelpers() {
     println(calls)
 }
 
+private class TrimCharactersObserved(private val text: String): CharSequence {
+    val trace = mutableListOf<String>()
+    override val length: Int get() { trace.add("length"); return text.length }
+    override fun get(index: Int): Char { trace.add("read:$index"); return text[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        trace.add("slice:$startIndex:$endIndex")
+        return StringBuilder(text.substring(startIndex, endIndex))
+    }
+    override fun toString(): String = "not-content"
+}
+
+private fun showTrimCharacters(result: CharSequence, source: TrimCharactersObserved) {
+    println("$result:${result is StringBuilder}:${source.trace}")
+}
+
+private fun caseCharSequenceTrimCharacters() {
+    val a = TrimCharactersObserved("**ab##")
+    showTrimCharacters(a.trim('*', '#'), a)
+    val b = TrimCharactersObserved("**ab##")
+    showTrimCharacters(b.trimStart('*', '#'), b)
+    val c = TrimCharactersObserved("**ab##")
+    showTrimCharacters(c.trimEnd('*', '#'), c)
+    val d = TrimCharactersObserved("abc")
+    showTrimCharacters(d.trim(*charArrayOf()), d)
+    val e = TrimCharactersObserved("abc")
+    showTrimCharacters(e.trimStart('z'), e)
+    val f = TrimCharactersObserved("abc")
+    showTrimCharacters(f.trimEnd('z'), f)
+    val g = TrimCharactersObserved("***")
+    showTrimCharacters(g.trim('*'), g)
+    val h = TrimCharactersObserved("***")
+    showTrimCharacters(h.trimStart('*'), h)
+    val i = TrimCharactersObserved("***")
+    showTrimCharacters(i.trimEnd('*'), i)
+    val j = TrimCharactersObserved("")
+    showTrimCharacters(j.trim('*'), j)
+    val k = TrimCharactersObserved("")
+    showTrimCharacters(k.trimStart('*'), k)
+    val l = TrimCharactersObserved("")
+    showTrimCharacters(l.trimEnd('*'), l)
+    val surrogate: CharSequence = StringBuilder("x😀x")
+    println(surrogate.trim('x'))
+    val mutable = StringBuilder("xxabxx")
+    val text: CharSequence = mutable
+    val snapshot = text.trim('x')
+    mutable.append('z')
+    println("$snapshot:$mutable")
+    val ordinary: String = "xxabxx".trim('x')
+    val start: String = "xxabxx".trimStart('x')
+    val end: String = "xxabxx".trimEnd('x')
+    println("$ordinary:$start:$end")
+}
+
 private fun caseArrayListFactoryABI() {
     val values = arrayListOf("a", "b")
     values.add("c")
@@ -1308,6 +1361,8 @@ fun main() {
     caseCallableReferenceToString()
     println("[string_formatting_and_case_helpers]")
     caseStringFormattingAndCaseHelpers()
+    println("[char_sequence_trim_characters]")
+    caseCharSequenceTrimCharacters()
     println("[array_list_factory_a_b_i]")
     caseArrayListFactoryABI()
     println("[int_array_to_list]")
