@@ -22,7 +22,29 @@ private class SingleObserved(val value: String): CharSequence {
     override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
     override fun toString(): String = "not-content"
 }
+private class SharedQuantifierTrace(private val count: Int) : CharSequence {
+    var reads = 0
+    override val length: Int get() { reads++; return count }
+    override fun get(index: Int): Char = throw IllegalStateException("unexpected index $index")
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = throw IllegalStateException("unexpected slice")
+}
+
+private fun sharedQuantifierProbe() {
+    for (size in listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)) {
+        val input = SharedQuantifierTrace(size)
+        println("${input.any()}:${input.reads}")
+        println("${input.none()}:${input.reads}")
+    }
+    val any: (CharSequence) -> Boolean = CharSequence::any
+    val none: (CharSequence) -> Boolean = CharSequence::none
+    val mutable: CharSequence = StringBuilder()
+    println("${any(mutable)}:${none(mutable)}")
+    (mutable as StringBuilder).append('a')
+    println("${any(mutable)}:${none(mutable)}")
+}
+
 private fun caseCharSequenceSingle() {
+    sharedQuantifierProbe()
     val empty: CharSequence = ""
     try { println(empty.single()) } catch (e: NoSuchElementException) { println(e.message) }
     println(empty.singleOrNull())

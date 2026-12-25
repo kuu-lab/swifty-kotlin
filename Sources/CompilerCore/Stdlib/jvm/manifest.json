@@ -14,6 +14,7 @@
     "kotlin/collections/ArraySelectorExtrema.kt",
     "kotlin/collections/ArrayMapFilterDestinations.kt",
     "kotlin/collections/ArrayToPrimitiveArrays.kt",
+    "kotlin/text/CharSequenceEmptyQuantifiers.kt",
     "kotlin/collections/ArrayUnzip.kt",
     "kotlin/collections/ArrayPredicateCount.kt",
     "kotlin/collections/IterableUnzip.kt",
@@ -1734,6 +1735,13 @@
       "virtualPath": "<kswiftk-jvm>/text-quantifiers.kt",
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/text/CharSequenceEmptyQuantifiers.kt",
+      "virtualPath": "<kswiftk-jvm>/charsequence-empty-quantifiers.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
