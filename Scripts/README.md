@@ -50,7 +50,7 @@ Add an entry to `Scripts/lean_checks.tsv` (tab-separated `<scope>\t<filter>[\t<a
 ```tsv
 ffi	^CompilerCoreTests\.JVMReifiedClonesTests/	oracle=JVMInstructionLengthVectors.lean:KSWIFTK_JVM_INSTRUCTION_LENGTH_VECTORS_ORACLE
 ffi	^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels	env=KSWIFTK_KIR_VERIFY=1
-ffi	^CompilerCoreFrontendTests\.ExampleLeanParityTests/
+ffi	^CompilerCoreFrontendTests\.ExampleParserContractTests/
 sema	^CompilerCoreSemaTests\.ExampleIntegrationTests/
 ```
 
@@ -73,6 +73,19 @@ succeed even when one of its constituent filters matches no test.
 
 - Tune XCTest and Swift Testing workers (including Golden): `SWIFT_TEST_WORKERS=4 bash Scripts/swift_test.sh`
 - Tune build jobs: `SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
+- Cap WMO frontend threads separately from build jobs (explicit native SwiftPM only):
+  `SWIFT_BUILD_SYSTEM=native SWIFT_FRONTEND_THREADS=2 SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
+
+`SWIFT_FRONTEND_THREADS` is an optional positive integer, supported by
+`swift_build.sh`, `build_swift_tests.sh` and normal `swift_test.sh` invocations.
+Set the same value for builds and tests (including `--skip-build`) so compiler
+flags stay identical. Explicit `-Xswiftc -num-threads -Xswiftc N` takes
+precedence. Native SwiftPM's `-j` alone does not limit a WMO frontend's
+thread pool; this does not cap process-wide CPU use or test workers.
+The swiftbuild engine can override user-supplied `-num-threads`, so the
+wrapper rejects the opt-in unless native is explicitly selected. It never
+changes build systems automatically. No compiler flags are added by default,
+and discovery/listing invocations are unchanged.
 - Disable parallel mode: `bash Scripts/swift_test.sh --no-parallel`
 
 `SWIFT_TEST_WORKERS` must be a positive integer. Explicit Swift Testing
@@ -240,6 +253,13 @@ toolchain, or relevant build settings change. Nightly provides the artifact
 paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
+For repeated local Native runs with spare memory/CPU, set
+`DIFF_PARALLEL_NATIVE_COMPILE=1` to overlap the independent official and
+candidate compiles for each ordinary execution case. Both compilers still run
+once with their original timeout and flags, and program execution/comparison
+remains sequential. The default is 0 (sequential); compile-fail, JVM and Wasm
+lanes remain sequential to preserve their existing contracts. No results are
+cached or reused across compiler invocations.
 
 ## CI test sharding
 

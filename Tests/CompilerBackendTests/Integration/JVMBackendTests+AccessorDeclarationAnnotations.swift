@@ -95,5 +95,64 @@ extension JVMBackendTests {
             #expect(!result.1.contains { $0.code == "KSWIFTK-JVM-0001" }, "\(result.1.map(\.message))")
         }
     }
+
+    @Test
+    func extensionPropertyAnnotationCarriersRetainPhysicalReceivers() throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let source = """
+            @Retention(AnnotationRetention.RUNTIME)
+            @Target(AnnotationTarget.PROPERTY)
+            annotation class Mark(val label: String)
+            @Mark("string") val String.counted: Int get() = length
+            @Mark("long") val Long.counted: Int get() = 1
+            @Mark("int") val Int.counted: Int get() = 2
+            @Mark("top") val nonExtension = 1
+            @JvmInline value class Meter(val distance: Int)
+            @Mark("meter") val Meter.meterCounted: Int get() = distance
+            class Box {
+                @Mark("member") val String.counted: Int get() = length
+                @Mark("ordinary") val ordinary = 1
+            }
+            @JvmInline value class M(val x: Int) {
+                @Mark("member") val v: Int get() = x
+                @Mark("ext") val String.w: Int get() = length
+                @Mark("extval") val Meter.z: Int get() = distance
+            }
+            """
+            let compiled = try compile(source, root: root, mode: .jvmJar, inputName: "Provider.kt", classpath: [runtime])
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
+            _ = try jvmTool("kotlinc", ["Provider.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
+            try """
+            public class CarrierConsumer {
+                public static void main(String[] args) throws Exception {
+                    java.util.List<String> rows = new java.util.ArrayList<>();
+                    for (Class<?> c : new Class<?>[] { ProviderKt.class, Box.class, M.class }) {
+                        for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+                            if (!m.getName().endsWith("$annotations")) continue;
+                            Mark mark = m.getAnnotation(Mark.class);
+                            if (mark == null) throw new AssertionError(m);
+                            String p = java.util.Arrays.stream(m.getParameterTypes()).map(Class::getName)
+                                .collect(java.util.stream.Collectors.joining(","));
+                            rows.add(c.getName() + ":" + m.getName() + ":" + p + ":" + mark.label() + ":" + m.isSynthetic());
+                        }
+                    }
+                    java.util.Collections.sort(rows);
+                    for (String row : rows) System.out.println(row);
+                }
+            }
+            """.write(to: root.appendingPathComponent("CarrierConsumer.java"), atomically: true, encoding: .utf8)
+            let reference = root.appendingPathComponent("reference.jar").path
+            _ = try jvmTool("javac", ["-cp", reference + ":" + runtime, "CarrierConsumer.java"], root: root)
+            let oracle = try java(["-cp", root.path + ":" + reference + ":" + runtime, "CarrierConsumer"])
+            let candidate = try java(["-cp", root.path + ":" + root.appendingPathComponent("hello.jar").path + ":" + runtime, "CarrierConsumer"])
+            #expect(oracle.exitCode == 0)
+            #expect(candidate.exitCode == 0)
+            #expect(oracle.stderr.isEmpty)
+            #expect(candidate.stderr.isEmpty)
+            #expect(oracle.stdout.split(separator: "\n").count == 10)
+            #expect(candidate.stdout == oracle.stdout)
+        }
+    }
 }
 #endif

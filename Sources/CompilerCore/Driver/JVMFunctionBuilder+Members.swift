@@ -759,7 +759,11 @@ extension JVMProgramBuilder {
             return f
         }
         if let carrier = property.annotationsMethod, let symbol = propertySymbol {
-            var f = rawFunction(plan.name, name: carrier.name, parameters: [], result: .unit, access: access(declaration.modifiers) | 0x1008, locals: [], instructions: [.returnValue(nil)])
+            var locals: [JVMValue] = [], slot = 0
+            for type in carrier.parameters {
+                locals.append(JVMValue(slot: slot, type: type)); slot += type.width
+            }
+            var f = rawFunction(plan.name, name: carrier.name, parameters: carrier.parameters, result: .unit, access: access(declaration.modifiers) | 0x1008, locals: locals, instructions: [.returnValue(nil)])
             f.annotations = try annotations(for: symbol, target: nil) + annotations(for: symbol, target: "property")
             decorated.append(f)
         }
