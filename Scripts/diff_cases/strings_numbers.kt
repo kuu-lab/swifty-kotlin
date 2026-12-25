@@ -1107,6 +1107,77 @@ private fun case_string_oneach() {
     val result = "abc".onEach { print("$it ") }
     println()
     println(result)
+    class MutableVisitText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    fun observeVisit(initial: String, indexed: Boolean, mutate: String?) {
+        val input = MutableVisitText(initial)
+        val visited = mutableListOf<String>()
+        try {
+            val result = if (indexed) {
+                input.onEachIndexed { index, c ->
+                    visited.add("$index:${c.code}")
+                    if (visited.size == 1 && mutate != null) input.value = mutate
+                }
+            } else {
+                input.onEach { c ->
+                    visited.add(c.code.toString())
+                    if (visited.size == 1 && mutate != null) input.value = mutate
+                }
+            }
+            println(result === input)
+        } catch (_: IndexOutOfBoundsException) {
+            println("index-error")
+        }
+        println(visited)
+        println(input.events)
+    }
+    observeVisit("a", false, "ab")
+    observeVisit("abc", false, "a")
+    observeVisit("a", true, "ab")
+    observeVisit("abc", true, "a")
+    observeVisit("😀", false, null)
+    observeVisit("😀", true, null)
+    observeVisit("", false, null)
+    observeVisit("", true, null)
+    fun escapePlain(input: MutableVisitText): Int {
+        input.onEach { if (it == 'b') return it.code }
+        return -1
+    }
+    fun escapeIndexed(input: MutableVisitText): Int {
+        input.onEachIndexed { index, c -> if (c == 'b') return index }
+        return -1
+    }
+    val plainEscape = MutableVisitText("abc")
+    println(escapePlain(plainEscape))
+    println(plainEscape.events)
+    val indexedEscape = MutableVisitText("abc")
+    println(escapeIndexed(indexedEscape))
+    println(indexedEscape.events)
+    val plainThrow = MutableVisitText("abc")
+    try {
+        plainThrow.onEach { if (it == 'b') throw IllegalStateException("plain") }
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(plainThrow.events)
+    val indexedThrow = MutableVisitText("abc")
+    try {
+        indexedThrow.onEachIndexed { index, _ -> if (index == 1) throw IllegalStateException("indexed") }
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(indexedThrow.events)
 }
 
 private fun case_string_oneachindexed() {

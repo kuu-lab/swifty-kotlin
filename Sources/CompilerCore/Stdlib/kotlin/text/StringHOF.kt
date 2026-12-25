@@ -554,8 +554,7 @@ public fun CharSequence.findLast(predicate: (Char) -> Boolean): Char? {
 
 public inline fun <S : CharSequence> S.onEach(action: (Char) -> Unit): S {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         action(this[i])
         i++
     }
@@ -672,8 +671,7 @@ public inline fun CharSequence.sumOf(selector: (Char) -> ULong): ULong {
 
 public inline fun <S : CharSequence> S.onEachIndexed(action: (index: Int, Char) -> Unit): S {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         action(i, this[i])
         i++
     }
