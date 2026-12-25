@@ -193,8 +193,6 @@ extension DataFlowSemaPhase {
                 externalLinkName: link,
                 flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
                 matchReturnType: true,
-                requireSyntheticOrNoDeclSiteForExisting: true,
-                existingFlagsToInsert: [.compilerDefinedMember],
                 types: types,
                 symbols: symbols,
                 interner: interner
