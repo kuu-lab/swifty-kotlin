@@ -123,15 +123,6 @@ private enum RegexNeverMatch {
     }()
 }
 
-/// Returns the Kotlin marker-encoded string unchanged: regex matching decodes
-/// surrogate markers itself so isolated surrogates reach ICU as real UTF-16
-/// code units instead of being repaired to U+FFFD up front (KUU-4319).
-private func regexStringFromRaw(_ raw: Int) -> String? {
-    if raw == runtimeNullSentinelInt { return nil }
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
-    return extractString(from: pointer)
-}
-
 private func regexStringFromFlat(
     data: UnsafePointer<UInt8>?,
     length: Int,
@@ -1206,8 +1197,8 @@ public func kk_string_replace_regex(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let rawStr = regexStringFromRaw(strRaw) ?? ""
-        let replacement = regexStringFromRaw(replacementRaw) ?? ""
+        let rawStr = runtimeStringFromRaw(strRaw) ?? ""
+        let replacement = runtimeStringFromRaw(replacementRaw) ?? ""
         guard let regexBox = regexBoxFromRaw(regexRaw) else { return runtimeMakeStringRaw(rawStr) }
         let normalized = regexBox.normalizeIfNeeded(rawStr)
         let subject = RegexSubject(encoded: normalized)
@@ -1308,7 +1299,7 @@ public func kk_regex_replace_lambda(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let rawStr = regexStringFromRaw(strRaw) ?? ""
+        let rawStr = runtimeStringFromRaw(strRaw) ?? ""
         guard let regexBox = regexBoxFromRaw(regexRaw) else { return strRaw }
         let normalized = regexBox.normalizeIfNeeded(rawStr)
         let subject = RegexSubject(encoded: normalized)
@@ -1334,7 +1325,7 @@ public func kk_regex_replace_lambda(
                 outThrown?.pointee = thrown
                 return runtimeMakeUTF8StringRaw("")
             }
-            let replacement = regexStringFromRaw(replacementRaw) ?? ""
+            let replacement = runtimeStringFromRaw(replacementRaw) ?? ""
             resultUnits.append(contentsOf: runtimeKotlinStringUTF16CodeUnits(replacement))
             cursor = location + length
         }
@@ -1624,7 +1615,7 @@ public func __kk_match_result_group_end(_ matchRaw: Int, _ index: Int) -> Int {
 @_cdecl("__kk_match_result_group_index_of_name")
 public func __kk_match_result_group_index_of_name(_ matchRaw: Int, _ nameRaw: Int) -> Int {
     guard let matchResult = matchResultBoxFromRaw(matchRaw),
-          let name = regexStringFromRaw(nameRaw),
+          let name = runtimeStringFromRaw(nameRaw),
           let index = matchResult.namedGroups[name] else {
         return -1
     }
@@ -1634,7 +1625,7 @@ public func __kk_match_result_group_index_of_name(_ matchRaw: Int, _ nameRaw: In
 @_cdecl("__kk_match_result_has_named_group")
 public func __kk_match_result_has_named_group(_ matchRaw: Int, _ nameRaw: Int) -> Int {
     guard let matchResult = matchResultBoxFromRaw(matchRaw),
-          let name = regexStringFromRaw(nameRaw) else {
+          let name = runtimeStringFromRaw(nameRaw) else {
         return 0
     }
     return matchResult.namedGroupNames.contains(name) ? 1 : 0
@@ -1730,8 +1721,8 @@ public func kk_string_replaceFirst_regex(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let rawStr = regexStringFromRaw(strRaw) ?? ""
-        let replacement = regexStringFromRaw(replacementRaw) ?? ""
+        let rawStr = runtimeStringFromRaw(strRaw) ?? ""
+        let replacement = runtimeStringFromRaw(replacementRaw) ?? ""
         guard let regexBox = regexBoxFromRaw(regexRaw) else { return runtimeMakeStringRaw(rawStr) }
         let normalized = regexBox.normalizeIfNeeded(rawStr)
         let subject = RegexSubject(encoded: normalized)
