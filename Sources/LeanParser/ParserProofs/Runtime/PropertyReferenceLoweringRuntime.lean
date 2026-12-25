@@ -1,5 +1,11 @@
 import KIRProofs.PropertyReferenceLoweringPlans
 
+set_option warningAsError true
+
+section
+
+/- Original module: PropertyReferenceGetDelegatePlanFFI. -/
+
 namespace ParserProofs.Runtime.PropertyReferenceGetDelegatePlanFFI
 
 structure Input where
@@ -44,3 +50,33 @@ def compute
     255
 
 end ParserProofs.Runtime.PropertyReferenceGetDelegatePlanFFI
+
+end
+
+section
+
+/- Original module: PropertyReferenceGetterRoute. -/
+
+namespace ParserProofs.Runtime.PropertyReferenceGetterRoute
+
+structure Input where
+  cachedVirtualThunk : Bool
+  virtualGetterAvailable : Bool
+  sourceGetterAvailable : Bool
+  externalGetterAvailable : Bool
+
+structure Result where
+  route : ParserProofs.PropertyReferenceGetterRoute
+
+-- @describe scalar ParserProofs.Runtime.PropertyReferenceGetterRoute.run
+def run (input : Input) : Result :=
+  ⟨ParserProofs.selectPropertyReferenceGetter {
+    cachedVirtualThunk := if input.cachedVirtualThunk then 1 else 0
+    virtualGetterAvailable := if input.virtualGetterAvailable then 1 else 0
+    sourceGetterAvailable := if input.sourceGetterAvailable then 1 else 0
+    externalGetterAvailable := if input.externalGetterAvailable then 1 else 0
+  }⟩
+
+end ParserProofs.Runtime.PropertyReferenceGetterRoute
+
+end
