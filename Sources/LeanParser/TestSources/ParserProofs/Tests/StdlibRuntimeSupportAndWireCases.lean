@@ -222,6 +222,18 @@ example : readOptionalString (pushStringFrame (pushU64LE ByteArray.empty 1) "ok"
 
 example : readOptionalString (pushU64LE ByteArray.empty 2) 0 = none := by decide +kernel
 
+example : readMany (readU64 ByteArray.empty) 0 13 = some ([], 13) := by decide +kernel
+
+example :
+    let bytes := pushU64LE (pushU64LE (ByteArray.mk #[0xAA]) 7) 42
+    readMany (readU64 bytes) 2 1 = some ([7, 42], 17) := by decide +kernel
+
+example :
+    let bytes := pushU64LE ByteArray.empty 7 ++ ByteArray.mk #[0xAA]
+    readMany (readU64 bytes) 2 0 = none := by decide +kernel
+
+example : readMany (readU64 ByteArray.empty) 0x10000000 0 = none := by decide +kernel
+
 example : readStrings ByteArray.empty 0 0 = some ([], 0) := by decide +kernel
 
 example :
