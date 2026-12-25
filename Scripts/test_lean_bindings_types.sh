@@ -68,6 +68,30 @@ assert "UInt16($0.rawValue) + 1" in scalar_swift
 assert "def decodeOptEnum_0 : UInt16 → Option (Option _root_.ParserProofs.Wide.Byte256)" in scalar_lean
 assert "_root_.ParserProofs.Demo.Mode.«in»" in scalar_lean
 
+# Mixed-width fields exercise the shared offsets in all three word layouts.
+mixed_inputs = [["maybe", {"kind": "option", "inner": "UInt16"}], ["mode", enum_a], ["flag", "Bool"]]
+mixed_outputs = [["maybe", {"kind": "option", "inner": "Bool"}], ["top", enum_b]]
+for inputs, outputs, input_base, output_base in (
+    (mixed_inputs, mixed_outputs, "1 + i * 4 + ", "i * 3 + "),
+    ([["bytes", "ByteArray"]] + mixed_inputs, mixed_outputs, "2 + packedWords + ", ""),
+    (mixed_inputs, mixed_outputs + [["words", "Array UInt64"]], "1 + ", ""),
+):
+    decoded, encoded = {}, {}
+    body = "\n".join(Generate.lean_operation("Demo.run", inputs, outputs, 1, decoded, encoded))
+    # Option consumes two words, not one; following enum and flag keep their slots.
+    assert f"readWord ctx ({input_base}0).toUInt64" in body
+    assert f"readWord ctx ({input_base}1).toUInt64" in body
+    assert f"readWord ctx ({input_base}2).toUInt64" in body
+    assert f"readWord ctx ({input_base}3).toUInt64" in body
+    if output_base:
+        assert f"writeWord ctx ({output_base}2).toUInt64 (encodeEnum_0 result.top)" in body
+    else:
+        assert "writeWord ctx (2 : UInt64) (encodeEnum_0 result.top)" in body
+    assert decoded[enum_a["name"]][0] == "decodeEnum_0"
+    assert encoded[enum_b["name"]][0] == "encodeEnum_0"
+    if outputs[-1][1] == "Array UInt64":
+        assert "writeWord ctx (3 + j).toUInt64" in body
+
 # Reordering enum cases must change both word key and scalar symbol.
 enum_a_reordered = {"kind": "enum", "name": "ParserProofs.Demo.Mode", "cases": ["default", "in", "class"]}
 op1 = ops[0]["signature"]
@@ -154,6 +178,38 @@ except ValueError as error:
     assert "legacy nullary word-plan export shape changed" in str(error)
 else:
     raise AssertionError("legacy nullary word-plan ABI shape silently changed")
+
+# A native-word borrowed count array plus three scalar arguments remains a
+# direct generated call on the Huffman decode hot path, with its old symbol.
+decode_op = {
+    "module": "ParserProofs.Runtime.DeflateRuntime",
+    "signature": {
+        "abi": "word",
+        "function": "ParserProofs.Runtime.DeflateHuffmanDecodeFFI.run",
+        "input": {"name": "ParserProofs.Runtime.DeflateHuffmanDecodeFFI.Input", "fields": [
+            ["counts", "List Nat"], ["word", "UInt64"], ["available", "UInt8"], ["maxLength", "UInt8"],
+        ]},
+        "output": {"name": "ParserProofs.Runtime.DeflateHuffmanDecodeFFI.Result", "fields": [["encoded", "UInt64"]]},
+    },
+}
+Generate.generate([decode_op], out)
+decode_c = (out / "TypedDispatch.c").read_text()
+assert decode_c.count("uint64_t kswiftk_lean_parser_deflate_huffman_decode(const intptr_t *counts, uint64_t word, uint8_t available, uint8_t maxLength)") == 1
+assert "lean_usize_to_nat((size_t)counts[i])" in decode_c
+assert "kswiftk_lean_deflate_huffman_decode_compute(values, word, available, maxLength)" in decode_c
+decode_swift = (out / "Generated.swift").read_text()
+assert "struct DeflateHuffmanDecodeFFIDirect: Sendable" in decode_swift
+assert "guard counts.count > Int(maxLength) else { return nil }" in decode_swift
+assert "@convention(c) (UnsafePointer<Int>, UInt64, UInt8, UInt8) -> UInt64" in decode_swift
+for field, value in ((1, "UInt32"), (2, "UInt16"), (3, "UInt16")):
+    wrong = json.loads(json.dumps(decode_op))
+    wrong["signature"]["input"]["fields"][field][1] = value
+    try:
+        Generate.generate([wrong], out)
+    except ValueError as error:
+        assert "legacy native-int array/scalar export shape changed" in str(error)
+    else:
+        raise AssertionError("legacy native-int array/scalar ABI shape silently changed")
 
 print("PASS: Python binding generator unit tests")
 PY
@@ -409,6 +465,15 @@ def fOptBytes (i : OptBytesIn) : OptBytesIn := i
 structure OptArrIn where x : Option (Array UInt64)
 def fOptArr (i : OptArrIn) : OptArrIn := i
 
+-- The projection is CallbackIn → (UInt64 → UInt32), not CallbackIn → UInt32.
+structure CallbackIn where reader : UInt64 → UInt32
+def fCallback (i : CallbackIn) : CallbackIn := i
+
+structure CallbackInputControl where value : UInt64
+
+structure CallbackOut where writer : UInt64 → Bool
+def fCallbackOut (_ : CallbackInputControl) : CallbackOut := ⟨fun _ => true⟩
+
 end ParserProofs.BadCases
 EOF
 
@@ -419,7 +484,7 @@ EOF
   ParserProofs.Runtime.ScalarFull \
   ParserProofs.Runtime.ScalarOptU32 >/dev/null)
 
-# Verify Describe.lean rejects every unsupported inductive / Option form.
+# Verify Describe.lean rejects unsupported inductive / Option / callback forms.
 for bad_fn in \
   ParserProofs.BadCases.fPayload \
   ParserProofs.BadCases.fRec \
@@ -430,6 +495,8 @@ for bad_fn in \
   ParserProofs.BadCases.fNestedOpt \
   ParserProofs.BadCases.fOptBytes \
   ParserProofs.BadCases.fOptArr \
+  ParserProofs.BadCases.fCallback \
+  ParserProofs.BadCases.fCallbackOut \
   ParserProofs.Types.usePrivate; do
   {
     printf 'import Lean\nimport ParserProofs.BadCases\nimport ParserProofs.Types\n'
@@ -441,7 +508,7 @@ for bad_fn in \
     exit 1
   fi
 done
-echo "PASS: Describe.lean rejected all unsupported inductive/Option forms"
+echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback forms"
 
 # Run Describe.lean and Generate.py on all 5 test modules.
 {

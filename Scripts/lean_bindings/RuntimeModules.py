@@ -81,11 +81,13 @@ def is_generated_runtime_rel(rel_path: str) -> bool:
 
 def expand_glob(source_dir: str, glob_spec: str) -> list:
     results = []
-    if glob_spec.endswith(".+"):
+    if glob_spec.endswith((".+", ".*")):
         prefix = glob_spec[:-2]
         rel_prefix = prefix.replace(".", "/")
-        root_file = os.path.join(source_dir, rel_prefix + ".lean")
-        if os.path.isfile(root_file):
+        # Lake's .* includes the named module and all descendants; .+
+        # includes descendants only. The required .* root is validated
+        # by the same source-closure check as an imported local module.
+        if glob_spec.endswith(".*"):
             results.append(rel_prefix + ".lean")
         root_dir = os.path.join(source_dir, rel_prefix)
         if os.path.isdir(root_dir):
@@ -94,20 +96,6 @@ def expand_glob(source_dir: str, glob_spec: str) -> list:
                 for filename in sorted(filenames):
                     if filename.endswith(".lean"):
                         full = os.path.join(dirpath, filename)
-                        rel = os.path.relpath(full, source_dir).replace(os.sep, "/")
-                        results.append(rel)
-    elif glob_spec.endswith(".*"):
-        prefix = glob_spec[:-2]
-        rel_prefix = prefix.replace(".", "/")
-        root_file = os.path.join(source_dir, rel_prefix + ".lean")
-        if os.path.isfile(root_file):
-            results.append(rel_prefix + ".lean")
-        root_dir = os.path.join(source_dir, rel_prefix)
-        if os.path.isdir(root_dir):
-            for filename in sorted(os.listdir(root_dir)):
-                if filename.endswith(".lean"):
-                    full = os.path.join(root_dir, filename)
-                    if os.path.isfile(full):
                         rel = os.path.relpath(full, source_dir).replace(os.sep, "/")
                         results.append(rel)
     else:
@@ -149,9 +137,16 @@ def parse_header_imports(path: str) -> list:
                 break
         return pos
 
+    def identifier_char(ch: str) -> bool:
+        # Lean's identifier continuation also admits primes and letter-like
+        # Unicode symbols (Init.Meta.Defs.isIdRest / isLetterLike). Python's
+        # isalnum() alone truncates valid imported module names.
+        return (ch.isalnum() or ch in "_.'!?"
+                or 0x2100 <= ord(ch) <= 0x214f)
+
     def read_token(pos: int):
         end = pos
-        while end < n and (text[end].isalnum() or text[end] in "_."):
+        while end < n and identifier_char(text[end]):
             end += 1
         return text[pos:end], end
 

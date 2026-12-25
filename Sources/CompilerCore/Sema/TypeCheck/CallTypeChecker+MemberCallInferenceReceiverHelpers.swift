@@ -237,6 +237,12 @@ extension CallTypeChecker {
                     return false
                 }
 
+                if let call, wouldPruneAnnotatedGenericLambdaResult(
+                    candidate: candidate, other: other, receiverType: actualReceiver, call: call
+                ) {
+                    return false
+                }
+
                 // Receiver specificity must not hide an overload whose parameters
                 // are strictly more specific for the call than the competing overload.
                 // For example, RawSink.write(Buffer, Long) must not be suppressed
@@ -335,6 +341,54 @@ extension CallTypeChecker {
             }
             return true
         }
+    }
+
+    /// Preserve an annotated generic selector until the ordinary overload
+    /// solver can check the lambda's result. Receiver specificity alone
+    /// cannot compare unrelated generic result classifiers.
+    private func wouldPruneAnnotatedGenericLambdaResult(
+        candidate: SymbolID,
+        other: SymbolID,
+        receiverType: TypeID,
+        call: MemberCallInferenceRequest
+    ) -> Bool {
+        let sema = call.sema
+        guard call.args.count == 1,
+              case .lambdaLiteral = call.ast.arena.expr(call.args[0].expr),
+              !isDispatchMemberFunction(candidate, sema: sema),
+              !isDispatchMemberFunction(other, sema: sema),
+              hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: candidate, sema: sema)
+                  || hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: other, sema: sema)
+        else { return false }
+        func selector(_ symbol: SymbolID) -> FunctionType? {
+            guard let signature = sema.symbols.functionSignature(for: symbol),
+                  signature.parameterTypes.count == 1,
+                  let raw = lambdaParameterTypeForArgument(
+                      at: 0, args: call.args, callRange: call.range, in: signature, ctx: call.ctx
+                  )
+            else { return nil }
+            let explicit = applyExplicitTypeArgs(
+                to: raw, signature: signature, candidate: symbol, explicitTypeArgs: call.explicitTypeArgs, sema: sema
+            )
+            let parameter = applyReceiverClassTypeArgs(
+                to: explicit, signature: signature, candidate: symbol, receiverType: receiverType, sema: sema
+            )
+            guard case let .functionType(function) = sema.types.kind(of: parameter) else { return nil }
+            return function
+        }
+        guard let lhs = selector(candidate), let rhs = selector(other),
+              lhs.params == rhs.params, lhs.receiver == rhs.receiver,
+              lhs.contextReceivers == rhs.contextReceivers,
+              lhs.isSuspend == rhs.isSuspend, lhs.nullability == rhs.nullability,
+              lhs.throws == rhs.throws,
+              sema.types.typeContainsAnyTypeParam(lhs.returnType),
+              sema.types.typeContainsAnyTypeParam(rhs.returnType),
+              let lhsResult = driver.helpers.nominalSymbol(of: lhs.returnType, types: sema.types),
+              let rhsResult = driver.helpers.nominalSymbol(of: rhs.returnType, types: sema.types),
+              lhsResult != rhsResult
+        else { return false }
+        return !sema.types.isNominalSubtypeSymbol(lhsResult, of: rhsResult)
+            && !sema.types.isNominalSubtypeSymbol(rhsResult, of: lhsResult)
     }
 
     private func isDispatchMemberFunction(_ symbolID: SymbolID, sema: SemaModule) -> Bool {
@@ -680,7 +734,7 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.mapMember, knownNames.collect:
+        case knownNames.collect:
             guard args.count == 1 else { return nil }
             let expectsLambdaTypeConstraint = switch ast.arena.expr(args[0].expr) {
             case .callableRef:
@@ -688,16 +742,10 @@ extension CallTypeChecker {
             default:
                 true
             }
-            let lambdaReturnType: TypeID = switch calleeName {
-            case knownNames.collect:
-                sema.types.unitType
-            default:
-                sema.types.anyType
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [receiverElementType],
-                returnType: lambdaReturnType,
-                isSuspend: [knownNames.collect, knownNames.mapMember].contains(calleeName),
+                returnType: sema.types.unitType,
+                isSuspend: true,
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {
@@ -706,28 +754,7 @@ extension CallTypeChecker {
                 _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             }
 
-            if calleeName != knownNames.collect {
-                sema.bindings.markFlowExpr(id)
-                let resultElementType: TypeID = if calleeName == knownNames.mapMember,
-                                                   case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr),
-                                                   let mappedType = sema.bindings.exprType(for: bodyExpr)
-                {
-                    mappedType
-                } else {
-                    receiverElementType
-                }
-                sema.bindings.bindFlowElementType(resultElementType, forExpr: id)
-            }
-
-            let resultType: TypeID
-            if calleeName == knownNames.collect {
-                resultType = sema.types.unitType
-            } else {
-                let resultElement = sema.bindings.flowElementType(forExpr: id) ?? receiverElementType
-                resultType = driver.helpers.makeFlowType(
-                    elementType: resultElement, sema: sema, interner: ctx.interner
-                ) ?? sema.types.anyType
-            }
+            let resultType = sema.types.unitType
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             sema.bindings.bindExprType(id, type: finalType)
             return finalType

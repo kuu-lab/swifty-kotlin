@@ -29,18 +29,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapTo(
     return destination
 }
 
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Sequence<R>
-): C {
-    for (element in this) {
-        val list = transform(element)
-        destination.addAll(list)
-    }
-    return destination
-}
-
 public inline fun <T, C : MutableCollection<in T>> Sequence<T>.filterIndexedTo(
     destination: C,
     predicate: (Int, T) -> Boolean
@@ -114,9 +102,4 @@ public inline fun <reified R, C : MutableCollection<in R>> Sequence<*>.filterIsI
         if (element is R) destination.add(element)
     }
     return destination
-}
-
-@Suppress("UNCHECKED_CAST")
-public inline fun <reified R> Sequence<*>.filterIsInstance(): Sequence<R> {
-    return filter { it is R } as Sequence<R>
 }

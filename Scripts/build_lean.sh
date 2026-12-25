@@ -55,8 +55,9 @@ hash_sorted_paths() {
 }
 
 source_fingerprint() {
-    {
-        uname -sm
+    local fingerprint
+    fingerprint=$({
+        uname -sm || return
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
         # LeanParser.swift is the Swift bridge. Its transport enums live in LeanEnumModels.swift.
         "${hash[@]}" Sources/CompilerCore/Sema/Models/SemanticsModels.swift Sources/CompilerCore/AST/ASTModels.swift \
@@ -69,10 +70,11 @@ source_fingerprint() {
             Sources/CompilerCore/AST/ASTExprModels.swift || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
-        { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
+        { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths &&
             find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedDispatch.c' ! -name 'TypedScalar.c'; } |
             LC_ALL=C sort | hash_sorted_paths
-    } | "${hash[@]}" | cut -d ' ' -f 1
+    } | "${hash[@]}" | cut -d ' ' -f 1) || return
+    printf '%s\n' "$fingerprint"
 }
 
 library_fingerprints() (
@@ -91,19 +93,36 @@ if [[ ${1:-} == --verify ]]; then
             exit 1
         fi
     done
+    if [[ ! -s "$binding_swift" ]]; then
+        echo 'error: Missing generated Lean Swift bindings. Run bash Scripts/build_lean.sh.' >&2
+        exit 1
+    fi
     current_sources=$(source_fingerprint)
     current_libraries=$(library_fingerprints "$resource_dir")
-    if [[ ! -s "$fingerprint_file" || $(<"$fingerprint_file") != "$current_sources"$'\n'"$current_libraries" ]]; then
+    current_binding=$("${hash[@]}" "$binding_swift")
+    if [[ ! -s "$fingerprint_file" || $(<"$fingerprint_file") != "$current_sources"$'\n'"$current_libraries"$'\n'"$current_binding" ]]; then
         echo 'error: Stale Lean parser resources. Run bash Scripts/build_lean.sh to regenerate them.' >&2
         exit 1
     fi
     current_id=$("${hash[@]}" < "$fingerprint_file" | cut -d ' ' -f 1)
-    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" || ! -s "$binding_swift" ]]; then
+    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" ]]; then
         echo 'error: Stale Lean parser build identity. Run bash Scripts/build_lean.sh.' >&2
         exit 1
     fi
     exit 0
 fi
+
+# xargs -P 0 requests unbounded workers, not zero workers. Reject an
+# invalid explicit limit before generating artifacts or invoking the toolchain.
+case "${1:-}" in
+    --generate-enum-codes|--generate-bindings|--print-compile-config-key) ;;
+    *)
+        if [[ -n "${LEAN_BUILD_JOBS:-}" && ! "$LEAN_BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'error: LEAN_BUILD_JOBS must be a positive integer' >&2
+            exit 2
+        fi
+        ;;
+esac
 
 c_compiler=${CC:-}
 if [[ $(uname -s) == Darwin ]]; then
@@ -310,10 +329,10 @@ done < "$bridge_paths_file"
 
 c_jobs=${LEAN_BUILD_JOBS:-}
 if [[ -z "$c_jobs" ]]; then
-    if command -v nproc >/dev/null 2>&1; then
-        c_jobs=$(nproc)
-    elif command -v sysctl >/dev/null 2>&1; then
-        c_jobs=$(sysctl -n hw.logicalcpu 2>/dev/null || echo 4)
+    if command -v nproc >/dev/null 2>&1 && c_jobs=$(nproc) && [[ "$c_jobs" =~ ^[1-9][0-9]*$ ]]; then
+        :
+    elif command -v sysctl >/dev/null 2>&1 && c_jobs=$(sysctl -n hw.logicalcpu 2>/dev/null) && [[ "$c_jobs" =~ ^[1-9][0-9]*$ ]]; then
+        :
     else
         c_jobs=4
     fi
@@ -439,6 +458,7 @@ fi
 {
     printf '%s\n' "$compiled_sources"
     library_fingerprints "$build_dir"
+    "${hash[@]}" "$binding_swift"
 } > "$build_dir/fingerprint"
 compiled_id=$("${hash[@]}" < "$build_dir/fingerprint" | cut -d ' ' -f 1)
 for artifact in "${libraries[@]}"; do
