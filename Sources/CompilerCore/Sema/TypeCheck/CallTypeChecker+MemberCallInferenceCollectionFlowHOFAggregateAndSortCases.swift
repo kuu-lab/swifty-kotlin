@@ -418,6 +418,21 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 : collectionElementType
 
         case knownNames.maxOfWith, knownNames.minOfWith, knownNames.maxOfWithOrNull, knownNames.minOfWithOrNull:
+            // Source selection must constrain the comparator and selector
+            // together. Do not force a selector result for a scalar comparator
+            // or an unrelated lexical overload. Preserve the special context
+            // for comparator SAM literals and the source-free bootstrap.
+            if receiverClassifier.isConcreteListLikeType(receiverType),
+               (args.count != 2 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
+               sema.symbols.lookupAll(fqName: [
+                   interner.intern("kotlin"), interner.intern("collections"), calleeName,
+               ]).contains(where: {
+                   sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 2 else {
                 let failedType = (calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
