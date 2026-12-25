@@ -1,6 +1,61 @@
+import Testing
 @testable import CompilerCore
 @testable import CompilerTestSupport
-import Testing
+
+@Suite
+struct ArrayFillCompatibilityTests {
+    @Test(arguments: [("IntArray", "Int"), ("LongArray", "Long"), ("Array<String?>", "String?")])
+    func ordinaryLoweringRetainsTheUnresolvedRuntimeContract(arrayType: String, elementType: String) throws {
+        let ctx = try kirContext(
+            from: "fun fillCompat(array: \(arrayType), value: \(elementType)) { array.fill(value) }",
+            includeStdlib: false
+        )
+        let body = try findKIRFunctionBody(named: "fillCompat", in: try #require(ctx.kir), interner: ctx.interner)
+        let calls = body.filter { instruction in
+            guard case let .call(_, name, _, _, _, _, _, _) = instruction else { return false }
+            return ctx.interner.resolve(name) == "kk_array_fill"
+        }
+        try #require(calls.count == 1)
+        guard case let .call(symbol, _, arguments, _, canThrow, thrown, _, _) = calls[0] else {
+            Issue.record("Expected a receiver-plus-element runtime call")
+            return
+        }
+        #expect(symbol == nil)
+        #expect(arguments.count == 2)
+        #expect(!canThrow)
+        #expect(thrown == nil)
+    }
+}
+
+@Suite
+struct ArrayGetCompatibilityTests {
+    @Test(arguments: [
+        ("IntArray", "array.get(index)"),
+        ("LongArray", "array.get(index)"),
+        ("DoubleArray", "array.get(index)"),
+        ("Array<String?>", "array.get(index)"),
+        ("LongArray?", "array?.get(index)"),
+    ])
+    func ordinaryLoweringRetainsUnboundRuntimeRead(arrayType: String, expression: String) throws {
+        let ctx = try loweringContext(
+            from: "fun readArray(array: \(arrayType), index: Int) = \(expression)",
+            includeStdlib: false
+        )
+        let body = try findKIRFunctionBody(named: "readArray", in: try #require(ctx.kir), interner: ctx.interner)
+        let calls = body.filter { instruction in
+            guard case let .call(_, name, _, _, _, _, _, _) = instruction else { return false }
+            return ctx.interner.resolve(name) == "kk_array_get"
+        }
+        try #require(calls.count == 1)
+        guard case let .call(symbol, _, arguments, _, canThrow, _, _, _) = calls[0] else {
+            Issue.record("Expected the runtime receiver-and-index read")
+            return
+        }
+        #expect(symbol == nil)
+        #expect(arguments.count == 2)
+        #expect(canThrow)
+    }
+}
 
 @Suite
 struct ArrayMemberLinkageTests {
