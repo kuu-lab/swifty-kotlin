@@ -1,0 +1,225 @@
+@testable import CompilerCore
+import Testing
+@testable import CompilerTestSupport
+
+#if canImport(Testing)
+struct StringTemplateLoweringLeanTests {
+    @Test func convertsEachPartBeforeEvaluatingTheNextAndConcatenatesLeftToRight() throws {
+        let ctx = try kirContext(from: """
+        fun first(value: String?): String? = value
+        fun second(value: Double?): Double? = value
+        fun render(text: String?, number: Double?): String = "a${first(text)}b${second(number)}c"
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
+        let literals = body.compactMap { instruction -> (String, KIRExprID)? in
+            guard case let .constValue(id, .stringLiteral(text)) = instruction else { return nil }
+            let string = ctx.interner.resolve(text)
+            return string == "null" ? nil : (string, id)
+        }
+        try #require(literals.map(\.0) == ["a", "b", "c"])
+        let firstCall = try #require(body.firstIndex { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return ctx.interner.resolve(callee) == "first"
+        })
+        let secondCall = try #require(body.firstIndex { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return ctx.interner.resolve(callee) == "second"
+        })
+        guard case let .call(_, _, _, firstResult?, _, _, _, _) = body[firstCall],
+              case let .call(_, _, _, secondResult?, _, _, _, _) = body[secondCall] else {
+            Issue.record("Both interpolations must produce a KIR value")
+            return
+        }
+        try #require(firstCall < secondCall)
+        #expect(body[(firstCall + 1)..<secondCall].contains {
+            guard case let .jumpIfNotNull(value, _) = $0 else { return false }
+            return value == firstResult
+        })
+        let firstCopies = body[(firstCall + 1)..<secondCall].compactMap { instruction -> KIRExprID? in
+            guard case let .copy(from, to) = instruction, from == firstResult else { return nil }
+            return to
+        }
+        let firstGuardResult = try #require(firstCopies.first)
+        let stringifyCall = try #require(body.firstIndex { instruction in
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction else { return false }
+            return arguments.first == secondResult
+        })
+        try #require(secondCall < stringifyCall)
+        #expect(body[(secondCall + 1)..<stringifyCall].contains {
+            guard case let .jumpIfNotNull(value, _) = $0 else { return false }
+            return value == secondResult
+        })
+        guard case let .call(_, _, _, stringifyResult?, _, _, _, _) = body[stringifyCall] else {
+            Issue.record("String conversion must produce a KIR value")
+            return
+        }
+        let secondCopies = body.dropFirst(stringifyCall + 1).compactMap { instruction -> KIRExprID? in
+            guard case let .copy(from, to) = instruction, from == stringifyResult else { return nil }
+            return to
+        }
+        let secondGuardResult = try #require(secondCopies.first)
+        var accumulator = literals[0].1
+        for part in [firstGuardResult, literals[1].1, secondGuardResult, literals[2].1] {
+            let expectedArguments = [accumulator, part]
+            accumulator = try #require(body.compactMap { instruction -> KIRExprID? in
+                guard case let .call(_, _, arguments, result, _, _, _, _) = instruction,
+                      arguments == expectedArguments else { return nil }
+                return result
+            }.first)
+        }
+        #expect(body.contains(.returnValue(accumulator)))
+    }
+
+    @Test func usesLoweredOperandTypeWhenSemaTypeIsMissing() throws {
+        let source = """
+        fun render(value: String): String = "${7}$value"
+        """
+        let original = try kirContext(from: source, includeStdlib: false)
+        let missingType = try semaContext(from: source, includeStdlib: false)
+        let ast = try #require(missingType.ast)
+        let sema = try #require(missingType.sema)
+        let literals = ast.arena.exprs.compactMap { expr -> ExprID? in
+            guard case let .stringTemplate(parts, _) = expr else { return nil }
+            return parts.compactMap { part -> ExprID? in
+                guard case let .expression(id) = part, case .intLiteral(7, _)? = ast.arena.expr(id) else { return nil }
+                return id
+            }.first
+        }
+        let literal = try #require(literals.first)
+        #expect(sema.bindings.exprTypes[literal] == sema.types.intType)
+        sema.bindings.removeExprBindings(literal)
+        try BuildKIRPhase().run(missingType)
+
+        let originalModule = try #require(original.kir)
+        let missingTypeModule = try #require(missingType.kir)
+        #expect(
+            missingTypeModule.dump(interner: missingType.interner, symbols: sema.symbols)
+                == originalModule.dump(interner: original.interner, symbols: original.sema?.symbols)
+        )
+    }
+
+    @Test func keepsFoldedLiteralsInternedAndReturnsSingleStringPartDirectly() throws {
+        let ctx = try kirContext(from: #"""
+        const val suffix = "b"
+        fun folded(): String = "a$suffix"
+        fun literal(): String = "ab"
+        fun empty(): String = ""
+        fun single(value: String): String = "$value"
+        """#, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let bodies = try ["folded", "literal", "empty", "single"].map {
+            try findKIRFunctionBody(named: $0, in: module, interner: ctx.interner)
+        }
+        for body in bodies {
+            #expect(extractCallees(from: body, interner: ctx.interner).isEmpty)
+        }
+        let foldedSymbol = bodies[0].compactMap { instruction -> InternedString? in
+            guard case let .constValue(_, .stringLiteral(symbol)) = instruction else { return nil }
+            return symbol
+        }.first
+        let literalSymbol = bodies[1].compactMap { instruction -> InternedString? in
+            guard case let .constValue(_, .stringLiteral(symbol)) = instruction else { return nil }
+            return symbol
+        }.first
+        #expect(foldedSymbol == literalSymbol)
+        #expect(bodies[0].contains {
+            guard case let .constValue(_, .stringLiteral(symbol)) = $0 else { return false }
+            return symbol == ctx.interner.intern("ab")
+        })
+        #expect(bodies[2].contains {
+            guard case let .constValue(_, .stringLiteral(symbol)) = $0 else { return false }
+            return symbol == ctx.interner.intern("")
+        })
+        #expect(bodies[3].contains { instruction in
+            guard case let .returnValue(id) = instruction,
+                  case .symbolRef? = module.arena.expr(id) else { return false }
+            return true
+        })
+    }
+}
+#endif
+
+@Suite
+struct StringRuntimeDispatchTests {
+    @Test
+    func stringMemberCallsForwardArgumentsAndPreserveThrowingBehavior() throws {
+        let context = try kirContext(from: """
+        fun dispatchStringToDouble(text: String): Double = text.toDouble()
+        fun dispatchStringToDoubleOrNull(text: String): Double? = text.toDoubleOrNull()
+        fun dispatchStringMatchesRegex(text: String, pattern: Regex): Boolean = text.matches(pattern)
+        """, includeStdlib: true)
+        let module = try #require(context.kir)
+
+        let cases: [(function: String, canThrow: Bool)] = [
+            ("dispatchStringToDouble", true),
+            ("dispatchStringToDoubleOrNull", false),
+            ("dispatchStringMatchesRegex", false),
+        ]
+        for testCase in cases {
+            let function = try findKIRFunction(named: testCase.function, in: module, interner: context.interner)
+            let parameters = function.params.map { KIRExprKind.symbolRef($0.symbol) }
+            let forwardingCalls = kirCalls(in: function.body).filter { call in
+                call.arguments.compactMap(module.arena.expr) == parameters
+            }
+            let call = try #require(forwardingCalls.first, "Expected forwarding of the receiver and arguments")
+            #expect(forwardingCalls.count == 1)
+            #expect(call.canThrow == testCase.canThrow)
+            let result = try #require(call.result)
+            #expect(function.body.contains(.returnValue(result)))
+        }
+    }
+}
+
+@Suite
+struct StringRuntimeCallShapeTests {
+    @Test(arguments: [false, true])
+    func legacyStringCallUsesLoweredOperandsAndKeepsThrowPolicy(throwsOnConversion: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let range = makeRange()
+        let text = fixture.types.stringType
+        let receiver = appendTypedExpr(.stringLiteral(interner.intern("4.5"), range), type: text, fixture: fixture)
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: text)
+        let operandLiteral = interner.intern("rhs")
+        let operand = appendTypedExpr(.stringLiteral(operandLiteral, range), type: text, fixture: fixture)
+        let args = throwsOnConversion ? [] : [CallArgument(expr: operand)]
+        let callee = interner.intern(throwsOnConversion ? "toDouble" : "compareTo")
+        let returnType = throwsOnConversion ? fixture.types.doubleType : fixture.types.intType
+        let call = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: callee, typeArgs: [], args: args, range: range),
+            type: returnType,
+            fixture: fixture
+        )
+
+        var instructions: [KIRInstruction] = []
+        let result = fixture.driver.callLowerer.lowerMemberLikeCallExpr(
+            call, receiverExpr: receiver, calleeName: callee, args: args, ast: fixture.ast,
+            sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            propertyConstantInitializers: [:], requireNonNullableReceiverForConstFold: false,
+            prependReceiverForUnresolvedCollectionCall: true, instructions: &instructions,
+            loweredReceiverOverride: loweredReceiver
+        )
+        let last = try #require(instructions.last)
+        guard case let .call(symbol, _, operands, returned, canThrow, thrownResult, _, _) = last else {
+            Issue.record("Expected one direct runtime call")
+            return
+        }
+        #expect(symbol == nil)
+        #expect(returned == result)
+        #expect(canThrow == throwsOnConversion)
+        #expect(thrownResult == nil)
+        if throwsOnConversion {
+            #expect(instructions.count == 1)
+            #expect(operands == [loweredReceiver])
+        } else {
+            try #require(instructions.count == 2)
+            guard case let .constValue(loweredOperand, .stringLiteral(literal)) = instructions[0] else {
+                Issue.record("Expected the original operand to be lowered once")
+                return
+            }
+            #expect(literal == operandLiteral)
+            #expect(operands == [loweredReceiver, loweredOperand])
+        }
+    }
+}

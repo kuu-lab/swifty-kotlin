@@ -1,0 +1,58 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Foundation
+import Testing
+
+@Suite
+struct BundledFlatMapArgumentLabelTests {
+    @Test(arguments: [false, true])
+    func unknownLabelDoesNotAcquireBundledFlatMapBinding(safe: Bool) throws {
+        let source = """
+        fun bad(xs: List<Int>\(safe ? "?" : ""), f: (Int) -> Iterable<Int>) =
+            xs\(safe ? "?." : ".")flatMap(wrong = f)
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try? runSema(ctx)
+            #expect(ctx.diagnostics.hasError)
+            let sema = try #require(ctx.sema)
+            #expect(!sema.bindings.callBindings.values.contains {
+                sema.symbols.sourceFileID(for: $0.chosenCallee) == library
+            })
+        }
+    }
+
+    @Test
+    func declaredLabelAndLexicalDifferentLabelResolveTheirOwnDeclarations() throws {
+        let source = """
+        fun List<Int>.flatMap(wrong: (Int) -> Iterable<Int>): String = "lexical"
+        fun lexical(xs: List<Int>, f: (Int) -> Iterable<Int>): String = xs.flatMap(wrong = f)
+        fun declared(xs: List<Int>, f: (Int) -> Iterable<Int>): List<Int> = xs.flatMap(transform = f)
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let flatMaps = sema.bindings.callBindings.values.filter {
+                sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("flatMap")
+            }
+            #expect(flatMaps.count == 2)
+            #expect(flatMaps.filter { sema.symbols.sourceFileID(for: $0.chosenCallee) == library }.count == 1)
+            #expect(flatMaps.allSatisfy { $0.parameterMapping == [0: 0] })
+        }
+    }
+
+    private func addBundledDeclaration(_ ctx: CompilationContext) -> FileID {
+        let declaration = """
+        package kotlin.collections
+        inline fun <T, R> Iterable<T>.flatMap(transform: (T) -> Iterable<R>): List<R> = null!!
+        """
+        return ctx.sourceManager.addFile(
+            path: "__bundled_kotlin/collections/FlatMapFixture.kt",
+            contents: Data(declaration.utf8), origin: .bundledStdlib
+        )
+    }
+}
