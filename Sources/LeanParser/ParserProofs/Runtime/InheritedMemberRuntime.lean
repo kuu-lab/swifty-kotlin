@@ -2,6 +2,10 @@ import SemaProofs.InheritedMemberPlans
 
 set_option warningAsError true
 
+section
+
+/- Original module: InheritedMemberPlanningRuntime. -/
+
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
 section
@@ -152,3 +156,28 @@ structure Result where
   ⟨accessors.getter, accessors.setter, complete⟩
 
 end ParserProofs.Runtime.InheritedInterfaceAccessors
+
+end
+
+section
+
+/- Original module: OverrideVisibility. -/
+
+namespace ParserProofs.Runtime.OverrideVisibility
+
+open ParserProofs.OverrideVisibility
+
+structure Input where
+  child : Visibility
+  base : Visibility
+
+structure Result where
+  comparison : Comparison
+
+-- @describe scalar ParserProofs.Runtime.OverrideVisibility.run
+def run (input : Input) : Result :=
+  ⟨compare input.child input.base⟩
+
+end ParserProofs.Runtime.OverrideVisibility
+
+end
