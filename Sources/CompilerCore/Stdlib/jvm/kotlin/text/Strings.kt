@@ -123,25 +123,25 @@ public fun String?.toBoolean(): Boolean = this != null && __jvmEqualsIgnoreCase(
 public fun String.toByte(radix: Int = 10): Byte = __jvmParseByte(this, checkRadix(radix))
 public fun String.toByteOrNull(radix: Int = 10): Byte? {
     checkRadix(radix)
-    try { return __jvmParseByte(this, checkRadix(radix)) } catch (error: NumberFormatException) { return null }
+    try { return __jvmParseByte(this, radix) } catch (error: NumberFormatException) { return null }
 }
 
 public fun String.toShort(radix: Int = 10): Short = __jvmParseShort(this, checkRadix(radix))
 public fun String.toShortOrNull(radix: Int = 10): Short? {
     checkRadix(radix)
-    try { return __jvmParseShort(this, checkRadix(radix)) } catch (error: NumberFormatException) { return null }
+    try { return __jvmParseShort(this, radix) } catch (error: NumberFormatException) { return null }
 }
 
 public fun String.toInt(radix: Int = 10): Int = __jvmParseInt(this, checkRadix(radix))
 public fun String.toIntOrNull(radix: Int = 10): Int? {
     checkRadix(radix)
-    try { return __jvmParseInt(this, checkRadix(radix)) } catch (error: NumberFormatException) { return null }
+    try { return __jvmParseInt(this, radix) } catch (error: NumberFormatException) { return null }
 }
 
 public fun String.toLong(radix: Int = 10): Long = __jvmParseLong(this, checkRadix(radix))
 public fun String.toLongOrNull(radix: Int = 10): Long? {
     checkRadix(radix)
-    try { return __jvmParseLong(this, checkRadix(radix)) } catch (error: NumberFormatException) { return null }
+    try { return __jvmParseLong(this, radix) } catch (error: NumberFormatException) { return null }
 }
 
 public fun String.toFloat(): Float = __jvmParseFloat(this)
