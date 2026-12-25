@@ -586,7 +586,7 @@ extension JVMBackendTests {
     func ownStdlibDebugMetadataUsesOrdinaryStackTraceElementConstructor() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             public final class DebugFrames {
                 @kotlin.coroutines.jvm.internal.DebugMetadata(c="Example", f="Example.kt", l={11,22}, m="run", n={}, s={}, i={})
                 static final class Frame extends kotlin.coroutines.jvm.internal.BaseContinuationImpl {
