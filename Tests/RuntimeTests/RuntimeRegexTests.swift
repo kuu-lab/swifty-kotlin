@@ -418,6 +418,46 @@ struct RuntimeRegexTests {
         }
     }
 
+    @Test
+    func literalRegexDisablesCanonicalEquivalenceButRetainsOptions() throws {
+        // Kotlin/JVM RegexOptions: LITERAL (2), CANON_EQ (6), IGNORE_CASE (0).
+        let cases: [(pattern: String, input: String, exact: Bool, ignoreCase: Bool)] = [
+            ("\u{00E9}", "e\u{0301}", false, false),
+            ("e\u{0301}", "\u{00E9}", false, false),
+            ("\u{00E9}", "\u{00E9}", true, true),
+            ("a b", "a b", true, true), ("a b", "ab", false, false),
+            ("a#b", "a#b", true, true), ("a#b", "a", false, false),
+            ("a\nb", "a\nb", true, true),
+            ("A.B", "a.b", false, true), ("A.B", "axb", false, false),
+            ("A.B", "A.B", true, true), ("a\u{0301}", "a\u{0301}", true, true),
+        ]
+        for ordinals in [[2], [2, 6], [2, 0], [2, 6, 0]] {
+            let optionSet = registerRuntimeObject(RuntimeSetBox(elements: ordinals.map(kk_box_int)))
+            let expectedMask = ordinals.reduce(0) { $0 | (1 << $1) }
+            for entry in cases {
+                var thrown = 0
+                let regex = withFlatString(entry.pattern) { data, length, byteCount, hash in
+                    kk_regex_create_with_options_flat(data, length, byteCount, hash, optionSet, &thrown)
+                }
+                try #require(thrown == 0)
+                #expect(__kk_regex_option_mask(regex) == expectedMask)
+                #expect(runtimeStringUTF16CodeUnits(__kk_regex_pattern(regex)) == Array(entry.pattern.utf16))
+                let expected = ordinals.contains(0) ? entry.ignoreCase : entry.exact
+                withFlatString(entry.input) { data, length, byteCount, hash in
+                    #expect((kk_unbox_bool(kk_regex_matches_flat(regex, data, length, byteCount, hash)) != 0) == expected)
+                    #expect((kk_unbox_bool(kk_regex_containsMatchIn_flat(regex, data, length, byteCount, hash)) != 0) == expected)
+                }
+                let match = regexFind(regex, input: entry.input)
+                if expected {
+                    try #require(match != runtimeNullSentinelInt)
+                    #expect(runtimeStringUTF16CodeUnits(__kk_match_result_group_value(match, 0)) == Array(entry.input.utf16))
+                } else {
+                    #expect(match == runtimeNullSentinelInt)
+                }
+            }
+        }
+    }
+
     // MARK: - KUU-635: empty pattern
 
     // MARK: - KUU-2772: java.util.regex-only inline flags (?u) / (?U)

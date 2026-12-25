@@ -1413,7 +1413,10 @@ private func createRegexBox(
     optionOrdinals: Set<Int>,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> RuntimeRegexBox? {
-    let canonEq = optionOrdinals.contains(kRegexOptionOrdinalCanonEq)
+    // Pattern.LITERAL treats the pattern as exact text; CANON_EQ has no
+    // matching effect in that mode (IGNORE_CASE still does). Retain the
+    // requested option ordinals for Regex.options.
+    let canonEq = !isLiteral && optionOrdinals.contains(kRegexOptionOrdinalCanonEq)
     let normalizedPattern = canonEq ? pattern.precomposedStringWithCanonicalMapping : pattern
     let effectivePattern = isLiteral ? NSRegularExpression.escapedPattern(for: normalizedPattern) : normalizedPattern
     guard let regex = try? compileRegexPattern(effectivePattern, options: options) else {
