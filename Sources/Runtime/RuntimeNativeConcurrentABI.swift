@@ -270,10 +270,14 @@ public func kk_future_complete(_ futureHandle: Int, _ valueRaw: Int) -> Int {
     return 0
 }
 
+// Keep the legacy live-handle conversion; no new registration or lease check.
+private func runtimeNativeConcurrentCast<T: AnyObject>(_ raw: Int, to type: T.Type) -> T? {
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
+    return tryCast(pointer, to: type)
+}
+
 public func kk_future_is_ready(_ futureHandle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: futureHandle),
-          let box = tryCast(ptr, to: RuntimeFutureBox.self)
-    else {
+    guard let box = runtimeNativeConcurrentCast(futureHandle, to: RuntimeFutureBox.self) else {
         return 0
     }
     return box.isReady ? 1 : 0
@@ -281,9 +285,7 @@ public func kk_future_is_ready(_ futureHandle: Int) -> Int {
 
 @_cdecl("kk_future_getState")
 public func kk_future_getState(_ futureHandle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: futureHandle),
-          let box = tryCast(ptr, to: RuntimeFutureBox.self)
-    else {
+    guard let box = runtimeNativeConcurrentCast(futureHandle, to: RuntimeFutureBox.self) else {
         return 0 // FutureState.INVALID
     }
     return box.stateRaw
@@ -494,9 +496,7 @@ public func __kk_native_concurrent_terminate_worker(_ workerHandle: Int) -> Int 
 
 @_cdecl("__kk_native_concurrent_wait_worker_termination")
 public func __kk_native_concurrent_wait_worker_termination(_ workerHandle: Int) -> Int {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: workerHandle),
-          let worker = tryCast(pointer, to: RuntimeWorkerBox.self)
-    else {
+    guard let worker = runtimeNativeConcurrentCast(workerHandle, to: RuntimeWorkerBox.self) else {
         return 0
     }
     worker.waitForTermination()
@@ -549,10 +549,7 @@ public func kk_transfer_object(_ objectRaw: Int, _ modeRaw: Int) -> Int {
 
 @_cdecl("kk_worker_process_queue")
 public func kk_worker_process_queue(_ workerHandle: Int) -> Int {
-    guard workerHandle != 0,
-          let ptr = UnsafeMutableRawPointer(bitPattern: workerHandle),
-          let worker = tryCast(ptr, to: RuntimeWorkerBox.self)
-    else {
+    guard let worker = runtimeNativeConcurrentCast(workerHandle, to: RuntimeWorkerBox.self) else {
         return 0
     }
     return worker.processQueue() ? 1 : 0
@@ -564,10 +561,7 @@ public func kk_worker_park(
     _ timeoutMicroseconds: Int,
     _ processRaw: Int
 ) -> Int {
-    guard workerHandle != 0,
-          let ptr = UnsafeMutableRawPointer(bitPattern: workerHandle),
-          let worker = tryCast(ptr, to: RuntimeWorkerBox.self)
-    else {
+    guard let worker = runtimeNativeConcurrentCast(workerHandle, to: RuntimeWorkerBox.self) else {
         return 0
     }
     return worker.park(
@@ -578,10 +572,7 @@ public func kk_worker_park(
 
 @_cdecl("kk_worker_platform_thread_id")
 public func kk_worker_platform_thread_id(_ workerHandle: Int) -> Int {
-    guard workerHandle != 0,
-          let ptr = UnsafeMutableRawPointer(bitPattern: workerHandle),
-          let worker = tryCast(ptr, to: RuntimeWorkerBox.self)
-    else {
+    guard let worker = runtimeNativeConcurrentCast(workerHandle, to: RuntimeWorkerBox.self) else {
         return 0
     }
     return Int(truncatingIfNeeded: worker.platformThreadID())
@@ -614,10 +605,7 @@ public func kk_worker_execute_after(
     _ fnPtr: Int,
     _ closureRaw: Int
 ) -> Int {
-    guard workerHandle != 0,
-          let ptr = UnsafeMutableRawPointer(bitPattern: workerHandle),
-          let worker = tryCast(ptr, to: RuntimeWorkerBox.self)
-    else {
+    guard let worker = runtimeNativeConcurrentCast(workerHandle, to: RuntimeWorkerBox.self) else {
         return 0
     }
     guard !worker.isTerminated else {
