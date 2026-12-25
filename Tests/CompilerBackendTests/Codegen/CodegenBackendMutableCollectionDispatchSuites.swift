@@ -150,3 +150,33 @@ struct CodegenBackendMutableListDispatchTests {
         try CodegenPhase().run(ctx)
     }
 }
+
+@Suite
+struct CodegenBackendMutableSetBulkDispatchTests {
+    @Test(arguments: [true, false])
+    func nativeDefaultBulkBodiesDoNotReenterTheirBridge(artifact: Bool) throws {
+        // Native MutableSet has intentional bridge defaults absent on JVM MutableSet.
+        try assertKotlinOutput("""
+        class DefaultSet : MutableSet<Int> {
+            val backing = mutableSetOf(1, 2, 3)
+            override val size: Int get() = backing.size
+            override fun isEmpty(): Boolean = backing.isEmpty()
+            override fun contains(element: Int): Boolean = backing.contains(element)
+            override fun containsAll(elements: Collection<Int>): Boolean = backing.containsAll(elements)
+            override fun iterator(): MutableIterator<Int> = backing.iterator()
+            override fun add(element: Int): Boolean = backing.add(element)
+            override fun addAll(elements: Collection<Int>): Boolean = backing.addAll(elements)
+            override fun remove(element: Int): Boolean = backing.remove(element)
+            override fun clear() { backing.clear() }
+        }
+        fun main() {
+            val set: MutableSet<Int> = DefaultSet()
+            println(set.removeAll(listOf(2)))
+            println(set.retainAll(listOf(3)))
+            println(set.size)
+            println(set.contains(2))
+        }
+        """, moduleName: "DefaultSetBulk", expected: "false\nfalse\n3\ntrue\n",
+        allowDefaultStdlibLibrary: artifact)
+    }
+}
