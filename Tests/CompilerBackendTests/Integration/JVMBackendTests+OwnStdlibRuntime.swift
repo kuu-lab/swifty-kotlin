@@ -86,6 +86,39 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesSourceBackedPrimitiveCompanionConstants() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            fun main() {
+                println("${Byte.MIN_VALUE}:${Byte.MAX_VALUE}:${Byte.SIZE_BITS}:${Byte.SIZE_BYTES}")
+                println("${Short.MIN_VALUE}:${Short.MAX_VALUE}:${Short.SIZE_BITS}:${Short.SIZE_BYTES}")
+                println("${Int.MIN_VALUE}:${Int.MAX_VALUE}:${Int.SIZE_BITS}:${Int.SIZE_BYTES}")
+                println("${Long.MIN_VALUE}:${Long.MAX_VALUE}:${Long.SIZE_BITS}:${Long.SIZE_BYTES}")
+                println("${Float.MIN_VALUE}:${Float.MAX_VALUE}:${Float.NaN.isNaN()}:${Float.POSITIVE_INFINITY}:${Float.NEGATIVE_INFINITY}:${Float.SIZE_BITS}:${Float.SIZE_BYTES}")
+                println("${Double.MIN_VALUE}:${Double.MAX_VALUE}:${Double.NaN.isNaN()}:${Double.POSITIVE_INFINITY}:${Double.NEGATIVE_INFINITY}:${Double.SIZE_BITS}:${Double.SIZE_BYTES}")
+                println("${Char.MIN_VALUE == '\u0000'}:${Char.MAX_VALUE == '\uFFFF'}:${Char.MIN_SURROGATE == '\uD800'}:${Char.MAX_SURROGATE == '\uDFFF'}:${Char.SIZE_BITS}:${Char.SIZE_BYTES}")
+            }
+            """#
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == """
+            -128:127:8:1
+            -32768:32767:16:2
+            -2147483648:2147483647:32:4
+            -9223372036854775808:9223372036854775807:64:8
+            1.4E-45:3.4028235E38:true:Infinity:-Infinity:32:4
+            4.9E-324:1.7976931348623157E308:true:Infinity:-Infinity:64:8
+            true:true:true:true:16:2
+            """ + "\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibMapFilterUsesJavaEntrySet() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
