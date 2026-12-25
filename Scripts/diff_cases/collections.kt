@@ -6079,6 +6079,20 @@ private fun case_list_access_get_bounds() {
     }
 }
 
+private class ObservedSinglePredicateList(private val values: List<String?>) : AbstractList<String?>() {
+    val events = mutableListOf<String>()
+    override val size: Int get() = values.size
+    override fun get(index: Int): String? {
+        events.add("get:$index")
+        return values[index]
+    }
+}
+
+private fun escapeListPredicateSingle(values: List<Int>): Int {
+    values.single { if (it > 1) return it; false }
+    return -1
+}
+
 private fun case_list_access_single_nullable() {
     val one = listOf(42)
     println(one.single())
@@ -6087,6 +6101,23 @@ private fun case_list_access_single_nullable() {
     println(nums.singleOrNull())
     println(nums.single { it > 25 })
     println(nums.singleOrNull { it > 25 })
+    val changed = mutableListOf(1, 2, 3)
+    println(changed.single { if (it == 2) changed[0] = 99; it == 1 })
+    println(changed)
+    val changedNullable = mutableListOf<String?>(null, "later")
+    println(changedNullable.singleOrNull { if (it == "later") changedNullable[0] = "changed"; it == null })
+    println(changedNullable)
+    val observed = ObservedSinglePredicateList(listOf("a", null, "b"))
+    println(observed.single { it == "a" })
+    println(observed.events)
+    observed.events.clear()
+    println(observed.singleOrNull { it == null })
+    println(observed.events)
+    observed.events.clear()
+    try { observed.single { it != null } } catch (e: IllegalArgumentException) { println("${e.message}:${observed.events}") }
+    observed.events.clear()
+    try { observed.single { it == "absent" } } catch (e: NoSuchElementException) { println("${e.message}:${observed.events}") }
+    println(escapeListPredicateSingle(listOf(1, 2, 3)))
 }
 
 private fun case_list_access_first_last() {
