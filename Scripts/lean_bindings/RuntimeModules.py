@@ -20,7 +20,7 @@ def parse_target_globs(lakefile_path: str, target_name: str) -> list:
         idx = start_idx
         while "]" not in buf and idx + 1 < len(lines):
             idx += 1
-            buf += " " + lines[idx]
+            buf += " " + lines[idx].split("#", 1)[0]
         bracket_start = buf.find("[")
         bracket_end = buf.find("]", bracket_start + 1)
         if bracket_start == -1 or bracket_end == -1:
