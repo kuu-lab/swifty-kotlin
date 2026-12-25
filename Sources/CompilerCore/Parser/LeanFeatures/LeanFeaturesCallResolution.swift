@@ -1615,7 +1615,7 @@ extension LeanParser {
         facts: LeanImplicitReceiverCompatFacts,
         stage: LeanImplicitReceiverCompatStage
     ) -> LeanImplicitReceiverCompatAction {
-        requireLeanResult(runWordBatch([facts.input(stage: stage)])?.first.flatMap {
+        requireLeanResult(implicitReceiverCompatScalarBinding?.call(facts.input(stage: stage)).flatMap {
             LeanImplicitReceiverCompatAction(rawValue: $0.action)
         })
     }
@@ -1626,6 +1626,11 @@ extension LeanParser {
     ) -> LeanUnsafeImplicitReceiverCallAction {
         requireLeanResult(runWordBatch([facts.input(stage: stage)])?.first?.action)
     }
+}
+
+extension LeanParser {
+    private static let implicitReceiverCompatScalarBinding =
+        ImplicitReceiverNullabilityCompatibilityScalar(resolve: resolveFeatureSymbol)
 }
 
 extension LeanParser {
