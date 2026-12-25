@@ -1030,11 +1030,10 @@ public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
 public fun CharSequence.min(): Char {
     if (this.length == 0) throw NoSuchElementException()
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (min > value) min = value
-        i++
     }
     return min
 }
@@ -1215,11 +1214,10 @@ public inline fun <R> CharSequence.minOfWithOrNull(
 public fun CharSequence.minOrNull(): Char? {
     if (this.length == 0) return null
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (min > value) min = value
-        i++
     }
     return min
 }

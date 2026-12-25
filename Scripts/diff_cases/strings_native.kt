@@ -2652,6 +2652,37 @@ private fun caseEdgeStringHOFNullable() {
     } catch (e: NoSuchElementException) {
         println(e.message)
     }
+    val minNul: CharSequence = "\u0000"
+    val minMixed: CharSequence = "\u0000a\u0000"
+    println(minNul.min().code)
+    println(minMixed.min().code)
+    val minEmpty: CharSequence = ""
+    println(minEmpty.minOrNull())
+    try { minEmpty.min(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("min-empty:${error.message}") }
+    class MutableMinText(initial: String, private val mutate: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val c = value[index]
+            if (index == 1) value = mutate
+            return c
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (pair in listOf("cd" to "cda", "cde" to "c", "baab" to "baab")) {
+        val required = MutableMinText(pair.first, pair.second)
+        try { println("min:${required.min().code}") }
+        catch (_: IndexOutOfBoundsException) { println("min:index-error") }
+        println(required.events)
+        val nullable = MutableMinText(pair.first, pair.second)
+        try { println("minOrNull:${nullable.minOrNull()?.code}") }
+        catch (_: IndexOutOfBoundsException) { println("minOrNull:index-error") }
+        println(nullable.events)
+    }
 }
 
 private fun caseEdgeStringHOFPartition() {
