@@ -41,6 +41,36 @@ private fun observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(valu
 
 fun applyTextReferenceAsUnit(f: (String) -> Unit) { f("x") }
 
+private class ValueObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun valuesEscape(src: CharSequence): Int {
+    src.maxOfWith(Comparator<Int> { a, b -> a - b }) { if (it == 'b') return 42 else it.code }
+    return -1
+}
+private fun caseCharSequenceComparatorValues() {
+    val cmp = Comparator<Int> { a, b -> a - b }
+    val empty: CharSequence = ""
+    try { println(empty.minOfWith<Int>(cmp) { error("empty") }) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(empty.maxOfWith<Int>(cmp) { error("empty") }) } catch (e: NoSuchElementException) { println(e.message) }
+    println(empty.minOfWithOrNull<Int>(cmp) { error("empty") }); println(empty.maxOfWithOrNull<Int>(cmp) { error("empty") })
+    val one: CharSequence = "q"; var calls = 0; println(one.minOfWith(cmp) { calls++; it.code }); println(calls)
+    val text: CharSequence = "zabbA"; println(text.maxOfWith(cmp) { -it.code }); println(text.minOfWith(cmp) { -it.code })
+    val equal = Comparator<String> { _, _ -> 0 }; println(text.minOfWithOrNull(equal) { it.toString() }); println(text.maxOfWithOrNull(equal) { it.toString() })
+    val o = ValueObserved("cbba"); println(o.minOfWith(comparator = cmp, selector = { it.code })); println("${o.lengths}:${o.reads}")
+    val p = ValueObserved("cbba"); println(p.maxOfWithOrNull(cmp) { it.code }); println("${p.lengths}:${p.reads}")
+    val b = StringBuilder("cbd"); println(b.minOfWith(cmp) { if (it == 'b') b.append('a'); it.code }); println(b)
+    val nulls = Comparator<String?> { a, b -> if (a == b) 0 else if (a == null) -1 else if (b == null) 1 else a.compareTo(b) }
+    println(text.minOfWith(nulls) { if (it == 'b') null else it.toString() })
+    println(text.maxOfWithOrNull(nulls) { if (it == 'b') null else it.toString() })
+    println(valuesEscape("ab")); println(valuesEscape("ac"))
+}
+
 private fun caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes() {
     val f = String::trimIndent
     observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("  a", "  b").map(f))
@@ -601,6 +631,8 @@ fun main() {
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
+    println("[charsequence_comparator_values]")
+    caseCharSequenceComparatorValues()
     check(resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes == listOf(
         "[a, b]", "[A, B]", "[a, b]", "[cba]", "[true, false]",
         "[false, true]", "[[a, b]]", "[null]", "[1]", "[98, 99]",
