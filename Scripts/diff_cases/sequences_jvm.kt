@@ -704,6 +704,70 @@ private fun case_sequence_natural_sort() {
     println(emptySequence<Int>().sorted().toList())
 }
 
+private open class SequenceSortedSelectorBase(val score: Int) : Comparable<SequenceSortedSelectorBase> {
+    override fun compareTo(other: SequenceSortedSelectorBase): Int = score.compareTo(other.score)
+}
+private class SequenceSortedSelectorKey(score: Int) : SequenceSortedSelectorBase(score)
+
+private fun sortedSelectorTrace(values: Array<String?>, trace: MutableList<String>): Sequence<String?> =
+    object : Sequence<String?> {
+        override fun iterator(): Iterator<String?> {
+            trace.add("iterator")
+            return object : Iterator<String?> {
+                private var index = 0
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): String? { trace.add("pull:$index"); return values[index++] }
+            }
+        }
+    }
+
+private inline fun chooseSequenceSortedSelector(descending: Boolean, values: Sequence<String?>, selector: (String?) -> SequenceSortedSelectorKey?): Boolean =
+    if (descending) values.isSortedByDescending<String?, SequenceSortedSelectorKey>(selector = selector)
+    else values.isSortedBy<String?, SequenceSortedSelectorKey>(selector = selector)
+
+private fun escapeSequenceSortedBy(values: Sequence<Int>): Int {
+    values.isSortedBy { x -> if (x > 0) return x; x }
+    return -1
+}
+private fun escapeSequenceSortedByDescending(values: Sequence<Int>): Int {
+    values.isSortedByDescending { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun caseSequenceSortedSelectors() {
+    for (descending in listOf(false, true)) {
+        for (values in listOf(
+            emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>(null, "a", "bb", "cc"),
+            arrayOf<String?>("bb", "a", null), arrayOf<String?>("a", "bbb", "bb", "cccc")
+        )) {
+            val trace = mutableListOf<String>()
+            val result = chooseSequenceSortedSelector(descending, sortedSelectorTrace(values, trace)) { x -> trace.add("select:$x"); x?.let { SequenceSortedSelectorKey(it.length) } }
+            println("$result:$trace")
+        }
+        val values = arrayOf<String?>(if (descending) "aaaa" else "a", "bb", "ccc")
+        val trace = mutableListOf<String>()
+        val result = chooseSequenceSortedSelector(descending, sortedSelectorTrace(values, trace)) { x ->
+            trace.add("select:$x")
+            values[1] = "changed"
+            x?.let { SequenceSortedSelectorKey(it.length) }
+        }
+        println("$result:$trace:${values.toList()}")
+        trace.clear()
+        val failing = arrayOf<String?>("a", "stop", "c")
+        try {
+            chooseSequenceSortedSelector(descending, sortedSelectorTrace(failing, trace)) { x ->
+                trace.add("select:$x")
+                if (x == "stop") throw IllegalStateException("stop")
+                x?.let { SequenceSortedSelectorKey(it.length) }
+            }
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$trace")
+        }
+    }
+    val values = sequenceOf(-1, 4, 8)
+    println("${escapeSequenceSortedBy(values)}:${escapeSequenceSortedByDescending(values)}")
+}
+
 private fun case_sequence_sorted_by_descending() {
     println(sequenceOf("cc", "a", "bbb").sortedByDescending { it.length }.toList())
     println(sequenceOf(1, 2, 3).sortedByDescending {
@@ -1423,6 +1487,8 @@ fun main() {
     case_sequence_natural_sort()
     println("[sequence_sorted_by_descending]")
     case_sequence_sorted_by_descending()
+    println("[sequence_sorted_selectors]")
+    caseSequenceSortedSelectors()
     println("[sequence_selector_extrema]")
     case_sequence_selector_extrema()
     println("[sequence_comparator_nullable_extrema]")

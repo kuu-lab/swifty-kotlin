@@ -96,6 +96,7 @@
     "kotlin/collections/ArrayAllEqual.kt",
     "kotlin/sequences/SequenceIfEmpty.kt",
     "kotlin/time/DurationUnit.kt",
+    "kotlin/sequences/SequenceSortedSelectors.kt",
     "kotlin/collections/ArraySetAlgebra.kt",
     "kotlin/collections/ArrayIsSortedWith.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
@@ -1182,6 +1183,14 @@
       "virtualPath": "<kswiftk-jvm>/sequence-views.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceSortedSelectors.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-sorted-selectors-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/sequences/SequenceMinus.kt",
