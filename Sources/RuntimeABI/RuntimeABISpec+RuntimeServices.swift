@@ -61,7 +61,7 @@ public extension RuntimeABISpec {
         atomicABI.nt("__kk_atomic_ref_exchange", "receiver new"),
         atomicABI.nt("__kk_atomic_ref_compareAndExchange", "receiver expect update"),
 
-        atomicABI.th("kk_atomic_ref_array_compareAndSetAt", "receiver index expect update"),
+        atomicABI.nt("kk_atomic_ref_array_compareAndSetAt", "receiver index expect update"),
     ]
 }
 

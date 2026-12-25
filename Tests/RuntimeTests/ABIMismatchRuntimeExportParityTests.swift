@@ -1101,6 +1101,25 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testAtomicReferenceArrayExportsHaveNoThrownResultChannel() throws {
+        let names = [
+            "kk_atomic_ref_array_new", "kk_atomic_ref_array_of",
+            "kk_atomic_ref_array_size", "kk_atomic_ref_array_loadAt",
+            "kk_atomic_ref_array_storeAt", "kk_atomic_ref_array_exchangeAt",
+            "kk_atomic_ref_array_compareAndSetAt", "kk_atomic_ref_array_compareAndExchangeAt",
+        ]
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in names {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testEmptyFactoriesHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["__kk_emptyList", "__kk_emptySet", "__kk_emptyMap", "kk_empty_array"] {
