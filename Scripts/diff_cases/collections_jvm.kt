@@ -3050,6 +3050,72 @@ private class SequenceMinusRemovalIterable(private val values: MutableList<Int>)
         return values.iterator()
     }
 }
+private fun caseSequenceAssociateWithDestination() {
+    for (source in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf("a", "bb", "a", null), arrayOf("a", "bb", "stop", "d"))) {
+        val trace = mutableListOf<String>()
+        val sequence = Sequence {
+            trace.add("iterator")
+            object : Iterator<String?> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    trace.add("has:$index")
+                    return index < source.size
+                }
+                override fun next(): String? {
+                    trace.add("pull:$index")
+                    return source[index++]
+                }
+            }
+        }
+        val destination = linkedMapOf<Any?, Any?>()
+        destination["existing"] = 17
+        trace.clear()
+        try {
+            val result = sequence.associateWithTo(destination) {
+                trace.add("select:$it")
+                if (it == "stop") throw IllegalStateException("stop")
+                it?.length
+            }
+            println("${result === destination}:$result:$trace")
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$destination:$trace")
+        }
+    }
+    val source = arrayOf("a", "bb", "c")
+    val trace = mutableListOf<String>()
+    val sequence = Sequence {
+        trace.add("iterator")
+        object : Iterator<String> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("has:$index")
+                return index < source.size
+            }
+            override fun next(): String {
+                trace.add("pull:$index")
+                return source[index++]
+            }
+        }
+    }
+    val destination = linkedMapOf<Any, Any>()
+    val result = sequence.associateWithTo(destination) {
+        trace.add("select:$it")
+        source[2] = "changed"
+        it.length
+    }
+    println("$result:$trace")
+    val escape = linkedMapOf<Any, Any>()
+    println("${escapeSequenceAssociateWith(escape)}:$escape")
+}
+
+private fun escapeSequenceAssociateWith(destination: MutableMap<Any, Any>): String {
+    sequenceOf("a", "stop", "c").associateWithTo(destination) {
+        if (it == "stop") return it
+        it.length
+    }
+    return "miss"
+}
+
 private fun caseJvmSequenceMinusLaziness() {
     var reads = 0
     val source = sequenceOf(1, 2, 3, 1).map { reads++; it }
@@ -3850,6 +3916,8 @@ fun main() {
     caseSequenceFlatMapSequenceDestination()
     println("[sequence_minus_operators]")
     caseJvmSequenceMinusOperators()
+    println("[sequence_associate_with_destination]")
+    caseSequenceAssociateWithDestination()
     println("[sequence_minus_laziness]")
     caseJvmSequenceMinusLaziness()
     println("[shared_sequence_running_folds]")
