@@ -123,15 +123,6 @@ private enum RegexNeverMatch {
     }()
 }
 
-/// Returns the Kotlin marker-encoded string unchanged: regex matching decodes
-/// surrogate markers itself so isolated surrogates reach ICU as real UTF-16
-/// code units instead of being repaired to U+FFFD up front (KUU-4319).
-private func regexStringFromRaw(_ raw: Int) -> String? {
-    if raw == runtimeNullSentinelInt { return nil }
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
-    return extractString(from: pointer)
-}
-
 private func regexStringFromFlat(
     data: UnsafePointer<UInt8>?,
     length: Int,
@@ -899,46 +890,9 @@ private func namedCaptureGroupIndexMap(
     return namedGroups
 }
 
-private func expandNamedGroupReferences(in template: String, namedGroups: [String: Int]) -> String {
-    var result = ""
-    var index = template.startIndex
-    while index < template.endIndex {
-        let character = template[index]
-        if character == "\\" {
-            result.append(character)
-            let next = template.index(after: index)
-            guard next < template.endIndex else { break }
-            result.append(template[next])
-            index = template.index(after: next)
-            continue
-        }
-        if character == "$" {
-            let afterDollar = template.index(after: index)
-            if afterDollar < template.endIndex, template[afterDollar] == "{" {
-                let nameStart = template.index(after: afterDollar)
-                if let closing = template[nameStart...].firstIndex(of: "}") {
-                    let name = String(template[nameStart..<closing])
-                    if let groupIndex = replacementGroupIndex(name, namedGroups: namedGroups) {
-                        result.append("$\(groupIndex)")
-                        index = template.index(after: closing)
-                        continue
-                    }
-                }
-            }
-        }
-        result.append(character)
-        index = template.index(after: index)
-    }
-    return result
-}
-
-private func replacementGroupIndex(_ name: String, namedGroups: [String: Int]) -> Int? {
-    if let number = Int(name), number >= 0 {
-        return number
-    }
-    return namedGroups[name]
-}
-
+/// Keep named capture references separate from ICU's numeric replacement
+/// syntax. Rewriting `${name}1` into `$11` changes a literal digit into a
+/// group reference, and an unmatched optional named group must emit nothing.
 private func applyRegexReplacementTemplate(
     _ regex: NSRegularExpression,
     match: NSTextCheckingResult,
@@ -946,10 +900,47 @@ private func applyRegexReplacementTemplate(
     template: String,
     regexBox: RuntimeRegexBox
 ) -> String {
-    let namedGroups = namedCaptureGroupIndexMap(from: match, regexBox: regexBox)
-    let expanded = expandNamedGroupReferences(in: template, namedGroups: namedGroups)
-    let icuTemplate = regexICUString(runtimeKotlinStringUTF16CodeUnits(expanded))
-    return regex.replacementString(for: match, in: subject.icu, offset: 0, template: icuTemplate)
+    var result = ""
+    var chunkStart = template.startIndex
+    var index = chunkStart
+
+    func appendTemplateChunk(until end: String.Index) {
+        guard chunkStart < end else { return }
+        let chunk = String(template[chunkStart ..< end])
+        let icuTemplate = regexICUString(runtimeKotlinStringUTF16CodeUnits(chunk))
+        result.append(regex.replacementString(for: match, in: subject.icu, offset: 0, template: icuTemplate))
+    }
+
+    while index < template.endIndex {
+        if template[index] == "\\" {
+            index = template.index(after: index)
+            if index < template.endIndex { index = template.index(after: index) }
+            continue
+        }
+        if template[index] == "$" {
+            let opening = template.index(after: index)
+            if opening < template.endIndex, template[opening] == "{" {
+                let nameStart = template.index(after: opening)
+                if let closing = template[nameStart...].firstIndex(of: "}") {
+                    let name = String(template[nameStart ..< closing])
+                    if regexBox.namedGroupNames.contains(name) {
+                        appendTemplateChunk(until: index)
+                        let icuName = regexICUString(runtimeKotlinStringUTF16CodeUnits(name))
+                        let range = match.range(withName: icuName)
+                        if range.location != NSNotFound {
+                            result.append((subject.icu as NSString).substring(with: range))
+                        }
+                        index = template.index(after: closing)
+                        chunkStart = index
+                        continue
+                    }
+                }
+            }
+        }
+        index = template.index(after: index)
+    }
+    appendTemplateChunk(until: template.endIndex)
+    return result
 }
 
 private func makeMatchResult(from result: NSTextCheckingResult, in subject: RegexSubject, regexBox: RuntimeRegexBox? = nil, inputUTF16Count: Int? = nil) -> RuntimeMatchResultBox {
@@ -1206,8 +1197,8 @@ public func kk_string_replace_regex(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let rawStr = regexStringFromRaw(strRaw) ?? ""
-        let replacement = regexStringFromRaw(replacementRaw) ?? ""
+        let rawStr = runtimeStringFromRaw(strRaw) ?? ""
+        let replacement = runtimeStringFromRaw(replacementRaw) ?? ""
         guard let regexBox = regexBoxFromRaw(regexRaw) else { return runtimeMakeStringRaw(rawStr) }
         let normalized = regexBox.normalizeIfNeeded(rawStr)
         let subject = RegexSubject(encoded: normalized)
@@ -1308,7 +1299,7 @@ public func kk_regex_replace_lambda(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let rawStr = regexStringFromRaw(strRaw) ?? ""
+        let rawStr = runtimeStringFromRaw(strRaw) ?? ""
         guard let regexBox = regexBoxFromRaw(regexRaw) else { return strRaw }
         let normalized = regexBox.normalizeIfNeeded(rawStr)
         let subject = RegexSubject(encoded: normalized)
@@ -1334,7 +1325,7 @@ public func kk_regex_replace_lambda(
                 outThrown?.pointee = thrown
                 return runtimeMakeUTF8StringRaw("")
             }
-            let replacement = regexStringFromRaw(replacementRaw) ?? ""
+            let replacement = runtimeStringFromRaw(replacementRaw) ?? ""
             resultUnits.append(contentsOf: runtimeKotlinStringUTF16CodeUnits(replacement))
             cursor = location + length
         }
@@ -1413,7 +1404,10 @@ private func createRegexBox(
     optionOrdinals: Set<Int>,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> RuntimeRegexBox? {
-    let canonEq = optionOrdinals.contains(kRegexOptionOrdinalCanonEq)
+    // Pattern.LITERAL treats the pattern as exact text; CANON_EQ has no
+    // matching effect in that mode (IGNORE_CASE still does). Retain the
+    // requested option ordinals for Regex.options.
+    let canonEq = !isLiteral && optionOrdinals.contains(kRegexOptionOrdinalCanonEq)
     let normalizedPattern = canonEq ? pattern.precomposedStringWithCanonicalMapping : pattern
     let effectivePattern = isLiteral ? NSRegularExpression.escapedPattern(for: normalizedPattern) : normalizedPattern
     // Java Pattern.LITERAL treats whitespace and '#' literally, even
@@ -1628,7 +1622,7 @@ public func __kk_match_result_group_end(_ matchRaw: Int, _ index: Int) -> Int {
 @_cdecl("__kk_match_result_group_index_of_name")
 public func __kk_match_result_group_index_of_name(_ matchRaw: Int, _ nameRaw: Int) -> Int {
     guard let matchResult = matchResultBoxFromRaw(matchRaw),
-          let name = regexStringFromRaw(nameRaw),
+          let name = runtimeStringFromRaw(nameRaw),
           let index = matchResult.namedGroups[name] else {
         return -1
     }
@@ -1638,7 +1632,7 @@ public func __kk_match_result_group_index_of_name(_ matchRaw: Int, _ nameRaw: In
 @_cdecl("__kk_match_result_has_named_group")
 public func __kk_match_result_has_named_group(_ matchRaw: Int, _ nameRaw: Int) -> Int {
     guard let matchResult = matchResultBoxFromRaw(matchRaw),
-          let name = regexStringFromRaw(nameRaw) else {
+          let name = runtimeStringFromRaw(nameRaw) else {
         return 0
     }
     return matchResult.namedGroupNames.contains(name) ? 1 : 0
@@ -1734,8 +1728,8 @@ public func kk_string_replaceFirst_regex(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let rawStr = regexStringFromRaw(strRaw) ?? ""
-        let replacement = regexStringFromRaw(replacementRaw) ?? ""
+        let rawStr = runtimeStringFromRaw(strRaw) ?? ""
+        let replacement = runtimeStringFromRaw(replacementRaw) ?? ""
         guard let regexBox = regexBoxFromRaw(regexRaw) else { return runtimeMakeStringRaw(rawStr) }
         let normalized = regexBox.normalizeIfNeeded(rawStr)
         let subject = RegexSubject(encoded: normalized)

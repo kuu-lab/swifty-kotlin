@@ -16,6 +16,7 @@ private func runtimeSingleUnicodeScalarValue(_ string: String) -> Int? {
 /// Swift only exposes the full mapping, which expands ß -> "SS" and maps
 /// "ᾀ" -> "ἈΙ"; the simple mapping of the latter is its titlecase form.
 func runtimeSimpleUppercaseValue(_ value: UInt32) -> UInt32? {
+    if value < 0x80 { return (0x61 ... 0x7A).contains(value) ? value - 0x20 : value }
     guard let scalar = UnicodeScalar(value) else { return nil }
     if let single = runtimeSingleUnicodeScalarValue(scalar.properties.uppercaseMapping) {
         return UInt32(single)
@@ -30,6 +31,7 @@ func runtimeSimpleUppercaseValue(_ value: UInt32) -> UInt32? {
 /// The only unconditional multi-scalar lowercase is U+0130 -> "i\u{307}",
 /// whose simple mapping is plain "i".
 func runtimeSimpleLowercaseValue(_ value: UInt32) -> UInt32? {
+    if value < 0x80 { return (0x41 ... 0x5A).contains(value) ? value + 0x20 : value }
     guard let scalar = UnicodeScalar(value) else { return nil }
     if let single = runtimeSingleUnicodeScalarValue(scalar.properties.lowercaseMapping) {
         return UInt32(single)
@@ -68,13 +70,7 @@ private func charScalarIsIdentifierIgnorable(_ scalar: UnicodeScalar) -> Bool {
 /// SURROGATE (18) を明示的に返す。範囲外は UNASSIGNED (0)。
 @_cdecl("__kk_char_unicode_category")
 public func __kk_char_unicode_category(_ code: Int) -> Int {
-    if code >= 0xD800 && code <= 0xDFFF {
-        return 18
-    }
-    guard let scalar = runtimeUnicodeScalar(code) else {
-        return 0
-    }
-    return charCategoryToInt(scalar.properties.generalCategory)
+    charCategoryOrdinal(for: code) ?? 0
 }
 
 /// Unicode "Uppercase" 派生プロパティ: UPPERCASE_LETTER に加え Other_Uppercase
@@ -149,6 +145,7 @@ public func __kk_char_titlecase_code(_ code: Int) -> Int {
 
 @_cdecl("__kk_char_uppercase_locale")
 public func __kk_char_uppercase_locale(_ code: Int, _ localeRaw: Int) -> Int {
+    if let surrogate = charRuntimeIdentityStringForSurrogate(code) { return surrogate }
     guard let scalar = runtimeUnicodeScalar(code) else {
         return runtimeMakeUTF8StringRaw("\u{FFFD}")
     }
@@ -160,6 +157,7 @@ public func __kk_char_uppercase_locale(_ code: Int, _ localeRaw: Int) -> Int {
 
 @_cdecl("__kk_char_lowercase_locale")
 public func __kk_char_lowercase_locale(_ code: Int, _ localeRaw: Int) -> Int {
+    if let surrogate = charRuntimeIdentityStringForSurrogate(code) { return surrogate }
     guard let scalar = runtimeUnicodeScalar(code) else {
         return runtimeMakeUTF8StringRaw("\u{FFFD}")
     }
@@ -245,11 +243,7 @@ public func kk_char_code(_ value: Int) -> Int {
 
 @_cdecl("kk_char_category")
 public func kk_char_category(_ value: Int) -> Int {
-    guard let scalar = runtimeUnicodeScalar(value) else {
-        return -1
-    }
-    let category = scalar.properties.generalCategory
-    return charCategoryToInt(category)
+    charCategoryOrdinal(for: value) ?? -1
 }
 
 @_cdecl("kk_char_directionality")
@@ -288,7 +282,6 @@ public func kk_char_isJavaIdentifierPart(_ value: Int) -> Int {
          .decimalNumber,
          .nonspacingMark,
          .spacingMark,
-         .enclosingMark,
          .connectorPunctuation,
          .currencySymbol:
         return kk_box_bool(1)
@@ -394,6 +387,16 @@ private let charCategoryOrdinals: [Unicode.GeneralCategory] = [
     .connectorPunctuation, .otherPunctuation, .mathSymbol, .currencySymbol, .modifierSymbol,
     .otherSymbol, .initialPunctuation, .finalPunctuation
 ]
+
+// A Kotlin Char is a UTF-16 code unit, including surrogate code units.
+// Preserve the callers' different sentinels for invalid raw scalar values.
+private func charCategoryOrdinal(for code: Int) -> Int? {
+    if (0xD800 ... 0xDFFF).contains(code) {
+        return charCategoryToInt(.surrogate)
+    }
+    guard let scalar = runtimeUnicodeScalar(code) else { return nil }
+    return charCategoryToInt(scalar.properties.generalCategory)
+}
 
 private func charCategoryToInt(_ category: Unicode.GeneralCategory) -> Int {
     charCategoryOrdinals.firstIndex(of: category) ?? 0

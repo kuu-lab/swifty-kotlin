@@ -60,6 +60,8 @@ extension CallLowerer {
         "__kk_sorted_map_last_key",
         "__kk_sorted_map_first_entry",
         "__kk_sorted_map_last_entry",
+        "__kk_sorted_map_poll_first_entry",
+        "__kk_sorted_map_poll_last_entry",
         "__kk_mutable_set_add",
         "__kk_mutable_collection_add_throwing",
         "__kk_mutable_collection_addAll_throwing",

@@ -10,6 +10,7 @@ verify both produced archives with the same Kotlin oracle separately.
 """
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -80,7 +81,12 @@ def load(path, parallel):
                  "llvm_library_override"):
         check(provenance[name]["path"] and digest(provenance[name]["sha256"]),
               "missing declared identity: " + name)
-    check(digest(receipt["artifact_identity"]["sha256"]), "missing artifact identity")
+    artifact_digest = receipt["artifact_identity"]["sha256"]
+    check(digest(artifact_digest), "missing artifact identity")
+    # Older receipts did not distinguish an existing empty output file.
+    check(artifact_digest != hashlib.sha256(b"").hexdigest()
+          and receipt.get("artifact_nonempty", True) is True,
+          "empty benchmark artifact")
     jobs = receipt["jobs"]
     check(type(jobs) is int and jobs > 1, "expected more than one explicit frontend worker")
     cap = receipt.get("codegen_jobs_requested")

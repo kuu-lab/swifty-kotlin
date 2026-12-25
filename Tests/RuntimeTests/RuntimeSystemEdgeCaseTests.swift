@@ -29,6 +29,30 @@ struct RuntimeSystemEdgeCaseTests {
         let _: () -> Int = __kk_system_process_start_nanos
     }
 
+    @Test
+    func systemPropertyKeysUseExactUTF16Equality() {
+        let prefix = "kswiftk.test.property." + UUID().uuidString
+        let composed = runtimeMakeUTF8StringRaw(prefix + "\u{00E9}")
+        let decomposed = runtimeMakeUTF8StringRaw(prefix + "e\u{0301}")
+        let first = runtimeMakeUTF8StringRaw("first")
+        let second = runtimeMakeUTF8StringRaw("second")
+        defer {
+            _ = __kk_system_clearProperty(composed)
+            _ = __kk_system_clearProperty(decomposed)
+        }
+        #expect(__kk_system_setProperty(composed, first) == runtimeNullSentinelInt)
+        #expect(__kk_system_getProperty(decomposed) == runtimeNullSentinelInt)
+        #expect(__kk_system_setProperty(decomposed, second) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_system_getProperty(composed)) == "first")
+        #expect(runtimeStringFromRaw(__kk_system_getProperty(decomposed)) == "second")
+        #expect(runtimeStringFromRaw(__kk_system_clearProperty(composed)) == "first")
+        #expect(__kk_system_getProperty(composed) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_system_getProperty(decomposed)) == "second")
+        #expect(__kk_system_setProperty(composed, first) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_system_clearProperty(decomposed)) == "second")
+        #expect(runtimeStringFromRaw(__kk_system_getProperty(composed)) == "first")
+    }
+
     // MARK: - __kk_system_currentTimeMillis
 
     @Test
@@ -54,6 +78,50 @@ struct RuntimeSystemEdgeCaseTests {
         Thread.sleep(forTimeInterval: 0.020) // 20ms — well above 1ms resolution
         let after = __kk_system_currentTimeMillis()
         #expect(after > before, "currentTimeMillis should advance after a 20ms sleep")
+    }
+
+    @Test(RuntimeIsolationTrait(.noReset))
+    func systemEnvironmentBridgesPreserveLogicalUTF16() {
+        // A unique, process-local synthetic variable avoids collisions with
+        // application environment names. Clean up even on assertion failure.
+        let prefix = "KSWIFTK_CODEC_" + UUID().uuidString
+        let samples = [
+            (prefix, "a\u{E800}\u{E000}😀"),
+            (prefix + "\u{E800}\u{E000}", "b\u{E800}\u{E7FF}"),
+            (prefix + "\u{E800}", "c\u{E800}\u{E800}"),
+        ]
+        for (name, value) in samples {
+            #expect(setenv(name, value, 1) == 0)
+        }
+        defer { for (name, _) in samples { _ = unsetenv(name) } }
+        for (name, value) in samples {
+            let raw = __kk_system_getenv(runtimeMakeUTF8StringRaw(name))
+            #expect(raw != runtimeNullSentinelInt)
+            if raw != runtimeNullSentinelInt {
+                #expect(runtimeStringUTF16CodeUnits(raw) == Array(value.utf16))
+            }
+        }
+        #expect(__kk_system_getenv(runtimeMakeUTF8StringRaw(prefix + "_missing")) == runtimeNullSentinelInt)
+
+        // The enumeration API uses an existing process snapshot. A fresh
+        // process fixture can seed known values before that snapshot forms.
+        // Inspect only the explicitly seeded synthetic entry, never other values.
+        let seedKey = "KSWIFTK_TEST_ENV_CODEC_\u{E800}\u{E000}"
+        let seedValue = "fixture\u{E800}\u{E7FF}😀"
+        if ProcessInfo.processInfo.environment["KSWIFTK_TEST_ENV_CODEC_VERIFY"] == "1" {
+            #expect(ProcessInfo.processInfo.environment[seedKey] == seedValue)
+            let expectedKey = Array(seedKey.utf16)
+            var found = false
+            for index in 0 ..< __kk_system_envCount() {
+                let key = __kk_system_envKeyAt(index)
+                if runtimeStringUTF16CodeUnits(key) == expectedKey {
+                    found = true
+                    #expect(runtimeStringUTF16CodeUnits(__kk_system_envValueAt(index)) == Array(seedValue.utf16))
+                    break
+                }
+            }
+            #expect(found)
+        }
     }
 
     // MARK: - __kk_system_nanoTime (monotonic)

@@ -483,8 +483,10 @@ final class DeclTypeChecker {
             if classType.nullability == .nullable {
                 emitLateinitMustBeNonNullDiagnostic(for: property, diagnostics: diagnostics)
             }
-        case let .typeParam(typeParam):
-            if typeParam.nullability == .nullable {
+        case .typeParam:
+            // As with local storage, an unmarked type parameter is not
+            // definitely non-null unless a declared upper bound proves it.
+            if !lateinitTypeIsDefinitelyNonNull(finalPropertyType, sema: sema) {
                 emitLateinitMustBeNonNullDiagnostic(for: property, diagnostics: diagnostics)
             }
         case let .functionType(functionType):
