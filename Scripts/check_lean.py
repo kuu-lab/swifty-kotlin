@@ -12,10 +12,12 @@ import sys
 import tempfile
 import time
 
+from lean_bindings.RuntimeModules import parse_header_imports
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = REPO_ROOT / "Scripts" / "lean_checks.tsv"
 MODULE_RE = re.compile(r"^\^([A-Za-z_][A-Za-z0-9_]*)\\\.")
-ORACLE_IMPORT_RE = re.compile(r"^import\s+(ParserProofs\.\S+)", re.MULTILINE)
+LOCAL_ORACLE_MODULE_ROOTS = {"ParserProofs", "BackendProofs", "SemaProofs", "KIRProofs"}
 
 
 @dataclass(frozen=True)
@@ -228,8 +230,8 @@ def generate_oracles(
     if formal_dir.is_dir():
         import_sources = (formal_dir / fname for fname in sorted(formal_files)) if selected_imports_only else sorted(formal_dir.glob("*.lean"))
         for lean_file in import_sources:
-            for mod in ORACLE_IMPORT_RE.findall(lean_file.read_text(encoding="utf-8")):
-                if mod not in seen_mods:
+            for mod in parse_header_imports(str(lean_file)):
+                if mod.split(".", 1)[0] in LOCAL_ORACLE_MODULE_ROOTS and mod not in seen_mods:
                     seen_mods.add(mod)
                     oracle_modules.append(mod)
 
