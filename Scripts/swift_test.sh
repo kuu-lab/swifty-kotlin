@@ -52,8 +52,16 @@ declare -a filters=()
 previous_arg=""
 for arg in "$@"; do
     case "$previous_arg" in
-        --filter) filters+=("$arg") ;;
-        --build-system) test_system="$arg" ;;
+        --filter)
+            filters+=("$arg")
+            previous_arg=""
+            continue
+            ;;
+        --build-system)
+            test_system="$arg"
+            previous_arg=""
+            continue
+            ;;
     esac
     case "$arg" in
         --parallel)
