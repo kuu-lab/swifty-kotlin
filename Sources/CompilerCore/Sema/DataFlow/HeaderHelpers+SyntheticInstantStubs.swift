@@ -24,21 +24,8 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
-        let durationSymbol = ensureClassSymbol(
-            named: "Duration",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let durationType = types.make(.classType(ClassType(
-            classSymbol: durationSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-
         let longType = types.longType
         let intType = types.intType
-        let boolType = types.make(.primitive(.boolean, .nonNull))
 
         _ = ensureSyntheticCompanionSymbol(
             ownerSymbol: instantSymbol,
@@ -47,10 +34,6 @@ extension DataFlowSemaPhase {
         )
 
         let instantMethods = instantMethodRows(of: instantSymbol, type: instantType, symbols: symbols, interner: interner)
-        instantMethods.fn("__kk_instant_is_distant_past", "kk_instant_is_distant_past", ret: boolType)
-        instantMethods.fn("__kk_instant_is_distant_future", "kk_instant_is_distant_future", ret: boolType)
-        instantMethods.fn("__kk_instant_plus_duration", "kk_instant_plus_duration", [(name: "duration", type: durationType)], ret: instantType)
-        instantMethods.fn("__kk_instant_minus_duration", "kk_instant_minus_duration", [(name: "duration", type: durationType)], ret: instantType)
         let instantFQName = kotlinTimePkg + [interner.intern("Instant")]
         if !bundledIndex.contains(ownerFQName: instantFQName, name: interner.intern("__kk_instant_compare"), arity: 1) {
             instantMethods.fn("__kk_instant_compare", "kk_instant_compare", [(name: "other", type: instantType)], ret: intType)

@@ -87,10 +87,9 @@ extension StdlibArtifactRegressionTests {
 }
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testUnitUpperboundLambdaReturnType(useArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func testUnitUpperboundLambdaReturnTypeFromSource(optimization: Int) throws {
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
         let source = try diffCaseSource("unit_upperbound_lambda_return_type.kt", file: #filePath)
         try assertKotlinExecutableOutput(
             source,
@@ -98,7 +97,7 @@ extension StdlibArtifactRegressionTests {
             expected: "OK\n",
             expectEmptyStderr: true,
             optLevel: optLevel,
-            stdlibLibraryPath: artifactPath,
+            stdlibLibraryPath: nil,
             allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true
         )

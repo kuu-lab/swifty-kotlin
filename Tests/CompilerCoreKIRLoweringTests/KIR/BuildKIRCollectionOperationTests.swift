@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import TestStdlibCache
+import RuntimeABI
 import Testing
 @testable import CompilerTestSupport
 
@@ -381,6 +382,142 @@ struct FloatArrayConstructorLoweringTests {
         let sizeOnlyCalls = kirCalls(in: sizeOnlyBody)
         #expect(kirCalls(to: .arraySet, in: sizeOnlyBody, interner: ctx.interner).isEmpty)
         #expect(!sizeOnlyCalls.contains { $0.callee == KnownCompilerNames(interner: ctx.interner).floatArray })
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test func testBareReduceRightOrNullCallbackABI() throws {
+        let ctx = try kirContext(from: """
+        fun direct(v: List<Int>): Int? = v.reduceRightOrNull { a, b -> a + b }
+        fun directCaptured(v: List<Int>, offset: Int): Int? = v.reduceRightOrNull { a, b -> a + b + offset }
+        fun directOpaque(v: List<Int>, op: (Int, Int) -> Int): Int? = v.reduceRightOrNull(op)
+        fun safe(v: List<Int>?): Int? = v?.reduceRightOrNull { a, b -> a + b }
+        fun safeCaptured(v: List<Int>?, offset: Int): Int? = v?.reduceRightOrNull { a, b -> a + b + offset }
+        fun safeOpaque(v: List<Int>?, op: (Int, Int) -> Int): Int? = v?.reduceRightOrNull(op)
+        fun subtractPair(a: Int, b: Int): Int = a - b
+        fun directRef(v: List<Int>): Int? = v.reduceRightOrNull(::subtractPair)
+        fun safeRef(v: List<Int>?): Int? = v?.reduceRightOrNull(::subtractPair)
+        fun directMulti(v: List<Int>, x: Int, y: Int): Int? = v.reduceRightOrNull { a,b -> a+b+x+y }
+        fun safeMulti(v: List<Int>?, x: Int, y: Int): Int? = v?.reduceRightOrNull { a,b -> a+b+x+y }
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        // This is an ABI contract test for the bootstrap bridge, not a
+        // source-backed stdlib implementation-name assertion.
+        let abi = try #require(RuntimeABISpec.byName["kk_sequence_reduceRightOrNull"])
+        #expect(abi.isThrowing)
+        #expect(abi.parameters.last?.isThrownResult == true)
+        for name in ["direct", "directCaptured", "directOpaque", "safe", "safeCaptured", "safeOpaque",
+                     "directRef", "safeRef", "directMulti", "safeMulti"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = body.enumerated().compactMap { index, instruction -> (Int, [KIRExprID], Bool)? in
+                guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
+                      ctx.interner.resolve(callee) == abi.name else { return nil }
+                return (index, arguments, canThrow)
+            }
+            #expect(calls.count == 1)
+            let call = try #require(calls.first)
+            #expect(call.1.count == abi.parameters.count - 1)
+            #expect(call.2)
+            if name.hasPrefix("safe") {
+                let check = try #require(body.firstIndex(where: {
+                    if case .jumpIfNotNull = $0 { return true }
+                    return false
+                }))
+                #expect(check < call.0)
+            }
+            if name.hasSuffix("Opaque"), call.1.count == 3 {
+                let extraction = body.compactMap { instruction -> (String, KIRExprID)? in
+                    guard case let .call(_, callee, _, result?, _, _, _, _) = instruction else { return nil }
+                    return (ctx.interner.resolve(callee), result)
+                }
+                #expect(extraction.contains { $0.0 == "kk_function_value_fn_ptr" && $0.1 == call.1[1] })
+                #expect(extraction.contains { $0.0 == "kk_function_value_closure_raw" && $0.1 == call.1[2] })
+            }
+            if (name.hasSuffix("Captured") || name.hasSuffix("Multi")), call.1.count == 3 {
+                #expect(!body.contains { instruction in
+                    if case let .constValue(result, .intLiteral(value)) = instruction {
+                        return result == call.1[2] && value == 0
+                    }
+                    return false
+                }, "Captured callback must retain its environment")
+            }
+        }
+    }
+}
+
+
+extension BuildKIRRegressionTests {
+    @Test func testBuildKIRKeepsCustomRangeToCallInIntRangeForLoop() throws {
+        let ranges = """
+        package kotlin.ranges
+
+        class IntRange(val first: Int, val last: Int) {
+            operator fun iterator(): RangeIterator = RangeIterator()
+        }
+
+        class RangeIterator {
+            operator fun hasNext(): Boolean = false
+            operator fun next(): Int = 0
+        }
+        """
+        let source = """
+        import kotlin.ranges.IntRange
+
+        operator fun Int.rangeTo(end: String): IntRange = IntRange(3, 5)
+
+        fun iterate(start: Int, end: String) {
+            for (item in start..end) {}
+        }
+        """
+        let ctx = try kirContext(from: [ranges, source], includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "iterate", in: module, interner: ctx.interner)
+        let rangeToCalls = kirCalls(in: body).filter { $0.callee == ctx.interner.intern("rangeTo") }
+        #expect(rangeToCalls.count == 1)
+        let rangeTo = try #require(rangeToCalls.first)
+        let range = try #require(rangeTo.result)
+        let boundReads = kirCalls(in: body).filter { call in
+            call.index > rangeTo.index && call.arguments == [range] && call.result != nil
+        }
+        #expect(boundReads.count == 2)
+        #expect(Set(boundReads.compactMap(\.result)).count == 2)
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test func testIndexedBuiltinCompoundOperationsEmitPlannedCalls() throws {
+        let ctx = try kirContext(from: """
+        class Slots {
+            operator fun get(index: Int): Double = 2.5
+            operator fun set(index: Int, value: Double) {}
+        }
+
+        fun custom(slots: Slots, value: Float) {
+            slots[0] *= value
+        }
+
+        fun mixedArray(doubles: DoubleArray, floats: Array<Float>, int: Int, long: Long) {
+            doubles[0] += int
+            floats[0] *= long
+            doubles[0]++
+        }
+
+        fun arrayOps(unsigned: UIntArray, bytes: ByteArray) {
+            unsigned[0] /= 2u
+            unsigned[0] %= 3u
+            bytes[0]++
+        }
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let custom = try findKIRFunctionBody(named: "custom", in: module, interner: ctx.interner)
+        let customCallees = extractCallees(from: custom, interner: ctx.interner)
+        let getter = try #require(customCallees.firstIndex(of: "get"))
+        let setter = try #require(customCallees.firstIndex(of: "set"))
+        #expect(getter < setter)
+        #expect(customCallees.count(where: { $0 == "get" }) == 1)
+        #expect(customCallees.count(where: { $0 == "set" }) == 1)
+        _ = try findKIRFunctionBody(named: "mixedArray", in: module, interner: ctx.interner)
+        _ = try findKIRFunctionBody(named: "arrayOps", in: module, interner: ctx.interner)
     }
 }
 #endif

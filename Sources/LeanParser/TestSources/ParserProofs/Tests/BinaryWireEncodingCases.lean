@@ -1,5 +1,4 @@
-import ParserProofs.Runtime.LEB128SignedToUnsigned
-import ParserProofs.Runtime.ProtoFixed64
+import ParserProofs.Runtime.BinaryWireEncodingRuntime
 
 section
 
