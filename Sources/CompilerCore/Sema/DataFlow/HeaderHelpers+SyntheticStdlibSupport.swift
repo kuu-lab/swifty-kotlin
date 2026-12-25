@@ -1,113 +1,4 @@
 extension DataFlowSemaPhase {
-    func registerAtomicNativePtrSurface(
-        packageFQName: [InternedString],
-        packageSymbol: SymbolID?,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let classSymbol = ensureClassSymbol(
-            named: "AtomicNativePtr",
-            in: packageFQName,
-            symbols: symbols,
-            interner: interner
-        )
-        if let packageSymbol {
-            symbols.setParentSymbol(packageSymbol, for: classSymbol)
-        }
-        let ownerType = types.make(.classType(ClassType(
-            classSymbol: classSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(ownerType, for: classSymbol)
-
-        // The constructor and field live in bundled Kotlin source. A
-        // synthetic constructor here has no body or runtime link name and
-        // emits a reference to the undefined `AtomicNativePtr` symbol.
-        // The receiver operations are members of the bundled Kotlin class;
-        // synthetic member stubs would emit unresolved bare-symbol calls.
-    }
-}
-
-extension DataFlowSemaPhase {
-
-    func ensureAtomicMemoryOrderEnum(
-        in pkg: [InternedString],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> SymbolID {
-        let name = interner.intern("MemoryOrder")
-        let fqName = pkg + [name]
-        if let existing = symbols.lookup(fqName: fqName) {
-            return existing
-        }
-        let symbol = symbols.define(
-            kind: .enumClass,
-            name: name,
-            fqName: fqName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        if let pkgSymbol = symbols.lookup(fqName: pkg), pkgSymbol != .invalid {
-            symbols.setParentSymbol(pkgSymbol, for: symbol)
-        }
-
-        let entries = [
-            "RELAXED",
-            "ACQUIRE",
-            "RELEASE",
-            "ACQUIRE_RELEASE",
-            "SEQUENTIALLY_CONSISTENT",
-        ]
-        for entry in entries {
-            let entryName = interner.intern(entry)
-            let entryFQName = fqName + [entryName]
-            if symbols.lookup(fqName: entryFQName) != nil {
-                continue
-            }
-            let entrySymbol = symbols.define(
-                kind: .field,
-                name: entryName,
-                fqName: entryFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(symbol, for: entrySymbol)
-        }
-        return symbol
-    }
-
-    func setAtomicEnumEntryTypes(
-        enumSymbol: SymbolID,
-        enumType: TypeID,
-        symbols: SymbolTable
-    ) {
-        guard symbols.symbol(enumSymbol) != nil else { return }
-        let children = symbols.declaredChildren(of: enumSymbol)
-        for child in children {
-            guard let childSym = symbols.symbol(child),
-                  childSym.kind == .field
-            else {
-                continue
-            }
-            if symbols.deferUntilAfterImportedShellMaterializes(child, work: {
-                if symbols.propertyType(for: child) == nil {
-                    symbols.setPropertyType(enumType, for: child)
-                }
-            }) {
-                continue
-            }
-            if symbols.propertyType(for: child) == nil {
-                symbols.setPropertyType(enumType, for: child)
-            }
-        }
-    }
-}
-
-extension DataFlowSemaPhase {
 
     func registerSyntheticPrimitiveCompanionAnchors(
         symbols: SymbolTable,
@@ -489,11 +380,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        _ = ensureSyntheticDurationUnitEnumClass(
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
         let durationSymbol = ensureClassSymbol(
             named: "Duration",
             in: kotlinTimePkg,
@@ -505,37 +391,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-    }
-
-    private func ensureSyntheticDurationUnitEnumClass(
-        in packageFQName: [InternedString],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> SymbolID {
-        let enumName = interner.intern("DurationUnit")
-        let enumFQName = packageFQName + [enumName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: enumFQName) {
-            enumSymbol = existing
-            if let packageSymbol = symbols.lookup(fqName: packageFQName), packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: existing)
-            }
-        } else {
-            let symbol = symbols.define(
-                kind: .enumClass,
-                name: enumName,
-                fqName: enumFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let packageSymbol = symbols.lookup(fqName: packageFQName), packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: symbol)
-            }
-            enumSymbol = symbol
-        }
-
-        return enumSymbol
     }
 
     private func ensureDurationPackageHierarchy(
@@ -881,54 +736,6 @@ extension DataFlowSemaPhase {
 }
 
 extension DataFlowSemaPhase {
-    func registerSyntheticStringEncodingStubs(
-        context: SyntheticStringStubContext,
-        includeJavaMathBigDecimal: Bool = true
-    ) -> SymbolID {
-        let (symbols, types, interner) = (context.symbols, context.types, context.interner)
-        let charSequenceSymbol = context.charSequenceSymbol
-        if includeJavaMathBigDecimal {
-            let javaMathPkg = ensurePackage(
-                path: ["java", "math"],
-                symbols: symbols,
-                interner: interner
-            )
-            let javaMathPkgSymbol = symbols.lookup(fqName: javaMathPkg)
-            let bigDecimalSymbol = ensureClassSymbol(
-                named: "BigDecimal",
-                in: javaMathPkg,
-                symbols: symbols,
-                interner: interner
-            )
-            if let javaMathPkgSymbol {
-                symbols.setParentSymbol(javaMathPkgSymbol, for: bigDecimalSymbol)
-            }
-            let bigDecimalType = types.make(.classType(ClassType(
-                classSymbol: bigDecimalSymbol, args: [], nullability: .nonNull
-            )))
-            symbols.setPropertyType(bigDecimalType, for: bigDecimalSymbol)
-        }
-
-        let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
-        let stringClassSymbol = ensureClassSymbol(
-            named: "String",
-            in: kotlinPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        if let kotlinPkgSymbol = symbols.lookup(fqName: kotlinPkg) {
-            symbols.setParentSymbol(kotlinPkgSymbol, for: stringClassSymbol)
-        }
-        types.stringClassSymbol = stringClassSymbol
-        symbols.setDirectSupertypes([charSequenceSymbol], for: stringClassSymbol)
-        types.setNominalDirectSupertypes([charSequenceSymbol], for: stringClassSymbol)
-
-        return stringClassSymbol
-    }
-}
-
-typealias SyntheticStringStubContext = (symbols: SymbolTable, types: TypeSystem, interner: StringInterner, charSequenceSymbol: SymbolID)
-extension DataFlowSemaPhase {
     func registerSyntheticStringStubs(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -949,11 +756,18 @@ extension DataFlowSemaPhase {
         if let kotlinRootPkgSymbol = symbols.lookup(fqName: kotlinRootPkg) {
             symbols.setParentSymbol(kotlinRootPkgSymbol, for: charSequenceSymbol)
         }
-        let context: SyntheticStringStubContext = (symbols, types, interner, charSequenceSymbol)
-        let stringClassSymbol = registerSyntheticStringEncodingStubs(
-            context: context,
-            includeJavaMathBigDecimal: !isJVMTarget
+        let stringClassSymbol = ensureClassSymbol(
+            named: "String",
+            in: kotlinRootPkg,
+            symbols: symbols,
+            interner: interner
         )
+        if let kotlinRootPkgSymbol = symbols.lookup(fqName: kotlinRootPkg) {
+            symbols.setParentSymbol(kotlinRootPkgSymbol, for: stringClassSymbol)
+        }
+        types.stringClassSymbol = stringClassSymbol
+        symbols.setDirectSupertypes([charSequenceSymbol], for: stringClassSymbol)
+        types.setNominalDirectSupertypes([charSequenceSymbol], for: stringClassSymbol)
         _ = ensureStringCompanionSymbol(
             ownerSymbol: stringClassSymbol,
             symbols: symbols,

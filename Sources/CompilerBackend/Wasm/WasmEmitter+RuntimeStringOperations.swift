@@ -1264,6 +1264,261 @@ extension WasmRuntimeHelpers {
         emitWrapString(&code, ctx: ctx, dataLocal: buffer, charLenLocal: byteIndex, byteLenLocal: byteIndex, scratchLocal: output)
     }
 
+    /// Ordinary encodeToByteArray(startIndex, endIndex) consumes a checked
+    /// UTF-16 span. Count the exact bytes first, then fill fresh signed
+    /// ByteArray storage, pairing surrogates only within the selected span.
+    static func emitStringEncodeUTF8RangeBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let length = 3, startCursor = 4, cursor = 5, index = 6, record = 7
+        let scalar = 8, following = 9, width = 10, byteCount = 11
+        let array = 12, written = 13, shift = 14
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.stringTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        code.localGet(0)
+        code.i64Const(-1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        code.localSet(length)
+        // The ordinary Kotlin wrapper diagnoses bounds before entering this
+        // nonthrowing ABI; defensively trap on invalid raw bridge inputs.
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(2)
+        code.localGet(1)
+        code.op(WasmOpcode.i64LtS)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(2)
+        code.localGet(length)
+        code.op(WasmOpcode.i64GtS)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        code.localTee(startCursor)
+        code.i64Const(-1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+
+        func nextScalar(_ code: inout WasmCode) {
+            code.localGet(0)
+            code.localGet(cursor)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_step", 2)
+            code.localTee(record)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            code.localGet(record)
+            code.i64Const(0xFFFF)
+            code.op(WasmOpcode.i64And)
+            code.localSet(scalar)
+            code.localGet(record)
+            code.i64Const(16)
+            code.op(WasmOpcode.i64ShrU)
+            code.localSet(cursor)
+            code.localGet(index)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(index)
+            // A high surrogate may consume the next code unit, but never
+            // cross the endIndex boundary. Otherwise encode it as '?'.
+            code.openBlock()
+            code.localGet(scalar)
+            code.i64Const(0xD800)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(0x3FF)
+            code.op(WasmOpcode.i64GtU)
+            code.brIf(0)
+            code.localGet(index)
+            code.localGet(2)
+            code.op(WasmOpcode.i64GeS)
+            code.brIf(0)
+            code.localGet(0)
+            code.localGet(cursor)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_step", 2)
+            code.localTee(record)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            code.localGet(record)
+            code.i64Const(0xFFFF)
+            code.op(WasmOpcode.i64And)
+            code.i64Const(0xDC00)
+            code.op(WasmOpcode.i64Sub)
+            code.localTee(following)
+            code.i64Const(0x3FF)
+            code.op(WasmOpcode.i64GtU)
+            code.brIf(0)
+            code.localGet(scalar)
+            code.i64Const(0xD800)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(10)
+            code.op(WasmOpcode.i64Shl)
+            code.localGet(following)
+            code.op(WasmOpcode.i64Add)
+            code.i64Const(0x10000)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(scalar)
+            code.localGet(record)
+            code.i64Const(16)
+            code.op(WasmOpcode.i64ShrU)
+            code.localSet(cursor)
+            code.localGet(index)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(index)
+            code.end()
+            // JDK's default UTF-8 encoder uses ASCII '?' for both isolated
+            // halves and a half selected from a supplementary scalar.
+            code.localGet(scalar)
+            code.i64Const(0xD800)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(0x7FF)
+            code.op(WasmOpcode.i64LeU)
+            code.openIf()
+            code.i64Const(63)
+            code.localSet(scalar)
+            code.end()
+            code.i64Const(1)
+            code.localSet(width)
+            for threshold: Int64 in [0x80, 0x800, 0x10000] {
+                code.localGet(scalar)
+                code.i64Const(threshold)
+                code.op(WasmOpcode.i64GeU)
+                code.openIf()
+                code.localGet(width)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Add)
+                code.localSet(width)
+                code.end()
+            }
+        }
+        func startPass(_ code: inout WasmCode) {
+            code.localGet(startCursor)
+            code.localSet(cursor)
+            code.localGet(1)
+            code.localSet(index)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(index)
+            code.localGet(2)
+            code.op(WasmOpcode.i64GeS)
+            code.brIf(1)
+            nextScalar(&code)
+        }
+        func finishPass(_ code: inout WasmCode) {
+            code.br(0)
+            code.end()
+            code.end()
+        }
+        startPass(&code)
+        code.localGet(byteCount)
+        code.localGet(width)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(byteCount)
+        finishPass(&code)
+        code.localGet(byteCount)
+        emitHelperCall(&code, ctx: ctx, "kk_array_of_nulls", 1)
+        code.localTee(array)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        emitStoreAtConst(
+            &code, baseLocal: array, byteOffset: L.typeIDOffset,
+            value: stableNominalTypeID("kotlin.ByteArray")
+        )
+        // Narrow the emitted value to a signed byte before
+        // writing its i64 primitive-array slot.
+        func writeByte(_ code: inout WasmCode, value: (inout WasmCode) -> Void) {
+            code.localGet(array)
+            code.localGet(written)
+            code.i64Const(8)
+            code.op(WasmOpcode.i64Mul)
+            code.op(WasmOpcode.i64Add)
+            code.op(WasmOpcode.i32WrapI64)
+            value(&code)
+            code.i64Const(128)
+            code.op(WasmOpcode.i64Xor)
+            code.i64Const(128)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Store(offset: 0)
+            code.localGet(written)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(written)
+        }
+        startPass(&code)
+        code.localGet(width)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        writeByte(&code) { $0.localGet(scalar) }
+        code.elseBranch()
+        code.localGet(width)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.i64Const(6)
+        code.op(WasmOpcode.i64Mul)
+        code.localSet(shift)
+        writeByte(&code) {
+            $0.localGet(width)
+            $0.i64Const(2)
+            $0.op(WasmOpcode.i64Eq)
+            $0.openIf(result: .i64)
+            $0.i64Const(0xC0)
+            $0.elseBranch()
+            $0.localGet(width)
+            $0.i64Const(3)
+            $0.op(WasmOpcode.i64Eq)
+            $0.openIf(result: .i64)
+            $0.i64Const(0xE0)
+            $0.elseBranch()
+            $0.i64Const(0xF0)
+            $0.end()
+            $0.end()
+            $0.localGet(scalar)
+            $0.localGet(shift)
+            $0.op(WasmOpcode.i64ShrU)
+            $0.op(WasmOpcode.i64Or)
+        }
+        code.openBlock()
+        code.openLoop()
+        code.localGet(shift)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        code.localGet(shift)
+        code.i64Const(6)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(shift)
+        writeByte(&code) {
+            $0.localGet(scalar)
+            $0.localGet(shift)
+            $0.op(WasmOpcode.i64ShrU)
+            $0.i64Const(0x3F)
+            $0.op(WasmOpcode.i64And)
+            $0.i64Const(0x80)
+            $0.op(WasmOpcode.i64Or)
+        }
+        code.br(0)
+        code.end()
+        code.end()
+        code.end()
+        finishPass(&code)
+        code.localGet(array)
+    }
+
     // Internal search, trim and split pass UTF-8 byte offsets, not Kotlin Char indices.
     static func emitStringByteSliceBody(_ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int) {
         let d = argumentCount, e = argumentCount + 1, obj = argumentCount + 2
@@ -2714,6 +2969,95 @@ extension WasmRuntimeHelpers {
         code.elseBranch()
         emitSearch(&code, nonASCIICharDigits[...])
         code.end()
+    }
+
+    // Native uses the host's UnicodeScalar.Properties.numericValue. Keep
+    // that same data source for Wasm, including fractions, historic scripts
+    // and supplementary scalars; decimal/radix classification stays separate.
+    // Sparse records {UInt32 scalar, Int32 result}, sorted by scalar.
+    private static let unicodeCharNumericData: [UInt8] = {
+        var records: [UInt8] = []
+        func appendWord(_ word: UInt32) {
+            for shift in [0, 8, 16, 24] {
+                records.append(UInt8(truncatingIfNeeded: word >> shift))
+            }
+        }
+        for raw in 0...0x10FFFF {
+            guard let scalar = UnicodeScalar(raw), let value = scalar.properties.numericValue else {
+                continue
+            }
+            let result: Int32
+            if value.isFinite, value >= 0, value == value.rounded(), value <= Double(Int32.max) {
+                result = Int32(value)
+            } else {
+                result = -2
+            }
+            appendWord(UInt32(raw))
+            appendWord(UInt32(bitPattern: result))
+        }
+        return records
+    }()
+
+    static func emitCharNumericValueBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let offset = ctx.dataOffset(for: unicodeCharNumericData)
+        let low = 1, high = 2, mid = 3, address = 4, scalar = 5
+        code.localGet(0)
+        code.i64Const(0x10FFFF)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.i64Const(-1)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.i64Const(Int64(unicodeCharNumericData.count / 8))
+        code.localSet(high)
+        // Half-open binary search over the compact static table.
+        code.openBlock()
+        code.openLoop()
+        code.localGet(low)
+        code.localGet(high)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(low)
+        code.localGet(high)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64ShrU)
+        code.localTee(mid)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.i64Const(offset)
+        code.op(WasmOpcode.i64Add)
+        code.localTee(address)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Load(offset: 0)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localSet(scalar)
+        code.localGet(0)
+        code.localGet(scalar)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(address)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Load(offset: 4)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.localGet(scalar)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.localGet(mid)
+        code.localSet(high)
+        code.elseBranch()
+        code.localGet(mid)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(low)
+        code.end()
+        code.br(0)
+        code.end()
+        code.end()
+        code.i64Const(-1)
     }
 
     static func emitCharCaseBody(_ code: inout WasmCode, upper: Bool) {

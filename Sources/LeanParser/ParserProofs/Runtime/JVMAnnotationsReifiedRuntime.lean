@@ -1,6 +1,6 @@
-import ParserProofs.JVMAnnotationsReified
+import BackendProofs.JVMAnnotationsReified
 import Init.Data.SInt.Basic
-import ParserProofs.JVMConstantToReified
+import BackendProofs.JVMConstantToReified
 
 set_option warningAsError true
 
