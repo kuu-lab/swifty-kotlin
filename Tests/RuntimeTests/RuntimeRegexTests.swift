@@ -439,6 +439,42 @@ struct RuntimeRegexTests {
         #expect(runtimeString(resultRaw) == "-a-b-")
     }
 
+    @Test
+    func namedReplacementGroupsPreserveUnmatchedAndAdjacentLiteralDigits() {
+        let cases: [(String, String, String, String?, String?)] = [
+            ("(?<x>a)?b", "b ab", "<${x}>", "<> <a>", "<> ab"),
+            ("(?<x>a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)", "abcdefghijk", "${x}1", "a1", "a1"),
+            ("(?<x>a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)", "abcdefghijk", "${x}0", "a0", "a0"),
+            ("(?<x>[0-9])([A-Z])", "7A 8B", "$2${x}", "A7 B8", "A7 8B"),
+            ("(?<x>.+)", "a$\\7", "[${x}]", "[a$\\7]", "[a$\\7]"),
+            ("(?<x>.*)b", "b", "<${x}>", "<>", "<>"),
+            ("(?<x>a)", "a a", "\\${x}|${x}|\\\\${x}", "${x}|a|\\a ${x}|a|\\a", "${x}|a|\\a a"),
+            ("(?<x>a)", "b", "${missing}", "b", "b"),
+            ("(?<x>a)", "a", "${missing}", nil, nil),
+            ("(?<x>😀)", "😀x😀", "${x}9", "😀9x😀9", "😀9x😀"),
+        ]
+        for (pattern, input, template, expectedAll, expectedFirst) in cases {
+            var thrown = 0
+            let regex = withFlatString(pattern) { data, length, byteCount, hash in
+                kk_regex_create_flat(data, length, byteCount, hash, &thrown)
+            }
+            #expect(thrown == 0, "pattern=\(pattern)")
+            for first in [false, true] {
+                thrown = 0
+                let result = first
+                    ? kk_string_replaceFirst_regex(makeStringRaw(input), regex, makeStringRaw(template), &thrown)
+                    : kk_string_replace_regex(makeStringRaw(input), regex, makeStringRaw(template), &thrown)
+                if let expected = first ? expectedFirst : expectedAll {
+                    #expect(thrown == 0, "template=\(template), first=\(first)")
+                    #expect(runtimeStringUTF16CodeUnits(result) == Array(expected.utf16),
+                            "template=\(template), first=\(first)")
+                } else {
+                    #expect(thrown != 0, "template=\(template), first=\(first)")
+                }
+            }
+        }
+    }
+
     private func makeStringRaw(_ value: String) -> Int {
         value.withCString { cstr in
             cstr.withMemoryRebound(to: UInt8.self, capacity: value.utf8.count) { pointer in

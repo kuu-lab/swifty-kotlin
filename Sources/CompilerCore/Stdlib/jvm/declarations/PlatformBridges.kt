@@ -56,6 +56,7 @@ fun __jvmLowercase(value: String, locale: Any): String = null!!
 fun __jvmStringFormat(format: String, args: Array<out Any?>): String = null!!
 fun __jvmStringFormatLocale(locale: java.util.Locale?, format: String, args: Array<out Any?>): String = null!!
 fun __jvmEqualsIgnoreCase(value: String, other: String?): Boolean = false
+fun __jvmCompareToIgnoreCase(value: String, other: String): Int = 0
 fun __jvmParseByte(value: String, radix: Int): Byte = null!!
 fun __jvmParseShort(value: String, radix: Int): Short = null!!
 fun __jvmParseInt(value: String, radix: Int): Int = null!!
@@ -184,9 +185,6 @@ fun __jvmGenericArrayComponentType(type: Any): Any = null!!
 fun __jvmLoadClass(name: String, initialize: Boolean, loader: Any?): Any = null!!
 fun __jvmClassAnnotation(type: Any, annotationType: Any): Annotation? = null
 fun __jvmAnnotations(element: Any): Array<Annotation> = null!!
-fun __jvmMethodName(method: Any): String = null!!
-fun __jvmMethodReturn(method: Any): Any = null!!
-fun __jvmMethodDefault(method: Any): Any? = null
 fun __jvmMethodInvoke(method: Any, receiver: Any?, arguments: Array<Any?>): Any? = null
 fun __jvmConstructorInvoke(constructor: Any, arguments: Array<Any?>): Any = null!!
 fun __jvmSetAccessible(element: Any, accessible: Boolean): Unit {}

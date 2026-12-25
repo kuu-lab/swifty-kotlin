@@ -7,11 +7,6 @@ public inline fun <T> Sequence<T>.forEach(action: (T) -> Unit): Unit {
     for (element in this) action(element)
 }
 
-public inline fun <T> Sequence<T>.forEachIndexed(action: (index: Int, T) -> Unit): Unit {
-    var index = 0
-    for (item in this) action(checkIndexOverflow(index++), item)
-}
-
 public inline fun <T> Sequence<T>.find(predicate: (T) -> Boolean): T? {
     val iterator = this.iterator()
     while (iterator.hasNext()) {
@@ -240,12 +235,6 @@ public fun <T> Sequence<T>.toMutableList(): MutableList<T> {
     return result
 }
 
-@KsSymbolName("kk_sequence_toCollection")
-public fun <T, C : MutableCollection<in T>> Sequence<T>.toCollection(destination: C): C {
-    for (element in this) destination.add(element)
-    return destination
-}
-
 public fun <T> Sequence<T>.toSet(): Set<T> {
     val result = mutableSetOf<T>()
     for (element in this) result.add(element)
@@ -259,21 +248,12 @@ public fun <T> Sequence<T>.toMutableSet(): MutableSet<T> {
     return result
 }
 
-@KsSymbolName("kk_sequence_toHashSet")
-public fun <T> Sequence<T>.toHashSet(): MutableSet<T> = toMutableSet()
-
 // KUU-1361: `kk_sequence_toSortedSet` now produces a sorted runtime box
 // carrying the java.util.TreeSet identity, so the declared return type can
 // match JVM (`SortedSet`).
 @KsSymbolName("kk_sequence_toSortedSet")
 public fun <T : Comparable<T>> Sequence<T>.toSortedSet(): java.util.SortedSet<T> =
     java.util.TreeSet(toMutableList())
-
-public fun <T> Sequence<T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>(comparator)
-    for (element in this) result.add(element)
-    return result
-}
 
 public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
     val source = this

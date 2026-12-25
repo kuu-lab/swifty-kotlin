@@ -60,19 +60,39 @@ run_with_timeout() {
 }
 
 declare -a CASES=()
-if [[ -f "$TARGET" ]]; then CASES=("$TARGET")
-else while IFS= read -r file; do CASES+=("$file"); done < <(find "$TARGET" -type f -name '*.kt' | LC_ALL=C sort); fi
+if [[ -f "$TARGET" ]]; then
+  CASES=("$TARGET")
+else
+  # Reject partial directory listings; process substitution hides producer
+  # failures even when the discovered prefix contains runnable cases.
+  if ! case_list="$(find "$TARGET" -type f -name '*.kt' | LC_ALL=C sort)"; then
+    echo "Failed to discover .kt cases: $TARGET" >&2
+    exit 1
+  fi
+  if [[ -n "$case_list" ]]; then
+    while IFS= read -r file; do CASES+=("$file"); done <<< "$case_list"
+  fi
+fi
 if [[ ${#CASES[@]} -eq 0 ]]; then echo "No .kt files found: $TARGET" >&2; exit 1; fi
 
 backend_case() {
   local file="$1"
   if [[ "$file" == */compile_fail/*.kt && "$DIFF_BACKEND" != native ]]; then return 1; fi
+  local status=0 marker
   if [[ "$DIFF_BACKEND" == native ]]; then
-    ! grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_SKIP_NATIVE([[:space:]:]|$)' "$file"
+    grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_SKIP_NATIVE([[:space:]:]|$)' "$file" || status=$?
   else
-    local marker
     marker="$(printf '%s' "$DIFF_BACKEND" | tr '[:lower:]' '[:upper:]')"
-    grep -Eq "^[[:space:]]*//[[:space:]]*DIFF_${marker}([[:space:]:]|$)" "$file"
+    grep -Eq "^[[:space:]]*//[[:space:]]*DIFF_${marker}([[:space:]:]|$)" "$file" || status=$?
+  fi
+  if (( status > 1 )); then
+    echo "FAIL $file (could not scan backend case marker)" >&2
+    return 2
+  fi
+  if [[ "$DIFF_BACKEND" == native ]]; then
+    [[ "$status" == 1 ]]
+  else
+    [[ "$status" == 0 ]]
   fi
 }
 
@@ -128,7 +148,10 @@ selected=0
 requires_coroutines=0
 requires_jvm_stdlib=0
 for file in "${CASES[@]}"; do
-  if ! backend_case "$file"; then continue; fi
+  if backend_case "$file"; then :; else
+    [[ $? -eq 1 ]] || exit 1
+    continue
+  fi
   selected=$((selected + 1))
   if [[ "$DIFF_BACKEND" == jvm ]]; then
     validate_jvm_runtime_parity_marker "$file" || exit 1
@@ -269,6 +292,33 @@ report_jvm_compile_failure() {
   sed -n '1,80p' "$stderr"
 }
 
+# Shared mechanics for strict JVM parity legs. Callers still own their
+# producer order, arguments, stderr policy, comparison timing and labels.
+jvm_compile_leg() {
+  local file="$1" stage="$2" log_prefix="$3"; shift 3
+  if run_with_timeout "$COMPILE_TIMEOUT" "$@" >"$log_prefix.out" 2>"$log_prefix.err"; then return 0; fi
+  echo "FAIL $file ($stage)"
+  sed -n '1,80p' "$log_prefix.err"
+  return 1
+}
+
+jvm_no_stderr() { [[ ! -s "$1" ]]; }
+
+jvm_run_leg() {
+  local file="$1" label="$2" log_prefix="$3" stderr_ok="$4"; shift 4
+  if run_with_timeout "$RUN_TIMEOUT" "$@" >"$log_prefix.stdout" 2>"$log_prefix.err" && "$stderr_ok" "$log_prefix.err"; then return 0; fi
+  echo "FAIL $file ($label nonzero exit or unexpected stderr)"
+  sed -n '1,80p' "$log_prefix.err"
+  return 1
+}
+
+jvm_same_stdout() {
+  if cmp -s "$3" "$4"; then return 0; fi
+  echo "FAIL $1 ($2)"
+  diff -u "$3" "$4" || true
+  return 1
+}
+
 # The Swift runM11 contract: both producers run against official Kotlin jars;
 # only explicitly opted-in candidates compile with that classpath.
 run_jvm_official_runtime_parity() {
@@ -297,37 +347,25 @@ run_jvm_official_runtime_parity() {
   if [[ "$mode" == jar ]]; then candidate="$candidate.jar"; fi
   reference="$dir/reference.jar"
   cp "$file" "$dir/hello.kt" || return 1
-  if run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "${reference_flags[@]}" "$dir/hello.kt" -cp "$official" -d "$reference" \
-      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
-    :
-  else
+  run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "${reference_flags[@]}" "$dir/hello.kt" -cp "$official" -d "$reference" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || {
     report_jvm_compile_failure "$file" "official producer compilation" "$?" "$dir/reference-compile.err"
     return 1
-  fi
-  if run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" -m JVMTest -jvm-target 1.8 \
+  }
+  run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" -m JVMTest -jvm-target 1.8 \
       "${CANDIDATE_FLAGS[@]}" "${candidate_classpath[@]}" "$dir/hello.kt" -o "$candidate" \
-      >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
-    :
-  else
+      >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || {
     report_jvm_compile_failure "$file" "kswiftc official-runtime parity compilation" "$?" "$dir/candidate-compile.err"
     return 1
-  fi
+  }
   for artifact in "$reference" "$candidate"; do
     tag="$(basename "$artifact")"
     runtime_cp="$artifact:$official"
     if [[ "$profile" == standalone-class && "$artifact" == "$candidate" ]]; then runtime_cp="$artifact"; fi
-    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 -cp "$runtime_cp" HelloKt \
-        >"$dir/$tag.stdout" 2>"$dir/$tag.err" || ! only_jvm_launcher_notes "$dir/$tag.err"; then
-      echo "FAIL $file ($tag nonzero exit or unexpected stderr)"
-      sed -n '1,80p' "$dir/$tag.err"
-      return 1
-    fi
+    jvm_run_leg "$file" "$tag" "$dir/$tag" only_jvm_launcher_notes \
+        "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 -cp "$runtime_cp" HelloKt || return 1
   done
-  if ! cmp -s "$dir/reference.jar.stdout" "$dir/$(basename "$candidate").stdout"; then
-    echo "FAIL $file (official-runtime parity stdout differs)"
-    diff -u "$dir/reference.jar.stdout" "$dir/$(basename "$candidate").stdout" || true
-    return 1
-  fi
+  jvm_same_stdout "$file" "official-runtime parity stdout differs" "$dir/reference.jar.stdout" "$dir/$(basename "$candidate").stdout" || return 1
   echo "PASS $file (JVM official-runtime parity, $profile)"
 }
 
@@ -349,18 +387,11 @@ run_jvm_embedded_reference_parity() (
   cp "$file" "$dir/hello.kt" || return 1
   cd "$dir" || return 1
   dir="$(pwd -P)" || return 1
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$compiler" --emit class -m JVMTest -jvm-target 1.8 \
-      "$dir/hello.kt" -o "$dir/classes" >candidate-compile.out 2>candidate-compile.err; then
-    echo "FAIL $file (kswiftc embedded-reference parity compilation)"
-    sed -n '1,80p' candidate-compile.err
-    return 1
-  fi
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$stock" hello.kt -include-runtime -d reference.jar \
-      >reference-compile.out 2>reference-compile.err; then
-    echo "FAIL $file (embedded reference producer compilation)"
-    sed -n '1,80p' reference-compile.err
-    return 1
-  fi
+  jvm_compile_leg "$file" "kswiftc embedded-reference parity compilation" "candidate-compile" \
+      "$compiler" --emit class -m JVMTest -jvm-target 1.8 \
+      "$dir/hello.kt" -o "$dir/classes" || return 1
+  jvm_compile_leg "$file" "embedded reference producer compilation" "reference-compile" \
+      "$stock" hello.kt -include-runtime -d reference.jar || return 1
   if ! UNZIP= UNZIPOPT= unzip -qq reference.jar 'kotlin/*.class' -d official-runtime >/dev/null 2>extract.err; then
     echo "FAIL $file (extracting Kotlin classes from embedded reference)"
     sed -n '1,80p' extract.err
@@ -373,18 +404,10 @@ run_jvm_embedded_reference_parity() (
     else
       launch=(-jar "$dir/reference.jar")
     fi
-    if ! run_with_timeout "$RUN_TIMEOUT" "$java" -Xverify:all -Dfile.encoding=UTF-8 "${launch[@]}" \
-        >"$variant.stdout" 2>"$variant.err" || ! only_jvm_launcher_notes "$variant.err"; then
-      echo "FAIL $file ($variant nonzero exit or unexpected stderr)"
-      sed -n '1,80p' "$variant.err"
-      return 1
-    fi
+    jvm_run_leg "$file" "$variant" "$variant" only_jvm_launcher_notes \
+        "$java" -Xverify:all -Dfile.encoding=UTF-8 "${launch[@]}" || return 1
   done
-  if ! cmp -s reference.stdout candidate.stdout; then
-    echo "FAIL $file (embedded-reference parity stdout differs)"
-    diff -u reference.stdout candidate.stdout || true
-    return 1
-  fi
+  jvm_same_stdout "$file" "embedded-reference parity stdout differs" reference.stdout candidate.stdout || return 1
   echo "PASS $file (JVM official-runtime parity, official-class-with-embedded-reference)"
 )
 
@@ -407,34 +430,21 @@ run_jvm_m22_blank_class_dual_runtime() {
     return 1
   fi
   cp "$file" "$dir/main.kt" || return 1
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
-      "$dir/main.kt" -o "$dir/classes" >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
-    echo "FAIL $file (M22 dual-runtime candidate compilation)"
-    sed -n '1,80p' "$dir/candidate-compile.err"
-    return 1
-  fi
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/main.kt" -d "$dir/reference.jar" \
-      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
-    echo "FAIL $file (M22 dual-runtime reference compilation)"
-    sed -n '1,80p' "$dir/reference-compile.err"
-    return 1
-  fi
+  jvm_compile_leg "$file" "M22 dual-runtime candidate compilation" "$dir/candidate-compile" \
+      "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
+      "$dir/main.kt" -o "$dir/classes" || return 1
+  jvm_compile_leg "$file" "M22 dual-runtime reference compilation" "$dir/reference-compile" \
+      "$KOTLINC" "$dir/main.kt" -d "$dir/reference.jar" || return 1
   for tag in reference candidate-own candidate-official; do
     case "$tag" in
       reference) classpath="$dir/reference.jar:$official" ;;
       candidate-own) classpath="$dir/classes:$JVM_STDLIB" ;;
       candidate-official) classpath="$dir/classes:$official" ;;
     esac
-    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 -cp "$classpath" MainKt \
-        >"$dir/$tag.stdout" 2>"$dir/$tag.err" || ! only_jvm_launcher_notes "$dir/$tag.err"; then
-      echo "FAIL $file ($tag nonzero exit or unexpected stderr)"
-      sed -n '1,80p' "$dir/$tag.err"
-      return 1
-    fi
-    if [[ "$tag" != reference ]] && ! cmp -s "$dir/reference.stdout" "$dir/$tag.stdout"; then
-      echo "FAIL $file ($tag stdout differs)"
-      diff -u "$dir/reference.stdout" "$dir/$tag.stdout" || true
-      return 1
+    jvm_run_leg "$file" "$tag" "$dir/$tag" only_jvm_launcher_notes \
+        "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 -cp "$classpath" MainKt || return 1
+    if [[ "$tag" != reference ]]; then
+      jvm_same_stdout "$file" "$tag stdout differs" "$dir/reference.stdout" "$dir/$tag.stdout" || return 1
     fi
   done
   echo "PASS $file (JVM runtime parity, m22-blank-class-dual-runtime)"
@@ -468,37 +478,21 @@ run_jvm_m22_own_runtime() {
   fi
   facade="${package:+$package.}HelloKt"
   cp "$file" "$dir/hello.kt" || return 1
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$dir/consumer.jar" \
-      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
-    echo "FAIL $file (M22 official producer compilation)"
-    sed -n '1,80p' "$dir/reference-compile.err"
-    return 1
-  fi
+  jvm_compile_leg "$file" "M22 official producer compilation" "$dir/reference-compile" \
+      "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$dir/consumer.jar" || return 1
   if [[ "$profile" == m22-own-class ]]; then
-    if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
-        --classpath "$JVM_STDLIB" "$dir/hello.kt" -o "$dir/classes" \
-        >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
-      echo "FAIL $file (M22 candidate class compilation)"
-      sed -n '1,80p' "$dir/candidate-compile.err"
-      return 1
-    fi
+    jvm_compile_leg "$file" "M22 candidate class compilation" "$dir/candidate-compile" \
+        "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
+        --classpath "$JVM_STDLIB" "$dir/hello.kt" -o "$dir/classes" || return 1
   fi
   local artifacts=("$dir/consumer.jar")
   if [[ "$profile" == m22-own-class ]]; then artifacts+=("$dir/classes"); fi
   for artifact in "${artifacts[@]}"; do
     tag="$(basename "$artifact")"
-    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 \
-        -cp "$artifact:$JVM_STDLIB" "$facade" >"$dir/$tag.stdout" 2>"$dir/$tag.err" ||
-        ! only_jvm_launcher_notes "$dir/$tag.err"; then
-      echo "FAIL $file (M22 $tag nonzero exit or unexpected stderr)"
-      sed -n '1,80p' "$dir/$tag.err"
-      return 1
-    fi
-    if ! cmp -s "$expected" "$dir/$tag.stdout"; then
-      echo "FAIL $file (M22 $tag differs from fixed stdout)"
-      diff -u "$expected" "$dir/$tag.stdout" || true
-      return 1
-    fi
+    jvm_run_leg "$file" "M22 $tag" "$dir/$tag" only_jvm_launcher_notes \
+        "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 \
+        -cp "$artifact:$JVM_STDLIB" "$facade" || return 1
+    jvm_same_stdout "$file" "M22 $tag differs from fixed stdout" "$expected" "$dir/$tag.stdout" || return 1
   done
   echo "PASS $file (JVM M22 self-hosted runtime parity, $profile)"
 }
@@ -523,35 +517,19 @@ run_jvm_own_class_with_official_reference() {
     return 1
   fi
   cp "$file" "$dir/hello.kt" || return 1
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" \
-      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
-    echo "FAIL $file (official reference compilation)"
-    sed -n '1,80p' "$dir/reference-compile.err"
-    return 1
-  fi
-  if ! run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit class -m JVMTest -jvm-target 1.8 \
-      --classpath "$own" "$dir/hello.kt" -o "$candidate" \
-      >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
-    echo "FAIL $file (kswiftc self-hosted-runtime compilation)"
-    sed -n '1,80p' "$dir/candidate-compile.err"
-    return 1
-  fi
+  jvm_compile_leg "$file" "official reference compilation" "$dir/reference-compile" \
+      "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" || return 1
+  jvm_compile_leg "$file" "kswiftc self-hosted-runtime compilation" "$dir/candidate-compile" \
+      "$KSWIFTC" --emit class -m JVMTest -jvm-target 1.8 \
+      --classpath "$own" "$dir/hello.kt" -o "$candidate" || return 1
   local pairing runtime artifact
   for pairing in reference candidate; do
     if [[ "$pairing" == reference ]]; then artifact="$reference"; runtime="$official"
     else artifact="$candidate"; runtime="$own"; fi
-    if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$artifact:$runtime" HelloKt \
-        >"$dir/$pairing.stdout" 2>"$dir/$pairing.err" || [[ -s "$dir/$pairing.err" ]]; then
-      echo "FAIL $file ($pairing nonzero exit or unexpected stderr)"
-      sed -n '1,80p' "$dir/$pairing.err"
-      return 1
-    fi
+    jvm_run_leg "$file" "$pairing" "$dir/$pairing" jvm_no_stderr \
+        "$JAVA_BIN" -Xverify:all -cp "$artifact:$runtime" HelloKt || return 1
   done
-  if ! cmp -s "$dir/reference.stdout" "$dir/candidate.stdout"; then
-    echo "FAIL $file ($profile stdout differs)"
-    diff -u "$dir/reference.stdout" "$dir/candidate.stdout" || true
-    return 1
-  fi
+  jvm_same_stdout "$file" "$profile stdout differs" "$dir/reference.stdout" "$dir/candidate.stdout" || return 1
   echo "PASS $file (JVM runtime parity, $profile)"
 }
 
@@ -581,38 +559,26 @@ run_jvm_runtime_parity() {
   # The opt-in suites are single default-package sources with a single main,
   # exactly the source layout of the Swift parity harness.
   cp "$file" "$dir/hello.kt" || return 1
-  if run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" \
-      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
-    :
-  else
+  run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$reference" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || {
     report_jvm_compile_failure "$file" "official producer compilation" "$?" "$dir/reference-compile.err"
     return 1
-  fi
+  }
   for pairing in official own; do
     if [[ "$pairing" == official ]]; then runtime="$official"; else runtime="$JVM_STDLIB"; fi
     candidate="$dir/candidate-$pairing"
     if [[ "$mode" == jar ]]; then candidate="$candidate.jar"; fi
-    if run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" --classpath "$runtime" \
+    run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --emit "$mode" --classpath "$runtime" \
         "${CANDIDATE_FLAGS[@]}" "$dir/hello.kt" -o "$candidate" \
-        >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
-      :
-    else
+        >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || {
       report_jvm_compile_failure "$file" "kswiftc producer, $pairing runtime compilation" "$?" "$dir/candidate-compile.err"
       return 1
-    fi
+    }
     for artifact in "$reference" "$candidate"; do
       tag="$(basename "$artifact")-$pairing"
-      if ! run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -Xverify:all -cp "$artifact:$runtime" HelloKt \
-           >"$dir/$tag.stdout" 2>"$dir/$tag.err" || [[ -s "$dir/$tag.err" ]]; then
-        echo "FAIL $file ($tag nonzero exit or unexpected stderr)"
-        sed -n '1,80p' "$dir/$tag.err"
-        return 1
-      fi
-      if ! cmp -s "$dir/reference.jar-official.stdout" "$dir/$tag.stdout"; then
-        echo "FAIL $file ($tag stdout differs)"
-        diff -u "$dir/reference.jar-official.stdout" "$dir/$tag.stdout" || true
-        return 1
-      fi
+      jvm_run_leg "$file" "$tag" "$dir/$tag" jvm_no_stderr \
+          "$JAVA_BIN" -Xverify:all -cp "$artifact:$runtime" HelloKt || return 1
+      jvm_same_stdout "$file" "$tag stdout differs" "$dir/reference.jar-official.stdout" "$dir/$tag.stdout" || return 1
     done
   done
   echo "PASS $file (JVM runtime parity, $mode)"
@@ -621,7 +587,10 @@ run_jvm_runtime_parity() {
 run_case() {
   local file="$1" index="$2"
   local dir="$TEMP_DIR/$index"
-  mkdir -p "$dir"
+  if ! mkdir -p "$dir"; then
+    echo "FAIL $file (could not create case work directory)"
+    return 1
+  fi
   local ref_compile=0 candidate_compile=0 ref_run=0 candidate_run=0
   local ref_jar="$dir/reference.jar" candidate_out="$dir/candidate"
   local classpath_args=()
@@ -696,13 +665,27 @@ run_case() {
     wait "$ref_pid" || ref_compile=$?
     native_precompiled=1
   else
-    run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
-      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || ref_compile=$?
+    # Capture the compiler status inside the redirected group, not the
+    # status of opening its logs. A redirection error is not a rejection.
+    if {
+      run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" || ref_compile=$?
+    } >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
+      :
+    else
+      echo "FAIL $file (could not open reference compile logs)"
+      return 1
+    fi
   fi
 
   if [[ "$file" == */compile_fail/*.kt ]]; then
-    run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
-      >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
+    if {
+      run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" || candidate_compile=$?
+    } >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
+      :
+    else
+      echo "FAIL $file (could not open candidate compile logs)"
+      return 1
+    fi
     # kotlinc COMPILATION_ERROR and kswiftc's diagnostic failure both use 1.
     # A timeout, missing executable, internal-error exit or signal termination
     # is not evidence that an invalid source was rejected by either compiler.
@@ -759,13 +742,17 @@ run_case() {
 
   local stdout_diff=1
   if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 ]]; then
-    tr -d '\r' <"$dir/reference.stdout" >"$dir/reference.normalized"
-    tr -d '\r' <"$dir/candidate.stdout" >"$dir/candidate.normalized"
+    # run_case is used in a conditional, so errexit cannot protect these
+    # transformations. A failed normalization is not an output comparison.
+    if ! tr -d '\r' <"$dir/reference.stdout" >"$dir/reference.normalized" ||
+       ! tr -d '\r' <"$dir/candidate.stdout" >"$dir/candidate.normalized"; then
+      echo "FAIL $file (could not normalize runtime stdout)"
+      return 1
+    fi
     stdout_diff=0
     diff -u "$dir/reference.normalized" "$dir/candidate.normalized" >"$dir/stdout.diff" || stdout_diff=$?
   fi
-  if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 && $ref_run -eq $expected_exit && $candidate_run -eq $expected_exit ]] \
-    && [[ $stdout_diff -eq 0 ]]; then
+  if [[ $stdout_diff -eq 0 && $ref_run -eq $expected_exit && $candidate_run -eq $expected_exit ]]; then
     if [[ -n "$xfail_reason" ]]; then echo "XPASS $file ($xfail_reason)"; return 1; fi
     echo "PASS $file"; return 0
   fi
@@ -791,7 +778,12 @@ run_case() {
 
 total=0 failed=0 skipped=0 xfailed=0
 for file in "${CASES[@]}"; do
-  if ! backend_case "$file"; then echo "SKIP $file (DIFF_BACKEND=$DIFF_BACKEND)"; skipped=$((skipped + 1)); continue; fi
+  if backend_case "$file"; then :; else
+    [[ $? -eq 1 ]] || exit 1
+    echo "SKIP $file (DIFF_BACKEND=$DIFF_BACKEND)"
+    skipped=$((skipped + 1))
+    continue
+  fi
   total=$((total + 1))
   run_case "$file" "$total" || failed=$((failed + 1))
 done

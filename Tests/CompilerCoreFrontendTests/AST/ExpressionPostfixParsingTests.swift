@@ -93,6 +93,9 @@ struct PostfixExpressionParsingTests {
         #expect(parser.isPostfixSuffixStart(.symbol(.lessThan)))
         #expect(!parser.isPostfixSuffixStart(.symbol(.question)))
         #expect(!parser.isPostfixSuffixStart(.symbol(.semicolon)))
+        #expect(!parser.isPostfixSuffixStart(.symbol(.at)))
+        #expect(!parser.isPostfixSuffixStart(lexed.tokens[0].kind))
+        #expect(!parser.isPostfixSuffixStart(.eof))
     }
 
     private func parseExpression(_ source: String) throws -> (arena: ASTArena, expr: ExprID, diagnosticsCount: Int) {

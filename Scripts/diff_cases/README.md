@@ -11,6 +11,10 @@ print `[case_name]` before their output. `kotlinc` is the reference: the runner
 compares compilation, process exit code, and stdout. Catch expected exceptions
 in Kotlin and print the exception class as part of the case result.
 
+Keep Java Stream cases together in `java_streams.kt`; other Java API
+interop remains in `java_interop.kt`. Do not create separate per-regression
+stream files.
+
 Runtime cases must exit zero on both implementations as well as match stdout.
 For a test whose purpose is to exit deliberately, use `// DIFF_EXPECT_EXIT: N`
 in the first eight lines; both implementations must exit with that exact
@@ -53,6 +57,10 @@ header `// XFAIL: reason` allows only a successful-run stdout mismatch; matching
 output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
+
+`collection_construction.kt` groups Native collection factories, capacity, copy constructors,
+and builder/freeze behavior. Keep transformations and ordinary collection usage in
+`collections.kt` rather than creating per-regression files.
 
 Every strict JVM parity profile requires exactly one nonempty
 `// DIFF_JVM_RUNTIME_PARITY: <mode>` marker in the first eight lines, and

@@ -1,5 +1,5 @@
 import ParserProofs.FrontendLexer
-import ParserProofs.NumericLiteralScan
+import ParserProofs.LiteralScanAndTemplatePlans
 import ParserProofs.Runtime.FrontendLexerRuntime
 import ParserProofs.Runtime.FrontendLiteralsRuntime
 import ParserProofs.Runtime.TypeArgumentsFFI
