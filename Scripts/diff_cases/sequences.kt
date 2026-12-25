@@ -662,6 +662,41 @@ private fun caseSequenceFindShortCircuit() {
 private fun caseSequenceFindLastRuntime() {
     val lastEven = sequenceOf(1, 2, 3, 4, 5).findLast { value -> value % 2 == 0 }
     println(lastEven)
+    val trace = mutableListOf<String>()
+    val source = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            trace.add("iterator")
+            val values = listOf(1, null, 3)
+            var index = 0
+            return object : Iterator<Int?> {
+                override fun hasNext(): Boolean {
+                    trace.add("has:$index")
+                    return index < values.size
+                }
+                override fun next(): Int? {
+                    trace.add("next:$index")
+                    return values[index++]
+                }
+            }
+        }
+    }
+    println(source.find { trace.add("predicate:$it"); it == null })
+    println(trace.joinToString(","))
+    trace.clear()
+    println(source.findLast { trace.add("predicate:$it"); it != 1 })
+    println(trace.joinToString(","))
+    println(sequenceFindNonLocalReturn(source))
+    println(sequenceFindLastNonLocalReturn(source))
+}
+
+private fun sequenceFindNonLocalReturn(source: Sequence<Int?>): Int {
+    source.find { if (it == null) return 42; false }
+    return -1
+}
+
+private fun sequenceFindLastNonLocalReturn(source: Sequence<Int?>): Int {
+    source.findLast { if (it == null) return 43; false }
+    return -1
 }
 
 private fun caseObjectLiteralIteratorMutatesOuterReceiverProperties() {

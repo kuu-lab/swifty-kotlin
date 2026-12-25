@@ -7,24 +7,9 @@ public inline fun <T> Sequence<T>.forEach(action: (T) -> Unit): Unit {
     for (element in this) action(element)
 }
 
-public inline fun <T> Sequence<T>.find(predicate: (T) -> Boolean): T? {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (predicate(element)) return element
-    }
-    return null
-}
+public inline fun <T> Sequence<T>.find(predicate: (T) -> Boolean): T? = this.firstOrNull(predicate)
 
-public inline fun <T> Sequence<T>.findLast(predicate: (T) -> Boolean): T? {
-    var last: T? = null
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (predicate(element)) last = element
-    }
-    return last
-}
+public inline fun <T> Sequence<T>.findLast(predicate: (T) -> Boolean): T? = this.lastOrNull(predicate)
 
 public fun <T> Sequence<T>.first(): T {
     val iterator = iterator()
