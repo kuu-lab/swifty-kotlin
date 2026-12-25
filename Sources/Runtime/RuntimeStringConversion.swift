@@ -222,7 +222,9 @@ private func runtimeDroppingFloatingTypeSuffix(_ source: String) -> String {
     return String(source.dropLast())
 }
 
-private func runtimeParseDouble(_ trimmed: String) -> Double? {
+private func runtimeParseFloating<T: BinaryFloatingPoint & LosslessStringConvertible>(
+    _ trimmed: String, as _: T.Type
+) -> T? {
     switch trimmed {
     case "NaN", "+NaN", "-NaN":
         return .nan
@@ -239,7 +241,7 @@ private func runtimeParseDouble(_ trimmed: String) -> Double? {
     else {
         return nil
     }
-    return Double(runtimeDroppingFloatingTypeSuffix(trimmed))
+    return T(runtimeDroppingFloatingTypeSuffix(trimmed))
 }
 
 @_cdecl("__kk_string_toDouble")
@@ -251,7 +253,7 @@ public func __kk_string_toDouble(_ strRaw: Int, _ outThrown: UnsafeMutablePointe
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
         }
 
-        guard let parsed = runtimeParseDouble(trimmed) else {
+        guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: "For input string: \"\(trimmed)\""
             ))
@@ -279,7 +281,7 @@ public func __kk_string_toDoubleOrNull(_ strRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
 
-    guard let parsed = runtimeParseDouble(trimmed) else {
+    guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
         return runtimeNullSentinelInt
     }
     // Double? slots hold box-or-sentinel: -0.0 bit-equals the sentinel (KUU-854).
@@ -299,26 +301,6 @@ public func __kk_string_toDoubleOrNull_flat(
 #if !arch(arm64) && !arch(x86_64)
 #error("Long conversion assumes 64-bit Int")
 #endif
-
-private func runtimeParseFloat(_ trimmed: String) -> Float? {
-    switch trimmed {
-    case "NaN", "+NaN", "-NaN":
-        return .nan
-    case "Infinity", "+Infinity":
-        return .infinity
-    case "-Infinity":
-        return -.infinity
-    default:
-        break
-    }
-
-    guard runtimeMatchesEntireRegex(trimmed, pattern: runtimeDecimalFloatingLiteralPattern)
-        || runtimeMatchesEntireRegex(trimmed, pattern: runtimeHexFloatingLiteralPattern)
-    else {
-        return nil
-    }
-    return Float(runtimeDroppingFloatingTypeSuffix(trimmed))
-}
 
 public func __kk_string_toLong(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeStringToSignedInteger(strRaw, as: Int64.self, caller: #function, outThrown)
@@ -357,7 +339,7 @@ public func __kk_string_toFloat(_ strRaw: Int, _ outThrown: UnsafeMutablePointer
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
         }
 
-        guard let parsed = runtimeParseFloat(trimmed) else {
+        guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: "For input string: \"\(trimmed)\""
             ))
@@ -374,7 +356,7 @@ public func __kk_string_toFloatOrNull(_ strRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
 
-    guard let parsed = runtimeParseFloat(trimmed) else {
+    guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
         return runtimeNullSentinelInt
     }
     // Float? slots hold box-or-sentinel: -0.0f collides with the sentinel
