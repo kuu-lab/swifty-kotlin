@@ -1,8 +1,14 @@
 #if canImport(Testing)
-@testable import CompilerCore
-@testable import CompilerTestSupport
-import RuntimeABI
 import Testing
+@testable import CompilerTestSupport
+@testable import CompilerCore
+import RuntimeABI
+
+/// Base suite for the `LoweringABIAndPropertyRegressionTests+*` extension
+/// files. The shared `runLowering` fixture it used to hold now lives in
+/// `TestSupport/Pipeline.swift`, where every lowering suite can reach it.
+@Suite
+struct LoweringABIAndPropertyRegressionTests {}
 
 extension LoweringABIAndPropertyRegressionTests {
     @Test
