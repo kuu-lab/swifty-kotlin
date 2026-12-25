@@ -213,10 +213,11 @@ public fun CharSequence.indexOf(char: Char, startIndex: Int = 0, ignoreCase: Boo
 }
 public fun CharSequence.indexOfAny(chars: CharArray, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
     var index = if (startIndex < 0) 0 else startIndex
-    while (index < length) {
+    val end = length - 1
+    while (index <= end) {
         val candidate = this[index]
         for (char in chars) {
-            if (charsEqual(candidate, char, ignoreCase)) return index
+            if (charsEqual(char, candidate, ignoreCase)) return index
         }
         index++
     }
