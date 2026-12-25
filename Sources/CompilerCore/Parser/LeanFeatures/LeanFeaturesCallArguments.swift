@@ -206,8 +206,13 @@ extension LeanParser {
         let shouldRetry: Bool
     }
 
-    /// Runs the fixed-width contextual retry gate through the generated word
-    /// ABI. Boolean outputs are validated before they are exposed to Sema.
+    private static let compoundContextualGateScalarBinding =
+        CompoundContextualGateScalar(resolve: resolveFeatureSymbol)
+    private static let compoundContextualDiagnosticScalarBinding =
+        CompoundContextualDiagnosticScalar(resolve: resolveFeatureSymbol)
+
+    /// Runs the contextual retry gate through the generated scalar ABI.
+    /// Boolean outputs are validated before they are exposed to Sema.
     static func compoundContextualGate(
         isInferableNestedCall: Bool,
         originalIsError: Bool,
@@ -215,13 +220,13 @@ extension LeanParser {
         hasCandidates: Bool,
         originalResolutionClean: Bool
     ) -> CompoundContextualGateDecision? {
-        guard let result = runWordBatch([CompoundContextualGateInput(
+        guard let result = compoundContextualGateScalarBinding?.call(CompoundContextualGateInput(
             isInferableNestedCall: isInferableNestedCall ? 1 : 0,
             originalIsError: originalIsError ? 1 : 0,
             originalContainsNothing: originalContainsNothing ? 1 : 0,
             hasCandidates: hasCandidates ? 1 : 0,
             originalResolutionClean: originalResolutionClean ? 1 : 0
-        )])?.first, result.eligible <= 1, result.shouldRetry <= 1 else {
+        )), result.eligible <= 1, result.shouldRetry <= 1 else {
             return nil
         }
         return CompoundContextualGateDecision(
@@ -248,19 +253,19 @@ extension LeanParser {
         return (true, TypeID(rawValue: rawValue))
     }
 
-    /// Runs the retry-diagnostic restoration rule through the generated word ABI.
+    /// Runs the retry-diagnostic restoration rule through the generated scalar ABI.
     static func compoundContextualDiagnosticRestore(
         retryEmittedError: Bool,
         recoveredIsError: Bool,
         recoveredContainsError: Bool,
         hasRemovedDiagnostics: Bool
     ) -> Bool? {
-        guard let result = runWordBatch([CompoundContextualDiagnosticInput(
+        guard let result = compoundContextualDiagnosticScalarBinding?.call(CompoundContextualDiagnosticInput(
             retryEmittedError: retryEmittedError ? 1 : 0,
             recoveredIsError: recoveredIsError ? 1 : 0,
             recoveredContainsError: recoveredContainsError ? 1 : 0,
             hasRemovedDiagnostics: hasRemovedDiagnostics ? 1 : 0
-        )])?.first, result.restore <= 1 else {
+        )), result.restore <= 1 else {
             return nil
         }
         return result.restore == 1

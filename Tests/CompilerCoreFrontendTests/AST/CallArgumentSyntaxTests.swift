@@ -176,6 +176,38 @@ struct CallArgumentParsingTests {
         #expect(parser.current() == nil)
     }
 
+    @Test(arguments: [
+        "f(1) { 2 }", "f<Int>(1) { 2 }", "f { 2 }", "f<Int> { 2 }",
+        "f(1) done@ { 2 }", "f<Int>(1) done@ { 2 }",
+        "f done@ { 2 }", "f<Int> done@ { 2 }",
+    ])
+    func typedAndUntypedTrailingCallsPreserveShapeAndRange(_ source: String) throws {
+        let lexed = lex(source)
+        let arena = ASTArena()
+        let parser = BuildASTPhase.ExpressionParser(
+            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
+            astArena: arena, diagnostics: lexed.diagnostics
+        )
+        let expression = try #require(parser.parse())
+        #expect(parser.current() == nil)
+        #expect(lexed.diagnostics.diagnostics.isEmpty)
+        guard case let .call(callee, typeArgs, args, range) = arena.expr(expression),
+              case let .nameRef(name, _) = arena.expr(callee),
+              let trailing = args.last,
+              case let .lambdaLiteral(_, _, label?, _) = arena.expr(trailing.expr)
+        else {
+            Issue.record("Expected a direct call with a trailing lambda")
+            return
+        }
+        #expect(name == lexed.interner.intern("f"))
+        #expect(typeArgs.count == (source.contains("<Int>") ? 1 : 0))
+        #expect(args.count == (source.contains("(1)") ? 2 : 1))
+        #expect(trailing.isTrailingLambda)
+        #expect(label == lexed.interner.intern(source.contains("done@") ? "done" : "f"))
+        #expect(range.start.offset == 0)
+        #expect(range.end.offset == source.utf8.count)
+    }
+
     @Test
     func frontendAcceptsNamedArgumentsWithImmediatelyInvokedLambdas() throws {
         let source = """

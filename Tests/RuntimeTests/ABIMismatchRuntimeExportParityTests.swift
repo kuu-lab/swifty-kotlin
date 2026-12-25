@@ -76,6 +76,30 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testNullableDefaultRangeSelectionHasNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in [
+            "__kk_range_firstOrNull", "__kk_range_lastOrNull",
+            "__kk_range_randomOrNull", "__kk_long_range_randomOrNull", "__kk_char_range_randomOrNull",
+            "__kk_uint_range_randomOrNull", "__kk_ulong_range_randomOrNull",
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        for name in ["__kk_range_firstOrNull_predicate", "__kk_range_lastOrNull_predicate", "__kk_range_random"] {
+            let checked = try #require(RuntimeABISpec.byName[name])
+            #expect(checked.isThrowing)
+            let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+        }
+    }
+
+    @Test
     func testRangeConstructorsHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["__kk_char_rangeTo", "__kk_uint_rangeTo", "__kk_ulong_rangeTo"] {
@@ -490,6 +514,25 @@ struct ABIMismatchRuntimeExportParityTests {
         }
         let advance = try RuntimeABISpec.testSchedulerAdvanceTimeBySpec.requireRegistration()
         #expect(advance.parameters.map(\.type) == [.intptr, .intptr])
+    }
+
+    @Test
+    func testKConstructorRegistrationIsNonthrowingButInvocationRetainsThrownChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        let registration = try #require(RuntimeABISpec.byName["__kk_kconstructor_create"])
+        let export = try #require(exports[registration.name])
+        #expect(!registration.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(registration.name))
+        #expect(registration.parameterTypeStrings == export.parameterTypes)
+        #expect(registration.returnTypeString == export.returnType)
+
+        for name in ["__kk_kcallable_call", "__kk_kcallable_call_by"] {
+            let invocation = try #require(RuntimeABISpec.byName[name])
+            #expect(invocation.isThrowing)
+            let hasThrownResult = invocation.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        }
     }
 
     @Test

@@ -32,6 +32,39 @@ struct CollectionIndexedHOFResolutionTests {
         fun probe(items: List<Int>) = items.filterIndexed { index, value -> index + value }
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
     }
+
+    @Test(arguments: [
+        "fun invalid(xs: List<Int>, f: (Int,Int)->String) = xs.zipWithNext<String,String>(f)",
+        "fun invalid(xs: Sequence<Int>, f: (Int,Int)->String) = xs.zipWithNext<Int,Int>(f)",
+    ])
+    func rejectsInapplicableExplicitZipTransformTypes(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func explicitZipTransformFunctionValuesBindSourceDeclarations() throws {
+        let ctx = try semaContext(from: """
+            fun eager(xs: List<Int>, f: (Int,Int)->String): List<String> =
+                xs.zipWithNext<Int,String>(f)
+            fun lazy(xs: Sequence<Int>, f: (Int,Int)->String): Sequence<String> =
+                xs.zipWithNext<Int,String>(f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == "zipWithNext"
+        }
+        var names: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.stringType])
+            #expect(binding.parameterMapping == [0: 0])
+            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(names.sorted() == ["kotlin.collections.zipWithNext", "kotlin.sequences.zipWithNext"])
+    }
 }
 
 @Suite
