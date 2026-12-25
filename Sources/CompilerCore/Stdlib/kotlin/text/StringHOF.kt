@@ -562,7 +562,19 @@ public inline fun <S : CharSequence> S.onEach(action: (Char) -> Unit): S {
     return this
 }
 
-public fun CharSequence.partition(predicate: (Char) -> Boolean): Pair<String, String> {
+public inline fun CharSequence.partition(predicate: (Char) -> Boolean): Pair<CharSequence, CharSequence> {
+    val matched = StringBuilder()
+    val unmatched = StringBuilder()
+    var i = 0
+    while (i < this.length) {
+        val c = this[i]
+        if (predicate(c)) matched.append(c) else unmatched.append(c)
+        i++
+    }
+    return Pair(matched, unmatched)
+}
+
+public inline fun String.partition(predicate: (Char) -> Boolean): Pair<String, String> {
     val matched = StringBuilder()
     val unmatched = StringBuilder()
     var i = 0
