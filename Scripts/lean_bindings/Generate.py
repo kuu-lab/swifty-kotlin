@@ -55,7 +55,51 @@ LEGACY_WORD_PLAN_EXPORTS = {
 }
 
 
+def mask_swift_comments(source):
+    """Remove comments from enum discovery without treating string text as comments."""
+    token = re.compile(r'//|/\*|(?P<hashes>\#*)(?P<quote>"""|")')
+    block = re.compile(r'/\*|\*/')
+    parts = []
+    pos = 0
+    while match := token.search(source, pos):
+        parts.append(source[pos:match.start()])
+        end = match.end()
+        if match[0] == "//":
+            newline = source.find("\n", end)
+            end = len(source) if newline < 0 else newline
+        elif match[0] == "/*":
+            depth = 1
+            while depth:
+                marker = block.search(source, end)
+                if marker is None:
+                    raise ValueError("unterminated Swift block comment")
+                end = marker.end()
+                depth += 1 if marker[0] == "/*" else -1
+        else:
+            hashes = match["hashes"]
+            terminator = match["quote"] + hashes
+            escape = "\\" + hashes
+            # Skip escaped characters before deciding whether a quote closes
+            # the string (also for raw strings and multiline literals).
+            while end < len(source):
+                if source.startswith(escape, end):
+                    end += len(escape) + 1
+                elif source.startswith(terminator, end):
+                    end += len(terminator)
+                    break
+                else:
+                    end += 1
+            parts.append(source[match.start():end])
+            pos = end
+            continue
+        parts.append("".join("\n" if char == "\n" else " " for char in source[match.start():end]))
+        pos = end
+    parts.append(source[pos:])
+    return "".join(parts)
+
+
 def parse_swift_enum_cases(source, name, max_value=255):
+    source = mask_swift_comments(source)
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:
         raise ValueError(f"missing Swift enum {name}")
@@ -76,7 +120,7 @@ def parse_swift_enum_cases(source, name, max_value=255):
     case_lines = []
     depth = 0
     for line in body.splitlines():
-        code = line.split("//", 1)[0]
+        code = line
         if depth == 0 and re.match(r"\s*case\b", code):
             case_lines.append(code)
         for character in code:
@@ -105,6 +149,7 @@ def parse_swift_enum_cases(source, name, max_value=255):
 
 
 def parse_swift_enum_case_names(source, name):
+    source = mask_swift_comments(source)
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:
         raise ValueError(f"missing Swift enum {name}")
@@ -125,7 +170,7 @@ def parse_swift_enum_case_names(source, name):
     case_lines = []
     depth = 0
     for line in body.splitlines():
-        code = line.split("//", 1)[0]
+        code = line
         if depth == 0 and re.match(r"\s*case\b", code):
             case_lines.append(code.strip()[len("case"):])
         for character in code:
