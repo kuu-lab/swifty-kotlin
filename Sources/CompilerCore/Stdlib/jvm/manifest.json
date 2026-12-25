@@ -32,6 +32,7 @@
     "kotlin/collections/ArrayRunningFolds.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/collections/ArrayPredicateQuantifiers.kt",
+    "kotlin/text/CharSequenceForEach.kt",
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
     "kotlin/collections/ArrayFloatingRequiredExtrema.kt",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
@@ -1713,6 +1714,14 @@
       "virtualPath": "<kswiftk-jvm>/text-visiting.kt",
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/text/CharSequenceForEach.kt",
+      "virtualPath": "<kswiftk-jvm>/charsequence-foreach.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
