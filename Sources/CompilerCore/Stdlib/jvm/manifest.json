@@ -18,6 +18,7 @@
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/sequences/SequenceFilterDestinations.kt",
     "kotlin/Function.kt",
+    "kotlin/sequences/SequenceFlatMapDestinations.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
     "kotlin/collections/ArrayRunningFolds.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
@@ -1054,6 +1055,14 @@
       "path": "kotlin/sequences/SequenceSelectorExtrema.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-selector-extrema-inline.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceFlatMapDestinations.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-flat-map-destinations-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {

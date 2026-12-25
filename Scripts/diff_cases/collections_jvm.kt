@@ -2975,6 +2975,55 @@ private fun caseJvmArrayComponents() {
 
 // JVM's shared operator facade is tested here without changing the existing
 // Native lane's coverage. Native live Array/Iterable subtraction is separate.
+private fun <T> tracedSequenceFlatDestination(values: Array<T>, label: String, trace: MutableList<String>): Sequence<T> =
+    Sequence {
+        trace.add("$label:iterator")
+        object : Iterator<T> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("$label:has:$index")
+                return index < values.size
+            }
+            override fun next(): T {
+                trace.add("$label:pull:$index")
+                return values[index++]
+            }
+        }
+    }
+
+private fun caseSequenceFlatMapSequenceDestination() {
+    for (source in listOf(emptyArray<String?>(), arrayOf("a", "empty", "b"), arrayOf("a", "stop", "never"), arrayOf(null, "a"))) {
+        val trace = mutableListOf<String>()
+        val destination = mutableListOf<Any?>("prefix")
+        try {
+            val transform: (String?) -> Sequence<String?> = {
+                trace.add("transform:$it")
+                if (it == "stop") throw IllegalStateException("transform:stop")
+                tracedSequenceFlatDestination(if (it == "empty") emptyArray() else arrayOf(it, it), "$it", trace)
+            }
+            val result = tracedSequenceFlatDestination(source, "outer", trace).flatMapTo(destination, transform)
+            println("${result === destination}:$result:$trace")
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$destination:$trace")
+        }
+    }
+    val trace = mutableListOf<String>()
+    val set = linkedSetOf<Any>()
+    val transform: (String) -> Sequence<String> = { tracedSequenceFlatDestination(arrayOf(it, it), "inner", trace) }
+    val result = tracedSequenceFlatDestination(arrayOf("a", "b", "a"), "outer", trace).flatMapTo(set, transform)
+    println("${result === set}:$result:$trace")
+    val escape = mutableListOf<Any>()
+    println("${escapeSequenceFlatDestination(escape)}:$escape")
+}
+
+private fun escapeSequenceFlatDestination(destination: MutableList<Any>): String {
+    sequenceOf("a", "stop", "never").flatMapTo(destination) {
+        if (it == "stop") return it
+        sequenceOf(it, it)
+    }
+    return "miss"
+}
+
 private fun caseJvmSequenceMinusOperators() {
     val source = sequenceOf<String?>("b", "a", null, "b", "c", null)
     val nullable: String? = null
@@ -3797,6 +3846,8 @@ fun main() {
     caseIterableSetAlgebra()
     println("[array_set_algebra]")
     caseArraySetAlgebra()
+    println("[sequence_flat_map_sequence_destination]")
+    caseSequenceFlatMapSequenceDestination()
     println("[sequence_minus_operators]")
     caseJvmSequenceMinusOperators()
     println("[sequence_minus_laziness]")
