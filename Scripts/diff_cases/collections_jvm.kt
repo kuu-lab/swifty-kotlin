@@ -1706,6 +1706,54 @@ private fun takeLastWhileNonLocal(values: List<Int>): Int {
     return -1
 }
 private fun safeTakeLastWhile(values: List<Int>?): List<Int>? = values?.takeLastWhile(predicate = { it <= 2 })
+private open class ObjectArrayExtremaBase(val score: Int) : Comparable<ObjectArrayExtremaBase> {
+    override fun compareTo(other: ObjectArrayExtremaBase): Int = score.compareTo(other.score)
+}
+private class ObjectArrayExtremaKey(score: Int) : ObjectArrayExtremaBase(score)
+
+private inline fun chooseObjectArrayExtrema(maximum: Boolean, values: Array<out String?>, selector: (String?) -> ObjectArrayExtremaKey): String? =
+    if (maximum) values.maxByOrNull<String?, ObjectArrayExtremaKey>(selector = selector)
+    else values.minByOrNull<String?, ObjectArrayExtremaKey>(selector = selector)
+
+private fun escapeObjectArrayMinBy(values: Array<Int>): Int {
+    values.minByOrNull { x -> if (x > 0) return x; x }
+    return -1
+}
+private fun escapeObjectArrayMaxBy(values: Array<Int>): Int {
+    values.maxByOrNull { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun caseObjectArraySelectorExtrema() {
+    for (maximum in listOf(false, true)) {
+        for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", "bb", "cc", "d"), arrayOf<String?>(null, "bb", "a"))) {
+            val trace = mutableListOf<String?>()
+            val result = chooseObjectArrayExtrema(maximum, values) { x -> trace.add(x); ObjectArrayExtremaKey(x?.length ?: 0) }
+            println("$result:$trace")
+        }
+        val values = arrayOf<String?>("a", "bb", "c")
+        val trace = mutableListOf<String?>()
+        val result = chooseObjectArrayExtrema(maximum, values) { x ->
+            trace.add(x)
+            if (x == "a") values[1] = "changed"
+            ObjectArrayExtremaKey(x?.length ?: 0)
+        }
+        println("$result:$trace:${values.toList()}")
+        trace.clear()
+        try {
+            chooseObjectArrayExtrema(maximum, values) { x ->
+                trace.add(x)
+                if (x == "changed") throw IllegalStateException("stop")
+                ObjectArrayExtremaKey(x?.length ?: 0)
+            }
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$trace")
+        }
+    }
+    val values = arrayOf(-1, 4, 8)
+    println("${escapeObjectArrayMinBy(values)}:${escapeObjectArrayMaxBy(values)}")
+}
+
 private fun case_list_take_last_while() {
     val src = mutableListOf(7, 3, 2, 1)
     val seen = mutableListOf<Int>()
@@ -4730,6 +4778,8 @@ fun main() {
     case_list_take_drop_last()
     println("[list_take_last_while]")
     case_list_take_last_while()
+    println("[object_array_selector_extrema]")
+    caseObjectArraySelectorExtrema()
     println("[sequence_indexed_reductions]")
     caseSequenceIndexedReductions()
     println("[map_membership]")
