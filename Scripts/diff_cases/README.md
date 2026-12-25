@@ -259,6 +259,11 @@ inputs into executable suites.
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
 
+- `bound_int_range_class_literal.kt` and `bound_range_class_identity.kt` retain
+  the original isolated executables. The minimal file has no explicit classifier
+  literal, and the identity matrix performs its initial erased lookup before
+  an explicit IntRange class literal. Combining either with other reflection
+  cases changes classifier metadata and first-lookup process state.
 - `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
   adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
   would change the candidate scope for other ordinary bulk-operation cases.

@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import kotlin.reflect.KClass
 
 fun name(value: Any): String? = value::class.simpleName
