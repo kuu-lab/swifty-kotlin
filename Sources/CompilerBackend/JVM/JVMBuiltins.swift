@@ -133,11 +133,15 @@ enum JVMBuiltins {
         root.declaration("kotlin/Any", flags: 22, functions: [root.function("equals", boolean, [("other", root.type("kotlin/Any", nullable: true))], flags: 278), root.function("hashCode", int, flags: 22), root.function("toString", root.type("kotlin/String"), flags: 22)], constructor: [])
         root.declaration("kotlin/Nothing", supertypes: [any])
         root.declaration("kotlin/Annotation", flags: 102, supertypes: [any])
+        // JVM Cloneable is a marker mapped to java.lang.Cloneable, with the
+        // protected open Object.clone member exposed by Kotlin built-ins.
+        root.declaration("kotlin/Cloneable", flags: 102, supertypes: [any],
+                         functions: [root.function("clone", any, flags: 20)])
         root.declaration("kotlin/Throwable", flags: 22, supertypes: [any], properties: [root.property("message", root.type("kotlin/String", nullable: true)), root.property("cause", root.type("kotlin/Throwable", nullable: true))])
         root.declaration("kotlin/Unit", flags: 326, supertypes: [any])
         root.declaration("kotlin/Comparable", flags: 102, parameters: [("T", 0)], supertypes: [any], functions: [root.function("compareTo", int, [("other", root.parameterType(0))], flags: 294)])
         let conversions = ["Byte", "Short", "Int", "Long", "Float", "Double"]
-        root.declaration("kotlin/Number", flags: 38, supertypes: [any], functions: conversions.map { root.function("to" + $0, root.type("kotlin/" + $0)) })
+        root.declaration("kotlin/Number", flags: 38, supertypes: [any], functions: conversions.map { root.function("to" + $0, root.type("kotlin/" + $0)) }, constructor: [])
         for name in ["Byte", "Short", "Int", "Long", "Float", "Double", "Char", "Boolean"] {
             let own = root.type("kotlin/" + name)
             var functions: [Data] = []
@@ -151,6 +155,11 @@ enum JVMBuiltins {
                         functions.append(root.function("compareTo", int, [("other", root.type("kotlin/" + other))], flags: 262))
                     }
                     for operation in ["unaryPlus", "unaryMinus"] { functions.append(root.function(operation, ["Byte", "Short"].contains(name) ? int : own, flags: 262)) }
+                } else if name == "Char" {
+                    functions.append(root.function("compareTo", int, [("other", own)], flags: 262))
+                    functions.append(root.function("plus", own, [("other", int)], flags: 262))
+                    functions.append(root.function("minus", int, [("other", own)], flags: 262))
+                    functions.append(root.function("minus", own, [("other", int)], flags: 262))
                 }
                 for operation in ["inc", "dec"] { functions.append(root.function(operation, own, flags: 262)) }
             }
@@ -185,6 +194,11 @@ enum JVMBuiltins {
                 functions.append(root.function("inv", own, flags: 6))
             }
             if conversions.contains(name) { functions += conversions.map { root.function("to" + $0, root.type("kotlin/" + $0), flags: 6) } }
+            // Int.toChar and Char.toChar are non-deprecated primitive members.
+            // Other numeric toChar overloads are error-deprecated in Kotlin 2.3+.
+            if name == "Int" || name == "Char" {
+                functions.append(root.function("toChar", root.type("kotlin/Char"), flags: 6))
+            }
             let parents = conversions.contains(name) ? [root.type("kotlin/Number"), root.type("kotlin/Comparable", [own])] : [any, root.type("kotlin/Comparable", [own])]
             let companionName = try companion(name)
             root.declaration("kotlin/" + name, supertypes: parents, functions: functions,
@@ -197,7 +211,7 @@ enum JVMBuiltins {
         root.declaration("kotlin/CharSequence", flags: 102, supertypes: [any], functions: [root.function("get", root.type("kotlin/Char"), [("index", int)], flags: 294)], properties: [root.property("length", int)])
         let stringCompanion = try companion("String")
         root.declaration("kotlin/String", supertypes: [root.type("kotlin/CharSequence"), root.type("kotlin/Comparable", [root.type("kotlin/String")])], functions: [root.function("plus", root.type("kotlin/String"), [("other", root.type("kotlin/Any", nullable: true))], flags: 262)],
-                         nestedClasses: stringCompanion.map { [$0] } ?? [], companion: stringCompanion)
+                         constructor: [], nestedClasses: stringCompanion.map { [$0] } ?? [], companion: stringCompanion)
         root.declaration("kotlin/Array", parameters: [("T", 2)], supertypes: [any], functions: [root.function("get", root.parameterType(0), [("index", int)], flags: 294), root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", root.parameterType(0))], flags: 294)], properties: [root.property("size", int)])
 
         let c = Fragment("kotlin/collections")
@@ -229,7 +243,7 @@ enum JVMBuiltins {
                       ])
         c.declaration("kotlin/collections/MutableList", flags: 102, parameters: [("E", 2)], supertypes: [t("List", [e]), t("MutableCollection", [e])], functions: [c.function("set", e, [("index", i), ("element", e)], flags: 294), c.function("removeAt", e, [("index", i)])])
         c.declaration("kotlin/collections/MutableSet", flags: 102, parameters: [("E", 2)], supertypes: [t("Set", [e]), t("MutableCollection", [e])])
-        c.declaration("kotlin/collections/MutableMap", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map", [k, v])], functions: [c.function("put", c.parameterType(1, nullable: true), [("key", k), ("value", v)]), c.function("remove", c.parameterType(1, nullable: true), [("key", k)]), c.function("clear", unit)], properties: [c.property("entries", t("MutableSet", [t("MutableMap.MutableEntry", [k, v])]))], nestedClasses: ["MutableEntry"])
+        c.declaration("kotlin/collections/MutableMap", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map", [k, v])], functions: [c.function("put", c.parameterType(1, nullable: true), [("key", k), ("value", v)]), c.function("remove", c.parameterType(1, nullable: true), [("key", k)]), c.function("clear", unit)], properties: [c.property("keys", t("MutableSet", [k])), c.property("values", t("MutableCollection", [v])), c.property("entries", t("MutableSet", [t("MutableMap.MutableEntry", [k, v])]))], nestedClasses: ["MutableEntry"])
         c.declaration("kotlin/collections/MutableMap.MutableEntry", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map.Entry", [k, v])], functions: [c.function("setValue", v, [("newValue", v)])])
         return [("kotlin/kotlin.kotlin_builtins", root.emit()), ("kotlin/collections/collections.kotlin_builtins", c.emit())]
     }

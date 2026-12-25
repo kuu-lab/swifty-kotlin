@@ -25,7 +25,7 @@ TOKEN = re.compile(
     r"""(?P<char>'(?:[^'\\
 ]|\\.)')|"""
     r'--|/-|(?P<raw>r(?P<hashes>#*)")|(?P<string>")|(?P<flag>[+-][a-zA-Z][\w]*)(?![!?])'
-    r'|(?P<word>[\w\'!?]+)|(?P<symbol>:=|[^\s])'
+    r'|(?P<word>[\w\u2100-\u214f\'!?]+)|(?P<symbol>:=|[^\s])'
 )
 QUOTED = re.compile(r'(?:[^"\\]|\\[\s\S])*"')
 BLOCK_DELIMITER = re.compile(r"/-|-/")
