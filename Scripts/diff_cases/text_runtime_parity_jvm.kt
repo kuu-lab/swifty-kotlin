@@ -606,6 +606,39 @@ fun chooseMulti(value: String): String {
     val result = when (value) { "a", "${return "early"}" -> "chosen"; else -> "bad" }
     return "multi:$result"
 }
+private class MappingSource(val buffer: StringBuilder) : CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return buffer.length }
+    override fun get(index: Int): Char { reads++; return buffer[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = buffer.subSequence(startIndex, endIndex)
+}
+private fun mapDestinationEscape(source: CharSequence, destination: MutableList<String>): Int {
+    source.mapIndexedNotNullTo(destination) { index, char ->
+        if (index == 1) return 42
+        char.toString()
+    }
+    return -1
+}
+private fun caseCharSequenceMappingDestinations() {
+    val text: CharSequence = "abc"
+    val destination = mutableListOf<Any?>("initial")
+    val same: MutableList<Any?> = text.mapTo(destination) { if (it == 'b') null else it.toString() }
+    println(same === destination); println(destination)
+    println(text.mapIndexedTo(destination) { index, char -> "$index:$char" } === destination); println(destination)
+    println(text.mapNotNullTo(destination) { if (it == 'b') null else it.code } === destination); println(destination)
+    println(text.mapIndexedNotNullTo(destination) { index, char -> if (index == 1) null else "$index:$char" } === destination); println(destination)
+    val empty: CharSequence = ""; println(empty.mapTo(destination) { error("empty") } === destination)
+    val a = MappingSource(StringBuilder("ab")); println(a.mapTo(mutableListOf<String>()) { if (it == 'b') a.buffer.append('z'); it.toString() }); println("${a.lengths}:${a.reads}")
+    val b = MappingSource(StringBuilder("ab")); println(b.mapIndexedTo(mutableListOf<String>()) { i, ch -> if (i == 1) b.buffer.append('z'); "$i:$ch" }); println("${b.lengths}:${b.reads}")
+    val c = MappingSource(StringBuilder("ab")); println(c.mapNotNullTo(mutableListOf<String>()) { if (it == 'b') c.buffer.append('z'); if (it == 'a') null else it.toString() }); println("${c.lengths}:${c.reads}")
+    val d = MappingSource(StringBuilder("ab")); println(d.mapIndexedNotNullTo(mutableListOf<String>()) { i, ch -> if (i == 1) d.buffer.append('z'); if (i == 0) null else "$i:$ch" }); println("${d.lengths}:${d.reads}")
+    val partial = mutableListOf<String>()
+    try { text.mapTo(partial) { if (it == 'b') error("stop"); it.toString() } } catch (e: IllegalStateException) { println(e.message) }
+    println(partial)
+    val escape = mutableListOf<String>(); println(mapDestinationEscape("ab", escape)); println(escape)
+}
+
 private fun caseOwnedM18StringMutationTemplatesCaptureAndEscapes() {
     var text = "x"; text += 1; text += null; text += effect(); println(text)
     val box = Box(); box(box).text += rhs(box); println(box.text)
@@ -905,6 +938,8 @@ fun main() {
     caseOwnedM18StringNumericConversionsAndFailures()
     println("[owned_m18_string_mutation_templates_capture_and_escapes]")
     caseOwnedM18StringMutationTemplatesCaptureAndEscapes()
+    println("[charsequence_mapping_destinations]")
+    caseCharSequenceMappingDestinations()
     println("[owned_m18_templates_preserve_suspension_and_reified_captures]")
     caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures()
 }
