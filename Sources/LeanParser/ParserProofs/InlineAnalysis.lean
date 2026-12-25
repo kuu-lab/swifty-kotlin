@@ -1,7 +1,7 @@
 import ParserProofs.CoroutineGC
 import ParserProofs.TypeAliasToDisplay
-import Std.Data.HashMap
-import Std.Data.HashSet
+import Std.Data.HashMap.Basic
+import Std.Data.HashSet.Basic
 
 /-!
 # Inline accessor start scan (KUU-4793)
