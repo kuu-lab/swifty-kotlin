@@ -110,6 +110,7 @@
     "kotlin/time/InstantParsing.kt",
     "kotlin/collections/IterableSortedNatural.kt",
     "kotlin/collections/ArrayToHashSet.kt",
+    "kotlin/sequences/SequenceToHashSet.kt",
     "kotlin/collections/IterableIndexedTransforms.kt",
     "kotlin/collections/MapEntryExtrema/Maps.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
@@ -2219,6 +2220,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceToHashSet.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-to-hash-set-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "declarations/SequenceElementOperators.kt",

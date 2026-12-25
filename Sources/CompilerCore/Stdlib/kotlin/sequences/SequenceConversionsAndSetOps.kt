@@ -248,9 +248,6 @@ public fun <T> Sequence<T>.toMutableSet(): MutableSet<T> {
     return result
 }
 
-@KsSymbolName("kk_sequence_toHashSet")
-public fun <T> Sequence<T>.toHashSet(): MutableSet<T> = toMutableSet()
-
 // KUU-1361: `kk_sequence_toSortedSet` now produces a sorted runtime box
 // carrying the java.util.TreeSet identity, so the declared return type can
 // match JVM (`SortedSet`).

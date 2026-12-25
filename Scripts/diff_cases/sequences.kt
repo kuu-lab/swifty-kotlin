@@ -2668,6 +2668,32 @@ private fun case_sequence_tocollection() {
     println(setDestination)
 }
 
+private fun caseSequenceSharedHashSet() {
+    val trace = mutableListOf<String>()
+    val data = arrayOf<Int?>(3, 1, null, 3, 2)
+    val source = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            trace.add("iterator")
+            return object : Iterator<Int?> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    trace.add("has:$index")
+                    return index < data.size
+                }
+                override fun next(): Int? {
+                    trace.add("pull:$index")
+                    return data[index++]
+                }
+            }
+        }
+    }
+    val values: HashSet<Int?> = source.toHashSet()
+    println("${values.size}:${values.contains(null)}:${values.containsAll(listOf(1, 2, 3))}:$trace")
+    println("${values.add(7)}:${values.add(3)}:${values.size}:${values.contains(7)}")
+    val empty: HashSet<Int> = emptySequence<Int>().toHashSet()
+    println("${empty.isEmpty()}:${empty.add(8)}:${empty.size}")
+}
+
 private fun case_sequence_tohashset() {
     val hashSet = sequenceOf(3, 1, 2, 1, 3).toHashSet()
     println(hashSet.size)
@@ -3241,6 +3267,8 @@ fun main() {
     case_sequence_tocollection()
     println("[sequence_tohashset]")
     case_sequence_tohashset()
+    println("[sequence_shared_hash_set]")
+    caseSequenceSharedHashSet()
     println("[sequence_tosortedset]")
     case_sequence_tosortedset()
     println("[sequence_withindex]")
