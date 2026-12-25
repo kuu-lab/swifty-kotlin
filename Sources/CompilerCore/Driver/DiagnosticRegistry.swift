@@ -166,6 +166,7 @@ enum DiagnosticRegistry {
         "DEFAULT_VALUE_NOT_ALLOWED_IN_OVERRIDE": ["KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS"],
         "SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0477"],
         "CANNOT_WEAKEN_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0478"],
+        "REPEATED_BOUND": ["KSWIFTK-SEMA-REPEATED-BOUND"],
         "CANNOT_CHANGE_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0479"],
         "TOO_MANY_ARGUMENTS": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY"],
         "ANONYMOUS_FUNCTION_PARAMETER_WITH_DEFAULT_VALUE": ["KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE"],
@@ -939,6 +940,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Type argument does not satisfy upper bound constraint."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-REPEATED-BOUND",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Type parameter already has this bound."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0305",
