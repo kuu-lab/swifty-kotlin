@@ -38,6 +38,24 @@ func nativePlacementUsesSourceOrSyntheticNominal(hasSource: Bool) throws {
     #expect(placement.kind == .interface)
     #expect((placement.declSite != nil) == hasSource)
     #expect(placement.flags.contains(.synthetic) == !hasSource)
+    // Neither package-level name ever had a callable declaration here.
+    // Keep the actual reified allocation member and its binder, not the
+    // orphaned private type parameters emitted by the obsolete bootstrap.
+    let pkg = Array(fqn.dropLast())
+    for name in ["alloc", "place"] {
+        let orphan = pkg + [ctx.interner.intern(name)]
+        #expect(sema.symbols.lookupAll(fqName: orphan).isEmpty)
+        #expect(sema.symbols.lookupAll(fqName: orphan + [ctx.interner.intern("T")]).isEmpty)
+    }
+    let allocFQName = fqn + [ctx.interner.intern("alloc")]
+    let allocation = try #require(sema.symbols.lookup(fqName: allocFQName))
+    let allocationSignature = try #require(sema.symbols.functionSignature(for: allocation))
+    let binder = try #require(sema.symbols.lookup(fqName: allocFQName + [ctx.interner.intern("T")]))
+    #expect(sema.symbols.parentSymbol(for: allocation) == placement.id)
+    #expect(sema.symbols.parentSymbol(for: binder) == allocation)
+    #expect(allocationSignature.typeParameterSymbols == [binder])
+    #expect(allocationSignature.reifiedTypeParameterIndices == [0])
+    #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == allocation })
     let freeable = try #require(sema.symbols.lookup(
         fqName: ["kotlinx", "cinterop", "NativeFreeablePlacement"].map(ctx.interner.intern)
     ))
