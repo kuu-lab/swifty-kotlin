@@ -395,6 +395,14 @@ public final class CodegenPhase: CompilerPhase {
         let mangler = NameMangler()
         let functionLinkNamesBySymbol = functionLinkInfo.functionLinkNamesBySymbol
         var calleeEncodingCache = InlineCalleeEncodingCache(interner: ctx.interner)
+        let isWasm = ctx.options.target.isWasm
+        // Keep default and Wasm writes synchronous. Opt-in Native payload
+        // batches retain canonical serial planning and at most two writers.
+        var payloadWriter: InlineKIRPayloadWriter? = !isWasm
+            && ctx.options.frontendJobs > 1
+            && ctx.options.frontendFlags.contains("inline-kir-parallel-writes")
+            ? InlineKIRPayloadWriter(directory: URL(fileURLWithPath: outputDir))
+            : nil
 
         func writeKirbin(function: KIRFunction, mangled: String) throws {
             let fileName = MetadataEncoder.inlineKIRFileName(for: mangled)
@@ -431,13 +439,16 @@ public final class CodegenPhase: CompilerPhase {
             """
             // emitLibrary recreated this directory and has not published its
             // manifest. Each body need not create and rename a temporary file.
-            try content.write(to: URL(fileURLWithPath: filePath), atomically: false, encoding: .utf8)
+            if payloadWriter != nil {
+                try payloadWriter?.append(name: fileName, content: content)
+            } else {
+                try content.write(to: URL(fileURLWithPath: filePath), atomically: false, encoding: .utf8)
+            }
         }
 
         var initBodyFunctions: [KIRFunction] = []
         var standaloneBodyFunctions: [KIRFunction] = []
         var serializedSymbols: Set<SymbolID> = []
-        let isWasm = ctx.options.target.isWasm
         for decl in module.arena.declarations {
             // Native artifacts only serialize inline functions. Do not resolve
             // a name for every other function in a full stdlib module.
@@ -497,6 +508,8 @@ public final class CodegenPhase: CompilerPhase {
                 }
             }
         }
+
+        try payloadWriter?.finish()
 
         // On wasm the artifact's .o is never linked, so functions that
         // init-family or standalone bodies call (object constructors, direct
