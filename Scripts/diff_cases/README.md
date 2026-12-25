@@ -148,6 +148,11 @@ inputs into executable suites.
   cases that require owned and official class runtimes. It cannot be merged
   into the official-only coroutine domain or suspend-entry launcher without
   changing the producer/runtime or entrypoint contract.
+- `class_delegation_generic_methods.kt` is the exact shared program for the
+  source-stdlib regression and the separate generic delegate library/consumer
+  test. Preserve its independent public Generic, Echo, A and Derived owners
+  and split at main for imported binders, forwarders and negative type checks.
+  Native differential coverage replaces only its cached standalone execution.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
