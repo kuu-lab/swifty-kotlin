@@ -132,7 +132,7 @@ private func runtimeMultiplyMagnitudes(_ lhs: String, _ rhs: String) -> String {
         }
     }
     while result.count > 1, result.last == 0 { result.removeLast() }
-    return String(result.reversed().map { Character(String($0)) })
+    return String(decoding: result.reversed().map { UInt8($0) + 48 }, as: UTF8.self)
 }
 
 private func runtimeDivideMagnitudes(_ dividend: String, _ divisor: String) -> (String, String) {
