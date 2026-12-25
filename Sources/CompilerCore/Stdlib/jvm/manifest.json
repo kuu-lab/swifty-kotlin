@@ -79,6 +79,7 @@
     "kotlin/collections/IterableFilterIndexed.kt",
     "kotlin/io/encoding/HexFormat.kt",
     "kotlin/collections/ArraySingle.kt",
+    "kotlin/sequences/SequenceForEachIndexed.kt",
     "kotlin/random/Random.kt",
     "kotlin/sequences/SequenceFilterIsInstance.kt",
     "kotlin/collections/IterableSortedSelectors.kt",
@@ -2242,6 +2243,14 @@
       "virtualPath": "<kswiftk-jvm>/collection-nullability.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceForEachIndexed.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-for-each-indexed-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceContains.kt",
