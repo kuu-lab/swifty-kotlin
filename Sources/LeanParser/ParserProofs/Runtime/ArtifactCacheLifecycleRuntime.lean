@@ -1,5 +1,11 @@
 import ParserProofs.ArtifactCacheLifecyclePlans
 
+set_option warningAsError true
+
+section
+
+/- Original module: CachePruningPlansRuntime. -/
+
 namespace ParserProofs.Runtime.ArtifactGenerationPruning
 
 structure ScanInput where
@@ -70,3 +76,25 @@ def run (input : ScanInput) : ScanResult :=
       result.mandatory.length.toUInt64, ((result.mandatory ++ result.lru).map Nat.toUInt64).toArray⟩
 
 end ParserProofs.Runtime.ManagedCachePrune
+
+end
+
+section
+
+/- Original module: StdlibSnapshotFingerprint. -/
+
+namespace ParserProofs.Runtime.StdlibSnapshotFingerprint
+
+structure ScanInput where
+  bytes : ByteArray
+
+structure ScanResult where
+  secondLane : UInt64
+
+-- @describe word ParserProofs.Runtime.StdlibSnapshotFingerprint.run
+def run (input : ScanInput) : ScanResult :=
+  ⟨ParserProofs.StdlibSnapshotFingerprint.secondLane input.bytes⟩
+
+end ParserProofs.Runtime.StdlibSnapshotFingerprint
+
+end
