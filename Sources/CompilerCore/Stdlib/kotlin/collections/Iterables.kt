@@ -863,20 +863,15 @@ internal fun <T, A : Appendable> appendJoinToAppendablePlain(
 ): A {
     buffer.append(prefix.toString())
     var count = 0
-    var hasMore = false
     while (iterator.hasNext()) {
         val element = iterator.next()
+        if (count > 0) buffer.append(separator.toString())
         if (limit >= 0 && count >= limit) {
-            hasMore = true
+            buffer.append(truncated.toString())
             break
         }
-        if (count > 0) buffer.append(separator.toString())
         buffer.append(element.toString())
         count++
-    }
-    if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
     }
     buffer.append(postfix.toString())
     return buffer
@@ -894,20 +889,15 @@ internal fun <T, A : Appendable> appendJoinToAppendableTransform(
 ): A {
     buffer.append(prefix.toString())
     var count = 0
-    var hasMore = false
     while (iterator.hasNext()) {
         val element = iterator.next()
+        if (count > 0) buffer.append(separator.toString())
         if (limit >= 0 && count >= limit) {
-            hasMore = true
+            buffer.append(truncated.toString())
             break
         }
-        if (count > 0) buffer.append(separator.toString())
         buffer.append(transform(element).toString())
         count++
-    }
-    if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
     }
     buffer.append(postfix.toString())
     return buffer
