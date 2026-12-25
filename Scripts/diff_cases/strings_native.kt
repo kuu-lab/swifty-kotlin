@@ -3918,7 +3918,77 @@ private fun caseEdgeKotlinTextSplitVarargs() {
     println(source.splitToSequence(*charDelimiters).toList())
 }
 
+// Virtual receiver never allocates its logical Int.MAX_VALUE length.
+private class OverflowWindowText(
+    private val start: Int,
+    override val length: Int,
+    private val budget: IntArray
+) : CharSequence {
+    override fun get(index: Int): Char {
+        if (index < 0 || index >= length) throw IndexOutOfBoundsException("index")
+        return if (start + index == 0) 'a' else 'z'
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        budget[0]++
+        if (budget[0] > 4) throw IllegalStateException("subSequence budget")
+        if (startIndex < 0 || endIndex < startIndex || endIndex > length)
+            throw IndexOutOfBoundsException("invalid slice")
+        return OverflowWindowText(start + startIndex, endIndex - startIndex, budget)
+    }
+    override fun toString(): String {
+        if (length > 8) throw IllegalStateException("unexpected large materialization")
+        val result = StringBuilder()
+        var i = 0
+        while (i < length) { result.append(this[i]); i++ }
+        return result.toString()
+    }
+}
+
+private fun observeOverflowWindow(label: String, body: () -> Any?) {
+    try { println("$label=" + body()) }
+    catch (failure: Exception) { println("$label failed=" + failure.message) }
+}
+private fun caseTextWindowArithmeticBounds() {
+    val text: CharSequence = "abc"
+    observeOverflowWindow("size-max-partial") { text.windowed(Int.MAX_VALUE, 1, true) }
+    observeOverflowWindow("size-max-full") { text.windowed(Int.MAX_VALUE, 1, false) }
+    observeOverflowWindow("size-max-transform") { text.windowed(Int.MAX_VALUE, 1, true) { it.length } }
+    observeOverflowWindow("size-max-sequence") { text.windowedSequence(Int.MAX_VALUE, 1, true).take(4).toList() }
+    observeOverflowWindow("size-max-sequence-transform") { text.windowedSequence(Int.MAX_VALUE, 1, true) { it.length }.take(4).toList() }
+    observeOverflowWindow("size-max-chunk") { text.chunked(Int.MAX_VALUE) }
+    observeOverflowWindow("size-max-chunk-sequence") { text.chunkedSequence(Int.MAX_VALUE).take(2).toList() }
+
+    // The huge logical length is used only with tiny slices or length-only
+    // transforms. Each receiver bounds the number of slices independently.
+    observeOverflowWindow("step-max-eager") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.windowed(1, Int.MAX_VALUE - 1, true).toString() + ":" + budget[0]
+    }
+    observeOverflowWindow("step-max-transform") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.windowed(1, Int.MAX_VALUE - 1, false) { it[0] }.toString() + ":" + budget[0]
+    }
+    observeOverflowWindow("step-max-lazy") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.windowedSequence(1, Int.MAX_VALUE - 1, true).take(3).toList().toString() + ":" + budget[0]
+    }
+    observeOverflowWindow("step-max-lazy-transform") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.windowedSequence(1, Int.MAX_VALUE - 1, false) { it[0] }.take(3).toList().toString() + ":" + budget[0]
+    }
+    observeOverflowWindow("chunk-max-transform") {
+        val budget = intArrayOf(0)
+        val huge: CharSequence = OverflowWindowText(0, Int.MAX_VALUE, budget)
+        huge.chunked(Int.MAX_VALUE - 1) { it.length }.toString() + ":" + budget[0]
+    }
+}
+
 private fun caseEdgeKotlinTextChunkedEdgeCases() {
+    caseTextWindowArithmeticBounds()
     // normal chunked
     println("abcdef".chunked(2))
 
