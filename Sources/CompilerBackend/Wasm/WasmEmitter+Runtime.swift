@@ -531,11 +531,13 @@ enum WasmRuntimeHelpers {
         fixedArityHelpers[name] != nil
             || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
+            || channelResultHelperArities[name] != nil
             || instantAccessorOffsets[name] != nil
             || throwableHelperKind(for: name) != nil
     }
 
     static func isEmittedHelperName(_ name: String, argumentCount: Int) -> Bool {
+        if let arity = channelResultHelperArities[name] { return argumentCount == arity }
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
         return isEmittedHelperName(name)
     }
@@ -1846,6 +1848,14 @@ enum WasmRuntimeHelpers {
             code.elseBranch()
             code.i64Const(L.nullSentinel)
             code.end()
+        case "__kk_channel_result_create":
+            guard argumentCount == 3 else { return nil }
+            extraLocals = 1
+            emitChannelResultCreateBody(&code, ctx: ctx)
+        case _ where channelResultHelperArities[name] != nil:
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 0
+            emitChannelResultQueryBody(&code, ctx: ctx, name: name)
         case "kk_runtime_result_get_or_throw":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
