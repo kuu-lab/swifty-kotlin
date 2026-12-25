@@ -825,6 +825,100 @@ private fun caseKotlinTextWindowedSequenceTransformEdgeCases() {
     println(edgeTextWindowedLengths("abcdef"))
     println("ab".windowedSequence(5, 1, true) { it.length }.toList())
     println(edgeTextWindowedTagged("hello"))
+    class LazyWindowSlice(val text: String, private val events: MutableList<String>, private val failRender: Boolean) : CharSequence {
+        override val length: Int get() = text.length
+        override fun get(index: Int): Char = text[index]
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.subSequence(startIndex, endIndex)
+        override fun toString(): String {
+            events.add("render:$text")
+            if (failRender) error("lazy:render")
+            return text
+        }
+    }
+    class LazyWindowText(var text: String, var failRender: Boolean = false) : CharSequence {
+        val events = mutableListOf<String>()
+        val lengths = mutableListOf<Int>()
+        val slices = mutableListOf<LazyWindowSlice>()
+        var failNextLength = false
+        var failNextSlice = false
+        override val length: Int
+            get() {
+                if (failNextLength) {
+                    failNextLength = false
+                    events.add("length:throw")
+                    error("lazy:length")
+                }
+                val reported = if (lengths.isEmpty()) text.length else lengths.removeAt(0)
+                events.add("length:$reported")
+                return reported
+            }
+        override fun get(index: Int): Char = error("unexpected indexed read")
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+            events.add("slice:$startIndex:$endIndex")
+            if (failNextSlice) { failNextSlice = false; error("lazy:slice") }
+            val slice = LazyWindowSlice(text.substring(startIndex, endIndex), events, failRender)
+            slices.add(slice)
+            return slice
+        }
+    }
+    for ((size, step, partial) in listOf(Triple(2, 1, false), Triple(3, 2, true), Triple(Int.MAX_VALUE, 1, true), Triple(9, 2, false))) {
+        for (replacement in listOf("abc", "abcdef", "")) {
+            val receiver = LazyWindowText("abcd", true)
+            val sequence = receiver.windowedSequence(size, step, partial) { slice ->
+                receiver.events.add("callback:${slice is LazyWindowSlice}:${slice === receiver.slices.last()}")
+                slice.length
+            }
+            receiver.text = replacement
+            val iterator = sequence.iterator()
+            println(iterator.hasNext())
+            println(iterator.hasNext())
+            for (attempt in 0 until 6) {
+                if (!iterator.hasNext()) break
+                try { println(iterator.next()) }
+                catch (_: IndexOutOfBoundsException) { println("lazy:index-error") }
+                catch (error: IllegalStateException) { println(error.message) }
+            }
+            if (iterator.hasNext()) println("lazy:still-has-next")
+            else try { iterator.next() } catch (_: NoSuchElementException) { println("lazy:done") }
+            println(receiver.events)
+        }
+    }
+    val changing = LazyWindowText("abcd")
+    val changingSeq = changing.windowedSequence(3, 2, true) { it.length }
+    changing.lengths.addAll(listOf(2, 1))
+    println(changingSeq.iterator().next())
+    println(changing.events)
+    val callback = LazyWindowText("abcd")
+    var calls = 0
+    val callbackSeq = callback.windowedSequence(2, 1, true) { slice ->
+        callback.events.add("callback:${slice is LazyWindowSlice}")
+        if (calls++ == 0) error("lazy:callback")
+        slice.length
+    }
+    val failed = callbackSeq.iterator()
+    try { failed.next() } catch (error: IllegalStateException) { println(error.message) }
+    println(failed.next())
+    println(callbackSeq.iterator().next())
+    println(callback.events)
+    val rendered = LazyWindowText("abcd", true)
+    val renderedIterator = rendered.windowedSequence(2, 2, true).iterator()
+    try { renderedIterator.next() } catch (error: IllegalStateException) { println(error.message) }
+    rendered.failRender = false
+    println(renderedIterator.next())
+    println(rendered.events)
+    for (failLength in listOf(true, false)) {
+        val receiver = LazyWindowText("abcd")
+        val iterator = receiver.windowedSequence(2, 1, true) { it.length }.iterator()
+        receiver.failNextLength = failLength
+        receiver.failNextSlice = !failLength
+        try { println(iterator.next()) } catch (error: IllegalStateException) { println(error.message) }
+        try { println(iterator.next()) } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    val invalid = LazyWindowText("abcd")
+    try { invalid.windowedSequence(0, 1, true) { error("unexpected callback") } }
+    catch (error: IllegalArgumentException) { println(error.message) }
+    println(invalid.events)
 }
 
 private fun caseStringBuilderAndStringChunkWindowZip() {
