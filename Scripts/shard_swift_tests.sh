@@ -429,10 +429,26 @@ mapfile -t all_type_records < <(
             }
 
             END {
+                # xargs can run multiple awk batches. Emit local weights
+                # even for extension-only batches and mark actual suites.
+                for (name in weights) {
+                    printf "%s\t%d\t%d\n", name, weights[name], (name in candidates)
+                }
                 for (name in candidates) {
-                    # Keep every suite visible to the sharder, including
-                    # suites whose source declaration has no explicit test
-                    # marker in the scanned file.
+                    if (!(name in weights)) {
+                        printf "%s\t0\t1\n", name
+                    }
+                }
+            }
+        ' \
+        | awk -F '\t' '
+            {
+                weights[$1] += $2
+                if ($3 == 1) candidates[$1] = 1
+            }
+            END {
+                # Add the original one-unit floor once per suite, globally.
+                for (name in candidates) {
                     printf "%s\t%d\n", name, weights[name] + 1
                 }
             }
