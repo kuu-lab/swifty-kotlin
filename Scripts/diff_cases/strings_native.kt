@@ -663,6 +663,39 @@ private fun caseKotlinTextWindowedSequenceTransformEdgeCases() {
     println(edgeTextWindowedTagged("hello"))
 }
 
+private fun caseStringBuilderAndStringChunkWindowZip() {
+    val string = "abcde"
+    val chars: CharSequence = StringBuilder("abcde")
+
+    println(string.chunked(2))
+    println(chars.chunked(2))
+    println(string.chunked(2) { it.toString().uppercase() })
+    println(chars.chunked(2) { it.toString().uppercase() })
+
+    println(string.windowed(3, 2, true))
+    println(chars.windowed(3, 2, true))
+    println(string.windowed(3, 2, true) { it.length })
+    println(chars.windowed(3, 2, true) { it.length })
+
+    println(string.chunkedSequence(2).toList())
+    println(chars.chunkedSequence(2).toList())
+    println(string.chunkedSequence(2) { it.toString().uppercase() }.toList())
+    println(chars.chunkedSequence(2) { it.toString().uppercase() }.toList())
+    println(string.windowedSequence(3, 2, false).toList())
+    println(chars.windowedSequence(3, 2, false).toList())
+    println(string.windowedSequence(3, 2, true) { it.length }.toList())
+    println(chars.windowedSequence(3, 2, true) { it.length }.toList())
+
+    println(string.zip("XYZ"))
+    println(chars.zip("XYZ"))
+    println(string.zip("XYZ") { left, right -> "$left$right" })
+    println(chars.zip("XYZ") { left, right -> "$left$right" })
+    println(string.zipWithNext())
+    println(chars.zipWithNext())
+    println(string.zipWithNext { left, right -> "$left$right" })
+    println(chars.zipWithNext { left, right -> "$left$right" })
+}
+
 private fun case_string_chunked_windowed_transform() {
     println("abcdefg".chunked(3) { it.length })
     println("abcde".windowed(3, 2, true) { it.length })
@@ -4519,6 +4552,8 @@ fun main() {
     caseEdgeBase64PaddingAndAlphabets()
     println("[edge_string_builder_capacity_reservation]")
     caseEdgeStringBuilderCapacityReservation()
+    println("[string_builder_and_string_chunk_window_zip]")
+    caseStringBuilderAndStringChunkWindowZip()
     println("[BuildStringPositionalAndNamedCapacity]")
     caseBuildStringPositionalAndNamedCapacity()
     println("[DeprecatedStringAndCharMembers]")
