@@ -11,6 +11,7 @@ COMPILE_TIMEOUT="${DIFF_COMPILE_TIMEOUT:-180}"
 RUN_TIMEOUT="${DIFF_RUN_TIMEOUT:-30}"
 DIFF_ENGINE="${DIFF_ENGINE:-node}"
 DIFF_KSWIFTC_FLAGS="${DIFF_KSWIFTC_FLAGS:-}"
+DIFF_PARALLEL_NATIVE_COMPILE="${DIFF_PARALLEL_NATIVE_COMPILE:-0}"
 KOTLINC_CLASSPATH="${KOTLINC_CLASSPATH:-}"
 REQUESTED_KOTLINC_CLASSPATH="$KOTLINC_CLASSPATH"
 BUILD_DIR="$ROOT_DIR/.build/diff-kotlinc"
@@ -29,7 +30,8 @@ compilers reject them.
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm),
 DIFF_ENGINE (node|wasmtime), DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
 DIFF_WASM_STDLIB, DIFF_KSWIFTC_FLAGS, DIFF_STDLIB_COMPILE_TIMEOUT,
-DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, KOTLINC_CLASSPATH,
+DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, DIFF_PARALLEL_NATIVE_COMPILE (0|1),
+KOTLINC_CLASSPATH,
 KOTLINC_COROUTINES_JAR.
 USAGE
 }
@@ -39,6 +41,7 @@ if [[ $# -ne 1 ]]; then usage >&2; exit 1; fi
 TARGET="$1"
 if [[ ! -f "$TARGET" && ! -d "$TARGET" ]]; then echo "Target does not exist: $TARGET" >&2; exit 1; fi
 case "$DIFF_BACKEND" in native|jvm|wasm) ;; *) echo "Invalid DIFF_BACKEND: $DIFF_BACKEND" >&2; exit 1 ;; esac
+case "$DIFF_PARALLEL_NATIVE_COMPILE" in 0|1) ;; *) echo "Invalid DIFF_PARALLEL_NATIVE_COMPILE: $DIFF_PARALLEL_NATIVE_COMPILE" >&2; exit 1 ;; esac
 
 for tool in "$KSWIFTC" "$KOTLINC" "$JAVA_BIN"; do
   if [[ "$tool" == */* ]]; then
@@ -107,17 +110,30 @@ validate_jvm_runtime_parity_marker() {
   fi
 }
 
-if [[ "$DIFF_BACKEND" == jvm ]]; then
-  for file in "${CASES[@]}"; do
-    if backend_case "$file"; then validate_jvm_runtime_parity_marker "$file" || exit 1; fi
-  done
-fi
-
+# Resolve selected inputs and their prerequisites before any dependency download
+# or stdlib producer. An excluded single-file target needs neither.
+selected=0
 requires_coroutines=0
+requires_jvm_stdlib=0
 for file in "${CASES[@]}"; do
-  if [[ "$DIFF_BACKEND" == jvm && "$(jvm_runtime_parity_mode "$file")" == own-class-with-official-reference ]]; then continue; fi
-  if backend_case "$file" && grep -Eq '^[[:space:]]*import[[:space:]]+kotlinx\.coroutines' "$file"; then requires_coroutines=1; break; fi
+  if ! backend_case "$file"; then continue; fi
+  selected=$((selected + 1))
+  if [[ "$DIFF_BACKEND" == jvm ]]; then
+    validate_jvm_runtime_parity_marker "$file" || exit 1
+    mode="$(jvm_runtime_parity_mode "$file")"
+    if ! jvm_uses_only_official_runtime "$mode"; then requires_jvm_stdlib=1; fi
+    if [[ "$mode" == own-class-with-official-reference ]]; then continue; fi
+  fi
+  if [[ $requires_coroutines -eq 0 ]] && grep -Eq '^[[:space:]]*import[[:space:]]+kotlinx\.coroutines' "$file"; then
+    requires_coroutines=1
+  fi
 done
+if [[ $selected -eq 0 ]]; then
+  for file in "${CASES[@]}"; do echo "SKIP $file (DIFF_BACKEND=$DIFF_BACKEND)"; done
+  echo "Summary: total=0 failed=0 passed=0 xfailed=0 skipped=${#CASES[@]}"
+  echo "No cases selected for DIFF_BACKEND=$DIFF_BACKEND" >&2
+  exit 1
+fi
 if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
   COROUTINES_JAR="${KOTLINC_COROUTINES_JAR:-$BUILD_DIR/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar}"
   if [[ ! -s "$COROUTINES_JAR" ]]; then
@@ -143,17 +159,14 @@ case "$DIFF_BACKEND" in
     ;;
   jvm)
     JVM_STDLIB=""
-    for file in "${CASES[@]}"; do
-      if backend_case "$file" && ! jvm_uses_only_official_runtime "$(jvm_runtime_parity_mode "$file")"; then
-        JVM_STDLIB="${DIFF_JVM_STDLIB_JAR:-$BUILD_DIR/kswiftk-stdlib.jar}"
-        if [[ -z "${DIFF_JVM_STDLIB_JAR:-}" ]]; then
-          echo "Building JVM stdlib: $JVM_STDLIB"
-          run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit jar -o "$JVM_STDLIB"
-        fi
-        [[ -f "$JVM_STDLIB" ]] || { echo "JVM stdlib jar not found: $JVM_STDLIB" >&2; exit 1; }
-        break
+    if [[ $requires_jvm_stdlib -eq 1 ]]; then
+      JVM_STDLIB="${DIFF_JVM_STDLIB_JAR:-$BUILD_DIR/kswiftk-stdlib.jar}"
+      if [[ -z "${DIFF_JVM_STDLIB_JAR:-}" ]]; then
+        echo "Building JVM stdlib: $JVM_STDLIB"
+        run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit jar -o "$JVM_STDLIB"
       fi
-    done
+      [[ -f "$JVM_STDLIB" ]] || { echo "JVM stdlib jar not found: $JVM_STDLIB" >&2; exit 1; }
+    fi
     ;;
   wasm)
     WASM_STDLIB="${DIFF_WASM_STDLIB:-$BUILD_DIR/kswiftk-stdlib-wasm.kklib}"
@@ -641,8 +654,21 @@ run_case() {
   fi
   [[ -z "$KOTLINC_CLASSPATH" ]] || classpath_args=(-classpath "$KOTLINC_CLASSPATH")
 
-  run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
-    >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || ref_compile=$?
+  local native_precompiled=0
+  if [[ "$DIFF_PARALLEL_NATIVE_COMPILE" == 1 && "$DIFF_BACKEND" == native && "$file" != */compile_fail/*.kt ]]; then
+    # These independent compiles write separate outputs. Wait for both before
+    # running either program, preserving each compiler's timeout/status.
+    run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" &
+    local ref_pid=$!
+    run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
+      >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
+    wait "$ref_pid" || ref_compile=$?
+    native_precompiled=1
+  else
+    run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || ref_compile=$?
+  fi
 
   if [[ "$file" == */compile_fail/*.kt ]]; then
     run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
@@ -666,8 +692,10 @@ run_case() {
 
   case "$DIFF_BACKEND" in
     native)
-      run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
-        >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
+      if [[ $native_precompiled -eq 0 ]]; then
+        run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
+          >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
+      fi
       if [[ $candidate_compile -eq 0 ]]; then run_with_timeout "$RUN_TIMEOUT" "$candidate_out" >"$dir/candidate.stdout" 2>"$dir/candidate.err" || candidate_run=$?; fi
       ;;
     jvm)
