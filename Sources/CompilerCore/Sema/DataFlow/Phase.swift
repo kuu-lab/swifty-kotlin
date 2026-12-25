@@ -138,7 +138,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     }
                 }
             }
-            // Table-driven (`BundledPredeclareRow.early`): the row order fixes SymbolID assignment.
+            // Table-driven (`LeanBundledPredeclareRowInput.early`): the row order fixes SymbolID assignment.
             predeclareBundledEarlyHeaders(
                 ast: ast, fileScopes: fileScopes, symbols: symbols, types: types,
                 sourceManager: ctx.sourceManager, diagnostics: ctx.diagnostics,
