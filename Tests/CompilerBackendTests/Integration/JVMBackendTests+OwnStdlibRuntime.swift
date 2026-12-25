@@ -491,6 +491,58 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryClassHierarchyPreservesGenericReflection() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import java.util.List;
+            interface JavaFace<T> {}
+            class JavaBase<T> {}
+            public class JavaCombo<T> extends JavaBase<List<T>> implements JavaFace<T> {}
+            """.write(to: root.appendingPathComponent("JavaCombo.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["JavaCombo.java"], root: root)
+            try """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            interface Face<out T> { fun value(): T }
+            open class Base { fun inherited(): Int = 7 }
+            class Child : Base(), Face<String> { override fun value() = "x" }
+            fun shape(type: KType): String = (type.classifier as? KClass<*>)?.qualifiedName
+                ?: (type.classifier as KTypeParameter).name
+            fun main() {
+                println(Child::class.supertypes.map { shape(it) }.joinToString("|"))
+                println(Child::class.members.first { it.name == "inherited" }.call(Child()))
+                val supers = JavaCombo::class.supertypes
+                println(supers.map { shape(it) }.joinToString("|"))
+                val nested = supers[0].arguments[0].type!!
+                println(shape(nested))
+                println(shape(nested.arguments[0].type!!))
+                println(nested.arguments[0].type!!.classifier == supers[1].arguments[0].type!!.classifier)
+            }
+            """.write(to: root.appendingPathComponent("Hierarchy.kt"), atomically: true, encoding: .utf8)
+            let classpath = root.path + ":" + library.path
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", classpath, "Hierarchy.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + classpath, "HierarchyKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "Base|Face\n7\nJavaBase|JavaFace\nkotlin.collections.List\nT\ntrue\n")
+
+            // Kotlin stdlib-only lambda rendering, not kotlin-reflect's richer rendering.
+            try """
+            fun main() {
+                val fn: (Int) -> String = { it.toString() }
+                println(fn.toString())
+            }
+            """.write(to: root.appendingPathComponent("Lambda.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-Xlambdas=class", "-no-stdlib", "-no-reflect", "-cp", library.path, "Lambda.kt", "-d", "lambda.jar"], root: root)
+            let lambda = try java(["-cp", root.appendingPathComponent("lambda.jar").path + ":" + library.path, "LambdaKt"])
+            #expect(lambda.exitCode == 0)
+            #expect(lambda.stderr.isEmpty)
+            #expect(lambda.stdout == "Function1<java.lang.Integer, java.lang.String>\n")
+        }
+    }
+
+    @Test
     func ownStdlibMapPredicateQuantifiersPreserveCallbackContracts() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

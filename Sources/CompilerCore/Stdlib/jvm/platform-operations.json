@@ -721,20 +721,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmGenericInterfaces",
-    "owner": "java/lang/Class",
-    "name": "getGenericInterfaces",
-    "descriptor": "()[Ljava/lang/reflect/Type;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassGenericSuperclass",
-    "owner": "java/lang/Class",
-    "name": "getGenericSuperclass",
-    "descriptor": "()Ljava/lang/reflect/Type;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmParameterizedTypeRawType",
     "owner": "java/lang/reflect/ParameterizedType",
     "name": "getRawType",
@@ -1096,20 +1082,6 @@
     "owner": "java/lang/Class",
     "name": "getClassLoader",
     "descriptor": "()Ljava/lang/ClassLoader;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassSuperclass",
-    "owner": "java/lang/Class",
-    "name": "getSuperclass",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassInterfaces",
-    "owner": "java/lang/Class",
-    "name": "getInterfaces",
-    "descriptor": "()[Ljava/lang/Class;",
     "kind": "virtual"
   },
   {

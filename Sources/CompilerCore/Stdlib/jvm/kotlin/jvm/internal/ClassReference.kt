@@ -61,7 +61,7 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
                 val type = metadata.indexedType(supertypeID)
                 result.add(RuntimeType(metadata, type, parameters))
             }
-            val superclass = __jvmClassSuperclass(jClass)
+            val superclass = (jClass as java.lang.Class<*>).getSuperclass()
             if (superclass == null || __jvmClassName(superclass) == "java.lang.Object") {
                 var hasAny = false
                 for (supertype in result) {
@@ -78,9 +78,9 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
         val isPrimitive = __jvmClassIsPrimitive(jClass)
         val primitiveName = if (isPrimitive) __jvmClassName(jClass) else ""
         val reflectionClass = normalizedClass(jClass)
-        val superclass = __jvmClassGenericSuperclass(reflectionClass)
+        val superclass = (reflectionClass as java.lang.Class<*>).getGenericSuperclass()
         if (superclass != null) result.add(javaRuntimeType(superclass))
-        for (interfaceType in __jvmGenericInterfaces(reflectionClass)) {
+        for (interfaceType in (reflectionClass as java.lang.Class<*>).getGenericInterfaces()) {
             val supertype = javaRuntimeType(interfaceType)
             val classifierName = reflectionTypeClassifierName(supertype)
             if (isPrimitive && (classifierName == "java.lang.constant.Constable" || classifierName == "java.lang.constant.ConstantDesc")) continue
@@ -181,9 +181,9 @@ private fun collectMembers(owner: Any, inherited: Boolean, result: MutableList<K
     for (method in __jvmDeclaredMethods(owner)) {
         if ((__jvmExecutableModifiers(method) and 10) == 0) signatures.add(memberKey(__jvmMethodName(method) + executableDescriptor(method)))
     }
-    val parent = __jvmClassSuperclass(owner)
+    val parent = (owner as java.lang.Class<*>).getSuperclass()
     if (parent != null) collectMembers(parent, true, result, signatures, visited)
-    for (parentInterface in __jvmClassInterfaces(owner)) collectMembers(parentInterface, true, result, signatures, visited)
+    for (parentInterface in (owner as java.lang.Class<*>).getInterfaces()) collectMembers(parentInterface, true, result, signatures, visited)
 }
 
 private fun kotlinName(name: String): String? = when (name) {
