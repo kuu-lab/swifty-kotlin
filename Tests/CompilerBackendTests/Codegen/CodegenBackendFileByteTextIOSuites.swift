@@ -178,4 +178,72 @@ struct CodegenBackendFileIOReadWriteTests {
         )
     }
 }
+
+@Suite
+struct CodegenBackendFileAppendTextTests {
+    @Test func appendsEncodedTextAndShortCircuitsNullableReceivers() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kswiftk-append-text-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("owned.txt")
+        let absent = directory.appendingPathComponent("missing/child.txt")
+        let source = """
+        import java.io.File
+
+        fun main() {
+            val file = File("\(file.path)")
+            file.appendText("A")
+            file.appendText(text = "é", charset = Charsets.ISO_8859_1)
+            val missing: File? = null
+            println(missing?.appendText(error("safe call evaluated")))
+            println(file.readText(Charsets.ISO_8859_1))
+            try {
+                File("\(absent.path)").appendText("x")
+                println("unexpected success")
+            } catch (_: Exception) { println("caught") }
+        }
+        """
+        try assertKotlinOutput(source, moduleName: "FileAppendText", expected: "null\nAé\ncaught\n")
+        #expect(try Data(contentsOf: file) == Data([0x41, 0xe9]))
+        #expect(!FileManager.default.fileExists(atPath: absent.path))
+    }
+}
+
+@Suite
+struct CodegenBackendFileForEachBlockTests {
+    @Test func reusesByteArrayReportsValidByteCountAndPropagatesFailure() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kswiftk-file-blocks-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("owned.txt")
+        var data = Data(repeating: 65, count: 512)
+        data.append(Data(repeating: 90, count: 9))
+        try data.write(to: file)
+        let source = """
+        import java.io.File
+
+        fun main() {
+            val file = File("\(file.path)")
+            var first: ByteArray? = null
+            file.forEachBlock(blockSize = 8, action = { bytes, size ->
+                if (first == null) first = bytes
+                println("${bytes.size}/$size/${bytes[0]}/${first === bytes}")
+            })
+            file.forEachBlock { bytes, size -> println("default ${bytes.size}/$size") }
+            val absent: File? = null
+            println(absent?.forEachBlock { _, _ -> println("unexpected") })
+            try {
+                file.forEachBlock { _, _ -> throw IllegalArgumentException("callback") }
+            } catch (problem: IllegalArgumentException) { println(problem.message) }
+        }
+        """
+        try assertKotlinOutput(
+            source,
+            moduleName: "FileForEachBlock",
+            expected: "512/512/65/true\n512/9/90/true\ndefault 4096/521\nnull\ncallback\n"
+        )
+    }
+}
 #endif
