@@ -1,6 +1,6 @@
 import ParserProofs.TypeInference
 import ParserProofs.TypeGraph
-import ParserProofs.Runtime.PrimitiveUpperBound
+import ParserProofs.Runtime.TypeConstraintBoundRuntime
 import ParserProofs.PlatformInterop
 
 section
