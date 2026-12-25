@@ -1,0 +1,103 @@
+import Foundation
+import RuntimeABI
+import Testing
+@testable import CompilerCore
+@testable import CompilerTestSupport
+
+@Suite
+struct CheckedSortedBoundCallTests {
+    @Test
+    func sourceDeclaredRuntimeCallsCarryAndRethrowABIChannel() throws {
+        let path = "checked-runtime-probe.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: path, contents: Data("fun main() {}".utf8))
+        _ = manager.addFile(path: "__bundled_kotlin/CheckedRuntimeProbe.kt", contents: Data("""
+        package kotlin.internal
+        interface CheckedSet {
+            @KsSymbolName("__kk_sorted_set_lower")
+            fun lower(e: Int): Int?
+            @KsSymbolName("__kk_sorted_set_floor")
+            fun floor(e: Int): Int?
+            @KsSymbolName("__kk_sorted_set_ceiling")
+            fun ceiling(e: Int): Int?
+            @KsSymbolName("__kk_sorted_set_higher")
+            fun higher(e: Int): Int?
+            @KsSymbolName("__kk_sorted_set_first")
+            fun first(): Int
+            @KsSymbolName("__kk_sorted_set_last")
+            fun last(): Int
+        }
+        interface CheckedMap {
+            @KsSymbolName("__kk_sorted_map_lower_key")
+            fun lowerKey(key: Int): Int?
+            @KsSymbolName("__kk_sorted_map_floor_key")
+            fun floorKey(key: Int): Int?
+            @KsSymbolName("__kk_sorted_map_ceiling_key")
+            fun ceilingKey(key: Int): Int?
+            @KsSymbolName("__kk_sorted_map_higher_key")
+            fun higherKey(key: Int): Int?
+            @KsSymbolName("__kk_sorted_map_first_key")
+            fun firstKey(): Int
+            @KsSymbolName("__kk_sorted_map_last_key")
+            fun lastKey(): Int
+            @KsSymbolName("__kk_sorted_map_first_entry")
+            fun firstEntry(): Any?
+            @KsSymbolName("__kk_sorted_map_last_entry")
+            fun lastEntry(): Any?
+        }
+        fun probe(set: CheckedSet, map: CheckedMap) {
+            set.lower(1); set.floor(1); set.ceiling(1); set.higher(1)
+            map.lowerKey(1); map.floorKey(1); map.ceilingKey(1); map.higherKey(1)
+            set.first(); set.last(); map.firstKey(); map.lastKey(); map.firstEntry(); map.lastEntry()
+        }
+        """.utf8), origin: .bundledStdlib)
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "CheckedSortedBoundCallTests", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runSema(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        try BuildKIRPhase().run(context)
+        let module = try #require(context.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
+        let expected: Set<String> = [
+            "__kk_sorted_set_lower",
+            "__kk_sorted_set_floor",
+            "__kk_sorted_set_ceiling",
+            "__kk_sorted_set_higher",
+            "__kk_sorted_map_lower_key",
+            "__kk_sorted_map_floor_key",
+            "__kk_sorted_map_ceiling_key",
+            "__kk_sorted_map_higher_key",
+            "__kk_sorted_set_first",
+            "__kk_sorted_set_last",
+            "__kk_sorted_map_first_key",
+            "__kk_sorted_map_last_key",
+            "__kk_sorted_map_first_entry",
+            "__kk_sorted_map_last_entry",
+        ]
+        for name in expected {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(spec.isThrowing)
+            #expect(spec.parameters.last?.isThrownResult == true)
+        }
+        var seen: Set<String> = []
+        var slots: Set<KIRExprID> = []
+        for instruction in body {
+            guard case let .call(_, callee, _, _, canThrow, thrownResult, _, _) = instruction else { continue }
+            let name = context.interner.resolve(callee)
+            guard expected.contains(name) else { continue }
+            seen.insert(name)
+            #expect(canThrow)
+            slots.insert(try #require(thrownResult))
+        }
+        #expect(seen == expected)
+        let rethrownSlots = Set(body.compactMap { instruction -> KIRExprID? in
+            guard case let .rethrow(value) = instruction else { return nil }
+            return value
+        })
+        #expect(slots.isSubset(of: rethrownSlots))
+    }
+}

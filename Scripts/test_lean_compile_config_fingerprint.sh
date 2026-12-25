@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/lean-compile-config-key.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+repo="$tmp/repo"
+prefix="$tmp/toolchain"
+bin="$tmp/bin"
+mkdir -p "$repo/Scripts" "$repo/Sources/LeanParser" "$prefix/bin" "$prefix/include" "$bin"
+cp "$REPO_ROOT/Scripts/build_lean.sh" "$repo/Scripts/build_lean.sh"
+printf 'leanprover/lean4:v4.36.0\n' > "$repo/Sources/LeanParser/lean-toolchain"
+printf '/* Lean header */\n' > "$prefix/include/lean.h"
+printf '/* Bridge header */\n' > "$repo/Sources/LeanParser/BridgeSupport.h"
+cat > "$prefix/bin/lean" <<'STUB'
+#!/bin/bash
+case "${1:-}" in
+  --print-prefix) echo "$TEST_PREFIX";;
+  --version) echo 'Lean (version 4.36.0, fixture)';;
+esac
+STUB
+cat > "$bin/uname" <<'STUB'
+#!/bin/bash
+case "${1:-}" in -sm) echo 'Linux x86_64';; *) echo Linux;; esac
+STUB
+cat > "$bin/fixture-cc" <<'STUB'
+#!/bin/bash
+echo 'fixture compiler version'
+STUB
+cat > "$bin/find" <<'STUB'
+#!/bin/bash
+if [[ "${TEST_FAIL:-}" == lean && "$1" == "." ]]; then
+  echo './lean.h'
+  echo 'fixture Lean header discovery failed' >&2
+  exit 7
+elif [[ "${TEST_FAIL:-}" == bridge && "$1" == Sources/LeanParser ]]; then
+  echo 'Sources/LeanParser/BridgeSupport.h'
+  echo 'fixture bridge header discovery failed' >&2
+  exit 8
+fi
+exec /usr/bin/find "$@"
+STUB
+chmod +x "$prefix/bin/lean" "$bin/"*
+key() {
+  PATH="$bin:$PATH" LEAN="$prefix/bin/lean" CC="$bin/fixture-cc" TEST_PREFIX="$prefix" \
+    TEST_FAIL="${TEST_FAIL:-}" bash "$repo/Scripts/build_lean.sh" --print-compile-config-key "$1"
+}
+
+ir="$(key ir)"
+bridge="$(key bridge)"
+[[ "$ir" =~ ^[0-9a-f]{64}$ && "$bridge" =~ ^[0-9a-f]{64}$ && "$ir" != "$bridge" ]]
+[[ "$(key ir)" == "$ir" && "$(key bridge)" == "$bridge" ]]
+printf '/* changed bridge */\n' >> "$repo/Sources/LeanParser/BridgeSupport.h"
+[[ "$(key ir)" == "$ir" && "$(key bridge)" != "$bridge" ]]
+bridge="$(key bridge)"
+printf '/* changed Lean */\n' >> "$prefix/include/lean.h"
+[[ "$(key ir)" != "$ir" && "$(key bridge)" != "$bridge" ]]
+
+reject() {
+  local stage="$1" scope="$2" status=0
+  TEST_FAIL="$stage" key "$scope" > "$tmp/key" 2> "$tmp/error" || status=$?
+  if [[ "$status" == 0 || -s "$tmp/key" ]] || ! grep -Fq "header discovery failed" "$tmp/error"; then
+    echo "FAIL: $stage header discovery must reject a partial $scope compile key (status=$status)" >&2
+    cat "$tmp/error" >&2
+    cat "$tmp/key" >&2
+    exit 1
+  fi
+}
+reject lean ir
+reject lean bridge
+reject bridge bridge
+# The bridge-specific header scan is intentionally excluded from IR keys.
+[[ "$(TEST_FAIL=bridge key ir)" == "$(key ir)" ]]
+echo 'PASS: complete compile keys and fail-closed header discovery'

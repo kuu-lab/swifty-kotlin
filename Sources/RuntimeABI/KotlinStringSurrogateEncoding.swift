@@ -29,6 +29,9 @@ public enum KotlinStringSurrogateEncoding {
     }
 
     public static func fromUTF16CodeUnits(_ units: [UInt16]) -> String {
+        if units.allSatisfy({ $0 != UInt16(escape) && !(0xD800 ... 0xDFFF).contains($0) }) {
+            return String(decoding: units, as: UTF16.self)
+        }
         var result = ""
         result.reserveCapacity(units.count)
         var index = 0

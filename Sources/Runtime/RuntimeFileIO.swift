@@ -771,7 +771,9 @@ public func __kk_string_writer_to_string(_ writerRaw: Int) -> Int {
     guard let writer = runtimeStringWriterBox(from: writerRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_writer_to_string received invalid StringWriter handle")
     }
-    return runtimeMakeUTF8StringRaw(writer.stringValue())
+    // stringValue already uses the runtime's lossless UTF-16 representation.
+    // The UTF-8 constructor would encode its surrogate escapes a second time.
+    return runtimeMakeStringRaw(writer.stringValue())
 }
 
 @_cdecl("__kk_buffered_writer_write")
@@ -920,7 +922,9 @@ public func __kk_string_byteInputStream_flat(
 }
 
 private func runtimeStringByteInputStream(_ source: String) -> Int {
-    let bytes = KotlinStringSurrogateEncoding.unicodeString(source).utf8.map { UInt8($0) }
+    // Match the UTF-8 encoder used by String.toByteArray(): unpaired UTF-16
+    // surrogates become '?' rather than the Unicode replacement character.
+    let bytes = KotlinStringSurrogateEncoding.printableString(source).utf8.map { UInt8($0) }
     return runtimeRegisterIoStream(RuntimeInputStreamBox(data: Data(bytes), closeIsNoOp: true), fqName: "java.io.ByteArrayInputStream", input: true)
 }
 

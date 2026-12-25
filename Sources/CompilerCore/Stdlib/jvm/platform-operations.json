@@ -1183,13 +1183,6 @@
     "kind": "interface"
   },
   {
-    "symbol": "__jvmAnnotationsByType",
-    "owner": "java/lang/reflect/AnnotatedElement",
-    "name": "getAnnotationsByType",
-    "descriptor": "(Ljava/lang/Class;)[Ljava/lang/annotation/Annotation;",
-    "kind": "interface"
-  },
-  {
     "symbol": "__jvmMethodName",
     "owner": "java/lang/reflect/Method",
     "name": "getName",
@@ -1314,13 +1307,6 @@
     "name": "getComponentType",
     "descriptor": "()Ljava/lang/Class;",
     "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmNewStackTraceElement",
-    "owner": "java/lang/StackTraceElement",
-    "name": "<init>",
-    "descriptor": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V",
-    "kind": "constructor"
   },
   {
     "symbol": "__jvmProxy",
