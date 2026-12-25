@@ -114,7 +114,6 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     func readLines() -> [String] {
-        guard !closed else { return [] }
         var remaining: [String] = []
         while let line = readLine() {
             remaining.append(line)
@@ -170,7 +169,6 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                     if reachedEOF { return Int(byte) }
                     if !readNextChunk() { reachedEOF = true }
                 }
-                if pendingByteCount < totalBytes - 1 { return Int(byte) }
                 for _ in 1 ..< totalBytes {
                     let cont = pendingData[pendingStartIndex]
                     readOffset += 1
