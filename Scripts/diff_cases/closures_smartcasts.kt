@@ -6,6 +6,7 @@ import kotlin.coroutines.Continuation
 import kotlinx.coroutines.channels.*
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
+import java.security.MessageDigest
 
 private class ReceiverBuilder { var value: Int = 0 }
 private fun build(vararg values: Int, action: ReceiverBuilder.() -> Unit = {}): Int {
@@ -731,6 +732,43 @@ fun CaptureOracle1buildFoo(bar: CaptureOracle1Bar.() -> Unit): CaptureOracle1Foo
 private fun nullableIndexImplicit(idx: Int?): Char? = idx?.let { "abcd".get(it) }
 private fun nullableIndexExplicit(idx: Int?): Char? = idx?.let { index -> "abcd".get(index) }
 private fun nullableIndexAlso(idx: Int?) = idx?.also { "abcd".get(it) }
+
+private fun caseStoredPrimitiveLambdaCheckcast() {
+    val flag: (Boolean) -> String = { if (it) "T" else "F" }
+    println(flag(true) + flag(false))
+    @Suppress("UNCHECKED_CAST")
+    val wrongFlag = flag as (Any) -> String
+    try { println(wrongFlag("wrong")) } catch (e: ClassCastException) { println("flag cast") }
+
+    val amount = 2
+    val number: (Int) -> Int = { it + amount }
+    println(number(3))
+    @Suppress("UNCHECKED_CAST")
+    val wrongNumber = number as (Any) -> Int
+    try { println(wrongNumber("wrong")) } catch (e: ClassCastException) { println("number cast") }
+
+    val narrow: (Byte) -> Int = { it.toInt() + 1 }
+    println(narrow(7))
+    val nullable: (Int?) -> String = { it?.toString() ?: "null" }
+    println(nullable(null) + "," + nullable(4))
+    val floating: (Double) -> Double = { it + 1.0 }
+    println(floating(2.5))
+}
+
+private fun casePrimitiveCallbackAfterCast() {
+    println(booleanArrayOf(true, false).joinToString(",") { if (it) "T" else "F" })
+    println(byteArrayOf(9, -113).joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') })
+    println(shortArrayOf(-2, 1).joinToString(",") { (it + 1).toString() })
+    println(intArrayOf(1, 2).joinToString(",") { (it + 1).toString() })
+    println(doubleArrayOf(1.5, -0.0).joinToString(",") { it.toString() })
+    println(listOf<Byte?>(null, -1, 1).joinToString(",") { it?.toString() ?: "null" })
+    val digest = MessageDigest.getInstance("MD5").digest("test".encodeToByteArray())
+    println(digest.joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') })
+    @Suppress("UNCHECKED_CAST")
+    val wrong = listOf<Any>("wrong") as List<Boolean>
+    try { println(wrong.joinToString { if (it) "T" else "F" }) }
+    catch (e: ClassCastException) { println("wrong type") }
+}
 
 private fun caseNullablePrimitiveLambdaArgument() {
     println(nullableIndexImplicit(2))
@@ -2047,6 +2085,10 @@ fun main() {
     casePortableObjectLiteralSafeCallExtensionLambdaCapture()
     println("[NullablePrimitiveLambdaArgument]")
     caseNullablePrimitiveLambdaArgument()
+    println("[stored_primitive_lambda_checkcast]")
+    caseStoredPrimitiveLambdaCheckcast()
+    println("[primitive_callback_after_cast]")
+    casePrimitiveCallbackAfterCast()
     println("[SuspendReceiverAssignsInterfaceProperty]")
     caseSuspendReceiverAssignsInterfaceProperty()
     println("[portable_object_literal_captured_extension_function_parameter]")
