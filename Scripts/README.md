@@ -334,6 +334,17 @@ Each run creates a previously nonexistent directory, with `receipt.json`,
 `stdout.log`, `stderr.log`, a fresh runtime cache, and the measured artifact.
 The tool does not remove pre-existing files or caches. Use
 `--warm-runtime-cache PATH` deliberately to reuse an existing runtime cache.
+Explicit warm-cache runs record deterministic initial and final content
+identities outside the child timing interval, including regular file bytes,
+relative file/directory names and contained symlink targets. An empty explicit
+cache is recorded as empty, not proof of a warm cache hit. A successful producer
+may legitimately populate or change its cache; those snapshots must not be
+treated as the same initial warm state merely because the path matches.
+Missing, escaping, dangling, special-file or observably changing cache entries
+cannot establish a snapshot. A failed final snapshot retains the measured
+receipt but cannot establish a successful warm-cache measurement. It does not
+clear, lock or synchronize the cache; use an isolated cache without concurrent
+writers. The fresh-only comparator and fresh receipt shape are unchanged.
 Fresh runtime cache does not mean cold OS page cache; it also does not clear
 unrelated process or system caches. Explicit-jobs runs disable incremental
 compilation. The `--cli-default` mode preserves the packaged producer CLI
