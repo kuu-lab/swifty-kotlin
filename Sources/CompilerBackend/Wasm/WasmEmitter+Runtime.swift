@@ -552,6 +552,7 @@ enum WasmRuntimeHelpers {
         "__kk_singleton_list_of": 1,
         "__kk_assertions_enabled": 0,
         "kk_assertions_set_enabled": 1,
+        "__kk_enum_entries_from_array": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
@@ -1794,6 +1795,9 @@ enum WasmRuntimeHelpers {
         case "kk_enum_make_values_array":
             extraLocals = 3
             emitEnumMakeValuesArrayBody(&code, ctx: ctx)
+        case "__kk_enum_entries_from_array":
+            extraLocals = 2
+            emitEnumEntriesFromArrayBody(&code, ctx: ctx)
         case "kk_enum_make_entries_list_cached":
             extraLocals = 4
             emitEnumMakeEntriesListCachedBody(&code, ctx: ctx, argumentCount: argumentCount)

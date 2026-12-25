@@ -836,6 +836,66 @@ extension WasmRuntimeHelpers {
         code.localGet(arrL)
     }
 
+    static func emitEnumEntriesFromArrayBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext
+    ) {
+        let count = 1, box = 2
+        // The source contract passes Array<E>. Preserve its existing boxed
+        // entries and share the backing storage, without keying a cache by
+        // class token or interpreting raw enum ordinals. Invalid nullable
+        // raw inputs produce the same empty view as the native bridge.
+        code.i64Const(0)
+        code.localSet(count)
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LeU)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.arrayTypeID)
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.Array"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.localSet(count)
+        code.elseBranch()
+        code.i64Const(0)
+        code.localSet(0)
+        code.end()
+        code.elseBranch()
+        code.i64Const(0)
+        code.localSet(0)
+        code.end()
+        emitEnumEntriesListViewBody(
+            &code, ctx: ctx, arrayLocal: 0, countLocal: count, objectLocal: box
+        )
+        code.localGet(box)
+    }
+
+    private static func emitEnumEntriesListViewBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext,
+        arrayLocal: Int, countLocal: Int, objectLocal: Int
+    ) {
+        emitListBoxBody(
+            &code, ctx: ctx, typeID: L.listTypeID, readOnly: true,
+            arrayLocal: arrayLocal, countLocal: countLocal, objectLocal: objectLocal
+        )
+        // The EnumEntries check uses this flag, not a scalar value heuristic.
+        emitAddress(&code, baseLocal: objectLocal, byteOffset: L.listFlagsOffset)
+        emitLoadAt(&code, baseLocal: objectLocal, byteOffset: L.listFlagsOffset)
+        code.i64Const(L.enumEntriesListFlag)
+        code.op(WasmOpcode.i64Or)
+        code.i64Store(offset: 0)
+    }
+
     static func emitEnumMakeEntriesListCachedBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -871,17 +931,9 @@ extension WasmRuntimeHelpers {
         code.end()
         code.localGet(0)
         code.localSet(arrL)
-        emitListBoxBody(
-            &code, ctx: ctx, typeID: L.listTypeID, readOnly: true,
-            arrayLocal: arrL, countLocal: safeL, objectLocal: boxL
+        emitEnumEntriesListViewBody(
+            &code, ctx: ctx, arrayLocal: arrL, countLocal: safeL, objectLocal: boxL
         )
-        // Preserve the read-only List layout while retaining the producer's
-        // more precise nominal contract across Any and List aliases.
-        emitAddress(&code, baseLocal: boxL, byteOffset: L.listFlagsOffset)
-        emitLoadAt(&code, baseLocal: boxL, byteOffset: L.listFlagsOffset)
-        code.i64Const(L.enumEntriesListFlag)
-        code.op(WasmOpcode.i64Or)
-        code.i64Store(offset: 0)
         emitStoreAt(&code, baseLocal: recL, byteOffset: L.metaRecordEnumEntriesOffset, valueLocal: boxL)
         code.end()
         code.localGet(boxL)
