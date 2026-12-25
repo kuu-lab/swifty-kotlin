@@ -83,6 +83,24 @@ extension JVMBackendTests {
             #expect(javaConsumer.exitCode == 0)
             #expect(javaConsumer.stdout == "2.0\nOK\n3.0\n")
             #expect(javaConsumer.stderr.isEmpty)
+
+            // External Kotlin uses our language primitive metadata for direct
+            // conversions, constant evaluation and callable references.
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixture = "primitiveCharIntrinsicMetadata.kt"
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("primitiveCharIntrinsicMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let external = root.appendingPathComponent("primitive-char.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let run = try java(["-Xverify:all", "-cp", external + ":" + own, "PrimitiveCharIntrinsicMetadataKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == expected)
         }
     }
 }

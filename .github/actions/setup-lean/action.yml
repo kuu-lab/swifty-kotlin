@@ -27,7 +27,7 @@ runs:
         rm -rf "$lean_dir"
         mkdir -p "$lean_dir"
         archive="$lean_dir/lean.tar.zst"
-        curl --fail --location --silent --show-error --retry 3 \
+        curl --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-max-time 300 \
           --connect-timeout 30 --max-time 300 --output "$archive" \
           "https://github.com/leanprover/lean4/releases/download/v$version/lean-$version-$platform.tar.zst"
         printf '%s  %s\n' "$checksum" "$archive" | shasum -a 256 --check

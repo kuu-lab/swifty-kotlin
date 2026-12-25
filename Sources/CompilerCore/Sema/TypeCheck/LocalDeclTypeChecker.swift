@@ -190,7 +190,7 @@ final class LocalDeclTypeChecker {
                     range: range
                 )
             }
-            if !lateinitLocalTypeIsDefinitelyNonNull(localType, sema: sema) {
+            if !lateinitTypeIsDefinitelyNonNull(localType, sema: sema) {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-LATEINIT",
                     "'lateinit' local variable type must be non-null.",
@@ -768,7 +768,7 @@ final class LocalDeclTypeChecker {
     }
 }
 
-func lateinitLocalTypeIsDefinitelyNonNull(
+func lateinitTypeIsDefinitelyNonNull(
     _ type: TypeID,
     sema: SemaModule,
     visiting: Set<SymbolID> = []
@@ -782,11 +782,11 @@ func lateinitLocalTypeIsDefinitelyNonNull(
         guard !bounds.isEmpty else { return false }
         let next = visiting.union([parameter.symbol])
         return bounds.contains {
-            lateinitLocalTypeIsDefinitelyNonNull($0, sema: sema, visiting: next)
+            lateinitTypeIsDefinitelyNonNull($0, sema: sema, visiting: next)
         }
     case let .intersection(parts):
         return parts.contains {
-            lateinitLocalTypeIsDefinitelyNonNull($0, sema: sema, visiting: visiting)
+            lateinitTypeIsDefinitelyNonNull($0, sema: sema, visiting: visiting)
         }
     default:
         return sema.types.isDefinitelyNonNull(type)

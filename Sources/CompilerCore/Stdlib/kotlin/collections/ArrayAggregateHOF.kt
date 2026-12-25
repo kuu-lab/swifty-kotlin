@@ -5,17 +5,6 @@ import kotlin.experimental.ExperimentalTypeInference
 // The empty-receiver message is "Empty array can't be reduced." (verified
 // against kotlinc), distinct from the List/Iterable wording.
 
-public fun <T, R> Array<out T>.fold(initial: R, operation: (R, T) -> R): R {
-    var acc = initial
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        acc = operation(acc, this[i])
-        i++
-    }
-    return acc
-}
-
 @SinceKotlin("1.4")
 @OptIn(ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
@@ -71,59 +60,9 @@ public inline fun <T> Array<out T>.sumByDouble(selector: (T) -> Double): Double 
     return sum
 }
 
-public fun Array<out Byte>.sum(): Int = asIterable().sum()
-
-public fun Array<out Byte>.average(): Double = asIterable().average()
-
-public fun Array<out Short>.sum(): Int = asIterable().sum()
-
-public fun Array<out Short>.average(): Double = asIterable().average()
-
-public fun Array<out Int>.sum(): Int = asIterable().sum()
-
-public fun Array<out Int>.average(): Double = asIterable().average()
-
-public fun Array<out Long>.sum(): Long = asIterable().sum()
-
-public fun Array<out Long>.average(): Double = asIterable().average()
-
-public fun Array<out Float>.sum(): Float = asIterable().sum()
-
-public fun Array<out Float>.average(): Double = asIterable().average()
-
-public fun Array<out Double>.sum(): Double = asIterable().sum()
-
-public fun Array<out Double>.average(): Double = asIterable().average()
-
-public fun <T : Comparable<T>> Array<out T>.min(): T = asList().min()
-
-public fun <T : Comparable<T>> Array<out T>.max(): T = asList().max()
-
 public fun <T : Comparable<T>> Array<out T>.minOrNull(): T? = asList().minOrNull()
 
 public fun <T : Comparable<T>> Array<out T>.maxOrNull(): T? = asList().maxOrNull()
-
-@SinceKotlin("1.7")
-@kotlin.jvm.JvmName("maxByOrThrow")
-public inline fun <T, R : Comparable<R>> Array<out T>.maxBy(selector: (T) -> R): T {
-    val sz = size
-    if (sz == 0) throw NoSuchElementException()
-    var bestElem = this[0]
-    // Kotlin skips the selector when there is only one element.
-    if (sz == 1) return bestElem
-    var bestKey = selector(bestElem)
-    var index = 1
-    while (index < sz) {
-        val elem = this[index]
-        val key = selector(elem)
-        if (bestKey < key) {
-            bestElem = elem
-            bestKey = key
-        }
-        index++
-    }
-    return bestElem
-}
 
 public fun Array<out Double>.minOrNull(): Double? {
     if (size == 0) return null
@@ -136,8 +75,6 @@ public fun Array<out Double>.minOrNull(): Double? {
     return result
 }
 
-public fun Array<out Double>.min(): Double = minOrNull() ?: throw NoSuchElementException()
-
 public fun Array<out Double>.maxOrNull(): Double? {
     if (size == 0) return null
     var result = this[0]
@@ -148,8 +85,6 @@ public fun Array<out Double>.maxOrNull(): Double? {
     }
     return result
 }
-
-public fun Array<out Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException()
 
 public fun Array<out Float>.minOrNull(): Float? {
     if (size == 0) return null
@@ -162,8 +97,6 @@ public fun Array<out Float>.minOrNull(): Float? {
     return result
 }
 
-public fun Array<out Float>.min(): Float = minOrNull() ?: throw NoSuchElementException()
-
 public fun Array<out Float>.maxOrNull(): Float? {
     if (size == 0) return null
     var result = this[0]
@@ -174,5 +107,3 @@ public fun Array<out Float>.maxOrNull(): Float? {
     }
     return result
 }
-
-public fun Array<out Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException()
