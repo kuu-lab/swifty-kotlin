@@ -265,12 +265,7 @@ extension InlineLoweringPass {
             case .returnUnit:
                 hasNormalReturn = true
                 if needsMergeLabel {
-                    if mergeResult == nil {
-                        returnedExpr = nil
-                    }
                     lowered.append(.jump(exitLabel))
-                } else {
-                    returnedExpr = nil
                 }
 
             case let .returnValue(value):
