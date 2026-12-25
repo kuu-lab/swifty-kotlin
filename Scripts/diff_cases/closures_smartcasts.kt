@@ -163,6 +163,38 @@ private class EdgeSingleCaptureChecker {
     }
 }
 
+private class Day06(private val input: List<String>) {
+    fun directRace(): Long = race(7L, 9L)
+
+    fun mappedRace(): List<Long> = listOf(7L to 9L).map { race(it.first, it.second) }
+
+    fun solvePart1(): Long {
+        val times = input.first().substringAfter(":").split(" ").filter { it.isNotEmpty() }.map { it.toLong() }
+        val distances = input.drop(1).first().substringAfter(":").split(" ").filter { it.isNotEmpty() }.map { it.toLong() }
+        return times.zip(distances).map { race(it.first, it.second) }.reduce(Long::times)
+    }
+
+    fun solvePart2(): Long {
+        val time = input.first().substringAfter(":").filter { it.isDigit() }.toLong()
+        val distance = input.drop(1).first().substringAfter(":").filter { it.isDigit() }.toLong()
+        return race(time, distance)
+    }
+
+    private fun race(time: Long, distance: Long): Long {
+        val start = (1..time).first { hold -> (time - hold) * hold > distance } - 1
+        val end = (time downTo 1).first { hold -> (time - hold) * hold > distance }
+        return end - start
+    }
+}
+
+private fun caseCapturedMemberLongRangePredicate() {
+    val day = Day06(listOf("Time: 7 15 30", "Distance: 9 40 200"))
+    println(day.directRace())
+    println(day.mappedRace())
+    println(day.solvePart1())
+    println(day.solvePart2())
+}
+
 private fun caseRequireLambdaSingleCaptureMember() {
     val checker = EdgeSingleCaptureChecker()
     val array = byteArrayOf(1, 2, 3, 4, 5)
@@ -1916,6 +1948,8 @@ fun main() {
     println("[uninitialized_local_first_assignment_copies_source]")
     caseUninitializedLocalFirstAssignmentCopiesSource()
     caseRequireLambdaSingleCaptureMember()
+    println("[captured_member_long_range_predicate]")
+    caseCapturedMemberLongRangePredicate()
     caseRequireLambdaTwoCapturesMember()
     caseRequireLambdaThreeCapturesMember()
     caseRequireLambdaFourCapturesTopLevel()
