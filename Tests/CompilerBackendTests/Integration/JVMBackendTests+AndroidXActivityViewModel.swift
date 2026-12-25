@@ -194,5 +194,49 @@ extension JVMBackendTests {
             try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "default:defaulted\ndefault:defaulted\ncustom\n")
         }
     }
+
+    @Test
+    func plainJavaActivityViewModelFacadeRetainsOrdinaryLazyCallback() throws {
+        try withWorkspace { root in
+            try """
+            package androidx.activity;
+            public class ComponentActivity {}
+            """.write(to: root.appendingPathComponent("ComponentActivity.java"), atomically: true, encoding: .utf8)
+            try """
+            package androidx.activity;
+            public final class ActivityViewModelLazyKt {
+                public static kotlin.Lazy<String> viewModels(ComponentActivity activity, kotlin.jvm.functions.Function0<?> factory) {
+                    return kotlin.LazyKt.lazy(() -> "java-activity-viewmodel:" + factory.invoke());
+                }
+            }
+            """.write(to: root.appendingPathComponent("ActivityViewModelLazyKt.java"), atomically: true, encoding: .utf8)
+            let officialRuntime = try m11Runtime()
+            let ownRuntime = try ownStdlibLibrary().path
+            let classes = root.appendingPathComponent("java-classes").path
+            let javac = try jvmTool("javac", ["--release", "8", "-cp", officialRuntime, "-d", classes, "ComponentActivity.java", "ActivityViewModelLazyKt.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+
+            let source = """
+            import androidx.activity.ComponentActivity
+            import androidx.activity.ActivityViewModelLazyKt
+            fun main() {
+                var calls = 0
+                val deferred = ActivityViewModelLazyKt.viewModels(ComponentActivity()) { calls += 1; "callback" }
+                println(calls)
+                println(deferred.value)
+                println(deferred.value)
+                println(calls)
+            }
+            """
+            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app-classes", mode: .jvmClass, classpath: [classes, ownRuntime])
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            for runtime in [officialRuntime, ownRuntime] {
+                let run = try java(["-Xverify:all", "-cp", [app.path, classes, runtime].joined(separator: ":"), "MainKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stderr.isEmpty)
+                #expect(run.stdout == "0\njava-activity-viewmodel:callback\njava-activity-viewmodel:callback\n1\n")
+            }
+        }
+    }
 }
 #endif
