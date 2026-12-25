@@ -488,10 +488,8 @@ private func runtimeMapOf(
     var values: [Int] = []
     if count > 0, let arrays = runtimeMapArrayPair(keysRaw: keysArrayRaw, valuesRaw: valuesArrayRaw) {
         let effectiveCount = min(count, arrays.keys.count, arrays.values.count)
-        if effectiveCount > 0 {
-            keys = Array(arrays.keys.prefix(effectiveCount))
-            values = Array(arrays.values.prefix(effectiveCount))
-        }
+        keys = Array(arrays.keys.prefix(effectiveCount))
+        values = Array(arrays.values.prefix(effectiveCount))
     }
     (keys, values) = runtimeNormalizeMapEntries(keys: keys, values: values)
     return registerRuntimeObject(RuntimeMapBox(keys: keys, values: values), typeID: typeID)
@@ -545,22 +543,16 @@ public func kk_map_of(_ keysArrayRaw: Int, _ valuesArrayRaw: Int, _ count: Int) 
     if count == 0 {
         return emptyMapSingletonRaw
     }
-    if count == 1 {
-        let raw = runtimeMapOf(
-            keysArrayRaw: keysArrayRaw,
-            valuesArrayRaw: valuesArrayRaw,
-            count: count,
-            typeID: mapRuntimeTypeID
-        )
-        runtimeMapBox(from: raw)?.freeze()
-        return raw
-    }
-    return runtimeMapOf(
+    let raw = runtimeMapOf(
         keysArrayRaw: keysArrayRaw,
         valuesArrayRaw: valuesArrayRaw,
         count: count,
-        typeID: linkedHashMapRuntimeTypeID
+        typeID: count == 1 ? mapRuntimeTypeID : linkedHashMapRuntimeTypeID
     )
+    if count == 1 {
+        runtimeMapBox(from: raw)?.freeze()
+    }
+    return raw
 }
 
 @_cdecl("__kk_hash_map_of")
