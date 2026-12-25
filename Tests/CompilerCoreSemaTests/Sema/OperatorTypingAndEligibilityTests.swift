@@ -29,6 +29,36 @@ struct OperatorEligibilityTests {
         )
     }
 
+    @Test func typedEqualsOperatorsFollowAnyOverrideIdentity() throws {
+        _ = try semaContext(from: """
+        class Wrong { operator fun equals(other: Wrong): Boolean = true }
+        class NonNull { operator fun equals(other: Any): Boolean = true }
+        class MemberExtensions { operator fun String.equals(other: Any?): Boolean = true }
+        open class Parent { open fun equals(other: Parent): Boolean = false }
+        class Child: Parent() { operator override fun equals(other: Parent): Boolean = true }
+        interface InterfaceWrong { operator fun equals(other: InterfaceWrong): Boolean }
+        enum class EnumWrong { A; operator fun equals(other: EnumWrong): Boolean = false }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE", containing: "must override 'equals()' in Any", count: 6),
+        ], includeStdlib: false)
+        _ = try semaContext(from: """
+        typealias Alias = Any?
+        class Regular {
+            operator override fun equals(other: Alias): Boolean = true
+            override fun hashCode(): Int = 0
+        }
+        open class Parent { override fun equals(other: Any?): Boolean = false }
+        class Child: Parent() { operator override fun equals(other: Any?): Boolean = true }
+        class Overload { fun equals(other: Overload): Boolean = true }
+        class Bottom { operator override fun equals(other: Any?): Nothing { while (true) {} } }
+        interface Face { operator override fun equals(other: Any?): Boolean }
+        class Suppressed {
+            @Suppress("INAPPLICABLE_OPERATOR_MODIFIER")
+            operator fun equals(other: Suppressed): Boolean = true
+        }
+        """, includeStdlib: false)
+    }
+
     @Test func receiverChecksPrecedeParameterRules() {
         #expect(issue("plus", [], member: false) == "must be a member or an extension function")
         #expect(issue("plus", [param()], member: false, ext: true) == nil)

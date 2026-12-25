@@ -1382,6 +1382,10 @@ struct DeclarationPositionValidator {
         name == "of" || operatorConvention(name) != nil
     }
 
+    static func operatorRequiresAnyEqualsOverride(_ name: String) -> Bool {
+        operatorConvention(name) == .equals
+    }
+
     private static func operatorConvention(_ name: String) -> LeanBindings.Runtime.OperatorEligibility.Convention? {
         switch name {
         case "get": .indexedGet

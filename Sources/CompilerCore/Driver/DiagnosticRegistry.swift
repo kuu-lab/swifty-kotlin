@@ -158,6 +158,7 @@ enum DiagnosticRegistry {
         "ARGUMENT_TYPE_MISMATCH": [
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-TYPE", "KSWIFTK-SEMA-0473",
         ],
+        "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE"],
         "GETTER_VISIBILITY_DIFFERS_FROM_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0476"],
         "SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0477"],
         "CANNOT_WEAKEN_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0478"],
@@ -1210,6 +1211,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "An inner-class supertype requires a receiver of the containing class."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Equality operator must override 'equals()' in Any."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0440",
