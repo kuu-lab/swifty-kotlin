@@ -684,11 +684,11 @@ def wbAsTok : Nat := wbTok [34, 43]
 def wbDownToTok : Nat := wbTok [29, 35, 36, 44]
 
 -- Immediate delimiters stop before consumption.
-#eval decide (wbScanBodyEnd [wbSemiTok, wbIdentifierTok] = 0)
-#eval decide (wbScanBodyEnd [wbTok [5], wbIdentifierTok] = 0)
+#guard decide (wbScanBodyEnd [wbSemiTok, wbIdentifierTok] = 0)
+#guard decide (wbScanBodyEnd [wbTok [5], wbIdentifierTok] = 0)
 
 -- Nested semicolons are hidden by parentheses; the later top-level one stops.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbLParenTok, wbSemiTok, wbRParenTok, wbSemiTok] = 4)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbLParenTok, wbSemiTok, wbRParenTok, wbSemiTok] = 4)
 
 -- A newline-leading `else ->` starts the next branch after an expression end.
 #eval decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] = 1)
@@ -697,16 +697,16 @@ def wbDownToTok : Nat := wbTok [29, 35, 36, 44]
 #eval decide (wbScanBodyEnd [wbIdentifierTok, wbPlusTok, wbElseNLTok, wbArrowTok] = 4)
 
 -- Guarded catch-all headers are recognized before stopping.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbIfTok, wbIdentifierTok, wbArrowTok] = 1)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbIfTok, wbIdentifierTok, wbArrowTok] = 1)
 
 -- A closing type argument after `as` can end an expression, unlike a comparison `>`.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbAsTok, wbIdentifierTok, wbLessTok,
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbAsTok, wbIdentifierTok, wbLessTok,
   wbIdentifierTok, wbGreaterTok, wbElseNLTok, wbArrowTok] = 6)
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbGreaterTok, wbElseNLTok, wbArrowTok] = 4)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbGreaterTok, wbElseNLTok, wbArrowTok] = 4)
 
 -- `downTo` at the body start and after a receiver follow the legacy parity rule.
-#eval decide (wbScanBodyEnd [wbDownToTok, wbElseNLTok, wbArrowTok] = 1)
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbDownToTok, wbElseNLTok, wbArrowTok] = 4)
+#guard decide (wbScanBodyEnd [wbDownToTok, wbElseNLTok, wbArrowTok] = 1)
+#guard decide (wbScanBodyEnd [wbIdentifierTok, wbDownToTok, wbElseNLTok, wbArrowTok] = 4)
 
 theorem wb_stop_position_instance :
     wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] = 1 := by
