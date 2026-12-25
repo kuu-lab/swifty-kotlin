@@ -503,6 +503,26 @@ private fun caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures() {
     println(renderer<UInt>()(4294967295u))
 }
 
+private class ExtremaObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceExtrema() {
+    val empty: CharSequence = ""
+    try { println(empty.min()) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(empty.max()) } catch (e: NoSuchElementException) { println(e.message) }
+    println(empty.minOrNull()); println(empty.maxOrNull())
+    val one: CharSequence = "q"; println(one.min()); println(one.max())
+    val text: CharSequence = "zabbA"; println(text.min()); println(text.max()); println(text.minOrNull()); println(text.maxOrNull())
+    val o = ExtremaObserved("cbba"); println(o.min()); println("${o.lengths}:${o.reads}")
+    val p = ExtremaObserved("cbba"); println(p.maxOrNull()); println("${p.lengths}:${p.reads}")
+    val unicode: CharSequence = "😀Z"; println(unicode.min().code); println(unicode.max().code)
+}
+
 private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.toByte(), "97")
     checkTextRuntime('\u00FF'.toByte(), "-1")
@@ -644,6 +664,8 @@ fun main() {
     caseFileResolvePaths()
     println("[char_conversion_and_categories]")
     caseCharConversionAndCategories()
+    println("[charsequence_extrema]")
+    caseCharSequenceExtrema()
     println("[locale_formatting]")
     println("[defaultLocaleFirstCharacterCasing]")
     caseDefaultLocaleFirstCharacterCasing()
