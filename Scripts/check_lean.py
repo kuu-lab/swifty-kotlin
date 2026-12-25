@@ -61,6 +61,7 @@ def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
             raise ValueError(f"{path}:{lineno}: invalid test filter: {exc}") from exc
         oracles: list[tuple[str, str]] = []
         env_pairs: list[tuple[str, str]] = []
+        bindings: dict[str, tuple[str, str]] = {}
         for attr in parts[2:]:
             attr = attr.strip()
             if not attr:
@@ -71,14 +72,19 @@ def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
                     raise ValueError(f"{path}:{lineno}: invalid oracle spec {attr!r}")
                 formal_file, env_var = spec.split(":", 1)
                 oracles.append((formal_file, env_var))
+                key, binding = env_var, ("oracle", formal_file)
             elif attr.startswith("env="):
                 spec = attr[len("env="):]
                 if "=" not in spec:
                     raise ValueError(f"{path}:{lineno}: invalid env spec {attr!r}")
                 key, value = spec.split("=", 1)
                 env_pairs.append((key, value))
+                binding = ("env", value)
             else:
                 raise ValueError(f"{path}:{lineno}: unknown attribute {attr!r}")
+            previous = bindings.setdefault(key, binding)
+            if previous != binding:
+                raise ValueError(f"{path}:{lineno}: conflicting assignments for environment variable {key!r}")
         checks.append(
             LeanCheck(
                 scope=scope,
