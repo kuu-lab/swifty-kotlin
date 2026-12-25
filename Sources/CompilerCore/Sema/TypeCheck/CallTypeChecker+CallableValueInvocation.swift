@@ -135,15 +135,12 @@ extension CallTypeChecker {
     ) -> TypeID {
         let chosen = nullableConsoleCallee(id, chosen: initialCallee, sema: sema)
         if let range = driver.ast.arena.exprRange(id),
-           !validateReifiedTypeArguments(for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments, range: range, sema: sema) {
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
-        }
-        if let range = driver.ast.arena.exprRange(id),
-           !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
+           !validateReifiedTypeArguments(
+               for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments,
+               range: range, sema: sema
+           ) || !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
         {
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         bindResolvedFunctionValueSamArguments(id, chosen: chosen, resolved: resolved, sema: sema)
         let resolvedDispatchReceiver = dispatchReceiverSymbol
@@ -445,8 +442,7 @@ extension CallTypeChecker {
                     : "Reference has a nullable type '\(calleeTypeDisplayName(calleeType, ctx: ctx))'. Use explicit '?.invoke' to make a function-like call instead.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         let contextTypes = functionType.contextReceivers
         let availableContextTypes = ctx.contextReceiverTypes
@@ -629,8 +625,7 @@ extension CallTypeChecker {
                 "No viable overload found for call.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         guard let layout else {
             if let parameterName = missingCallableValueParameterName() {
@@ -646,8 +641,7 @@ extension CallTypeChecker {
                     range: range
                 )
             }
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         let contextArgumentCount = layout.contextArgumentCount
         let receiverArgOffset = layout.receiverOffset
