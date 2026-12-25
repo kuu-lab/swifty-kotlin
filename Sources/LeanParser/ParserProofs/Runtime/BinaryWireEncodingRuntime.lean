@@ -2,6 +2,31 @@ import ParserProofs.BinaryWireEncoding
 
 set_option warningAsError true
 
+namespace ParserProofs.Runtime.LEB128Encoding
+
+structure Result where
+  b0 : UInt64
+  b1 : UInt64
+  b2 : UInt64
+  b3 : UInt64
+  b4 : UInt64
+  b5 : UInt64
+  b6 : UInt64
+  b7 : UInt64
+  b8 : UInt64
+  b9 : UInt64
+  count : UInt64
+
+private def byteAt (bytes : List Nat) (index : Nat) : UInt64 :=
+  UInt64.ofNat (bytes.getD index 0)
+
+def encodeResult (bytes : List Nat) : Result :=
+  ⟨byteAt bytes 0, byteAt bytes 1, byteAt bytes 2, byteAt bytes 3, byteAt bytes 4,
+   byteAt bytes 5, byteAt bytes 6, byteAt bytes 7, byteAt bytes 8, byteAt bytes 9,
+   UInt64.ofNat bytes.length⟩
+
+end ParserProofs.Runtime.LEB128Encoding
+
 section
 
 /- Original module: LEB128SignedToUnsigned. -/
@@ -18,28 +43,9 @@ namespace ParserProofs.Runtime.LEB128Signed
 structure Input where
   bits : UInt64
 
-structure Result where
-  b0 : UInt64
-  b1 : UInt64
-  b2 : UInt64
-  b3 : UInt64
-  b4 : UInt64
-  b5 : UInt64
-  b6 : UInt64
-  b7 : UInt64
-  b8 : UInt64
-  b9 : UInt64
-  count : UInt64
-
-private def byteAt (bytes : List Nat) (index : Nat) : UInt64 :=
-  UInt64.ofNat (bytes.getD index 0)
-
 -- @describe word ParserProofs.Runtime.LEB128Signed.run
-def run (input : Input) : Result :=
-  let bytes := ParserProofs.LEB128.encodeSigned input.bits.toInt64.toInt
-  ⟨byteAt bytes 0, byteAt bytes 1, byteAt bytes 2, byteAt bytes 3, byteAt bytes 4,
-   byteAt bytes 5, byteAt bytes 6, byteAt bytes 7, byteAt bytes 8, byteAt bytes 9,
-   UInt64.ofNat bytes.length⟩
+def run (input : Input) : LEB128Encoding.Result :=
+  LEB128Encoding.encodeResult (ParserProofs.LEB128.encodeSigned input.bits.toInt64.toInt)
 
 end ParserProofs.Runtime.LEB128Signed
 end
@@ -54,28 +60,9 @@ namespace ParserProofs.Runtime.LEB128Unsigned
 structure Input where
   value : UInt64
 
-structure Result where
-  b0 : UInt64
-  b1 : UInt64
-  b2 : UInt64
-  b3 : UInt64
-  b4 : UInt64
-  b5 : UInt64
-  b6 : UInt64
-  b7 : UInt64
-  b8 : UInt64
-  b9 : UInt64
-  count : UInt64
-
-private def byteAt (bytes : List Nat) (index : Nat) : UInt64 :=
-  UInt64.ofNat (bytes.getD index 0)
-
 -- @describe word ParserProofs.Runtime.LEB128Unsigned.run
-def run (input : Input) : Result :=
-  let bytes := ParserProofs.LEB128.encodeUnsigned input.value.toNat
-  ⟨byteAt bytes 0, byteAt bytes 1, byteAt bytes 2, byteAt bytes 3, byteAt bytes 4,
-   byteAt bytes 5, byteAt bytes 6, byteAt bytes 7, byteAt bytes 8, byteAt bytes 9,
-   UInt64.ofNat bytes.length⟩
+def run (input : Input) : LEB128Encoding.Result :=
+  LEB128Encoding.encodeResult (ParserProofs.LEB128.encodeUnsigned input.value.toNat)
 
 end ParserProofs.Runtime.LEB128Unsigned
 end
