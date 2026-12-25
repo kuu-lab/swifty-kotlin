@@ -116,7 +116,6 @@ example : planAt (kotlinType "Char") "SIZE_BYTES" = some ⟨.int32, .int, 2⟩ :
 example : planAt mathPath "PI" true = some ⟨.double64, .double, 0x400921FB54442D18⟩ := by decide +kernel
 example : planAt mathPath "E" true = some ⟨.double64, .double, 0x4005BF0A8B145769⟩ := by decide +kernel
 example : planAt mathPath "PI" false = none := by decide +kernel
-example : planAt mathPath "PI" = none := by decide +kernel
 example : planAt mathPath "MAX_VALUE" true = none := by decide +kernel
 example : planAt mathPath "pi" true = none := by decide +kernel
 

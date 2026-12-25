@@ -171,6 +171,7 @@ example : tlrReachablePositions 6 [0] units = [0, 1] := by
     CoroutineReachability.initial, CoroutineReachability.visit, CoroutineReachability.successors]
   decide
 
+-- An isolated mutually recursive cycle remains omitted.
 example : tlrOmittedPositions 6 [0] units = [2, 3, 4, 5, 6] := by
   simp [tlrOmittedPositions, tlrReachable, tlrUnitAt, tlrGraph, tlrAddRoot, tlrAddOccurrence, tlrAddEdge,
     units, unit, CoroutineReachability.blockOrder, CoroutineReachability.reachableMask,
@@ -185,13 +186,6 @@ example : tlrReachablePositions 6 [3] units = [3, 4] := by
   decide
 
 example : tlrOmittedPositions 6 [3] units = [0, 1, 2, 5, 6] := by
-  simp [tlrOmittedPositions, tlrReachable, tlrUnitAt, tlrGraph, tlrAddRoot, tlrAddOccurrence, tlrAddEdge,
-    units, unit, CoroutineReachability.blockOrder, CoroutineReachability.reachableMask,
-    CoroutineReachability.initial, CoroutineReachability.visit, CoroutineReachability.successors]
-  decide
-
--- An isolated mutually recursive cycle remains omitted.
-example : tlrOmittedPositions 6 [0] units = [2, 3, 4, 5, 6] := by
   simp [tlrOmittedPositions, tlrReachable, tlrUnitAt, tlrGraph, tlrAddRoot, tlrAddOccurrence, tlrAddEdge,
     units, unit, CoroutineReachability.blockOrder, CoroutineReachability.reachableMask,
     CoroutineReachability.initial, CoroutineReachability.visit, CoroutineReachability.successors]
