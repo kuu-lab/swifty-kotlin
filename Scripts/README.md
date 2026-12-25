@@ -256,6 +256,25 @@ toolchain, or relevant build settings change. Nightly provides the artifact
 paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
+
+To verify a source-backed Native case independently of cached/fresh artifacts,
+opt in with `DIFF_NATIVE_STDLIB_MODE=source`. The runner uses
+`--stdlib-from-source` for each candidate compile, does not build or discover a
+default stdlib artifact, and rejects `DIFF_STDLIB_LIBRARY` and conflicting
+stdlib options in `DIFF_KSWIFTC_FLAGS`. The default remains `artifact`, and
+this mode is Native-only. For example, reuse the exact BUG-214 SharedFixture
+and original module identity without duplicating the Swift ABI/diagnostic test:
+
+```bash
+for opt in O0 O2; do
+  DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS="-$opt -m Bug214PairTripleDoubleABI" \
+    bash Scripts/diff_kotlinc.sh Tests/SharedFixtures/Kotlin/bug_214_pair_double.kt || exit
+done
+```
+
+The same fixture is expected to print `1.0` three times and then
+`[1, s, 1.0]`. This is an opt-in parity command, not a claim of equivalence
+to the original Swift test or the cached/fresh artifact lanes.
 For repeated local Native runs with spare memory/CPU, set
 `DIFF_PARALLEL_NATIVE_COMPILE=1` to overlap the independent official and
 candidate compiles for each ordinary execution case. Both compilers still run

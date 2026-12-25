@@ -7,6 +7,7 @@ KSWIFTC="${KSWIFTC:-$ROOT_DIR/.build/debug/kswiftc}"
 KOTLINC="${KOTLINC:-kotlinc}"
 JAVA_BIN="${JAVA_BIN:-java}"
 DIFF_BACKEND="${DIFF_BACKEND:-native}"
+DIFF_NATIVE_STDLIB_MODE="${DIFF_NATIVE_STDLIB_MODE:-artifact}"
 COMPILE_TIMEOUT="${DIFF_COMPILE_TIMEOUT:-180}"
 RUN_TIMEOUT="${DIFF_RUN_TIMEOUT:-30}"
 DIFF_ENGINE="${DIFF_ENGINE:-node}"
@@ -29,7 +30,8 @@ report zero-return stubs, even for XFAIL cases. Cases under compile_fail/ pass
 when both compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm),
-DIFF_ENGINE (node|wasmtime), DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
+DIFF_ENGINE (node|wasmtime), DIFF_NATIVE_STDLIB_MODE (artifact|source),
+DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
 DIFF_WASM_STDLIB, DIFF_KSWIFTC_FLAGS, DIFF_STDLIB_COMPILE_TIMEOUT,
 DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, DIFF_PARALLEL_NATIVE_COMPILE (0|1),
 KOTLINC_CLASSPATH,
@@ -43,6 +45,30 @@ TARGET="$1"
 if [[ ! -f "$TARGET" && ! -d "$TARGET" ]]; then echo "Target does not exist: $TARGET" >&2; exit 1; fi
 case "$DIFF_BACKEND" in native|jvm|wasm) ;; *) echo "Invalid DIFF_BACKEND: $DIFF_BACKEND" >&2; exit 1 ;; esac
 case "$DIFF_PARALLEL_NATIVE_COMPILE" in 0|1) ;; *) echo "Invalid DIFF_PARALLEL_NATIVE_COMPILE: $DIFF_PARALLEL_NATIVE_COMPILE" >&2; exit 1 ;; esac
+
+case "$DIFF_NATIVE_STDLIB_MODE" in artifact|source) ;; *) echo "Invalid DIFF_NATIVE_STDLIB_MODE: $DIFF_NATIVE_STDLIB_MODE" >&2; exit 1 ;; esac
+declare -a CANDIDATE_FLAGS=()
+if [[ -n "$DIFF_KSWIFTC_FLAGS" ]]; then read -r -a CANDIDATE_FLAGS <<< "$DIFF_KSWIFTC_FLAGS"; fi
+if [[ "$DIFF_NATIVE_STDLIB_MODE" == source ]]; then
+  if [[ "$DIFF_BACKEND" != native || -n "${DIFF_STDLIB_LIBRARY:-}" ]]; then
+    echo "DIFF_NATIVE_STDLIB_MODE=source requires the native backend without DIFF_STDLIB_LIBRARY" >&2
+    exit 1
+  fi
+  for flag in "${CANDIDATE_FLAGS[@]}"; do
+    case "$flag" in
+      --stdlib|--no-stdlib|--stdlib-from-source|--stdlib-only|--stdlib-library|--stdlib-library=*)
+        echo "Conflicting stdlib option in DIFF_KSWIFTC_FLAGS for source mode: $flag" >&2
+        exit 1 ;;
+    esac
+  done
+elif [[ "$DIFF_BACKEND" == native ]]; then
+  for flag in "${CANDIDATE_FLAGS[@]}"; do
+    if [[ "$flag" == --stdlib-from-source ]]; then
+      echo "Use DIFF_NATIVE_STDLIB_MODE=source instead of --stdlib-from-source in DIFF_KSWIFTC_FLAGS" >&2
+      exit 1
+    fi
+  done
+fi
 
 for tool in "$KSWIFTC" "$KOTLINC" "$JAVA_BIN"; do
   if [[ "$tool" == */* ]]; then
@@ -265,12 +291,18 @@ fi
 mkdir -p "$BUILD_DIR"
 case "$DIFF_BACKEND" in
   native)
-    STDLIB="${DIFF_STDLIB_LIBRARY:-$BUILD_DIR/KSwiftKStdlib.kklib}"
-    if [[ -z "${DIFF_STDLIB_LIBRARY:-}" ]]; then
-      echo "Building native stdlib: $STDLIB"
-      run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit library -o "$STDLIB"
+    if [[ "$DIFF_NATIVE_STDLIB_MODE" == source ]]; then
+      echo "Using source-backed native stdlib (no artifact producer or default library)"
+      NATIVE_STDLIB_ARGS=(--stdlib-from-source)
+    else
+      STDLIB="${DIFF_STDLIB_LIBRARY:-$BUILD_DIR/KSwiftKStdlib.kklib}"
+      if [[ -z "${DIFF_STDLIB_LIBRARY:-}" ]]; then
+        echo "Building native stdlib: $STDLIB"
+        run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit library -o "$STDLIB"
+      fi
+      [[ -f "$STDLIB/manifest.json" ]] || { echo "Invalid native stdlib artifact: $STDLIB" >&2; exit 1; }
+      NATIVE_STDLIB_ARGS=(--no-stdlib --stdlib-library "$STDLIB")
     fi
-    [[ -f "$STDLIB/manifest.json" ]] || { echo "Invalid native stdlib artifact: $STDLIB" >&2; exit 1; }
     ;;
   jvm)
     JVM_STDLIB=""
@@ -298,8 +330,6 @@ case "$DIFF_BACKEND" in
     ;;
 esac
 
-declare -a CANDIDATE_FLAGS=()
-if [[ -n "$DIFF_KSWIFTC_FLAGS" ]]; then read -r -a CANDIDATE_FLAGS <<< "$DIFF_KSWIFTC_FLAGS"; fi
 TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-diff.XXXXXX")"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
@@ -740,7 +770,7 @@ run_case() {
     run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
       >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" &
     local ref_pid=$!
-    run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
+    run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" "${NATIVE_STDLIB_ARGS[@]}" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
       >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
     wait "$ref_pid" || ref_compile=$?
     native_precompiled=1
@@ -759,7 +789,7 @@ run_case() {
 
   if [[ "$file" == */compile_fail/*.kt ]]; then
     if {
-      run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" || candidate_compile=$?
+      run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" "${NATIVE_STDLIB_ARGS[@]}" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" || candidate_compile=$?
     } >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
       :
     else
@@ -786,7 +816,7 @@ run_case() {
   case "$DIFF_BACKEND" in
     native)
       if [[ $native_precompiled -eq 0 ]]; then
-        run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
+        run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" "${NATIVE_STDLIB_ARGS[@]}" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
           >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
       fi
       if [[ $candidate_compile -eq 0 ]]; then run_with_timeout "$RUN_TIMEOUT" "$candidate_out" >"$dir/candidate.stdout" 2>"$dir/candidate.err" || candidate_run=$?; fi
