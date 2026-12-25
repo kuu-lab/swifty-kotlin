@@ -67,6 +67,10 @@ each selected manifest filter against the full, already-built test bundle
 before running grouped checks. Without this check, a combined filter can
 succeed even when one of its constituent filters matches no test.
 
+The test-growth review also recognizes simple positive literal runtime-name
+presence assertions in Sema, Core, and Backend tests. This remains an advisory:
+ABI contract assertions and RuntimeTests are not targets of the check.
+
 ## swift_test.sh
 
 `Scripts/swift_test.sh` wraps `swift test` with parallel execution enabled by default.
