@@ -15,6 +15,14 @@ export MOCK_JAR="$tmp/mock.jar"
 cat > "$tmp/tools/bin/kotlinc" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
+if [[ -n "${MOCK_OVERLAP_DIR:-}" ]]; then
+  : > "$MOCK_OVERLAP_DIR/reference"
+  for ((i = 0; i < 100; i++)); do
+    [[ -f "$MOCK_OVERLAP_DIR/candidate" ]] && break
+    sleep 0.02
+  done
+  [[ -f "$MOCK_OVERLAP_DIR/candidate" ]] || exit 91
+fi
 if [[ "${MOCK_REF_COMPILE_EXIT:-0}" -ne 0 ]]; then exit "$MOCK_REF_COMPILE_EXIT"; fi
 while [[ $# -gt 0 ]]; do
   if [[ "$1" == -d ]]; then cp "$MOCK_JAR" "$2"; exit 0; fi
@@ -25,6 +33,14 @@ MOCK
 cat > "$tmp/tools/bin/kswiftc" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
+if [[ -n "${MOCK_OVERLAP_DIR:-}" ]]; then
+  : > "$MOCK_OVERLAP_DIR/candidate"
+  for ((i = 0; i < 100; i++)); do
+    [[ -f "$MOCK_OVERLAP_DIR/reference" ]] && break
+    sleep 0.02
+  done
+  [[ -f "$MOCK_OVERLAP_DIR/reference" ]] || exit 92
+fi
 if [[ "${MOCK_CANDIDATE_COMPILE_EXIT:-0}" -ne 0 ]]; then exit "$MOCK_CANDIDATE_COMPILE_EXIT"; fi
 mode=native
 while [[ $# -gt 0 ]]; do
@@ -40,6 +56,7 @@ while [[ $# -gt 0 ]]; do
           cat > "$2" <<'PROGRAM'
 #!/usr/bin/env bash
 printf '%s' "${MOCK_CANDIDATE_STDOUT:-}"
+printf '%s' "${MOCK_CANDIDATE_STDERR:-}" >&2
 exit "${MOCK_CANDIDATE_EXIT:-0}"
 PROGRAM
           chmod +x "$2"
@@ -57,14 +74,17 @@ cat > "$tmp/java" <<'MOCK'
 set -eu
 if [[ "$*" == *candidate* ]]; then
   printf '%s' "${MOCK_CANDIDATE_STDOUT:-}"
+  printf '%s' "${MOCK_CANDIDATE_STDERR:-}" >&2
   exit "${MOCK_CANDIDATE_EXIT:-0}"
 fi
 printf '%s' "${MOCK_REF_STDOUT:-}"
+printf '%s' "${MOCK_REF_STDERR:-}" >&2
 exit "${MOCK_REF_EXIT:-0}"
 MOCK
 cat > "$tmp/node" <<'MOCK'
 #!/usr/bin/env bash
 printf '%s' "${MOCK_CANDIDATE_STDOUT:-}"
+printf '%s' "${MOCK_CANDIDATE_STDERR:-}" >&2
 exit "${MOCK_CANDIDATE_EXIT:-0}"
 MOCK
 chmod +x "$tmp/tools/bin/kotlinc" "$tmp/tools/bin/kswiftc" "$tmp/java" "$tmp/node"
@@ -98,6 +118,36 @@ printf '// DIFF_WASM\n// DIFF_EXPECT_EXIT: 23\n' > "$tmp/wasm_intentional.kt"
 printf '// DIFF_JVM\n// DIFF_JVM_RUNTIME_PARITY: class\n' > "$tmp/jvm_parity.kt"
 printf '// DIFF_JVM\n// DIFF_JVM_RUNTIME_PARITY: class\n// DIFF_EXPECT_EXIT: 23\n' > "$tmp/invalid_jvm_parity.kt"
 
+printf '// DIFF_EXPECT_STDERR_EMPTY\n' > "$tmp/empty_stderr.kt"
+printf '// DIFF_EXPECT_STDERR_EMPTY\n// DIFF_EXPECT_EXIT: 23\n' > "$tmp/empty_stderr_exit.kt"
+printf '// DIFF_EXPECT_STDERR_EMPTY: true\n' > "$tmp/malformed_stderr.kt"
+printf '// DIFF_EXPECT_STDERR_EMPTY\n// DIFF_EXPECT_STDERR_EMPTY\n' > "$tmp/duplicate_stderr.kt"
+printf '\n\n\n\n\n\n\n\n// DIFF_EXPECT_STDERR_EMPTY\n' > "$tmp/late_stderr.kt"
+printf '// XFAIL: known stdout mismatch\n// DIFF_EXPECT_STDERR_EMPTY\n' > "$tmp/xfail_stderr.kt"
+printf '// DIFF_EXPECT_STDERR_EMPTY\n' > "$tmp/compile_fail/stderr.kt"
+printf '// DIFF_JVM\n// DIFF_JVM_RUNTIME_PARITY: class\n// DIFF_EXPECT_STDERR_EMPTY\n' > "$tmp/strict_stderr.kt"
+printf '// DIFF_JVM\n// DIFF_EXPECT_STDERR_EMPTY\n' > "$tmp/jvm_stderr.kt"
+printf '// DIFF_WASM\n// DIFF_EXPECT_STDERR_EMPTY\n' > "$tmp/wasm_stderr.kt"
+
+check 'unmarked stderr remains outside stdout parity' 0 "PASS $tmp/success.kt" "$tmp/success.kt" MOCK_REF_STDERR=ref MOCK_CANDIDATE_STDERR=own
+check 'marked matching empty stderr succeeds' 0 "PASS $tmp/empty_stderr.kt" "$tmp/empty_stderr.kt" MOCK_REF_STDOUT=ok MOCK_CANDIDATE_STDOUT=ok
+check 'marked reference stderr fails' 1 'expected empty runtime stderr' "$tmp/empty_stderr.kt" MOCK_REF_STDERR=ref
+check 'marked candidate stderr fails' 1 'expected empty runtime stderr' "$tmp/empty_stderr.kt" MOCK_CANDIDATE_STDERR=own
+check 'matching nonempty stderr still fails' 1 'expected empty runtime stderr' "$tmp/empty_stderr.kt" MOCK_REF_STDERR=same MOCK_CANDIDATE_STDERR=same
+check 'marked empty stderr still requires stdout' 1 "FAIL $tmp/empty_stderr.kt" "$tmp/empty_stderr.kt" MOCK_REF_STDOUT=old MOCK_CANDIDATE_STDOUT=new
+check 'marked empty stderr still requires exit' 1 'run kotlinc=1 kswiftc=1 expected=0' "$tmp/empty_stderr.kt" MOCK_REF_EXIT=1 MOCK_CANDIDATE_EXIT=1
+check 'marked intentional exit with empty stderr succeeds' 0 "PASS $tmp/empty_stderr_exit.kt" "$tmp/empty_stderr_exit.kt" MOCK_REF_EXIT=23 MOCK_CANDIDATE_EXIT=23
+check 'malformed stderr marker fails' 1 'expected one DIFF_EXPECT_STDERR_EMPTY' "$tmp/malformed_stderr.kt"
+check 'duplicate stderr marker fails' 1 'expected one DIFF_EXPECT_STDERR_EMPTY' "$tmp/duplicate_stderr.kt"
+check 'late stderr marker fails' 1 'expected one DIFF_EXPECT_STDERR_EMPTY' "$tmp/late_stderr.kt"
+check 'stderr marker incompatible with XFAIL' 1 'DIFF_EXPECT_STDERR_EMPTY cannot be used' "$tmp/xfail_stderr.kt"
+check 'stderr marker incompatible with compile_fail' 1 'DIFF_EXPECT_STDERR_EMPTY cannot be used' "$tmp/compile_fail/stderr.kt"
+check 'stderr marker incompatible with strict JVM parity' 1 'DIFF_EXPECT_STDERR_EMPTY cannot be used' "$tmp/strict_stderr.kt" DIFF_BACKEND=jvm
+check 'ordinary JVM marker accepts empty stderr' 0 "PASS $tmp/jvm_stderr.kt" "$tmp/jvm_stderr.kt" DIFF_BACKEND=jvm
+check 'ordinary JVM marker rejects candidate stderr' 1 'expected empty runtime stderr' "$tmp/jvm_stderr.kt" DIFF_BACKEND=jvm MOCK_CANDIDATE_STDERR=own
+check 'ordinary WASM marker accepts empty stderr' 0 "PASS $tmp/wasm_stderr.kt" "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm
+check 'ordinary WASM marker rejects candidate stderr' 1 'expected empty runtime stderr' "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_STDERR=own
+
 check 'matching successful exit' 0 "PASS $tmp/success.kt" "$tmp/success.kt" MOCK_REF_STDOUT=ok MOCK_CANDIDATE_STDOUT=ok
 check 'matching unsuccessful exit is not parity' 1 'run kotlinc=1 kswiftc=1 expected=0' "$tmp/success.kt" MOCK_REF_EXIT=1 MOCK_CANDIDATE_EXIT=1
 check 'intentional exit 23 with equal output' 0 "PASS $tmp/intentional.kt" "$tmp/intentional.kt" MOCK_REF_EXIT=23 MOCK_CANDIDATE_EXIT=23 MOCK_REF_STDOUT=23 MOCK_CANDIDATE_STDOUT=23
@@ -127,3 +177,13 @@ check 'wasm empty selection skips artifact preparation' 1 'No cases selected for
 check 'jvm empty selection ignores invalid unused artifact' 1 'No cases selected for DIFF_BACKEND=jvm' "$tmp/success.kt" DIFF_BACKEND=jvm DIFF_JVM_STDLIB_JAR="$tmp/nonexistent"
 check 'native empty selection never starts a producer' 1 'No cases selected for DIFF_BACKEND=native' "$tmp/jvm_only.kt" DIFF_STDLIB_LIBRARY= MOCK_CANDIDATE_COMPILE_EXIT=91
 check 'wasm empty selection never starts a producer' 1 'No cases selected for DIFF_BACKEND=wasm' "$tmp/success.kt" DIFF_BACKEND=wasm DIFF_WASM_STDLIB= MOCK_CANDIDATE_COMPILE_EXIT=91
+
+# Require both compiler processes to overlap; check exit/status preservation.
+mkdir "$tmp/overlap"
+check 'parallel Native compiles overlap' 0 "PASS $tmp/success.kt" "$tmp/success.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_OVERLAP_DIR="$tmp/overlap" MOCK_REF_STDOUT=ok MOCK_CANDIDATE_STDOUT=ok
+check 'parallel Native reference compile failure' 1 'compile kotlinc=2 kswiftc=0' "$tmp/success.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_COMPILE_EXIT=2
+check 'parallel Native candidate compile failure' 1 'compile kotlinc=0 kswiftc=3' "$tmp/success.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_CANDIDATE_COMPILE_EXIT=3
+check 'parallel Native intentional exit' 0 "PASS $tmp/intentional.kt" "$tmp/intentional.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_EXIT=23 MOCK_CANDIDATE_EXIT=23
+check 'parallel Native XFAIL remains stdout-only' 0 "XFAIL $tmp/xfail.kt" "$tmp/xfail.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_STDOUT=old MOCK_CANDIDATE_STDOUT=new
+check 'parallel option does not alter compile-fail rejection' 0 "PASS $tmp/compile_fail/invalid.kt" "$tmp/compile_fail/invalid.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_COMPILE_EXIT=1 MOCK_CANDIDATE_COMPILE_EXIT=1
+check 'invalid parallel compile setting rejected' 1 'Invalid DIFF_PARALLEL_NATIVE_COMPILE' "$tmp/success.kt" DIFF_PARALLEL_NATIVE_COMPILE=2

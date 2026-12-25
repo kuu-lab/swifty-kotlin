@@ -11,6 +11,7 @@ COMPILE_TIMEOUT="${DIFF_COMPILE_TIMEOUT:-180}"
 RUN_TIMEOUT="${DIFF_RUN_TIMEOUT:-30}"
 DIFF_ENGINE="${DIFF_ENGINE:-node}"
 DIFF_KSWIFTC_FLAGS="${DIFF_KSWIFTC_FLAGS:-}"
+DIFF_PARALLEL_NATIVE_COMPILE="${DIFF_PARALLEL_NATIVE_COMPILE:-0}"
 KOTLINC_CLASSPATH="${KOTLINC_CLASSPATH:-}"
 REQUESTED_KOTLINC_CLASSPATH="$KOTLINC_CLASSPATH"
 BUILD_DIR="$ROOT_DIR/.build/diff-kotlinc"
@@ -22,13 +23,15 @@ usage() {
 Usage: bash Scripts/diff_kotlinc.sh <file.kt|directory>
 
 Compares compilation and stdout with kotlinc. Runtime cases must exit 0
-unless marked DIFF_EXPECT_EXIT. Cases under compile_fail/ pass when both
+unless marked DIFF_EXPECT_EXIT. DIFF_EXPECT_STDERR_EMPTY additionally
+requires both runtime stderr streams to be empty. Cases under compile_fail/ pass when both
 compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm),
 DIFF_ENGINE (node|wasmtime), DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
 DIFF_WASM_STDLIB, DIFF_KSWIFTC_FLAGS, DIFF_STDLIB_COMPILE_TIMEOUT,
-DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, KOTLINC_CLASSPATH,
+DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, DIFF_PARALLEL_NATIVE_COMPILE (0|1),
+KOTLINC_CLASSPATH,
 KOTLINC_COROUTINES_JAR.
 USAGE
 }
@@ -38,6 +41,7 @@ if [[ $# -ne 1 ]]; then usage >&2; exit 1; fi
 TARGET="$1"
 if [[ ! -f "$TARGET" && ! -d "$TARGET" ]]; then echo "Target does not exist: $TARGET" >&2; exit 1; fi
 case "$DIFF_BACKEND" in native|jvm|wasm) ;; *) echo "Invalid DIFF_BACKEND: $DIFF_BACKEND" >&2; exit 1 ;; esac
+case "$DIFF_PARALLEL_NATIVE_COMPILE" in 0|1) ;; *) echo "Invalid DIFF_PARALLEL_NATIVE_COMPILE: $DIFF_PARALLEL_NATIVE_COMPILE" >&2; exit 1 ;; esac
 
 for tool in "$KSWIFTC" "$KOTLINC" "$JAVA_BIN"; do
   if [[ "$tool" == */* ]]; then
@@ -622,6 +626,20 @@ run_case() {
       return 1
     fi
   fi
+  local expect_stderr_empty=0 stderr_header
+  stderr_header="$(grep -nE '^[[:space:]]*//[[:space:]]*DIFF_EXPECT_STDERR_EMPTY([[:space:]:]|$)' "$file" || true)"
+  if [[ -n "$stderr_header" ]]; then
+    if [[ ! "$stderr_header" =~ ^[1-8]:[[:space:]]*//[[:space:]]*DIFF_EXPECT_STDERR_EMPTY[[:space:]]*$ ]]; then
+      echo "FAIL $file (expected one DIFF_EXPECT_STDERR_EMPTY header in the first eight lines)"
+      return 1
+    fi
+    if [[ "$file" == */compile_fail/*.kt || -n "$xfail_reason" ]] ||
+       grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
+      echo "FAIL $file (DIFF_EXPECT_STDERR_EMPTY cannot be used with compile_fail, XFAIL, or strict JVM runtime parity)"
+      return 1
+    fi
+    expect_stderr_empty=1
+  fi
   local parity_mode=""
   if [[ "$DIFF_BACKEND" == jvm ]]; then parity_mode="$(jvm_runtime_parity_mode "$file")"; fi
   if [[ -n "$parity_mode" ]]; then
@@ -636,8 +654,21 @@ run_case() {
   fi
   [[ -z "$KOTLINC_CLASSPATH" ]] || classpath_args=(-classpath "$KOTLINC_CLASSPATH")
 
-  run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
-    >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || ref_compile=$?
+  local native_precompiled=0
+  if [[ "$DIFF_PARALLEL_NATIVE_COMPILE" == 1 && "$DIFF_BACKEND" == native && "$file" != */compile_fail/*.kt ]]; then
+    # These independent compiles write separate outputs. Wait for both before
+    # running either program, preserving each compiler's timeout/status.
+    run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" &
+    local ref_pid=$!
+    run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
+      >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
+    wait "$ref_pid" || ref_compile=$?
+    native_precompiled=1
+  else
+    run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
+      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || ref_compile=$?
+  fi
 
   if [[ "$file" == */compile_fail/*.kt ]]; then
     run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
@@ -661,8 +692,10 @@ run_case() {
 
   case "$DIFF_BACKEND" in
     native)
-      run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
-        >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
+      if [[ $native_precompiled -eq 0 ]]; then
+        run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
+          >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
+      fi
       if [[ $candidate_compile -eq 0 ]]; then run_with_timeout "$RUN_TIMEOUT" "$candidate_out" >"$dir/candidate.stdout" 2>"$dir/candidate.err" || candidate_run=$?; fi
       ;;
     jvm)
@@ -686,6 +719,13 @@ run_case() {
       fi
       ;;
   esac
+
+  if [[ $expect_stderr_empty -eq 1 && $ref_compile -eq 0 && $candidate_compile -eq 0 ]] &&
+     [[ -s "$dir/reference.err" || -s "$dir/candidate.err" ]]; then
+    echo "FAIL $file (expected empty runtime stderr from both implementations)"
+    sed -n '1,80p' "$dir/reference.err" "$dir/candidate.err"
+    return 1
+  fi
 
   local stdout_diff=1
   if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 ]]; then
