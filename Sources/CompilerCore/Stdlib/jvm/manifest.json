@@ -37,6 +37,7 @@
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
     "kotlin/collections/IterableReductions.kt",
     "kotlin/collections/ArrayRightReductions.kt",
+    "kotlin/collections/ArrayReversed.kt",
     "kotlin/collections/Maps.kt",
     "kotlin/collections/ArrayFlatMapTo.kt",
     "kotlin/ExperimentalStdlibApi.kt",
@@ -1823,6 +1824,13 @@
       "virtualPath": "<kswiftk-jvm>/collection-last-predicate.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayReversed.kt",
+      "virtualPath": "<kswiftk-jvm>/array-reversed-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "kotlin/text/TextLastIndex.kt",
