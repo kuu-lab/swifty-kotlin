@@ -119,6 +119,7 @@
     "kotlin/time/InstantFormatting.kt",
     "kotlin/collections/ArrayReverse.kt",
     "kotlin/time/InstantParsing.kt",
+    "kotlin/time/TimedValue.kt",
     "kotlin/collections/IterableSortedNatural.kt",
     "kotlin/collections/ArrayToHashSet.kt",
     "kotlin/sequences/SequenceToHashSet.kt",
