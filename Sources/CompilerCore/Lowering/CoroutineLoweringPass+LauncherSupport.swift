@@ -11,20 +11,61 @@ extension CoroutineLoweringPass {
         let continuationTypeByLoweredSymbol: [SymbolID: TypeID]
     }
 
+    private enum LauncherThunkKind: Equatable {
+        case regular
+        case sequenceBuilder
+    }
+
     func synthesizeLauncherThunks(
         suspendFunctions: [KIRFunction],
         nextSyntheticSymbol: inout Int32,
         existingFunctionNames: inout Set<InternedString>,
         using synthesis: LauncherThunkSynthesisContext
     ) -> [SymbolID: LoweredSuspendFunction] {
+        synthesizeLauncherThunks(
+            suspendFunctions: suspendFunctions,
+            nextSyntheticSymbol: &nextSyntheticSymbol,
+            existingFunctionNames: &existingFunctionNames,
+            kind: .regular,
+            using: synthesis
+        )
+    }
+
+    func synthesizeSequenceBuilderReceiverThunks(
+        suspendFunctions: [KIRFunction],
+        nextSyntheticSymbol: inout Int32,
+        existingFunctionNames: inout Set<InternedString>,
+        using synthesis: LauncherThunkSynthesisContext
+    ) -> [SymbolID: LoweredSuspendFunction] {
+        synthesizeLauncherThunks(
+            suspendFunctions: suspendFunctions,
+            nextSyntheticSymbol: &nextSyntheticSymbol,
+            existingFunctionNames: &existingFunctionNames,
+            kind: .sequenceBuilder,
+            using: synthesis
+        )
+    }
+
+    private func synthesizeLauncherThunks(
+        suspendFunctions: [KIRFunction],
+        nextSyntheticSymbol: inout Int32,
+        existingFunctionNames: inout Set<InternedString>,
+        kind: LauncherThunkKind,
+        using synthesis: LauncherThunkSynthesisContext
+    ) -> [SymbolID: LoweredSuspendFunction] {
         var launcherThunkByOriginalSymbol: [SymbolID: LoweredSuspendFunction] = [:]
 
-        for suspendFunction in suspendFunctions where suspendFunction.params.count > 0 {
+        let namePrefix = kind == .regular ? "kk_launcher_thunk_" : "kk_sequence_builder_thunk_"
+        for suspendFunction in suspendFunctions {
+            let parameterCount = suspendFunction.params.count
+            guard (kind == .regular ? parameterCount > 0 : parameterCount == 1) else {
+                continue
+            }
             guard let loweredTarget = synthesis.loweredBySymbol[suspendFunction.symbol] else {
                 continue
             }
             let rawThunkName = synthesis.interner.intern(
-                "kk_launcher_thunk_" + synthesis.interner.resolve(suspendFunction.name)
+                namePrefix + synthesis.interner.resolve(suspendFunction.name)
             )
             let thunkName = uniqueFunctionName(
                 preferred: rawThunkName,
@@ -44,15 +85,29 @@ extension CoroutineLoweringPass {
             let contType = synthesis.continuationTypeByLoweredSymbol[loweredTarget.symbol]
                 ?? synthesis.anyType ?? suspendFunction.returnType
 
-            let thunkBody = buildLauncherThunkBody(
-                suspendFunction: suspendFunction,
-                loweredTarget: loweredTarget,
-                thunkContParamSymbol: thunkContParamSymbol,
-                module: synthesis.module,
-                intType: synthesis.intType,
-                contType: contType,
-                launcherArgGetCallee: synthesis.launcherArgGetCallee
-            )
+            let thunkBody: [KIRInstruction]
+            switch kind {
+            case .regular:
+                thunkBody = buildLauncherThunkBody(
+                    suspendFunction: suspendFunction,
+                    loweredTarget: loweredTarget,
+                    thunkContParamSymbol: thunkContParamSymbol,
+                    module: synthesis.module,
+                    intType: synthesis.intType,
+                    contType: contType,
+                    launcherArgGetCallee: synthesis.launcherArgGetCallee
+                )
+            case .sequenceBuilder:
+                thunkBody = buildSequenceBuilderReceiverThunkBody(
+                    suspendFunction: suspendFunction,
+                    loweredTarget: loweredTarget,
+                    thunkContParamSymbol: thunkContParamSymbol,
+                    module: synthesis.module,
+                    intType: synthesis.intType,
+                    contType: contType,
+                    launcherArgGetCallee: synthesis.launcherArgGetCallee
+                )
+            }
 
             let thunkFunction = KIRFunction(
                 symbol: thunkSymbol,
@@ -68,64 +123,6 @@ extension CoroutineLoweringPass {
         }
 
         return launcherThunkByOriginalSymbol
-    }
-
-    func synthesizeSequenceBuilderReceiverThunks(
-        suspendFunctions: [KIRFunction],
-        nextSyntheticSymbol: inout Int32,
-        existingFunctionNames: inout Set<InternedString>,
-        using synthesis: LauncherThunkSynthesisContext
-    ) -> [SymbolID: LoweredSuspendFunction] {
-        var thunkByOriginalSymbol: [SymbolID: LoweredSuspendFunction] = [:]
-
-        for suspendFunction in suspendFunctions where suspendFunction.params.count == 1 {
-            guard let loweredTarget = synthesis.loweredBySymbol[suspendFunction.symbol] else {
-                continue
-            }
-            let rawThunkName = synthesis.interner.intern(
-                "kk_sequence_builder_thunk_" + synthesis.interner.resolve(suspendFunction.name)
-            )
-            let thunkName = uniqueFunctionName(
-                preferred: rawThunkName,
-                existingFunctionNames: &existingFunctionNames,
-                interner: synthesis.interner
-            )
-            let thunkSymbol = allocateSyntheticSymbol(
-                &nextSyntheticSymbol,
-                sema: synthesis.sema,
-                interner: synthesis.interner
-            )
-            let thunkContParamSymbol = allocateSyntheticSymbol(
-                &nextSyntheticSymbol,
-                sema: synthesis.sema,
-                interner: synthesis.interner
-            )
-            let contType = synthesis.continuationTypeByLoweredSymbol[loweredTarget.symbol]
-                ?? synthesis.anyType ?? suspendFunction.returnType
-            let thunkBody = buildSequenceBuilderReceiverThunkBody(
-                suspendFunction: suspendFunction,
-                loweredTarget: loweredTarget,
-                thunkContParamSymbol: thunkContParamSymbol,
-                module: synthesis.module,
-                intType: synthesis.intType,
-                contType: contType,
-                launcherArgGetCallee: synthesis.launcherArgGetCallee
-            )
-
-            let thunkFunction = KIRFunction(
-                symbol: thunkSymbol,
-                name: thunkName,
-                params: [KIRParameter(symbol: thunkContParamSymbol, type: contType)],
-                returnType: contType,
-                body: thunkBody,
-                isSuspend: false,
-                isInline: false
-            )
-            _ = synthesis.module.arena.appendDecl(.function(thunkFunction))
-            thunkByOriginalSymbol[suspendFunction.symbol] = (name: thunkName, symbol: thunkSymbol)
-        }
-
-        return thunkByOriginalSymbol
     }
 
     func buildSequenceBuilderReceiverThunkBody(
