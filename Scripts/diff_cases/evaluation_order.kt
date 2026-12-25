@@ -628,6 +628,153 @@ private fun assignmentProbeBox(): String {
     return "OK"
 }
 
+// Explicit object receivers and bare assignments must share accessor backing fields.
+private var backingFieldReceiverCalls = 0
+
+private object BackingFieldValues {
+    var annotatedGetter: Int = 1
+        @JvmStatic get
+    var annotatedSetter: Int = 1
+        @JvmStatic set
+    @JvmStatic var annotatedProperty: Int = 1
+    var plain: Int = 1
+    var setterCalls = 0
+    var custom: Int = 1
+        set(value) {
+            setterCalls += 1
+            field = value + 1
+        }
+    var nullable: Int? = null
+        @JvmStatic get
+    var computed: Int = 1
+        get() = field + 1
+
+    fun writeGetter(value: Int) { annotatedGetter = value }
+}
+
+private fun backingFieldReceiver(): BackingFieldValues {
+    backingFieldReceiverCalls += 1
+    return BackingFieldValues
+}
+
+private fun caseObjectAccessorBackingFields() {
+    backingFieldReceiver().annotatedGetter = 2
+    println("getter=${backingFieldReceiver().annotatedGetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().annotatedSetter = 2
+    println("setter=${backingFieldReceiver().annotatedSetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().annotatedProperty = 2
+    println("property=${backingFieldReceiver().annotatedProperty}:$backingFieldReceiverCalls")
+    backingFieldReceiver().plain = 2
+    println("plain=${backingFieldReceiver().plain}:$backingFieldReceiverCalls")
+    backingFieldReceiver().custom = 2
+    println("custom=${backingFieldReceiver().custom}:${BackingFieldValues.setterCalls}:$backingFieldReceiverCalls")
+    backingFieldReceiver().nullable = 2
+    println("nullable=${backingFieldReceiver().nullable}:$backingFieldReceiverCalls")
+    backingFieldReceiver().nullable = null
+    println("nullableNull=${backingFieldReceiver().nullable == null}:$backingFieldReceiverCalls")
+    BackingFieldValues.writeGetter(3)
+    println("bare=${BackingFieldValues.annotatedGetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().annotatedGetter += 2
+    println("compoundGetter=${backingFieldReceiver().annotatedGetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().annotatedSetter += 2
+    println("compoundSetter=${backingFieldReceiver().annotatedSetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().plain += 2
+    println("compoundPlain=${backingFieldReceiver().plain}:$backingFieldReceiverCalls")
+    backingFieldReceiver().custom += 2
+    println("compoundCustom=${backingFieldReceiver().custom}:${BackingFieldValues.setterCalls}:$backingFieldReceiverCalls")
+    backingFieldReceiver().computed = 2
+    println("computed=${backingFieldReceiver().computed}:$backingFieldReceiverCalls")
+    backingFieldReceiver().computed += 2
+    println("compoundComputed=${backingFieldReceiver().computed}:$backingFieldReceiverCalls")
+}
+
+// KUU-2001: Inapplicable members must not hide operator get extensions.
+
+private data class IndexedGetPoint(val x: Int, val y: Int)
+private data class IndexedGetConcretePoint(val x: Int, val y: Int)
+private data class IndexedGetVertex<T>(val value: T)
+
+private operator fun <T> List<List<T>>.get(at: IndexedGetPoint): T = this[at.y][at.x]
+private operator fun List<List<Int>>.get(at: IndexedGetConcretePoint): Int = this[at.y][at.x]
+private fun <T> List<List<T>>.at(at: IndexedGetPoint): T = this[at.y][at.x]
+
+private class IndexedGetSlots {
+    operator fun get(index: Int): Int = index + 10
+}
+private operator fun IndexedGetSlots.get(index: Int): Int = index + 100
+private operator fun IndexedGetSlots.get(index: String): Int = index.length + 20
+private operator fun IndexedGetSlots.get(x: Int, y: Int): Int = x + y + 30
+
+private class IndexedGetLiteralSlots {
+    operator fun get(index: String): Long = 0L
+}
+private operator fun IndexedGetLiteralSlots.get(index: Long): Long = index + 40L
+
+private class IndexedGetNullableLiteralSlots {
+    operator fun get(index: String): Boolean = false
+}
+private operator fun IndexedGetNullableLiteralSlots.get(index: Long?): Boolean = index != null
+
+private fun <T> indexedLookup(vertices: Map<IndexedGetVertex<T>, Int>, key: IndexedGetVertex<T>?): Int? = vertices[key]
+
+private fun caseIndexedGetExtensionApplicability() {
+    val relations = mapOf('(' to ')')
+    val missing: Char? = null
+    val present: Char? = '('
+    println(relations[missing])
+    println(relations[present])
+    println(relations['('])
+    println(relations.get(missing))
+    val mutable = mutableMapOf('(' to ')')
+    println(mutable[missing])
+    println(mutable[present])
+    val vertices = mapOf(IndexedGetVertex(1) to 42)
+    println(indexedLookup(vertices, null))
+    println(indexedLookup(vertices, IndexedGetVertex(1)))
+    val grid = listOf(listOf(7))
+    println(2 + grid[IndexedGetPoint(0, 0)])
+    println(2 + grid.get(IndexedGetPoint(0, 0)))
+    println(2 + grid.at(IndexedGetPoint(0, 0)))
+    println(2 + grid[IndexedGetConcretePoint(0, 0)])
+    println(2 + grid.get(IndexedGetConcretePoint(0, 0)))
+    println(grid[0][0])
+    val slots = IndexedGetSlots()
+    println(slots[1])
+    println(slots["abc"])
+    println(slots[1, 2])
+    println(IndexedGetLiteralSlots()[1])
+    println(IndexedGetNullableLiteralSlots()[0])
+}
+
+// KUU-2075: Multi-index operators must call the selected overload.
+
+private operator fun Array<String>.get(a: Int, b: Int) = this[a + b]
+private operator fun Array<String>.set(a: Int, b: Int, value: String) { this[a + b] = value }
+private operator fun <T> List<T>.get(a: Int, b: Int): T = this[a + b]
+private operator fun <T> MutableList<T>.set(a: Int, b: Int, value: T) { this[a + b] = value }
+private operator fun IntArray.get(a: Int, b: Int): Int = this[a + b]
+private operator fun IntArray.set(a: Int, b: Int, value: Int) { this[a + b] = value }
+
+private fun caseMultiIndexGetSet() {
+    // Preserve the issue's exact Array-constructor reproducer.
+    val s = Array(1){""}; println(s[0,0])
+    val strings = arrayOf("a", "b", "c")
+    println(strings[1,1])
+    strings[0,1] = "B"
+    println(strings[1])
+    println(strings.get(0,1))
+    strings.set(1,1,"C")
+    println(strings[1,1])
+    val list = mutableListOf("d", "e", "f")
+    println(list[1,1])
+    list[0,1] = "E"
+    println(list[0,1])
+    val ints = intArrayOf(10,20,30)
+    println(ints[1,1])
+    ints[0,1] = 21
+    println(ints[0,1])
+}
+
 private fun caseObjectQualifiedCompoundAssignment() {
     println(assignmentProbeBox())
 }
@@ -680,6 +827,12 @@ fun main() {
     caseAdjacentPrefixNot()
     caseTypedBlockGetterIncrement()
     caseBlockGetterIndependentType()
+    println("[object_accessor_backing_field_assignment]")
+    caseObjectAccessorBackingFields()
+    println("[indexed_get_extension_applicability]")
+    caseIndexedGetExtensionApplicability()
+    println("[multi_index_get_set]")
+    caseMultiIndexGetSet()
     caseUnaryPlusLocalSnapshot()
     println("[measure_nano_time_nonnegative]")
     caseMeasureNanoTimeReturnsNonNegativeLong()
