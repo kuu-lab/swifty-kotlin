@@ -53,6 +53,9 @@ final class CollectionLiteralLookupTables {
     // name-only match would erase that distinction. Their results are
     // classified per resolved overload in +PreScan.swift instead (KUU-3850).
     let sequenceRuntimeBridgeReturningNames: Set<InternedString>
+    // Raw text producer spellings are not ABI promises; their selected
+    // declaration must be checked before inferring a runtime representation.
+    let sequenceTextProducerNames: Set<InternedString>
     let staticTypeClassification: StaticTypeClassificationNames
     private let collectionHOFRuntimeNames: [CollectionHOFRuntimeKey: InternedString]
 
@@ -67,9 +70,11 @@ final class CollectionLiteralLookupTables {
         fileIOLookup = FileIOLookupNames(interner: interner)
         commonLookup = CommonLookupNames(interner: interner)
 
-        sequenceRuntimeBridgeReturningNames = [
+        sequenceTextProducerNames = [
             interner.intern("lineSequence"),
             interner.intern("splitToSequence"),
+        ]
+        sequenceRuntimeBridgeReturningNames = [
             arrayLookup.kkListAsSequenceName,
             arrayLookup.kkArrayAsSequenceName,
             sequenceLookup.kkSequenceBuilderBuildName,

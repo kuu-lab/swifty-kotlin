@@ -1324,6 +1324,24 @@ extension DeclTypeChecker {
         )
     }
 
+    func diagnoseImplicitNothingReturnType(
+        _ inferredType: TypeID,
+        declaredReturnType: TypeRefID?,
+        body: FunctionBody,
+        isNamedNonOverride: Bool,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) {
+        guard isNamedNonOverride, declaredReturnType == nil, case .expr = body,
+              inferredType == ctx.sema.types.nothingType
+        else { return }
+        ctx.sema.diagnostics.error(
+            "KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN",
+            "Return type 'Nothing' needs to be specified explicitly.",
+            range: range
+        )
+    }
+
     private func updateInferredReturnType(
         function: FunDecl,
         symbol: SymbolID,
@@ -1332,6 +1350,11 @@ extension DeclTypeChecker {
         sema: SemaModule,
         ctx: TypeInferenceContext
     ) {
+        diagnoseImplicitNothingReturnType(
+            bodyType, declaredReturnType: function.returnType, body: function.body,
+            isNamedNonOverride: !function.modifiers.contains(.override) && !function.isScriptEntryPoint,
+            range: function.range, ctx: ctx
+        )
         let skipUpdate = if bodyType == sema.types.errorType {
             true
         } else if bodyType == sema.types.nothingType {

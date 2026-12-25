@@ -667,6 +667,13 @@ private fun case_string_equality_content() {
     println(nullableA.contentEquals(nullableUpper))
     println(nullableA.contentEquals(nullableUpper, true))
     println(nullableA.contentEquals(nullableUpper, false))
+
+    val accented: CharSequence? = "é🌟"
+    val same: CharSequence? = StringBuilder("é🌟")
+    val other: CharSequence? = "É🌟"
+    println(accented.contentEquals(same))
+    println(accented.contentEquals(other))
+    println(accented.contentEquals(other, true))
 }
 
 private fun case_string_find() {
@@ -1187,6 +1194,15 @@ private fun case_string_remove_prefix_suffix_surrounding() {
     // removePrefix/removeSuffix with special characters
     println("hello\nworld".removePrefix("hello\n"))
     println("hello\tworld".removeSuffix("\tworld"))
+
+    val unicode = "é🌟z"
+    println(unicode.removePrefix("é"))
+    println(unicode.removeSuffix("z"))
+    println(unicode.removeSurrounding("é", "z"))
+    val sequence: CharSequence = StringBuilder("[é🌟]")
+    println(sequence.removePrefix("[").toString())
+    println(sequence.removeSuffix("]").toString())
+    println(sequence.removeSurrounding("[", "]").toString())
 }
 
 private fun case_string_remove_suffix() {
@@ -1610,6 +1626,14 @@ private fun case_string_take_drop() {
     // chaining
     println("hello world".drop(6).take(3))
     println("  trimmed  ".takeWhile { it == ' ' }.length)
+
+    val unicode = "é\uD83D\uDF1Fz"
+    println(unicode.take(2).map { it.code })
+    println(unicode.takeLast(2).map { it.code })
+    println(unicode.drop(2).map { it.code })
+    println(unicode.dropLast(2).map { it.code })
+    println(unicode.take(4) == unicode)
+    println(unicode.drop(4).isEmpty())
 }
 
 private fun case_string_template_complex() {
@@ -2172,6 +2196,21 @@ private fun caseGenericStringEmptyBlankExtensions() {
     println(calls)
 }
 
+private fun Byte.addFloatForPrimitivePromotion(other: Float): Float = plus(other = other)
+private fun Float.addDoubleForPrimitivePromotion(other: Double): Double = plus(other = other)
+private fun Double.addIntForPrimitivePromotion(other: Int): Double = plus(other = other)
+
+private fun safeAddFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.plus(other = other)
+
+private fun case_implicit_numeric_addition_promotes_both_operands() {
+    println(3.toByte().addFloatForPrimitivePromotion(1.25f))
+    println(16777216.0f.addDoubleForPrimitivePromotion(1.0))
+    println(1.5.addIntForPrimitivePromotion(4))
+    println(safeAddFloatForPrimitivePromotion(1, 2.5f))
+    println(safeAddFloatForPrimitivePromotion(null, 2.5f))
+}
+
 fun main() {
     println("[generic_string_empty_blank_extensions]")
     caseGenericStringEmptyBlankExtensions()
@@ -2394,6 +2433,8 @@ fun main() {
     case_string_utf16_normalization()
     println("[string_zip]")
     case_string_zip()
+    println("[implicit_numeric_addition_promotes_both_operands]")
+    case_implicit_numeric_addition_promotes_both_operands()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

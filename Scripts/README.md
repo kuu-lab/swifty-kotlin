@@ -7,7 +7,7 @@
 | `build_lean.sh` | ✓ | Build the Lean parser resource bundled by SwiftPM |
 | `check_lean.sh` | ✓ | Run Lean regression checks declared in `lean_checks.tsv` (via `check_lean.py`) |
 | `resolve_ci_test_sources.py` | ✓ | Select Swift test sources and shared helpers for the PR FFI gate |
-| `check_test_growth.py <base> [head]` | ✓ | Advisory review of newly added simple stdout wrappers, literal KIR presence pins, and stdlib opt-in in the FFI smoke file. Existing tests are not reported; the runtime FFI guard remains the enforcement mechanism. |
+| `check_test_growth.py <base> [head]` | ✓ | Advisory review of newly added simple stdout wrappers, literal KIR presence pins, stdlib opt-in in the FFI smoke file, and net growth of recognizable literal stdlib opt-ins elsewhere. Existing tests are not reported; the runtime FFI guard remains the enforcement mechanism. |
 | `swift_test.sh` | ✓ | `swift test` wrapper: parallel defaults, grouped failure summary, golden-update hint, GitHub annotations, crash-signal retry |
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
@@ -17,7 +17,6 @@
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
 | `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, compiler-cache flags, Testing plugin paths |
-| `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
 
 ## Script regression concurrency
 
@@ -50,7 +49,7 @@ Add an entry to `Scripts/lean_checks.tsv` (tab-separated `<scope>\t<filter>[\t<a
 ```tsv
 ffi	^CompilerCoreTests\.JVMReifiedClonesTests/	oracle=JVMInstructionLengthVectors.lean:KSWIFTK_JVM_INSTRUCTION_LENGTH_VECTORS_ORACLE
 ffi	^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels	env=KSWIFTK_KIR_VERIFY=1
-ffi	^CompilerCoreFrontendTests\.ExampleLeanParityTests/
+ffi	^CompilerCoreFrontendTests\.ExampleParserContractTests/
 sema	^CompilerCoreSemaTests\.ExampleIntegrationTests/
 ```
 
@@ -66,6 +65,10 @@ Nightly sets `LEAN_CHECK_VERIFY_DISCOVERY=1` with `--skip-build` to check
 each selected manifest filter against the full, already-built test bundle
 before running grouped checks. Without this check, a combined filter can
 succeed even when one of its constituent filters matches no test.
+
+The test-growth review also recognizes simple positive literal runtime-name
+presence assertions in Sema, Core, and Backend tests. This remains an advisory:
+ABI contract assertions and RuntimeTests are not targets of the check.
 
 ## swift_test.sh
 
@@ -359,7 +362,13 @@ For the existing Nightly Full Verification workflow, the manual
 manual runs retain the existing packaged Native and Wasm producer commands.
 Select one of the measurement modes only when an extra full Native build is
 wanted: `cli-default-timed`, `cli-default-untimed`, `jobs8-timed`, or
-`jobs8-codegen-parallel-timed`. The two CLI-default modes add no explicit
+`jobs8-codegen-parallel-timed`, or `jobs8-codegen2-timed`. The last mode
+keeps eight frontend jobs and explicitly caps Native function-body workers
+at two; the separate primary-globals task is unchanged. It supplies the
+explicit cap required by the serial/capped receipt comparator. Compare it to
+`jobs8-timed` only when all recorded inputs match, including an explicit
+LLVM library identity and the same host; it is not an automatic A/B run.
+The two CLI-default modes add no explicit
 jobs, profile, optimization or incremental flags to the normal producer
 arguments; timing (if selected), output directory and fresh runtime cache are
 the deliberate differences. The explicit-jobs modes are separate experiments,

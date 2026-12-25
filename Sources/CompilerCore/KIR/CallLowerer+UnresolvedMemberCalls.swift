@@ -13,10 +13,7 @@ extension CallLowerer {
         case interner.intern("requireNoNulls"): interner.intern("kk_sequence_requireNoNulls")
         case interner.intern("firstOrNull"): interner.intern("kk_sequence_firstOrNull")
         case interner.intern("count"): interner.intern("kk_sequence_count")
-        case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
         case interner.intern("toSortedSet"): interner.intern("kk_sequence_toSortedSet")
-        case interner.intern("toMutableList"):
-            interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
         default: nil
         }
     }
@@ -41,6 +38,9 @@ extension CallLowerer {
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")
             case interner.intern("none"): interner.intern("kk_sequence_none")
+            case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
+            case interner.intern("toMutableList"):
+                interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
             default:
                 sequenceTerminalCompatibilityRuntimeCallee(
                     memberName: memberName, useIterableFallback: useIterableFallback(), interner: interner
@@ -126,6 +126,7 @@ extension CallLowerer {
     func runtimeBackedULongProgressionMemberCallee(
         memberName: InternedString,
         receiverType: TypeID,
+        chosenCallee: SymbolID?,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
@@ -139,6 +140,23 @@ extension CallLowerer {
                 || symbol.fqName == knownNames.kotlinRangesULongProgressionFQName
         else {
             return nil
+        }
+        // A real extension selected in lexical scope is not an opaque
+        // progression's nominal member, even if it has the same name.
+        if let chosenCallee,
+           let declaration = sema.symbols.symbol(chosenCallee),
+           sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           !declaration.fqName.starts(with: knownNames.kotlinRangesPackage)
+        {
+            let owner = sema.symbols.parentSymbol(for: chosenCallee).flatMap(sema.symbols.symbol)
+            let ownsNominalMember = owner.map {
+                $0.kind != .package && $0.fqName + [declaration.name] == declaration.fqName
+            } ?? false
+            if !ownsNominalMember || sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) != nil {
+                return nil
+            }
         }
         switch memberName {
         case knownNames.equals: return interner.intern("kk_any_member_equals")
@@ -605,10 +623,8 @@ extension CallLowerer {
                 return interner.intern("kk_string_compareTo_flat")
             case knownNames.get:
                 return interner.intern("__kk_string_get_flat")
-            case interner.intern("toRegex"):
-                return argumentCount == 0
-                    ? interner.intern("__kk_string_toRegex_flat")
-                    : interner.intern("__kk_string_toRegex_with_option_flat")
+            case interner.intern("toRegex") where argumentCount == 0:
+                return interner.intern("__kk_string_toRegex_flat")
             default:
                 break
             }
@@ -818,6 +834,33 @@ extension CallLowerer {
               !isSequenceLikeType(nonNullType, sema: sema, interner: interner)
         else { return nil }
         return interner.intern("kk_sequence_reduceRightOrNull")
+    }
+
+    /// Only the legacy non-primitive-key List selector needs this runtime
+    /// compatibility route. Real source selections and typed primitive
+    /// comparator plans stay on their existing paths.
+    func concreteListSortedByCompatibilityCallee(
+        memberName: InternedString,
+        receiverType: TypeID,
+        sourceArgExprs: [ExprID],
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        guard memberName == KnownCompilerNames(interner: interner).sortedBy,
+              sourceArgExprs.count == 1,
+              isConcreteListLikeType(
+                  sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+              ),
+              collectionSelectorPrimitiveCompareKind(of: sourceArgExprs.first, sema: sema) == nil
+        else { return nil }
+        if let chosenCallee,
+           sema.symbols.symbol(chosenCallee)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosenCallee)
+        {
+            return nil
+        }
+        return interner.intern("kk_list_sortedBy")
     }
 
     func unresolvedCollectionMemberCallee(

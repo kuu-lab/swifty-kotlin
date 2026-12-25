@@ -39,6 +39,24 @@ def tree_identity(root):
     return {"path": str(root), "sha256": digest.hexdigest(), "files": count}
 
 
+def changed_declared_inputs(provenance):
+    changed = []
+    for name in ("compiler", "declared_stdlib_resources", "declared_lean_library",
+                 "llvm_library_override", "fixture"):
+        if name not in provenance:
+            continue
+        expected = provenance[name]
+        try:
+            path = Path(expected["path"])
+            actual = tree_identity(path) if name == "declared_stdlib_resources" else file_identity(path)
+        except (OSError, ValueError):
+            changed.append(name)
+            continue
+        if actual != expected:
+            changed.append(name)
+    return changed
+
+
 def positive(value):
     number = int(value)
     if not 1 <= number <= sys.maxsize:
@@ -187,14 +205,20 @@ def run(args):
         if value is not None:
             controls[key] = value if re.fullmatch(r"[0-9]{1,10}", value) else "non-numeric value set"
 
+    host = {
+        "os": platform.system(), "release": platform.release(),
+        "arch": platform.machine(), "logical_cpus": os.cpu_count(),
+    }
+    if sys.platform == "linux":
+        # The child inherits this allowed CPU mask. os.cpu_count() alone
+        # cannot distinguish taskset/cpuset restrictions on the same host.
+        host["cpu_affinity"] = sorted(os.sched_getaffinity(0))
+
     receipt = {
         "schema": 1,
         "mode": "fixture-no-stdlib" if args.fixture else "stdlib-producer",
         "provenance": provenance,
-        "host": {
-            "os": platform.system(), "release": platform.release(),
-            "arch": platform.machine(), "logical_cpus": os.cpu_count(),
-        },
+        "host": host,
         "profile": args.profile if not args.fixture else None,
         "target": args.target or "compiler-host-default",
         "jobs": args.jobs,
@@ -250,12 +274,23 @@ def run(args):
                 receipt["phase_summary_present"] = any(b"===== Phase Timing Summary =====" in line for line in log)
         output_file = artifact if args.fixture else artifact / "manifest.json"
         receipt["artifact_present"] = output_file.is_file()
-        if returncode == 0 and receipt["artifact_present"]:
+        receipt["artifact_nonempty"] = receipt["artifact_present"] and output_file.stat().st_size > 0
+        if returncode == 0 and receipt["artifact_nonempty"]:
             receipt["artifact_identity"] = file_identity(output_file)
         receipt["success"] = (
-            returncode == 0 and receipt["artifact_present"]
+            returncode == 0 and receipt["artifact_nonempty"]
             and (args.no_phase_timing or receipt["phase_summary_present"])
         )
+        # Recheck declared inputs after a successful child. Parallel builds
+        # may replace resources or executables during the measured run.
+        # This receipt work is outside the recorded child wall/CPU timing.
+        receipt["input_identity_unchanged"] = None
+        if returncode == 0:
+            changed = changed_declared_inputs(provenance)
+            receipt["input_identity_unchanged"] = not changed
+            if changed:
+                receipt["changed_declared_inputs"] = changed
+                receipt["success"] = False
         (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
     print(f"Benchmark receipt: {output / 'receipt.json'}")

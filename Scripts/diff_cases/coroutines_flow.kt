@@ -26,6 +26,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
@@ -1241,6 +1243,79 @@ private fun runFlowCases() = runBlocking {
     println("[reusable_builder_flows] ${caseReusableBuilderFlows()}")
 }
 
+class BufferOwner {
+    fun buffer(capacity: Int): String = "owner=$capacity"
+}
+
+fun userFlowBuffer(): String {
+    fun Flow<Int>.buffer(capacity: Int): String = "user-flow=$capacity"
+    return flowOf(1).buffer(-3)
+}
+
+private fun caseFlowBufferCapacityValidation() = runBlocking {
+    val source = flowOf(1, 2)
+    println("default=" + source.buffer().toList())
+    println("zero=" + source.buffer(0).toList())
+    println("two=" + source.buffer(2).toList())
+    println("buffered=" + source.buffer(Channel.BUFFERED).toList())
+    source.buffer(Channel.CONFLATED)
+    println("conflated=accepted")
+    source.buffer(0, BufferOverflow.DROP_LATEST)
+    println("drop-latest=accepted")
+    source.buffer(onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    println("default-overflow=accepted")
+    try {
+        source.buffer(-3)
+        println("negative=accepted")
+    } catch (e: IllegalArgumentException) {
+        println("negative=rejected")
+    }
+    try {
+        source.buffer(-3, BufferOverflow.DROP_LATEST)
+        println("negative-overflow=accepted")
+    } catch (e: IllegalArgumentException) {
+        println("negative-overflow=rejected")
+    }
+    try {
+        source.buffer(Channel.CONFLATED, BufferOverflow.DROP_OLDEST)
+        println("conflated-overflow=accepted")
+    } catch (e: IllegalArgumentException) {
+        println("conflated-overflow=rejected")
+    }
+    println(BufferOwner().buffer(-3))
+    println(userFlowBuffer())
+}
+
+
+private var genericUnitSaved: Continuation<*>? = null
+private object GenericUnitDummy
+private suspend fun <T> genericUnitTx(block: () -> T): T = suspendCoroutine { genericUnitSaved = it; block() }
+private suspend fun genericUnitSuspect() { genericUnitTx { GenericUnitDummy } }
+
+@Suppress("UNCHECKED_CAST")
+private fun <T> genericUnitEvil(): T = 42 as T
+
+private fun caseGenericUnitResultCoercion() {
+    var result: Any? = null
+    var done = false
+    val completion = Continuation<Unit>(EmptyCoroutineContext) { value ->
+        println("completion=" + (value.exceptionOrNull()?.toString() ?: "ok"))
+    }
+    (suspend { result = genericUnitSuspect(); done = true }).startCoroutine(completion)
+    println("before=$done")
+    (genericUnitSaved as? Continuation<GenericUnitDummy>)?.resume(GenericUnitDummy)
+    println("result=$result done=$done")
+
+    try { val value: Unit = genericUnitEvil<Unit>(); println("used=$value") }
+    catch (e: ClassCastException) { println("used=cast") }
+    try { genericUnitEvil<Unit>(); println("discarded=ok") }
+    catch (e: ClassCastException) { println("discarded=cast") }
+    try { val value: String = genericUnitEvil<String>(); println(value) }
+    catch (e: ClassCastException) { println("string=cast") }
+    try { println(genericUnitEvil<Any>() as Unit) }
+    catch (e: ClassCastException) { println("explicit=cast") }
+}
+
 // KUU-3330: a resumed suspend function with an erased payload returns Unit.
 private var continuation: Continuation<*>? = null
 
@@ -1380,6 +1455,45 @@ private suspend fun SuspendProbeuseInlined(): Boolean {
 
 private fun SuspendProbebuilder(block: suspend () -> Unit) {
     block.startCoroutine(SuspendProbecompletion)
+}
+
+// KUU-3403: reified class literals survive chained suspend inline calls through crossinline lambdas.
+
+private class Controller {
+    var result = ""
+}
+
+private object SuspendReifiedEmptyContinuation : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) {}
+}
+
+private fun suspendReifiedClassBuilder(block: suspend Controller.() -> Unit): String {
+    val controller = Controller()
+    block.startCoroutine(controller, SuspendReifiedEmptyContinuation)
+    return controller.result
+}
+
+private inline fun <reified T : Any> nameOf(): String = T::class.simpleName!!
+
+private inline fun nonSuspend(crossinline block: () -> String): String = block()
+private inline fun <reified T : Any> nonSuspend(): String = nonSuspend { T::class.simpleName!! }
+
+private inline suspend fun si(value: String): String =
+    suspendCoroutineUninterceptedOrReturn { continuation ->
+        continuation.resume(value)
+        COROUTINE_SUSPENDED
+    }
+
+private inline suspend fun si(crossinline block: () -> String): String = si(block())
+private inline suspend fun <reified T : Any> si(): String = si({ T::class.simpleName!! })
+
+private class OK2
+
+private fun caseSuspendInlineReifiedClassLiteral() {
+    println(nameOf<OK2>())
+    println(nonSuspend<OK2>())
+    println(suspendReifiedClassBuilder { result = si<OK2>() })
 }
 
 private fun caseInlineSuspendLambdaOriginalCoroutineContext() {
@@ -2337,6 +2451,10 @@ fun main() {
     println("[coroutine_start_is_lazy]")
     caseCoroutineStartIsLazy()
     caseSuspendUnitAfterResume()
+    println("[generic_unit_result_coercion]")
+    caseGenericUnitResultCoercion()
+    println("[flow_buffer_capacity_validation]")
+    caseFlowBufferCapacityValidation()
     caseCompletionHandler()
     println("[job_completion_captured_cells]")
     caseJobCompletionHandlersPreserveCapturedCells()
@@ -2344,4 +2462,6 @@ fun main() {
     caseSuspendLambdaCallsDefaultedSuspendFunctions()
     println("[inline_suspend_context_identity]")
     caseInlineSuspendLambdaOriginalCoroutineContext()
+    println("[suspend_inline_reified_class_literal]")
+    caseSuspendInlineReifiedClassLiteral()
 }

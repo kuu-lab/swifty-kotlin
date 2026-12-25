@@ -769,6 +769,58 @@ extension CallTypeChecker {
         return functionType.returnType
     }
 
+    // The structural invoke member cannot be called through a nullable
+    // receiver that has no non-null flow fact. A visible ordinary extension
+    // can nevertheless accept that receiver. Probe actual argument/receiver
+    // applicability before the structural invocation emits its diagnostic.
+    // Keep contextual argument and builder inference handling with the
+    // original path until their normal applicability can be probed.
+    func hasApplicableExtensionForUnsafeStructuralInvoke(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID,
+        argTypes: [TypeID],
+        locals: LocalBindings
+    ) -> Bool {
+        guard !request.safeCall,
+              request.ctx.builderInference == nil,
+              request.sema.types.canHoldNull(receiverType),
+              !hasNonNullCalleeFlowFact(
+                  calleeValueExpr: request.receiverID,
+                  callableTarget: driver.helpers.callableTargetForCalleeExpr(
+                      request.receiverID, sema: request.sema
+                  ),
+                  locals: locals,
+                  ctx: request.ctx
+              ),
+              !request.args.contains(where: {
+                  $0.isTrailingLambda
+                      || isLambdaOrCallableRefArg($0.expr, ast: request.ast)
+                      || request.ast.arena.isAnonymousFunction($0.expr)
+                      || isInferableNestedCallExpr($0.expr, ast: request.ast)
+              }),
+              !argTypes.contains(where: { typeContainsErrorType($0, sema: request.sema) })
+        else { return false }
+
+        let candidates = request.ctx.scope.lookupMergingChain(request.calleeName).filter {
+            isScopeExtensionCandidate($0, ctx: request.ctx)
+                && !request.ctx.isCandidateBlockedByDslMarker($0)
+                && !request.ctx.isImportedSymbolShadowedBySource($0)
+                && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: request.sema.symbols)
+        }
+        let visible = request.ctx.filterByVisibility(candidates).visible
+        guard !visible.isEmpty else { return false }
+        let call = preparedResolverCall(
+            candidates: visible, args: request.args, argTypes: argTypes,
+            range: request.range, calleeName: request.calleeName,
+            explicitTypeArgs: request.explicitTypeArgs, ctx: request.ctx
+        )
+        let viable = Set(request.ctx.resolver.probeCall(
+            candidates: visible, call: call, expectedType: request.expectedType,
+            implicitReceiverType: receiverType, ctx: request.sema
+        ).viableCandidates.map(\.symbol))
+        return !request.ctx.valueScopeLookup(request.calleeName, matching: viable.contains).matches.isEmpty
+    }
+
     private func hasNonNullCalleeFlowFact(
         calleeValueExpr: ExprID?,
         callableTarget: CallableTarget?,

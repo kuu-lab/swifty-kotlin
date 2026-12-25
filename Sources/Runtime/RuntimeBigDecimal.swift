@@ -74,8 +74,10 @@ private func runtimeNormalizeMagnitude(_ digits: String) -> String {
 private func runtimeCompareMagnitudes(_ lhs: String, _ rhs: String) -> Int {
     let left = runtimeNormalizeMagnitude(lhs)
     let right = runtimeNormalizeMagnitude(rhs)
-    if left.count != right.count {
-        return left.count < right.count ? -1 : 1
+    let leftCount = left.count
+    let rightCount = right.count
+    if leftCount != rightCount {
+        return leftCount < rightCount ? -1 : 1
     }
     if left == right { return 0 }
     return left < right ? -1 : 1
@@ -143,7 +145,7 @@ private func runtimeMultiplyMagnitudes(_ lhs: String, _ rhs: String) -> String {
         }
     }
     while result.count > 1, result.last == 0 { result.removeLast() }
-    return String(result.reversed().map { Character(String($0)) })
+    return String(decoding: result.reversed().map { UInt8($0) + 48 }, as: UTF8.self)
 }
 
 private func runtimeDivideMagnitudes(_ dividend: String, _ divisor: String) -> (String, String) {

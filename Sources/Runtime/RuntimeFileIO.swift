@@ -480,7 +480,7 @@ public func __kk_buffered_reader_readLine(_ readerRaw: Int) -> Int {
     guard let line = reader.readLine() else {
         return runtimeNullSentinelInt
     }
-    return runtimeMakeUTF8StringRaw(line)
+    return runtimeMakeStringRaw(line)
 }
 
 @_cdecl("__kk_buffered_reader_readLines")
@@ -489,7 +489,7 @@ public func __kk_buffered_reader_readLines(_ readerRaw: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_reader_readLines received invalid BufferedReader handle")
     }
     let lines = reader.readLines()
-    return registerRuntimeObject(RuntimeListBox(elements: lines.map { runtimeMakeUTF8StringRaw($0) }))
+    return registerRuntimeObject(RuntimeListBox(elements: lines.map { runtimeMakeStringRaw($0) }))
 }
 
 @_cdecl("__kk_buffered_reader_close")
@@ -566,7 +566,7 @@ func runtimeBufferedLineIteratorNext(
         )
         return 0
     }
-    return runtimeMakeUTF8StringRaw(line)
+    return runtimeMakeStringRaw(line)
 }
 
 @_cdecl("__kk_buffered_reader_iterator")
@@ -586,7 +586,7 @@ public func __kk_buffered_reader_useLines(_ readerRaw: Int, _ fnPtr: Int, _ clos
         let linesSequence = RuntimeSequenceBox(
             steps: [
                 .pullSource {
-                    reader.readLine().map(runtimeMakeUTF8StringRaw)
+                    reader.readLine().map(runtimeMakeStringRaw)
                 },
             ],
             constrainOnceState: RuntimeSequenceConstrainOnceState()
@@ -619,7 +619,7 @@ public func __kk_buffered_reader_forEachLine(
             )
         }
         while let line = reader.readLine() {
-            let lineRaw = runtimeMakeUTF8StringRaw(line)
+            let lineRaw = runtimeMakeStringRaw(line)
             var thrown = 0
             _ = runtimeInvokeCollectionLambda1(fnPtr: fnPtr, closureRaw: closureRaw, value: lineRaw, outThrown: &thrown)
             if thrown != 0 {
@@ -637,7 +637,7 @@ public func __kk_reader_readText(_ readerRaw: Int, _ outThrown: UnsafeMutablePoi
         guard let reader = runtimeReaderCharSource(from: readerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_readText received invalid Reader handle")
         }
-        return runtimeMakeUTF8StringRaw(try reader.readText())
+        return runtimeMakeStringRaw(try reader.readText())
     }
 }
 

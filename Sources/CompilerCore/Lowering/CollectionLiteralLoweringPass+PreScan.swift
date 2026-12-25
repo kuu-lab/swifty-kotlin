@@ -124,7 +124,11 @@ extension CollectionLiteralLoweringSupport {
         if let result, lookup.stringProducingCallees.contains(callee) {
             state.stringExprIDs.insert(result.rawValue)
         }
-        if let result, lookup.sequenceRuntimeBridgeReturningNames.contains(callee) {
+        if let result,
+           lookup.sequenceRuntimeBridgeReturningNames.contains(callee)
+               || (lookup.sequenceTextProducerNames.contains(callee)
+                   && !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup))
+        {
             state.sequenceExprIDs.insert(result.rawValue)
         }
         // KUU-3850: The public `kotlin.sequences` factories cannot join the
@@ -218,14 +222,20 @@ extension CollectionLiteralLoweringSupport {
         if lookup.mutableMapConstructorNames.contains(callee), mutableMapConstructorName == nil {
             return
         }
-        if lookup.listFactoryNames.contains(callee) || lookup.mutableListConstructorNames.contains(callee)
+        // Only the same canonical factory declarations accepted by the
+        // construction rewrite can seed runtime collection provenance.
+        if (lookup.listFactoryNames.contains(callee)
+            && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+            || lookup.mutableListConstructorNames.contains(callee)
             || callee == lookup.kkListOfName
             || callee == lookup.kkArrayListOfName
             || callee == lookup.kkStringSplitName
             || callee == lookup.kkArrayToListName
         {
             state.listExprIDs.insert(result.rawValue)
-        } else if lookup.setFactoryNames.contains(callee) || lookup.mutableSetConstructorNames.contains(callee)
+        } else if (lookup.setFactoryNames.contains(callee)
+                    && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+                    || lookup.mutableSetConstructorNames.contains(callee)
                     || callee == lookup.kkSetOfName
                     || callee == lookup.kkLinkedHashSetOfName
                     || callee == lookup.kkSetOfNotNullName
@@ -235,13 +245,36 @@ extension CollectionLiteralLoweringSupport {
                     || callee == lookup.kkTreeSetNewCollectionName
                     || callee == lookup.kkTreeSetNewSortedSetName {
             state.setExprIDs.insert(result.rawValue)
-        } else if lookup.mapFactoryNames.contains(callee) || mutableMapConstructorName != nil
+        } else if (lookup.mapFactoryNames.contains(callee)
+                    && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+                    || mutableMapConstructorName != nil
                     || callee == lookup.kkMapOfName
                     || callee == lookup.treeMapName
                     || callee == lookup.sortedMapOfName
                     || callee == lookup.kkTreeMapNewName
                     || callee == lookup.kkTreeMapNewMapName
                     || callee == lookup.kkTreeMapNewSortedMapName {
+            // Only canonical selected sorted-map declarations establish
+            // map provenance. Keep unknown symbols and ABI calls unchanged.
+            if let symbol, let sema, let declaration = sema.symbols.symbol(symbol) {
+                if callee == lookup.sortedMapOfName,
+                   declaration.kind != .function
+                       || declaration.fqName != [lookup.kotlinName, interner.intern("collections"), callee]
+                {
+                    return
+                }
+                if callee == lookup.treeMapName {
+                    let owner = [interner.intern("java"), interner.intern("util"), callee]
+                    switch declaration.kind {
+                    case .constructor:
+                        guard declaration.fqName == owner + [lookup.initName] else { return }
+                    case .class, .typeAlias:
+                        guard declaration.fqName == owner else { return }
+                    default:
+                        return
+                    }
+                }
+            }
             state.mapExprIDs.insert(result.rawValue)
         } else if lookup.arrayOfFactoryNames.contains(callee)
             || callee == lookup.kkArrayNewName
