@@ -124,7 +124,11 @@ extension CollectionLiteralLoweringSupport {
         if let result, lookup.stringProducingCallees.contains(callee) {
             state.stringExprIDs.insert(result.rawValue)
         }
-        if let result, lookup.sequenceRuntimeBridgeReturningNames.contains(callee) {
+        if let result,
+           lookup.sequenceRuntimeBridgeReturningNames.contains(callee)
+               || (lookup.sequenceTextProducerNames.contains(callee)
+                   && !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup))
+        {
             state.sequenceExprIDs.insert(result.rawValue)
         }
         // KUU-3850: The public `kotlin.sequences` factories cannot join the
