@@ -2,59 +2,27 @@ package kotlin.time
 
 // The implementation follows Kotlin 2.3.10's TimeSources.kt.
 
-private fun timeSourceDurationFromLong(value: Long, unit: DurationUnit): Duration {
-    return value.toDuration(unit)
-}
-
-private fun timeSourceDurationFromDouble(value: Double, unit: DurationUnit): Duration {
-    return value.toDuration(unit)
-}
-
-private fun timeSourceDurationIsInfinite(duration: Duration): Boolean =
-    duration.isInfinite()
-
-private fun timeSourceDurationIsNegative(duration: Duration): Boolean =
-    duration.isNegative()
-
 private fun timeSourceDurationPlus(lhs: Duration, rhs: Duration): Duration =
     lhs + rhs
 
 private fun timeSourceDurationMinus(lhs: Duration, rhs: Duration): Duration =
     lhs - rhs
 
-private fun timeSourceDurationCompare(lhs: Duration, rhs: Duration): Int =
-    lhs.compareTo(rhs)
-
-private fun timeSourceDurationZero(): Duration = Duration(0L)
-
-private fun timeSourceDurationToLong(duration: Duration, unit: DurationUnit): Long {
-    if (timeSourceDurationIsInfinite(duration)) {
-        return if (timeSourceDurationIsNegative(duration)) Long.MIN_VALUE else Long.MAX_VALUE
-    }
-    return duration.toLong(unit)
-}
-
 private fun timeSourceTruncateTo(duration: Duration, unit: DurationUnit): Duration =
-    timeSourceDurationFromLong(timeSourceDurationToLong(duration, unit), unit)
-
-private fun timeSourceSaturatingAdd(lhs: Long, rhs: Long): Long {
-    if (rhs > 0L && lhs > Long.MAX_VALUE - rhs) return Long.MAX_VALUE
-    if (rhs < 0L && lhs < Long.MIN_VALUE - rhs) return Long.MIN_VALUE
-    return lhs + rhs
-}
+    duration.toLong(unit).toDuration(unit)
 
 private fun timeSourceSaturatingSubtract(lhs: Long, rhs: Long): Long {
     if (rhs == Long.MIN_VALUE) {
-        return if (lhs >= 0L) Long.MAX_VALUE else timeSourceSaturatingAdd(lhs, Long.MAX_VALUE) + 1L
+        return if (lhs >= 0L) Long.MAX_VALUE else saturatingAdd(lhs, Long.MAX_VALUE) + 1L
     }
-    return timeSourceSaturatingAdd(lhs, -rhs)
+    return saturatingAdd(lhs, -rhs)
 }
 
 private fun timeSourceUnitDifference(lhs: Long, rhs: Long, unit: DurationUnit): Duration =
-    timeSourceDurationFromLong(timeSourceSaturatingSubtract(lhs, rhs), unit)
+    timeSourceSaturatingSubtract(lhs, rhs).toDuration(unit)
 
 private fun timeSourceUnitAdd(lhs: Long, duration: Duration, unit: DurationUnit): Long =
-    timeSourceSaturatingAdd(lhs, timeSourceDurationToLong(duration, unit))
+    saturatingAdd(lhs, duration.toLong(unit))
 
 private fun timeSourceUnitShortName(unit: DurationUnit): String = when (unit) {
     DurationUnit.NANOSECONDS -> "ns"
@@ -74,20 +42,20 @@ public abstract class AbstractLongTimeSource(
     protected open abstract fun read(): Long
 
     internal var zeroInitialized: Boolean = false
-    internal var zero: Duration = timeSourceDurationZero()
+    internal var zero: Duration = Duration.ZERO
 
     internal fun adjustedRead(): Long {
         val current = read()
         if (!zeroInitialized) {
-            zero = timeSourceDurationFromLong(current, unit)
+            zero = current.toDuration(unit)
             zeroInitialized = true
         }
-        return timeSourceSaturatingSubtract(current, timeSourceDurationToLong(zero, unit))
+        return timeSourceSaturatingSubtract(current, zero.toLong(unit))
     }
 
     internal fun timeSourceUnit(): DurationUnit = unit
 
-    public open override fun markNow(): ComparableTimeMark = AbstractLongTimeMark(adjustedRead(), this, timeSourceDurationZero())
+    public open override fun markNow(): ComparableTimeMark = AbstractLongTimeMark(adjustedRead(), this, Duration.ZERO)
 }
 
 public abstract class AbstractDoubleTimeSource(
@@ -101,7 +69,7 @@ public abstract class AbstractDoubleTimeSource(
 
     internal fun timeSourceUnit(): DurationUnit = unit
 
-    public open override fun markNow(): ComparableTimeMark = AbstractDoubleTimeMark(currentReading(), this, timeSourceDurationZero())
+    public open override fun markNow(): ComparableTimeMark = AbstractDoubleTimeMark(currentReading(), this, Duration.ZERO)
 }
 
 internal class AbstractLongTimeMark(
@@ -124,11 +92,11 @@ internal class AbstractLongTimeMark(
         )
 
     override fun plus(duration: Duration): ComparableTimeMark {
-        if (timeSourceDurationIsInfinite(duration)) {
+        if (duration.isInfinite()) {
             return AbstractLongTimeMark(
                 timeSourceUnitAdd(this.startedAtValue, duration, this.timeSourceValue.timeSourceUnit()),
                 this.timeSourceValue,
-                timeSourceDurationZero()
+                Duration.ZERO
             )
         }
 
@@ -146,15 +114,15 @@ internal class AbstractLongTimeMark(
             (sum < 0L && restUnderUnitNs > 0L)
         if (sum != 0L && restUnderUnitNs != 0L && oppositeSigns) {
             val correction = if (restUnderUnitNs < 0L) {
-                timeSourceDurationFromLong(-1L, this.timeSourceValue.timeSourceUnit())
+                (-1L).toDuration(this.timeSourceValue.timeSourceUnit())
             } else {
-                timeSourceDurationFromLong(1L, this.timeSourceValue.timeSourceUnit())
+                1L.toDuration(this.timeSourceValue.timeSourceUnit())
             }
             sum = timeSourceUnitAdd(sum, correction, this.timeSourceValue.timeSourceUnit())
             restUnderUnit = timeSourceDurationMinus(restUnderUnit, correction)
         }
         val newOffset = if (sum == Long.MIN_VALUE || sum == Long.MAX_VALUE) {
-            timeSourceDurationZero()
+            Duration.ZERO
         } else {
             restUnderUnit
         }
@@ -180,7 +148,7 @@ internal class AbstractLongTimeMark(
 
     override fun equals(other: Any?): Boolean =
         other is AbstractLongTimeMark && this.timeSourceValue === other.timeSourceValue &&
-            timeSourceDurationCompare(this.minus(other), timeSourceDurationZero()) == 0
+            this.minus(other) == Duration.ZERO
 
     override fun hashCode(): Int = this.offsetValue.hashCode() * 37 + this.startedAtValue.hashCode()
 
@@ -199,10 +167,7 @@ internal class AbstractDoubleTimeMark(
 
     override fun elapsedNow(): Duration =
         timeSourceDurationMinus(
-            timeSourceDurationFromDouble(
-                this.timeSourceValue.currentReading() - this.startedAtValue,
-                this.timeSourceValue.timeSourceUnit()
-            ),
+            (this.timeSourceValue.currentReading() - this.startedAtValue).toDuration(this.timeSourceValue.timeSourceUnit()),
             this.offsetValue
         )
 
@@ -217,20 +182,17 @@ internal class AbstractDoubleTimeMark(
         }
         val otherMark = other as AbstractDoubleTimeMark
         return timeSourceDurationPlus(
-            timeSourceDurationFromDouble(
-                this.startedAtValue - otherMark.startedAtValue,
-                this.timeSourceValue.timeSourceUnit()
-            ),
+            (this.startedAtValue - otherMark.startedAtValue).toDuration(this.timeSourceValue.timeSourceUnit()),
             timeSourceDurationMinus(this.offsetValue, otherMark.offsetValue)
         )
     }
 
     override fun equals(other: Any?): Boolean =
         other is AbstractDoubleTimeMark && this.timeSourceValue === other.timeSourceValue &&
-            timeSourceDurationCompare(this.minus(other), timeSourceDurationZero()) == 0
+            this.minus(other) == Duration.ZERO
 
     override fun hashCode(): Int = timeSourceDurationPlus(
-        timeSourceDurationFromDouble(this.startedAtValue, this.timeSourceValue.timeSourceUnit()),
+        this.startedAtValue.toDuration(this.timeSourceValue.timeSourceUnit()),
         this.offsetValue
     ).hashCode()
 
@@ -239,7 +201,7 @@ internal class AbstractDoubleTimeMark(
 }
 
 public class TestTimeSource : AbstractLongTimeSource(DurationUnit.NANOSECONDS) {
-    internal var reading: Duration = timeSourceDurationZero()
+    internal var reading: Duration = Duration.ZERO
 
     init {
         markNow()
@@ -248,17 +210,17 @@ public class TestTimeSource : AbstractLongTimeSource(DurationUnit.NANOSECONDS) {
     override fun read(): Long = reading.inWholeNanoseconds
 
     public operator fun plusAssign(duration: Duration) {
-        if (timeSourceDurationIsInfinite(duration)) {
+        if (duration.isInfinite()) {
             overflow(duration)
         }
-        val delta = timeSourceDurationToLong(duration, unit)
+        val delta = duration.toLong(unit)
         val current = reading.inWholeNanoseconds
         if ((delta > 0L && current > Long.MAX_VALUE - delta) ||
             (delta < 0L && current < Long.MIN_VALUE - delta)
         ) {
             overflow(duration)
         }
-        reading = timeSourceDurationFromLong(current + delta, unit)
+        reading = (current + delta).toDuration(unit)
     }
 
     private fun overflow(duration: Duration): Nothing =
